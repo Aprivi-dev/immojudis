@@ -75,16 +75,8 @@ describe("page Offres", () => {
     expect(mocks.track).toHaveBeenCalledWith("offers_viewed");
   });
 
-  it("présente trois bénéfices concrets, le comparatif, la FAQ et le prix TTC", async () => {
+  it("présente le comparatif, la FAQ et le prix TTC", async () => {
     render(<OffersPage />);
-    expect(
-      screen.getByRole("heading", { name: "Une enchère plafond ou une offre plafond chiffrée" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "Des alertes sur les nouvelles ventes" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Des comparables de ventes réelles" })).toBeTruthy();
-
     const table = screen.getByRole("table", { name: /Comparaison des offres/ });
     expect(within(table).getByRole("columnheader", { name: "Découverte" })).toBeTruthy();
     expect(within(table).getByRole("columnheader", { name: "Analyse" })).toBeTruthy();
@@ -92,8 +84,8 @@ describe("page Offres", () => {
       within(table).getByRole("rowheader", { name: /Enchère plafond ou offre plafond chiffrée/ }),
     ).toBeTruthy();
 
-    expect(screen.getAllByText(/59 € TTC \/ mois/).length).toBeGreaterThan(0);
-    await waitFor(() => expect(mocks.offer).toHaveBeenCalled());
+    expect(plain(screen.getByRole("article", { name: "Analyse" }).textContent)).toContain("59 €");
+    expect(await screen.findByText("Recommandée")).toBeTruthy();
   });
 
   it("indique le chemin de résiliation : Mon compte, bouton « Résilier mon abonnement »", () => {
@@ -128,7 +120,7 @@ describe("page Offres", () => {
     render(<OffersPage />);
     expect(
       screen.getByText(
-        "Statistiques des tribunaux : prix d’adjudication, quand l’historique du tribunal est suffisant ; rapport PDF et export des résultats",
+        "Statistiques des tribunaux, quand l’historique est suffisant ; rapport PDF et export CSV",
       ),
     ).toBeTruthy();
     // Réserve de couverture sous le comparatif : source tierce, période, passé, seuil de ventes.
@@ -143,11 +135,7 @@ describe("page Offres", () => {
 
   it("annonce le suivi des changements des favoris dans les fonctionnalités d'Analyse", () => {
     render(<OffersPage />);
-    expect(
-      screen.getByText(
-        "Suivi des changements de vos favoris (date, mise à prix, statut, documents), consultable dans Mes ventes",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Suivi des changements de vos favoris")).toBeTruthy();
   });
 
   it("n'ajoute jamais d'essai avec carte au paiement : abonnement mensuel, ou tarif prévu", async () => {
@@ -165,9 +153,9 @@ describe("page Offres", () => {
       label: "59 € TTC / mois",
     });
     render(<OffersPage />);
-    expect(
-      await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./),
-    ).toBeTruthy();
+    expect((await screen.findByTestId("price-note")).textContent).toBe(
+      "Tarif prévu, pas encore souscriptible",
+    );
     expect(screen.queryByText(/Abonnement mensuel prélevé automatiquement/)).toBeNull();
   });
 
@@ -177,17 +165,13 @@ describe("page Offres", () => {
     expect(container.textContent).not.toMatch(/essai de 7 jours|Essai gratuit de 7 jours/);
     expect(container.textContent).not.toMatch(/Ouverture prochaine|ne sont pas ouvertes/);
     expect(container.textContent).not.toMatch(/Tarif prévu|Pas encore souscriptible/);
-    expect(container.textContent).toContain(
-      "Les conditions de souscription s’affichent une fois l’offre chargée.",
-    );
+    expect(container.textContent).not.toContain("Abonnement mensuel prélevé");
     unmount();
 
     mocks.offer.mockRejectedValue(new Error("réseau"));
     const failed = render(<OffersPage />);
     await waitFor(() => expect(mocks.offer).toHaveBeenCalled());
-    expect(failed.container.textContent).toContain(
-      "Les conditions de souscription s’affichent une fois l’offre chargée.",
-    );
+    expect(failed.container.textContent).not.toContain("Abonnement mensuel prélevé");
     expect(failed.container.textContent).not.toMatch(/essai de 7 jours|Essai gratuit de 7 jours/);
     expect(failed.container.textContent).not.toMatch(/Ouverture prochaine|Tarif prévu/);
   });
@@ -200,14 +184,14 @@ describe("page Offres", () => {
 
     mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     render(<OffersPage />);
-    await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
+    await screen.findByText("Tarif prévu, pas encore souscriptible");
     expect(screen.queryByText("Recommandée")).toBeNull();
     cleanup();
 
     mocks.offer.mockResolvedValue({ configured: true, label: "59 €" });
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     render(<OffersPage />);
-    await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
+    await screen.findByText("Tarif prévu, pas encore souscriptible");
     expect(screen.queryByText("Recommandée")).toBeNull();
   });
 
@@ -257,16 +241,14 @@ describe("page Offres", () => {
 
     expect(
       screen.getByText(
-        /^Le déblocage de la première fiche que vous ouvrez une fois connecté : l’analyse complète de la vente \(l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables, la lecture des pièces/,
+        "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
       ),
     ).toBeTruthy();
     expect(text).toContain(
-      "elle comprend le déblocage d’une vente, qui ouvre pour cette vente l’analyse complète de la vente (l’enchère plafond ou l’offre plafond",
+      "Le compte gratuit ouvre l’analyse complète d’une vente ; l’offre Analyse les ouvre toutes.",
     );
-    // La fourchette et l'écart chiffré ne sont plus gratuits : la carte Découverte dit ce qui l'est.
-    expect(text).toContain(
-      "Niveau d’écart avec le marché et aperçu chiffré de l’analyse (nombre de ventes comparables, de points relevés dans les pièces, de passages)",
-    );
+    // La fourchette et l'écart chiffré ne sont plus gratuits : le comparatif dit ce qui l'est.
+    expect(text).toContain("Niveau d’écart avec le marché et aperçu chiffré de l’analyse");
     expect(text).not.toContain("Fourchette de valeur estimée et écart avec la mise à prix");
     expect(text).not.toMatch(/déblocages par mois|par mois en détail|ventes chiffrées par mois/);
     // Never the names the owner excluded.
@@ -326,7 +308,6 @@ describe("page Offres", () => {
   it("suit l'interrupteur par régime : seul le tribunal ouvert, la page ne parle que d'enchère plafond", () => {
     const { container } = render(<OffersPage openFeeRegimes={["tribunal"]} />);
     const text = container.textContent ?? "";
-    expect(screen.getByRole("heading", { name: "Une enchère plafond chiffrée" })).toBeTruthy();
     expect(text).toContain("l’enchère plafond, l’estimation détaillée et les ventes comparables");
     expect(text).toContain("Enchère plafond (ventes au tribunal) chiffrée");
     expect(text).not.toContain("offre plafond");
@@ -346,9 +327,9 @@ describe("page Offres", () => {
   it("offre fermée : le tarif prévu est annoncé sans promettre un prix à payer", async () => {
     mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     const { container } = render(<OffersPage />);
-    await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
-    expect(container.textContent).toContain("Analyse : tarif prévu 59 € TTC / mois, pas encore");
-    expect(container.textContent).not.toContain("Analyse est un abonnement");
+    await screen.findByText("Tarif prévu, pas encore souscriptible");
+    expect(container.textContent).toContain("Tarif prévu, pas encore souscriptible");
+    expect(container.textContent).not.toContain("Abonnement mensuel prélevé");
   });
 
   it("ne promet les pièces et l'historique que « quand ils existent »", () => {
@@ -438,7 +419,7 @@ describe("page Offres", () => {
     expect(table.parentElement?.className).toContain("sm:block");
   });
 
-  it("un seul bouton primaire dans l'en-tête, l'analyse exemple, avec ou sans compte", () => {
+  it("aucun bouton plein dans l'en-tête : l'action de la page est dans les cartes", () => {
     const primaryOf = (container: HTMLElement) =>
       Array.from(container.querySelector("section")!.querySelectorAll("a, button")).filter((node) =>
         node.className.includes("bg-ink-black text-white hover:bg-brand-navy"),
@@ -446,9 +427,10 @@ describe("page Offres", () => {
     for (const user of [null, { id: "user-1" }]) {
       mocks.user.mockReturnValue(user);
       const { container } = render(<OffersPage />);
-      expect(primaryOf(container).map((node) => node.textContent)).toEqual([
-        "Voir une analyse exemple",
-      ]);
+      expect(primaryOf(container)).toEqual([]);
+      expect(
+        screen.getByRole("link", { name: "Voir une fiche exemple" }).getAttribute("href"),
+      ).toBe("/annonce-exemple");
       cleanup();
     }
   });
@@ -465,22 +447,15 @@ describe("page Offres", () => {
 
   it("dit ce que chaque offre chiffre : une vente, ou toutes", () => {
     render(<OffersPage />);
-    expect(
-      screen.getByRole("heading", {
-        level: 2,
-        name: "Une vente chiffrée avec le compte gratuit, toutes avec Analyse.",
-      }),
-    ).toBeTruthy();
-    expect(screen.queryByText("Deux offres, un prix clair")).toBeNull();
+    // L'ancre `#tarifs`, visée par les renvois du site, peut recevoir le focus.
+    const title = screen.getByRole("heading", { level: 1, name: "Offres" });
+    expect(title.id).toBe("tarifs");
+    expect(title.getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("article", { name: "Découverte" }).textContent).toContain(
-      "Pour repérer les ventes et chiffrer celle qui vous intéresse le plus.",
+      "Pour repérer les ventes et en analyser une.",
     );
     expect(screen.getByRole("article", { name: "Analyse" }).textContent).toContain(
       "Le plafond des ventes au tribunal ou chez le notaire, avant de choisir celles qui méritent une visite.",
-    );
-    // Sous les deux cartes, la phrase pour qui étudie beaucoup de ventes.
-    expect(plain(screen.getByTestId("offers-heavy-use-note").textContent)).toBe(
-      "Vous étudiez plusieurs ventes, ou vous suivez plusieurs secteurs ? C’est l’usage pour lequel l’offre Analyse est faite : toutes les ventes ouvertes, jusqu’à 25 alertes, export CSV.",
     );
     expect(PLAN_LIMITS.analyse.saleUnlocks).toBeNull();
   });
@@ -498,7 +473,7 @@ describe("page Offres", () => {
     const rowHeaders = within(table)
       .getAllByRole("rowheader")
       .map((node) => node.textContent ?? "");
-    expect(rowHeaders[0]).toMatch(/^Déblocage d’une vente/);
+    expect(rowHeaders[0]).toMatch(/^Déblocage : l’analyse complète d’une vente/);
     expect(rowHeaders[1]).toMatch(/^Enchère plafond ou offre plafond chiffrée/);
     expect(rowHeaders.some((text) => text.startsWith("Catalogue, filtres"))).toBe(false);
 
@@ -514,73 +489,27 @@ describe("page Offres", () => {
     );
   });
 
-  it("dit le prix dans l'en-tête, avec le tarif prévu tant que rien ne se souscrit", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
-    render(<OffersPage initialSubscriptionOpen={false} />);
-    const line = screen.getByTestId("offers-price-line");
-    expect(line.textContent).toBe(
-      "Découverte gratuite · Analyse 59 € TTC / mois, pas encore souscriptible",
-    );
-    expect(screen.getByRole("heading", { level: 1 }).parentElement?.contains(line)).toBe(true);
-  });
-
   it("définit l'enchère plafond là où elle est présentée, vers le lexique du guide", async () => {
     render(<OffersPage />);
 
-    // Une bulle près du titre du bénéfice, une dans le comparatif.
-    const hints = screen.getAllByRole("button", { name: "Définition : enchère plafond" });
-    expect(hints).toHaveLength(2);
-    // Le titre garde son nom accessible : la bulle est à côté, pas dedans.
-    expect(
-      screen.getByRole("heading", { name: "Une enchère plafond ou une offre plafond chiffrée" }),
-    ).toBeTruthy();
-
-    fireEvent.click(hints[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Définition : enchère plafond" }));
     expect((await screen.findByRole("link", { name: "En savoir plus" })).getAttribute("href")).toBe(
       "/ventes-immobilieres-judiciaires#lexique-enchere-plafond",
     );
   });
 
-  it("explique la formule de l'enchère plafond aux lecteurs d'écran", () => {
-    render(<OffersPage />);
-    expect(
-      screen.getByText(
-        "Enchère plafond = valeur estimée moins marge de sécurité moins frais et travaux.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it("coupe les libellés du schéma de la formule plutôt que de déborder à 320 px", () => {
-    render(<OffersPage />);
-    const label = screen
-      .getAllByText("Enchère plafond (simulation)")
-      .find((element) => element.closest("[aria-hidden]"));
-    expect(label?.className).toContain("break-words");
-  });
-
-  it("rendu serveur : ne dit pas « Analyse est un abonnement » tant que l'état de l'offre n'est pas lu", () => {
+  it("rendu serveur : ne dit rien du prélèvement tant que l'état de l'offre n'est pas lu", () => {
     // Pas d'effet côté serveur : l'état de la souscription est inconnu.
     const html = renderToStaticMarkup(<OffersPage />);
-    expect(html).not.toMatch(/Analyse est un abonnement/);
+    expect(html).not.toContain("Abonnement mensuel prélevé");
     expect(html).not.toMatch(/résiliable à tout moment/);
-    expect(html).toContain("Les conditions de souscription s’affichent une fois l’offre chargée.");
-  });
-
-  it("annonce « Analyse est un abonnement » seulement quand la souscription est lue ouverte", async () => {
-    render(<OffersPage />);
-    expect(screen.queryByText(/Analyse est un abonnement/)).toBeNull();
-    expect(
-      await screen.findByText(
-        /Analyse est un abonnement à 59 € TTC \/ mois, prélevé automatiquement chaque mois/,
-      ),
-    ).toBeTruthy();
   });
 
   it("ne liste plus les « scénarios » parmi les bénéfices de l'offre Analyse", () => {
     render(<OffersPage />);
     const analysis = screen.getByRole("article", { name: "Analyse" });
     expect(analysis.textContent).not.toMatch(/scénarios/i);
-    expect(analysis.textContent).toContain("Statistiques des tribunaux : prix d’adjudication");
+    expect(analysis.textContent).toContain("Statistiques des tribunaux");
   });
 });
 
@@ -599,14 +528,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     expect(container.textContent).toContain(
       "Pour ouvrir d’autres ventes, il faut l’offre Analyse.",
     );
-  });
-
-  it("propose en haut un lien vers le titre des prix, qui peut recevoir le focus", () => {
-    render(<OffersPage />);
-    const link = screen.getByRole("link", { name: "Voir les prix" });
-    const target = document.querySelector(link.getAttribute("href")!);
-    expect(target?.tagName).toBe("H2");
-    expect(target?.getAttribute("tabindex")).toBe("-1");
   });
 
   it("achat ouvert : la ligne sous Découverte, la phrase sous les cartes et la ligne du comparatif", async () => {
@@ -668,7 +589,7 @@ describe("page Offres : achat d'une vente à l'unité", () => {
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
     render(<OffersPage />);
-    await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
+    await screen.findByText("Tarif prévu, pas encore souscriptible");
     expect(screen.queryByTestId("offers-sale-purchase-line")).toBeNull();
   });
 });

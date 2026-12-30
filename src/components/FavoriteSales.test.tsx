@@ -188,7 +188,7 @@ describe("FavoriteSales", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retirer des favoris" }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
     const [message, options] = mocks.toast.mock.calls[0];
-    expect(message).toBe("Favori supprimé");
+    expect(message).toBe("Vente retirée des favoris");
     expect(options.duration).toBe(5000);
     expect(options.action.label).toBe("Annuler");
     options.action.onClick();
@@ -353,7 +353,7 @@ describe("FavoriteSales", () => {
         <FavoriteSales />
       </QueryClientProvider>,
     );
-    await screen.findByText("Aucune vente suivie pour le moment");
+    await screen.findByText("Aucun favori pour le moment");
     expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
       "/sales",
     );
@@ -392,15 +392,15 @@ describe("FavoriteSales : Mon dossier (point 68)", () => {
     );
   });
 
-  it("affiche une valeur absente comme absente, jamais comme un statut ou un montant", async () => {
+  it("ne montre ni statut ni montant quand rien n'est noté, seulement de quoi le noter", async () => {
     mocks.fetchFavoriteSales.mockResolvedValue(favoritesResponse());
     mocks.fetchSalesAiReviewProjections.mockResolvedValue({ projections: [] });
     mocks.fetchSaleChangeEvents.mockResolvedValue({ events: [] });
     renderPage();
 
     await screen.findByRole("heading", { name: "Appartement de 68 m² à Bordeaux" });
-    expect(screen.getByText("aucun")).toBeTruthy();
-    expect(screen.getByText("aucun enregistré")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Noter mon statut sur la fiche" })).toBeTruthy();
+    expect(screen.queryByText(/Mon statut :|Mon plafond :/)).toBeNull();
   });
 });
 
@@ -507,8 +507,9 @@ describe("FavoriteSales : changements des ventes suivies", () => {
   it("indique l'absence de changement", async () => {
     setup([]);
     renderPage();
-    expect(await screen.findByText("Aucun changement détecté")).toBeTruthy();
-    const body = screen.getByText(/Aucun changement détecté sur vos favoris ces 30 derniers jours/);
+    const body = await screen.findByText(
+      /Aucun changement détecté sur vos favoris ces 30 derniers jours/,
+    );
     expect(body.textContent).toContain("dans les annonces que nous collectons");
     expect(body.textContent).toContain("n’est pas une garantie");
     expect(body.textContent).toContain("auprès de l’avocat poursuivant avant de vous déplacer");
@@ -769,7 +770,7 @@ describe("FavoriteSales : changements des ventes suivies", () => {
         .getByRole("heading", { name: "Annonces retirées du catalogue" })
         .closest("section")!;
       expect(within(removed).getAllByRole("listitem")).toHaveLength(1);
-      expect(within(removed).getByText("2 sur 10")).toBeTruthy();
+      expect(within(removed).getByText(/2 favoris sur 10/)).toBeTruthy();
     });
 
     it("dit la vente reportée dans les deux onglets, avec son nom et sans son ancienne date", async () => {
@@ -793,15 +794,16 @@ describe("FavoriteSales : changements des ventes suivies", () => {
     });
   });
 
-  it("place « Mon démarrage » en haut d'une page vide, sous la liste sinon", async () => {
+  it("place « Mon démarrage » sous la liste, et l'omet d'une page vide", async () => {
     setup();
     mocks.fetchFavoriteSales.mockResolvedValue({ ...favoritesResponse(), favorites: [] });
     const { unmount } = renderPage();
 
-    const emptyText = await screen.findByText("Aucune vente suivie pour le moment");
+    await screen.findByText("Aucun favori pour le moment");
+    // L'état vide dit déjà quoi faire : pas de seconde consigne.
+    expect(screen.queryByTestId("mon-demarrage-stub")).toBeNull();
     const follows = (first: Element, second: Element) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(screen.getByTestId("mon-demarrage-stub"), emptyText)).toBe(true);
 
     unmount();
     mocks.fetchFavoriteSales.mockResolvedValue(favoritesResponse());
@@ -815,7 +817,7 @@ describe("FavoriteSales : changements des ventes suivies", () => {
     mocks.fetchFavoriteSales.mockResolvedValue({ ...favoritesResponse(), favorites: [] });
     renderPage();
 
-    await screen.findByText("Aucune vente suivie pour le moment");
+    await screen.findByText("Aucun favori pour le moment");
     expect(screen.queryByText("Changements récents")).toBeNull();
     expect(mocks.fetchSaleChangeEvents).not.toHaveBeenCalled();
   });
@@ -912,11 +914,23 @@ describe("FavoriteSales : « Mon planning »", () => {
     // La vente reportée n'est pas datée : mise à part, avec la raison.
     const undated = screen.getByRole("heading", { name: "Sans date" }).parentElement!;
     expect(undated.textContent).toContain("Appartement de 68 m² à Reportee");
-    expect(screen.getAllByText(/à confirmer/i).map((node) => node.textContent)).toEqual([
-      "Vente reportée · nouvelle date à confirmer",
-    ]);
+    expect(
+      screen.getAllByText(/nouvelle date à confirmer/i).map((node) => node.textContent),
+    ).toEqual(["Vente reportée · nouvelle date à confirmer"]);
     // Les changements récents et les ventes passées sont dans la vue.
-    expect(await screen.findByText("Aucun changement détecté")).toBeTruthy();
+    expect(await screen.findByText(/Aucun changement détecté/)).toBeTruthy();
+  });
+
+  it("donne l'avertissement sur les dates une seule fois, quel que soit le nombre de ventes", async () => {
+    serve([
+      favorite("proche", { sale_date: inDays(3) }),
+      favorite("loin", { sale_date: inDays(30) }),
+    ]);
+    renderPage();
+    await openPlanning();
+    const panel = document.getElementById("planning-panel")!;
+    expect(panel.textContent!.match(/à vérifier auprès de l’avocat poursuivant/g)).toHaveLength(1);
+    expect(panel.textContent!.match(/ne se met pas à jour/g)).toHaveLength(1);
   });
 
   it("montre les créneaux de visite annoncés sur la ligne du planning, et rien sans créneau", async () => {
@@ -960,7 +974,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
     await openPlanning();
 
-    fireEvent.click(screen.getByRole("button", { name: /Exporter mes audiences/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Tout ajouter à mon agenda/ }));
 
     // Seules les audiences au tribunal partent à l'export, la plus proche d'abord.
     await waitFor(() =>
@@ -984,7 +998,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
     await openPlanning();
 
-    fireEvent.click(screen.getByRole("button", { name: /Exporter mes audiences/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Tout ajouter à mon agenda/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("Nous n’ajoutons aucune");
   });
 
@@ -1071,7 +1085,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     const removed = (
       await screen.findByRole("heading", { name: "Annonces retirées du catalogue" })
     ).closest("section")!;
-    expect(within(removed).getByText("2 sur 10")).toBeTruthy();
+    expect(within(removed).getByText(/2 favoris sur 10/)).toBeTruthy();
   });
 
   it("attend la relecture des dates pour choisir l'onglet, sans annuler le choix de la personne", async () => {
@@ -1085,7 +1099,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     );
     renderPage();
 
-    await screen.findByText("Vérification des dates en cours…");
+    await screen.findByText("Chargement de vos ventes…");
     expect(screen.queryByRole("tab", { selected: true })).toBeNull();
     await openFavorites();
     answer({ projections: [] });
@@ -1152,17 +1166,15 @@ describe("FavoriteSales : « Mon planning »", () => {
     ).toEqual(labels);
   });
 
-  it("garde la phrase des limites et le compteur dans l'onglet « Mes favoris »", async () => {
+  it("dit les places prises d'un compte gratuit dans l'onglet « Mes favoris »", async () => {
     mocks.checkoutOpen.mockReturnValue(true);
     serveFree();
     renderPage();
     await screen.findByRole("heading", { name: "Mon planning" });
-    expect(screen.queryByText(/L’offre Découverte permet/)).toBeNull();
+    expect(screen.queryByText(/favoris sur/)).toBeNull();
 
     await openFavorites();
-    expect(screen.getByText(/L’offre Découverte permet/).textContent).toBe(
-      "Retrouvez ici les ventes que vous avez ajoutées aux favoris, sur tous vos appareils. L’offre Découverte permet 10 favoris ; l’offre Analyse n’a pas de limite. 2 sur 3",
-    );
+    expect(screen.getByText("2 favoris sur 3")).toBeTruthy();
   });
 
   /** Ce que le planning donne à lire : son texte et les attributs lus par un lecteur d'écran. */
@@ -1287,7 +1299,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("tab", { name: "Mon planning" }));
 
-    expect(screen.getByRole("status").textContent).toBe("Vérification des dates en cours…");
+    expect(screen.getByRole("status").textContent).toBe("Chargement de vos ventes…");
     expect(screen.queryAllByRole("article")).toHaveLength(0);
     expect(screen.queryByRole("heading", { name: "Sans date" })).toBeNull();
     expect(mocks.fetchSalesAiReviewProjections).not.toHaveBeenCalled();
@@ -1333,7 +1345,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     const rows = await screen.findAllByRole("article");
     expect(rows[0]?.textContent).toContain("Appartement de 45 m² à Lormont");
     expect(rows[0]?.textContent).toMatch(/92\s000/);
-    expect(screen.queryByText("Vérification des dates en cours…")).toBeNull();
+    expect(screen.queryByText("Chargement de vos ventes…")).toBeNull();
     expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledTimes(free ? 0 : 1);
   });
 
@@ -1405,21 +1417,16 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(row.textContent).toContain("J-4");
     expect(row.textContent).toContain("Toulouse (31) · Maison");
     expect(row.textContent).toMatch(/Mise à prix 80\s000\s€/);
-    expect(within(row).getByText("Débloquée, pas dans vos favoris")).toBeTruthy();
-    expect(
-      within(row).getByText(
-        "Ajoutez-la à vos favoris pour noter votre statut et, si la vente s’y prête, votre enchère plafond.",
-      ),
-    ).toBeTruthy();
+    expect(within(row).getByText("Débloquée")).toBeTruthy();
+    expect(within(row).getByRole("button", { name: /seule/ })).toBeTruthy();
     expect(row.textContent).not.toContain("Mon statut");
     expect(within(row).getByRole("button", { name: "Ajouter à mon agenda" })).toBeTruthy();
     expect(mocks.fetchSalesAiReviewProjections).toHaveBeenCalledWith(["ouverte", "seule"]);
     expect(
       screen.getByText(/Les ventes débloquées qui ne sont pas dans vos favoris n’y figurent pas\./),
     ).toBeTruthy();
-    expect(screen.getByText("Vos ventes suivies et débloquées.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Exporter mes audiences/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Tout ajouter à mon agenda/ }));
     await waitFor(() =>
       expect(mocks.downloadCalendar).toHaveBeenCalledWith({ saleIds: ["ouverte", "publique"] }),
     );
@@ -1442,13 +1449,13 @@ describe("FavoriteSales : « Mon planning »", () => {
     // Tant que les déblocages ne sont pas lus, la page ne se dit pas vide.
     await waitFor(() => expect(mocks.fetchSaleUnlocksOverview).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("status").textContent).toBe("Chargement de vos ventes…");
-    expect(screen.queryByText("Aucune vente suivie pour le moment")).toBeNull();
+    expect(screen.queryByText("Aucun favori pour le moment")).toBeNull();
     answer({ status: {}, sales: [unlockedSale("seule", summary)] });
 
     expect(await screen.findByRole("link", { name: "Maison à Toulouse" })).toBeTruthy();
     expect(selectedTab()).toBe("Mon planning");
-    expect(screen.queryByText("Aucune vente suivie pour le moment")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Exporter mes/ })).toBeNull();
+    expect(screen.queryByText("Aucun favori pour le moment")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ajouter mes audiences/ })).toBeNull();
     await openFavorites();
     expect(screen.getByText("Aucun favori pour le moment")).toBeTruthy();
   });
@@ -1467,7 +1474,7 @@ describe("FavoriteSales : « Mon planning »", () => {
 
     const undated = (await screen.findByRole("heading", { name: "Sans date" })).parentElement!;
     expect(undated.textContent).toContain("Maison à Toulouse");
-    expect(undated.textContent).toContain("Débloquée, pas dans vos favoris");
+    expect(undated.textContent).toContain("Débloquée");
     expect(screen.queryAllByRole("article")).toHaveLength(0);
   });
 
@@ -1485,7 +1492,7 @@ describe("FavoriteSales : « Mon planning »", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Vos ventes débloquées n’ont pas pu être chargées.");
-    expect(screen.queryByText("Aucune vente suivie pour le moment")).toBeNull();
+    expect(screen.queryByText("Aucun favori pour le moment")).toBeNull();
     expect(screen.queryAllByRole("article")).toHaveLength(withFavorites ? 2 : 0);
 
     fireEvent.click(within(alert).getByRole("button", { name: "Réessayer" }));
@@ -1499,7 +1506,6 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
 
     await screen.findByRole("article");
-    expect(screen.getByText("Vos ventes suivies.")).toBeTruthy();
     expect(mocks.fetchSaleUnlocksOverview).not.toHaveBeenCalled();
   });
 
@@ -1516,7 +1522,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     const section = title.closest("details")!;
     expect(section.open).toBe(false);
     expect(within(section).getByText("Appartement de 68 m² à Rangee")).toBeTruthy();
-    const exportButton = screen.getByRole("button", { name: /Exporter mes audiences/ });
+    const exportButton = screen.getByRole("button", { name: /Tout ajouter à mon agenda/ });
     expect(
       exportButton.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -1535,7 +1541,7 @@ describe("FavoriteSales : « Mon planning »", () => {
 
     expect(screen.getByText("Archivées (1)")).toBeTruthy();
     expect(screen.queryByText("Aucune vente à venir")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Exporter mes/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ajouter mes audiences/ })).toBeNull();
   });
 
   it("applique la relecture à la carte d'un favori débloqué dans « Mes favoris »", async () => {

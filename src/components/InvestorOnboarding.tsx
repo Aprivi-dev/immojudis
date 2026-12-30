@@ -34,7 +34,6 @@ import { saleDisplayTitle } from "@/lib/sale-title";
 import type { AuctionSale } from "@/lib/types";
 import type { PlanEntitlements } from "@/lib/plans";
 import { UNLOCK_HIGHLIGHTS_INLINE_TEXT } from "@/lib/sale-unlocks";
-import { cn } from "@/lib/utils";
 
 const steps = ["Votre secteur", "Vos critères", "Votre première recherche"];
 const HELP = "text-sm leading-relaxed text-ink-soft";
@@ -281,23 +280,7 @@ export function InvestorOnboarding({
         />
       }
     >
-      <ol aria-label="Étapes de démarrage" className="flex gap-2">
-        {steps.map((label, index) => (
-          <li
-            key={label}
-            aria-current={step === index ? "step" : undefined}
-            className={cn(
-              "size-3.5 border-[1.5px]",
-              index <= step ? "border-gold bg-gold" : "border-current",
-            )}
-          >
-            <span className="sr-only">
-              {index + 1}. {label}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-4 text-ink-soft">
+      <p className="text-ink-soft">
         Étape {step + 1} sur {steps.length}
       </p>
       <h1 ref={heading} tabIndex={-1} className="title-section mt-2 outline-none">
@@ -308,8 +291,7 @@ export function InvestorOnboarding({
         {step === 0 && (
           <div className="grid gap-7">
             <p className="leading-relaxed">
-              Choisissez où chercher. Tous les champs sont facultatifs et vos filtres resteront
-              modifiables dans le catalogue.
+              Tous les champs sont facultatifs, et modifiables ensuite dans le catalogue.
             </p>
             <AuthField label="Ville, département ou région">
               <input
@@ -323,10 +305,6 @@ export function InvestorOnboarding({
                 autoComplete="off"
               />
             </AuthField>
-            <p className={HELP}>
-              Les annonces disponibles dépendent des sources suivies. L’absence de résultat ne
-              signifie pas qu’aucune vente n’existe dans votre secteur.
-            </p>
           </div>
         )}
         {step === 1 && (
@@ -367,8 +345,7 @@ export function InvestorOnboarding({
               <FieldError id="starting-price-error" message={shownPriceError} />
             </div>
             <p id="starting-price-help" className={HELP}>
-              C’est le point de départ des enchères, hors frais et travaux. Le prix final peut le
-              dépasser : ce filtre n’est pas votre budget total d’acquisition.
+              Hors frais et travaux. Le prix final peut la dépasser.
             </p>
           </div>
         )}
@@ -497,7 +474,8 @@ export function InvestorOnboarding({
             {suggestedSale && suggestedDue ? (
               <div data-testid="onboarding-suggested-sale" className="leading-relaxed">
                 <p className="font-semibold">
-                  Pour finir : ouvrez cette vente et voyez son plafond (contenu selon la vente).
+                  Pour finir, ouvrez cette vente : son plafond s’y calcule quand les données le
+                  permettent.
                 </p>
                 <p className="title-item mt-4">{saleDisplayTitle(suggestedSale)}</p>
                 <p className="mt-2 text-ink-soft">
@@ -512,9 +490,9 @@ export function InvestorOnboarding({
               </div>
             ) : (
               <p data-testid="onboarding-next-action" className="font-semibold leading-relaxed">
-                Pour finir : ouvrez une vente{" "}
-                {criteria.department ? "de votre département" : "du catalogue"} et voyez le plafond
-                (contenu selon la vente).
+                Pour finir, ouvrez une vente{" "}
+                {criteria.department ? "de votre département" : "du catalogue"} : son plafond s’y
+                calcule quand les données le permettent.
               </p>
             )}
           </div>
@@ -545,15 +523,18 @@ export function InvestorOnboarding({
                     ? "Revenir à cette vente"
                     : suggestedSale
                       ? "Ouvrir cette vente"
-                      : "Voir les biens"
+                      : "Voir les ventes"
                   : "Continuer"}
             </Button>
           </div>
         </div>
       </form>
-      <Link href={returnTo ?? "/sales"} className="text-action mt-8 self-start">
-        {returnTo ? "Passer et revenir à la fiche" : "Passer et explorer le catalogue"}
-      </Link>
+      {/* À la dernière étape, les boutons mènent déjà à la fiche ou au catalogue. */}
+      {step < steps.length - 1 ? (
+        <Link href={returnTo ?? "/sales"} className="text-action mt-8 self-start">
+          {returnTo ? "Passer et revenir à la fiche" : "Passer et voir les ventes"}
+        </Link>
+      ) : null}
     </AuthPage>
   );
 }

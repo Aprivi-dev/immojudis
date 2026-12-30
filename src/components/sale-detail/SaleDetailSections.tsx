@@ -94,8 +94,8 @@ export function LawyerSection({ sale }: { sale: AuctionSale }) {
             {saleStatus
               ? saleStatus
               : isJudicial
-                ? "Prêt à enchérir ? Mandatez l’avocat compétent."
-                : "Préparez votre participation avec l’organisateur."}
+                ? "Choisir un avocat"
+                : "Contacter l’organisateur"}
           </h3>
           <p className="mt-3 max-w-xl leading-relaxed text-ink-soft">
             {saleStatus
@@ -127,9 +127,7 @@ export function LawyerSection({ sale }: { sale: AuctionSale }) {
               <a href="#rendez-vous" className={LAWYER_ACTION}>
                 Consulter les coordonnées du dossier
               </a>
-            ) : (
-              <p className="text-ink-soft">Coordonnées à confirmer par Immojudis.</p>
-            )}
+            ) : null}
             {isPersistedSale(sale) && isJudicial && !saleStatus ? (
               <LawyerReferralButton saleId={sale.id} className="min-h-11" />
             ) : null}

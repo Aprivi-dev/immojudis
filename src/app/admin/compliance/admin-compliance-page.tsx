@@ -12,12 +12,7 @@ import { PRIVACY_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 export function AdminCompliancePage() {
   const { isRefreshing, refresh } = useAdminRefresh([PRIVACY_REQUESTS_QUERY_KEY[0]]);
   return (
-    <AdminShell
-      title="Conformité"
-      description="Suivez les demandes réglementaires et les échéances."
-      onRefresh={() => void refresh()}
-      isRefreshing={isRefreshing}
-    >
+    <AdminShell title="Conformité" onRefresh={() => void refresh()} isRefreshing={isRefreshing}>
       <AdminPrivacyRequestsPanel />
     </AdminShell>
   );

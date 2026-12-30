@@ -133,9 +133,7 @@ function open(url: string) {
 async function requestAsVisitor(url: string): Promise<string> {
   state.auth = { user: null, loading: false };
   open(url);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Créer une alerte sur cette recherche" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "Créer une alerte" }));
   await waitFor(() => expect(state.push).toHaveBeenCalledTimes(1));
   const login = new URL(state.push.mock.calls[0][0], "https://immojudis.test");
   expect(login.pathname).toBe("/login");

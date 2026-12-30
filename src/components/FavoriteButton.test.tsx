@@ -142,7 +142,7 @@ describe("favorite vocabulary and onboarding", () => {
     );
   });
 
-  it("tells a Découverte account how many favourites it uses and links to the alerts", async () => {
+  it("tells a Découverte account how many favourites it uses and links to the list", async () => {
     mocks.read.mockResolvedValue([]);
     mocks.add.mockResolvedValue({
       favorite: { saleId: "sale" },
@@ -161,13 +161,9 @@ describe("favorite vocabulary and onboarding", () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledOnce());
     const [message, options] = mocks.toastSuccess.mock.calls[0];
     expect(message).toBe("Vente ajoutée aux favoris : 2 favoris sur 3.");
-    // « Voir mes ventes » puis l'alerte (repasse n° 27).
     render(<>{options.description}</>);
     expect(screen.getByRole("link", { name: "Voir mes ventes" }).getAttribute("href")).toBe(
       "/favoris",
-    );
-    expect(screen.getByRole("link", { name: /créer une alerte/ }).getAttribute("href")).toBe(
-      "/alertes",
     );
   });
 

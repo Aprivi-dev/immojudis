@@ -30,8 +30,7 @@ function AlertPromptCard({
 }
 
 /**
- * Sous les résultats vides ou peu nombreux : « Recevoir les nouvelles ventes de ce secteur ».
- * C'est le bouton d'alerte du catalogue (fréquence et case « email récapitulatif » non cochée
+ * Sous les résultats peu nombreux : créer une alerte sur la recherche. C'est le bouton d'alerte du catalogue (fréquence et case « email récapitulatif » non cochée
  * dans la fenêtre qui s'ouvre) ; un visiteur passe par la connexion et revient sur cette
  * recherche, ses filtres intacts.
  */
@@ -41,7 +40,7 @@ export function SectorAlertPrompt({
 }: {
   resultCount: number;
   /** Droits et actions du bouton d'alerte de la recherche, les mêmes partout sur la page. */
-  alertButton: Omit<ComponentProps<typeof SaveSearchButton>, "label">;
+  alertButton: ComponentProps<typeof SaveSearchButton>;
 }) {
   return (
     <AlertPromptCard
@@ -53,7 +52,7 @@ export function SectorAlertPrompt({
       }
       text="Les ventes sont référencées au fil des publications : recevez les nouvelles dès qu’elles correspondent à votre recherche."
     >
-      <SaveSearchButton {...alertButton} label="Recevoir les nouvelles ventes de ce secteur" />
+      <SaveSearchButton secondary {...alertButton} />
     </AlertPromptCard>
   );
 }

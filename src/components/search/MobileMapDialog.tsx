@@ -80,7 +80,7 @@ export function MobileMapDialog({
             }}
             className="fixed inset-0 z-50 bg-surface-tint outline-none"
           >
-            <DialogPrimitive.Title className="sr-only">Carte des annonces</DialogPrimitive.Title>
+            <DialogPrimitive.Title className="sr-only">Carte des ventes</DialogPrimitive.Title>
             <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-brand-navy/10 bg-white/95 px-3 backdrop-blur">
               <button
                 type="button"
@@ -93,8 +93,8 @@ export function MobileMapDialog({
               {/* Titre court : la phrase qui explique la limite est dans la légende de la carte. */}
               <span className="text-sm font-semibold text-ink-strong">
                 {totalCount > shownCount
-                  ? `${shownCount.toLocaleString("fr-FR")} sur ${totalCount.toLocaleString("fr-FR")} biens`
-                  : `${shownCount.toLocaleString("fr-FR")} biens sur la carte`}
+                  ? `${shownCount.toLocaleString("fr-FR")} sur ${totalCount.toLocaleString("fr-FR")} ventes`
+                  : `${shownCount.toLocaleString("fr-FR")} ventes sur la carte`}
               </span>
             </div>
             <div ref={show} className="h-full pt-14" />

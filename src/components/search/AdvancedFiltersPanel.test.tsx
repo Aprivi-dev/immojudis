@@ -50,10 +50,17 @@ describe("filtre « rendement minimal »", () => {
     renderDrawer();
 
     expect(screen.getByText("Rendement brut min. à la mise à prix")).toBeTruthy();
-    const note = screen.getByText(/Rendement brut calculé sur la mise à prix/);
-    // Le rendement d'un studio ou d'un T1 sans surface publiée est calculé sur 20 m² présumés : l'aide le dit.
-    expect(note.textContent).toBe(
-      "Rendement brut calculé sur la mise à prix, hors biens occupés (les biens loués restent inclus), avec un repère de loyer départemental (indicatif). La fiche, les alertes, les exports et les statistiques utilisent la carte des loyers de l’ANIL (par commune, charges comprises) : une même vente peut donc donner deux chiffres différents. Un studio ou un appartement d'une pièce sans surface publiée compte pour une surface provisoire de 20 m².",
+    expect(
+      screen.getByText(
+        "Calculé sur la mise à prix, hors biens occupés (les biens loués restent inclus).",
+      ),
+    ).toBeTruthy();
+    // Le détail est replié. Le rendement d'un studio ou d'un T1 sans surface publiée est calculé sur
+    // 20 m² présumés : l'aide le dit.
+    const details = screen.getByText("Comment ce rendement est calculé").closest("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("p")!.textContent).toBe(
+      "Le loyer vient d’un repère départemental. La fiche, les alertes, les exports et les statistiques utilisent la carte des loyers de l’ANIL (par commune, charges comprises) : une même vente peut donc donner deux chiffres différents. Un studio ou un appartement d'une pièce sans surface publiée compte pour une surface provisoire de 20 m².",
     );
     // La mention de la Licence Ouverte n'apparaît qu'à côté de ce qui vient réellement de l'ANIL.
     expect(document.querySelector("[data-rent-source-notice]")).toBeNull();
@@ -169,7 +176,7 @@ describe("filtres sur mobile", () => {
 
   it("appelle le critère de note par son nom clair, sans « Score min »", () => {
     renderDrawer();
-    expect(screen.getByText("Note minimale (classement Immojudis)")).toBeTruthy();
+    expect(screen.getByText("Score d’investissement minimum")).toBeTruthy();
     expect(screen.queryByText("Score min")).toBeNull();
   });
 
@@ -202,12 +209,12 @@ describe("filtres sur mobile", () => {
         onReset={vi.fn()}
       />,
     );
-    expect(
-      screen.getByRole("button", { name: /^Afficher 1\s646 annonces$/ }).textContent,
-    ).toContain("annonces");
+    expect(screen.getByRole("button", { name: /^Afficher 1\s646 ventes$/ }).textContent).toContain(
+      "ventes",
+    );
     for (const [resultCount, label] of [
-      [1, "Afficher l'annonce"],
-      [0, "Aucune annonce : élargir"],
+      [1, "Afficher la vente"],
+      [0, "Afficher les résultats"],
       [null, "Afficher les résultats"],
       [undefined, "Afficher les résultats"],
     ] as const) {
@@ -225,7 +232,7 @@ describe("filtres sur mobile", () => {
     }
   });
 
-  it("le bouton referme toujours la fenêtre, même quand il propose d'élargir", () => {
+  it("le bouton referme toujours la fenêtre, même sans résultat, qui est dit à côté", () => {
     const onClose = vi.fn();
     render(
       <MobileFilterDrawer
@@ -237,15 +244,16 @@ describe("filtres sur mobile", () => {
         onReset={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Aucune annonce : élargir" }));
+    expect(screen.getByRole("status").textContent).toBe("Aucune vente avec ces critères.");
+    fireEvent.click(screen.getByRole("button", { name: "Afficher les résultats" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("showResultsLabel", () => {
   it("annonce le total avec les séparateurs français", () => {
-    expect(showResultsLabel(2)).toBe("Afficher 2 annonces");
-    expect(showResultsLabel(12345).replace(/\s/g, " ")).toBe("Afficher 12 345 annonces");
+    expect(showResultsLabel(2)).toBe("Afficher 2 ventes");
+    expect(showResultsLabel(12345).replace(/\s/g, " ")).toBe("Afficher 12 345 ventes");
   });
 });
 
@@ -321,7 +329,7 @@ describe("valider avec un critère chiffré illisible", () => {
     expect(document.activeElement).toBe(field);
 
     type(label, "60");
-    fireEvent.click(screen.getByRole("button", { name: "Afficher 60 annonces" }));
+    fireEvent.click(screen.getByRole("button", { name: "Afficher 60 ventes" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -343,7 +351,7 @@ describe("valider avec un critère chiffré illisible", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Réinitialiser" }));
     expect(field.value).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: "Afficher 60 annonces" }));
+    fireEvent.click(screen.getByRole("button", { name: "Afficher 60 ventes" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

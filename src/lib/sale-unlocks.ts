@@ -1,4 +1,4 @@
-import { ceilingTermText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
+import { ceilingTermText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { isFreeUnlockAvailable } from "@/lib/free-unlock-available";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
@@ -131,38 +131,27 @@ export function unlockedItemsText({
   return `l’analyse complète de la vente (${items.slice(0, -1).join(", ")} et ${items[items.length - 1]})`;
 }
 
-/** Ce qui entoure le nom du plafond dans les deux textes courts ci-dessous. */
+/** Ce qui entoure le nom du plafond dans le texte court ci-dessous. */
 const UNLOCK_HIGHLIGHTS_PREFIX = "l’analyse complète de la vente : ";
 const UNLOCK_HIGHLIGHTS_REST =
   ", estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente";
 
 /**
- * Les éléments que l'on cite en un mot pour présenter le compte gratuit (accueil). Une version
- * courte de `unlockedItemsText` : `sale-unlocks.test.ts` vérifie que chacun y figure, pour que les
- * deux ne dérivent pas. Ce qu'un déblocage ouvre dépend de la vente (le plafond n'existe que pour
- * les ventes dont un régime de frais est ouvert, et son nom change : « enchère plafond » ou « offre
- * plafond ») : on le dit, on ne promet pas la même chose pour toutes. `open` : les régimes ouverts
- * (tous ceux qui sont définis par défaut).
- */
-export function unlockHighlightsText(open?: readonly FeeRegimeKey[]): string {
-  return `${UNLOCK_HIGHLIGHTS_PREFIX}${ceilingTermWithScopeText(open)}${UNLOCK_HIGHLIGHTS_REST}`;
-}
-
-/**
- * La même liste sans précision entre parenthèses, pour une phrase qui la met déjà entre
- * parenthèses (onboarding).
+ * Les éléments que l'on cite en un mot pour présenter le compte gratuit (inscription, accueil du
+ * compte, email). Une version courte de `unlockedItemsText` : `sale-unlocks.test.ts` vérifie que
+ * chacun y figure, pour que les deux ne dérivent pas. Ce qu'un déblocage ouvre dépend de la vente (le
+ * plafond n'existe que pour les ventes dont un régime de frais est ouvert, et son nom change :
+ * « enchère plafond » ou « offre plafond ») : on le dit, on ne promet pas la même chose pour toutes.
+ * `open` : les régimes ouverts (tous ceux qui sont définis par défaut).
  */
 export function unlockHighlightsInlineText(open?: readonly FeeRegimeKey[]): string {
   return `${UNLOCK_HIGHLIGHTS_PREFIX}${ceilingTermText(open)}${UNLOCK_HIGHLIGHTS_REST}`;
 }
 
-// Ces deux textes sont ceux de `unlockHighlightsText()` et `unlockHighlightsInlineText()` pour les
-// régimes ouverts par défaut (tous ceux qui sont définis). Le nom du plafond y est écrit en toutes
-// lettres pour que les pages qui les citent (accueil, connexion, accueil du compte, favoris)
-// n'embarquent pas le calcul des termes ; `sale-unlocks.test.ts` vérifie qu'ils restent égaux à ce
-// calcul. Le début et la fin sont ceux des deux fonctions : écrits une seule fois, ce module étant
-// recopié dans le JavaScript de nombreuses pages (`scripts/check-build-budgets.mjs`).
-export const UNLOCK_HIGHLIGHTS_TEXT = `${UNLOCK_HIGHLIGHTS_PREFIX}enchère plafond (ventes au tribunal et ventes notariales à la bougie) ou offre plafond (ventes notariales interactives)${UNLOCK_HIGHLIGHTS_REST}`;
+// Le texte de `unlockHighlightsInlineText()` pour les régimes ouverts par défaut (tous ceux qui sont
+// définis). Le nom du plafond y est écrit en toutes lettres pour que les pages qui le citent
+// (connexion, accueil du compte) n'embarquent pas le calcul des termes ; `sale-unlocks.test.ts`
+// vérifie qu'il reste égal à ce calcul.
 export const UNLOCK_HIGHLIGHTS_INLINE_TEXT = `${UNLOCK_HIGHLIGHTS_PREFIX}enchère plafond ou offre plafond${UNLOCK_HIGHLIGHTS_REST}`;
 
 /** « Cette vente ne peut pas être débloquée pour le moment. » */

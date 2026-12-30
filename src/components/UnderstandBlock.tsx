@@ -9,17 +9,14 @@ import { EXISTING_GUIDE, type ResourceSummary } from "@/lib/resource-articles";
  * vers des pages publiques : il sert au lecteur autant qu'au maillage interne.
  */
 export function UnderstandBlock({
-  intro,
   articles,
   children,
 }: {
-  intro?: ReactNode;
   articles: readonly ResourceSummary[];
   children?: ReactNode;
 }) {
   return (
     <SplitSection id="comprendre" title="Pour comprendre">
-      {intro ? <p className="mb-6 max-w-[45rem] text-ink-soft">{intro}</p> : null}
       <ul className="border-b border-rule">
         <li>
           <Link href={EXISTING_GUIDE.href} className="ruled-link">

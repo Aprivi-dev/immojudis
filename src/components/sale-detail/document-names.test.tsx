@@ -238,7 +238,7 @@ it.each([
       document.querySelectorAll('[role="dialog"] a[href*="MARTINEAU"]').length,
     ).toBeGreaterThan(FILES.length);
     expect(shown()).not.toContain("MARTINEAU");
-    fireEvent.click(screen.getByRole("button", { name: /^Exporter/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le dossier" }));
     const packet = await (mocks.downloadBlob.mock.calls[0][0] as Blob).text();
     expect(packet).toContain("- Pièce jointe — À relire (https://");
     expect(packet.replace(/https:\S+/g, "")).not.toContain("MARTINEAU");

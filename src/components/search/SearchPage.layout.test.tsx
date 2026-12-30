@@ -136,22 +136,18 @@ describe("/sales : avant la première annonce", () => {
     renderPage({});
     await screen.findAllByRole("article");
     const place = screen.getByRole("textbox", { name: "Ville, département ou région" });
-    const csv = screen.getByRole("button", { name: "Exporter en CSV" });
-    const alert = screen.getByRole("button", { name: "Créer une alerte sur cette recherche" });
+    const csv = screen.getByRole("button", { name: "Exporter en CSV (offre Analyse)" });
+    const alert = screen.getByRole("button", { name: "Créer une alerte" });
     expect(before(csv, place)).toBe(true);
     expect(before(alert, place)).toBe(true);
   });
 
-  it("n'a plus les trois liens d'aide avant les annonces : ils sont au pied de la liste", async () => {
+  it("n'a pas de liens d'aide avant les annonces : ils sont au pied de la liste", async () => {
     renderPage({});
     const cards = await screen.findAllByRole("article");
     const help = screen.getByRole("region", { name: "Aide à la lecture des résultats" });
 
     expect(before(cards.at(-1)!, help)).toBe(true);
-    const types = within(help).getByRole("link", {
-      name: "Quelle différence entre les types de vente ?",
-    });
-    expect(types.getAttribute("href")).toBe("/ventes-immobilieres-judiciaires#differences");
     expect(within(help).getByRole("link", { name: "Audiences de la semaine" })).toBeTruthy();
     expect(within(help).getByText("Comment sont classées les annonces ?")).toBeTruthy();
     // Un seul exemplaire de chaque, et rien devant la première annonce.
@@ -211,9 +207,7 @@ describe("/sales sans résultat", () => {
     expect(screen.getByRole("button", { name: "Voir toute la France" })).toBeTruthy();
     // Et l'alerte, dans l'état vide lui-même, sans second encart d'alerte sous la liste.
     const empty = screen.getByRole("heading", { name: "Aucune vente trouvée" }).parentElement!;
-    expect(
-      within(empty).getByRole("button", { name: "Me prévenir des prochaines ventes ici" }),
-    ).toBeTruthy();
+    expect(within(empty).getByRole("button", { name: "Créer une alerte" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Être prévenu des nouvelles ventes" })).toBeNull();
   });
 

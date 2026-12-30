@@ -54,14 +54,6 @@ describe("MapPreview", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("explique ce qui se passe réellement : clic ou molette sur le cadre, ni survol ni page", () => {
-    render(<MapPreview onStart={vi.fn()} figure={figure} />);
-    const help = screen.getByText(/Elle s’affiche aussi/);
-    expect(help.textContent).toMatch(/cliquez ou faites défiler la molette sur ce cadre/);
-    expect(help.textContent).not.toMatch(/souris/);
-    expect(help.textContent).not.toMatch(/défiler la page/);
-  });
-
   it("garde la figure décorative hors de l'arbre d'accessibilité", () => {
     const { container } = render(<MapPreview onStart={vi.fn()} figure={figure} />);
     expect(container.querySelector('[aria-hidden="true"]')).not.toBeNull();

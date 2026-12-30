@@ -96,7 +96,7 @@ describe("AdminCatalogueQualityPanel", () => {
 
   it("affiche un état vide tant qu'aucun cliché n'existe", async () => {
     renderPanel({ snapshot: null, alerts: [] });
-    expect(await screen.findByText(/Aucun cliché pour l’instant/)).toBeTruthy();
+    expect(await screen.findByText(/Aucune mesure pour l’instant/)).toBeTruthy();
     expect(screen.getByText("Aucune alerte qualité ouverte.")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });

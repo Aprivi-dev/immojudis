@@ -341,7 +341,7 @@ describe("/sales : compte reconnu avec une liste publique déjà affichée", () 
     view.rerender(page(client));
     expect(cards()).toHaveLength(24);
     expect(skeletonShown()).toBe(false);
-    expect(screen.getByText(/2\s?276 annonces/)).toBeTruthy();
+    expect(screen.getByText(/^2\s?276 ventes$/)).toBeTruthy();
     // La liste publique reste en mode aperçu (comme dans le HTML) et rien de connecté n'est lu.
     // Le cœur est désactivé et le dit (au lieu d'un clic sans effet).
     expect(firstHeart().getAttribute("aria-disabled")).toBe("true");
@@ -380,7 +380,7 @@ describe("/sales : compte reconnu avec une liste publique déjà affichée", () 
     expect(countLoading()).toBe(true);
     await act(async () => count.resolve(2));
     await waitFor(() => expect(countLoading()).toBe(false));
-    expect(screen.getByText(/2 annonces/)).toBeTruthy();
+    expect(screen.getByText(/^2 ventes$/)).toBeTruthy();
   });
 
   it("le champ réservé n'apparaît ni avant la réponse sur les droits ni dans la liste publique, mais la liste connectée, lancée, le rend", async () => {
@@ -572,7 +572,7 @@ describe("/sales : total de la liste publique", () => {
 
     expect(cards()).toHaveLength(24);
     expect(countLoading()).toBe(true);
-    expect(bodyText()).not.toMatch(/24\s+annonces/);
+    expect(bodyText()).not.toMatch(/24\s+(annonces|ventes)/);
   });
 
   it("avec le total public, il est affiché tel quel", () => {
@@ -583,7 +583,7 @@ describe("/sales : total de la liste publique", () => {
     view.rerender(page(client));
 
     expect(countLoading()).toBe(false);
-    expect(screen.getByText(/2\s?276 annonces/)).toBeTruthy();
+    expect(screen.getByText(/^2\s?276 ventes$/)).toBeTruthy();
   });
 });
 

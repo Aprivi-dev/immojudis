@@ -1,11 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Clock from "lucide-react/dist/esm/icons/clock.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { useState } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminPill } from "@/components/admin/admin-pill";
+import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
 import { formatDate, formatDateTime, formatShortDate } from "@/lib/format/dates";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
@@ -20,11 +19,7 @@ import {
   updateAdminPrivacyRequest,
 } from "@/lib/client-api";
 import { downloadBlob } from "@/lib/download-blob";
-import {
-  CONTRACT_WITHDRAWAL_RESPONSE_DAYS,
-  privacyDeadlineLabel,
-  privacyResponseDelayLabel,
-} from "@/lib/privacy-deadline";
+import { privacyDeadlineLabel, privacyResponseDelayLabel } from "@/lib/privacy-deadline";
 import { privacyRequestTypeLabel } from "@/lib/privacy-request-types";
 import {
   isKnownResolution,
@@ -40,12 +35,11 @@ import type {
   PrivacyRequestStatus,
 } from "@/lib/privacy-requests";
 import { AdminPagination } from "@/components/admin/AdminPagination";
-import { adminOfTotal } from "@/lib/admin-pagination";
 import { PRIVACY_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 
 const statusOptions: Array<{ value: PrivacyRequestStatus; label: string }> = [
   { value: "received", label: "Reçue" },
-  { value: "identity_verification", label: "Vérification identité" },
+  { value: "identity_verification", label: "Identité à vérifier" },
   { value: "in_review", label: "En cours" },
   { value: "completed", label: "Traitée" },
   { value: "rejected", label: "Rejetée / clôturée" },
@@ -54,7 +48,7 @@ const statusOptions: Array<{ value: PrivacyRequestStatus; label: string }> = [
 export function AdminPrivacyRequestsPanel() {
   const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
-  const { data, isLoading, isFetching, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [...PRIVACY_REQUESTS_QUERY_KEY, offset],
     queryFn: () => fetchAdminPrivacyRequests({ offset }),
     staleTime: 30_000,
@@ -130,53 +124,45 @@ export function AdminPrivacyRequestsPanel() {
     ).length;
 
   return (
-    <section className="admin-panel mt-6 rounded-lg p-5 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold-text">
-            <ShieldCheck className="h-4 w-4" />
-            Gouvernance des données
-          </div>
-          <h2 className="mt-3 font-display text-2xl">Demandes RGPD et rétractations</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {openCount} demande{openCount > 1 ? "s" : ""} ouverte{openCount > 1 ? "s" : ""}
-            {overdueCount ? ` · ${overdueCount} en retard` : " · aucune échéance dépassée"}.
-          </p>
-          {dueSoonCount ? (
-            <p
-              role="alert"
-              className="mt-2 rounded-lg border border-warning/25 bg-warning-tint px-3 py-2 text-sm font-semibold text-warning"
-            >
-              {dueSoonCount} demande{dueSoonCount > 1 ? "s" : ""} à traiter avant J-7 : l'échéance
-              d'un mois approche.
-            </p>
-          ) : null}
-        </div>
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-semibold ${overdueCount ? "border-red-300/30 bg-red-400/10 text-danger" : "border-emerald-300/25 bg-success-tint text-success"}`}
-        >
-          Délai cible : 1 mois ({CONTRACT_WITHDRAWAL_RESPONSE_DAYS} jours pour une rétractation)
-        </span>
-      </div>
-
-      {isLoading ? <p className="mt-5 text-sm text-muted-foreground">Chargement…</p> : null}
-      {error ? (
-        <p className="mt-5 text-sm text-danger">
-          {queryErrorMessage(error, "Demandes indisponibles")}
-        </p>
-      ) : null}
+    <section className="admin-panel p-5 sm:p-6">
+      <h2 className="text-lg font-semibold text-brand-navy">Demandes RGPD et rétractations</h2>
       {data ? (
-        <p className="mt-4 text-xs text-muted-foreground">
-          {requests.length} demande{requests.length > 1 ? "s" : ""} récente
-          {requests.length > 1 ? "s" : ""} affichée{requests.length > 1 ? "s" : ""}
-          {adminOfTotal(data.total)}. Les compteurs ouverts et en retard couvrent toute la file.
+        <p className="mt-1 text-sm text-ink-soft">
+          {openCount} demande{openCount > 1 ? "s" : ""} ouverte{openCount > 1 ? "s" : ""}
+          {overdueCount ? (
+            <strong className="text-danger">, dont {overdueCount} en retard</strong>
+          ) : null}
         </p>
       ) : null}
-      {!isLoading && !requests.length ? (
-        <p className="mt-5 text-sm text-muted-foreground">Aucune demande enregistrée.</p>
+      {dueSoonCount ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-lg border border-warning/25 bg-warning-tint px-3 py-2 text-sm font-semibold text-warning"
+        >
+          {dueSoonCount} demande{dueSoonCount > 1 ? "s" : ""} à traiter dans les 7 jours.
+        </p>
       ) : null}
 
-      <div className="mt-5 space-y-3">
+      {isLoading ? (
+        <p role="status" className="mt-5 text-sm text-ink-soft">
+          Chargement des demandes…
+        </p>
+      ) : null}
+      {error ? (
+        <AdminQueryErrorNotice
+          className="mt-5"
+          error={error}
+          fallback="Demandes indisponibles"
+          hasData={Boolean(data)}
+          isRetrying={isFetching}
+          onRetry={() => void refetch()}
+        />
+      ) : null}
+      {data && !requests.length ? (
+        <p className="mt-5 text-sm text-ink-soft">Aucune demande enregistrée.</p>
+      ) : null}
+
+      <div className="mt-5 divide-y divide-brand-navy/10">
         {requests.map((request) => (
           <PrivacyRequestEditor
             // Demande changée côté serveur : la fiche repart de la version rechargée.
@@ -235,14 +221,23 @@ const PURCHASE_STATE_LABELS: Record<string, string> = {
 
 type IdentityStatus = "authenticated" | "additional_verification_required" | "verified";
 
-const NOTIFICATION_LABELS: Record<string, string> = {
-  sent: "envoyé",
-  pending: "en attente",
-  failed: "en échec",
-};
-
-function notificationLabel(status: string | null | undefined): string {
-  return status ? (NOTIFICATION_LABELS[status] ?? status) : "non suivi";
+/** Emails de la demande qui ne sont pas partis ; un envoi réussi ne se signale pas. */
+function undeliveredNotifications(
+  notifications: PrivacyRequestAdminSummary["notifications"],
+): string[] {
+  return (
+    [
+      ["Email à l’exploitation", notifications?.operator],
+      ["Accusé de réception", notifications?.acknowledgement],
+      ["Email de clôture", notifications?.closure],
+    ] as const
+  ).flatMap(([label, status]) =>
+    status === "failed"
+      ? [`${label} : envoi en échec`]
+      : status === "pending"
+        ? [`${label} : pas encore parti`]
+        : [],
+  );
 }
 
 function PrivacyRequestEditor({
@@ -283,26 +278,26 @@ function PrivacyRequestEditor({
   const terminal = status === "completed" || status === "rejected";
   const closed = request.status === "completed" || request.status === "rejected";
   // Le refus est motivé dans l'email de clôture : exigé seulement au moment de clore.
+  const undelivered = undeliveredNotifications(request.notifications);
   const missingResponse = status === "rejected" && !closed && !response.trim();
 
   return (
-    <article className="admin-panel rounded-lg p-4">
+    <article className="py-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold text-foreground">
           {privacyRequestTypeLabel(request.requestType)}
         </h3>
-        <span className="text-xs text-muted-foreground">{request.requesterEmail}</span>
+        <span className="text-sm text-muted-foreground">{request.requesterEmail}</span>
       </div>
       {request.withdrawalDeclarant ? (
         <p className="mt-2 text-xs text-muted-foreground">
           Prénom et nom déclarés : {request.withdrawalDeclarant}
         </p>
       ) : null}
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+      <p className="mt-2 text-sm leading-relaxed text-brand-navy">
         {request.message || "Aucune précision fournie."}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Clock className="h-3.5 w-3.5 text-gold-text" />
         Reçue le {formatShortDate(request.submittedAt)} · échéance {formatShortDate(request.dueAt)}{" "}
         ({privacyResponseDelayLabel(request.requestType)})
         {request.deadline ? (
@@ -315,23 +310,18 @@ function PrivacyRequestEditor({
           </AdminPill>
         ) : null}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Exploitation prévenue : {notificationLabel(request.notifications?.operator)} · accusé de
-        réception : {notificationLabel(request.notifications?.acknowledgement)}
-        {request.notifications?.closure
-          ? ` · email de clôture : ${notificationLabel(request.notifications.closure)}`
-          : ""}
-        .
-      </p>
+      {undelivered.length ? (
+        <p className="mt-2 text-sm text-warning">{undelivered.join(" · ")}</p>
+      ) : null}
 
       <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <label className="grid gap-2 text-sm font-medium text-brand-navy">
           Statut
           <select
             value={status}
             disabled={busy}
             onChange={(event) => setStatus(event.target.value as PrivacyRequestStatus)}
-            className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+            className="admin-template-input"
           >
             {statusOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -340,26 +330,26 @@ function PrivacyRequestEditor({
             ))}
           </select>
         </label>
-        <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <label className="grid gap-2 text-sm font-medium text-brand-navy">
           Vérification d’identité
           <select
             value={identityStatus}
             disabled={busy}
             onChange={(event) => setIdentityStatus(event.target.value as IdentityStatus)}
-            className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+            className="admin-template-input"
           >
             <option value="authenticated">Compte authentifié</option>
             <option value="additional_verification_required">Complément requis</option>
             <option value="verified">Identité vérifiée</option>
           </select>
         </label>
-        <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
+        <label className="grid gap-2 text-sm font-medium text-brand-navy md:col-span-2">
           Issue de la demande {terminal ? "(obligatoire)" : ""}
           <select
             value={otherResolution ? OTHER_RESOLUTION : proposedCode}
             disabled={busy}
             onChange={(event) => setResolutionChoice(event.target.value)}
-            className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+            className="admin-template-input"
           >
             <option value="">À choisir</option>
             {resolutionCodes.map((code) => (
@@ -367,23 +357,23 @@ function PrivacyRequestEditor({
                 {resolutionLabel(code)}
               </option>
             ))}
-            <option value={OTHER_RESOLUTION}>Autre (saisir un code)</option>
+            <option value={OTHER_RESOLUTION}>Autre issue</option>
           </select>
         </label>
         {otherResolution ? (
-          <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
-            Autre code de résolution
+          <label className="grid gap-2 text-sm font-medium text-brand-navy md:col-span-2">
+            Précisez l’issue
             <input
               value={freeCode}
               maxLength={120}
               disabled={busy}
               onChange={(event) => setFreeCode(event.target.value)}
-              className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+              className="admin-template-input"
             />
           </label>
         ) : null}
-        <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
-          Journal opérateur
+        <label className="grid gap-2 text-sm font-medium text-brand-navy md:col-span-2">
+          Notes internes
           <textarea
             value={operatorNotes}
             maxLength={8000}
@@ -391,10 +381,10 @@ function PrivacyRequestEditor({
             disabled={busy}
             onChange={(event) => setOperatorNotes(event.target.value)}
             placeholder="Vérifications, données remises, motif d’une limitation ou d’un refus…"
-            className="resize-y rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+            className="admin-template-input resize-y"
           />
         </label>
-        <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
+        <label className="grid gap-2 text-sm font-medium text-brand-navy md:col-span-2">
           Réponse au demandeur{" "}
           {status === "rejected" && !closed ? "(obligatoire : motifs du refus)" : ""}
           <textarea
@@ -404,7 +394,7 @@ function PrivacyRequestEditor({
             disabled={busy || closed}
             onChange={(event) => setResponse(event.target.value)}
             placeholder="Reprise dans l’email de clôture envoyé au demandeur : suites données, motifs d’un refus."
-            className="resize-y rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+            className="admin-template-input resize-y"
           />
         </label>
       </div>
@@ -414,8 +404,8 @@ function PrivacyRequestEditor({
       {(request.requestType === "access" || request.requestType === "portability") &&
       request.subjectKind === "information_agent_professional" &&
       !terminal ? (
-        <div className="mt-4 rounded-lg border border-border p-3">
-          <p className="text-xs text-muted-foreground">
+        <div className="mt-4 border-t border-brand-navy/10 pt-4">
+          <p className="text-sm text-muted-foreground">
             Professionnel contacté par l'agent d'information (sans compte, adresse vérifiée par le
             lien signé de l'email). Le fichier est à envoyer à l'adresse du demandeur, pas ailleurs.
           </p>
@@ -423,7 +413,7 @@ function PrivacyRequestEditor({
             type="button"
             disabled={busy}
             onClick={() => onExportProfessional(request.id)}
-            className="mt-3 rounded-lg border border-brand-navy/30 px-4 py-2 text-xs font-bold disabled:opacity-50"
+            className="admin-button-secondary mt-3"
           >
             Télécharger les données du professionnel (JSON)
           </button>
@@ -433,8 +423,8 @@ function PrivacyRequestEditor({
       request.subjectKind === "account" &&
       request.userId &&
       !terminal ? (
-        <div className="mt-4 rounded-lg border border-border p-3">
-          <p className="text-xs text-muted-foreground">
+        <div className="mt-4 border-t border-brand-navy/10 pt-4">
+          <p className="text-sm text-muted-foreground">
             Titulaire d'un compte : l'export reprend les données effacées avec le compte (même
             liste), les achats et paiements que l'effacement garde, le compte et ses demandes, sans
             secret ni identifiant technique. Le fichier est à envoyer à l'adresse du demandeur, pas
@@ -444,7 +434,7 @@ function PrivacyRequestEditor({
             type="button"
             disabled={busy}
             onClick={() => onExportAccount(request.id)}
-            className="mt-3 rounded-lg border border-brand-navy/30 px-4 py-2 text-xs font-bold disabled:opacity-50"
+            className="admin-button-secondary mt-3"
           >
             Télécharger les données du compte (JSON)
           </button>
@@ -468,7 +458,7 @@ function PrivacyRequestEditor({
               ...(response.trim() ? { response } : {}),
             })
           }
-          className="ij-signup-button inline-flex items-center justify-center px-4 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
+          className="admin-button-primary"
         >
           Enregistrer le traitement
         </button>
@@ -528,7 +518,7 @@ function WithdrawalSection({
   const yesNo = (value: boolean | null | undefined) =>
     value == null ? "inconnu" : value ? "oui" : "non";
   return (
-    <div className="mt-4 rounded-lg border border-gold/25 bg-gold/5 p-3 text-xs">
+    <div className="mt-4 border-t border-brand-navy/10 pt-4 text-sm">
       <p className="font-semibold text-foreground">Exécuter la rétractation</p>
       {purchase ? (
         <>
@@ -596,7 +586,7 @@ function WithdrawalSection({
               setWithdrawalMode(event.target.value as "prorata" | "full");
               setArmed(false);
             }}
-            className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs text-foreground"
+            className="admin-template-input sm:w-auto"
           >
             <option value="prorata">Remboursement au prorata du service fourni</option>
             <option value="full">Remboursement intégral</option>
@@ -611,14 +601,14 @@ function WithdrawalSection({
                 setArmed(false);
                 onWithdraw(purchase ? "full" : withdrawalMode, late && lateConfirmed);
               }}
-              className="rounded-lg bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              className="admin-button-danger"
             >
               {purchase ? "Confirmer : rembourser l’achat" : "Confirmer : résilier et rembourser"}
             </button>
             <button
               type="button"
               onClick={() => setArmed(false)}
-              className="rounded-lg border border-brand-navy/10 px-3 py-2 text-xs"
+              className="admin-button-secondary"
             >
               Annuler
             </button>
@@ -628,7 +618,7 @@ function WithdrawalSection({
             type="button"
             disabled={blocked}
             onClick={() => setArmed(true)}
-            className="rounded-lg border border-red-400/40 px-4 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
+            className="admin-button-danger"
           >
             {purchase ? "Rembourser l’achat" : "Résilier et rembourser"}
           </button>
@@ -652,6 +642,7 @@ function ErasureSection({
   onErase: (input: PrivacyErasureExecuteInput) => void;
 }) {
   const [confirmEmail, setConfirmEmail] = useState("");
+  const identityVerified = request.identityStatus === "verified";
   const professional = request.subjectKind === "information_agent_professional";
   const guard = useQuery({
     queryKey: [...PRIVACY_REQUESTS_QUERY_KEY, "erasure-guard", request.id],
@@ -669,18 +660,18 @@ function ErasureSection({
       confirmations.every((reason) => confirmed.includes(reason)));
   return (
     <div className="mt-4 rounded-lg border border-danger/25 bg-danger-tint p-3">
-      <p className="text-xs text-danger">
+      <p className="text-sm text-danger">
         {professional
-          ? "Exécuter l'effacement supprime définitivement les messages, dossiers et pièces de l'agent d'information liés à cette adresse, qui reste sur la liste des contacts à ne plus solliciter. Traitez d'abord les « Retraits à faire » de cette adresse : après l'effacement, les valeurs affichées ne peuvent plus être listées."
+          ? "L'effacement supprime définitivement les messages, dossiers et pièces de l'agent d'information liés à cette adresse, qui reste sur la liste des contacts à ne plus solliciter. Traitez d'abord les « Retraits à faire » de cette adresse : après l'effacement, les valeurs affichées ne peuvent plus être listées."
           : request.userId
-            ? "Exécuter l'effacement supprime définitivement les clients Stripe, les données applicatives et le compte. Les preuves d'achat (acceptation des conditions, achats, paiements) sont gardées jusqu'à 10 ans, détachées du compte."
-            : "Le compte n'existe plus : l'exécution termine ce qui ne dépend pas de lui (clients Stripe, journal des emails et invitations à cette adresse) et clôt la demande."}{" "}
-        Identité vérifiée requise ; action irréversible. Le demandeur reçoit un email de clôture.
+            ? "L'effacement supprime définitivement les clients Stripe, les données applicatives et le compte. Les preuves d'achat (acceptation des conditions, achats, paiements) sont gardées jusqu'à 10 ans, détachées du compte."
+            : "Le compte n'existe plus : l'effacement termine ce qui ne dépend pas de lui (clients Stripe, journal des emails et invitations à cette adresse) et clôt la demande."}{" "}
+        Action irréversible. Le demandeur reçoit un email de clôture.
       </p>
       {refusals.length ? (
         <div
           role="alert"
-          className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-2 text-xs text-warning"
+          className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-3 text-sm text-warning"
         >
           <p className="font-semibold">Effacement impossible pour l'instant :</p>
           <ul className="mt-1 list-disc space-y-1 pl-4">
@@ -694,7 +685,7 @@ function ErasureSection({
         </div>
       ) : null}
       {confirmations.length ? (
-        <fieldset className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-2 text-xs text-warning">
+        <fieldset className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-3 text-sm text-warning">
           <legend className="font-semibold">Ne changera plus, à confirmer un par un&nbsp;:</legend>
           {confirmations.map((reason) => (
             <label key={reason} className="mt-1 flex items-start gap-2">
@@ -716,7 +707,7 @@ function ErasureSection({
         </fieldset>
       ) : null}
       {guard.error ? (
-        <p className="mt-2 text-xs text-danger">
+        <p className="mt-2 text-sm text-danger">
           {queryErrorMessage(guard.error, "Vérification avant effacement impossible")}
         </p>
       ) : null}
@@ -727,16 +718,17 @@ function ErasureSection({
           onChange={(event) => setConfirmEmail(event.target.value)}
           placeholder="Retapez l'email du demandeur pour confirmer"
           aria-label="Email du demandeur pour confirmer l'effacement"
-          className="flex-1 rounded-lg border border-danger/25 bg-card px-3 py-2 text-xs text-foreground"
+          className="admin-template-input flex-1 bg-card text-foreground"
         />
         <button
           type="button"
           disabled={
             busy ||
-            request.identityStatus !== "verified" ||
-            confirmEmail.trim().toLowerCase() !== request.requesterEmail.toLowerCase() ||
-            !cleared
+            !identityVerified ||
+            !cleared ||
+            confirmEmail.trim().toLowerCase() !== request.requesterEmail.toLowerCase()
           }
+          aria-describedby={identityVerified ? undefined : `erasure-blocked-${request.id}`}
           onClick={() =>
             onErase({
               requestId: request.id,
@@ -744,11 +736,16 @@ function ErasureSection({
               ...(confirmations.length ? { confirmedReasons: confirmations } : {}),
             })
           }
-          className="rounded-lg border border-danger bg-card px-4 py-2 text-xs font-bold text-danger disabled:cursor-not-allowed disabled:opacity-50"
+          className="admin-button-danger bg-card text-danger"
         >
-          Exécuter l'effacement
+          Effacer définitivement
         </button>
       </div>
+      {identityVerified ? null : (
+        <p id={`erasure-blocked-${request.id}`} className="mt-2 text-sm font-semibold text-danger">
+          Enregistrez d'abord l'identité comme vérifiée.
+        </p>
+      )}
     </div>
   );
 }

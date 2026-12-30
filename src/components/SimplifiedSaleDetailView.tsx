@@ -905,8 +905,6 @@ function SaleDetailWorkspace({
         pepite={pepite}
         signupHref={signupHref}
         heroCeiling={heroCeiling}
-        startingPrice={startingPrice}
-        isTribunalSale={isTribunalSale}
         preparation={preparation}
         factReliabilities={factReliabilities}
         aiReviewProjections={resolvedAiReviewProjections}

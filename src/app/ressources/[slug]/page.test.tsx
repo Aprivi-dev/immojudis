@@ -132,6 +132,8 @@ describe("article page", () => {
     const article = getResourceArticle(SLUG)!;
     expect(html).toContain("La réponse en bref");
     expect(html.indexOf("La réponse en bref")).toBeLessThan(html.indexOf("L’essentiel à retenir"));
+    // Un seul résumé ouvert : la liste des points à retenir se déplie.
+    expect(html).toMatch(/<details class="[^"]*"><summary[^>]*>L’essentiel à retenir/);
     expect(html).toContain('<a href="#questions-frequentes">Questions fréquentes</a>');
 
     const faqPage = structuredData(html)["@graph"].find(
@@ -155,6 +157,7 @@ describe("article page", () => {
     const html = renderToStaticMarkup(await Page({ params }));
     expect(html).not.toContain("Questions fréquentes");
     expect(html).not.toContain("La réponse en bref");
+    expect(html).toMatch(/<details[^>]* open=""[^>]*><summary[^>]*>L’essentiel à retenir/);
     const types = structuredData(html)["@graph"].map((node: { "@type": string }) => node["@type"]);
     expect(types).toEqual(["BlogPosting", "BreadcrumbList"]);
   });

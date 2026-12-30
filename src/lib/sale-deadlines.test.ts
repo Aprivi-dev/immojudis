@@ -313,10 +313,6 @@ const ALLOWED: Record<string, { patterns: string[]; reason: string }> = {
   },
   // Copies connues, hors du périmètre de ce lot : textes éditoriaux ou zone d'un autre lot. Elles
   // gardent leurs propres mots ; les reprendre du module est une décision à part.
-  "src/app/comment-ca-marche/page.tsx": {
-    patterns: ["R. 322-50, 51 ou 56", "deux mois … adjudication"],
-    reason: "Page éditoriale « Comment ça marche » (hors périmètre).",
-  },
   "src/app/ventes-immobilieres-judiciaires/resources-guide.tsx": {
     patterns: [
       "art. 642",
@@ -327,7 +323,7 @@ const ALLOWED: Record<string, { patterns: string[]; reason: string }> = {
     reason: "Guide éditorial des ventes judiciaires (hors périmètre).",
   },
   "src/components/home/HomeRules.tsx": {
-    patterns: ["R. 322-50, 51 ou 56", "deux mois … adjudication"],
+    patterns: ["deux mois … adjudication"],
     reason: "Page d'accueil (hors périmètre).",
   },
   "src/components/home/HomeSections.tsx": {

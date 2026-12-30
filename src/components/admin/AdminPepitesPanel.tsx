@@ -52,7 +52,7 @@ export function AdminPepitesPanel() {
         <p>
           <button
             type="button"
-            className="admin-button-secondary"
+            className="admin-button-danger"
             disabled={suspend.isPending}
             onClick={() => {
               if (
@@ -93,7 +93,7 @@ export function AdminPepitesPanel() {
               <table className="w-full min-w-[40rem] text-left text-sm">
                 <caption className="sr-only">{section.table.caption}</caption>
                 <thead>
-                  <tr className="border-b border-brand-navy/12 text-xs uppercase text-brand-navy/70">
+                  <tr className="border-b border-brand-navy/12 text-xs text-ink-soft">
                     {section.table.head.map((label) => (
                       <th key={label} scope="col" className="px-2 py-2 font-semibold">
                         {label}

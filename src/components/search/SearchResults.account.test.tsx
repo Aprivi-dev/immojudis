@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 const FREE_LINE =
-  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté";
+  "Compte gratuit, sans carte bancaire : fiches complètes et déblocage de la première fiche que vous ouvrez une fois connecté.";
 
 function sale(id: string, extra: Record<string, unknown> = {}): AuctionSale {
   return {
@@ -89,19 +89,15 @@ describe("compte en cours de vérification", () => {
     renderList([sale("sale-a"), sale("sale-b")], true);
     const cards = screen.getAllByRole("article");
     expect(cards).toHaveLength(2);
-    for (const card of cards) {
-      expect(card.textContent).not.toContain(FREE_LINE);
-      expect(card.textContent).not.toContain("Gratuit, sans carte bancaire");
-      expect(card.textContent).not.toContain("Fiche complète avec un compte gratuit");
-      // Ligne neutre : rien n'est écrit en bas de carte (la carte entière mène à la fiche).
-      expect(card.textContent).not.toContain("Voir le détail");
-    }
+    expect(document.body.textContent).not.toMatch(/gratuit|sans carte bancaire/i);
   });
 
-  it("garde l'argument « compte gratuit » pour le visiteur sans compte", () => {
+  it("dit le « compte gratuit » une seule fois, au-dessus de la liste, au visiteur sans compte", () => {
     renderList([sale("sale-a"), sale("sale-b")], true);
+    const line = screen.getByText(FREE_LINE);
+    expect(document.body.textContent!.match(/sans carte bancaire/g)).toHaveLength(1);
     for (const card of screen.getAllByRole("article")) {
-      expect(card.textContent).toContain(FREE_LINE);
+      expect(line.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
   });
 });

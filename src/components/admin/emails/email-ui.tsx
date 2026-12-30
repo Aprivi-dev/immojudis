@@ -12,8 +12,9 @@ const PILL_TONES: Record<EmailViewTone, AdminPillTone> = {
   neutral: "neutral",
 };
 
-/** Classe d'un bouton à bascule : plein quand il est actif. */
-export const toggle = (on: boolean) => (on ? "admin-button-primary" : "admin-button-secondary");
+/** Classe d'un bouton à bascule : teinté quand il est actif, jamais plein comme une action principale. */
+export const toggle = (on: boolean) =>
+  on ? "admin-button-secondary border-gold-soft bg-surface-tint" : "admin-button-secondary";
 
 export function Pill({
   tone = "neutral",

@@ -110,7 +110,7 @@ describe("UrbanismeCadastrePanel", () => {
     );
 
     expect(screen.getByRole("region", { name: "Urbanisme et cadastre" })).toBeTruthy();
-    expect(screen.getByText(/parcelle à rattacher/i)).toBeTruthy();
+    expect(screen.getByText("Parcelle non identifiée")).toBeTruthy();
     expect(screen.getByText(/L’adresse est un point de départ/)).toBeTruthy();
     expect(screen.getByText("Plan cadastral du quartier")).toBeTruthy();
     const details = screen.getByText("Voir les références et contrôles").closest("details");
@@ -204,7 +204,7 @@ describe("UrbanismeCadastrePanel", () => {
     fireEvent.click(screen.getByText("Voir les références et contrôles"));
     expect(screen.getByText("Section AB n° 123")).toBeTruthy();
     expect(screen.getAllByText(/à recouper/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("Point géocodé · à recouper")).toBeTruthy();
+    expect(screen.getAllByText("Parcelle probable").length).toBeGreaterThan(0);
     expect(screen.getByText("Zonage PLU à confirmer")).toBeTruthy();
     expect(screen.getAllByText("Zone inondable à vérifier").length).toBeGreaterThan(0);
     expect(screen.getByText(/ne délimite pas une parcelle/)).toBeTruthy();
@@ -233,7 +233,7 @@ describe("UrbanismeCadastrePanel", () => {
     );
 
     expect(await screen.findByText(/^Sources consultées le/)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText(/· parcelle à rattacher$/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Parcelle non identifiée")).toBeNull());
     fireEvent.click(screen.getByText("Voir les références et contrôles"));
     expect(screen.getByRole("heading", { name: "Mentions du dossier de vente" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Risques et signaux fonciers" })).toBeNull();

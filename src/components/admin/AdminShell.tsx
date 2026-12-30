@@ -58,7 +58,7 @@ export function AdminShell({
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
   searchValue?: string;
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -76,7 +76,9 @@ export function AdminShell({
             <h1 className="font-display text-[clamp(2.35rem,4vw,3.25rem)] font-medium leading-[0.98] text-brand-navy">
               {title}
             </h1>
-            <p className="mt-2 text-sm text-ink-soft sm:text-base">{description}</p>
+            {description ? (
+              <p className="mt-2 text-sm text-ink-soft sm:text-base">{description}</p>
+            ) : null}
           </div>
         </div>
 
@@ -181,7 +183,7 @@ export function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void })
       <Link
         href="/"
         onClick={onNavigate}
-        className="shrink-0 px-6 pb-8 pt-7 font-display text-[2rem] font-semibold leading-none text-gold-text"
+        className="shrink-0 px-6 pb-8 pt-7 font-display text-[2rem] font-semibold leading-none text-gold-light"
         aria-label="Immojudis — accueil"
       >
         Immojudis
@@ -216,7 +218,7 @@ export function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void })
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-white">Administrateur</span>
-            <span className="block truncate text-xs text-white/58">
+            <span className="block truncate text-xs text-white/75">
               {adminEmail || "Immojudis"}
             </span>
           </span>
@@ -225,7 +227,7 @@ export function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void })
           href={ADMIN_SECURITY_HREF}
           onClick={onNavigate}
           aria-current={pathname === ADMIN_SECURITY_HREF ? "page" : undefined}
-          className="mt-2 flex min-h-8 items-center gap-2 rounded-lg px-1 text-xs font-medium text-white/75 hover:text-white hover:underline aria-[current=page]:text-gold-text"
+          className="mt-2 flex min-h-8 items-center gap-2 rounded-lg px-1 text-xs font-medium text-white/75 hover:text-white hover:underline aria-[current=page]:text-gold-light"
         >
           <KeyRound className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
           Sécurité du compte

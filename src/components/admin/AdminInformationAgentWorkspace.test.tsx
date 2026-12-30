@@ -595,7 +595,10 @@ describe("AdminInformationAgentWorkspace : brouillons préparés par le pilote",
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(screen.getByRole("heading", { name: `Brouillon pour ${PILOT_EMAIL}` })).toBeTruthy();
-    expect(screen.getByText(new RegExp(`annonce ${PILOT_SALE_ID}`))).toBeTruthy();
+    const editor = screen
+      .getByRole("heading", { name: `Brouillon pour ${PILOT_EMAIL}` })
+      .closest("section") as HTMLElement;
+    expect(editor.querySelector(`a[href*="${PILOT_SALE_ID}"]`)).toBeTruthy();
     // À côté de « Valider et envoyer » : la vente et le rôle du destinataire de CETTE mission.
     expect(screen.getByTestId("send-target").textContent).toBe(
       "Vente : Maison à Lyon (Licitor) · Destinataire : Avocat",
@@ -645,7 +648,10 @@ describe("AdminInformationAgentWorkspace : brouillons préparés par le pilote",
     expect(
       screen.queryByRole("heading", { name: "Brouillon pour notaire@example.test" }),
     ).toBeNull();
-    expect(screen.getByText(new RegExp(`annonce ${PILOT_SALE_ID}`))).toBeTruthy();
+    const editor = screen
+      .getByRole("heading", { name: `Brouillon pour ${PILOT_EMAIL}` })
+      .closest("section") as HTMLElement;
+    expect(editor.querySelector(`a[href*="${PILOT_SALE_ID}"]`)).toBeTruthy();
     // À côté de « Valider et envoyer » : la vente et le rôle du destinataire de CETTE mission.
     expect(screen.getByTestId("send-target").textContent).toBe(
       "Vente : Maison à Lyon (Licitor) · Destinataire : Avocat",

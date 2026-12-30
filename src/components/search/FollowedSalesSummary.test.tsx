@@ -42,6 +42,20 @@ describe("FollowedSalesSummary", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  it("n'affiche ni case à zéro, ni bandeau quand tout est à zéro", () => {
+    const zeros = {
+      favorites: [],
+      changes: [],
+      alertNews: { saleCount: 0, alertCount: 1, capped: false },
+    };
+    const { container, rerender } = render(<FollowedSalesSummary followed={followed(zeros)} />);
+    expect(container.innerHTML).toBe("");
+    rerender(
+      <FollowedSalesSummary followed={followed({ ...zeros, favorites: [favorite("a")] })} />,
+    );
+    expect(caseTexts()).toEqual([["/favoris", "1 favorifavori"]]);
+  });
+
   it("donne une case par donnée connue, chacune un lien", () => {
     const paris = favorite("sale-paris", {
       city: "Paris 8e",
@@ -58,14 +72,14 @@ describe("FollowedSalesSummary", () => {
       />,
     );
     expect(caseTexts()).toEqual([
-      ["/favoris", "3ventes suiviesventes suivies"],
-      ["/sales/sale-paris", "1aujourd’hui, 12 h 00vente suivie aujourd’hui · Paris 8e, 12 h 00"],
-      ["/favoris#favorite-changes-title", "2changementschangements récents sur vos ventes suivies"],
-      ["/alertes", "5nouvelles ventesnouvelles ventes dans vos 2 alertes"],
+      ["/favoris", "3 favorisfavoris"],
+      ["/sales/sale-paris", "1 aujourd’hui, 12 h 00favori aujourd’hui, Paris 8e, 12 h 00"],
+      ["/favoris#favorite-changes-title", "2 changementschangements récents sur vos favoris"],
+      ["/alertes", "5 nouvelles ventesnouvelles ventes dans vos 2 alertes"],
     ]);
   });
 
-  it("dit « clôture » le jour où des ventes se clôturent, « ventes suivies » quand une autre a lieu", () => {
+  it("dit « clôture » le jour où des ventes se clôturent, « favoris » quand une autre a lieu", () => {
     const closing = (id: string, closes_at = "2026-11-06T11:00:00Z") =>
       favorite(id, {
         sale_venue_type: "notary",
@@ -81,17 +95,17 @@ describe("FollowedSalesSummary", () => {
       return text;
     };
     expect(today(closing("a"))).toBe(
-      "1clôture aujourd’hui, 12 h 00clôture aujourd’hui · Lyon, 12 h 00",
+      "1 clôture aujourd’hui, 12 h 00clôture aujourd’hui, Lyon, 12 h 00",
     );
     // Clôture à minuit pile à Paris : aucune heure.
     expect(today(closing("a", "2026-11-06T23:00:00Z"))).toBe(
-      "1clôture aujourd’huiclôture aujourd’hui · Lyon",
+      "1 clôture aujourd’huiclôture aujourd’hui, Lyon",
     );
-    expect(today(closing("a"), closing("b"))).toBe("2clôtures aujourd’huiclôtures aujourd’hui");
-    expect(today(closing("a"), favorite("b"))).toBe("2aujourd’huiventes suivies aujourd’hui");
+    expect(today(closing("a"), closing("b"))).toBe("2 clôtures aujourd’huiclôtures aujourd’hui");
+    expect(today(closing("a"), favorite("b"))).toBe("2 aujourd’huifavoris aujourd’hui");
   });
 
-  it("n'affiche pas la case du jour sans vente suivie aujourd'hui, et dit « 12+ » au plafond de lecture", () => {
+  it("n'affiche pas la case du jour sans favori aujourd'hui, et dit « 12+ » au plafond de lecture", () => {
     render(
       <FollowedSalesSummary
         followed={followed({
@@ -101,16 +115,16 @@ describe("FollowedSalesSummary", () => {
       />,
     );
     expect(caseTexts()).toEqual([
-      ["/favoris", "1vente suivievente suivie"],
-      ["/alertes", "12+nouvelles ventesnouvelles ventes dans votre alerte"],
+      ["/favoris", "1 favorifavori"],
+      ["/alertes", "12+ nouvelles ventesnouvelles ventes dans votre alerte"],
     ]);
   });
 
   it("garde des cibles de 44 px et une rangée qui défile sur mobile", () => {
-    render(<FollowedSalesSummary followed={followed({ favorites: [] })} />);
+    render(<FollowedSalesSummary followed={followed({ favorites: [favorite("a")] })} />);
     const nav = screen.getByRole("navigation", { name: "Votre suivi" });
     expect(nav.className).toContain("overflow-x-auto");
-    expect(nav.className).toContain("sm:grid");
-    expect(within(nav).getByRole("link").className).toContain("min-h-11");
+    // Une ligne de texte de 20 px et 12 px de marge de chaque côté.
+    expect(within(nav).getByRole("link").className).toContain("py-3 text-sm");
   });
 });

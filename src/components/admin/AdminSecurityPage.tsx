@@ -64,7 +64,7 @@ export function AdminSecurityPage() {
     });
     setBusy(false);
     if (enrollError || !data) {
-      setError("Impossible de démarrer l'enrôlement. Réessayez dans un instant.");
+      setError("Impossible de démarrer l’activation. Réessayez dans un instant.");
       return;
     }
     setEnrollment({ factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret });
@@ -106,16 +106,14 @@ export function AdminSecurityPage() {
   }
 
   return (
-    <AdminShell
-      title="Sécurité du compte"
-      description="Double authentification du compte administrateur."
-    >
+    <AdminShell title="Sécurité du compte">
       <AdminPanel className="max-w-2xl p-5 sm:p-6">
-        <h2 className="text-lg font-semibold text-brand-navy">Application d’authentification</h2>
-        <p className="mt-2 text-sm leading-relaxed text-brand-navy/70">
-          La double authentification (TOTP) protège l'administration. Une fois activée, elle sera
-          exigée pour toutes les pages et routes d'administration.
-        </p>
+        <h2 className="text-lg font-semibold text-brand-navy">Double authentification</h2>
+        {verified ? null : (
+          <p className="mt-2 text-sm leading-relaxed text-brand-navy/70">
+            Un code donné par une application sera demandé à chaque connexion à l’administration.
+          </p>
+        )}
 
         {loadFailed ? (
           <div
@@ -140,10 +138,8 @@ export function AdminSecurityPage() {
           </p>
         ) : verified ? (
           <p className="mt-6 text-sm text-foreground">
-            Application d'authentification active
-            {level === "aal2"
-              ? " (session vérifiée)."
-              : " (session à vérifier à la prochaine page)."}
+            Active sur ce compte.
+            {level === "aal2" ? "" : " Le code vous sera demandé à la prochaine page."}
           </p>
         ) : enrollment ? (
           <form onSubmit={confirmEnrollment} className="mt-6 space-y-4">
@@ -153,7 +149,7 @@ export function AdminSecurityPage() {
             </p>
             <img
               src={enrollment.qrCode}
-              alt="QR code d'enrôlement de l'application d'authentification"
+              alt="QR code à scanner avec votre application d’authentification"
               className="h-48 w-48 rounded bg-white p-2"
             />
             <p className="break-all text-xs text-muted-foreground">
@@ -162,7 +158,7 @@ export function AdminSecurityPage() {
             <label className="grid gap-1.5 text-sm font-medium text-brand-navy/80">
               Code à 6 chiffres
               <input
-                className="w-full rounded-lg border border-brand-navy/55 bg-white px-3 py-2 text-sm tracking-[0.4em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+                className="admin-template-input tracking-[0.4em]"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={9}
@@ -170,11 +166,7 @@ export function AdminSecurityPage() {
                 onChange={(event) => setCode(event.target.value)}
               />
             </label>
-            <button
-              type="submit"
-              disabled={busy}
-              className="admin-button-primary disabled:opacity-60"
-            >
+            <button type="submit" disabled={busy} className="admin-button-primary">
               {busy ? "Vérification…" : "Activer"}
             </button>
           </form>
@@ -183,9 +175,9 @@ export function AdminSecurityPage() {
             type="button"
             onClick={() => void startEnrollment()}
             disabled={busy}
-            className="admin-button-primary mt-6 disabled:opacity-60"
+            className="admin-button-primary mt-6"
           >
-            Configurer l'application d'authentification
+            Activer la double authentification
           </button>
         )}
 

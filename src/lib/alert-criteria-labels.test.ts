@@ -68,7 +68,9 @@ describe("alertCriteriaSummary", () => {
       dpe_classes: ["A", "B"],
       require_house_with_land: true,
     }).join(" ");
-    expect(text).not.toMatch(/score|borné|évaluation/i);
+    // Le même nom que le filtre qui a créé l'alerte (« Tous les filtres » du catalogue).
+    expect(text).toContain("Score d’investissement : 60 sur 100 au moins");
+    expect(text).not.toMatch(/borné|évaluation/i);
     expect(text).toContain("DPE : A, B");
   });
 });

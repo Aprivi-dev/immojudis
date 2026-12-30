@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { EmptyState } from "@/components/admin/admin-ui";
+import { AdminPanelLoading } from "@/components/admin/admin-ui";
 import { AdminSidebarContent } from "@/components/admin/AdminShell";
 
 /**
@@ -12,7 +12,7 @@ import { AdminSidebarContent } from "@/components/admin/AdminShell";
  *
  * @public exporté sans lecteur, exprès : signalé sinon comme code mort par knip.
  */
-export const ADMIN_LAYOUT_MODULES = [useQuery, useMutation, EmptyState];
+export const ADMIN_LAYOUT_MODULES = [useQuery, useMutation, AdminPanelLoading];
 
 /**
  * Cadre de la console (barre latérale, emplacement de la vue), rendu une seule fois par

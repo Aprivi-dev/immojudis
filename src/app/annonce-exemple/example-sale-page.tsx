@@ -32,9 +32,9 @@ function ExampleSummarySignup() {
     <div className="flex flex-wrap items-center gap-x-8 gap-y-3" data-testid="example-summary-cta">
       <Link
         href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-        className={buttonClasses({ variant: "primary", size: "lg" })}
+        className={buttonClasses({ variant: "secondary", size: "lg" })}
       >
-        Créer mon compte gratuit
+        Créer un compte
       </Link>
       <p className="text-note text-ink-soft">{FREE_ACCESS_LINE}</p>
     </div>
@@ -98,40 +98,30 @@ export function ExampleSalePage({
         defaultCeilingChoices={ceilingChoices}
         adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
       />
-      {/* Fin de l'exemple : la suite est un compte gratuit et le catalogue, pas /offres (l'offre
-          Analyse n'est pas encore souscriptible). */}
+      {/* Fin de l'exemple : la suite est le catalogue, pas /offres (l'offre Analyse n'est pas encore
+          souscriptible). L'inscription est déjà proposée sous la synthèse. */}
       <section
         aria-labelledby="example-next-title"
-        className="on-dark bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24"
+        className="on-dark bg-brand-navy-soft px-(--page-gutter) py-12 lg:py-16"
         data-testid="example-next-steps"
       >
         <h2 id="example-next-title" className="title-section">
           Essayez sur une vraie vente
         </h2>
-        <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-ink-soft">
+        <p className="mt-4 max-w-[62ch] leading-relaxed text-ink-soft">
           {user
-            ? "Cette analyse est un exemple fictif. Parcourez le catalogue pour ouvrir la fiche d’une vente réelle."
+            ? "Ouvrez la fiche d’une vente réelle pour faire ce calcul."
             : EXAMPLE_NEXT_STEPS_TEXT}
         </p>
-        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
-          {user ? null : (
-            <Link
-              href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-              className={buttonClasses({ variant: "primary", size: "lg" })}
-            >
-              Créer mon compte gratuit
-            </Link>
-          )}
-          <Link
-            href="/sales"
-            className={user ? buttonClasses({ variant: "primary", size: "lg" }) : "text-action"}
-          >
-            Explorer les ventes
-          </Link>
-        </div>
+        <Link
+          href="/sales"
+          className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
+        >
+          Voir les ventes
+        </Link>
       </section>
       {/* Pour un vrai département : l'exemple est fictif, l'alerte porte sur le catalogue réel. */}
-      <DepartmentAlertProposal className="px-(--page-gutter) py-16 lg:py-24" />
+      <DepartmentAlertProposal className="px-(--page-gutter) py-12 lg:py-16" />
     </>
   );
 }

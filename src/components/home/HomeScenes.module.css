@@ -157,7 +157,7 @@
 
 .beat h2 {
   margin-bottom: 0.32em;
-  font-size: clamp(44px, 6.2cqw, 98px);
+  font-size: clamp(34px, 4.2cqw, 64px);
   line-height: 0.92;
 }
 
@@ -470,16 +470,7 @@
 /* Les trois bougies ------------------------------------------------------------------------------ */
 
 .saleKindsHead {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  align-items: end;
-  gap: 24px clamp(28px, 5cqw, 88px);
   padding: 120px var(--home-gutter) 56px;
-}
-
-.saleKindsHead p {
-  max-width: 46ch;
-  font-size: 19px;
 }
 
 .candles {
@@ -610,7 +601,7 @@
 }
 
 .rulesList dt {
-  font-size: clamp(44px, 4.4cqw, 68px);
+  font-size: clamp(28px, 2.8cqw, 44px);
   line-height: 0.9;
   white-space: nowrap;
 }
@@ -786,7 +777,6 @@
   }
 
   .saleKindsHead {
-    grid-template-columns: minmax(0, 1fr);
     padding: 90px var(--home-gutter) 40px;
   }
 

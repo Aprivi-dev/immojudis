@@ -12,13 +12,13 @@ import {
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
+import { GateScreen } from "@/components/GateScreen";
 import { SaleDetailSkeleton } from "@/components/SaleDetailFallbacks";
 import { SaleNotFoundComponent } from "@/components/SaleNotFound";
-
 import { SalePublicPreview } from "@/components/SalePublicPreview";
 import { SaleHearingSlotProvider } from "@/components/sale-detail/SaleHearingSlot";
 import type { SaleFurtherLink } from "@/lib/sale-further-links";
-import { Button, Notice } from "@/components/ui/primitives";
+import { Button, buttonClasses, Notice } from "@/components/ui/primitives";
 import { hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
@@ -198,6 +198,7 @@ function SaleDetailContent({
   const {
     data: entitlementsData,
     isLoading: entitlementsLoading,
+    isFetching: entitlementsFetching,
     error: entitlementsError,
     refetch: retryEntitlements,
   } = useAccessPlanQuery(authLoading ? null : session?.user.id);
@@ -448,37 +449,30 @@ function SaleDetailContent({
 
   if (!authLoading && authError && !session) {
     return (
-      <main id="contenu" className="mx-auto my-12 max-w-xl px-4">
-        <section className="rounded-lg border border-border bg-white p-6">
-          <h1 className="text-xl font-semibold">Connexion à vérifier</h1>
-          <p className="mt-3 text-sm text-muted-foreground">{authError}</p>
-          <AuthConnectionBanner
-            className="mt-4"
-            loginHref={loginPathWithRedirect(loginReturnTo, { mode: "login", reason: "fiche" })}
-          />
-        </section>
-      </main>
+      <GateScreen title="Connexion à vérifier">
+        <AuthConnectionBanner
+          loginHref={loginPathWithRedirect(loginReturnTo, { mode: "login", reason: "fiche" })}
+        />
+      </GateScreen>
     );
   }
 
   if (!authLoading && session && entitlementsError && !entitlementsData) {
     return (
-      <section
+      <GateScreen
         role="alert"
-        className="mx-auto my-12 max-w-xl rounded-lg border border-border bg-white p-6"
+        title="Vos droits d’accès n’ont pas pu être vérifiés"
+        description="Réessayez pour retrouver la version de l’annonce incluse dans votre offre."
       >
-        <h1 className="text-xl font-semibold">Vos droits d’accès n’ont pas pu être vérifiés</h1>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Réessayez pour retrouver la version de l’annonce incluse dans votre offre.
-        </p>
-        <button
-          type="button"
-          className="mt-5 min-h-11 rounded-full bg-ink-black px-4 py-2 text-white"
+        <Button
+          variant="primary"
+          size="lg"
+          disabled={entitlementsFetching}
           onClick={() => void retryEntitlements()}
         >
-          Réessayer
-        </button>
-      </section>
+          {entitlementsFetching ? "Vérification…" : "Réessayer"}
+        </Button>
+      </GateScreen>
     );
   }
   // The server already rendered the public page of this sale. Keep it on screen
@@ -493,7 +487,6 @@ function SaleDetailContent({
         procedure={serverPreview.procedure}
         returnTo={returnTo}
         requestedHash={requestedHash}
-        adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
         openFeeRegimes={openFeeRegimes}
         rentReference={rentReference}
         housingTension={housingTension}
@@ -569,7 +562,6 @@ function SaleDetailContent({
         procedure={serverPreview.procedure}
         returnTo={returnTo}
         requestedHash={requestedHash}
-        adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
         openFeeRegimes={openFeeRegimes}
         rentReference={rentReference}
         housingTension={housingTension}
@@ -595,7 +587,6 @@ function SaleDetailContent({
         procedure={preview.procedure}
         returnTo={returnTo}
         requestedHash={requestedHash}
-        adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
         openFeeRegimes={openFeeRegimes}
         rentReference={rentReference}
         housingTension={housingTension}
@@ -610,24 +601,20 @@ function SaleDetailContent({
   }
   if (!sale && !session) {
     return (
-      <main id="contenu" className="mx-auto my-16 max-w-xl px-4">
-        <section className="rounded-lg border border-border bg-white p-6">
-          <h1 className="font-display text-2xl font-semibold">Consulter cette annonce</h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            L’aperçu de cette annonce n’est pas disponible. Connectez-vous pour vérifier l’accès à
-            la fiche complète.
-          </p>
-          <a
-            href={loginPathWithRedirect(loginReturnTo, { reason: "fiche" })}
-            className="mt-5 inline-flex min-h-11 items-center rounded-full bg-ink-black px-4 py-2 text-sm font-medium text-white"
-          >
-            Se connecter ou créer un compte
-          </a>
-          <a href={returnTo} className="mt-4 block text-sm underline underline-offset-4">
-            Retour aux résultats
-          </a>
-        </section>
-      </main>
+      <GateScreen
+        title="L’aperçu de cette annonce n’est pas disponible"
+        description="Connectez-vous pour vérifier l’accès à la fiche complète."
+      >
+        <a
+          href={loginPathWithRedirect(loginReturnTo, { reason: "fiche" })}
+          className={buttonClasses({ variant: "primary", size: "lg" })}
+        >
+          Se connecter ou créer un compte
+        </a>
+        <a href={returnTo} className={buttonClasses({ size: "lg" })}>
+          Retour aux résultats
+        </a>
+      </GateScreen>
     );
   }
   if (!sale) return <SaleNotFoundComponent />;

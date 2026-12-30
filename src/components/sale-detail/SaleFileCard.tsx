@@ -66,7 +66,6 @@ export function SaleFileCard({
   const { userId, loading, query, dossier, savedCeiling, save } = useSaleDossier(saleId);
   const statusId = useId();
   const ceilingId = useId();
-  const ceilingHelpId = `${ceilingId}-help`;
   const ceilingErrorId = `${ceilingId}-error`;
   const ceilingInputRef = useRef<HTMLInputElement>(null);
   const surfaceId = useId();
@@ -177,7 +176,6 @@ export function SaleFileCard({
         <h3 id="sale-file-title" className="title-row">
           Mon dossier
         </h3>
-        <p className="font-semibold text-gold-text">Gratuit, sur votre compte</p>
       </div>
 
       {query.isPending ? (
@@ -282,7 +280,7 @@ export function SaleFileCard({
                       }
                     }}
                     aria-invalid={ceilingError ? true : undefined}
-                    aria-describedby={`${ceilingHelpId}${ceilingError ? ` ${ceilingErrorId}` : ""}`}
+                    aria-describedby={ceilingError ? ceilingErrorId : undefined}
                     className="field-line tabular-nums"
                   />
                   <span aria-hidden className="shrink-0 text-ink-soft">
@@ -298,9 +296,6 @@ export function SaleFileCard({
                   Enregistrer
                 </Button>
               </div>
-              <p id={ceilingHelpId} className="mt-1 text-note leading-relaxed text-ink-soft">
-                Montant en euros, par exemple 185 000.
-              </p>
               {ceilingError ? (
                 <p
                   id={ceilingErrorId}
@@ -402,7 +397,6 @@ export function SaleFileCard({
                   </div>
                   <Button
                     type="submit"
-                    variant="primary"
                     aria-disabled={save.isPending || undefined}
                     className="aria-disabled:cursor-wait aria-disabled:opacity-60"
                   >

@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw.js";
 import {
   addsWorksContingency,
@@ -95,6 +96,7 @@ export function CeilingPlanner({
     clearHypothesesDrafts();
     onChoicesChange(change);
   };
+  const customised = Object.values(choices).some((choice) => choice != null);
   useCeilingViewEvent(plan.available);
   const hypothesesPanelId = useId();
   const confidence = ceilingConfidence(hypotheses);
@@ -124,17 +126,19 @@ export function CeilingPlanner({
           </h3>
           <p className="mt-2 max-w-[60ch] leading-relaxed text-ink-soft">{labels.intro}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            clearHypothesesDrafts();
-            onReset();
-          }}
-          className="text-action"
-        >
-          <RotateCcw className="size-4" aria-hidden />
-          Revenir aux hypothèses Immojudis
-        </button>
+        {customised ? (
+          <button
+            type="button"
+            onClick={() => {
+              clearHypothesesDrafts();
+              onReset();
+            }}
+            className="text-action"
+          >
+            <RotateCcw className="size-4" aria-hidden />
+            Revenir aux hypothèses Immojudis
+          </button>
+        ) : null}
       </div>
 
       {/* Les hypothèses visibles d'emblée : chaque choix recalcule le plafond en direct. */}
@@ -556,7 +560,6 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
       id="why-this-ceiling"
       titleId="ceiling-steps-title"
       title="Le calcul, étape par étape"
-      meta="Touchez ou cliquez sur une ligne pour voir d’où vient le chiffre."
     >
       <ol className="border-b border-rule">
         {steps.map((step, index) => {
@@ -564,8 +567,8 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
           const total = isTotal(step);
           return (
             <li key={step.key} className="border-t border-rule">
-              <details>
-                <summary className="grid min-h-14 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 py-3 @3xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_9rem]">
+              <details className="group">
+                <summary className="grid min-h-14 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 py-3 @3xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_11rem]">
                   <span className={total ? "font-semibold" : ""}>{step.label}</span>
                   <span className="col-span-2 row-start-2 @3xl:col-span-1 @3xl:row-start-auto">
                     <AmountPoints
@@ -583,7 +586,7 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
                     />
                   </span>
                   <span
-                    className={`figure justify-self-end whitespace-nowrap ${
+                    className={`figure flex items-center gap-3 justify-self-end whitespace-nowrap ${
                       step.kind === "result"
                         ? "text-[2.5rem] text-gold-text"
                         : total
@@ -593,6 +596,10 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
                   >
                     {step.kind === "minus" ? "− " : step.kind === "add" ? "+ " : ""}
                     {formatPrice(amount)}
+                    <ChevronDown
+                      className="size-4 shrink-0 text-ink-soft group-open:rotate-180"
+                      aria-hidden
+                    />
                   </span>
                 </summary>
                 <p className="max-w-[78ch] pb-5 leading-relaxed text-ink-soft">{step.detail}</p>
@@ -601,10 +608,7 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
           );
         })}
       </ol>
-      <p className="mt-4 text-note leading-relaxed text-ink-soft">
-        {pointLegend(pointValue)}. Simulation indicative à partir des ventes comparables : ni un
-        prix garanti, ni un conseil d’achat.
-      </p>
+      <p className="mt-4 text-note leading-relaxed text-ink-soft">{pointLegend(pointValue)}.</p>
     </PlannerBlock>
   );
 }
@@ -685,7 +689,7 @@ function PlannerBlock({
   id?: string;
   titleId: string;
   title: ReactNode;
-  meta: string;
+  meta?: string;
   children: ReactNode;
 }) {
   return (
@@ -693,8 +697,8 @@ function PlannerBlock({
       <h4 id={titleId} className="title-row">
         {title}
       </h4>
-      <p className="mb-6 mt-2 text-ink-soft">{meta}</p>
-      {children}
+      {meta ? <p className="mt-2 text-ink-soft">{meta}</p> : null}
+      <div className="mt-6">{children}</div>
     </section>
   );
 }

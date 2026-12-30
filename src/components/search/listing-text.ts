@@ -15,7 +15,7 @@ import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
 import { saleHeading } from "@/lib/sale-heading";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
-import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
 import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -44,9 +44,6 @@ export function listingDepartmentLine(sale: AuctionSale, review: SaleReview): st
   if (code) return name ? `${name} (${code})` : `Département ${code}`;
   return sale.department?.trim() || null;
 }
-
-/** Ligne d'accès par défaut d'une annonce que le visiteur peut ouvrir. */
-export const LISTING_DETAIL_LINE = "Voir le détail";
 
 /** Mention d'une cession domaniale dont la source ne publie aucun prix. */
 const STATE_PRICE_NOT_PUBLISHED = "Prix non publié";
@@ -92,49 +89,57 @@ function ceilingOpenFor(sale: AuctionSale, open?: readonly FeeRegimeKey[]): bool
   return feeRegimeKeysForVenue(getSaleProcedure(sale).venueType, open).length > 0;
 }
 
+type UnlockAccess = {
+  analysisLocked: boolean;
+  /**
+   * Le déblocage gratuit du compte est lu et n'a pas servi. Utilisé, pas encore lu ou illisible :
+   * faux. Un crédit de déblocage ne compte pas : il vient d'un achat, « Gratuit » serait faux.
+   */
+  freeUnlockAvailable: boolean;
+  /** Régimes de frais ouverts (`openFeeRegimesFromEnv`) ; absent : tous ceux qui sont définis. */
+  openFeeRegimes?: readonly FeeRegimeKey[];
+};
+
 /**
- * Ce que la fiche coûte au visiteur : un compte gratuit, le déblocage d'une vente (ventes dont le
- * plafond est ouvert, le tribunal aujourd'hui) ou rien (« Voir le détail »). Le déblocage d'un compte
- * gratuit n'est promis que lorsqu'il est connu disponible.
+ * Sur une carte de « Mes ventes » : le compte gratuit peut débloquer cette vente (plafond ouvert, pas
+ * encore débloquée). `null` : rien de propre à cette vente à dire. Le catalogue, lui, le dit une fois
+ * pour toute la liste (`catalogueAccessLine`).
  */
 export function listingAccessLine(
   sale: AuctionSale,
-  access: {
-    locked: boolean;
-    analysisLocked: boolean;
-    unlocked: boolean;
-    /**
-     * Le déblocage gratuit du compte est lu et n'a pas servi. Utilisé, pas encore lu ou illisible :
-     * faux. Un crédit de déblocage ne compte pas : il vient d'un achat, « Gratuit » serait faux.
-     */
-    freeUnlockAvailable: boolean;
-    /**
-     * Compte reconnu dont les droits sont en cours de vérification (la liste publique reste
-     * affichée, donc `locked`) : la ligne reste neutre. « Gratuit, sans carte bancaire » et
-     * « Fiche complète avec un compte gratuit » s'adressent à un visiteur sans compte.
-     */
-    verifying?: boolean;
-    /** Régimes de frais ouverts (`openFeeRegimesFromEnv`) ; absent : tous ceux qui sont définis. */
-    openFeeRegimes?: readonly FeeRegimeKey[];
-  },
-): string {
-  if (access.verifying) return LISTING_DETAIL_LINE;
-  if (access.locked) {
-    return ceilingOpenFor(sale, access.openFeeRegimes)
-      ? FREE_ACCESS_LINE
-      : "Fiche complète avec un compte gratuit";
-  }
-  // Le déblocage n'est proposé que pour les ventes dont le plafond est ouvert (régime de frais).
-  // Compte déjà créé : sa formule (`ACCOUNT_ACCESS_LINE`), pas celle d'un visiteur.
-  if (
-    access.analysisLocked &&
+  access: UnlockAccess & { unlocked: boolean },
+): string | null {
+  return access.analysisLocked &&
     !access.unlocked &&
     access.freeUnlockAvailable &&
     ceilingOpenFor(sale, access.openFeeRegimes)
-  ) {
-    return ACCOUNT_ACCESS_LINE;
+    ? ACCOUNT_ACCESS_LINE
+    : null;
+}
+
+/**
+ * Ce que l'accès aux fiches de la page coûte et donne, dit une fois au-dessus de la liste. Le
+ * déblocage n'est cité que si une des ventes affichées a un plafond ouvert.
+ */
+export function catalogueAccessLine(
+  sales: readonly AuctionSale[],
+  access: UnlockAccess & {
+    /** Visiteur sans compte. Un compte dont les droits sont en cours de lecture n'en est pas un. */
+    visitor: boolean;
+    unlockedIds: ReadonlySet<string>;
+  },
+): string | null {
+  if (sales.length === 0) return null;
+  if (access.visitor) {
+    return sales.some((sale) => ceilingOpenFor(sale, access.openFeeRegimes))
+      ? `Compte gratuit, sans carte bancaire : fiches complètes et déblocage de ${FIRST_OPENED_SALE_TEXT}.`
+      : "Compte gratuit, sans carte bancaire : fiches complètes.";
   }
-  return LISTING_DETAIL_LINE;
+  return sales.some((sale) =>
+    listingAccessLine(sale, { ...access, unlocked: access.unlockedIds.has(sale.id) }),
+  )
+    ? ACCOUNT_ACCESS_LINE
+    : null;
 }
 
 /**
@@ -168,8 +173,8 @@ export function listingDate(sale: AuctionSale, now: Date = new Date()): ListingD
 }
 
 /**
- * Pastille du type de vente d'une carte, avec les mots des filtres de type (« Au tribunal », « Chez
- * le notaire ») : la pastille et le filtre disent la même chose.
+ * Type de vente d'une annonce, avec les mots des filtres de type (« Au tribunal », « Chez le
+ * notaire ») : la ligne et le filtre disent la même chose.
  */
 export function saleTypeBadgeLabel(sale: AuctionSale): string {
   return {

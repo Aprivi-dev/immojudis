@@ -4,9 +4,8 @@ import { EMAIL_COLORS, EMAIL_FONT_STACK } from "@/lib/email-brand";
 
 /**
  * Dernier filet de sécurité : cette page remplace le gabarit racine, donc sans feuille de style du
- * site. Elle reprend en styles en ligne le gabarit des pages d'état (`StatusPage`, repasse design
- * n° 37) : fond papier, carte blanche à filet, surtitre or texte, titre de page, bouton principal
- * marine (n° 19) et retour à l'accueil. Les couleurs viennent des jetons copiés dans `EMAIL_COLORS`.
+ * site. Elle reprend en styles en ligne le gabarit des pages d'état (`StatusPage`) : titre, message,
+ * bouton principal et retour à l'accueil. Les couleurs viennent des jetons copiés dans `EMAIL_COLORS`.
  */
 export default function GlobalError({
   retry,
@@ -31,7 +30,7 @@ export default function GlobalError({
   return (
     <html lang="fr">
       <body style={{ margin: 0 }}>
-        <title>Incident temporaire</title>
+        <title>Immojudis ne peut pas afficher cette page</title>
         <main
           id="contenu"
           style={{
@@ -49,40 +48,23 @@ export default function GlobalError({
           <section
             role="alert"
             style={{
-              background: EMAIL_COLORS.white,
-              border: `1px solid ${EMAIL_COLORS.line}`,
-              borderRadius: ".625rem",
               maxWidth: "42rem",
-              padding: "2.5rem",
-              textAlign: "center",
               width: "100%",
-              boxSizing: "border-box",
             }}
           >
-            <p
-              style={{
-                color: EMAIL_COLORS.goldText,
-                fontSize: ".75rem",
-                fontWeight: 600,
-                letterSpacing: ".14em",
-                margin: 0,
-                textTransform: "uppercase",
-              }}
+            <h1
+              style={{ fontSize: "2rem", fontWeight: 600, lineHeight: 1.25, margin: "0 0 .75rem" }}
             >
-              Incident temporaire
-            </p>
-            <h1 style={{ fontSize: "2rem", fontWeight: 600, lineHeight: 1.25, margin: ".75rem 0" }}>
-              Immojudis ne peut pas afficher cette page.
+              Immojudis ne peut pas afficher cette page
             </h1>
             <p style={{ color: EMAIL_COLORS.inkSoft, lineHeight: 1.6, margin: 0 }}>
-              Vos données n’ont pas été modifiées. Vous pouvez relancer l’affichage immédiatement.
+              Vos données n’ont pas été modifiées. Réessayez, ou revenez à l’accueil.
             </p>
             <div
               style={{
                 display: "flex",
                 flexWrap: "wrap",
                 gap: ".75rem",
-                justifyContent: "center",
                 marginTop: "1.5rem",
               }}
             >
@@ -103,8 +85,8 @@ export default function GlobalError({
                 href="/"
                 style={{
                   ...action,
-                  background: EMAIL_COLORS.white,
-                  border: `1px solid ${EMAIL_COLORS.line}`,
+                  background: "transparent",
+                  border: `1px solid ${EMAIL_COLORS.navy}`,
                   color: EMAIL_COLORS.navy,
                 }}
               >

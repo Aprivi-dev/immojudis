@@ -13,14 +13,14 @@ export function TextField({
   required?: boolean;
 }) {
   return (
-    <label className="grid gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+    <label className="grid gap-2 text-sm font-medium text-brand-navy">
       {label}
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
         type={type}
         required={required}
-        className="rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+        className="admin-template-input"
       />
     </label>
   );
@@ -38,12 +38,12 @@ export function SelectField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+    <label className="grid gap-2 text-sm font-medium text-brand-navy">
       {label}
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+        className="admin-template-input"
       >
         {options.map(([optionValue, label]) => (
           <option key={optionValue} value={optionValue}>

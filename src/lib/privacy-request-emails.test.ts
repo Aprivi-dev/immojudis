@@ -91,7 +91,9 @@ describe("emails de suivi d'une demande de droits", () => {
       ...envelope,
       to: "proprietaire@immojudis.test",
     });
-    expect(message.subject).toBe("[Immojudis] Nouvelle demande de droits : Effacement / compte");
+    expect(message.subject).toBe(
+      "[Immojudis] Nouvelle demande de droits : Supprimer mon compte et mes données",
+    );
     expect(message.text).toContain("Déposée le : 15 novembre 2026");
     expect(message.text).toContain("Échéance : 15 décembre 2026 (délai d’un mois)");
     expect(message.text).toContain("https://immojudis.test/admin/compliance");
@@ -390,7 +392,9 @@ describe("emails de suivi d'une demande de droits", () => {
       },
       envelope,
     );
-    expect(message.subject).toBe("Votre demande a été traitée : Effacement / compte");
+    expect(message.subject).toBe(
+      "Votre demande a été traitée : Supprimer mon compte et mes données",
+    );
     expect(message.text).toContain(ACCOUNT_ERASURE_POLICY_TEXT);
     expect(message.text).toContain("Demandes clôturées supprimées après 5 ans");
     expect(message.text).not.toContain("/mes-droits");

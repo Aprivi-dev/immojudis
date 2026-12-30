@@ -48,7 +48,7 @@ describe("MobileMapDialog", () => {
     const view = renderDialog();
     expect(screen.queryByTestId("fake-map")).toBeNull();
     view.rerender({ open: true });
-    expect(screen.getByRole("dialog", { name: "Carte des annonces" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Carte des ventes" })).toBeTruthy();
     expect(screen.getByTestId("fake-map")).toBeTruthy();
     expect(mounts.count).toBe(1);
   });
@@ -126,9 +126,9 @@ describe("MobileMapDialog", () => {
 
   it("dit les points dessinés, et le total quand la carte en dessine moins", () => {
     const view = renderDialog({ open: true, shownCount: 1200, totalCount: 1200 });
-    expect(screen.getByText(/1\s200 biens sur la carte/u)).toBeTruthy();
+    expect(screen.getByText(/1\s200 ventes sur la carte/u)).toBeTruthy();
     view.rerender({ shownCount: 500, totalCount: 1834 });
-    expect(screen.getByText(/500 sur 1\s834 biens/u)).toBeTruthy();
+    expect(screen.getByText(/500 sur 1\s834 ventes/u)).toBeTruthy();
   });
 
   it("referme par le bouton « Liste »", () => {

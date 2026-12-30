@@ -86,7 +86,7 @@ export function alertCriteriaSummary(
     );
   }
   if (alert.min_investment_score != null) {
-    criteria.push(`Note minimale : ${alert.min_investment_score} sur 100`);
+    criteria.push(`Score d’investissement : ${alert.min_investment_score} sur 100 au moins`);
   }
   if (alert.dpe_classes?.length) criteria.push(`DPE : ${alert.dpe_classes.join(", ")}`);
   if (alert.require_house_with_land) criteria.push("Maison avec terrain");

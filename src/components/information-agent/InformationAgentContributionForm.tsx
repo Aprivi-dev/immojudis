@@ -488,11 +488,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
   });
 
   return (
-    <PageShell
-      title="Transmettre les informations demandées"
-      description="Utilisez ce formulaire pour envoyer votre réponse et, si besoin, des liens. Une attestation de droit de transmission est demandée pour chaque dépôt."
-      meta="Dépôt sécurisé"
-    >
+    <PageShell title="Transmettre les informations demandées">
       <div className="border-t-2 border-brand-navy pt-9 lg:pt-12">
         {state === "reading" || state === "loading" ? (
           <StatusLine>Vérification du lien sécurisé…</StatusLine>
@@ -633,23 +629,18 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     </Field>
                   </div>
 
-                  <Field
-                    label="Votre réponse"
-                    htmlFor="contribution-note"
-                    hint="Vous pouvez répondre uniquement par texte, sans fichier."
-                  >
+                  <Field label="Votre réponse" htmlFor="contribution-note">
                     <textarea
                       id="contribution-note"
                       name="note"
                       rows={6}
-                      {...fieldA11y("note", "contribution-note-hint")}
+                      {...fieldA11y("note")}
                       value={note}
                       onChange={(event) => {
                         resetSubmissionProgress();
                         setNote(event.target.value);
                       }}
                       className={`${inputClassName} resize-y`}
-                      placeholder="Écrivez ici les informations que vous souhaitez transmettre…"
                     />
                   </Field>
 
@@ -813,14 +804,16 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
           </section>
         ) : null}
 
-        <p className="mt-16 max-w-3xl border-t border-rule pt-7 text-sm leading-relaxed text-ink-soft">
-          Les pièces sont stockées dans un espace privé, accessible à l’équipe Immojudis, et restent
-          soumises à une revue avant toute utilisation sur une fiche.
-        </p>
-        <nav aria-label="Vie privée" className="mt-2 flex flex-wrap items-center gap-x-6">
-          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-action">
-            Politique de confidentialité
-          </Link>
+        <nav
+          aria-label="Vie privée"
+          className="mt-16 flex flex-wrap items-center gap-x-6 border-t border-rule pt-5"
+        >
+          {/* Le formulaire porte déjà ce lien, dans sa notice. */}
+          {session && !submitted ? null : (
+            <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-action">
+              Politique de confidentialité
+            </Link>
+          )}
           {session?.optOutPath ? (
             <>
               {/* A button rather than a link: the signed opposition address stays in memory and is

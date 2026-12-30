@@ -148,7 +148,7 @@ export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
       </div>
 
       <div>
-        <h4 className="title-row">Votre parcours de participation</h4>
+        <h4 className="title-row">Participer à la vente</h4>
         <ol className="mt-6 grid gap-x-12 border-b border-rule @md:grid-cols-2">
           {steps.map((step, index) => (
             <li
@@ -382,8 +382,8 @@ function participationSteps(procedure: SaleProcedurePresentation, guarantee: Sal
   }
   return [
     {
-      title: "Attendre la qualification vérifiée",
-      detail: "Immojudis contrôle le lieu, l’organisateur et les règles applicables.",
+      title: "Confirmer le type de vente",
+      detail: "Demandez au contact de l’annonce le lieu, l’organisateur et les règles applicables.",
     },
     {
       title: "Consulter les conditions de vente",

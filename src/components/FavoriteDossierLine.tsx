@@ -9,20 +9,19 @@ export function savedBidCeiling({ bidCeilingEur }: Pick<FavoriteSale, "bidCeilin
   return bidCeilingEur != null && bidCeilingEur > 0 ? bidCeilingEur : null;
 }
 
-export function BidCeilingText({ favorite }: { favorite: Pick<FavoriteSale, "bidCeilingEur"> }) {
-  const ceiling = savedBidCeiling(favorite);
+export function BidCeilingText({ ceilingEur }: { ceilingEur: number }) {
   return (
     <span>
       <span className="font-semibold text-brand-navy">Mon plafond :</span>{" "}
-      <span className="tabular-nums">{ceiling ? formatPrice(ceiling) : "aucun enregistré"}</span>
+      <span className="tabular-nums">{formatPrice(ceilingEur)}</span>
     </span>
   );
 }
 
 /**
  * « Mon dossier » (point 68) sous un favori : le statut et l'enchère plafond que la personne a
- * enregistrés sur la fiche. Une valeur absente s'affiche comme absente. Sans `ceiling`, le plafond est
- * déjà écrit à côté de son dessin.
+ * enregistrés sur la fiche. Rien d'enregistré : seulement le lien pour le noter. Sans `ceiling`, le
+ * plafond est déjà écrit à côté de son dessin.
  */
 export function FavoriteDossierLine({
   favorite,
@@ -33,19 +32,23 @@ export function FavoriteDossierLine({
   ceiling?: boolean;
   className?: string;
 }) {
+  const ceilingEur = savedBidCeiling(favorite);
+  const noted = favorite.personalStatus != null || ceilingEur != null;
   return (
     <p className={`flex flex-wrap items-center gap-x-5 text-sm text-ink-soft ${className}`}>
-      <span>
-        <span className="font-semibold text-brand-navy">Mon statut :</span>{" "}
-        {favorite.personalStatus ? favoriteDossierStatusLabel(favorite.personalStatus) : "aucun"}
-      </span>
-      {ceiling ? <BidCeilingText favorite={favorite} /> : null}
+      {favorite.personalStatus ? (
+        <span>
+          <span className="font-semibold text-brand-navy">Mon statut :</span>{" "}
+          {favoriteDossierStatusLabel(favorite.personalStatus)}
+        </span>
+      ) : null}
+      {ceiling && ceilingEur != null ? <BidCeilingText ceilingEur={ceilingEur} /> : null}
       <SaleDetailLink
         saleId={favorite.saleId}
         returnTo="/favoris"
         className="text-action text-brand-navy"
       >
-        Modifier sur la fiche
+        {noted ? "Modifier sur la fiche" : "Noter mon statut sur la fiche"}
       </SaleDetailLink>
     </p>
   );

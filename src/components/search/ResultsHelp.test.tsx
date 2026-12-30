@@ -2,18 +2,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
-import { ResultsHelp, SALE_TYPES_HELP_PATH } from "./ResultsHelp";
+import { ResultsHelp } from "./ResultsHelp";
 
 afterEach(cleanup);
 
-it("réunit les trois liens d'aide dans une seule région", () => {
+it("réunit les deux aides dans une seule région", () => {
   render(<ResultsHelp />);
   const help = screen.getByRole("region", { name: "Aide à la lecture des résultats" });
-  expect(
-    within(help)
-      .getByRole("link", { name: "Quelle différence entre les types de vente ?" })
-      .getAttribute("href"),
-  ).toBe(SALE_TYPES_HELP_PATH);
   expect(
     within(help).getByRole("link", { name: "Audiences de la semaine" }).getAttribute("href"),
   ).toBe("/audiences-a-venir");
@@ -30,5 +25,4 @@ it("transmet les options du classement (score d'investissement, pépites)", () =
 it("figure dans le HTML du serveur : de simples liens, sans JavaScript", () => {
   const html = renderToString(<ResultsHelp />);
   expect(html).toContain('href="/audiences-a-venir"');
-  expect(html).toContain('href="/ventes-immobilieres-judiciaires#differences"');
 });

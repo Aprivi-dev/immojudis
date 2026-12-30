@@ -202,7 +202,9 @@ describe("annuaire des avocats", () => {
       within(trial).getByText("Publicité · Sponsorisé (période d’essai gratuite)"),
     ).toBeTruthy();
     expect(within(trial).queryByText("Publicité · Sponsorisé")).toBeNull();
-    expect(screen.getByText("Mise en avant (essai ou payante)")).toBeTruthy();
+    expect(
+      screen.getByText(/mise en avant payante ou période d'essai de cette offre\.$/),
+    ).toBeTruthy();
     expect(document.body.textContent).not.toContain("rémunèrent Immojudis");
   });
 
@@ -216,6 +218,47 @@ describe("annuaire des avocats", () => {
     expect(text).toContain("niveau de priorité attribué par Immojudis");
     expect(text).toContain("ordre alphabétique");
     expect(text).toContain("annuaire officiel du CNB");
+    expect(text).toContain("ne constitue ni une notation, ni une recommandation juridique");
+    // Après les résultats, à l'ancre que visent /sales, les tribunaux et le classement des annonces.
+    expect(heading.id).toBe("lawyer-ranking-title");
+    const results = screen.getByRole("region", { name: "Résultats de l'annuaire" });
+    expect(results.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("n'affiche que les informations de la fiche : ni adresse, ni secteur inventés", async () => {
+    renderDirectory([
+      profile({ id: "a", displayName: "Maître Vide", city: null, matchingLabel: null }),
+      profile({
+        id: "b",
+        displayName: "Maître Secteurs",
+        coverageLabels: ["Barreau de Bordeaux", "Libourne"],
+      }),
+    ]);
+    const empty = (await screen.findByText("Maître Vide")).closest("article") as HTMLElement;
+    expect(within(empty).queryByText("Intervention")).toBeNull();
+    expect(within(empty).queryByText("Cabinet")).toBeNull();
+    expect(empty.textContent).not.toMatch(/À distance|à confirmer/);
+    const covered = screen.getByText("Maître Secteurs").closest("article") as HTMLElement;
+    expect(within(covered).getByText("Intervention").nextElementSibling?.textContent).toBe(
+      "Libourne",
+    );
+  });
+
+  it("nomme le barreau une seule fois, que la source écrive « Barreau de » ou non", async () => {
+    renderDirectory([
+      profile({
+        id: "a",
+        displayName: "Maître Barreau",
+        barAssociation: "Barreau de Bordeaux",
+        coverageLabels: [],
+        matchingLabel: "Barreau de bordeaux",
+      }),
+    ]);
+    const row = (await screen.findByText("Maître Barreau")).closest("article") as HTMLElement;
+    expect(within(row).getByText("Barreau").nextElementSibling?.textContent).toBe("Bordeaux");
+    expect(within(row).queryByText("Intervention")).toBeNull();
   });
 
   it("n'affiche pas plus de trois domaines d'intervention par avocat", async () => {
@@ -417,10 +460,11 @@ describe("annuaire des avocats", () => {
       ).toBe("Pau");
     });
 
-    it("sans filtre : invite à choisir un barreau sans interroger l'annuaire (repasse n° 5)", async () => {
+    it("sans filtre : laisse le champ de recherche et l'annuaire du CNB, sans interroger l'annuaire (repasse n° 5)", async () => {
       renderDirectory([profile({ id: "a" })], "");
 
-      expect(await screen.findByRole("heading", { name: "Choisissez un barreau" })).toBeTruthy();
+      expect(await screen.findByRole("link", { name: /Ouvrir l'annuaire du CNB/ })).toBeTruthy();
+      expect(screen.getByRole("textbox", { name: "Rechercher un barreau" })).toBeTruthy();
       expect(mocks.fetchLawyerDirectory).not.toHaveBeenCalled();
       expect(screen.queryByText("Maître Dupont")).toBeNull();
       expect(screen.getByRole("link", { name: "Retour aux ventes" }).getAttribute("href")).toBe(
@@ -445,9 +489,7 @@ describe("annuaire des avocats", () => {
         </QueryClientProvider>,
       );
 
-      expect(
-        await screen.findByRole("heading", { name: "Avocats — Bouches-du-Rhône (13)" }),
-      ).toBeTruthy();
+      expect(await screen.findByRole("heading", { name: "Bouches-du-Rhône (13)" })).toBeTruthy();
       expect(mocks.fetchLawyerDirectory).toHaveBeenCalledWith({ department: "13" });
     });
   });
@@ -508,14 +550,14 @@ describe("annuaire des avocats", () => {
       );
 
       const button = await screen.findByRole("button", { name: "Voir les avocats suivants" });
-      expect(screen.getByRole("status").textContent).toBe("3 profils · 2 affichés");
+      expect(screen.getByRole("status").textContent).toBe("3 avocats, 2 affichés");
       button.click();
 
       expect(await screen.findByText("Maître Suivant")).toBeTruthy();
       expect(screen.getByText("Maître Premier 0")).toBeTruthy();
       expect(mocks.fetchLawyerDirectory).toHaveBeenLastCalledWith({ bar: "Paris", page: 2 });
       expect(screen.queryByRole("button", { name: "Voir les avocats suivants" })).toBeNull();
-      expect(screen.getByRole("status").textContent).toBe("3 profils");
+      expect(screen.getByRole("status").textContent).toBe("3 avocats");
     });
   });
 });

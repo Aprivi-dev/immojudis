@@ -25,9 +25,9 @@ describe("ArticleList", () => {
     expect(link.textContent).toContain("Les frais d’une vente aux enchères");
   });
 
-  it("écrit la durée de lecture et la dessine, dix minutes par rangée", () => {
+  it("écrit la durée de lecture en chiffres, sans dessin", () => {
     const { container } = render(<ArticleList articles={[article]} />);
     expect(screen.getByText("13 min de lecture")).toBeTruthy();
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(container.querySelectorAll("svg")).toHaveLength(0);
   });
 });

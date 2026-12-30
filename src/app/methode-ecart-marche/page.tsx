@@ -76,7 +76,7 @@ const COMPARABLE_STEPS = [
 ] as const;
 
 const RELIABLE_CRITERIA = [
-  "au moins 4 ventes comparables, dont l’échantillon effectif atteint 3 ;",
+  "au moins 4 ventes comparables, dont le poids total équivaut à au moins 3 ventes de même poids ;",
   "des ventes de surface voisine (pas d’élargissement à tout le type de bien) ;",
   "des prix pas trop dispersés : l’écart entre le 25e et le 75e centile ne dépasse pas 75 % de la médiane ;",
   "toutes les années de données ont pu être lues ;",
@@ -130,7 +130,6 @@ function PageContent() {
       <PageHeader
         breadcrumb={<Breadcrumb current="Comment est calculé l’écart avec le marché" />}
         title="Comment est calculé l’écart avec le marché ?"
-        description="Sur une fiche de vente, Immojudis compare la mise à prix à la valeur de marché estimée du bien. Voici d’où vient cette valeur, comment l’écart se calcule, quand il n’est pas affiché et ce qu’il ne dit pas."
       />
       <ReadingLayout contents={readingContents(Object.values(SECTIONS))}>
         <ReadingSection {...SECTIONS.formule}>
@@ -153,13 +152,8 @@ function PageContent() {
           <p>
             La valeur vient de la base <strong>DVF</strong> (« demandes de valeurs foncières »), qui
             recense les ventes immobilières réalisées en France, publiée en données ouvertes par
-            l’administration fiscale. Immojudis la lit à partir de copies normalisées de ces
-            fichiers ou, à défaut, des fichiers publics de data.gouv.fr et de l’API ouverte du
-            Cerema.
-          </p>
-          <p>
-            L’aperçu de la fiche lit une estimation calculée à l’avance et mémorisée : l’afficher ne
-            déclenche pas de nouveau calcul.
+            l’administration fiscale sur data.gouv.fr. Immojudis lit ces fichiers ou, à défaut,
+            l’API ouverte du Cerema.
           </p>
         </ReadingSection>
 
@@ -177,15 +171,15 @@ function PageContent() {
           <p>
             Quand l’estimation est jugée fiable, repose sur au moins{" "}
             {MARKET_JACKKNIFE_MIN_COMPARABLES} ventes comparables et ne combine aucun modèle
-            statistique, la fourchette est construite pour contenir environ 8 prix de vente sur 10 :
-            c’est un objectif de construction, pas une garantie. Elle situe des ventes comparables ;
-            elle ne dit pas à quel prix ce bien se vendra. Cette proportion n’est pas encore
-            vérifiée, sur des ventes mises de côté, pour la fourchette tirée des seules ventes
-            comparables. Pour le modèle statistique, une porte d’activation mesure, sur les ventes
-            les plus récentes mises de côté, la part qui tombe dans l’intervalle du modèle seul,
-            avant combinaison avec les ventes comparables. Un modèle dont cette mesure manque ou
-            reste sous {VALUATION_MODEL_MIN_COVERAGE_PCT} % n’est pas utilisé pour l’estimation. La
-            fourchette combinée n’est pas encore vérifiée.
+            statistique, la fourchette est construite pour contenir environ 8 prix de vente sur 10.
+            Elle situe des ventes comparables ; elle ne dit pas à quel prix ce bien se vendra.
+          </p>
+          <p>
+            Ces 8 prix sur 10 sont un objectif : la proportion n’a pas encore été vérifiée sur des
+            ventes mises de côté, que la fourchette vienne des seules ventes comparables ou qu’elle
+            soit combinée à un modèle. Le modèle seul, lui, est testé sur les ventes les plus
+            récentes : si moins de {VALUATION_MODEL_MIN_COVERAGE_PCT} % d’entre elles tombent dans
+            son intervalle, ou si ce test manque, il n’est pas utilisé.
           </p>
         </ReadingSection>
 
@@ -284,10 +278,8 @@ function PageContent() {
           <p>
             Sans compte, la fiche d’une vente au tribunal ou chez le notaire peut afficher un repère
             en trois bandes, <strong>sans aucun chiffre</strong>. Il situe la mise à prix par
-            rapport à la fourchette des ventes comparables (on écarte les 10 % de ventes comparables
-            les moins chères et les 10 % les plus chères, puis on l’élargit comme indiqué plus
-            haut), et non par rapport à la seule valeur centrale. La DVF est la base des ventes
-            immobilières déclarées aux notaires :
+            rapport à la fourchette des ventes comparables décrite plus haut. La DVF est la base des
+            ventes immobilières déclarées aux notaires :
           </p>
           <ul>
             <li>
@@ -302,22 +294,25 @@ function PageContent() {
             Aux enchères, la mise à prix est volontairement basse : le prix final est souvent bien
             supérieur. La fiche le rappelle à côté du repère.
           </p>
-          <p>
-            Le repère n’apparaît que si l’estimation est jugée fiable (critères ci-dessus) et passe
-            une porte plus stricte : au moins {MARKET_JACKKNIFE_MIN_COMPARABLES} ventes comparables
-            ({MARKET_NON_JACKKNIFE_MIN_COMPARABLES} quand la fourchette vient d’un modèle
-            statistique plutôt que des ventes elles-mêmes), un échantillon effectif d’au moins{" "}
-            {MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE}, une fourchette dont la largeur (écart entre ses
-            deux bornes, rapporté à la valeur centrale) ne dépasse pas{" "}
-            {MARKET_GAP_BAND_MAX_INTERVAL_WIDTH_PCT} % de la valeur estimée, et des ventes
-            comparables cherchées dans un rayon d’au plus{" "}
-            {MARKET_GAP_BAND_MAX_RADIUS_URBAN_APARTMENT_M.toLocaleString("fr-FR")} m pour un
-            appartement en ville, {MARKET_GAP_BAND_MAX_RADIUS_OTHER_M.toLocaleString("fr-FR")} m
-            pour les autres biens. Lorsque l’estimation est combinée à un modèle statistique, ce
-            modèle doit toujours être actif. Les seuils de la section précédente s’appliquent aussi
-            : au-delà, aucun repère n’est donné. Une cession de l’État, dont le prix est un prix
-            publié, n’a pas de repère.
-          </p>
+          <details className="mt-8 max-w-[68ch] border-b border-rule">
+            <summary className="ruled-link">Les conditions pour afficher ce repère</summary>
+            <p className="mt-0 pb-6">
+              Le repère n’apparaît que si l’estimation est jugée fiable (critères ci-dessus) et
+              remplit des conditions plus strictes : au moins {MARKET_JACKKNIFE_MIN_COMPARABLES}{" "}
+              ventes comparables ({MARKET_NON_JACKKNIFE_MIN_COMPARABLES} quand la fourchette vient
+              d’un modèle statistique plutôt que des ventes elles-mêmes), un poids total équivalant
+              à au moins {MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE} ventes de même poids, une fourchette
+              dont la largeur (écart entre ses deux bornes, rapporté à la valeur centrale) ne
+              dépasse pas {MARKET_GAP_BAND_MAX_INTERVAL_WIDTH_PCT} % de la valeur estimée, et des
+              ventes comparables cherchées dans un rayon d’au plus{" "}
+              {MARKET_GAP_BAND_MAX_RADIUS_URBAN_APARTMENT_M.toLocaleString("fr-FR")} m pour un
+              appartement en ville, {MARKET_GAP_BAND_MAX_RADIUS_OTHER_M.toLocaleString("fr-FR")} m
+              pour les autres biens. Lorsque l’estimation est combinée à un modèle statistique, ce
+              modèle doit toujours être actif. Les seuils de la section précédente s’appliquent
+              aussi : au-delà, aucun repère n’est donné. Une vente de l’État, dont le prix est un
+              prix publié, n’a pas de repère.
+            </p>
+          </details>
           <p>
             Pour un bien occupé, loué ou occupé par son propriétaire, la fiche n’affiche aucune
             bande : les ventes comparables sont surtout des biens libres, et la comparaison n’est

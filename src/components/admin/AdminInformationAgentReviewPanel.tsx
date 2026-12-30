@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
-import Inbox from "lucide-react/dist/esm/icons/inbox.js";
 import XCircle from "lucide-react/dist/esm/icons/x-circle.js";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { formatNumericDate, formatShortDateTime } from "@/lib/format/dates";
 import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { formatShareAsPercent } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
+import { AdminWrongRecipientDialog } from "@/components/admin/AdminWrongRecipientDialog";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import {
   CATALOGUE_READINESS_QUERY_KEY,
@@ -127,6 +127,7 @@ export function AdminInformationAgentReviewPanel() {
     },
     onError: (error) => toast.error(queryErrorMessage(error, "Action impossible")),
   });
+  const [wrongRecipientMessageId, setWrongRecipientMessageId] = useState<string | null>(null);
   const recordOpposition = (messageId: string) => {
     if (
       !window.confirm(
@@ -221,13 +222,9 @@ export function AdminInformationAgentReviewPanel() {
   const withdrawalTasks = page?.withdrawalTasks;
   const pendingRegistryDecisions = page?.pendingRegistryDecisions;
   return (
-    <section className="overflow-hidden rounded-xl border bg-white">
+    <section className="admin-panel overflow-hidden">
       <div className="border-b px-5 py-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-          <Inbox className="size-4" />
-          Réponses reçues
-        </div>
-        <h2 className="mt-2 font-semibold">Informations à contrôler</h2>
+        <h2 className="font-semibold">Informations à contrôler</h2>
         <p className="mt-1 text-sm text-ink-soft">
           Hors publication automatique (réglage « Automatique »), rien n’est intégré à une annonce
           sans validation. Accepter une pièce (document ou photo) en garde une copie privée, une
@@ -243,7 +240,7 @@ export function AdminInformationAgentReviewPanel() {
         ) : null}
       </div>
       {autoPublished === null ? (
-        <p role="alert" className="border-b bg-amber-50/60 px-5 py-3 text-sm text-amber-950">
+        <p role="alert" className="border-b bg-warning-tint px-5 py-3 text-sm text-warning">
           Informations publiées automatiquement : liste indisponible.
         </p>
       ) : autoPublished?.items.length ? (
@@ -290,16 +287,16 @@ export function AdminInformationAgentReviewPanel() {
       ) : null}
       <DisplayedReplyFacts items={page?.displayedReplyFacts} />
       {withdrawalTasks === null ? (
-        <p role="alert" className="border-b bg-amber-50/60 px-5 py-3 text-sm text-amber-950">
+        <p role="alert" className="border-b bg-warning-tint px-5 py-3 text-sm text-warning">
           Retraits à faire après une opposition : liste indisponible. Rechargez la page avant de
           répondre à une demande de retrait.
         </p>
       ) : withdrawalTasks?.length ? (
         <section
           aria-labelledby="withdrawal-tasks-title"
-          className="border-b bg-amber-50/60 px-5 py-4"
+          className="border-b bg-warning-tint px-5 py-4"
         >
-          <h3 id="withdrawal-tasks-title" className="text-sm font-semibold text-amber-950">
+          <h3 id="withdrawal-tasks-title" className="text-sm font-semibold text-warning">
             Retraits à faire après une opposition ({withdrawalTasks.length})
           </h3>
           <p className="mt-1 text-xs text-brand-navy/70">
@@ -313,7 +310,7 @@ export function AdminInformationAgentReviewPanel() {
           </p>
           <ul className="mt-2 space-y-1 text-xs">
             {withdrawalTasks.map((task) => (
-              <li key={task.claimId} className={task.overdue ? "font-medium text-red-700" : ""}>
+              <li key={task.claimId} className={task.overdue ? "font-medium text-danger" : ""}>
                 {factLabel(task.factKey)} : {task.displayValue} · vente{" "}
                 <Link href={saleDetailPath(task.saleId)} className="underline">
                   {shortId(task.saleId)}
@@ -326,22 +323,22 @@ export function AdminInformationAgentReviewPanel() {
                 </a>
                 {task.heldByRegistry
                   ? null
-                  : " · le registre ne tient pas ce champ : l’opposition efface la mention, la valeur reste jusqu’à la prochaine collecte (voir le runbook)"}
+                  : " · le registre ne tient pas ce champ : l’opposition efface la mention, la valeur reste jusqu’à la prochaine collecte"}
               </li>
             ))}
           </ul>
         </section>
       ) : null}
       {pendingRegistryDecisions === null ? (
-        <p role="alert" className="border-b bg-amber-50/60 px-5 py-3 text-sm text-amber-950">
+        <p role="alert" className="border-b bg-warning-tint px-5 py-3 text-sm text-warning">
           Réponses acceptées sans décision au registre : liste indisponible.
         </p>
       ) : pendingRegistryDecisions?.length ? (
         <section
           aria-labelledby="pending-registry-title"
-          className="border-b bg-amber-50/60 px-5 py-4"
+          className="border-b bg-warning-tint px-5 py-4"
         >
-          <h3 id="pending-registry-title" className="text-sm font-semibold text-amber-950">
+          <h3 id="pending-registry-title" className="text-sm font-semibold text-warning">
             Réponses acceptées sans décision au registre ({pendingRegistryDecisions.length})
           </h3>
           <p className="mt-1 text-xs text-brand-navy/70">
@@ -368,7 +365,7 @@ export function AdminInformationAgentReviewPanel() {
       {query.isPending ? (
         <p className="p-5 text-sm text-ink-soft">Chargement…</p>
       ) : query.error ? (
-        <p role="alert" className="p-5 text-sm text-red-700">
+        <p role="alert" className="p-5 text-sm text-danger">
           {queryErrorMessage(query.error, "Réponses indisponibles")}
         </p>
       ) : facts.length || messages.length ? (
@@ -410,11 +407,11 @@ export function AdminInformationAgentReviewPanel() {
             return (
               <article
                 key={message.id}
-                className={`p-5 text-sm ${senderUnverified ? "bg-amber-50" : "bg-slate-50"}`}
+                className={`p-5 text-sm ${senderUnverified ? "bg-warning-tint" : "bg-surface-muted"}`}
               >
                 <p
                   className={`font-semibold ${
-                    senderUnverified ? "text-amber-900" : "text-brand-navy"
+                    senderUnverified ? "text-warning" : "text-brand-navy"
                   }`}
                 >
                   {importedManually
@@ -430,7 +427,7 @@ export function AdminInformationAgentReviewPanel() {
                   {message.from_email} · {message.subject}
                 </p>
                 {viaPortal ? (
-                  <p className="mt-1 text-xs text-amber-900/80">
+                  <p className="mt-1 text-xs text-warning">
                     Le nom et l’adresse ont été saisis par la personne qui a utilisé le lien : ils
                     ne prouvent pas son identité, même s’ils correspondent au contact sollicité.
                   </p>
@@ -443,7 +440,7 @@ export function AdminInformationAgentReviewPanel() {
                   </p>
                 ) : null}
                 {authenticationStatus && authenticationStatus !== "pass" ? (
-                  <p className="mt-1 text-xs text-amber-900/80">
+                  <p className="mt-1 text-xs text-warning">
                     {authenticationStatus === "fail"
                       ? "L’authentification de l’expéditeur a échoué"
                       : "L’authentification de l’expéditeur n’a pas pu être vérifiée"}{" "}
@@ -453,7 +450,7 @@ export function AdminInformationAgentReviewPanel() {
                 ) : null}
                 <ProcessingStatus processing={processing} />
                 {importedManually ? (
-                  <p className="mt-1 text-xs text-amber-900/80">
+                  <p className="mt-1 text-xs text-warning">
                     Le message a été saisi par un administrateur ; l’adresse affichée est un
                     rattachement de dossier et ne prouve pas l’identité de l’expéditeur.
                   </p>
@@ -482,7 +479,7 @@ export function AdminInformationAgentReviewPanel() {
                   </details>
                 ) : null}
                 {rejectedAttachments.length ? (
-                  <ul className="mt-2 list-inside list-disc text-amber-900">
+                  <ul className="mt-2 list-inside list-disc text-warning">
                     {rejectedAttachments.map((attachment, index) => (
                       <li key={`${attachment.filename}-${index}`}>
                         Pièce non traitée : {attachment.filename} — {attachment.reason}
@@ -491,17 +488,17 @@ export function AdminInformationAgentReviewPanel() {
                   </ul>
                 ) : null}
                 {rejectedCount > rejectedAttachments.length ? (
-                  <p className="mt-1 text-xs text-amber-900">
+                  <p className="mt-1 text-xs text-warning">
                     {rejectedCount - rejectedAttachments.length} autre(s) pièce(s) non traitée(s).
                   </p>
                 ) : null}
                 {senderMismatch ? (
-                  <p className="mt-2 text-xs text-amber-900/80">
+                  <p className="mt-2 text-xs text-warning">
                     Aucune donnée ni pièce jointe de ce message n’a été proposée à la publication.
                   </p>
                 ) : null}
                 {ignoredCaseStatus ? (
-                  <p className="mt-2 text-xs text-amber-900">
+                  <p className="mt-2 text-xs text-warning">
                     Réponse reçue après la clôture du dossier ({ignoredCaseStatus}) : aucun candidat
                     n’a été créé.
                   </p>
@@ -519,7 +516,7 @@ export function AdminInformationAgentReviewPanel() {
                   </button>
                   <button
                     type="button"
-                    className="admin-button-secondary text-red-800"
+                    className="admin-button-danger"
                     disabled={messageAction.isPending}
                     onClick={() => recordOpposition(message.id)}
                   >
@@ -529,18 +526,9 @@ export function AdminInformationAgentReviewPanel() {
                     type="button"
                     className="admin-button-secondary"
                     disabled={messageAction.isPending}
-                    onClick={() => {
-                      const reason = window.prompt("Motif (8 caractères au moins) :")?.trim();
-                      if (reason && reason.length >= 8) {
-                        messageAction.mutate({
-                          action: "wrong_recipient",
-                          messageId: message.id,
-                          reason,
-                        });
-                      }
-                    }}
+                    onClick={() => setWrongRecipientMessageId(message.id)}
                   >
-                    Mauvais destinataire
+                    Signaler un mauvais destinataire
                   </button>
                 </div>
               </article>
@@ -579,10 +567,10 @@ export function AdminInformationAgentReviewPanel() {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full border bg-slate-50 px-2 py-0.5 text-xs">
+                      <span className="rounded-full border bg-surface-muted px-2 py-0.5 text-xs">
                         {factLabel(fact.fact_key)}
                       </span>
-                      <span className="text-xs text-brand-navy/50">
+                      <span className="text-xs text-ink-soft">
                         {extractionLabel(fact.extraction_method, fact.confidence)}
                       </span>
                     </div>
@@ -610,7 +598,7 @@ export function AdminInformationAgentReviewPanel() {
                       </span>
                     </div>
                     {informationCase?.subject ? (
-                      <p className="mt-1 text-xs text-brand-navy/50">
+                      <p className="mt-1 text-xs text-ink-soft">
                         Objet : {informationCase.subject}
                       </p>
                     ) : null}
@@ -630,7 +618,7 @@ export function AdminInformationAgentReviewPanel() {
                       />
                     ) : null}
                     {isLotUnidentified(fact.metadata) ? (
-                      <p className="mt-2 text-xs font-medium text-amber-900">
+                      <p className="mt-2 text-xs font-medium text-warning">
                         Vente à plusieurs lots : la réponse ne cite aucun lot. Rattachez cette
                         information au bon lot avant de l’accepter.
                       </p>
@@ -652,13 +640,9 @@ export function AdminInformationAgentReviewPanel() {
                       />
                     ) : null}
                     {requiresRights ? (
-                      <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <div className="mt-3 rounded-lg border border-brand-navy/10 bg-surface-muted p-3">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                          <span
-                            className={
-                              canAccept ? "font-medium text-emerald-700" : "text-amber-800"
-                            }
-                          >
+                          <span className={canAccept ? "font-medium text-success" : "text-warning"}>
                             Droits d’usage : {rightsStatusLabel(asset?.rights_status)}
                           </span>
                           <span className="text-ink-soft">
@@ -673,7 +657,7 @@ export function AdminInformationAgentReviewPanel() {
                         ) : null}
                         {extraction &&
                         (extraction.status === "unsupported" || extraction.status === "failed") ? (
-                          <p role="alert" className="mt-2 break-words text-xs text-red-700">
+                          <p role="alert" className="mt-2 break-words text-xs text-danger">
                             <span className="font-medium">Erreur d’analyse :</span>{" "}
                             {extraction.error_message ||
                               "L’analyse de cette pièce n’a pas abouti. Vérifiez la pièce avant toute acceptation."}
@@ -728,7 +712,7 @@ export function AdminInformationAgentReviewPanel() {
                               </button>
                             </div>
                             {preview?.assetId === asset.id ? (
-                              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-2">
+                              <div className="mt-3 rounded-lg border border-brand-navy/10 bg-white p-2">
                                 <div className="flex items-center justify-between gap-2 px-1 pb-2">
                                   <p className="text-xs font-medium text-brand-navy/75">
                                     Aperçu privé · {asset.original_filename}
@@ -746,9 +730,9 @@ export function AdminInformationAgentReviewPanel() {
                                   src={preview.signedUrl}
                                   sandbox=""
                                   referrerPolicy="no-referrer"
-                                  className="h-[28rem] w-full rounded border bg-slate-50"
+                                  className="h-[28rem] w-full rounded border bg-surface-muted"
                                 />
-                                <p className="px-1 pt-2 text-[11px] text-ink-soft">
+                                <p className="px-1 pt-2 text-xs text-ink-soft">
                                   Ce lien expire rapidement et l’original reste dans le stockage
                                   privé.
                                 </p>
@@ -767,7 +751,7 @@ export function AdminInformationAgentReviewPanel() {
                                 }
                                 placeholder="Ex. autorisation reçue dans le message"
                                 maxLength={1000}
-                                className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-brand-navy outline-none focus:border-gold-soft focus:ring-1 focus:ring-gold-soft"
+                                className="mt-1 block w-full rounded-md border border-brand-navy/10 bg-white px-2.5 py-2 text-sm text-brand-navy outline-none focus:border-gold-soft focus:ring-1 focus:ring-gold-soft"
                               />
                             </label>
                             <p className="mt-2 text-xs text-ink-soft">
@@ -776,12 +760,12 @@ export function AdminInformationAgentReviewPanel() {
                             </p>
                           </>
                         ) : (
-                          <p className="mt-2 text-xs text-amber-800">
+                          <p className="mt-2 text-xs text-warning">
                             Pièce jointe introuvable : impossible de contrôler ses droits.
                           </p>
                         )}
-                        <fieldset className="mt-3 rounded border border-amber-300 bg-amber-50/60 p-3">
-                          <legend className="px-1 text-xs font-semibold text-amber-900">
+                        <fieldset className="mt-3 rounded border border-warning/25 bg-warning-tint p-3">
+                          <legend className="px-1 text-xs font-semibold text-warning">
                             Caviardage vérifié
                           </legend>
                           <label className="flex items-start gap-2 text-xs text-brand-navy">
@@ -812,14 +796,12 @@ export function AdminInformationAgentReviewPanel() {
                               }
                             />
                           </label>
-                          <p className="mt-2 text-[11px] text-ink-soft">
-                            La copie gardée est refaite sans métadonnées (PDF aplati en images,
-                            photo réencodée) dans un espace privé : elle n’est jamais diffusée, seul
-                            un administrateur l’ouvre, par lien signé de 10 minutes.
+                          <p className="mt-2 text-xs text-ink-soft">
+                            Seul un administrateur peut ouvrir la copie gardée, jamais diffusée.
                           </p>
                         </fieldset>
                         {!canAccept ? (
-                          <p className="mt-2 text-xs text-amber-800">
+                          <p className="mt-2 text-xs text-warning">
                             L’acceptation restera désactivée tant que les droits ne sont pas
                             autorisés, que l’analyse n’est pas terminée et que le caviardage n’est
                             pas vérifié.
@@ -828,13 +810,13 @@ export function AdminInformationAgentReviewPanel() {
                       </div>
                     ) : null}
                     {!caseCanAccept ? (
-                      <p className="mt-2 text-xs text-amber-800">
+                      <p className="mt-2 text-xs text-warning">
                         Le dossier est fermé ou indisponible pour cette revue ; l’acceptation est
                         désactivée.
                       </p>
                     ) : null}
                     {occupancyRefused ? (
-                      <p className="mt-2 text-xs font-medium text-amber-900">
+                      <p className="mt-2 text-xs font-medium text-warning">
                         {INFORMATION_AGENT_OCCUPANCY_REFUSED_MESSAGE}
                       </p>
                     ) : registryFact ? (
@@ -938,7 +920,7 @@ export function AdminInformationAgentReviewPanel() {
                         }
                         placeholder="Ex. information déjà connue, source douteuse"
                         maxLength={1000}
-                        className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-brand-navy outline-none focus:border-gold-soft focus:ring-1 focus:ring-gold-soft"
+                        className="mt-1 block w-full rounded-md border border-brand-navy/10 bg-white px-2.5 py-2 text-sm text-brand-navy outline-none focus:border-gold-soft focus:ring-1 focus:ring-gold-soft"
                       />
                     </label>
                   </div>
@@ -959,6 +941,19 @@ export function AdminInformationAgentReviewPanel() {
       ) : (
         <p className="p-5 text-sm text-ink-soft">Aucune information en attente de contrôle.</p>
       )}
+      <AdminWrongRecipientDialog
+        open={wrongRecipientMessageId !== null}
+        busy={messageAction.isPending}
+        onClose={() => setWrongRecipientMessageId(null)}
+        onSubmit={(reason) => {
+          if (!wrongRecipientMessageId) return;
+          // Fermé au succès seulement : un échec garde le motif saisi.
+          messageAction.mutate(
+            { action: "wrong_recipient", messageId: wrongRecipientMessageId, reason },
+            { onSuccess: () => setWrongRecipientMessageId(null) },
+          );
+        }}
+      />
     </section>
   );
 }
@@ -1074,7 +1069,7 @@ const PROCESSING_REASON_LABELS: Record<string, string> = {
     "mauvais destinataire signalé : exclu du pilote automatique, validation manuelle seulement",
   possible_wrong_recipient: "possible mauvais destinataire : à lire avant tout nouvel envoi",
   possible_opposition:
-    "possible demande de ne plus être contacté ou de retrait de la fiche : à lire avant toute relance, aucune opposition enregistrée ; un retrait se fait dans le mois (runbook)",
+    "possible demande de ne plus être contacté ou de retrait de la fiche : à lire avant toute relance, aucune opposition enregistrée ; un retrait se fait dans le mois",
   sale_status_change:
     "PRIORITAIRE : la réponse annonce un report, une annulation, une radiation ou une vente amiable ; à vérifier et à corriger sur la fiche sans attendre, rien n’est publié automatiquement",
   text_in_own_message:
@@ -1108,7 +1103,7 @@ function ProcessingStatus({ processing }: { processing: Record<string, unknown> 
     <p
       className={`mt-1 text-xs ${
         status === "failed" || reason === "sale_status_change"
-          ? "font-medium text-red-800"
+          ? "font-medium text-danger"
           : "text-ink-soft"
       }`}
     >

@@ -47,12 +47,8 @@ export function HomeSaleKinds() {
       <div className={scenes.saleKindsHead}>
         <h2 id="sale-kinds-title">
           Tribunal, notaire, État&nbsp;:{" "}
-          <span className={styles.ownLine}>trois façons d’acheter.</span>
+          <span className={styles.ownLine}>trois façons d’acheter</span>
         </h2>
-        <p>
-          Une seule recherche les rassemble. Chacune garde ses usages, et Immojudis vous les
-          explique avant que vous vous engagiez.
-        </p>
       </div>
       <div className={scenes.candles}>
         <div className={scenes.candlesPainting}>

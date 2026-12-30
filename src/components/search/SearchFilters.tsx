@@ -92,8 +92,7 @@ export function NoResultsState({
   pepite,
 }: {
   /**
-   * « Me prévenir des prochaines ventes ici » : le bouton d'alerte de la recherche (`SaveSearchButton`),
-   * proposé avec les autres actions quand des critères sont actifs. Sans objet quand « Pépites
+   * Le bouton d'alerte de la recherche (`SaveSearchButton`), proposé avec les autres actions quand des critères sont actifs. Sans objet quand « Pépites
    * seulement » est actif : l'état vide des pépites a sa propre alerte.
    */
   alertAction?: React.ReactNode;
@@ -183,7 +182,7 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
   return (
     <div
       role="alert"
-      className="mb-4 flex flex-wrap items-center justify-between gap-3 border-l-4 border-danger bg-danger-tint p-4 text-sm text-danger"
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 border border-danger bg-danger-tint p-4 text-sm text-danger"
     >
       <div>
         <p className="font-semibold">

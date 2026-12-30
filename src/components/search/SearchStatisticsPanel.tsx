@@ -1,23 +1,19 @@
 "use client";
 
-import BarChart3 from "lucide-react/dist/esm/icons/bar-chart-3.js";
 import Building2 from "lucide-react/dist/esm/icons/building-2.js";
 import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
-import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import Ruler from "lucide-react/dist/esm/icons/ruler.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { DPE_CLASSES, dpeColor } from "@/lib/dpe";
 import type { DpeExplorerResponse } from "@/lib/dpe-explorer";
 import { formatPrice, formatPricePerM2, propertyTypeLabel } from "@/lib/format";
-import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
+import { counted } from "@/lib/format/counted";
 import Link from "next/link";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import type { SearchStatistics } from "./search-page-state";
 
 export function SearchStatisticsPanel({
   statistics,
-  locked,
-  signedIn = false,
   dpeLocked,
   loading,
   dpeExplorer,
@@ -28,9 +24,6 @@ export function SearchStatisticsPanel({
 }: {
   /** `null` : aucun repère à montrer (« — »), pas même calculé sur la page affichée. */
   statistics: SearchStatistics | null;
-  locked: boolean;
-  /** Signed-in free account: the upsell points to Analyse, not to account creation. */
-  signedIn?: boolean;
   dpeLocked: boolean;
   loading: boolean;
   dpeExplorer?: DpeExplorerResponse;
@@ -39,27 +32,6 @@ export function SearchStatisticsPanel({
   dpeExplorerRequested: boolean;
   onLoadDpeExplorer: () => void;
 }) {
-  if (locked) {
-    return (
-      <div className="border-b border-brand-navy/10 bg-white px-4 py-4 sm:px-5">
-        <h2 className="text-sm font-semibold text-brand-navy">
-          Repérez un bien, puis préparez votre analyse
-        </h2>
-        <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-          {signedIn
-            ? "Votre compte ouvre les fiches complètes et la fourchette de valeur, et le détail d’une vente que vous débloquez. Analyse ouvre toutes les ventes et ajoute les comparables et les exports."
-            : `Le compte gratuit ouvre les fiches complètes et la fourchette de valeur, et le détail de ${FIRST_OPENED_SALE_TEXT}. Analyse ouvre toutes les ventes et ajoute les comparables et les exports.`}
-        </p>
-        <Link
-          href={signedIn ? "/offres" : "/annonce-exemple"}
-          className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-brand-navy underline underline-offset-4"
-        >
-          {signedIn ? "Découvrir l’offre Analyse" : "Essayer une analyse complète sans compte"}
-        </Link>
-      </div>
-    );
-  }
-
   const items = [
     {
       label: "Prix médian",
@@ -72,12 +44,12 @@ export function SearchStatisticsPanel({
       icon: <Ruler className="h-4 w-4" />,
     },
     {
-      label: "Score moyen",
+      label: "Score d’investissement moyen",
       value: statistics?.averageScore == null ? "—" : `${Math.round(statistics.averageScore)}/100`,
       icon: <ShieldCheck className="h-4 w-4" />,
     },
     {
-      label: "DPE repérés",
+      label: "Ventes avec DPE",
       value: statistics ? statistics.dpeKnownCount.toLocaleString("fr-FR") : "—",
       icon: <CalendarDays className="h-4 w-4" />,
       locked: dpeLocked,
@@ -86,18 +58,6 @@ export function SearchStatisticsPanel({
 
   return (
     <div className="border-b border-brand-navy/10 bg-white px-4 py-3 sm:px-5">
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-brand-navy">
-          <BarChart3 className="h-4 w-4" />
-          Repères sur votre recherche
-        </div>
-        {locked ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-sand bg-surface px-2 py-1 text-xs font-semibold text-gold-text">
-            <LockKeyhole className="h-4 w-4" />
-            Analyse
-          </span>
-        ) : null}
-      </div>
       <dl className="grid grid-cols-2 gap-2">
         {items.map((item) => (
           <div
@@ -143,22 +103,18 @@ export function SearchStatisticsPanel({
               className="ml-auto inline-flex min-h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-semibold text-brand-navy hover:border-brand-navy disabled:cursor-not-allowed disabled:opacity-60"
             >
               {dpeExplorerLoading
-                ? "Chargement DPE..."
+                ? "Chargement…"
                 : dpeExplorerRequested
-                  ? "Actualiser DPE"
-                  : "Explorer DPE"}
+                  ? "Actualiser"
+                  : "Voir les ventes avec DPE"}
             </button>
           </div>
           {dpeExplorer ? (
             <div className="mt-3 rounded-md border border-line-soft bg-white p-3">
-              <div className="grid gap-2 text-xs sm:grid-cols-3">
-                <DpeExplorerMetric label="DPE trouvés" value={dpeExplorer.summary.total} />
-                <DpeExplorerMetric
-                  label="Classes connues"
-                  value={dpeExplorer.summary.knownClassCount}
-                />
-                <DpeExplorerMetric label="Points carte" value={dpeExplorer.summary.mapPointCount} />
-              </div>
+              <p className="text-xs text-ink-soft">
+                {counted(dpeExplorer.summary.total, "vente")} avec un DPE, dont{" "}
+                {dpeExplorer.summary.knownClassCount.toLocaleString("fr-FR")} avec sa classe.
+              </p>
               {dpeExplorer.items.length ? (
                 <div className="mt-3 divide-y divide-brand-navy/10 border-t border-brand-navy/10">
                   {dpeExplorer.items.slice(0, 3).map((item) => (
@@ -180,14 +136,14 @@ export function SearchStatisticsPanel({
                         ) : null}
                       </div>
                       <span className="font-semibold text-brand-navy">
-                        {item.dpeLabel ?? "DPE repéré"}
+                        {item.dpeLabel ?? "DPE sans classe"}
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="mt-3 border-t border-brand-navy/10 pt-3 text-xs text-ink-soft">
-                  Aucun DPE repéré avec ces filtres.
+                  Aucune vente avec un DPE pour cette recherche.
                 </p>
               )}
             </div>
@@ -197,16 +153,6 @@ export function SearchStatisticsPanel({
           ) : null}
         </>
       ) : null}
-    </div>
-  );
-}
-export function DpeExplorerMetric({ label, value }: { label: string; value: number }) {
-  return (
-    <div>
-      <div className="text-xs font-semibold text-ink-soft">{label}</div>
-      <div className="mt-1 text-sm font-semibold tabular-nums text-brand-navy">
-        {value.toLocaleString("fr-FR")}
-      </div>
     </div>
   );
 }

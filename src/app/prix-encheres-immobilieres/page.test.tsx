@@ -95,7 +95,7 @@ describe("/prix-encheres-immobilieres", () => {
       expect(plain(screen.getByTestId("above-rate").textContent)).toBe("70 %");
       const page = plain(document.body.textContent);
       expect(page).toContain("1er octobre 2023 au 30 septembre 2026");
-      expect(page).toContain("calcul du 5 octobre 2026, revu le 7 octobre 2026");
+      expect(page).toContain("calculées le 5 octobre 2026 et revues le 7 octobre 2026");
       expect(screen.getByRole("heading", { name: "Méthode et limites" })).toBeTruthy();
       expect(screen.getByRole("link", { name: "Voir la méthode" }).getAttribute("href")).toBe(
         "#methode",
@@ -106,21 +106,23 @@ describe("/prix-encheres-immobilieres", () => {
     it("nomme le prix adjugé publié, énonce le périmètre et montre l'incertitude de chaque part (n° 20)", async () => {
       render(await Page());
       const page = plain(document.body.textContent);
-      expect(page).toContain("Prix adjugé publié (hors frais, avant surenchère)");
+      expect(page).toContain("hors frais et avant surenchère");
       expect(page).not.toMatch(/prix final/i);
       expect(page).toContain("Périmètre : lots adjugés dont le prix est publié");
-      expect(page).toContain("Le multiple reflète la mise à prix choisie");
-      // Fourchette interquartile des multiples, et intervalle de Wilson des parts nationales.
+      expect(page).toContain("Une mise à prix basse donne un multiple élevé");
+      // Fourchette interquartile des multiples, et intervalle de Wilson des parts, dans la méthode.
       expect(page).toContain("La moitié centrale des ventes se situe entre × 1,00 et × 1,80");
-      expect(plain(screen.getByTestId("above-rate").parentElement?.textContent ?? "")).toContain(
-        "intervalle à 95 % : de 63 % à 76 %",
+      const method = screen.getByText("Source, calcul et marges d’incertitude").closest("details")!;
+      expect(plain(method.textContent)).toContain("Intervalle de confiance à 95 %");
+      expect(plain(method.textContent)).toContain(
+        "Ventes au-dessus de la mise à prix70 %de 63 % à 76 %",
       );
-      expect(page).toContain("Moitié centrale des multiples");
+      expect(page).toContain("Moitié centrale");
     });
 
     it("masque les types de biens sous le seuil et garde les autres", async () => {
       render(await Page());
-      const table = screen.getByRole("table");
+      const table = screen.getByRole("table", { name: /par type de bien/ });
       const rows = within(table).getAllByRole("row");
       expect(rows.map((row) => row.textContent)).toEqual(
         expect.arrayContaining([
@@ -134,9 +136,9 @@ describe("/prix-encheres-immobilieres", () => {
 
     it("renvoie vers l'offre Analyse pour le détail par tribunal et les scénarios", async () => {
       render(await Page());
-      expect(
-        screen.getByRole("link", { name: "Découvrir l’offre Analyse" }).getAttribute("href"),
-      ).toBe("/offres");
+      expect(screen.getByRole("link", { name: "Voir les offres" }).getAttribute("href")).toBe(
+        "/offres",
+      );
     });
 
     it("ne sert que des agrégats : aucun tribunal, aucune donnée individuelle", async () => {

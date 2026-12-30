@@ -93,7 +93,9 @@ describe("SaleResultsToggle", () => {
     fireEvent.click(checkbox);
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][0]).toMatchObject({ saleResultsEnabled: false });
-    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Alertes de résultat retirées"));
+    await waitFor(() =>
+      expect(mocks.success).toHaveBeenCalledWith("Alertes de résultat désactivées"),
+    );
   });
 
   it("ne propose rien quand l'envoi n'est pas ouvert à cette personne", async () => {

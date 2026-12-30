@@ -60,7 +60,7 @@ export function TribunalFinder({
       <form
         role="search"
         aria-label="Trouver un tribunal"
-        className="mt-10"
+        className="mt-8"
         onSubmit={(event) => event.preventDefault()}
       >
         <label htmlFor="recherche-tribunal" className="relative block max-w-[34rem]">

@@ -43,7 +43,7 @@ export function AdminInformationAgentMissionsList({
   }, [query.data]);
 
   return (
-    <section className="overflow-hidden rounded-xl border bg-white">
+    <section className="admin-panel overflow-hidden">
       <div className="p-5">
         <h2 className="text-sm font-semibold">Missions récentes</h2>
         <p className="mt-1 text-xs text-ink-soft">
@@ -53,7 +53,7 @@ export function AdminInformationAgentMissionsList({
         {query.isPending ? (
           <p className="mt-3 text-sm text-ink-soft">Chargement…</p>
         ) : query.error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {queryErrorMessage(query.error, "Missions indisponibles")}
           </p>
         ) : query.data?.missions.length ? (
@@ -82,7 +82,7 @@ export function AdminInformationAgentMissionsList({
                     >
                       {mission.recipientEmail}
                     </p>
-                    <p className="mt-0.5 text-xs text-brand-navy/50">
+                    <p className="mt-0.5 text-xs text-ink-soft">
                       {missionStatusLabel(mission.status)}
                       {delivery ? (
                         <>
@@ -106,7 +106,7 @@ export function AdminInformationAgentMissionsList({
                     {mission.status === "failed" && mission.failureReason ? (
                       <p
                         className={`mt-0.5 line-clamp-2 text-xs ${
-                          mission.sendOutcome === "unverified" ? "text-amber-900" : "text-red-800"
+                          mission.sendOutcome === "unverified" ? "text-warning" : "text-danger"
                         }`}
                       >
                         {mission.sendOutcome === "unverified" ? "À vérifier : " : ""}

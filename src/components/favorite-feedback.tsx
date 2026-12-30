@@ -14,7 +14,7 @@ export const FAVORITE_VERIFYING_TITLE = "Vérification du compte…";
 
 /**
  * Confirms an add and, on a capped plan, shows how many places are used. Links to the list
- * (« Voir mes ventes ») and to the alert form.
+ * (« Voir mes ventes »).
  */
 export async function announceFavoriteAdded(
   queryClient: QueryClient,
@@ -35,17 +35,12 @@ export async function announceFavoriteAdded(
       // The count is a courtesy: the add itself already succeeded.
     }
   }
-  // La suite logique d'un ajout : retrouver la liste (repasse design n° 27), puis l'alerte.
+  // La suite logique d'un ajout : retrouver la liste (repasse design n° 27).
   toast.success(message, {
     description: (
-      <span className="flex flex-wrap gap-x-4 gap-y-1">
-        <Link href="/favoris" className="font-semibold underline">
-          Voir mes ventes
-        </Link>
-        <Link href="/alertes" className="font-semibold underline">
-          Être prévenu des nouvelles ventes : créer une alerte
-        </Link>
-      </span>
+      <Link href="/favoris" className="font-semibold underline">
+        Voir mes ventes
+      </Link>
     ),
   });
 }

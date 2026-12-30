@@ -45,9 +45,9 @@ const PAGES: ReadonlyArray<{
     module: housePage,
     title: "Maison aux enchères : les ventes à venir",
     headings: [
-      "12 maisons en vente aux enchères ou sur offres, à venir.",
-      "1 maison en vente aux enchères ou sur offres, à venir.",
-      "Aucune maison en vente aux enchères ou sur offres à venir pour le moment.",
+      "12 maisons en vente aux enchères ou sur offres",
+      "1 maison en vente aux enchères ou sur offres",
+      "Aucune maison en vente aux enchères ou sur offres pour le moment",
       "Maisons en vente aux enchères ou sur offres",
     ],
     search: "/sales?homeTypes=house",
@@ -64,9 +64,9 @@ const PAGES: ReadonlyArray<{
     module: apartmentPage,
     title: "Appartement aux enchères : les ventes à venir",
     headings: [
-      "12 appartements en vente aux enchères ou sur offres, à venir.",
-      "1 appartement en vente aux enchères ou sur offres, à venir.",
-      "Aucun appartement en vente aux enchères ou sur offres à venir pour le moment.",
+      "12 appartements en vente aux enchères ou sur offres",
+      "1 appartement en vente aux enchères ou sur offres",
+      "Aucun appartement en vente aux enchères ou sur offres pour le moment",
       "Appartements en vente aux enchères ou sur offres",
     ],
     search: "/sales?homeTypes=apartment",
@@ -83,9 +83,9 @@ const PAGES: ReadonlyArray<{
     module: notaryPage,
     title: "Enchères notariales : biens immobiliers à venir",
     headings: [
-      "Enchères et ventes interactives des notaires : 12 ventes immobilières à venir.",
-      "Enchères et ventes interactives des notaires : 1 vente immobilière à venir.",
-      "Enchères et ventes interactives des notaires : aucune vente à venir pour le moment.",
+      "Enchères et ventes interactives des notaires : 12 ventes immobilières",
+      "Enchères et ventes interactives des notaires : 1 vente immobilière",
+      "Enchères et ventes interactives des notaires : aucune vente pour le moment",
       "Enchères et ventes interactives des notaires",
     ],
     search: "/sales?saleType=notary",
@@ -102,9 +102,9 @@ const PAGES: ReadonlyArray<{
     module: statePage,
     title: "Ventes domaniales immobilières : biens de l’État",
     headings: [
-      "Ventes immobilières de l’État : 12 biens en vente.",
-      "Ventes immobilières de l’État : 1 bien en vente.",
-      "Ventes immobilières de l’État : aucun bien en vente référencé pour le moment.",
+      "Ventes immobilières de l’État : 12 biens en vente",
+      "Ventes immobilières de l’État : 1 bien en vente",
+      "Ventes immobilières de l’État : aucun bien en vente pour le moment",
       "Ventes immobilières de l’État",
     ],
     search: "/sales?saleType=state",
@@ -218,12 +218,9 @@ describe.each(PAGES)("page $path", ({ key, path, module, title, headings, search
       saleDetailPath("00000000-0000-4000-8000-000000000000", search),
     );
     expect(first.getAttribute("href")).toContain("?from=");
-    expect(list.textContent).toContain("Les 30 prochaines ventes sont listées ici");
-    expect(
-      screen
-        .getByRole("link", { name: "Voir les 45 ventes dans la recherche" })
-        .getAttribute("href"),
-    ).toBe(search);
+    expect(screen.getByRole("link", { name: "Voir les 45 ventes" }).getAttribute("href")).toBe(
+      search,
+    );
     // Fil d'Ariane et liste des ventes en données structurées.
     const jsonLd = Array.from(
       container.querySelectorAll('script[type="application/ld+json"]'),
@@ -274,15 +271,22 @@ describe.each(PAGES)("page $path", ({ key, path, module, title, headings, search
     expect(articles.length).toBeLessThanOrEqual(4);
   });
 
+  it("sans vente, renvoie vers toutes les ventes plutôt que vers une recherche vide", async () => {
+    mocks.load.mockResolvedValue(landing(0));
+    render(await module.default());
+    expect(screen.queryByRole("region", { name: "Les prochaines ventes" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
+      "/sales",
+    );
+  });
+
   it("reste servie sans liste quand la base n'a pas pu être lue", async () => {
     mocks.load.mockResolvedValue(null);
     const { container } = render(await module.default());
     expect(screen.getByRole("status").textContent).toContain("momentanément indisponible");
     expect(container.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
-    // Le bouton du haut de page et celui de la liste vide mènent à la recherche filtrée.
-    for (const link of screen.getAllByRole("link", { name: "Ouvrir la recherche" })) {
-      expect(link.getAttribute("href")).toBe(search);
-    }
+    expect(screen.queryByRole("region", { name: "Les prochaines ventes" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(search);
   });
 });
 
@@ -291,13 +295,13 @@ describe("contenu propre à chaque page", () => {
     mocks.load.mockResolvedValue(landing(3));
     render(await notaryPage.default());
     const formules = screen.getByRole("region", {
-      name: "Bougie, vente interactive ou annonce classique : trois façons de vendre chez le notaire",
+      name: "Vente à la bougie ou vente interactive",
     });
     expect(formules.textContent).toContain("La vente aux enchères à la bougie.");
     expect(formules.textContent).toContain("La vente notariale interactive.");
     expect(formules.textContent).toContain("Ce n’est pas une adjudication");
     // Les annonces classiques ne sont pas sur Immojudis : la page le dit et renvoie au site des notaires.
-    expect(formules.textContent).toContain("Immojudis ne liste pas ces annonces");
+    expect(formules.textContent).toContain("ne sont pas sur Immojudis");
     const notaries = within(formules).getByRole("link", { name: "immobilier.notaires.fr" });
     expect(notaries.getAttribute("href")).toBe("https://www.immobilier.notaires.fr/");
     expect(notaries.getAttribute("rel")).toBe("noopener noreferrer");
@@ -320,7 +324,7 @@ describe("contenu propre à chaque page", () => {
     expect(main.textContent).toContain(
       "un appel d’offres ou une vente amiable n’est pas une vente",
     );
-    expect(main.textContent).toContain("AGRASC");
+    expect(main.textContent).toContain("Les biens confisqués sont vendus par l’AGRASC");
     expect(main.textContent).toContain("ne sont pas sur Immojudis");
     // Avis juridique du 14/11 : pas de vente « en ligne » déduite de l'art. R. 3211-2, plateforme
     // non nommée, sources de l'État sans le qualificatif « publiques ».
@@ -329,7 +333,6 @@ describe("contenu propre à chaque page", () => {
     );
     expect(main.textContent).not.toContain("peut donc mener");
     expect(main.textContent).not.toContain("en salle ou en ligne");
-    expect(main.textContent).toContain("d’autres sources, comme les biens confisqués");
     expect(main.textContent).not.toContain("sources publiques");
     const domaine = screen.getByRole("link", { name: "encheres-domaine.gouv.fr" });
     expect(domaine.getAttribute("href")).toBe("https://encheres-domaine.gouv.fr/");

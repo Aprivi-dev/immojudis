@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ChevronRight from "lucide-react/dist/esm/icons/chevron-right.js";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
 import { addDays } from "@/lib/calendar-day";
 import {
@@ -47,14 +48,14 @@ function listDay(day: HearingDay, tribunalPaths: Readonly<Record<string, string>
             <SaleDetailLink
               saleId={hearing.id.toLowerCase()}
               returnTo="/audiences-a-venir"
-              className="group/row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-3.5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_12.5rem] lg:py-4"
+              className="group/row grid grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-5 py-3.5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_12.5rem_1rem] lg:py-4"
             >
               <span className="title-row group-hover/row:text-gold-text">
                 {hearing.city || "Commune à confirmer"}
                 {hearing.department ? ` (${hearing.department})` : ""}
               </span>
               <span className="text-note text-ink-soft max-lg:row-start-2">
-                {propertyTypeLabel(hearing.propertyType)} ·{" "}
+                {propertyTypeLabel(hearing.propertyType)},{" "}
                 {hearing.time ? `à ${unbrokenTime(hearing.time)}` : "heure à confirmer"}
               </span>
               <span className="text-right whitespace-nowrap max-lg:row-span-2">
@@ -63,6 +64,10 @@ function listDay(day: HearingDay, tribunalPaths: Readonly<Record<string, string>
                   {formatStartingPrice(hearing.startingPriceEur)}
                 </span>
               </span>
+              <ChevronRight
+                aria-hidden
+                className="size-4 text-ink-soft max-lg:col-start-3 max-lg:row-span-2 max-lg:row-start-1"
+              />
             </SaleDetailLink>
           ),
         })),

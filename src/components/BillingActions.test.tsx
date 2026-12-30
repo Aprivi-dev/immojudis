@@ -118,13 +118,13 @@ describe("BillingActions", () => {
     });
     renderActions();
 
-    const manage = await screen.findByRole("button", { name: "Gérer mon abonnement Analyse" });
+    const manage = await screen.findByRole("button", { name: "Gérer mon abonnement" });
     expect((manage as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Ouverture prochaine" })).toBeNull();
 
-    const portal = await screen.findByRole("button", { name: /Actif jusqu/ });
-    expect((portal as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(portal);
+    // Un seul bouton mène au portail.
+    expect(screen.getAllByRole("button")).toEqual([manage]);
+    fireEvent.click(manage);
 
     await waitFor(() => expect(mocks.openBillingPortal).toHaveBeenCalledTimes(1));
     expect(mocks.startAnalyseCheckout).not.toHaveBeenCalled();
@@ -147,9 +147,7 @@ describe("BillingActions", () => {
       });
       renderActions();
 
-      expect(
-        await screen.findByRole("button", { name: "Gérer mon abonnement Analyse" }),
-      ).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Gérer mon abonnement" })).toBeTruthy();
       const cancel = await screen.findByRole("button", { name: "Résilier mon abonnement" });
       expect((cancel as HTMLButtonElement).disabled).toBe(false);
 
@@ -165,7 +163,7 @@ describe("BillingActions", () => {
       plan: { plan: "analyse", currentPeriodEnd: "2026-12-01T00:00:00.000Z" },
     });
     renderActions();
-    await screen.findByRole("button", { name: "Gérer mon abonnement Analyse" });
+    await screen.findByRole("button", { name: "Gérer mon abonnement" });
     expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
   });
 
@@ -206,7 +204,7 @@ describe("BillingActions", () => {
       },
     });
     renderActions();
-    await screen.findByRole("button", { name: "Gérer mon abonnement Analyse" });
+    await screen.findByRole("button", { name: "Gérer mon abonnement" });
     expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
   });
 
@@ -227,46 +225,6 @@ describe("BillingActions", () => {
     renderActions();
     await screen.findByRole("button", { name: "Gérer mon abonnement" });
     expect(screen.queryByRole("button", { name: "Résilier mon abonnement" })).toBeNull();
-  });
-
-  it("shows the end of the grace period, not the start of the unpaid period, when a renewal failed", async () => {
-    mocks.fetchAccessPlan.mockResolvedValue({
-      plan: {
-        plan: "analyse",
-        // Start of the unpaid period, already past: this is what is stored for past_due.
-        currentPeriodEnd: "2026-10-01T12:00:00.000Z",
-        billing: {
-          status: "past_due",
-          hasStripeCustomer: true,
-          hasStripeSubscription: true,
-          graceEndsAt: "2026-10-08T12:00:00.000Z",
-        },
-      },
-    });
-    renderActions();
-
-    const access = await screen.findByRole("button", { name: /Actif jusqu/ });
-    expect(access.textContent).toContain("8 oct. 2026");
-    expect(access.textContent).not.toContain("1 oct.");
-  });
-
-  it("computes the grace end like plans.ts when the response carries no graceEndsAt", async () => {
-    mocks.fetchAccessPlan.mockResolvedValue({
-      plan: {
-        plan: "analyse",
-        currentPeriodEnd: "2026-10-01T12:00:00.000Z",
-        billing: {
-          status: "past_due",
-          hasStripeCustomer: true,
-          hasStripeSubscription: true,
-          graceEndsAt: null,
-        },
-      },
-    });
-    renderActions();
-
-    const access = await screen.findByRole("button", { name: /Actif jusqu/ });
-    expect(access.textContent).toContain("8 oct. 2026");
   });
 
   it("lets a subscriber whose renewal failed update the card instead of re-subscribing", async () => {
@@ -504,32 +462,30 @@ describe("BillingActions", () => {
 });
 
 describe("BillingActions : échéance de l'abonnement", () => {
-  it.each([
-    [{ kind: "renews", amountCents: 5_900 }, /Mon abonnement · prochain prélèvement le/],
-    [{ kind: "ends" }, /Mon abonnement · accès jusqu’au/],
-    [undefined, /Mon abonnement · échéance le/],
-  ])("%o", async (renewal, name) => {
-    mocks.fetchAccessPlan.mockResolvedValue({
-      plan: {
-        plan: "analyse",
-        currentPeriodEnd: "2027-01-23T10:00:00.000Z",
-        billing: {
-          status: "active",
-          hasStripeCustomer: true,
-          hasStripeSubscription: true,
-          graceEndsAt: null,
-          suspendedByDispute: false,
-          renewal,
+  it.each([[{ kind: "renews", amountCents: 5_900 }], [{ kind: "ends" }], [undefined]])(
+    "%o : la résiliation se propose tant qu'elle n'est pas faite",
+    async (renewal) => {
+      mocks.fetchAccessPlan.mockResolvedValue({
+        plan: {
+          plan: "analyse",
+          currentPeriodEnd: "2027-01-23T10:00:00.000Z",
+          billing: {
+            status: "active",
+            hasStripeCustomer: true,
+            hasStripeSubscription: true,
+            graceEndsAt: null,
+            suspendedByDispute: false,
+            renewal,
+          },
         },
-      },
-    });
-    renderActions();
-    expect(await screen.findByRole("button", { name })).toBeTruthy();
-    // Déjà résilié, et seulement alors : plus rien à résilier, le portail reste.
-    const cancel = screen.queryByRole("button", { name: "Résilier mon abonnement" });
-    expect(cancel === null).toBe(renewal?.kind === "ends");
-    expect(screen.getByRole("button", { name: "Gérer mon abonnement Analyse" })).toBeTruthy();
-  });
+      });
+      renderActions();
+      expect(await screen.findByRole("button", { name: "Gérer mon abonnement" })).toBeTruthy();
+      // Déjà résilié, et seulement alors : plus rien à résilier, le portail reste.
+      const cancel = screen.queryByRole("button", { name: "Résilier mon abonnement" });
+      expect(cancel === null).toBe(renewal?.kind === "ends");
+    },
+  );
 });
 
 describe("BillingActions : récapitulatif avant paiement", () => {
@@ -720,7 +676,6 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     expect(screen.queryByRole("button", { name: "Ouverture prochaine" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Souscrire/ })).toBeNull();
     expect(screen.queryByText(/temporairement indisponible/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Voir les mentions légales" })).toBeTruthy();
   });
 
   it("offre fermée aussi tant que l'identité légale est incomplète", async () => {
@@ -1120,7 +1075,7 @@ describe("BillingActions : retour de Stripe", () => {
     // React Query hands the new plan to the page on the next timer tick.
     await flush(10);
     expect(screen.getByText(/Votre accès Analyse est activé/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Gérer mon abonnement Analyse" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Gérer mon abonnement" })).toBeTruthy();
 
     await flush(10_000);
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(3);

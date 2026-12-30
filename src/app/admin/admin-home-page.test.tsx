@@ -160,7 +160,7 @@ describe("AdminHomePage", () => {
 
     renderHome();
 
-    await screen.findByRole("heading", { name: "Une intervention est requise" });
+    await screen.findByRole("heading", { name: "2 alertes ouvertes" });
     expect(screen.queryByRole("heading", { name: "Aucune alerte ni échec récent" })).toBeNull();
     const alerts = section("Alertes ouvertes");
     expect(within(alerts).getByText("Enrichissement des fiches à l’arrêt")).toBeTruthy();
@@ -281,9 +281,8 @@ describe("AdminHomePage", () => {
     const text = line.parentElement?.textContent ?? "";
     expect(text).toContain("2 collectées");
     expect(text).toContain("1 intégrée");
-    expect(text).toContain("0 en file");
-    expect(text).toContain("0 en cours");
-    expect(text).toContain("0 échec récent");
+    // La file, les collectes en cours et les échecs ne s'affichent que lorsqu'il y en a.
+    expect(text).not.toMatch(/en file|en cours|échec/);
     expect(text).toContain("Réussie");
     expect(text).toContain("toutes les sources");
     expect(text).not.toMatch(/succeeded|\ball\b/);
@@ -293,18 +292,17 @@ describe("AdminHomePage", () => {
     expect(screen.queryByRole("img", { name: "Volumes intégrés par exécution" })).toBeNull();
   });
 
-  it("points to the weekly feedback views", async () => {
+  it("shows the queue, the active and the failed collections when there are some", async () => {
+    mocks.fetchRuns.mockResolvedValue({
+      ...RUNS,
+      stats: { queuedRuns: 1, runningRuns: 2, failedRuns: 1 },
+    });
     renderHome();
-    await screen.findByRole("heading", { name: "Aucune alerte ni échec récent" });
 
-    const card = screen.getByRole("heading", { name: "Retours de la semaine" }).parentElement
-      ?.parentElement as HTMLElement;
-    const hrefs = Array.from(card.querySelectorAll("a")).map((link) => link.getAttribute("href"));
-    expect(hrefs).toEqual([
-      "/admin/pilotage",
-      "/admin/comptes?onglet=inscriptions",
-      "/admin/quality?onglet=pepites",
-    ]);
+    const text = (await screen.findByText("Collectes :")).parentElement?.textContent ?? "";
+    expect(text).toContain("1 en file");
+    expect(text).toContain("2 en cours");
+    expect(text).toContain("1 échec récent");
   });
 
   it("does not report a healthy system while the overview is loading", () => {
@@ -446,7 +444,9 @@ describe("AdminHomePage", () => {
     renderHome();
     await screen.findByRole("heading", { name: "Aucune alerte ni échec récent" });
 
-    expect(screen.queryByRole("heading", { name: "Second facteur non exigé" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Double authentification non obligatoire" }),
+    ).toBeNull();
   });
 
   it("warns, without blocking, that the second factor is not required while payment and outbound are open (T3)", async () => {
@@ -457,11 +457,13 @@ describe("AdminHomePage", () => {
 
     renderHome();
 
-    const heading = await screen.findByRole("heading", { name: "Second facteur non exigé" });
+    const heading = await screen.findByRole("heading", {
+      name: "Double authentification non obligatoire",
+    });
     const warning = heading.parentElement as HTMLElement;
-    // Aucun nom de réglage technique ; le chemin de la procédure est donné.
+    // Ni nom de réglage technique, ni chemin de fichier du dépôt.
     expect(warning.textContent).not.toMatch(/[A-Z]+_[A-Z]+/);
-    expect(warning.textContent).toContain("docs/runbooks/ouverture-paiements.md");
+    expect(warning.textContent).not.toMatch(/docs\/|\.md/);
     expect(warning.textContent).toContain(
       "alors que le paiement de l’offre Analyse est ouvert et que l’envoi de l’agent d’information est ouvert",
     );
@@ -470,7 +472,6 @@ describe("AdminHomePage", () => {
     expect(
       await screen.findByRole("heading", { name: "Aucune alerte ni échec récent" }),
     ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Retours de la semaine" })).toBeTruthy();
   });
 
   it("asks for an intervention when a recent run failed", async () => {
@@ -481,7 +482,7 @@ describe("AdminHomePage", () => {
 
     renderHome();
 
-    await screen.findByRole("heading", { name: "Une intervention est requise" });
+    await screen.findByRole("heading", { name: "2 collectes en échec" });
     expect(screen.queryByText("Aucune alerte ni échec récent")).toBeNull();
   });
 });

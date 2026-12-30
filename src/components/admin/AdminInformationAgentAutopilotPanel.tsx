@@ -24,8 +24,8 @@ const FIELD = "mt-1 block min-h-11 w-full rounded-lg border bg-white px-3 py-2 t
 /** Le mode réel a son propre bouton, dans « Mise en service du mode réel ». */
 type AutopilotChangeInput = Parameters<typeof runAdminInformationAgentAutopilotActionClient>[0];
 const MODES = [
-  ["off", "Éteint"],
-  ["simulation", "Simulation"],
+  ["off", "Éteindre"],
+  ["simulation", "Passer en simulation"],
 ] as const;
 /**
  * Version de l'AIPD proposée à l'attestation : référence de l'AIPD du 23/11/2026, version 1.1, celle qui couvre
@@ -181,13 +181,18 @@ export function AdminInformationAgentAutopilotPanel({
   ));
 
   return (
-    <section className="rounded-xl border bg-white p-5" aria-labelledby="autopilot-title">
+    <section className="admin-panel p-5" aria-labelledby="autopilot-title">
       <h2 id="autopilot-title" className="font-semibold">
         Pilote automatique
       </h2>
       {query.error ? (
         <p role="alert" className="mt-2 text-sm text-danger">
           Pilote indisponible.
+        </p>
+      ) : null}
+      {query.isPending ? (
+        <p role="status" className="mt-2 text-sm text-ink-soft">
+          Chargement du pilote…
         </p>
       ) : null}
       {view ? (

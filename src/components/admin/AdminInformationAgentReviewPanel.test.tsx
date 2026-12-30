@@ -523,6 +523,24 @@ describe("AdminInformationAgentReviewPanel", () => {
         expect.anything(),
       ),
     );
+
+    // Mauvais destinataire : un motif trop court est refusé avec un message, rien ne part.
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Signaler un mauvais destinataire" })[0]!,
+    );
+    const reason = await screen.findByLabelText("Motif");
+    fireEvent.change(reason, { target: { value: "court" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le signalement" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Motif trop court");
+    expect(mocks.messageAction).toHaveBeenCalledTimes(2);
+    fireEvent.change(reason, { target: { value: "Cabinet homonyme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le signalement" }));
+    await waitFor(() =>
+      expect(mocks.messageAction).toHaveBeenLastCalledWith(
+        { action: "wrong_recipient", messageId: "message-1", reason: "Cabinet homonyme" },
+        expect.anything(),
+      ),
+    );
   });
 
   it("shows an unexpected sender without offering a fact to accept", async () => {

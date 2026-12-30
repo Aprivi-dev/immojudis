@@ -18,6 +18,7 @@ import { fetchSalesAiReviewProjections } from "@/lib/client-api";
 import { formatDueDate, formatStartingPrice, summaryDueDate } from "@/lib/format";
 import { UNLOCKED_SALES_PATH, saleDetailPath } from "@/lib/navigation";
 import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
+import { openRowLink } from "@/lib/open-row-link";
 import * as queryKeys from "@/lib/query-keys";
 import { saleHeading } from "@/lib/sale-heading";
 import {
@@ -57,15 +58,19 @@ function UnlockedSaleItem({
         : null;
   const price = blocked.price ? null : sale.startingPriceEur;
   return (
-    <li className="grid gap-x-20 gap-y-3 border-t border-rule px-(--page-gutter) py-7 lg:grid-cols-[1fr_1.25fr] lg:py-9">
+    <li
+      onClick={openRowLink}
+      className="grid cursor-pointer gap-x-20 gap-y-3 border-t border-rule px-(--page-gutter) py-7 lg:grid-cols-[1fr_1.25fr] lg:py-9"
+    >
       <div>
         <Link
           href={saleDetailPath(sale.id, UNLOCKED_SALES_PATH)}
-          className="title-item underline-offset-[6px] hover:underline"
+          data-row-link
+          className="title-item underline decoration-1 underline-offset-[6px] hover:decoration-2"
         >
           {heading.text}
         </Link>
-        <p className="mt-2 text-ink-soft">{place || "—"}</p>
+        {place ? <p className="mt-2 text-ink-soft">{place}</p> : null}
       </div>
       <div>
         <p className="text-lg">
@@ -129,8 +134,8 @@ export function UnlockedSalesPage() {
       description={
         <>
           <p>
-            Les ventes dont vous avez ouvert le détail en les débloquant. Elles restent accessibles
-            tant qu’elles sont en ligne sur Immojudis, dans la limite de 24 mois.
+            Elles restent accessibles tant qu’elles sont en ligne sur Immojudis, dans la limite de
+            24 mois.
           </p>
           {status && !status.analysisAccess ? (
             <p className="mt-3 font-semibold">{unlockUsageLine(status)}</p>
@@ -163,7 +168,7 @@ export function UnlockedSalesPage() {
             href="/sales"
             className={buttonClasses({ variant: "primary", size: "lg", className: "mt-7" })}
           >
-            Explorer les ventes
+            Voir les ventes
           </Link>
         </div>
       ) : (

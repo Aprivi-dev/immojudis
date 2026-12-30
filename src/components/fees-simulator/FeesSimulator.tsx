@@ -9,7 +9,8 @@ import { formatPercent, formatPrice } from "@/lib/format/numbers";
 import { AmountField, CostLines, CostPoints, toAmount } from "./fields";
 import { DEFAULT_HYPOTHESES, HypothesesFields, type Hypotheses } from "./hypotheses";
 import { ModeSelector, type SimulatorMode } from "./ModeSelector";
-import { ResultNote, SimulatorForm, SimulatorResult } from "./panels";
+import { ResultNote, SalesLink, SimulatorForm, SimulatorResult } from "./panels";
+import { SimulatorDisclaimer } from "./SimulatorDisclaimer";
 import { DEFAULT_SURENCHERE_PRICE, SurenchereMode } from "./SurenchereMode";
 
 export const DEFAULT_SIMULATOR_PRICE = 100_000;
@@ -136,7 +137,7 @@ function CostMode({
       >
         <span className="font-semibold">Coût total</span>{" "}
         <span className="font-semibold tabular-nums">{formatPrice(costs.totalCost)}</span>
-        {costs.price > 0 ? <span className="text-ink-soft"> · dont {feesPct} de frais</span> : null}
+        {costs.price > 0 ? <span className="text-ink-soft"> dont {feesPct} de frais</span> : null}
       </div>
 
       <SimulatorResult
@@ -156,14 +157,13 @@ function CostMode({
         <h2 id="simulateur-resultat" className="title-row mt-10">
           Détail du coût
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-          Le total est arrondi à l’euro&nbsp;; le détail ci-dessous est au centime.
-        </p>
         <CostLines costs={costs} />
         <p className="border-t border-rule pt-4 text-sm leading-relaxed text-ink-soft">
           Hors travaux saisis ci-dessus, le financement et le portage (intérêts, taxe foncière,
           charges tant que le bien ne rapporte rien) ne sont pas inclus.
         </p>
+        <SimulatorDisclaimer />
+        <SalesLink />
       </SimulatorResult>
     </>
   );

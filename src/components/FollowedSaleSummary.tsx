@@ -3,8 +3,9 @@ import { formatDate, formatPrice, propertyTypeLabel } from "@/lib/format";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 
 /**
- * Une vente suivie qui n'est plus au catalogue, par son nom et ses données clés. Une valeur absente
- * s'affiche comme absente ; `saleDate` indéfinie : la date n'est pas montrée.
+ * Une vente suivie qui n'est plus au catalogue, par son nom et ses données clés. La date
+ * et la mise à prix absentes se disent ; le reste n'apparaît que s'il est connu. `saleDate`
+ * indéfinie : la date n'est pas montrée.
  */
 export function FollowedSaleSummary({
   heading,
@@ -48,13 +49,12 @@ export function FollowedSaleSummary({
             value={sale.saleDate ? formatDate(sale.saleDate) : "Date non connue"}
           />
         )}
-        <Fact label="Tribunal" value={sale.tribunalName ?? "Non renseigné"} />
+        {sale.tribunalName ? <Fact label="Tribunal" value={sale.tribunalName} /> : null}
         <Fact label="Mise à prix" value={formatPrice(sale.startingPriceEur)} />
-        <Fact label="Avocat" value={sale.lawyerName ?? "Non renseigné"} />
-        <Fact
-          label="Mon plafond"
-          value={sale.bidCeilingEur != null ? formatPrice(sale.bidCeilingEur) : "Aucun enregistré"}
-        />
+        {sale.lawyerName ? <Fact label="Avocat" value={sale.lawyerName} /> : null}
+        {sale.bidCeilingEur != null ? (
+          <Fact label="Mon plafond" value={formatPrice(sale.bidCeilingEur)} />
+        ) : null}
       </dl>
       {children}
     </article>

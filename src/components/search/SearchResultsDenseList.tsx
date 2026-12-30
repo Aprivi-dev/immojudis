@@ -170,7 +170,7 @@ const DenseRow = memo(function DenseRow({
         )}
       </span>
       <p className="col-start-2 row-start-1 flex min-w-0 items-baseline text-sm font-semibold text-brand-navy min-[375px]:text-base">
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 truncate underline decoration-1 underline-offset-4">
           {facts.blocked.type ? (
             <AiReviewField
               fieldKey="property.property_type"
@@ -224,7 +224,7 @@ const DenseRow = memo(function DenseRow({
             </>
           ) : null}
         </span>
-        {/* Les repères de la photo d'une carte, comme dans la colonne « Statut » du tableau. */}
+        {/* Les repères de la photo d'une carte, comme dans la colonne « Repères » du tableau. */}
         {pepite ? (
           <span className="relative z-20 shrink-0">
             <PepiteInfoBadge variant="icon" floodExposed={pepiteFloodExposed} />

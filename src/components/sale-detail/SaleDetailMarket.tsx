@@ -53,11 +53,9 @@ export function TribunalEstimationEvidence({
       {forecastReady ? <OutcomeForecast forecastQuery={forecastQuery} /> : null}
       {statisticsAvailable ? (
         <p className="pb-7 text-ink-soft">
-          Les observations du tribunal sont disponibles dans l’onglet{" "}
           <a href="#statistiques" className="font-semibold underline underline-offset-4">
-            Statistiques
+            Voir les statistiques du tribunal
           </a>
-          .
         </p>
       ) : null}
     </details>

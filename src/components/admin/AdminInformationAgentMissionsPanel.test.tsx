@@ -240,7 +240,7 @@ describe("AdminInformationAgentMissionsPanel", () => {
     mocks.create.mockResolvedValue({ ok: true, mission: sent, gaps: [], facts: [] });
 
     renderPanel();
-    await screen.findByRole("heading", { name: "Brouillon pour cabinet@example.test" });
+    await screen.findByRole("heading", { name: "Message pour cabinet@example.test" });
     expect(
       (screen.getByRole("textbox", { name: "Nom du destinataire" }) as HTMLInputElement).readOnly,
     ).toBe(true);
@@ -520,7 +520,9 @@ describe("AdminInformationAgentMissionsPanel", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       configurable: true,
       value: () =>
-        draftShownAtScroll.push(screen.queryByRole("heading", { name: /Brouillon pour/ }) !== null),
+        draftShownAtScroll.push(
+          screen.queryByRole("heading", { name: /(Brouillon|Message) pour/ }) !== null,
+        ),
     });
     try {
       const { open } = openFromList(mission("draft"));
@@ -528,7 +530,7 @@ describe("AdminInformationAgentMissionsPanel", () => {
       expect(draftShownAtScroll).toEqual([true]);
 
       open({ ...mission("sent"), recipientEmail: "autre@example.test" }, 2);
-      await screen.findByRole("heading", { name: "Brouillon pour autre@example.test" });
+      await screen.findByRole("heading", { name: "Message pour autre@example.test" });
       expect(draftShownAtScroll).toEqual([true, true]);
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
@@ -623,7 +625,7 @@ describe("AdminInformationAgentMissionsPanel", () => {
         />
       </QueryClientProvider>,
     );
-    await screen.findByText(/Brouillon pour cabinet@example.test/);
+    await screen.findByText(/Message pour cabinet@example.test/);
     expect(screen.queryByRole("button", { name: "Régénérer le brouillon" })).toBeNull();
   });
 
@@ -795,7 +797,14 @@ describe("AdminInformationAgentMissionsPanel", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Reprendre" }));
     expect(screen.getByRole("button", { name: "Valider et envoyer" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Annuler la mission" })).toBeTruthy();
+    // Abandon : sans retour, donc rien ne part sans confirmation.
+    fireEvent.click(screen.getByRole("button", { name: "Abandonner ce brouillon" }));
+    await screen.findByRole("dialog", { name: "Abandonner ce brouillon ?" });
+    expect(mocks.action).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Abandonner" }));
+    await waitFor(() =>
+      expect(mocks.action.mock.calls[0]?.[0]).toMatchObject({ action: "cancel" }),
+    );
   });
 
   it("offers Ouvrir for every status and opens a sent mission read-only", async () => {
@@ -1141,7 +1150,7 @@ describe("AdminInformationAgentMissionsPanel", () => {
     );
     expect(await screen.findByText("en file")).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "Refresh en cours…" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "Relecture en cours…" }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
 

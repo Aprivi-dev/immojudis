@@ -30,7 +30,7 @@ it("closes on Escape, restores focus and disables unavailable criteria", async (
   const trigger = screen.getByRole("button", { name: "Ouvrir les filtres" });
   trigger.focus();
   fireEvent.click(trigger);
-  expect(screen.getByRole("dialog", { name: "Filtres avancés" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Tous les filtres" })).toBeTruthy();
   expect(
     (screen.getByRole("combobox", { name: "Occupation" }) as HTMLSelectElement).closest("fieldset")
       ?.disabled,

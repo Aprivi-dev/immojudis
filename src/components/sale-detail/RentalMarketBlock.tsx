@@ -134,7 +134,7 @@ export function RentalMarketBlock({
                 <span className="mt-1 block text-xs text-ink-soft">
                   Calculé sur la mise à prix, avec les frais d’acquisition estimés du type de vente.
                   Si la vente se conclut au-dessus de la mise à prix, le rendement est plus faible.
-                  Estimation, pas une promesse de gain.
+                  Estimation, sans garantie de gain.
                 </span>
               </p>
             ) : null}

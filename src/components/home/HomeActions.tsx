@@ -48,8 +48,8 @@ export function HomeHeroActions() {
   return (
     <>
       <div className={styles.actions}>
-        <HomeBrowseLink className={styles.button}>Explorer les ventes</HomeBrowseLink>
-        <HomeSignupLink className={styles.buttonOutline}>Créer mon compte</HomeSignupLink>
+        <HomeBrowseLink className={styles.button}>Voir les ventes</HomeBrowseLink>
+        <HomeSignupLink className={styles.buttonOutline}>Créer un compte</HomeSignupLink>
       </div>
       {trialOpen && !user ? <p className={styles.note}>{HOME_TRIAL_NOTE}</p> : null}
     </>

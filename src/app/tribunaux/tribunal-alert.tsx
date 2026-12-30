@@ -63,7 +63,7 @@ export function TribunalAlert({
   return (
     <section
       aria-labelledby={titleId}
-      className="on-dark grid gap-x-16 gap-y-6 bg-brand-navy-soft px-(--page-gutter) py-16 lg:grid-cols-2 lg:py-24"
+      className="on-dark grid gap-x-16 gap-y-6 bg-brand-navy-soft px-(--page-gutter) py-12 lg:grid-cols-2 lg:py-16"
     >
       <h2 id={titleId} className="title-section">
         {tribunal ? TRIBUNAL_ALERT_TITLE : DEPARTMENT_ALERT_TITLE}

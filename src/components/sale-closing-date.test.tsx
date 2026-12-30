@@ -158,7 +158,7 @@ describe("vente ouverte aux offres plusieurs jours", () => {
     const card = listed("cards", severalDays);
     expect(within(card.row as HTMLElement).getByText("J-5")).toBeTruthy();
     expect([...card.row.querySelectorAll("dl > div")].map(text)).toContain(
-      "Clôture le27 déc. 2627 décembre 2026",
+      "Clôture le27 déc. 2627 décembre 2026J-5",
     );
     expect(card.text).not.toMatch(/vente (le|passée)/i);
     cleanup();

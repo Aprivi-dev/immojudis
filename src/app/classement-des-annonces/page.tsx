@@ -2,10 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageShell";
 import { readingContents, ReadingLayout, ReadingSection } from "@/components/reading/ReadingLayout";
-import {
-  WELL_INFORMED_BADGE_DETAIL,
-  WELL_INFORMED_BADGE_NOTE,
-} from "@/components/well-informed-copy";
+import { WELL_INFORMED_BADGE_DETAIL } from "@/components/well-informed-copy";
 import {
   COMPLETENESS_SCORE_DEFINITION,
   RANKING_EXPLANATION_INTRO,
@@ -92,7 +89,6 @@ function PageContent() {
       <PageHeader
         breadcrumb={<Breadcrumb current="Classement des annonces" />}
         title="Comment sont classées les annonces ?"
-        description="L’ordre dans lequel les annonces s’affichent, ce que signifient les repères « Annonce bien renseignée » et « Pépite », la publicité des avocats, l’origine des annonces et leur retrait."
       />
       <ReadingLayout contents={readingContents(Object.values(SECTIONS))}>
         <ReadingSection {...SECTIONS.classementDefaut}>
@@ -114,9 +110,9 @@ function PageContent() {
             Contrairement à l’ordre par défaut, les tris par date, prix, surface et score
             d’investissement rangent les annonces selon ce seul critère, que leur position sur la
             carte soit connue ou non. Les annonces auxquelles l’information manque (pas de prix, pas
-            de date, pas de surface…) viennent en dernier. À égalité, un départage technique
-            maintient le même ordre d’une page à l’autre. Certains tris demandent un compte connecté
-            ou une offre, comme indiqué ci-dessous.
+            de date, pas de surface…) viennent en dernier. À égalité, l’ordre reste le même d’une
+            page à l’autre. Certains tris demandent un compte connecté ou une offre, comme indiqué
+            ci-dessous.
           </p>
           <ul>
             {SERVER_SORTS.map((sort) => (
@@ -132,22 +128,18 @@ function PageContent() {
         </ReadingSection>
 
         <ReadingSection {...SECTIONS.bienRenseignee}>
-          <p>{WELL_INFORMED_BADGE_NOTE}</p>
           <p>{WELL_INFORMED_BADGE_DETAIL}</p>
         </ReadingSection>
 
         <ReadingSection {...SECTIONS.reperePepite}>
           <p>
             « Pépite » est un repère calculé automatiquement par Immojudis, sur des critères
-            publics, pour signaler les ventes qui remplissent deux conditions chiffrées, calculées
-            sur les données disponibles : des ventes comparables passées le plus souvent adjugées
-            sous l’enchère plafond estimée, et un coût total estimé, frais compris, d’au plus une
-            part fixée de la valeur estimée. Ce n’est ni un conseil, ni une recommandation
-            d’acheter, ni une garantie de prix, de rendement ou d’adjudication.
+            publics. Il ne change pas l’ordre par défaut des annonces, ni les autres tris.
           </p>
           <p>
-            Ce repère ne change pas l’ordre par défaut des annonces, ni les autres tris. L’absence
-            de ce repère ne signifie pas que le bien est sans intérêt ni qu’il présente un risque.
+            Ce n’est ni un conseil, ni une recommandation d’acheter, ni une garantie de prix, de
+            rendement ou d’adjudication. L’absence de ce repère ne signifie pas que le bien est sans
+            intérêt ni qu’il présente un risque.
           </p>
           <p>
             <Link href={PEPITE_METHOD_PATH}>Comment repérons-nous les pépites ?</Link>
@@ -178,14 +170,10 @@ function PageContent() {
 
         <ReadingSection {...SECTIONS.origineAnnonces}>
           <p>
-            Immojudis rassemble des annonces déjà publiées par des tiers : sites d’annonces de
-            ventes judiciaires et d’enchères publiques, sites de notaires, portail des cessions
-            immobilières de l’État. La fiche indique la ou les sources de chaque annonce, avec un
-            lien vers leur publication.
-          </p>
-          <p>
-            Immojudis ne rédige pas ces annonces et ne garantit pas leur exactitude : reportez-vous
-            toujours aux pièces officielles de la vente. La couverture varie selon les sources.
+            Immojudis rassemble des annonces déjà publiées par des tiers. Il ne les rédige pas et ne
+            garantit pas leur exactitude : reportez-vous toujours aux pièces officielles de la
+            vente. Chaque fiche indique sa source. Voir{" "}
+            <Link href="/couverture">la couverture et la fraîcheur des données</Link>.
           </p>
           <p>
             Les professionnels (avocats, notaires, commissaires de justice, tribunaux) disposant
@@ -210,8 +198,7 @@ function PageContent() {
           </p>
           <p>
             Une annonce peut aussi être retirée du catalogue lorsque l’équipe constate une erreur de
-            publication ou une information inexacte ; vous pouvez nous la signaler depuis la page
-            Contact (voir ci-dessous).
+            publication ou une information inexacte.
           </p>
         </ReadingSection>
 

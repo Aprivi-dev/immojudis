@@ -55,7 +55,7 @@ describe("pages that crawlers must read", () => {
   it("/accompagnement renders its heading without reading the URL", () => {
     const output = html(<OffersPage content={offersFixedContent()} />);
     expect(output.match(/<h1/g)).toHaveLength(1);
-    expect(output).toContain("Préparez votre limite avant l’enchère");
+    expect(output).toContain("Offres");
     expect(mocks.useSearchParams).not.toHaveBeenCalled();
   });
 
@@ -86,12 +86,8 @@ describe("pages that crawlers must read", () => {
   });
 
   it.each([
-    ["/maison-aux-encheres", HousePage, "maison en vente aux enchères ou sur offres, à venir"],
-    [
-      "/appartement-aux-encheres",
-      ApartmentPage,
-      "appartement en vente aux enchères ou sur offres, à venir",
-    ],
+    ["/maison-aux-encheres", HousePage, "maison en vente aux enchères ou sur offres"],
+    ["/appartement-aux-encheres", ApartmentPage, "appartement en vente aux enchères ou sur offres"],
     ["/encheres-notariales", NotaryPage, "Enchères et ventes interactives des notaires :"],
     ["/ventes-immobilieres-etat", StatePage, "Ventes immobilières de l’État : "],
   ] as const)(

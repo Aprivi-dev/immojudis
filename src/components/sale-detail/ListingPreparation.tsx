@@ -214,7 +214,6 @@ export function ListingPreparation({
 }
 
 /** Le rappel neutre sur le prix de départ, en tête de « L'essentiel à savoir » (vente aux enchères). */
-export type StartingPriceSignal = { title: string; text: string; todo: string };
 
 /**
  * « L'essentiel à savoir » : un seul bloc pour ce qui reste ouvert, cible de l'ancre
@@ -249,11 +248,8 @@ export function ListingChecks({
   saleId,
   ownerId = "guest-demo",
   preparation = null,
-  startingPriceSignal = null,
   ...props
 }: ListingInformationProps & {
-  /** Rappel sur le prix de départ (vente aux enchères avec une mise à prix lisible). */
-  startingPriceSignal?: StartingPriceSignal | null;
   points: readonly PointToVerify[];
   /** Points relevés dans les pièces (`sale.risks`) : réservés à l'offre Analyse ; sinon, le bloc le dit. */
   showRisks?: boolean;
@@ -293,11 +289,7 @@ export function ListingChecks({
   const checklistTriggerRef = useRef<HTMLButtonElement>(null);
   const storageOwner = ownerId.trim() || "guest-demo";
   const titleId = `${POINTS_TO_VERIFY_ANCHOR}-title`;
-  const empty =
-    risks.length === 0 &&
-    shownPoints.length === 0 &&
-    priorities.length === 0 &&
-    !startingPriceSignal;
+  const empty = risks.length === 0 && shownPoints.length === 0 && priorities.length === 0;
 
   useEffect(() => {
     setPersonalNote("");
@@ -328,13 +320,10 @@ export function ListingChecks({
       <div className={styles.header}>
         <div>
           <h3 id={titleId} className="title-row" tabIndex={-1}>
-            L’essentiel à savoir
-          </h3>
-          <p className={styles.summaryIntro}>
             {procedure.venueType === "state"
-              ? "Ce qu’il faut vérifier avant de vous positionner."
-              : "Ce qu’il faut vérifier avant d’enchérir."}
-          </p>
+              ? "À vérifier avant de vous positionner"
+              : "À vérifier avant d’enchérir"}
+          </h3>
         </div>
         <button
           ref={checklistTriggerRef}
@@ -357,21 +346,6 @@ export function ListingChecks({
         </p>
       ) : (
         <ul id="risks" className={styles.checkList}>
-          {startingPriceSignal ? (
-            <li key="starting-price" className={styles.infoRow}>
-              <div>
-                <strong>{startingPriceSignal.title}</strong>
-                <span>{startingPriceSignal.text}</span>
-                <span className={styles.todo}>
-                  <span>Que faire : </span>
-                  {startingPriceSignal.todo}
-                </span>
-              </div>
-              <span className={styles.state} data-tone="info">
-                Repère
-              </span>
-            </li>
-          ) : null}
           {risks.map((risk) => {
             const evidence = riskEvidence(risk);
             return (
@@ -397,9 +371,9 @@ export function ListingChecks({
                     {evidence.action}
                   </span>
                 </div>
-                <span className={styles.state}>
-                  {risk.severity != null && risk.severity >= 4 ? "Prioritaire" : "À vérifier"}
-                </span>
+                {risk.severity != null && risk.severity >= 4 ? (
+                  <span className={styles.state}>Prioritaire</span>
+                ) : null}
               </li>
             );
           })}
@@ -408,7 +382,6 @@ export function ListingChecks({
               <div>
                 <strong>{point.label}</strong>
               </div>
-              <span className={styles.state}>À vérifier</span>
             </li>
           ))}
           {openPriorities.map((item) => {

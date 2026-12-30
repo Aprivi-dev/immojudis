@@ -100,16 +100,15 @@ const TOC: Array<{ href: string; label: string }> = [
   { href: "#differences", label: "Tribunal, notaire ou État : quelle différence ?" },
   { href: "#definition", label: "Qu'est-ce qu'une vente immobilière judiciaire ?" },
   { href: "#origine", label: "Pourquoi un bien est-il vendu aux enchères ?" },
-  { href: "#immojudis", label: "Immojudis : décider avant d'enchérir" },
+  { href: "#immojudis", label: "Les questions à se poser" },
   { href: "#recherche", label: "Où trouver les ventes aux enchères judiciaires ?" },
   { href: "#deroulement", label: "Comment se déroule une vente judiciaire ?" },
   { href: "#frais", label: "Quels frais prévoir ?" },
   { href: "#avantages", label: "Quels sont les avantages ?" },
   { href: "#risques", label: "Quels sont les risques ?" },
-  { href: "#methode", label: "La méthode Immojudis" },
-  { href: "#articles-associes", label: "Pour aller plus loin : nos articles" },
+  { href: "#methode", label: "Analyser une vente en six étapes" },
+  { href: "#articles-associes", label: "Les autres guides" },
   { href: "#lexique", label: "Lexique" },
-  { href: "#liens-institutionnels", label: "Liens institutionnels utiles" },
   { href: "#faq", label: "Questions fréquentes" },
 ];
 
@@ -136,7 +135,7 @@ const METHOD: Array<{ n: string; title: string; text: string }> = [
   },
   {
     n: "5",
-    title: "Calculer le coût complet",
+    title: "Calculer le coût total",
     text: "Prix d’adjudication estimé, frais, droits, honoraires, travaux, charges, portage (intérêts, taxe foncière et charges tant que le bien ne rapporte rien), délais, financement, fiscalité et imprévus.",
   },
   {
@@ -205,7 +204,7 @@ const LEXIQUE: Array<{ term: string; def: string }> = [
   },
   {
     term: "Offre plafond",
-    def: "Pour une vente notariale interactive, qui fonctionne par offres et non par enchères, montant d’offre maximal à ne pas dépasser, calculé comme l’enchère plafond. Il n’y a pas de plafond estimé pour les ventes domaniales.",
+    def: "Pour une vente notariale interactive, qui fonctionne par offres et non par enchères, montant d’offre maximal à ne pas dépasser, calculé comme l’enchère plafond. Il n’y a pas de plafond estimé pour les ventes de l’État.",
   },
   {
     term: "Portage",
@@ -245,18 +244,6 @@ const LEXIQUE: Array<{ term: string; def: string }> = [
   },
 ];
 
-/**
- * Les définitions de « Définitions en bref » : des entrées du lexique ci-dessus, reprises mot pour
- * mot (le texte est lu dans `LEXIQUE`, jamais recopié) avec un lien vers leur ancre.
- */
-const BRIEF_DEFINITION_TERMS = [
-  "Adjudication",
-  "Mise à prix",
-  "Surenchère",
-  "Cahier des conditions de vente",
-  "Enchère plafond",
-] as const;
-
 /** Une sélection de départements très présents dans les ventes : les liens du maillage du guide. */
 const GUIDE_DEPARTMENT_CODES = ["75", "69", "33", "13", "59", "31"] as const;
 
@@ -265,74 +252,23 @@ const GUIDE_DEPARTMENTS: DepartmentRef[] = GUIDE_DEPARTMENT_CODES.flatMap((code)
   return department ? [department] : [];
 });
 
-const INSTITUTIONAL_LINKS: Array<{ href: string; label: string }> = [
-  {
-    href: "https://www.service-public.gouv.fr/particuliers/vosdroits/F16987",
-    label: "Service-Public.fr — Saisie immobilière",
-  },
-  {
-    href: "https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000025024948/LEGISCTA000025939111/",
-    label: "Légifrance — Code des procédures civiles d'exécution, vente par adjudication",
-  },
-  {
-    href: "https://www.legifrance.gouv.fr/codes/id/LEGISCTA000025939177",
-    label: "Légifrance — Surenchère",
-  },
-  {
-    href: "https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000006070721/LEGISCTA000044062143/",
-    label:
-      "Légifrance — Code civil, section « De la purge » (surenchère des créanciers inscrits, art. 2464 et 2465)",
-  },
-  {
-    href: "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006411002",
-    label: "Légifrance — Code de procédure civile, article 641 (délais en jours)",
-  },
-  {
-    href: "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006411003",
-    label:
-      "Légifrance — Code de procédure civile, article 642 (expiration du délai, jour non ouvrable)",
-  },
-  {
-    href: "https://www.justice.fr/",
-    label: "Justice.fr — Portail officiel du ministère de la Justice",
-  },
-  { href: "https://www.cnb.avocat.fr/", label: "Conseil national des barreaux" },
-  {
-    href: "https://commissaire-justice.fr/",
-    label: "Chambre nationale des commissaires de justice",
-  },
-  {
-    href: "https://consignations.caissedesdepots.fr/professionnel-du-droit/difficultes-financieres/saisie-immobiliere",
-    label: "Caisse des Dépôts — Saisie immobilière et consignations",
-  },
-  {
-    href: "https://www.notaires.fr/fr/immobilier-fiscalite/vente-rapide/les-ventes-aux-encheres-immobilieres-notariales",
-    label: "Notaires de France — Ventes aux enchères immobilières notariales",
-  },
-];
-
-const RELATED_SLUGS = [
-  "ou-trouver-ventes-encheres-judiciaires-immobilieres",
-  "ventes-notariales-domaniales-differences-tribunal",
+/** Les guides que le texte ne cite pas déjà ; les premiers restent visibles, les autres se déplient. */
+const RELATED_ARTICLES = [
   "saisie-immobiliere-etapes-vente-forcee-acheteur",
   "licitation-vente-bien-indivis-encheres-acheteur",
-  "lire-cahier-conditions-vente-preparer-visite",
   "avocat-obligatoire-encherir-tribunal-choisir-mandat-cout",
-  "jour-audience-encheres-role-avocat",
-  "apres-adjudication-surenchere-paiement-titre-vente",
-  "frais-vente-encheres-judiciaire",
-  "financer-achat-encheres-pret-delais",
-  "acheter-bien-occupe-encheres",
-  "prix-plafond-encheres-immobilieres",
+  "garantie-10-pourcent-cheque-banque-caution-encheres",
   "analyser-opportunite-encheres",
+  "ventes-notariales-domaniales-differences-tribunal",
+  "lire-cahier-conditions-vente-preparer-visite",
   "immeuble-rapport-encheres",
   "droit-de-preemption-encheres-commune-acheteur",
-  "garantie-10-pourcent-cheque-banque-caution-encheres",
   "copropriete-encheres-charges-assemblees",
   "vente-encheres-immobiliere-reportee-retiree-annulee",
   "liquidation-judiciaire-vente-immeuble-entreprise-encheres",
   "mise-a-prix-valeur-de-marche-dvf-lire-ecart-encheres",
-] as const;
+].flatMap((slug) => getResourceArticle(slug) ?? []);
+const RELATED_ARTICLES_SHOWN = 5;
 
 /**
  * Frise de la procédure. Les descriptions reprennent ce que le guide dit plus bas (sections
@@ -369,34 +305,9 @@ const PROCEDURE_STEPS: Array<{ title: string; text: string; href: string }> = [
   },
 ];
 
-/**
- * Encadrés « À retenir » du début des grandes parties : chaque ligne reprend une phrase ou une
- * règle déjà énoncée plus bas dans la même partie.
- */
-const KEY_POINTS = {
-  deroulement: [
-    "La vente se déroule en trois temps : l’analyse avant la vente, l’audience d’adjudication, puis les formalités après l’enchère.",
-    "Pour enchérir, il faut être représenté par un avocat inscrit au barreau du tribunal compétent : l’acheteur ne porte pas lui-même les enchères.",
-    "Le Code impose de remettre à l’avocat, avant les enchères, une garantie de 10 % de la mise à prix, avec un minimum de 3 000 €.",
-    "En saisie immobilière, une surenchère d’au moins un dixième du prix principal peut être formée dans les 10 jours qui suivent l’adjudication (délai reporté au premier jour ouvrable suivant s’il expire un samedi, un dimanche ou un jour férié) : l’adjudication n’est définitive qu’à l’expiration de ce délai.",
-  ],
-  frais: [
-    "Le budget d’une vente judiciaire ne doit jamais être limité au prix d’adjudication.",
-    "Les frais de poursuite taxés et les droits de mutation se paient en plus du prix.",
-    "Les émoluments des avocats sont fixés par un barème ; les honoraires sont librement convenus avec l’avocat.",
-    "Travaux, portage et marge de sécurité entrent aussi dans le coût complet.",
-  ],
-  risques: [
-    "Une mise à prix basse ne garantit pas un prix final bas.",
-    "Une servitude, une occupation, une procédure en cours, une copropriété fragile ou un diagnostic défavorable peuvent modifier fortement la valeur du bien.",
-    "Il n’y a pas de condition suspensive d’obtention de prêt : si le financement n’est pas sécurisé, l’adjudicataire peut se retrouver dans l’incapacité de payer le prix.",
-    "En audience, la concurrence peut pousser à dépasser son enchère plafond : c’est ce qu’il faut éviter.",
-  ],
-} as const;
-
 /** « En bref » en tête du guide : trois phrases qui reprennent des règles énoncées plus bas. */
 const GUIDE_IN_BRIEF =
-  "Dans une vente judiciaire au tribunal, le bien est attribué au plus offrant, sous le contrôle d’un juge et sous réserve d’une surenchère : c’est l’adjudication. Pour enchérir, il faut être représenté par un avocat inscrit au barreau du tribunal compétent et lui remettre, avant les enchères, une garantie de 10\u00a0% de la mise à prix, avec un minimum de 3\u202f000\u00a0€. Il n’y a pas de condition suspensive d’obtention de prêt : le financement et l’enchère plafond, calculée en coût complet, se décident avant l’audience.";
+  "Dans une vente judiciaire au tribunal, le bien est attribué au plus offrant, sous le contrôle d’un juge et sous réserve d’une surenchère : c’est l’adjudication. Pour enchérir, il faut être représenté par un avocat inscrit au barreau du tribunal compétent et lui remettre, avant les enchères, une garantie de 10\u00a0% de la mise à prix, avec un minimum de 3\u202f000\u00a0€. Il n’y a pas de condition suspensive d’obtention de prêt : le financement et l’enchère plafond, calculée en coût total, se décident avant l’audience.";
 
 /** Index A–Z du lexique : la première entrée de chaque lettre présente, dans l'ordre du lexique. */
 const LEXIQUE_INDEX: Array<{ letter: string; anchor: string }> = LEXIQUE.reduce<
@@ -436,67 +347,18 @@ export function ResourcesPage() {
               current="Ventes immobilières judiciaires"
             />
           }
-          title="Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant d'enchérir"
-          description={
-            <p>
-              Les ventes aux enchères judiciaires immobilières se tiennent au tribunal, sous le
-              contrôle d'un juge. Acheter un bien lors d'une vente immobilière judiciaire peut être
-              une opportunité. Mais ce n'est jamais un achat immobilier classique. Avant d'enchérir,
-              il faut comprendre la procédure, lire les pièces, évaluer les risques, intégrer les
-              frais et fixer une limite à ne pas dépasser.
-            </p>
-          }
+          title="Ventes aux enchères judiciaires immobilières : le guide"
           meta={
             <>
               Mis à jour le{" "}
-              <time dateTime={GUIDE_LAST_UPDATED}>{formatNumericDate(GUIDE_LAST_UPDATED)}</time>
-              <span aria-hidden> · </span>
+              <time dateTime={GUIDE_LAST_UPDATED}>{formatNumericDate(GUIDE_LAST_UPDATED)}</time>.{" "}
               <span data-reading-time>Temps de lecture : environ {GUIDE_READING_MINUTES} min</span>
             </>
           }
         />
         <ReadingAnswer title="En bref">{GUIDE_IN_BRIEF}</ReadingAnswer>
 
-        <div className="px-(--page-gutter) pt-14 lg:pt-20">
-          <div className="grid gap-x-14 gap-y-8 md:grid-cols-3">
-            <IntroPoint title="Annonces centralisées">
-              Repérez les ventes judiciaires à venir par localisation, tribunal, type de bien, date
-              d'audience et mise à prix.
-            </IntroPoint>
-            <IntroPoint title="Analyse du dossier">
-              Identifiez les éléments clés : occupation, cahier des conditions de vente,
-              diagnostics, frais, travaux et contraintes.
-            </IntroPoint>
-            <IntroPoint title="Enchère plafond">
-              Décidez avec méthode grâce à une approche en coût complet, intégrant les frais, les
-              risques et la valeur de marché.
-            </IntroPoint>
-          </div>
-          <GuideActions id="actions-debut" />
-        </div>
-
         <ReadingLayout contents={{ label: "Sommaire", title: "Sommaire", items: TOC }}>
-          <section aria-labelledby="definitions-en-bref">
-            <h2 id="definitions-en-bref">Enchères judiciaires&nbsp;: définitions en bref</h2>
-            <dl>
-              {BRIEF_DEFINITION_TERMS.map((term) => {
-                const entry = LEXIQUE.find((item) => item.term === term);
-                if (!entry) return null;
-                return (
-                  <div key={term}>
-                    <dt>
-                      <a href={`#${lexiqueAnchor(term)}`}>{entry.term}</a>
-                    </dt>
-                    <dd>{entry.def}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <p className="text-note text-ink-soft">
-              Extraits du <a href="#lexique">lexique</a> ci-dessous, qui reprend tous les termes.
-            </p>
-          </section>
-
           <section aria-labelledby="frise-procedure">
             <h2 id="frise-procedure">La vente à la barre du tribunal en 5 étapes</h2>
             <p>
@@ -525,9 +387,8 @@ export function ResourcesPage() {
 
           <Section id="differences" title="Tribunal, notaire ou État : quelle différence ?">
             <p>
-              Immojudis ne se limite pas aux ventes au tribunal. Le catalogue rassemble les ventes
-              judiciaires et les enchères notariales référencées ; les ventes domaniales disposent
-              aussi de leur catégorie, selon les annonces disponibles.
+              Un bien peut être vendu aux enchères au tribunal, chez un notaire ou par l’État. Les
+              règles changent d’une vente à l’autre.
             </p>
             <SaleTypesOverview />
             <h3>Trois informations à ne pas confondre</h3>
@@ -566,7 +427,6 @@ export function ResourcesPage() {
               .
             </p>
             <p>La suite de ce guide détaille les ventes judiciaires à la barre du tribunal.</p>
-            <TerritoryLinks lead="Pour voir les ventes référencées, quel que soit leur organisateur, par territoire :" />
           </Section>
 
           <Section id="definition" title="Qu'est-ce qu'une vente immobilière judiciaire ?">
@@ -625,16 +485,11 @@ export function ResourcesPage() {
             </p>
           </Section>
 
-          <Section id="immojudis" title="Immojudis : décider avant d'enchérir">
+          <Section id="immojudis" title="Les questions à se poser avant d'enchérir">
             <p>
-              Immojudis est conçu pour les acheteurs qui veulent aller plus loin qu'une simple
-              annonce. Une annonce de vente judiciaire donne des informations de base : adresse du
-              bien, mise à prix, date d'audience, tribunal compétent, avocat poursuivant, modalités
-              de visite. Mais elle ne suffit pas pour décider.
-            </p>
-            <p>
-              Ce qui compte réellement, c'est l'analyse du dossier. Immojudis aide à structurer
-              cette analyse autour de plusieurs questions essentielles.
+              Une annonce donne l'adresse du bien, la mise à prix, la date d'audience, le tribunal,
+              l'avocat poursuivant et les visites. Les réponses à ces questions se trouvent dans le
+              dossier de la vente et dans votre budget :
             </p>
             <Checklist
               items={[
@@ -647,11 +502,6 @@ export function ResourcesPage() {
                 "Quelle est l’enchère plafond à ne pas dépasser pour que l’opération reste rationnelle ?",
               ]}
             />
-            <Callout>
-              L'enjeu est simple : ne pas enchérir parce que la mise à prix semble basse, mais parce
-              que le dossier a été lu, compris et chiffré.
-            </Callout>
-            <GuideActions id="actions-immojudis" />
           </Section>
 
           <Section
@@ -670,13 +520,8 @@ export function ResourcesPage() {
               départements ou plusieurs tribunaux.
             </p>
             <p>
-              Immojudis centralise les annonces et facilite la recherche par critères :
-              localisation, tribunal, date d'audience, type de bien, mise à prix, surface,
-              occupation ou niveau de risque.
-            </p>
-            <p>
-              L'objectif est de permettre une veille efficace sur les ventes judiciaires à venir,
-              sans perdre de temps à consulter manuellement des sources dispersées.
+              Immojudis rassemble les annonces référencées et permet de les filtrer par lieu,
+              tribunal, date d'audience, type de bien, mise à prix, surface ou occupation.
             </p>
             <p>
               Notre article{" "}
@@ -694,15 +539,8 @@ export function ResourcesPage() {
               La vente immobilière judiciaire se déroule en trois temps : l'analyse avant la vente,
               l'audience d'adjudication, puis les formalités après l'enchère.
             </p>
-            <KeyPoints part="déroulement" items={KEY_POINTS.deroulement} />
 
-            <h3>1. Avant la vente : analyser le dossier</h3>
-            <p>
-              La phase préparatoire est la plus importante. C'est avant l'audience que se prépare la
-              décision d'enchérir.
-            </p>
-
-            <h3>Lire l'annonce de vente</h3>
+            <h3>Avant la vente : lire l'annonce</h3>
             <p>
               L'annonce permet d'identifier rapidement le bien et les principales informations
               pratiques : adresse, désignation sommaire, mise à prix, date et heure d'audience,
@@ -728,10 +566,9 @@ export function ResourcesPage() {
               accessibles en ligne.
             </p>
             <p>
-              Immojudis accorde une importance particulière à ce document, car il contient souvent
-              les informations qui changent complètement la lecture d'une opportunité : bail en
-              cours, occupation incertaine, procédure d'expulsion à prévoir, servitude, copropriété
-              en difficulté, état du bien, contraintes de jouissance (la jouissance est le droit
+              Il contient souvent les informations qui changent la valeur du bien : bail en cours,
+              occupation incertaine, procédure d'expulsion à prévoir, servitude, copropriété en
+              difficulté, état du bien, contraintes de jouissance (la jouissance est le droit
               d’utiliser le bien et d’en percevoir les loyers) ou charges particulières. Pour une
               copropriété, repérez aussi les tantièmes, c’est-à-dire la part de parties communes
               attachée à chaque lot, qui sert notamment à répartir les charges.
@@ -808,9 +645,8 @@ export function ResourcesPage() {
 
             <h3>Évaluer le marché local</h3>
             <p>
-              Une vente judiciaire doit être comparée au marché réel. La bonne question n'est pas :
-              « la mise à prix est-elle basse ? » mais : « à quel prix total ce bien reste-t-il
-              intéressant, compte tenu des frais, travaux et risques ? »
+              Cherchez à quel prix total le bien reste intéressant, compte tenu des frais, des
+              travaux et des risques, en le comparant aux ventes récentes du secteur.
             </p>
             <p>
               Pour une vue d’ensemble, l’
@@ -819,15 +655,15 @@ export function ResourcesPage() {
               chiffres ne disent rien du prix d’une vente donnée.
             </p>
             <p>
-              Immojudis raisonne en coût complet. Le prix d'adjudication n'est qu'un élément du
-              calcul. Il faut ajouter les frais préalables (ou frais taxés, dont le juge a fixé le
-              montant), droits de mutation, émoluments (la rémunération tarifée des avocats),
-              honoraires d’avocat, frais de publication, débours (les sommes que l’avocat avance
-              pour votre compte), travaux, charges, portage (intérêts, taxe foncière et charges tant
-              que le bien ne rapporte rien), financement et marge de sécurité.
+              Le coût total comprend le prix d'adjudication et ce qui s'y ajoute : frais préalables
+              (ou frais taxés, dont le juge a fixé le montant), droits de mutation, émoluments (la
+              rémunération tarifée des avocats), honoraires d’avocat, frais de publication, débours
+              (les sommes que l’avocat avance pour votre compte), travaux, charges, portage
+              (intérêts, taxe foncière et charges tant que le bien ne rapporte rien), financement et
+              marge de sécurité.
             </p>
             <p>
-              Cette approche permet de fixer une enchère plafond rationnelle avant l’audience. Voir{" "}
+              C’est ce total qui permet de fixer l’enchère plafond avant l’audience. Voir{" "}
               <ArticleLink slug="prix-plafond-encheres-immobilieres">
                 Fixer son enchère plafond : raisonner par le coût complet avant d’enchérir
               </ArticleLink>
@@ -893,7 +729,7 @@ export function ResourcesPage() {
               intégrer dans l’enchère plafond (voir la section « Quels frais prévoir ? » plus bas).
             </p>
 
-            <h3 id="audience">2. Le jour de l'audience : enchérir au tribunal</h3>
+            <h3 id="audience">Le jour de l'audience : enchérir au tribunal</h3>
             <p>
               L'audience d'adjudication se tient au tribunal judiciaire. Elle est publique, mais les
               enchères sont portées par les avocats.
@@ -919,29 +755,33 @@ export function ResourcesPage() {
             </p>
 
             <h3 id="apres-adjudication">
-              3. Après l'adjudication : surenchère, paiement et propriété
+              Après l'adjudication : surenchère, paiement et propriété
             </h3>
             <p>
               Remporter l'audience ne signifie pas toujours que l'achat est immédiatement définitif.
             </p>
             <p>
-              Après l’adjudication, une surenchère peut être formée dans le délai légal de dix
-              jours. Elle doit respecter les conditions prévues par les textes, notamment être
-              déposée par acte d’avocat au greffe du juge de l’exécution et porter sur au moins un
-              dixième du prix principal (art. R. 322-50 et R. 322-51). Le jour de l’adjudication ne
-              compte pas : les dix jours se comptent à partir du lendemain, week-ends et jours
-              fériés compris (art. 641 du Code de procédure civile). Si le dixième jour est un
-              samedi, un dimanche ou un jour férié, le délai est prorogé jusqu’au premier jour
-              ouvrable suivant (art. 642 du même code). Exemple : pour une adjudication prononcée le
-              jeudi 8 octobre 2026, le dixième jour est le dimanche 18 octobre, et le délai est
-              prorogé jusqu’au lundi 19 octobre 2026. Le greffe n’étant ouvert qu’à ses heures
-              d’ouverture, ne comptez pas sur la dernière heure du dernier jour : votre avocat vous
-              indiquera l’heure limite de dépôt. La surenchère du dixième dans les dix jours est une
-              règle légale en saisie immobilière (art. R. 322-50 et R. 322-51 du CPCE). En
-              licitation, la surenchère du dixième se forme dans les dix jours de l’adjudication
+              En saisie immobilière, une surenchère d’au moins un dixième du prix principal peut
+              être formée dans les 10 jours qui suivent l’adjudication, par acte d’avocat déposé au
+              greffe du juge de l’exécution (art. R. 322-50 et R. 322-51 du CPCE).
+            </p>
+            <p>
+              Le jour de l’adjudication ne compte pas : les dix jours se comptent à partir du
+              lendemain, week-ends et jours fériés compris (art. 641 du Code de procédure civile).
+              Si le dixième jour est un samedi, un dimanche ou un jour férié, le délai est prorogé
+              jusqu’au premier jour ouvrable suivant (art. 642 du même code). Exemple : pour une
+              adjudication prononcée le jeudi 8 octobre 2026, le dixième jour est le dimanche 18
+              octobre, et le délai est prorogé jusqu’au lundi 19 octobre 2026. Le greffe n’étant
+              ouvert qu’à ses heures d’ouverture, ne comptez pas sur la dernière heure du dernier
+              jour : votre avocat vous indiquera l’heure limite de dépôt.
+            </p>
+            <p>
+              En licitation, la surenchère du dixième se forme dans les dix jours de l’adjudication
               définitive (art. 1279, qui renvoie aux art. R. 322-50 à R. 322-55 du CPCE). Dans les
               deux cas, celui qui surenchérit doit remettre à son avocat une caution bancaire
               irrévocable ou un chèque de banque du dixième du prix principal (art. R. 322-51).
+            </p>
+            <p>
               Devant notaire, la forme exacte est à confirmer avec l’avocat ou le notaire. Dans une
               vente notariale volontaire, nous n’avons identifié dans la loi que la surenchère des
               créanciers inscrits : lorsque l’acquéreur purge les hypothèques, tout créancier
@@ -949,19 +789,42 @@ export function ResourcesPage() {
               aux enchères en surenchérissant du dixième avec caution (art. 2464 et 2465 du Code
               civil) ; ce délai ne part pas de l’adjudication. Cette surenchère est distincte de la
               clause de 10&nbsp;% en 10 jours que seul le cahier des charges peut prévoir (Notaires
-              de France la décrit pour la vente « à la bougie »). Dans une vente domaniale, tout
-              dépend du cahier des charges. Lisez-le avant d’enchérir.
+              de France la décrit pour la vente « à la bougie »).
             </p>
             <p>
-              Vous pouvez consulter le texte officiel sur Légifrance :{" "}
+              Pour une vente de l’État, tout dépend du cahier des charges. Lisez-le avant
+              d’enchérir.
+            </p>
+            <p id="liens-institutionnels" className="scroll-mt-2">
+              Textes officiels sur Légifrance :{" "}
               <Ext href="https://www.legifrance.gouv.fr/codes/id/LEGISCTA000025939177">
-                Code des procédures civiles d'exécution – Surenchère
+                surenchère
+              </Ext>
+              ,{" "}
+              <Ext href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006411002">
+                article 641
+              </Ext>{" "}
+              et{" "}
+              <Ext href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006411003">
+                article 642
+              </Ext>{" "}
+              du Code de procédure civile,{" "}
+              <Ext href="https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000006070721/LEGISCTA000044062143/">
+                purge des hypothèques
+              </Ext>
+              . Pour les ventes notariales, voir aussi les{" "}
+              <Ext href="https://www.notaires.fr/fr/immobilier-fiscalite/vente-rapide/les-ventes-aux-encheres-immobilieres-notariales">
+                Notaires de France
               </Ext>
               .
             </p>
             <p>
-              Si aucune surenchère n'est formée, l'adjudication devient définitive. L'adjudicataire
-              doit alors payer le prix et les frais dans les délais prévus.
+              Même sans surenchère, l’adjudication n’est définitive qu’à l’expiration de ce délai.
+              Le prix doit être versé ou consigné dans les deux mois qui suivent l’adjudication
+              définitive ; au-delà, des intérêts sont dus (art. R. 322-56). Les frais de poursuite
+              taxés et les droits de mutation se paient en plus du prix, dans le même délai fixé par
+              le Code : le justificatif doit être remis au greffe avant l’expiration de deux mois à
+              compter de l’adjudication définitive (art. R. 322-58).
             </p>
             <p>
               Dans le cadre d’une vente forcée, l’adjudicataire verse le prix sur un compte
@@ -989,34 +852,15 @@ export function ResourcesPage() {
               .
             </p>
 
-            <h3>Ce qui vous engage quand vous enchérissez</h3>
             <p>
-              Une enchère n'est pas un simple essai. Avant d'enchérir, retenez ces règles qui
-              s'imposent à l'acheteur :
-            </p>
-            <Checklist
-              items={[
-                "en saisie immobilière, une surenchère d’au moins un dixième du prix principal peut être formée dans les 10 jours qui suivent l’adjudication (délai reporté au premier jour ouvrable suivant s’il expire un samedi, un dimanche ou un jour férié) : l’adjudication n’est définitive qu’à l’expiration de ce délai ;",
-                "le Code impose de remettre à l’avocat, avant les enchères, une garantie de 10\u00a0% de la mise à prix, avec un minimum de 3\u202f000\u00a0€, sous forme de chèque de banque ou de caution bancaire irrévocable (art. R. 322-41) ;",
-                "le prix doit être versé ou consigné dans les deux mois qui suivent l’adjudication définitive ; au-delà, des intérêts sont dus (art. R. 322-56) ;",
-                "les frais de poursuite taxés et les droits de mutation se paient en plus du prix, dans le même délai fixé par le Code : le justificatif doit être remis au greffe avant l’expiration de deux mois à compter de l’adjudication définitive (art. R. 322-58) ;",
-                "l’avocat qui porte les enchères doit être inscrit au barreau du tribunal judiciaire où se tient la vente (art. R. 322-40).",
-              ]}
-            />
-            <p>
-              Ces règles résument les textes consultés le 13/10/2026 (calcul du délai de surenchère
-              revérifié le 23/10/2026). Elles ne remplacent pas le cahier des conditions de vente du
-              dossier ni l'avis de votre avocat, qui confirmera les montants et les délais de votre
-              vente.
+              Règles vérifiées en octobre 2026. Elles ne remplacent pas le cahier des conditions de
+              vente du dossier ni l'avis de votre avocat, qui confirmera les montants et les délais
+              de votre vente.
             </p>
           </Section>
 
           <Section id="frais" title="Quels frais prévoir lors d'une vente immobilière judiciaire ?">
-            <KeyPoints part="frais" items={KEY_POINTS.frais} />
-            <p>
-              Le budget d'une vente judiciaire ne doit jamais être limité au prix d'adjudication. Il
-              faut généralement prévoir :
-            </p>
+            <p>En plus du prix d'adjudication, il faut généralement prévoir :</p>
             <Checklist
               items={[
                 "les frais préalables de vente ;",
@@ -1034,9 +878,9 @@ export function ResourcesPage() {
             <p>
               Trois termes à connaître : les frais taxés sont ceux dont le juge a fixé le montant
               avant les enchères ; les émoluments sont la rémunération des avocats fixée par un
-              barème ; les débours sont les sommes que l’avocat avance pour votre compte et vous
-              refacture au réel. Le détail, avec des ordres de grandeur datés et à vérifier, figure
-              dans l’article{" "}
+              barème, distincte des honoraires, librement convenus avec l’avocat ; les débours sont
+              les sommes que l’avocat avance pour votre compte et vous refacture au réel. Le détail,
+              avec des ordres de grandeur datés et à vérifier, figure dans l’article{" "}
               <ArticleLink slug="frais-vente-encheres-judiciaire">
                 Frais d’une vente aux enchères judiciaire
               </ArticleLink>
@@ -1047,9 +891,8 @@ export function ResourcesPage() {
               <Link href="/simulateur-frais-encheres">simulateur de frais d’enchères</Link>.
             </p>
             <p>
-              Immojudis met l'accent sur cette logique de coût complet. Un bien adjugé sous le prix
-              du marché peut rester une mauvaise opération si les frais, travaux ou délais de
-              libération sont sous-estimés.
+              Un bien adjugé sous le prix du marché peut rester une mauvaise opération si les frais,
+              travaux ou délais de libération sont sous-estimés.
             </p>
           </Section>
 
@@ -1068,17 +911,12 @@ export function ResourcesPage() {
               mêmes règles. Le prix final se forme en audience, par confrontation directe entre les
               offres.
             </p>
-            <p>
-              Pour un investisseur préparé, ce marché peut donc offrir des opportunités. Mais la
-              préparation doit être méthodique.
-            </p>
           </Section>
 
           <Section id="risques" title="Quels sont les risques ?">
-            <KeyPoints part="risques" items={KEY_POINTS.risques} />
             <p>
-              Les risques sont réels. Le premier risque est de se focaliser sur la mise à prix. Une
-              mise à prix basse ne garantit pas un prix final bas.
+              Le premier risque est de se focaliser sur la mise à prix. Une mise à prix basse ne
+              garantit pas un prix final bas.
             </p>
             <p>
               Le deuxième risque est de mal lire le dossier. Une servitude, une occupation, une
@@ -1095,16 +933,11 @@ export function ResourcesPage() {
             </p>
             <p>
               Le cinquième risque est émotionnel. En audience, la concurrence peut pousser à
-              dépasser son enchère plafond. C'est précisément ce qu'il faut éviter.
+              dépasser son enchère plafond.
             </p>
-            <Callout>
-              Immojudis a été pensé pour aider à repérer ces risques en donnant une lecture
-              structurée du dossier avant l'enchère ; il ne les supprime pas.
-            </Callout>
           </Section>
 
-          <Section id="methode" title="La méthode Immojudis pour analyser une vente judiciaire">
-            <p>Pour chaque opportunité, l'analyse doit suivre une méthode rigoureuse.</p>
+          <Section id="methode" title="Analyser une vente judiciaire en six étapes">
             <ol className="mt-9 max-w-none gap-x-14 gap-y-0 md:grid-cols-2">
               {METHOD.map((step) => (
                 <li
@@ -1119,26 +952,18 @@ export function ResourcesPage() {
                 </li>
               ))}
             </ol>
-            <p>
-              C'est le cœur de l'approche Immojudis : analyser, décider, enchérir — dans cet ordre.
-            </p>
           </Section>
 
-          <Section id="articles-associes" title="Pour aller plus loin : nos articles">
-            <p>
-              Chaque étape de ce guide a son article détaillé. Ils s’appuient sur des textes
-              officiels et sont à confronter au cahier des conditions de vente de votre dossier.
-            </p>
-            <ul>
-              {RELATED_SLUGS.map((slug) => {
-                const article = getResourceArticle(slug);
-                return article ? (
-                  <li key={slug}>
-                    <ArticleLink slug={slug}>{article.title}</ArticleLink>
-                  </li>
-                ) : null;
-              })}
-            </ul>
+          <Section id="articles-associes" title="Les autres guides">
+            <ArticleLinks articles={RELATED_ARTICLES.slice(0, RELATED_ARTICLES_SHOWN)} />
+            <details className="mt-4 max-w-[68ch] border-b border-rule">
+              <summary className="ruled-link">
+                Voir les {RELATED_ARTICLES.length - RELATED_ARTICLES_SHOWN} autres guides
+              </summary>
+              <div className="pb-6">
+                <ArticleLinks articles={RELATED_ARTICLES.slice(RELATED_ARTICLES_SHOWN)} />
+              </div>
+            </details>
           </Section>
 
           <Section id="lexique" title="Lexique des ventes immobilières judiciaires">
@@ -1171,20 +996,6 @@ export function ResourcesPage() {
             </dl>
           </Section>
 
-          <Section id="liens-institutionnels" title="Liens institutionnels utiles">
-            <p>
-              Pour compléter votre compréhension des ventes immobilières judiciaires, voici les
-              principaux sites institutionnels à consulter.
-            </p>
-            <ul>
-              {INSTITUTIONAL_LINKS.map((link) => (
-                <li key={link.href}>
-                  <Ext href={link.href}>{link.label}</Ext>
-                </li>
-              ))}
-            </ul>
-          </Section>
-
           <Section id="faq" title="Questions fréquentes sur les ventes immobilières judiciaires">
             <div className="mt-7 max-w-[68ch] border-b border-rule">
               {FAQ.map((item) => (
@@ -1197,52 +1008,14 @@ export function ResourcesPage() {
           </Section>
         </ReadingLayout>
 
-        <section className="on-dark bg-brand-navy-soft px-(--page-gutter) py-14 lg:py-22">
-          <h2 className="title-section max-w-[14em]">
-            Consultez les ventes judiciaires avec Immojudis
-          </h2>
-          <p className="mt-6 max-w-[68ch] leading-relaxed text-ink-soft">
-            Immojudis vous aide à repérer les ventes immobilières judiciaires, lire les informations
-            utiles, identifier les risques et construire votre enchère plafond avant l'audience.
-            Avant d'enchérir, ne vous arrêtez pas à la mise à prix : analysez le dossier, vérifiez
-            l'occupation, estimez les frais, comparez le marché, sécurisez votre financement, fixez
-            votre limite.
-          </p>
-          <Link
-            href="/sales"
-            className={buttonClasses({ variant: "primary", size: "lg", className: "mt-9" })}
-          >
-            Accéder aux ventes référencées
+        <section className="on-dark flex flex-wrap items-center justify-between gap-x-14 gap-y-6 bg-brand-navy-soft px-(--page-gutter) py-12 lg:py-16">
+          <h2 className="title-section">Les ventes judiciaires à venir</h2>
+          <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
+            Voir les ventes
           </Link>
         </section>
       </article>
     </main>
-  );
-}
-
-/**
- * Deux gestes à portée de la lecture : voir une vente déjà analysée (l'annonce exemple, fictive) ou
- * explorer le catalogue. Placé après l'en-tête et après la section sur Immojudis.
- */
-function GuideActions({ id }: { id: string }) {
-  return (
-    <div
-      id={id}
-      data-guide-actions
-      className="mt-9 flex flex-wrap gap-3"
-      role="group"
-      aria-label="Passer à la pratique"
-    >
-      <Link
-        href="/annonce-exemple"
-        className={buttonClasses({ variant: "primary", size: "lg", className: "max-sm:w-full" })}
-      >
-        Voir une vente analysée
-      </Link>
-      <Link href="/sales" className={buttonClasses({ size: "lg", className: "max-sm:w-full" })}>
-        Explorer les ventes
-      </Link>
-    </div>
   );
 }
 
@@ -1263,16 +1036,6 @@ function TerritoryLinks({ lead }: { lead: string }) {
       ))}
       .
     </p>
-  );
-}
-
-function IntroPoint({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    // Not a heading: these three points sit between two h2 and belong to neither.
-    <div className="border-t border-rule pt-5">
-      <p className="title-row">{title}</p>
-      <p className="mt-3 text-note leading-relaxed text-ink-soft">{children}</p>
-    </div>
   );
 }
 
@@ -1302,25 +1065,6 @@ function Section({
   );
 }
 
-/** « À retenir » : 3 à 4 lignes qui reprennent ce que la partie dit plus bas. */
-function KeyPoints({ part, items }: { part: string; items: readonly string[] }) {
-  return (
-    <div
-      role="note"
-      aria-label={`À retenir : ${part}`}
-      data-key-points={part}
-      className="mt-7 max-w-[68ch] border-y border-rule py-6"
-    >
-      <p className="title-row mt-0">À retenir</p>
-      <ul>
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 function Checklist({ items }: { items: string[] }) {
   return (
     <ul>
@@ -1331,8 +1075,16 @@ function Checklist({ items }: { items: string[] }) {
   );
 }
 
-function Callout({ children }: { children: React.ReactNode }) {
-  return <p className="title-row mt-9 max-w-[26em] leading-tight">{children}</p>;
+function ArticleLinks({ articles }: { articles: typeof RELATED_ARTICLES }) {
+  return (
+    <ul>
+      {articles.map((article) => (
+        <li key={article.slug}>
+          <ArticleLink slug={article.slug}>{article.title}</ArticleLink>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function ArticleLink({ slug, children }: { slug: string; children: React.ReactNode }) {

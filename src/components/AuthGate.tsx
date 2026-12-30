@@ -15,9 +15,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { GateScreen } from "@/components/GateScreen";
+import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 import { Button, buttonClasses } from "@/components/ui/primitives";
 import {
   PROFESSIONAL_ACCESS_REQUEST_HREF,
+  PROFESSIONAL_ONLY_GATE,
   PROFESSIONAL_WORKSPACE_HREF,
 } from "@/lib/professional-access";
 
@@ -99,19 +101,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (isPublic) return <>{children}</>;
 
   if (loading) {
-    return (
-      <GateScreen
-        role="status"
-        title="Vérification de l'accès"
-        description="Cette page est réservée aux comptes connectés."
-      >
-        <div aria-hidden className="flex animate-pulse gap-2">
-          {[0, 1, 2, 3].map((point) => (
-            <span key={point} className="size-3.5 bg-gold" />
-          ))}
-        </div>
-      </GateScreen>
-    );
+    return <PageLoadingSkeleton label="Vérification de l'accès" />;
   }
 
   if (!user) {
@@ -127,12 +117,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (requiresAdminAccount && !isAdmin) {
     return (
       <GateScreen
-        note="Admin"
         title="Accès administrateur"
         description="Cette zone est réservée au compte administrateur Immojudis."
       >
         <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
-          Retour aux annonces
+          Voir les ventes
         </Link>
       </GateScreen>
     );
@@ -143,16 +132,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     // demandent un accès pro par le contact (sujet « Espace professionnel »), sans impasse.
     return (
       <GateScreen
-        note="Pro"
         title={
-          isPendingProfessional
-            ? "Accès pro en cours de validation"
-            : "Espace réservé aux professionnels"
+          isPendingProfessional ? "Accès pro en cours de validation" : PROFESSIONAL_ONLY_GATE.title
         }
         description={
           isPendingProfessional
             ? "Votre compte professionnel doit être validé avant de transmettre une annonce."
-            : "La publication d'annonces est destinée aux comptes B2B : avocats, notaires, huissiers ou commissaires de justice."
+            : PROFESSIONAL_ONLY_GATE.description
         }
       >
         {isPendingProfessional ? (
@@ -171,7 +157,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </Link>
         )}
         <Link href="/sales" className={buttonClasses({ size: "lg" })}>
-          Retour aux annonces
+          Voir les ventes
         </Link>
       </GateScreen>
     );
@@ -201,7 +187,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
 function AdminMfaGateUnavailable() {
   return (
     <GateScreen
-      note="Admin"
       title="Vérification indisponible"
       description="Le contrôle d’accès à l’administration n’a pas pu être chargé."
     >

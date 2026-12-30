@@ -81,43 +81,38 @@ describe("TribunalJudicialActivityExplorer", () => {
     expect(screen.getByRole("status").textContent).toBe("Vérification de votre accès Analyse…");
   });
 
-  it("présente la France puis les ressorts avant le détail tribunal", () => {
+  it("présente le tribunal, puis la comparaison repliée des ressorts, sans jargon interne", () => {
     render(<TribunalJudicialActivityExplorer />);
 
-    const nationalHeading = screen.getByRole("heading", {
-      name: "Repères du périmètre suivi",
-    });
-    const regionHeading = screen.getByRole("heading", {
-      name: "Où les données sont-elles assez denses ?",
-    });
     const tribunalHeading = screen.getByRole("heading", { name: "TJ Marseille" });
-
+    const comparison = screen.getByText("Comparer les ressorts judiciaires").closest("details")!;
     expect(
-      nationalHeading.compareDocumentPosition(regionHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      tribunalHeading.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      regionHeading.compareDocumentPosition(tribunalHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.getByText("0 / 2")).toBeTruthy();
-    expect(screen.getByText(/Profils historiques publiables \/ tribunaux suivis/i)).toBeTruthy();
-    // Pourcentage du module commun : une espace ordinaire avant « % ».
-    expect(screen.getByText(/ne mesure pas la couverture nationale/i).textContent).toMatch(
-      /^0 % des tribunaux suivis/,
-    );
-    expect(screen.getAllByText("Historique observé").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Pipeline à venir").length).toBeGreaterThan(0);
-    expect(screen.getByText(/présentés séparément avec l’offre Analyse/i)).toBeTruthy();
+    expect(comparison.open).toBe(false);
+    expect([...comparison.querySelectorAll("tbody th")].map((cell) => cell.textContent)).toEqual([
+      "Toute la France",
+      "Aix",
+      "Paris",
+    ]);
+    expect(screen.getByRole("heading", { name: "Audiences à venir" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Audiences des 36 derniers mois" })).toBeTruthy();
+    // Les limites des chiffres restent dites, une seule fois.
+    expect(screen.getAllByText(/ne prouve pas qu’un bien a été vendu/)).toHaveLength(1);
+    expect(document.body.textContent).toContain("ne prédisent pas le résultat d’une vente");
+    expect(document.body.textContent).not.toMatch(/Pipeline|Niveau \d|publiables/);
   });
 
-  it("filtre les tribunaux depuis un ressort sans perdre la vue nationale", () => {
+  it("filtre les tribunaux par ressort, puis revient à toute la France", () => {
     render(<TribunalJudicialActivityExplorer />);
+    const region = screen.getByRole("combobox", { name: "Ressort judiciaire" });
 
-    fireEvent.click(screen.getByRole("button", { name: /^Paris/ }));
-
-    expect(screen.getByRole("heading", { name: "Repères du périmètre suivi" })).toBeTruthy();
+    fireEvent.change(region, { target: { value: "Paris" } });
     expect(screen.getByRole("heading", { name: "TJ Paris" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: /Marseille/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Revenir à toute la France" })).toBeTruthy();
+
+    fireEvent.change(region, { target: { value: "" } });
+    expect(screen.getByRole("option", { name: /Marseille/ })).toBeTruthy();
   });
 
   it("nomme les types de bien de l’historique comme le reste du site", () => {
@@ -154,9 +149,9 @@ describe("TribunalJudicialActivityExplorer", () => {
     );
     expect(options).toEqual([
       "Tous types de biens",
-      "Garage / Parking · 2",
-      "Maison · 1",
-      "Bien à qualifier · 1",
+      "Garage / Parking (2)",
+      "Maison (1)",
+      "Bien à qualifier (1)",
     ]);
   });
 
@@ -180,9 +175,9 @@ describe("TribunalJudicialActivityExplorer", () => {
 
     const profile = screen.getByRole("heading", { name: "TJ Marseille" }).closest("article")!;
     const text = profile.textContent!.replace(/[\u202f\u00a0]/g, " ");
-    expect(text).toContain("De 40 000 € à 90 000 € · 6 annonces, médiane à partir de 10");
-    expect(text).toContain("De 30 à 30 jours · 6 délais, médiane à partir de 10");
-    expect(text).not.toContain("Fourchette centrale");
+    expect(text).toContain("40 000 € – 90 000 €Fourchette sur 6 annonces");
+    expect(text).toContain("30 jours – 30 jours");
+    expect(text).not.toContain("Médiane");
     expect(text).not.toContain("65 000 €");
   });
 
@@ -197,9 +192,7 @@ describe("TribunalJudicialActivityExplorer", () => {
 
     render(<TribunalJudicialActivityExplorer />);
 
-    expect(
-      screen.getByRole("region", { name: "Activité des annonces et prochaines audiences" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Statistiques par tribunal" })).toBeTruthy();
     const directoryQuery = mocks.useQuery.mock.calls.find(([options]) =>
       isQuery(options, queryKeys.tribunalJudicialActivityDirectory(36)),
     );

@@ -41,7 +41,7 @@ describe("accueil : l'essai au rendu serveur", () => {
     expect(text).toContain(
       "7 jours d’offre Analyse, sans carte bancaire : toutes les ventes ouvertes, puis retour au compte gratuit.",
     );
-    expect(text).toContain("Explorez gratuitement. Analysez 7 jours sans payer.");
+    expect(text).toContain("7 jours offerts.");
     expect(text).toContain("Et après les 7 jours d’essai ?");
     expect(text).toContain("Quand commence l’essai ?");
   });
@@ -49,7 +49,7 @@ describe("accueil : l'essai au rendu serveur", () => {
   it("essai fermé, lu : ni l'écran, ni les offres, ni la FAQ n'annoncent d'essai", () => {
     const text = renderHome(false);
     expect(text).not.toContain(HOME_TRIAL_NOTE);
-    expect(text).toContain("Une vente débloquée gratuitement, toutes avec Analyse.");
+    expect(text).toContain("L’analyse complète d’une vente");
     expect(text).not.toMatch(/jours d’essai|Quand commence l’essai|Et après l’essai/);
     expect(text).toContain("Combien coûte l’inscription ?");
   });

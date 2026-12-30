@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PageShell } from "@/components/PageShell";
-import { Badge, Button, Card, Eyebrow, buttonClasses } from "./primitives";
+import { Badge, Button, Card, buttonClasses } from "./primitives";
 
 afterEach(cleanup);
 
@@ -28,11 +28,10 @@ describe("primitives", () => {
     expect(buttonClasses()).toContain("disabled:text-ink-soft");
   });
 
-  it("Card, Eyebrow et Badge n'emploient que des jetons", () => {
+  it("Card et Badge n'emploient que des jetons", () => {
     const { container } = render(
       <>
         <Card as="article">c</Card>
-        <Eyebrow>e</Eyebrow>
         <Badge tone="success">b</Badge>
       </>,
     );

@@ -22,9 +22,9 @@ vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: moc
 import { ExcludedPointsForm } from "./ExcludedPointsForm";
 
 const INTRO =
-  "Cochez ce que vous ne voulez pas dans un bien. Sur chaque fiche, nous indiquons ce que l’annonce et les pièces en disent. Ce sont vos choix : Immojudis n’en tire aucun avis sur la vente.";
-const NOTE =
-  "Vos alertes email n’en tiennent pas compte : elles signalent toujours toutes les ventes qui répondent à leurs critères. Ces choix ne sont visibles que de vous.";
+  "Cochez ce que vous ne voulez pas dans un bien : chaque fiche vous indique ce que l’annonce et les pièces en disent. Immojudis n’en tire aucun avis sur la vente.";
+const NOTE = "Vos alertes email n’en tiennent pas compte. Ces choix ne sont visibles que de vous.";
+const OFFER_LINK = { name: "Voir l’offre Analyse" };
 
 const profile = (excludedPoints: string[]) => ({
   profile: {
@@ -76,15 +76,19 @@ describe("ExcludedPointsForm", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Mes points à écarter" })).toBeTruthy();
     expect(screen.getByText(INTRO)).toBeTruthy();
     expect(screen.getByText(NOTE)).toBeTruthy();
-    expect(screen.queryByText("Réservé à l’offre Analyse.")).toBeNull();
+    expect(screen.queryByRole("link", OFFER_LINK)).toBeNull();
   });
 
   it("n'emploie aucun mot qui ferait d'un choix un avis d'Immojudis", async () => {
-    mocks.analysis.mockReturnValue(false);
     mocks.fetchProfile.mockResolvedValue(profile(["occupied"]));
-    const { container } = renderForm();
+    const { container, unmount } = renderForm();
     await group();
-    const text = (container.textContent ?? "").toLocaleLowerCase("fr-FR");
+    let text = container.textContent ?? "";
+    unmount();
+    mocks.analysis.mockReturnValue(false);
+    const reserved = renderForm();
+    await screen.findByRole("link", OFFER_LINK);
+    text = (text + reserved.container.textContent).toLocaleLowerCase("fr-FR");
     for (const word of [
       "conseil",
       "recommand",
@@ -135,7 +139,7 @@ describe("ExcludedPointsForm", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Vos points à écarter sont effacés.");
   });
 
-  it("sans l'offre Analyse, grise le réglage avec la mention de l'offre et laisse effacer les points gardés", async () => {
+  it("sans l'offre Analyse, mène à l'offre au lieu d'un formulaire grisé, et laisse effacer les points gardés", async () => {
     mocks.analysis.mockReturnValue(false);
     mocks.fetchProfile.mockResolvedValue(profile(["no_visit"]));
     mocks.savePoints.mockResolvedValue({ profile: null });
@@ -145,11 +149,11 @@ describe("ExcludedPointsForm", () => {
       .mockReturnValueOnce(true);
     renderForm();
 
-    const fieldset = (await group()) as HTMLFieldSetElement;
-    expect(fieldset.disabled).toBe(true);
-    expect(screen.getByText("Réservé à l’offre Analyse.")).toBeTruthy();
-    expect(box("Aucune visite annoncée").checked).toBe(true);
-    expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByRole("link", OFFER_LINK)).getAttribute("href")).toBe("/offres");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Aucune visite annoncée",
+    ]);
 
     const erase = screen.getByRole("button", { name: "Effacer mes points à écarter" });
     fireEvent.click(erase);
@@ -202,7 +206,7 @@ describe("ExcludedPointsForm", () => {
     renderForm();
     expect(((await group()) as HTMLFieldSetElement).disabled).toBe(true);
     expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByText("Réservé à l’offre Analyse.")).toBeNull();
+    expect(screen.queryByRole("link", OFFER_LINK)).toBeNull();
     expect(screen.queryByRole("button", { name: "Effacer mes points à écarter" })).toBeNull();
   });
 });

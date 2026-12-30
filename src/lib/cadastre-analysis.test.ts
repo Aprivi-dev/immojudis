@@ -227,7 +227,7 @@ describe("cadastral analysis", () => {
       documents: [{ label: "Plan cadastral annexé", type: "cadastre", url: "/plan-cadastre.pdf" }],
     });
     expect(analysis.nextActions[0]).toBe(
-      "Extraire la section et le numéro de parcelle depuis la pièce cadastrale repérée.",
+      "Relever la section et le numéro de parcelle dans la pièce cadastrale.",
     );
   });
 

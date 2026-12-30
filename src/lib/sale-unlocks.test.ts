@@ -15,12 +15,10 @@ import {
   FREE_UNLOCK_TEXT,
   UNLOCK_CALL_TO_ACTION_LABEL,
   UNLOCK_HIGHLIGHTS_INLINE_TEXT,
-  UNLOCK_HIGHLIGHTS_TEXT,
   saleUnlockOpening,
   saleUnlockPanelChoice,
   type SaleUnlockStatus,
   unlockHighlightsInlineText,
-  unlockHighlightsText,
   unlockedItemsText,
   unlockUsageLine,
 } from "@/lib/sale-unlocks";
@@ -61,11 +59,10 @@ describe("single source of the free unlock", () => {
   });
 
   it("builds the free-access line from the same words", () => {
-    expect(FREE_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`);
     expect(FREE_ACCESS_LINE).toBe(
-      "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
+      "Gratuit et sans carte bancaire. Le compte débloque la première fiche que vous ouvrez une fois connecté.",
     );
-    expect(ACCOUNT_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${ACCOUNT_UNLOCK_TEXT}`);
+    expect(ACCOUNT_ACCESS_LINE).toBe("Votre compte gratuit comprend une vente à débloquer.");
   });
 
   it("says « la première fiche que vous ouvrez une fois connecté » to visitors only, never a chosen sale", () => {
@@ -249,31 +246,24 @@ describe("texts of the unlock", () => {
   });
 
   it("builds the highlights of the free account from the open regimes", () => {
-    // The constants are written out (to keep the term computation out of the pages that cite them):
-    // they must stay equal to the computation for the regimes open by default.
-    expect(unlockHighlightsText()).toBe(UNLOCK_HIGHLIGHTS_TEXT);
+    // The constant is written out (to keep the term computation out of the pages that cite it):
+    // it must stay equal to the computation for the regimes open by default.
     expect(unlockHighlightsInlineText()).toBe(UNLOCK_HIGHLIGHTS_INLINE_TEXT);
     // The tribunal alone: the ceiling is only an « enchère plafond ».
-    expect(unlockHighlightsText(["tribunal"])).toBe(
-      "l’analyse complète de la vente : enchère plafond (ventes au tribunal), estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
-    );
     expect(unlockHighlightsInlineText(["tribunal"])).toBe(
       "l’analyse complète de la vente : enchère plafond, estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
     );
-    // Both notarial regimes open (default): both terms, each with its sales.
-    expect(UNLOCK_HIGHLIGHTS_TEXT).toBe(
-      "l’analyse complète de la vente : enchère plafond (ventes au tribunal et ventes notariales à la bougie) ou offre plafond (ventes notariales interactives), estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
-    );
+    // Both notarial regimes open (default): both terms.
     expect(UNLOCK_HIGHLIGHTS_INLINE_TEXT).toBe(
       "l’analyse complète de la vente : enchère plafond ou offre plafond, estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
     );
     // A notarial regime switched off promises nothing more.
-    expect(unlockHighlightsText(["tribunal", "notary_auction"])).toBe(
-      "l’analyse complète de la vente : enchère plafond (ventes au tribunal et ventes notariales à la bougie), estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
+    expect(unlockHighlightsInlineText(["tribunal", "notary_auction"])).toBe(
+      unlockHighlightsInlineText(["tribunal"]),
     );
     // A regime whose rules are not defined opens nothing.
-    expect(unlockHighlightsText(["tribunal", "state_auction"])).toBe(
-      unlockHighlightsText(["tribunal"]),
+    expect(unlockHighlightsInlineText(["tribunal", "state_auction"])).toBe(
+      unlockHighlightsInlineText(["tribunal"]),
     );
   });
 
@@ -315,13 +305,11 @@ describe("texts of the unlock", () => {
       "urbanisme",
       "rapport PDF",
     ]) {
-      expect(UNLOCK_HIGHLIGHTS_TEXT).toContain(word);
       expect(UNLOCK_HIGHLIGHTS_INLINE_TEXT).toContain(word);
       expect(full).toContain(word);
     }
     // Each term of the full list is cited by the highlights too (they must not drift apart).
     for (const term of ["enchère plafond", "offre plafond"]) {
-      expect(UNLOCK_HIGHLIGHTS_TEXT).toContain(term);
       expect(UNLOCK_HIGHLIGHTS_INLINE_TEXT).toContain(term);
       expect(full).toContain(term);
     }

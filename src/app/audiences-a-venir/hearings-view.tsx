@@ -9,7 +9,6 @@ import { SALE_CALENDAR_DISCLAIMER } from "@/lib/sale-calendar";
 import { formatDate } from "@/lib/format";
 import {
   HEARINGS_PAGE_TITLE,
-  HEARINGS_WEEK_DAYS,
   HEARINGS_WINDOW_DAYS,
   hearingDepartments,
   type HearingWindows,
@@ -56,22 +55,19 @@ export function HearingsView({
 
   return (
     <main id="contenu">
-      <header className="grid gap-x-20 gap-y-8 px-(--page-gutter) pb-14 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:items-end lg:pb-16">
-        <div>
-          <Breadcrumb
-            trail={[{ label: "Tribunaux", href: "/tribunaux" }]}
-            current="Audiences à venir"
-          />
-          <h1 className="title-page mt-6 lg:mt-8">{HEARINGS_PAGE_TITLE}</h1>
-        </div>
-        <div className="max-w-[42rem]">
+      <header className="px-(--page-gutter) pb-8 lg:pb-10">
+        <Breadcrumb
+          trail={[{ label: "Tribunaux", href: "/tribunaux" }]}
+          current="Audiences à venir"
+        />
+        <h1 className="title-page mt-6 max-w-[20em] lg:mt-8">{HEARINGS_PAGE_TITLE}</h1>
+        <div className="mt-4 max-w-[42rem]">
           <p className="text-lg text-ink-soft">
             Les <Terme terme="adjudication">audiences d’adjudication</Terme> des{" "}
-            {HEARINGS_WEEK_DAYS} puis des {HEARINGS_WINDOW_DAYS} prochains jours, avec la{" "}
-            <Terme terme="mise-a-prix">mise à prix</Terme> de chaque bien, jour par jour et tribunal
-            par tribunal.
+            {HEARINGS_WINDOW_DAYS} prochains jours, avec la{" "}
+            <Terme terme="mise-a-prix">mise à prix</Terme> de chaque bien.
           </p>
-          <details className="mt-6 border-b border-rule">
+          <details className="mt-4 border-b border-rule">
             <summary className="ruled-link">À savoir avant de lire la liste</summary>
             <div className="grid gap-3 pb-5 text-note text-ink-soft">
               <p>
@@ -91,7 +87,7 @@ export function HearingsView({
       {total === 0 ? (
         <section
           aria-labelledby={unavailable ? "indisponible" : "aucune"}
-          className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
+          className="border-t border-rule px-(--page-gutter) py-10 lg:py-14"
         >
           <h2 id={unavailable ? "indisponible" : "aucune"} className="title-section">
             {unavailable
@@ -101,7 +97,7 @@ export function HearingsView({
           <p className="mt-5 max-w-[45rem] text-ink-soft">
             {unavailable
               ? "La liste des audiences n’a pas pu être lue. Réessayez dans quelques instants ou consultez les ventes à venir tribunal par tribunal."
-              : `Aucune vente au tribunal n’a, pour le moment, une date d’audience annoncée dans les ${HEARINGS_WINDOW_DAYS} prochains jours. Le catalogue est mis à jour régulièrement.`}
+              : `Aucune vente au tribunal n’a, pour le moment, une date d’audience annoncée dans les ${HEARINGS_WINDOW_DAYS} prochains jours.`}
           </p>
         </section>
       ) : (
@@ -123,14 +119,13 @@ export function HearingsView({
           </p>
         ) : null}
 
-        <SplitSection id="suites" title="Pour aller plus loin">
+        <SplitSection id="suites" title="Toutes les ventes">
           <p className="max-w-[45rem] text-ink-soft">
-            Chaque fiche détaille la vente et permet d’ajouter l’audience à votre agenda. Pour voir
-            toutes les ventes à venir, y compris celles dont la date n’est pas encore annoncée :
+            Y compris chez le notaire, par l’État, et celles dont la date n’est pas encore annoncée.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
-              Rechercher les ventes à venir
+              Voir les ventes
             </Link>
             <Link href="/tribunaux" className={buttonClasses({ variant: "secondary", size: "lg" })}>
               Ventes par tribunal

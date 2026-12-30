@@ -5,10 +5,10 @@ import {
   DEPARTMENTS,
   aggregateDepartments,
   compareSalesByDate,
-  departmentAnswer,
   departmentFromCode,
   departmentFromNumberSlug,
   departmentFromSlug,
+  departmentIntro,
   departmentItemListStructuredData,
   departmentNextDateLabel,
   departmentPageDescription,
@@ -535,36 +535,12 @@ describe("titres et descriptions", () => {
     expect(departmentPageDescription(gironde, null)).toContain("Aucune vente");
   });
 
-  it("ouvre la page par le nombre de ventes, la prochaine date et la commune", () => {
-    const answer = (code: string, ...sales: DepartmentSaleInput[]) => {
-      const stats = aggregateDepartments(
-        sales.map((item) => ({ ...item, department: code })),
-        NOW,
-      ).departments[code]!;
-      return departmentAnswer(departmentFromCode(code)!, stats, "15 octobre 2026", NOW);
-    };
-    expect(answer("33", sale("a"))).toBe(
-      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 1 vente immobilière à venir en Gironde, au tribunal. La prochaine date annoncée est le 10 novembre 2026, pour un bien situé à Bordeaux.",
+  it("dit en une phrase qui vend, et de quand datent les annonces", () => {
+    expect(departmentIntro(["tribunal", "notary", "state"], "15 octobre 2026")).toBe(
+      "Au tribunal, chez le notaire ou par l’État, d’après les annonces relevées au 15 octobre 2026.",
     );
-    expect(
-      answer(
-        "43",
-        sale("a", { city: "Le Puy-en-Velay", venueType: "state" }),
-        sale("b", { saleDate: "2026-11-11T13:00:00Z" }),
-      ),
-    ).toBe(
-      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 2 ventes immobilières à venir en Haute-Loire, au tribunal ou par l’État. La prochaine date annoncée est le 10 novembre 2026, pour un bien situé au Puy-en-Velay.",
-    );
-    expect(answer("75", sale("a"), sale("b", { city: null }))).toContain(
-      "à Paris, au tribunal. La prochaine date annoncée est le 10 novembre 2026, avec plusieurs ventes ce jour-là.",
-    );
-    // Un type de vente non établi : la phrase dit ce que couvre le catalogue.
-    expect(answer("33", sale("a", { venueType: null }))).toMatch(
-      /^D’après le catalogue public des ventes au tribunal, chez le notaire et de l’État au 15 octobre 2026, nous avons relevé 1 vente immobilière à venir en Gironde\. /,
-    );
-    // Une vente reportée seule : aucune date.
-    expect(answer("33", sale("a", { status: "postponed" }))).toBe(
-      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 1 vente immobilière à venir en Gironde, au tribunal.",
+    expect(departmentIntro(["tribunal"], "15 octobre 2026")).toBe(
+      "Au tribunal, d’après les annonces relevées au 15 octobre 2026.",
     );
   });
 });
@@ -584,7 +560,7 @@ describe("vente datée d'un jour seul (minuit UTC)", () => {
     expect(aggregateDepartments([dayOnly], morning).departments["33"].nextSaleDate).toBe(
       dayOnly.saleDate,
     );
-    expect(texts(morning)).toEqual(["audience le 10 novembre 2026", "audience, heure à confirmer"]);
+    expect(texts(morning)).toEqual(["audience le 10 novembre 2026", "heure à confirmer"]);
   });
 
   it("est passée le lendemain, à Paris", () => {
@@ -751,7 +727,7 @@ describe("lignes de la liste des ventes", () => {
     expect(at("notary", "14 h 00")).toBe("séance à 14 h 00");
     expect(at("state", "14 h 00")).toBe("échéance à 14 h 00");
     expect(at(null, "14 h 00")).toBe("vente à 14 h 00");
-    expect(at("tribunal", null)).toBe("audience, heure à confirmer");
+    expect(at("tribunal", null)).toBe("heure à confirmer");
   });
 
   it("n'annonce ni une vente reportée ni une date passée comme à venir", () => {

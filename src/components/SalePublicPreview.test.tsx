@@ -75,7 +75,9 @@ describe("SalePublicPreview", () => {
     );
     // Un seul bouton de compte (N5 : une invitation par écran), dans la synthèse, collante sur
     // ordinateur ; l'analyse n'en répète plus un sous ses lignes.
-    const links = screen.getAllByRole("link", { name: /Créer mon compte gratuit/ });
+    const links = within(screen.getByTestId("public-signup")).getAllByRole("link", {
+      name: "Créer un compte",
+    });
     expect(links).toHaveLength(1);
     for (const link of links) {
       const params = new URL(link.getAttribute("href")!, "https://example.test").searchParams;
@@ -84,34 +86,6 @@ describe("SalePublicPreview", () => {
       expect(params.get("mode")).toBe("investor");
       expect(params.get("reason")).toBe("fiche");
     }
-  });
-
-  it("announces the statistics of the tribunal in the unlock only while their flag is open", () => {
-    const tribunal = { id: "sale-1", sale_venue_type: "tribunal" } as AuctionSale;
-    const closed = render(
-      <SalePublicPreview saleId="sale-1" preview={tribunal} returnTo="/sales" />,
-    );
-    const intro = (view: typeof closed) =>
-      view.container.querySelector("[data-tier=free]")?.textContent ?? "";
-    expect(intro(closed)).toContain("le déblocage d’une vente, qui ouvre pour cette vente");
-    expect(intro(closed)).not.toContain("déblocages de ventes");
-    expect(intro(closed)).toContain(
-      "qui ouvre pour cette vente l’analyse complète de la vente (l’enchère plafond, l’estimation détaillée",
-    );
-    expect(intro(closed)).toContain("niveau d’écart avec le marché");
-    expect(intro(closed)).not.toContain("fourchette de valeur");
-    expect(intro(closed)).not.toContain("statistiques du tribunal");
-    closed.unmount();
-
-    const open = render(
-      <SalePublicPreview
-        saleId="sale-1"
-        preview={tribunal}
-        returnTo="/sales"
-        adjudicationStatisticsEnabled
-      />,
-    );
-    expect(intro(open)).toContain("les statistiques du tribunal");
   });
 
   it.each([
@@ -135,21 +109,16 @@ describe("SalePublicPreview", () => {
       lawyer_contact: "confidential@example.test",
     });
 
-    // Le type de vente reste écrit en toutes lettres près du titre, dans la ligne sous le titre.
-    expect(container.querySelector("header")?.textContent).toContain("Vente chez le notaire");
-    expect(screen.getAllByText("Vente notariale").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Modalités à consulter dans le dossier")).toBeTruthy();
-    expect(screen.getByText("Un seul catalogue, plusieurs procédures")).toBeTruthy();
-    expect(container.textContent).toContain(
-      "ventes immobilières au tribunal, chez le notaire et les ventes domaniales",
-    );
+    // Le type de vente est écrit en toutes lettres près du titre, dans la pastille.
+    expect(container.querySelector("header")?.textContent).toContain("Vente notariale");
+    expect(container.textContent).toContain("La vente est organisée par un notaire");
     expect(container.textContent).not.toContain("confidential@example.test");
     // The notarial regimes are open: the ceiling is promised, with both terms while the mode of the
     // sale (candle or interactive) is not readable by a visitor.
-    expect(container.textContent).toContain("enchère plafond ou offre plafond");
+    expect(container.textContent).toContain("Enchère plafond ou offre plafond");
     expect(screen.queryByText(/Activité publique du tribunal/)).toBeNull();
 
-    const cta = screen.getAllByRole("link", { name: /Créer mon compte gratuit/ })[0];
+    const cta = screen.getAllByRole("link", { name: "Créer un compte" })[0];
     expect(cta.getAttribute("href")).toContain("mode=investor");
     // The unfiltered catalogue is the default way back: no `?from=/sales` in the destination.
     const redirect = new URL(cta.getAttribute("href")!, "https://example.test").searchParams.get(
@@ -211,7 +180,7 @@ describe("SalePublicPreview", () => {
     });
   });
 
-  it("links to the guide, the costs article, the courts and the fees simulator", () => {
+  it("links to the guide and the costs article ; the fees simulator is offered once, under the price", () => {
     render(
       <SalePublicPreview
         saleId="sale-1"
@@ -227,8 +196,8 @@ describe("SalePublicPreview", () => {
     expect(hrefs).toEqual([
       "/ventes-immobilieres-judiciaires",
       "/ressources/frais-vente-encheres-judiciaire",
-      "/simulateur-frais-encheres",
     ]);
+    expect(document.querySelectorAll('a[href="/simulateur-frais-encheres"]')).toHaveLength(1);
   });
 
   it("keeps court-specific guidance without exposing court statistics in the public teaser", () => {
@@ -277,7 +246,7 @@ describe("SalePublicPreview", () => {
       sale_verification_status: "cross_checked",
       starting_price_eur: null,
     });
-    expect(screen.getByText("Mode de cession")).toBeTruthy();
+    expect(container.textContent).toContain("La cession est organisée par l’État");
     expect(screen.getByText(/Prix non publié/)).toBeTruthy();
     expect(container.textContent).not.toContain("estimation de votre enchère plafond");
     expect(container.textContent).not.toContain("L'inscription et les enchères");
@@ -294,16 +263,13 @@ describe("SalePublicPreview", () => {
       sale_date: "2099-10-20T09:00:00+02:00",
       tribunal: "TJ Bobigny",
     });
-    // Titre court ; le lieu, le type de vente et la date passent dans la ligne sous le titre
-    // (maquette du 06/11/2026 : lieu · type de vente · date et heure).
+    // Titre court ; le lieu est dans la ligne sous le titre, la date dans la bande des faits.
     const heading = screen.getByRole("heading", { level: 1 });
     // Espace insécable entre la surface et son unité : « 50 m² » ne se coupe pas (repasse n° 24).
     expect(heading.firstChild?.textContent).toBe("Appartement de 50\u00a0m² à Romainville");
-    expect(
-      screen.getByText(
-        "Seine-Saint-Denis (93) · Vente au tribunal, audience le 20 octobre 2099 à 9 h 00",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Seine-Saint-Denis (93)")).toBeTruthy();
+    const date = screen.getByText("Date de l’audience").closest("div")!;
+    expect(date.textContent).toContain("20 octobre 2099 à 9 h 00");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
@@ -388,7 +354,7 @@ describe("SalePublicPreview", () => {
     expect(screen.getByRole("img", { name: /^Illustration générique/ })).toBeTruthy();
   });
 
-  it("says what the free account opens in two places only, not three or four", () => {
+  it("says what the free account opens once, above the button", () => {
     const { container } = renderPreview({
       sale_venue_type: "tribunal",
       sale_verification_status: "verified",
@@ -397,7 +363,6 @@ describe("SalePublicPreview", () => {
       document_count: 3,
     });
     expect(screen.queryByText(/protège les informations/)).toBeNull();
-    // Le bloc sous le prix, puis la comparaison des offres : plus la liste ni l'introduction.
     expect(screen.queryByText("Avec le compte gratuit, vous voyez aussi")).toBeNull();
     expect(container.textContent).not.toContain("Le compte Découverte est gratuit");
     expect(
@@ -405,7 +370,6 @@ describe("SalePublicPreview", () => {
         /voir l’adresse, l’occupation, les photos et le niveau d’écart/g,
       ),
     ).toHaveLength(1);
-    expect(container.textContent?.match(/Découverte · gratuit/g)).toHaveLength(1);
     // Le nombre de photos de l'annonce n'est dit qu'une fois, sur le visuel,
     // sans lien : l'invitation au compte est celle du haut de la fiche, à côté (N5).
     expect(container.textContent?.match(/5 photos/g)).toHaveLength(1);
@@ -423,7 +387,7 @@ describe("SalePublicPreview", () => {
         renderPreview({ sale_venue_type: venue, starting_price_eur: 59_000 });
         const block = screen.getByTestId("public-signup");
         expect(block.textContent).toContain(FREE_ACCESS_LINE);
-        expect(within(block).getByRole("link", { name: /Créer mon compte gratuit/ })).toBeTruthy();
+        expect(within(block).getByRole("link", { name: "Créer un compte" })).toBeTruthy();
         expect(follows(screen.getByRole("heading", { level: 1 }), block)).toBe(true);
         expect(follows(block, summary())).toBe(true);
       },
@@ -436,17 +400,17 @@ describe("SalePublicPreview", () => {
       );
     });
 
-    it("donne la mise à prix, la date, le lieu, le type de vente et les conditions, dans cet ordre", () => {
+    it("donne la mise à prix, la date et les conditions, dans cet ordre", () => {
       renderPreview({
         sale_venue_type: "tribunal",
         starting_price_eur: 59_000,
         sale_date: "2099-03-16T09:00:00+01:00",
       });
-      const facts = ["Prix de départ, hors frais", "Date de l’audience", "Type de vente"];
+      const facts = ["Prix de départ, hors frais", "Date de l’audience"];
       const order = [
         ...facts.map((label) => within(summary()).getByText(label)),
         within(summary()).getByText("Pour enchérir"),
-        screen.getByTestId("public-lawyer-links"),
+        screen.getByRole("link", { name: "Trouver un avocat" }),
       ];
       for (const [index, fact] of order.slice(1).entries()) {
         expect(follows(order[index], fact)).toBe(true);
@@ -475,25 +439,17 @@ describe("SalePublicPreview", () => {
       // Le bouton reste celui de la fiche de vente.
       expect(
         within(screen.getByTestId("public-signup")).getByRole("link", {
-          name: /Créer mon compte gratuit/,
+          name: "Créer un compte",
         }),
       ).toBeTruthy();
     });
 
-    it("replie « Cette vente en clair » et garde l'explication dans la page", () => {
+    it("dit le déroulement de la vente en clair, sans repli ni comparaison des offres", () => {
       renderPreview({ sale_venue_type: "tribunal", starting_price_eur: 59_000 });
-      // Le titre est dans le <summary> (cliquable), en <span> : ni <h2> ni <div> dans un <summary>.
-      const title = screen.getByText("Cette vente en clair");
-      const fold = title.closest("details") as HTMLDetailsElement;
-      expect(fold.open).toBe(false);
-      const summary = fold.querySelector("summary")!;
-      expect(summary.contains(title)).toBe(true);
-      expect(title.tagName).toBe("SPAN");
-      expect(summary.querySelector("h1, h2, h3, h4, h5, h6, div, p")).toBeNull();
-      expect(within(fold).getByText(/Visible maintenant/)).toBeTruthy();
-      // « Continuer ma recherche » reste hors du repli.
-      const next = screen.getByRole("link", { name: "Continuer ma recherche" });
-      expect(fold.contains(next)).toBe(false);
+      const section = screen.getByRole("region", { name: "La vente" });
+      expect(section.textContent).toContain("un avocat du barreau compétent vous représente");
+      expect(section.querySelector("details")).toBeNull();
+      expect(section.textContent).not.toMatch(/offre Analyse|Découverte/);
     });
 
     it("dit « les autres photos » quand une photo est déjà visible, « les photos » sinon", () => {
@@ -518,7 +474,7 @@ describe("SalePublicPreview", () => {
       const { container } = renderPreview({ sale_venue_type: "tribunal" }, "sale-1", true);
       const block = screen.getByTestId("public-signup");
       expect(within(block).getByRole("status").textContent).toBe("Vérification de votre compte…");
-      expect(screen.queryByRole("link", { name: /Créer mon compte gratuit/ })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Créer un compte" })).toBeNull();
       expect(container.textContent).not.toContain(FREE_ACCESS_LINE);
       // La suite de la recherche reste proposée.
       expect(screen.getByRole("link", { name: "Continuer ma recherche" })).toBeTruthy();
@@ -528,30 +484,24 @@ describe("SalePublicPreview", () => {
   describe("avocat, frais, source et signalement", () => {
     const SALE = "4655881c-249d-4eab-beba-f2624d8a1af0";
 
-    it("« Avocat obligatoire » renvoie vers /avocats de la vente et vers le simulateur de frais", () => {
+    it("« Avocat obligatoire » renvoie vers /avocats de la vente", () => {
       renderPreview({ sale_venue_type: "tribunal" }, SALE);
-      const links = screen.getByTestId("public-lawyer-links");
-      expect(links.parentElement?.textContent).toContain("Avocat obligatoire pour enchérir");
-      expect(
-        within(links).getByRole("link", { name: "Trouver un avocat" }).getAttribute("href"),
-      ).toBe(`/avocats?saleId=${SALE}`);
-      expect(
-        within(links)
-          .getByRole("link", { name: /Estimer les frais/ })
-          .getAttribute("href"),
-      ).toBe("/simulateur-frais-encheres");
+      const link = screen.getByRole("link", { name: "Trouver un avocat" });
+      expect(link.parentElement?.textContent).toContain("Avocat obligatoire pour enchérir");
+      expect(link.getAttribute("href")).toBe(`/avocats?saleId=${SALE}`);
     });
 
     it("donne 44 px de cible à « Trouver un avocat » et au lien du tribunal (repasse n° 20)", async () => {
       const { readFileSync } = await import("node:fs");
       const css = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
-      const rule = css.slice(css.indexOf(".factLinks a,\n.factLink {"));
+      const rule = css.slice(css.indexOf(".factAction,\n.factLink {"));
       expect(rule.slice(0, rule.indexOf("}"))).toContain("min-height: 44px;");
     });
 
     it("n'ajoute aucun lien d'avocat pour une vente chez le notaire", () => {
       renderPreview({ sale_venue_type: "notary" });
-      expect(screen.queryByTestId("public-lawyer-links")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Trouver un avocat" })).toBeNull();
+      expect(screen.queryByText("Pour enchérir")).toBeNull();
     });
 
     it("« Signaler une erreur sur cette fiche » ouvre /contact prérempli avec la vente et la rubrique", () => {
@@ -586,7 +536,7 @@ describe("SalePublicPreview", () => {
       renderPreview({ sale_venue_type: "tribunal", department: "64" });
       const block = screen.getByTestId("public-sector-alert");
       const link = within(block).getByRole("link", {
-        name: "Recevoir les nouvelles ventes de ce secteur",
+        name: "Créer l’alerte",
       });
       expect(link.getAttribute("href")).toBe(
         "/login?redirect=%2Falertes%2Fcreer%3Fdepartment%3D64&mode=investor&reason=alerte",
@@ -926,23 +876,6 @@ describe("SalePublicPreview", () => {
     }
   });
 
-  it("annonce aux lecteurs d'écran que les valeurs réservées sont masquées, et ce qui les ouvre", () => {
-    renderPreview({ sale_venue_type: "tribunal", starting_price_eur: 80_000 });
-    const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
-    const reserved = Array.from(teaser.querySelectorAll("[data-cascade-line='reserved'] dd"));
-    // Valeur estimée, comparables, marge, coût total maximal, frais, plafond : jamais avec le seul compte
-    // gratuit.
-    expect(reserved).toHaveLength(6);
-    for (const row of reserved) {
-      expect(row.querySelector(".sr-only")?.textContent).toBe(
-        "Valeur masquée, visible avec l’offre Analyse, ou avec un déblocage",
-      );
-      // Ni barre floutée, ni chiffre : la ligne est nommée, sa valeur n'existe pas dans la page.
-      expect(row.textContent).not.toMatch(/\d/);
-      expect(row.querySelector("[data-nosnippet]")).toBeNull();
-    }
-  });
-
   describe("calcul en cascade (N5) : lignes publiques remplies, lignes réservées nommées", () => {
     const TRIBUNAL_FEES = {
       stepLabel: "Frais de la vente",
@@ -957,7 +890,7 @@ describe("SalePublicPreview", () => {
           .querySelectorAll("[data-cascade-line]"),
       ).map((row) => [
         row.getAttribute("data-cascade-line"),
-        row.querySelector("dt")?.textContent,
+        (row.querySelector("dt") ?? row).textContent,
         row.querySelector("[class*=cascadeValue]")?.textContent?.replace(/[\u202f\u00a0]/g, " ") ??
           null,
       ]);
@@ -985,7 +918,7 @@ describe("SalePublicPreview", () => {
       ]);
     });
 
-    it("dit sous les frais les hypothèses comptées par le serveur, avec le lien du simulateur", () => {
+    it("dit sous les frais les hypothèses comptées par le serveur", () => {
       render(
         <SalePublicPreview
           saleId="sale-1"
@@ -998,15 +931,10 @@ describe("SalePublicPreview", () => {
       );
       const row = screen
         .getByRole("region", { name: "L’analyse de cette vente" })
-        .querySelector("[data-cascade-line='public']:nth-child(2) dd");
+        .querySelector("[data-cascade-line='public']:nth-child(2) [class*=cascadeHypotheses]");
       expect(row?.textContent?.replace(/[\u202f\u00a0]/g, " ")).toBe(
-        "12 345 €dont 5 000 € de frais préalables et 1 500 € d’honoraires supposés ; le montant réel figure dans le cahier des conditions de vente. Simulateur de frais",
+        "dont 5 000 € de frais préalables et 1 500 € d’honoraires supposés ; le montant réel figure dans le cahier des conditions de vente.",
       );
-      expect(
-        within(row as HTMLElement)
-          .getByRole("link", { name: "Simulateur de frais" })
-          .getAttribute("href"),
-      ).toBe("/simulateur-frais-encheres");
     });
 
     it("ne cite que les hypothèses que le régime compte, et aucune phrase sans hypothèse", () => {
@@ -1025,11 +953,11 @@ describe("SalePublicPreview", () => {
           .querySelector("[class*=cascadeHypotheses]")
           ?.textContent?.replace(/[\u202f\u00a0]/g, " "),
       ).toBe(
-        "dont 5 000 € de frais préalables supposés ; le montant réel figure dans le cahier des conditions de vente. Simulateur de frais",
+        "dont 5 000 € de frais préalables supposés ; le montant réel figure dans le cahier des conditions de vente.",
       );
       preliminaryOnly.unmount();
 
-      // Vente notariale : ni frais préalables ni avocat dans le calcul, donc ni phrase ni lien.
+      // Vente notariale : ni frais préalables ni avocat dans le calcul, donc pas de phrase.
       const notary = render(
         <SalePublicPreview
           saleId="sale-1"
@@ -1052,7 +980,6 @@ describe("SalePublicPreview", () => {
       ]);
       expect(notary.container.querySelector("[class*=cascadeHypotheses]")).toBeNull();
       const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
-      expect(within(teaser).queryByRole("link", { name: "Simulateur de frais" })).toBeNull();
       expect(teaser.textContent).not.toContain("supposés");
     });
 
@@ -1120,8 +1047,8 @@ describe("SalePublicPreview", () => {
       const amounts = [...html.matchAll(/(\d[\d\s\u202f\u00a0]*)\u20ac/g)].map((match) =>
         match[1].replace(/[\s\u202f\u00a0]/g, ""),
       );
-      // La mise à prix, les frais à la mise à prix, leurs hypothèses par défaut et la valeur d'un point.
-      expect(new Set(amounts)).toEqual(new Set(["80000", "12345", "5000", "1500", "1000"]));
+      // La mise à prix, les frais à la mise à prix et leurs hypothèses par défaut.
+      expect(new Set(amounts)).toEqual(new Set(["80000", "12345", "5000", "1500"]));
     });
   });
 
@@ -1184,9 +1111,7 @@ describe("SalePublicPreview", () => {
       ],
     ])("« %s » en tête et dans la fiche de vente, sans agenda ni plafond", (status, sale, text) => {
       const { container } = renderPreview(sale as Partial<AuctionSale>);
-      expect(container.querySelector("header")?.textContent).toContain(
-        `Vente au tribunal · ${status}`,
-      );
+      expect(container.querySelector("header")?.textContent).toContain(status);
       expect(screen.getByTestId("public-sale-over").textContent).toBe(`${status}${text}`);
       expect(screen.queryByRole("button", { name: "Ajouter à mon agenda" })).toBeNull();
     });
@@ -1239,9 +1164,6 @@ describe("SalePublicPreview", () => {
 
       it("offres en cours : la clôture partout, jamais une date passée", () => {
         const { container } = renderPreview(offers);
-        expect(container.querySelector("header")?.textContent).toContain(
-          "Vente chez le notaire · clôture le 20 mars 2099 à 12 h 00",
-        );
         expect(container.textContent).toContain("Date annoncéeClôture le 20 mars 2099 à 12 h 00");
         expect(container.textContent).toContain("mise à prix · clôture le 20 mars 2099");
         expect(container.innerHTML).not.toMatch(/passée|mars 2020/);
@@ -1360,12 +1282,16 @@ describe("SalePublicPreview", () => {
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     expect(teaser.querySelectorAll("[data-nosnippet]")).toHaveLength(0);
     expect(teaser.innerHTML).not.toMatch(/000 000|00 ventes|00 %/);
-    // Seuls montants : la mise à prix publiée, sur sa ligne publique, et la valeur d'un point.
-    expect(teaser.textContent?.match(/€/g)).toHaveLength(2);
-    // Une ligne réservée porte la même rangée de points vides que les autres : rien à en déduire.
-    const hollow = [...teaser.querySelectorAll('[data-cascade-line="reserved"] [aria-hidden]')];
-    expect(hollow.length).toBeGreaterThan(1);
-    expect(new Set(hollow.map((row) => row.outerHTML)).size).toBe(1);
+    // Seul montant : la mise à prix publiée, sur sa ligne publique.
+    expect(teaser.textContent?.match(/€/g)).toHaveLength(1);
+    // Une ligne réservée n'est que son nom, lue dans une liste titrée par ce qui l'ouvre.
+    const reserved = within(teaser).getByRole("list", {
+      name: "Avec l’offre Analyse, ou une vente débloquée",
+    });
+    for (const row of within(reserved).getAllByRole("listitem")) {
+      expect(row.children).toHaveLength(0);
+      expect(row.textContent).not.toMatch(/\d/);
+    }
     expect(teaser.textContent).not.toMatch(/%|ventes? comparables? : \d/);
   });
 
@@ -1380,9 +1306,15 @@ describe("SalePublicPreview", () => {
       has_garden: true,
     });
     const description = screen.getByRole("region", { name: "Le bien" });
-    expect(description.textContent).toContain(
-      "Maison de 92 m², sur un terrain de 640 m², à Pau (64).",
-    );
+    for (const [term, value] of [
+      ["Type de bien", "Maison"],
+      ["Surface", "92 m²"],
+      ["Terrain", "640 m²"],
+      ["Lieu", "Pau (64)"],
+    ]) {
+      const row = within(description).getByText(term).parentElement!;
+      expect(row.textContent?.replace(/\s/g, " ")).toBe(`${term}${value}`);
+    }
     expect(description.textContent).toContain("Jardin");
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     expect(teaser.textContent).toContain("Enchère plafond (simulation)");
@@ -1390,28 +1322,8 @@ describe("SalePublicPreview", () => {
     expect(teaser.textContent).not.toMatch(/[1-9]\d* ?\d* €/);
   });
 
-  it("annonce « Mon dossier » au visiteur d'une vente au tribunal, hors du bloc d'analyse", () => {
-    renderPreview({ sale_venue_type: "tribunal" });
-    const note = screen.getByTestId("public-dossier-teaser");
-    expect(note.textContent).toBe(
-      "Compte gratuit : notez votre statut et votre enchère plafond sur chaque vente suivie.",
-    );
-    const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
-    expect(teaser.contains(note)).toBe(false);
-  });
-
-  it("ne cite pas le plafond sur une vente domaniale : le statut seul", () => {
-    renderPreview({ sale_venue_type: "state" });
-    expect(screen.getByTestId("public-dossier-teaser").textContent).toBe(
-      "Compte gratuit : notez votre statut sur chaque vente suivie.",
-    );
-  });
-
   it("names both terms of the ceiling on a notarial sale, whose mode is not readable before the unlock", () => {
     renderPreview({ sale_venue_type: "notary" });
-    expect(screen.getByTestId("public-dossier-teaser").textContent).toBe(
-      "Compte gratuit : notez votre statut et votre enchère plafond ou offre plafond sur chaque vente suivie.",
-    );
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     expect(teaser.textContent).toContain("Enchère plafond ou offre plafond (simulation)");
     expect(teaser.textContent).toContain("Valeur estimée du bien");
@@ -1497,14 +1409,11 @@ function renderPreview(
 }
 
 describe("plafond annoncé selon le régime de frais de la vente", () => {
-  it("annonce l'enchère plafond d'une vente au tribunal, avec le texte actuel", () => {
+  it("annonce l'enchère plafond d'une vente au tribunal", () => {
     const { container } = renderPreview({ sale_venue_type: "tribunal" });
     const text = container.textContent ?? "";
-    expect(text).toContain(
-      "Compte gratuit : notez votre statut et votre enchère plafond sur chaque vente suivie.",
-    );
-    expect(text).toContain("calcul de votre enchère plafond");
-    expect(text).toContain("l’enchère plafond");
+    expect(text).toContain("Enchère plafond (simulation)");
+    expect(text).not.toContain("offre plafond");
   });
 
   function renderNotarial(openFeeRegimes?: readonly FeeRegimeKey[], venue = "notary") {
@@ -1528,34 +1437,26 @@ describe("plafond annoncé selon le régime de frais de la vente", () => {
   it("annonce l'enchère plafond ou l'offre plafond d'une vente notariale : les deux régimes sont ouverts par défaut", () => {
     const { container } = renderNotarial();
     const text = container.textContent ?? "";
-    expect(text).toContain(
-      "Compte gratuit : notez votre statut et votre enchère plafond ou offre plafond sur chaque vente suivie.",
-    );
-    expect(text).toContain(
-      "l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables",
-    );
-    expect(text).toContain("calcul de votre enchère plafond ou offre plafond");
+    expect(text).toContain("Enchère plafond ou offre plafond (simulation)");
   });
 
   it("n'annonce que l'enchère plafond quand seul le régime de la bougie est ouvert", () => {
     const { container } = renderNotarial(["tribunal", "notary_auction"]);
     const text = container.textContent ?? "";
-    expect(text).toContain("votre enchère plafond sur chaque vente suivie.");
+    expect(text).toContain("Enchère plafond (simulation)");
     expect(text).not.toContain("offre plafond");
   });
 
   it("n'annonce que l'offre plafond quand seul le régime interactif est ouvert", () => {
     const { container } = renderNotarial(["tribunal", "notary_online"]);
     const text = container.textContent ?? "";
-    expect(text).toContain("votre offre plafond sur chaque vente suivie.");
-    expect(text).toContain("(l’offre plafond, l’estimation détaillée et les ventes comparables");
-    expect(text).not.toContain("enchère plafond");
+    expect(text).toContain("Offre plafond (simulation)");
+    expect(text).not.toMatch(/enchère plafond/i);
   });
 
   it("n'annonce aucun plafond pour une vente notariale quand le serveur ne liste que le tribunal", () => {
     const { container } = renderNotarial(["tribunal"]);
     const text = container.textContent ?? "";
-    expect(text).toContain("Compte gratuit : notez votre statut sur chaque vente suivie.");
     expect(text).not.toContain("plafond");
   });
 
@@ -1565,7 +1466,6 @@ describe("plafond annoncé selon le régime de frais de la vente", () => {
       "state",
     );
     const text = container.textContent ?? "";
-    expect(text).toContain("Compte gratuit : notez votre statut sur chaque vente suivie.");
     expect(text).not.toContain("plafond");
   });
 });
@@ -1584,13 +1484,13 @@ describe("ce qui ouvre l'analyse sur la fiche publique", () => {
     render(page);
     expect(screen.getByTestId("public-signup-line").textContent).toBe(FREE_ACCESS_LINE);
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
-    expect(teaser.textContent).toContain("Offre Analyse, ou une vente débloquée");
+    expect(teaser.textContent).toContain("Avec l’offre Analyse, ou une vente débloquée");
   });
 
   it("rendu serveur : les mêmes textes, sans attendre le navigateur", () => {
     const html = renderToString(page);
     expect(html).toContain(FREE_ACCESS_LINE);
-    expect(html).toContain("Offre Analyse, ou une vente débloquée");
+    expect(html).toContain("Avec l’offre Analyse, ou une vente débloquée");
   });
 });
 
@@ -1722,7 +1622,7 @@ describe("SalePublicPreview : repère « Pépite »", () => {
     });
   });
 
-  it("n'emploie qu'une formulation pour le déblocage : « le déblocage d’une vente »", async () => {
+  it("n'emploie qu'une formulation pour le déblocage", async () => {
     pepiteMocks.pepite.mockReturnValue(null);
     render(
       <SalePublicPreview
@@ -1732,12 +1632,11 @@ describe("SalePublicPreview : repère « Pépite »", () => {
       />,
     );
     const text = document.body.textContent ?? "";
-    expect(text).toContain("le déblocage d’une vente");
     expect(text).not.toContain("déblocages par mois");
     expect(text).not.toContain("en débloquant la vente");
     expect(text).not.toContain("déblocages de ventes");
     expect(screen.getByRole("region", { name: "L’analyse de cette vente" }).textContent).toContain(
-      "Valeur masquée, visible avec l’offre Analyse, ou avec un déblocage",
+      "Avec l’offre Analyse, ou une vente débloquée",
     );
   });
 });
@@ -1897,7 +1796,7 @@ describe("fiche publique, section par section", () => {
     expect(market.textContent).toContain(
       "Rendement brut à la mise à prix (charges comprises) : 6,1 % (de 4,6 % à 8,1 % selon la fourchette de loyer)",
     );
-    expect(market.textContent).toContain("pas une promesse de gain");
+    expect(market.textContent).toContain("sans garantie de gain");
     expect(market.textContent).not.toContain("Rendement non significatif");
   });
 
@@ -1947,13 +1846,12 @@ describe("fiche publique, section par section", () => {
     );
   });
 
-  it("pose la réglette sous une vraie bande, jamais sous un message d'insuffisance", () => {
+  it("dit l'écart avec le marché en une phrase, sans graphique sans échelle", () => {
     const { unmount } = renderFull({ market_gap_band: "under" });
     const note = screen.getByTestId("market-gap-band");
-    expect(note.textContent).toContain("Bas de fourchette");
+    expect(note.querySelector("[class*=ruler]")).toBeNull();
+    expect(note.textContent).not.toContain("Bas de fourchette");
     unmount();
-    renderFull({ market_gap_band: "occupied" });
-    expect(screen.getByTestId("market-gap-band").textContent).not.toContain("Bas de fourchette");
   });
 
   it("propose Suivre, Comparer et Partager sous le bouton d'inscription", () => {
@@ -1979,9 +1877,11 @@ describe("fiche publique, section par section", () => {
     const bar = container.querySelector<HTMLElement>("[class*=signupBar]")!;
     expect(plain(bar.textContent)).toContain("450 000 €");
     expect(bar.textContent).toContain("mise à prix · 6 nov. 2026");
-    const cta = within(bar).getByRole("link", { name: "Créer mon compte" });
+    const cta = within(bar).getByRole("link", { name: "Créer un compte" });
     expect(cta.getAttribute("href")).toBe(
-      screen.getAllByRole("link", { name: /Créer mon compte gratuit/ })[0].getAttribute("href"),
+      within(screen.getByTestId("public-signup"))
+        .getByRole("link", { name: "Créer un compte" })
+        .getAttribute("href"),
     );
     unmount();
     render(
@@ -2004,7 +1904,7 @@ describe("fiche publique, section par section", () => {
     );
   });
 
-  it("règle la barre du bas sur le bouton « Créer mon compte gratuit » de la fiche (n° 74)", () => {
+  it("règle la barre du bas sur le bouton d'inscription de la fiche (n° 74)", () => {
     const observed: Element[] = [];
     vi.stubGlobal(
       "IntersectionObserver",
@@ -2022,7 +1922,7 @@ describe("fiche publique, section par section", () => {
     try {
       renderFull();
       const signup = within(screen.getByTestId("public-signup")).getByRole("link", {
-        name: /Créer mon compte gratuit/,
+        name: "Créer un compte",
       });
       expect(observed).toContain(signup);
     } finally {
@@ -2044,10 +1944,10 @@ describe("fiche publique, section par section", () => {
     expect(items[2].textContent).toContain("Délai de surenchère de dix jours");
   });
 
-  it("liste les pièces verrouillées et le lien vers Géorisques, et le niveau de vérification", () => {
+  it("liste les pièces verrouillées et le lien vers Géorisques, et ne signale le type de vente que s'il reste à vérifier", () => {
     renderFull({ document_count: 3 });
     const checks = screen.getByRole("region", { name: "Pièces et vérifications" });
-    expect(checks.textContent).toContain("Recoupé");
+    expect(checks.textContent).not.toContain("Recoupé");
     const docs = within(checks).getByRole("list", { name: "Pièces et sources" });
     expect(docs.textContent).toContain("3 pièces, avec l’offre Analyse");
     expect(
@@ -2113,7 +2013,7 @@ describe("fiche publique, section par section", () => {
     });
     expect(full.container.querySelector("[class*=morePhotosCount]")?.textContent).toBe("4 photos");
     expect(screen.queryByRole("link", { name: /photos/ })).toBeNull();
-    expect(screen.getByText("Photo 1 sur 4, les autres avec un compte gratuit")).toBeTruthy();
+    expect(full.container.textContent?.match(/4 photos/g)).toHaveLength(1);
   });
 
   it("accorde « 1 photo » au singulier quand l'annonce n'en a qu'une, réservée au compte", () => {
@@ -2147,7 +2047,9 @@ describe("fiche publique, section par section", () => {
     for (const expected of [
       // Espace insécable entre la surface et son unité (repasse n° 24) : le texte reste le même.
       "Appartement de 47\u00a0m² à Paris 8e Arrondissement",
-      "Paris (75) · Vente chez le notaire le 20 novembre 2026 à 10 h 00",
+      "Paris (75)",
+      "20 novembre 2026 à 10 h 00",
+      "Vente chez le notaire",
       "Le bien",
       "La vente",
       "Marché local",

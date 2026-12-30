@@ -60,7 +60,7 @@ describe("professional pilot dialog", () => {
     expect(screen.getByRole("dialog", { name: dossierTitle })).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText("Consignation")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "2. Budget" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Budget" })).toBeTruthy();
     });
   });
 });

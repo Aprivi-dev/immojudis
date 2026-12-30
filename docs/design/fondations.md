@@ -21,8 +21,9 @@ parlent de cartes blanches, d'onglets encadrés et d'arrondis.
 - **Un point, une unité** : les montants et les fourchettes se dessinent en points carrés, sans dégradé ni
   décor. Une légende dit toujours ce que vaut un point (« Un point vaut 1 000 € »). Le calcul est dans
   `src/lib/point-grid.ts`. Un point creux est une valeur manquante ou réservée.
-- **Titres** : `title-page`, `title-section`, `title-item`, `title-row` et `figure` (montants), en Cormorant Garamond. Ni
-  surtitre au-dessus d'un titre, ni numéro de section.
+- **Titres** : `title-page` (36 à 60 px), `title-section` (28 à 42 px), `title-item` (24 à 32 px), `title-row` (22 à
+  26 px) et `figure` (montants), en Cormorant Garamond. Ni surtitre au-dessus d'un titre, ni numéro de section. Le
+  titre d'une page la nomme (« Offres », « Mes alertes ») : ni slogan, ni phrase d'encouragement.
 - **Choix et actions** : `point-tab` pour un choix ou un onglet (carré plein quand il est retenu),
   `text-action` pour une action dans une ligne, `ruled-link` pour une ligne qui mène ailleurs ou se déplie.
   Un seul bouton plein par zone.
@@ -138,7 +139,7 @@ plafond.
 
 Composant `Badge` (`tone` : `neutral`, `gold`, `success`, `warning`, `danger`, `info`, `pepite`).
 
-- **Pastilles d'une carte** (décision du propriétaire du 13/11/2026, qui remplace « deux pastilles au plus par carte ») : deux au plus sur la photo ; en tête du texte, le type de vente et l'échéance ; sous les faits, le repère « Annonce bien renseignée », pour les seules annonces du palier haut du classement par complétude. Si « Débloquée », « Pépite » et « Vu » s'appliquent à la même vente, « Vu » disparaît de la photo. La pastille « Pépite » est opaque blanche, bordure et logo or, texte `gold-text`, sans animation : elle se distingue du fond or plein de « Débloquée » et de l'encart « Sponsorisé ».
+- **Pastilles d'une carte** (décision du propriétaire du 13/11/2026, qui remplace « deux pastilles au plus par carte ») : deux au plus sur la photo ; dans le texte, le type de vente et l'échéance ; au pied de la carte, le repère « Annonce bien renseignée », pour les seules annonces du palier haut du classement par complétude. Si « Débloquée », « Pépite » et « Vu » s'appliquent à la même vente, « Vu » disparaît de la photo. La pastille « Pépite » est opaque blanche, bordure et logo or, texte `gold-text`, sans animation : elle se distingue du fond or plein de « Débloquée » et de l'encart « Sponsorisé ».
 - La couleur seulement pour ce qui demande l'attention ; toujours un libellé, souvent une icône.
 
 | Information                                  | Ton                                            | Où                                                                                                  |

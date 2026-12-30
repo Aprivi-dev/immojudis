@@ -155,9 +155,8 @@
   --line-warm: #d6c9ad;
   /* Filet qui sépare deux lignes ou deux aplats (« plus de boîtes », docs/design/fondations.md). */
   --rule: rgb(69 32 26 / 24%);
-  /* Un point de 7 px dans une case de 10, en masque : plein, ou vide (valeur réservée ou manquante). */
+  /* Un point de 7 px dans une case de 10, en masque. */
   --point-solid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M0 0h7v7H0z'/%3E%3C/svg%3E");
-  --point-hollow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M.6.6h5.8v5.8H.6z' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E");
   /* Rangées de points remplies par un aplat (`mask`), à la densité des figures. */
   --point-rows: var(--point-solid) 0 0 / 10px 10px round;
   --surface-muted: #f1ecde;
@@ -394,21 +393,21 @@ html:has([data-sale-tabs]) [data-site-header] {
   }
 
   .title-page {
-    font-size: clamp(41px, 5.7vw, 92px);
+    font-size: clamp(36px, 4vw, 60px);
   }
 
   .title-section {
-    font-size: clamp(36px, 3.9vw, 62px);
+    font-size: clamp(28px, 2.8vw, 42px);
   }
 
   /* Un élément qui a sa propre section dans une liste : une alerte, une vente comparée, un chapitre. */
   .title-item {
-    font-size: clamp(28px, 2.7vw, 42px);
-    line-height: 1.04;
+    font-size: clamp(24px, 2.1vw, 32px);
+    line-height: 1.08;
   }
 
   .title-row {
-    font-size: clamp(25px, 1.95vw, 32px);
+    font-size: clamp(22px, 1.7vw, 26px);
     line-height: 1.04;
   }
 
@@ -557,16 +556,14 @@ html:has([data-sale-tabs]) [data-site-header] {
     min-height: 3.15rem;
     align-items: center;
     gap: 0.8rem;
-    border-radius: 0.5rem;
-    border-left: 3px solid transparent;
+    border-radius: var(--radius);
     padding: 0.7rem 0.9rem;
     color: rgb(255 255 255 / 82%);
     font-size: 0.875rem;
     font-weight: 500;
     transition:
       color var(--dur-fast) ease,
-      background-color var(--dur-fast) ease,
-      border-color var(--dur-fast) ease;
+      background-color var(--dur-fast) ease;
   }
 
   .admin-sidebar-link:hover {
@@ -575,9 +572,8 @@ html:has([data-sale-tabs]) [data-site-header] {
   }
 
   .admin-sidebar-link-active {
-    border-left-color: var(--gold-soft);
     background: rgb(255 247 235 / 12%);
-    color: var(--gold);
+    color: var(--gold-light);
   }
 
   .admin-topbar {
@@ -587,7 +583,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     gap: 1.25rem;
     justify-content: space-between;
     border-bottom: 1px solid rgb(69 32 26 / 8%);
-    background: rgb(245 249 253 / 96%);
+    background: var(--surface);
     padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 1.3rem;
   }
 
@@ -612,16 +608,15 @@ html:has([data-sale-tabs]) [data-site-header] {
     min-width: min(18rem, 100%);
     align-items: center;
     gap: 0.65rem;
-    border: 1px solid rgb(69 32 26 / 16%);
-    border-radius: 0.5rem;
-    background: #ffffff;
+    border: 1px solid var(--color-field-border);
+    border-radius: var(--radius);
+    background: var(--surface);
     padding-inline: 0.85rem;
-    box-shadow: 0 1px 2px rgb(69 32 26 / 4%);
   }
 
   .admin-search:focus-within {
-    border-color: rgb(207 135 96 / 70%);
-    box-shadow: 0 0 0 3px rgb(207 135 96 / 12%);
+    outline: 2px solid var(--gold-soft);
+    outline-offset: 1px;
   }
 
   .admin-search input {
@@ -635,7 +630,7 @@ html:has([data-sale-tabs]) [data-site-header] {
   }
 
   .admin-search input::placeholder {
-    color: rgb(69 32 26 / 48%);
+    color: var(--ink-soft);
   }
 
   .admin-button-primary,
@@ -646,7 +641,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     align-items: center;
     justify-content: center;
     gap: 0.55rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     padding: 0.65rem 1rem;
     font-size: 0.875rem;
     font-weight: 600;
@@ -654,29 +649,27 @@ html:has([data-sale-tabs]) [data-site-header] {
     transition:
       background-color var(--dur-fast) ease,
       border-color var(--dur-fast) ease,
-      color var(--dur-fast) ease,
-      transform var(--dur-fast) ease;
+      color var(--dur-fast) ease;
   }
 
   .admin-button-primary {
     border: 1px solid var(--gold-soft);
     background: var(--gold-soft);
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgb(154 87 29 / 16%);
+    color: var(--surface);
   }
 
-  .admin-button-primary:hover {
-    background: var(--gold-soft);
-    transform: translateY(-1px);
+  .admin-button-primary:hover:not(:disabled) {
+    border-color: var(--brand-navy);
+    background: var(--brand-navy);
   }
 
   .admin-button-secondary {
     border: 1px solid rgb(69 32 26 / 18%);
-    background: #ffffff;
+    background: var(--surface);
     color: var(--brand-navy);
   }
 
-  .admin-button-secondary:hover {
+  .admin-button-secondary:hover:not(:disabled) {
     border-color: rgb(207 135 96 / 62%);
     color: var(--gold-soft);
   }
@@ -685,11 +678,11 @@ html:has([data-sale-tabs]) [data-site-header] {
      Mêmes couleurs que la variante `danger` des boutons communs (`src/components/ui/primitives.tsx`). */
   .admin-button-danger {
     border: 1px solid var(--danger);
-    background: #ffffff;
+    background: var(--surface);
     color: var(--danger);
   }
 
-  .admin-button-danger:hover {
+  .admin-button-danger:hover:not(:disabled) {
     background: var(--danger-tint);
   }
 
@@ -698,35 +691,29 @@ html:has([data-sale-tabs]) [data-site-header] {
   .admin-button-danger:disabled {
     cursor: not-allowed;
     opacity: 0.55;
-    transform: none;
   }
 
   .admin-panel {
     border: 1px solid rgb(69 32 26 / 12%);
-    border-radius: 0.65rem;
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgb(69 32 26 / 4%);
+    border-radius: var(--radius);
+    background: var(--surface);
   }
 
   .admin-template-input {
     width: 100%;
-    border: 1px solid rgb(69 32 26 / 16%);
-    border-radius: 0.5rem;
-    background: #ffffff;
+    border: 1px solid var(--color-field-border);
+    border-radius: var(--radius);
+    background: var(--surface);
     padding: 0.7rem 0.8rem;
     color: var(--brand-navy);
     font-size: 0.875rem;
     font-weight: 400;
     letter-spacing: normal;
-    outline: none;
-    transition:
-      border-color var(--dur-fast) ease,
-      box-shadow var(--dur-fast) ease;
   }
 
-  .admin-template-input:focus {
-    border-color: rgb(207 135 96 / 70%);
-    box-shadow: 0 0 0 3px rgb(207 135 96 / 12%);
+  .admin-template-input:focus-visible {
+    outline: 2px solid var(--gold-soft);
+    outline-offset: 1px;
   }
 
   @media (min-width: 640px) {
@@ -751,21 +738,12 @@ html:has([data-sale-tabs]) [data-site-header] {
   .liquid-panel {
     background: var(--surface);
     border: 1px solid rgb(69 32 26 / 9%);
-    transition:
-      border-color 180ms ease,
-      box-shadow 180ms ease,
-      transform 180ms ease;
   }
 
   .liquid-button {
     background: var(--gold);
     /* Marine sur or : 5,6:1 à 6,5:1 (WCAG AA), contre 2,8:1 en blanc ou en ciel */
     color: var(--brand-navy);
-    box-shadow: var(--shadow-float);
-  }
-
-  .liquid-button:hover {
-    box-shadow: var(--shadow-float);
   }
 
   .form-input {
@@ -813,33 +791,7 @@ html:has([data-sale-tabs]) [data-site-header] {
   }
 }
 
-/* ── Bouton des demandes de droits (espace d'administration) ─────────────────────────────── */
-.ij-signup-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.72rem;
-  outline: none;
-  transition:
-    transform 180ms var(--ease-out-soft),
-    border-color 180ms var(--ease-out-soft),
-    box-shadow 180ms var(--ease-out-soft),
-    background-color 180ms var(--ease-out-soft);
-}
-
-.ij-signup-button {
-  min-height: 3rem;
-  background: var(--gold);
-  padding: 0.72rem 1.28rem;
-  /* Marine sur or : 5,6:1 à 6,9:1 (le blanc plafonnait à 2,8:1) */
-  color: var(--brand-navy);
-  font-size: 0.96rem;
-  font-weight: 600;
-  box-shadow: var(--shadow-float);
-}
-
 /* Bouton inactif : gris lisible (≥ 4,5:1) plutôt qu'une opacité qui faisait descendre le texte sous 3:1 */
-.ij-signup-button:disabled,
 .liquid-button:disabled {
   border: 1px solid var(--line);
   background: var(--line-soft);
@@ -847,22 +799,6 @@ html:has([data-sale-tabs]) [data-site-header] {
   box-shadow: none;
   opacity: 1;
   transform: none;
-}
-
-.ij-signup-button:hover {
-  transform: translateY(-1px);
-}
-
-.ij-signup-button:focus-visible {
-  outline: 2px solid var(--gold-soft);
-  outline-offset: 3px;
-}
-
-@media (max-width: 1400px) {
-  .ij-signup-button {
-    padding-inline: 1rem;
-    font-size: 0.9rem;
-  }
 }
 
 /* Coin de la croix : sa marge et sa cible tactile (44 px), que le titre de la liste laisse vide. */

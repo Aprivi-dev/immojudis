@@ -42,9 +42,9 @@ export function HomeClosing() {
           </div>
         </div>
         <div className={scenes.closingText}>
-          <h2 id="closing-title">La salle d’audience n’est pas l’endroit où réfléchir.</h2>
+          <h2 id="closing-title">Les ventes à venir</h2>
           <div className={styles.actions}>
-            <HomeBrowseLink className={styles.buttonLight}>Commencer par la carte</HomeBrowseLink>
+            <HomeBrowseLink className={styles.buttonLight}>Voir les ventes</HomeBrowseLink>
           </div>
         </div>
       </div>

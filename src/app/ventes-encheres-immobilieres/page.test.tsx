@@ -75,7 +75,7 @@ describe("index des ventes par département", () => {
     const ain = links.find(
       (link) => link.getAttribute("href") === "/ventes-encheres-immobilieres/ain",
     );
-    expect(ain?.textContent).toContain("Aucune vente à venir");
+    expect(ain?.textContent).toContain("0 vente à venir");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
@@ -83,9 +83,7 @@ describe("index des ventes par département", () => {
     mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
     render(await Page());
     const title = screen.getByRole("heading", { level: 1 });
-    expect(title.textContent).toBe(
-      "4 ventes immobilières aux enchères à venir, dans 2 départements.",
-    );
+    expect(title.textContent).toBe("4 ventes immobilières aux enchères dans 2 départements");
   });
 
   it("accorde le titre au singulier et dit quand le catalogue est vide", async () => {
@@ -95,15 +93,15 @@ describe("index des ventes par département", () => {
     });
     const { unmount } = render(await Page());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "1 vente immobilière aux enchères à venir, dans 1 département.",
+      "1 vente immobilière aux enchères dans 1 département",
     );
     unmount();
     mocks.load.mockResolvedValue({ status: "ok", catalogue: aggregateDepartments([]) });
     render(await Page());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Aucune vente immobilière aux enchères à venir pour le moment.",
+      "Aucune vente immobilière aux enchères pour le moment",
     );
-    // Sans vente, ni carte ni classement.
+    // Sans vente, pas de carte.
     expect(screen.queryByRole("region", { name: "Où se trouvent les ventes" })).toBeNull();
   });
 
@@ -121,10 +119,10 @@ describe("index des ventes par département", () => {
     const dot = (slug: string) =>
       group.querySelector<HTMLAnchorElement>(`a[href="/ventes-encheres-immobilieres/${slug}"]`)!;
     // Le nom accessible est le texte visible de l'info-bulle (WCAG 2.5.3).
-    expect(dot("gironde").getAttribute("aria-label")).toBe("Gironde (33) · 3 ventes à venir");
-    expect(dot("gironde").textContent).toContain("Gironde (33) · 3 ventes à venir");
-    expect(dot("ain").getAttribute("aria-label")).toBe("Ain (01) · aucune vente à venir");
-    expect(dot("ain").textContent).toContain("Ain (01) · aucune vente à venir");
+    expect(dot("gironde").getAttribute("aria-label")).toBe("Gironde (33) : 3 ventes à venir");
+    expect(dot("gironde").textContent).toContain("Gironde (33) : 3 ventes à venir");
+    expect(dot("ain").getAttribute("aria-label")).toBe("Ain (01) : aucune vente à venir");
+    expect(dot("ain").textContent).toContain("Ain (01) : aucune vente à venir");
     // 96 arrêts clavier en moins : la liste qui suit reste la voie clavier.
     expect(dots.every((link) => link.tabIndex === -1)).toBe(true);
     // Les plus grands ronds d'abord, pour que les petits restent visibles par-dessus.
@@ -170,28 +168,6 @@ describe("index des ventes par département", () => {
     expect(disc("01")).toContain("forced-colors:border-[color:CanvasText]");
   });
 
-  it("classe les départements les plus actifs, avec un point par vente", async () => {
-    mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
-    render(await Page());
-    const top = screen.getByRole("region", { name: "Les départements les plus actifs" });
-    const items = within(top).getAllByRole("listitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      "1Gironde (33)3 ventes à venir",
-      "2Paris (75)1 vente à venir",
-    ]);
-  });
-
-  it("garde au plus dix départements dans le classement", async () => {
-    const codes = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
-    mocks.load.mockResolvedValue({
-      status: "ok",
-      catalogue: aggregateDepartments(codes.map((code) => sale(`s-${code}`, code))),
-    });
-    render(await Page());
-    const top = screen.getByRole("region", { name: "Les départements les plus actifs" });
-    expect(within(top).getAllByRole("listitem")).toHaveLength(10);
-  });
-
   it("groupe la liste par région, avec le total de la région", async () => {
     mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
     render(await Page());
@@ -216,7 +192,7 @@ describe("index des ventes par département", () => {
       within(section)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Côte-d'Or (21)Aucune vente à venir"]);
+    ).toEqual(["Côte-d'Or (21)0 vente à venir"]);
 
     fireEvent.change(search, { target: { value: "33" } });
     expect(
@@ -265,27 +241,24 @@ describe("index des ventes par département", () => {
   it("renvoie vers la carte de toutes les ventes et vers les tribunaux", async () => {
     mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
     render(await Page());
-    expect(
-      screen
-        .getByRole("link", { name: "Voir toutes les ventes sur la carte" })
-        .getAttribute("href"),
-    ).toBe("/sales");
-    expect(
-      screen
-        .getByRole("link", { name: "Voir les tribunaux et leur activité" })
-        .getAttribute("href"),
-    ).toBe("/tribunaux");
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
+      "/sales",
+    );
+    expect(screen.getByRole("link", { name: "Ventes par tribunal" }).getAttribute("href")).toBe(
+      "/tribunaux",
+    );
   });
 
   it("renvoie vers les pages par type de bien ou de vente", async () => {
     mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
     render(await Page());
-    const types = screen.getByRole("navigation", { name: "Ventes par type de bien ou de vente" });
+    const types = screen.getByRole("region", { name: "Chercher autrement" });
     expect(
       within(types)
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
+      ["Ventes par tribunal", "/tribunaux"],
       ["Maisons aux enchères", "/maison-aux-encheres"],
       ["Appartements aux enchères", "/appartement-aux-encheres"],
       ["Enchères notariales", "/encheres-notariales"],
@@ -297,12 +270,12 @@ describe("index des ventes par département", () => {
     vi.stubEnv("NEXT_PUBLIC_NOTARY_STATE_PILOTS_ENABLED", "false");
     mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
     render(await Page());
-    const types = screen.getByRole("navigation", { name: "Ventes par type de bien ou de vente" });
+    const types = screen.getByRole("region", { name: "Chercher autrement" });
     expect(
       within(types)
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["/maison-aux-encheres", "/appartement-aux-encheres"]);
+    ).toEqual(["/tribunaux", "/maison-aux-encheres", "/appartement-aux-encheres"]);
   });
 
   it("reste disponible sans chiffres quand la base est indisponible", async () => {
@@ -311,7 +284,7 @@ describe("index des ventes par département", () => {
     const section = screen.getByRole("region", { name: "Tous les départements" });
     expect(within(section).getAllByRole("link")).toHaveLength(DEPARTMENTS.length);
     expect(screen.getByRole("status").textContent).toContain("momentanément indisponibles");
-    expect(section.textContent).not.toContain("Aucune vente à venir");
+    expect(section.textContent).not.toContain("vente à venir");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Ventes aux enchères immobilières par département",
     );

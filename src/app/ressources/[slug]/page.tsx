@@ -175,26 +175,15 @@ export default async function Page({ params }: Props) {
           description={article.description}
           meta={
             <>
-              {article.category} · Le blog Immojudis
-              <br />
-              Par la rédaction Immojudis
-              {article.publishedAt && (
+              Par la rédaction Immojudis. Publié le{" "}
+              <time dateTime={article.publishedAt}>{formatDate(article.publishedAt)}</time>.
+              {article.updatedAt && article.updatedAt !== article.publishedAt ? (
                 <>
                   {" "}
-                  · <time dateTime={article.publishedAt}>{formatDate(article.publishedAt)}</time>
+                  Mis à jour le{" "}
+                  <time dateTime={article.updatedAt}>{formatDate(article.updatedAt)}</time>.
                 </>
-              )}
-              {article.updatedAt && article.updatedAt !== article.publishedAt && (
-                <>
-                  {" "}
-                  ·{" "}
-                  <span>
-                    Mis à jour le{" "}
-                    <time dateTime={article.updatedAt}>{formatDate(article.updatedAt)}</time>
-                  </span>
-                </>
-              )}{" "}
-              · {article.readingMinutes} min de lecture
+              ) : null}
             </>
           }
         />
@@ -214,14 +203,15 @@ export default async function Page({ params }: Props) {
             <p key={paragraph}>{paragraph}</p>
           ))}
           <InternalLinks links={article.introLinks} />
-          <aside aria-labelledby="takeaways-title">
-            <h2 id="takeaways-title">L’essentiel à retenir</h2>
-            <ul className="mt-7 gap-0 divide-y divide-rule border-y border-rule *:py-3.5 *:before:top-[1.45em]">
+          {/* La réponse en bref résume déjà l'article : la liste se déplie. Sans elle, elle est ouverte. */}
+          <details open={!article.directAnswer} className="mt-10 max-w-[68ch] border-b border-rule">
+            <summary className="ruled-link">L’essentiel à retenir</summary>
+            <ul className="mt-0 pb-6">
               {article.takeaways.map((takeaway) => (
                 <li key={takeaway}>{takeaway}</li>
               ))}
             </ul>
-          </aside>
+          </details>
           {article.sections.map((section) => (
             <section key={section.id} id={section.id} className="scroll-mt-2">
               <h2>{keepPunctuation(section.title)}</h2>
@@ -285,9 +275,6 @@ export default async function Page({ params }: Props) {
           )}
           <section aria-labelledby="sources-title">
             <h2 id="sources-title">Sources et repères utiles</h2>
-            <p>
-              Pour vérifier les règles applicables à votre dossier et approfondir cette lecture.
-            </p>
             <ul>
               {article.sources.map((source) => (
                 <li key={source.url}>
@@ -305,17 +292,14 @@ export default async function Page({ params }: Props) {
           </p>
         </ReadingLayout>
       </article>
-      <section aria-labelledby="related-title" className="px-(--page-gutter) pb-20 lg:pb-26">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-x-14 gap-y-3">
-          <h2 id="related-title" className="title-section">
-            Approfondir votre projet.
-          </h2>
-          <p className="text-ink-soft">Pour poursuivre votre lecture</p>
-        </div>
+      <section aria-labelledby="related-title" className="px-(--page-gutter) pb-12 lg:pb-16">
+        <h2 id="related-title" className="title-section mb-6">
+          Articles liés
+        </h2>
         <ArticleList articles={related} />
         <div className="mt-8 flex flex-wrap gap-x-8">
           <Link href="/ressources" className="text-action">
-            ← Tous les articles
+            Tous les guides
           </Link>
           <Link href="/contact" className="text-action">
             Nous contacter

@@ -133,11 +133,10 @@ it("renvoie vers la page « Préparer une enchère », à son adresse", () => {
   );
 });
 
-it("reprend les quatre rubriques de l'en-tête, avec toutes leurs pages", () => {
+it("reprend toutes les pages des rubriques de l'en-tête", () => {
   renderFooter();
   const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
   for (const section of SITE_SECTIONS) {
-    expect(main.getByText(section.label, { selector: "p" })).toBeTruthy();
     for (const link of section.links) {
       expect(
         main.getAllByRole("link", { name: link.label }).map((found) => found.getAttribute("href")),
@@ -150,7 +149,8 @@ it("reprend les quatre rubriques de l'en-tête, avec toutes leurs pages", () => 
 it("nomme chaque liste de rubrique par son titre", () => {
   renderFooter();
   const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
-  for (const section of SITE_SECTIONS) {
+  // « Offres » n'a qu'une page : elle est rangée avec les pages sur le site.
+  for (const section of SITE_SECTIONS.filter(({ id }) => id !== "offres")) {
     const list = main.getByRole("list", { name: section.label });
     expect(
       within(list)
@@ -169,36 +169,24 @@ it("renvoie vers les audiences à venir", () => {
   );
 });
 
-it("groupe les pages de transparence : à propos, contact, couverture et nouveautés (le guide, le simulateur, l'observatoire et les méthodes sont dans leur rubrique)", () => {
+it("groupe les offres et les pages sur le site : à propos, contact, couverture et nouveautés", () => {
   renderFooter();
-  const transparency = within(screen.getByRole("navigation", { name: "Transparence" }));
+  const site = within(screen.getByRole("list", { name: "Immojudis" }));
   expect(
-    transparency.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
+    site.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
   ).toEqual([
+    ["Offres", "/offres"],
     ["À propos", "/a-propos"],
     ["Contact", "/contact"],
     ["Couverture des données", "/couverture"],
     ["Nouveautés", "/nouveautes"],
   ]);
-  const main = within(screen.getByRole("navigation", { name: "Navigation pied de page" }));
-  for (const href of [
-    "/ventes-immobilieres-judiciaires",
-    "/simulateur-frais-encheres",
-    "/observatoire-encheres-immobilieres",
-    "/methode-ecart-marche",
-    "/methode-pepites",
-  ]) {
-    expect(
-      main.getAllByRole("link").map((link) => link.getAttribute("href")),
-      href,
-    ).toContain(href);
-  }
 });
 
 it("renvoie vers chaque page de src/content/pages/ (le pied de page, client, n'importe pas leur JSON)", () => {
   renderFooter();
-  const transparency = within(screen.getByRole("navigation", { name: "Transparence" }));
-  const hrefs = transparency.getAllByRole("link").map((link) => link.getAttribute("href"));
+  const site = within(screen.getByRole("list", { name: "Immojudis" }));
+  const hrefs = site.getAllByRole("link").map((link) => link.getAttribute("href"));
   for (const page of CONTENT_PAGES) expect(hrefs, page.path).toContain(page.path);
 });
 
@@ -212,27 +200,14 @@ it("renvoie vers les pages par type de bien ou de vente, celles du registre, dan
   );
 });
 
-it("place le groupe « Ventes par type », rendu côté serveur, entre la navigation et la transparence", () => {
+it("place le groupe « Ventes par type », rendu côté serveur, entre la navigation et les liens légaux", () => {
   renderFooter();
   const footer = within(screen.getByRole("contentinfo"));
   expect(footer.getAllByRole("navigation").map((nav) => nav.getAttribute("aria-label"))).toEqual([
     "Navigation pied de page",
     "Ventes par type",
-    "Transparence",
     "Informations légales",
   ]);
-});
-
-it("présente le groupe « Ventes par type » comme le groupe « Transparence »", () => {
-  renderFooter();
-  const types = screen.getByRole("navigation", { name: "Ventes par type" });
-  const transparency = screen.getByRole("navigation", { name: "Transparence" });
-  expect(types.className).toBe(transparency.className);
-  for (const selector of ["p", "ul", "li", "a"]) {
-    expect(types.querySelector(selector)!.className, selector).toBe(
-      transparency.querySelector(selector)!.className,
-    );
-  }
 });
 
 it("masque les pages des notaires et de l'État quand l'interrupteur des pilotes est coupé", () => {
@@ -245,9 +220,8 @@ it("masque les pages des notaires et de l'État quand l'interrupteur des pilotes
   ]);
 });
 
-it("reprend le pictogramme du favicon (le fronton) et l'accroche unique", () => {
+it("reprend le pictogramme du favicon (le fronton)", () => {
   const { container } = renderFooter();
-  expect(container.textContent).toContain("Les enchères immobilières, en toute clarté.");
   expect(container.querySelector("svg path.fill-brand-navy-soft")).not.toBeNull();
   expect(container.querySelector(".lucide")).toBeNull();
 });

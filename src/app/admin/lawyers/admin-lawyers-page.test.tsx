@@ -26,6 +26,7 @@ vi.mock("@/components/admin/AdminLawyerStatementPanel", () => ({
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.resetAllMocks();
 });
 
@@ -88,5 +89,15 @@ describe("AdminLawyersPage", () => {
 
     expect(await screen.findByRole("tab", { name: "Réseau référencé" })).toBeTruthy();
     expect(screen.queryByText(/Aucun avocat référencé/)).toBeNull();
+  });
+
+  it("ouvre l'onglet demandé par l'adresse, même sans avocat référencé", async () => {
+    window.history.replaceState(null, "", "/admin/lawyers?onglet=reseau");
+    mocks.lawyers.mockResolvedValue({ lawyers: [] });
+    renderPage();
+    expect(await screen.findByText("Panneau du réseau")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Réseau référencé" }).getAttribute("aria-selected"),
+    ).toBe("true");
   });
 });

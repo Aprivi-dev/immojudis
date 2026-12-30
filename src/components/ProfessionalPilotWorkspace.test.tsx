@@ -69,7 +69,7 @@ function renderWorkspace() {
       />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
+  fireEvent.click(screen.getByRole("button", { name: "Budget" }));
 }
 
 beforeEach(() => {
@@ -131,7 +131,7 @@ describe("professional pilot workspace", () => {
         />
       </QueryClientProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Exporter fiche d'offre" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le dossier" }));
 
     const [blob] = mocks.downloadBlob.mock.calls[0] as [Blob];
     const packet = await blob.text();
@@ -155,11 +155,11 @@ describe("professional pilot workspace", () => {
     expect(screen.getByText("1 information à confirmer")).toBeTruthy();
     fireEvent.click(screen.getByText("1 information à confirmer"));
     expect(screen.getByText("Consignation")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
+    fireEvent.click(screen.getByRole("button", { name: "Budget" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Offre envisagée" }), {
       target: { value: "210000" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "3. Vérifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Vérifications" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Statut : Financement validé" }), {
       target: { value: "blocked" },
     });
@@ -170,7 +170,7 @@ describe("professional pilot workspace", () => {
       expect(saved.priceEur).toBe(210_000);
       expect(saved.checkStatuses["notary-financing"]).toBe("blocked");
     });
-    fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
+    fireEvent.click(screen.getByRole("button", { name: "Budget" }));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
       "210000",
     );
@@ -206,7 +206,7 @@ describe("professional pilot workspace", () => {
         />
       </QueryClientProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
+    fireEvent.click(screen.getByRole("button", { name: "Budget" }));
     await waitFor(() => {
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
         "210000",
@@ -255,7 +255,7 @@ describe("professional pilot workspace", () => {
         />
       </QueryClientProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
+    fireEvent.click(screen.getByRole("button", { name: "Budget" }));
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Enregistrer le dossier" }).hasAttribute("disabled"),
@@ -287,7 +287,7 @@ describe("professional pilot workspace", () => {
     });
   });
 
-  describe("montant refusé par l'étape « 2. Budget »", () => {
+  describe("montant refusé par l'étape « Budget »", () => {
     const REFUSED = "Vérifiez les montants et les textes saisis avant d'enregistrer.";
     const amount = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
     const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -317,7 +317,7 @@ describe("professional pilot workspace", () => {
       fireEvent.change(amount(name), { target: { value } });
     };
     const expectBackOn = (name: string) => {
-      expect(screen.getByRole("button", { name: "2. Budget" }).getAttribute("aria-current")).toBe(
+      expect(screen.getByRole("button", { name: "Budget" }).getAttribute("aria-current")).toBe(
         "step",
       );
       expect(document.activeElement).toBe(amount(name));
@@ -330,10 +330,10 @@ describe("professional pilot workspace", () => {
       ["encore en cours de frappe", false],
     ])("n'enregistre ni n'exporte rien, et ramène au champ : %s", async (_, left) => {
       await openDossier();
-      for (const action of ["Enregistrer le dossier", "Exporter fiche d'offre"]) {
+      for (const action of ["Enregistrer le dossier", "Télécharger le dossier"]) {
         type("Travaux", "34o 000");
         if (left) fireEvent.blur(amount("Travaux"));
-        press("3. Vérifications");
+        press("Vérifications");
         press(action);
         expectBackOn("Travaux");
         expect(screen.queryByText(REFUSED) != null).toBe(action === "Enregistrer le dossier");
@@ -342,7 +342,7 @@ describe("professional pilot workspace", () => {
       expect(mocks.downloadBlob).not.toHaveBeenCalled();
 
       type("Travaux", "34 000");
-      press("Exporter fiche d'offre");
+      press("Télécharger le dossier");
       expect(mocks.downloadBlob).toHaveBeenCalledOnce();
       press("Enregistrer le dossier");
       await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledOnce());

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
@@ -44,8 +45,8 @@ export const metadata: Metadata = pageMetadata({
  * est seulement prévu (archivage des résultats des ventes notariales). La page ne dit toujours pas combien de
  * pépites sont affichées. Rédaction relue par `juridique-rgpd` le 26/10/2026, reprise le 28/10/2026 (présent,
  * lissage d'après la base, « prix de référence », questions fréquentes), puis mise en accord avec `pepite-v1.1`
- * et le contrôle d'inondation corrigé (n° 28, suite), puis avec `pepite-v1.2` (29/10/2026 : section « Ce que la
- * version 1.2 ajoute », qui ne cite jamais l'inondation, réservée à l'interrupteur ouvert) : à relire à nouveau.
+ * et le contrôle d'inondation corrigé (n° 28, suite), puis avec `pepite-v1.2` (29/10/2026 : section « Les contrôles
+ * complémentaires », qui ne cite jamais l'inondation, réservée à l'interrupteur ouvert) : à relire à nouveau.
  */
 const NOT_LIST = [
   "Ce n’est pas un conseil en investissement, ni un conseil juridique ou financier.",
@@ -105,7 +106,7 @@ const SECTIONS = {
   ceQueCeNEstPas: { id: "ce-que-ce-n-est-pas", title: "Ce que le repère n’est pas" },
   criteres: { id: "criteres", title: "Les critères et les seuils" },
   gardeFous: { id: "garde-fous", title: "Les garde-fous" },
-  version12: { id: "version-1-2", title: "Ce que la version 1.2 ajoute" },
+  version12: { id: "version-1-2", title: "Les contrôles complémentaires" },
   risqueInondation: { id: "risque-inondation", title: "Le risque d’inondation" },
   stabilite: { id: "stabilite", title: "La stabilité du repère" },
   prixProbable: { id: "prix-probable", title: "Le prix de référence et ses limites" },
@@ -114,9 +115,7 @@ const SECTIONS = {
   miseAJour: { id: "mise-a-jour", title: "Mise à jour et retrait" },
   independance: { id: "independance", title: "Indépendance" },
   absence: { id: "absence", title: "Quand il n’y a pas de repère" },
-  historique: { id: "historique", title: "Historique des versions" },
   sources: { id: "sources", title: "Sources des données" },
-  questionsFrequentes: { id: "questions-frequentes", title: "Questions fréquentes" },
   signalerErreur: { id: "signaler-erreur", title: "Signaler une erreur" },
   pourAllerPlusLoin: { id: "pour-aller-plus-loin", title: "Pour aller plus loin" },
 } as const;
@@ -124,7 +123,6 @@ const SECTIONS = {
 /** Parties qui n'existent qu'avec la règle v2. */
 const V2_SECTIONS: ReadonlySet<string> = new Set([
   SECTIONS.risqueInondation.id,
-  SECTIONS.historique.id,
   SECTIONS.sources.id,
 ]);
 
@@ -149,24 +147,19 @@ function PageContent() {
   // Interrupteur serveur de la règle pepite-v2.1 : fermé (défaut), la page décrit pepite-v1.2, la règle appliquée.
   const v2 = pepiteV2EnabledFromEnv();
   const sections = Object.values(SECTIONS).filter(({ id }) => v2 || !V2_SECTIONS.has(id));
-  const version = activePepiteRuleVersion();
-  const effectiveClause = pepiteV2EffectiveClause();
-  const v12Clause = pepiteV12EffectiveClause();
+  // « pepite-v1.2 » s'écrit « 1.2 » pour le lecteur.
+  const version = activePepiteRuleVersion().replace("pepite-v", "");
+  const effectiveClause = v2 ? pepiteV2EffectiveClause() : pepiteV12EffectiveClause();
   const v12 = PEPITE_V12_RULE_PARAMS;
   const notList = v2 ? [...NOT_LIST, ...NOT_LIST_V2] : [...NOT_LIST];
   const guardrails = v2 ? [...GUARDRAILS, GUARDRAIL_FLOOD_V2] : [...GUARDRAILS];
-  const absenceText = v2 ? <strong>{ABSENCE_V2}</strong> : ABSENCE_V1;
   const notMeasured = v2
     ? [NOT_MEASURED[0], NOT_MEASURED_V2_DILIGENCE, ...NOT_MEASURED.slice(2)]
     : [...NOT_MEASURED];
 
   return (
     <main id="contenu">
-      <PageHeader
-        breadcrumb={<Breadcrumb current={PAGE_TITLE} />}
-        title={PAGE_TITLE}
-        description="Un repère calculé automatiquement, sur deux critères chiffrés et publics. Il n’est ni un conseil, ni une prévision de prix, ni une garantie."
-      />
+      <PageHeader breadcrumb={<Breadcrumb current={PAGE_TITLE} />} title={PAGE_TITLE} />
       <ReadingLayout contents={readingContents(sections)}>
         <ReadingSection {...SECTIONS.definition}>
           <p>
@@ -212,8 +205,7 @@ function PageContent() {
           <p>
             L’attribution est automatique : l’équipe ne choisit pas les ventes une à une. Elle peut
             en revanche retirer le repère quand une erreur est constatée. Lorsqu’une vente remplit
-            les critères, sa fiche et sa ligne dans la liste portent un badge « Pépite », avec un
-            petit pictogramme de pépite.
+            les critères, sa fiche et sa ligne dans la liste portent le repère.
           </p>
         </ReadingSection>
 
@@ -232,26 +224,9 @@ function PageContent() {
 
         <ReadingSection {...SECTIONS.criteres}>
           <p>
-            <strong>Version {version}.</strong> Les seuils ci-dessous sont des valeurs de départ,
-            contrôlées sur le catalogue. Le repère est affiché depuis le 26 octobre 2026. Une
-            modification des critères ou des seuils donnerait lieu à une nouvelle version.
-          </p>
-          <p>
-            <strong>Version 1.1 du 28 octobre 2026 :</strong> les seuils ne changent pas, mais les
-            critères sont appliqués plus strictement. Une part de ventes connue seulement comme un
-            plancher (« au moins ») doit atteindre le seuil, et la part doit reposer sur assez de
-            ventes pour entrer. Une mise à prix inférieure à{" "}
-            {PEPITE_RULE_PARAMS.lowStartingPricePct} % de la valeur estimée demande une fiabilité
-            forte. La réduction pour bien loué entre dans le second critère. En vente notariale, les
-            honoraires de négociation et les frais de publicité doivent avoir été lus. Pendant les{" "}
-            {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} derniers jours avant la vente, une estimation
-            qui se dégrade fait sortir le repère.
-          </p>
-          <p>
-            <strong>Version 1.2{v12Clause} :</strong> les seuils des deux critères chiffrés ne
-            changent pas. Le second critère inclut désormais un coût de rénovation énergétique, et
-            quatre contrôles s’ajoutent : le marché local, la taille et la valeur du bien, et la
-            copropriété (voir « Ce que la version 1.2 ajoute »).
+            Le repère est affiché depuis le 26 octobre 2026. Une modification des critères ou des
+            seuils donne lieu à une nouvelle version de la règle. Version appliquée : {version}
+            {effectiveClause}.
           </p>
           <h3>Les ventes comparables</h3>
           <p>
@@ -315,7 +290,7 @@ function PageContent() {
               réserve inconnu » accompagne le repère.
             </li>
             <li>
-              <strong>Vente domaniale ou de type inconnu :</strong> pas de repère.
+              <strong>Vente de l’État ou de type inconnu :</strong> pas de repère.
             </li>
           </ul>
           <p>
@@ -323,11 +298,6 @@ function PageContent() {
             l’acquéreur et les frais de publicité, quand ils s’appliquent, doivent avoir été lus
             dans l’annonce ou saisis, et non remplacés par des valeurs par défaut : sinon le coût
             serait sous-estimé, et le repère n’est pas attribué.
-          </p>
-          <p>
-            Immojudis prévoit d’archiver les résultats des ventes notariales. Lorsqu’ils seront
-            assez nombreux, ces ventes pourraient être soumises aux deux tests, par une nouvelle
-            version.
           </p>
         </ReadingSection>
 
@@ -352,100 +322,102 @@ function PageContent() {
             Ces contrôles s’ajoutent aux deux critères chiffrés. Sauf indication contraire, une
             donnée manquante n’exclut pas la vente.
           </p>
-          <ul>
-            <li>
-              <strong>Rénovation énergétique.</strong> Le coût total du second critère inclut un
-              coût de rénovation énergétique estimé : {v12.energyRenovationFEurPerM2}&nbsp;€ par m²
-              habitable pour un diagnostic de performance énergétique (DPE) de classe F,{" "}
-              {v12.energyRenovationGEurPerM2}&nbsp;€ par m² pour la classe G. Les autres classes
-              n’ajoutent aucun coût. La classe retenue est celle du diagnostic de l’ADEME rapproché
-              du bien, quand ce rapprochement est assez fiable (confiance d’au moins{" "}
-              {String(v12.dpeMinConfidence).replace(".", ",")}), sinon celle de l’annonce. Sans DPE
-              connu, aucun coût n’est ajouté, et le calcul le signale. Ce coût est forfaitaire : il
-              ne remplace ni un audit énergétique ni un devis, et il n’entre pas dans l’enchère
-              plafond estimée.
-            </li>
-            <li>
-              <strong>Marché local actif.</strong> La commune compte au moins {v12.marketMinSales}{" "}
-              ventes de logements du même type (maison ou appartement) sur les{" "}
-              {v12.marketWindowMonths} derniers mois disponibles de la base DVF.
-            </li>
-            <li>
-              <strong>Prix du marché local.</strong> Le prix médian au m² de la commune, pour ce
-              type de logement, n’a pas baissé de plus de {v12.marketMaxDeclinePct} % entre l’année
-              la plus récente disponible et {v12.marketTrendYears} ans plus tôt. Ce contrôle n’est
-              évalué que si chacune des deux années compte au moins {v12.marketTrendMinSalesPerYear}{" "}
-              ventes. Sans donnée de marché pour la commune, ni ce contrôle ni le précédent
-              n’excluent la vente.
-            </li>
-            <li>
-              <strong>Taille et valeur.</strong> Le bien ne dépasse pas {v12.maxHabitableSurfaceM2}{" "}
-              m² habitables et sa valeur estimée ne dépasse pas{" "}
-              {formatPrice(v12.maxCentralValueEur)}.
-            </li>
-            <li>
-              <strong>Copropriété.</strong> Aucune pièce du dossier lue par Immojudis ne mentionne
-              explicitement, pour la copropriété, un administrateur provisoire, un plan de
-              sauvegarde, un mandataire ad hoc ou une carence (une carence d’enchères n’est pas
-              concernée). Ce signal est bloquant. Toutes les pièces ne sont pas lues : l’absence de
-              mention ne prouve pas l’absence de difficulté.
-            </li>
-          </ul>
-          <p>
-            Les contrôles de marché et de taille jouent à chaque recalcul normal ; ils ne retirent
-            pas à eux seuls un repère figé {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} jours avant la
-            vente. Le signal sur la copropriété, comme les autres signaux bloquants, retire le
-            repère aussitôt.
-          </p>
+          <Folded summary="Voir les cinq contrôles">
+            <ul>
+              <li>
+                <strong>Rénovation énergétique.</strong> Le coût total du second critère inclut un
+                coût de rénovation énergétique estimé : {v12.energyRenovationFEurPerM2}&nbsp;€ par
+                m² habitable pour un diagnostic de performance énergétique (DPE) de classe F,{" "}
+                {v12.energyRenovationGEurPerM2}&nbsp;€ par m² pour la classe G. Les autres classes
+                n’ajoutent aucun coût. La classe retenue est celle du diagnostic de l’ADEME
+                rapproché du bien, quand ce rapprochement est assez fiable (confiance d’au moins{" "}
+                {String(v12.dpeMinConfidence).replace(".", ",")}), sinon celle de l’annonce. Sans
+                DPE connu, aucun coût n’est ajouté, et le calcul le signale. Ce coût est forfaitaire
+                : il ne remplace ni un audit énergétique ni un devis, et il n’entre pas dans
+                l’enchère plafond estimée.
+              </li>
+              <li>
+                <strong>Marché local actif.</strong> La commune compte au moins {v12.marketMinSales}{" "}
+                ventes de logements du même type (maison ou appartement) sur les{" "}
+                {v12.marketWindowMonths} derniers mois disponibles de la base DVF.
+              </li>
+              <li>
+                <strong>Prix du marché local.</strong> Le prix médian au m² de la commune, pour ce
+                type de logement, n’a pas baissé de plus de {v12.marketMaxDeclinePct} % entre
+                l’année la plus récente disponible et {v12.marketTrendYears} ans plus tôt. Ce
+                contrôle n’est évalué que si chacune des deux années compte au moins{" "}
+                {v12.marketTrendMinSalesPerYear} ventes. Sans donnée de marché pour la commune, ni
+                ce contrôle ni le précédent n’excluent la vente.
+              </li>
+              <li>
+                <strong>Taille et valeur.</strong> Le bien ne dépasse pas{" "}
+                {v12.maxHabitableSurfaceM2} m² habitables et sa valeur estimée ne dépasse pas{" "}
+                {formatPrice(v12.maxCentralValueEur)}.
+              </li>
+              <li>
+                <strong>Copropriété.</strong> Aucune pièce du dossier lue par Immojudis ne mentionne
+                explicitement, pour la copropriété, un administrateur provisoire, un plan de
+                sauvegarde, un mandataire ad hoc ou une carence (une carence d’enchères n’est pas
+                concernée). Ce signal est bloquant. Toutes les pièces ne sont pas lues : l’absence
+                de mention ne prouve pas l’absence de difficulté.
+              </li>
+            </ul>
+            <p>
+              Les contrôles de marché et de taille jouent à chaque recalcul normal ; ils ne retirent
+              pas à eux seuls un repère figé {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} jours avant
+              la vente. Le signal sur la copropriété, comme les autres signaux bloquants, retire le
+              repère aussitôt.
+            </p>
+          </Folded>
         </ReadingSection>
 
         {v2 ? (
           <ReadingSection {...SECTIONS.risqueInondation}>
             <p>
-              Depuis la version pepite-v2.1{effectiveClause}, le repère n’est pas attribué à un bien
-              dont la position connue se trouve dans la zone que la crue fréquente d’un territoire à
-              risque important d’inondation (TRI) inonderait. Cette règle reprend tous les critères
-              de la version 1.2 et y ajoute ce contrôle. Immojudis consulte pour cela la
-              cartographie officielle des TRI diffusée par Géorisques, à partir des coordonnées du
-              bien.
+              Le repère n’est pas attribué à un bien dont la position connue se trouve dans la zone
+              que la crue fréquente d’un territoire à risque important d’inondation (TRI)
+              inonderait. Immojudis consulte pour cela la cartographie officielle des TRI diffusée
+              par Géorisques, à partir des coordonnées du bien.
             </p>
-            <p>
-              Ce contrôle suppose une position précise (adresse ou parcelle). Une parcelle multiple
-              compte une position par parcelle : chacune est testée (au plus{" "}
-              {FLOOD_PARCEL_MAX_PROBES}), et le bien n’est retenu dans la zone de crue fréquente que
-              si toutes les parcelles testées s’y trouvent ; si les résultats divergent, ou si
-              certaines parcelles n’ont pas pu être testées, le contrôle reste sans résultat, et
-              aucun nouveau repère n’est attribué ; un repère déjà attribué est conservé jusqu’à la
-              vente, et la fiche l’indique. Un lieu-dit, ou un numéro que le géocodage n’a retrouvé
-              qu’avec un score de fiabilité inférieur à{" "}
-              {String(FLOOD_ADDRESS_MIN_SCORE).replace(".", ",")} sur 1, donne une position
-              approximative.
-            </p>
-            <p>
-              Quand seule la rue est connue, le point de la rue se situe au milieu de la voie,
-              parfois à plusieurs centaines de mètres du numéro réel. Le bien est alors testé avec
-              un tampon de {FLOOD_STREET_BUFFER_METERS} mètres autour du point (le point et quatre
-              points situés à cette distance) : une position à la rue ne compte que si tout le
-              tampon est dans la zone de crue fréquente. Dans tous les autres cas, y compris un
-              tampon entièrement en dehors de la zone, le résultat est « inconnu » et le contrôle
-              reste sans résultat, car l’absence de zone autour d’un point de rue ne dit rien du
-              bien : aucun nouveau repère n’est attribué ; un repère déjà attribué est conservé
-              jusqu’à la vente, et la fiche l’indique. Quand la position n’est qu’approximative : si
-              la commune compte un TRI, la vente ne reçoit pas le repère ; si elle n’en compte pas,
-              le contrôle n’a pas d’objet et le repère reste possible, sans vérification du risque
-              d’inondation du bien. Un bien déjà repéré dont le contrôle devient impossible
-              (position retirée, source indisponible) garde son repère jusqu’à la vente ; la fiche
-              l’indique.
-            </p>
-            <p>
-              Quand le bien se trouve dans le périmètre d’un plan de prévention des risques
-              d’inondation (PPRi) d’après le Géoportail de l’urbanisme, le repère peut être
-              attribué, mais la fiche le signale : ce périmètre ne dit pas dans quelle zone du plan
-              se situe le bien. Son zonage est à vérifier. Cette mention est visible par tous, avec
-              le repère. Tant que les périmètres de PPRi n’ont pas pu être consultés pour un bien,
-              un nouveau repère n’est pas attribué ; un bien déjà repéré le garde, et la fiche
-              indique que ces périmètres ne sont pas contrôlés à ce jour.
-            </p>
+            <Folded summary="Comment la position du bien est testée">
+              <p>
+                Ce contrôle suppose une position précise (adresse ou parcelle). Une parcelle
+                multiple compte une position par parcelle : chacune est testée (au plus{" "}
+                {FLOOD_PARCEL_MAX_PROBES}), et le bien n’est retenu dans la zone de crue fréquente
+                que si toutes les parcelles testées s’y trouvent ; si les résultats divergent, ou si
+                certaines parcelles n’ont pas pu être testées, le contrôle reste sans résultat, et
+                aucun nouveau repère n’est attribué ; un repère déjà attribué est conservé jusqu’à
+                la vente, et la fiche l’indique. Un lieu-dit, ou un numéro que le géocodage n’a
+                retrouvé qu’avec un score de fiabilité inférieur à{" "}
+                {String(FLOOD_ADDRESS_MIN_SCORE).replace(".", ",")} sur 1, donne une position
+                approximative.
+              </p>
+              <p>
+                Quand seule la rue est connue, le point de la rue se situe au milieu de la voie,
+                parfois à plusieurs centaines de mètres du numéro réel. Le bien est alors testé avec
+                un tampon de {FLOOD_STREET_BUFFER_METERS} mètres autour du point (le point et quatre
+                points situés à cette distance) : une position à la rue ne compte que si tout le
+                tampon est dans la zone de crue fréquente. Dans tous les autres cas, y compris un
+                tampon entièrement en dehors de la zone, le résultat est « inconnu » et le contrôle
+                reste sans résultat, car l’absence de zone autour d’un point de rue ne dit rien du
+                bien : aucun nouveau repère n’est attribué ; un repère déjà attribué est conservé
+                jusqu’à la vente, et la fiche l’indique. Quand la position n’est qu’approximative :
+                si la commune compte un TRI, la vente ne reçoit pas le repère ; si elle n’en compte
+                pas, le contrôle n’a pas d’objet et le repère reste possible, sans vérification du
+                risque d’inondation du bien. Un bien déjà repéré dont le contrôle devient impossible
+                (position retirée, source indisponible) garde son repère jusqu’à la vente ; la fiche
+                l’indique.
+              </p>
+              <p>
+                Quand le bien se trouve dans le périmètre d’un plan de prévention des risques
+                d’inondation (PPRi) d’après le Géoportail de l’urbanisme, le repère peut être
+                attribué, mais la fiche le signale : ce périmètre ne dit pas dans quelle zone du
+                plan se situe le bien. Son zonage est à vérifier. Cette mention est visible par
+                tous, avec le repère. Tant que les périmètres de PPRi n’ont pas pu être consultés
+                pour un bien, un nouveau repère n’est pas attribué ; un bien déjà repéré le garde,
+                et la fiche indique que ces périmètres ne sont pas contrôlés à ce jour.
+              </p>
+            </Folded>
             <p>
               Ce contrôle n’est ni une expertise, ni un état des risques, ni un certificat. Il ne
               signifie pas l’absence de risque d’inondation : les cartes consultées ne couvrent pas
@@ -465,27 +437,29 @@ function PageContent() {
             Pour éviter qu’un repère apparaisse et disparaisse d’un jour à l’autre, on n’y entre pas
             et on n’en sort pas au même seuil.
           </p>
-          <ul>
-            <li>
-              Une vente reçoit le repère après {PEPITE_RULE_PARAMS.favourableEvaluations}{" "}
-              évaluations favorables consécutives.
-            </li>
-            <li>
-              Au tribunal, elle le perd si la part des ventes comparables adjugées sous l’enchère
-              plafond estimée passe sous {PEPITE_RULE_PARAMS.exitChanceBelowPct} % ou si le coût
-              total estimé au prix de référence dépasse {PEPITE_RULE_PARAMS.exitCostShareAbovePct} %
-              de la valeur estimée, ou dès qu’un signal bloquant apparaît. En vente notariale, elle
-              le perd si le coût total estimé au prix de référence dépasse{" "}
-              {PEPITE_RULE_PARAMS.exitCostShareNotaryAbovePct} % de la valeur estimée, ou dès qu’un
-              signal bloquant apparaît.
-            </li>
-            <li>
-              Le repère est figé {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} jours avant la vente,
-              sauf signal bloquant ou changement de prix. Pendant ce gel, une estimation de valeur
-              qui n’est plus exploitable, plus assez fiable ou qui ne passe plus les contrôles de la
-              page « Comment est calculé l’écart avec le marché » fait aussi sortir le repère.
-            </li>
-          </ul>
+          <Folded summary="Voir les seuils d’entrée et de sortie">
+            <ul>
+              <li>
+                Une vente reçoit le repère après {PEPITE_RULE_PARAMS.favourableEvaluations}{" "}
+                évaluations favorables consécutives.
+              </li>
+              <li>
+                Au tribunal, elle le perd si la part des ventes comparables adjugées sous l’enchère
+                plafond estimée passe sous {PEPITE_RULE_PARAMS.exitChanceBelowPct} % ou si le coût
+                total estimé au prix de référence dépasse {PEPITE_RULE_PARAMS.exitCostShareAbovePct}{" "}
+                % de la valeur estimée, ou dès qu’un signal bloquant apparaît. En vente notariale,
+                elle le perd si le coût total estimé au prix de référence dépasse{" "}
+                {PEPITE_RULE_PARAMS.exitCostShareNotaryAbovePct} % de la valeur estimée, ou dès
+                qu’un signal bloquant apparaît.
+              </li>
+              <li>
+                Le repère est figé {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} jours avant la vente,
+                sauf signal bloquant ou changement de prix. Pendant ce gel, une estimation de valeur
+                qui n’est plus exploitable, plus assez fiable ou qui ne passe plus les contrôles de
+                la page « Comment est calculé l’écart avec le marché » fait aussi sortir le repère.
+              </li>
+            </ul>
+          </Folded>
         </ReadingSection>
 
         <ReadingSection {...SECTIONS.prixProbable}>
@@ -501,23 +475,25 @@ function PageContent() {
             quatre : elle encadre la moitié centrale des ventes retenues pour la fourchette (voir «
             Les critères et les seuils »).
           </p>
-          <p>
-            Lorsqu’il est affiché, le prix de référence l’est avec cette réserve : « Repère
-            statistique tiré de N ventes comparables passées du tribunal ou de toute la France
-            (fiabilité bonne ou moyenne). La moitié de ces ventes s’est conclue dans la fourchette
-            indiquée, l’autre moitié en dehors. Ce n’est pas une prévision du prix final : les
-            enchères peuvent dépasser ce montant. » Il n’est montré qu’aux comptes qui ont accès à
-            l’enchère plafond (offre Analyse ou déblocage de la vente). Pour une vente notariale,
-            Immojudis affiche le prix de départ (la première offre possible, pour une vente par
-            offres) et, pour une vente par offres, indique que le prix de réserve du vendeur est
-            inconnu ; il ne donne pas de prix de référence, faute d’historique des résultats.
-          </p>
-          <p>
-            Les limites sont celles de toute statistique : des ventes comparables ne sont jamais
-            identiques à la vôtre, le passé ne dit pas ce qui se produira, et un prix de référence
-            n’est pas un prix que vous paierez. Les montants se présentent comme une « enchère
-            plafond estimée » ou, pour une vente par offres, une « offre plafond estimée ».
-          </p>
+          <Folded summary="Où il s’affiche, et avec quelle réserve">
+            <p>
+              Lorsqu’il est affiché, le prix de référence l’est avec cette réserve : « Repère
+              statistique tiré de N ventes comparables passées du tribunal ou de toute la France
+              (fiabilité bonne ou moyenne). La moitié de ces ventes s’est conclue dans la fourchette
+              indiquée, l’autre moitié en dehors. Ce n’est pas une prévision du prix final : les
+              enchères peuvent dépasser ce montant. » Il n’est montré qu’aux comptes qui ont accès à
+              l’enchère plafond (offre Analyse ou déblocage de la vente). Pour une vente notariale,
+              Immojudis affiche le prix de départ (la première offre possible, pour une vente par
+              offres) et, pour une vente par offres, indique que le prix de réserve du vendeur est
+              inconnu ; il ne donne pas de prix de référence, faute d’historique des résultats.
+            </p>
+            <p>
+              Les limites sont celles de toute statistique : des ventes comparables ne sont jamais
+              identiques à la vôtre, le passé ne dit pas ce qui se produira, et un prix de référence
+              n’est pas un prix que vous paierez. Les montants se présentent comme une « enchère
+              plafond estimée » ou, pour une vente par offres, une « offre plafond estimée ».
+            </p>
+          </Folded>
         </ReadingSection>
 
         <ReadingSection {...SECTIONS.ceQueVousVoyez}>
@@ -584,85 +560,34 @@ function PageContent() {
         </ReadingSection>
 
         <ReadingSection {...SECTIONS.absence}>
-          <p>{absenceText}</p>
+          <p>{v2 ? <strong>{ABSENCE_V2}</strong> : ABSENCE_V1}</p>
         </ReadingSection>
 
         {v2 ? (
-          <>
-            <ReadingSection {...SECTIONS.historique}>
-              <ul>
-                <li>
-                  pepite-v2.1{effectiveClause} : ajout du contrôle du risque d’inondation à la
-                  version 1.2.
-                </li>
-                <li>
-                  pepite-v1.2{v12Clause} : mêmes seuils pour les deux critères chiffrés, avec le
-                  coût de rénovation énergétique, le marché local, la taille et la valeur du bien et
-                  la copropriété (voir « Ce que la version 1.2 ajoute »).
-                </li>
-                <li>
-                  pepite-v1.1 (28 octobre 2026) : mêmes seuils, critères appliqués plus strictement
-                  (voir « Les critères et les seuils »).
-                </li>
-                <li>pepite-v1 (depuis le 26 octobre 2026) : version initiale.</li>
-              </ul>
-            </ReadingSection>
-
-            <ReadingSection {...SECTIONS.sources}>
-              <ul>
-                <li>
-                  <strong>Géorisques</strong> (ministère de la Transition écologique, BRGM) :
-                  cartographie des territoires à risque important d’inondation (TRI), scénario de
-                  crue fréquente, diffusée par l’API publique Géorisques. La date de la carte
-                  consultée est enregistrée pour chaque bien. Données publiques réutilisées sous
-                  Licence Ouverte 2.0.
-                </li>
-                <li>
-                  <strong>Géoportail de l’urbanisme</strong> (IGN) : servitudes d’utilité publique
-                  PM1 (plans de prévention des risques naturels prévisibles), aléa inondation, via
-                  l’API Carto de l’IGN. La date de consultation est indiquée sur la fiche. Données
-                  publiques réutilisées sous Licence Ouverte 2.0.
-                </li>
-              </ul>
-              <p>
-                Seules les coordonnées géographiques du bien sont transmises à ces services, jamais
-                l’adresse ni aucune donnée d’un visiteur ou d’un compte. Ces mentions ne signifient
-                pas que Géorisques, l’IGN ou leurs partenaires cautionnent ce repère, calculé par
-                Immojudis.
-              </p>
-            </ReadingSection>
-          </>
+          <ReadingSection {...SECTIONS.sources}>
+            <ul>
+              <li>
+                <strong>Géorisques</strong> (ministère de la Transition écologique, BRGM) :
+                cartographie des territoires à risque important d’inondation (TRI), scénario de crue
+                fréquente, diffusée par l’API publique Géorisques. La date de la carte consultée est
+                enregistrée pour chaque bien. Données publiques réutilisées sous Licence Ouverte
+                2.0.
+              </li>
+              <li>
+                <strong>Géoportail de l’urbanisme</strong> (IGN) : servitudes d’utilité publique PM1
+                (plans de prévention des risques naturels prévisibles), aléa inondation, via l’API
+                Carto de l’IGN. La date de consultation est indiquée sur la fiche. Données publiques
+                réutilisées sous Licence Ouverte 2.0.
+              </li>
+            </ul>
+            <p>
+              Seules les coordonnées géographiques du bien sont transmises à ces services, jamais
+              l’adresse ni aucune donnée d’un visiteur ou d’un compte. Ces mentions ne signifient
+              pas que Géorisques, l’IGN ou leurs partenaires cautionnent ce repère, calculé par
+              Immojudis.
+            </p>
+          </ReadingSection>
         ) : null}
-
-        <ReadingSection {...SECTIONS.questionsFrequentes}>
-          <h3>Qu’est-ce qu’une pépite ?</h3>
-          <p>
-            C’est un repère calculé automatiquement par Immojudis, à partir de critères publics. Il
-            signale les ventes qui remplissent deux conditions chiffrées : au moins{" "}
-            {PEPITE_RULE_PARAMS.chanceMinPct} % des ventes comparables passées ont été adjugées sous
-            l’enchère plafond estimée, et le coût total estimé au prix de référence ne dépasse pas{" "}
-            {PEPITE_RULE_PARAMS.maxCostShareCourtPct} % de la valeur estimée (
-            {PEPITE_RULE_PARAMS.maxCostShareNotaryPct} % en vente notariale, où seule cette seconde
-            condition est posée).
-          </p>
-          <h3>Est-ce un conseil ?</h3>
-          <p>
-            Non. Ce n’est pas un conseil en investissement, ni un conseil juridique ou financier, ni
-            une recommandation d’acheter ou d’enchérir, ni une garantie de prix, de rendement,
-            d’adjudication ou de revente. Il ne remplace ni la lecture du cahier des conditions de
-            vente, ni la visite, ni l’avis de votre avocat ou du notaire.
-          </p>
-          <h3>Pourquoi ce bien n’a-t-il pas de pépite ?</h3>
-          <p>{absenceText}</p>
-          <h3>Qui peut obtenir une pépite ?</h3>
-          <p>
-            Toute vente qui remplit les critères, sans que l’équipe choisisse les ventes une à une.
-            Aucune rémunération ne peut obtenir ou améliorer une Pépite : ni les cabinets d’avocats
-            qui achètent une mise en avant, ni les organisateurs, vendeurs ou professionnels qui
-            publient des annonces. Les ventes domaniales et les ventes de type inconnu n’ont pas de
-            repère.
-          </p>
-        </ReadingSection>
 
         <ReadingSection {...SECTIONS.signalerErreur}>
           <p>
@@ -683,5 +608,15 @@ function PageContent() {
         </ReadingSection>
       </ReadingLayout>
     </main>
+  );
+}
+
+/** Le détail d'une partie, sous un libellé qui dit ce qu'on y trouve. */
+function Folded({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="mt-6 max-w-[68ch] border-b border-rule">
+      <summary className="ruled-link">{summary}</summary>
+      <div className="pb-6 *:first:mt-0">{children}</div>
+    </details>
   );
 }

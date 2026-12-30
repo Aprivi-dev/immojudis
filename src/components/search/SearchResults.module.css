@@ -19,7 +19,7 @@
   display: grid;
   grid-template: "visual facts" "visual price" 1fr "more more" / 112px minmax(0, 1fr);
   column-gap: 16px;
-  padding: 20px var(--lot-end, 12px) 8px var(--lot-start, 12px);
+  padding: 16px var(--lot-end, 12px) 6px var(--lot-start, 12px);
 }
 
 .visual {
@@ -47,29 +47,60 @@
 .terms {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 22px;
-  margin-top: 11px;
+  gap: 2px 22px;
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.terms > div {
+  display: flex;
+  gap: 6px;
 }
 
 .terms dt {
+  flex-shrink: 0;
   color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.35;
 }
 
-/* La ligne du compte à rebours est réservée avant qu'il ne s'écrive. */
 .terms dd {
-  min-height: 1.5em;
-  font-size: 15px;
   font-weight: 600;
-  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 
-/* Ligne étroite : le deuxième terme (type de vente et échéance), le plus long, prend la sienne. */
-.terms > :nth-child(2) {
-  flex-basis: 100%;
-  order: 1;
+/* La place du compte à rebours (« · J-12 ») est réservée avant qu'il ne s'écrive. */
+.countdown {
+  display: inline-block;
+  min-width: 3.4em;
+}
+
+.countdown:not(:empty)::before {
+  content: "\a0· ";
+}
+
+/* « 12 jours · heure à confirmer », pour un visiteur : trop long pour tenir après la date d'une ligne
+   étroite, il a la sienne. */
+@container lot (max-width: 839px) {
+  .terms > div:has(> dd > .countdownLong) {
+    display: block;
+  }
+
+  .terms > div:has(> dd > .countdownLong) > * {
+    display: inline;
+  }
+
+  .terms > div:has(> dd > .countdownLong) > dt {
+    margin-right: 6px;
+  }
+
+  .countdownLong {
+    display: block;
+    min-height: 1.5em;
+  }
+
+  .countdownLong:not(:empty)::before {
+    content: none;
+  }
 }
 
 .price {
@@ -89,23 +120,24 @@
   align-content: start;
   gap: 6px;
   min-width: 0;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .actions {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 20px;
+  column-gap: 16px;
   font-size: 15px;
 }
 
-@container lot (min-width: 460px) {
-  .terms > :nth-child(2) {
-    flex-basis: auto;
-    order: 0;
-  }
+/* Le repère et sa note, une fois ouverte, se rangent parmi les actions. */
+.badge {
+  display: contents;
+}
 
+@container lot (min-width: 460px) {
   .row {
     grid-template: "visual facts" "visual price" "visual more" 1fr / 190px minmax(0, 1fr);
     column-gap: 24px;
@@ -114,12 +146,14 @@
 
 @container lot (min-width: 700px) {
   .row {
-    grid-template: "visual facts price" "visual more price" 1fr / 190px minmax(0, 1fr) 178px;
-    padding-block: 21px 9px;
+    grid-template:
+      "visual facts price" "visual more more" 1fr / var(--lot-visual, 190px) minmax(0, 1fr)
+      178px;
   }
 
   .visual {
-    min-height: 165px;
+    min-height: 136px;
+    margin-bottom: 10px;
   }
 
   .price {
@@ -128,6 +162,12 @@
 
   .amount {
     font-size: 36px;
+  }
+}
+
+@container lot (min-width: 760px) {
+  .badge > :first-child {
+    margin-left: auto;
   }
 }
 

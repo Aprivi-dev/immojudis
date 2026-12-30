@@ -12,12 +12,11 @@ import { cn } from "@/lib/utils";
 // connectée : une page publique n'en paie pas le JavaScript pour ses visiteurs (import dynamique
 // partagé : `SectorAlertFormLazy`).
 
-export const SECTOR_ALERT_LABEL = "Recevoir les nouvelles ventes de ce secteur";
 const DEFAULT_TITLE = "Être prévenu des nouvelles ventes";
 
 /**
- * « Recevoir les nouvelles ventes de ce secteur » : alerte en un clic depuis une page publique
- * (département, tribunaux). Un visiteur passe par la connexion (motif « alerte ») et retrouve ses
+ * « Être prévenu des nouvelles ventes » : alerte en un clic depuis une page publique
+ * (département, audiences, fiche). Un visiteur passe par la connexion (motif « alerte ») et retrouve ses
  * critères sur la page de confirmation ; une personne connectée crée l'alerte ici même. L'email
  * récapitulatif est toujours un choix explicite, jamais pré-coché.
  */
@@ -25,27 +24,18 @@ export function SectorAlertCta({
   criteria,
   intro,
   title,
-  label = SECTOR_ALERT_LABEL,
   className,
 }: {
   criteria: SalesSearchUrlRecord;
   intro?: string;
-  /** Titre du bloc, quand l'alerte ne porte pas sur un secteur (par exemple un tribunal). */
+  /** Titre du bloc, quand la page nomme le secteur. */
   title?: string;
-  /** Libellé du bouton qui crée l'alerte. */
-  label?: string;
   className?: string;
 }) {
   const { user, loading } = useAuth();
   if (user && !loading) {
     return (
-      <SectorAlertForm
-        criteria={criteria}
-        intro={intro}
-        title={title}
-        actionLabel={label}
-        className={className}
-      />
+      <SectorAlertForm criteria={criteria} intro={intro} title={title} className={className} />
     );
   }
   return (
@@ -62,12 +52,11 @@ export function SectorAlertCta({
             rel="nofollow"
             className={buttonClasses({ variant: "primary", size: "lg" })}
           >
-            {label}
+            Créer l’alerte
           </Link>
         </div>
         <p className="text-sm text-ink-soft">
-          Compte gratuit, sans carte bancaire. Vous retrouvez ce secteur après la connexion ;
-          l’email récapitulatif reste facultatif.
+          Compte gratuit, sans carte bancaire. L’email récapitulatif est facultatif.
         </p>
       </div>
     </section>

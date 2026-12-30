@@ -115,7 +115,7 @@ describe("AdminInformationAgentAutopilotPanel", () => {
     );
     renderPanel();
 
-    const simulation = await screen.findByRole("button", { name: "Simulation" });
+    const simulation = await screen.findByRole("button", { name: "Passer en simulation" });
     expect((simulation as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Motif du changement/), {
       target: { value: "Début de la simulation" },
@@ -509,7 +509,7 @@ describe("AdminInformationAgentAutopilotPanel", () => {
     fireEvent.change(within(block).getByLabelText(/Motif du changement/), {
       target: { value: "Retour en simulation" },
     });
-    fireEvent.click(within(block).getByRole("button", { name: "Simulation" }));
+    fireEvent.click(within(block).getByRole("button", { name: "Passer en simulation" }));
     await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1));
     expect(mocks.run.mock.calls[0][0]).toEqual({
       action: "set_mode",

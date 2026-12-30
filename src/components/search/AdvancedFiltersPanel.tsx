@@ -61,7 +61,7 @@ export function MoreFiltersModal({
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
   activeFiltersCount: number;
-  /** Total des annonces pour les critères saisis ; `null` tant qu'il n'est pas connu. */
+  /** Total des ventes pour les critères saisis ; `null` tant qu'il n'est pas connu. */
   resultCount?: number | null;
   onClose: () => void;
   onReset: () => void;
@@ -87,7 +87,7 @@ export function MoreFiltersModal({
           aria-describedby={undefined}
           className="fixed inset-y-0 right-0 z-50 w-full max-w-3xl bg-surface outline-none"
         >
-          <DialogPrimitive.Title className="sr-only">Filtres avancés</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">Tous les filtres</DialogPrimitive.Title>
           <MobileFilterDrawer
             analysisLocked={analysisLocked}
             preview={preview}
@@ -130,6 +130,8 @@ export function MobileFilterDrawer({
   const surfaceErrorId = `${errorId}-surface`;
   const { errorOf, field } = useDraftNumbers(draft, setDraft);
   const yieldConflict = yieldOccupancyConflict(draftNumber(draft, "minYield"), draft.occupancy);
+  // Le total ne tient pas compte d'une saisie refusée : il n'est pas annoncé.
+  const shownCount = hasRefusedNumber(draft) ? null : resultCount;
   const panelRef = useRef<HTMLElement>(null);
   const showResults = () => {
     const refused = firstRefusedNumber(panelRef.current!, draft);
@@ -146,7 +148,7 @@ export function MobileFilterDrawer({
       <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-4 sm:px-10">
         <div>
           <h2 id="more-filters-title" className="title-row">
-            Filtres avancés
+            Tous les filtres
           </h2>
           <p className="mt-1 text-note text-ink-soft">
             {activeFiltersCount.toLocaleString("fr-FR")} filtre{activeFiltersCount === 1 ? "" : "s"}{" "}
@@ -278,7 +280,7 @@ export function MobileFilterDrawer({
           </AdvancedGroup>
 
           <fieldset disabled={analysisLocked} className="disabled:opacity-60">
-            <AdvancedGroup title="Statut et analyse">
+            <AdvancedGroup title="Analyse du bien">
               {analysisLocked && <p>Ces critères nécessitent l’offre Analyse.</p>}
               <FilterField label="Occupation">
                 <select
@@ -299,7 +301,7 @@ export function MobileFilterDrawer({
                   ))}
                 </select>
               </FilterField>
-              <FilterField label="Note minimale (classement Immojudis)">
+              <FilterField label="Score d’investissement minimum">
                 <input
                   {...field("minScore", `${errorId}-minScore`)}
                   placeholder="70"
@@ -315,13 +317,20 @@ export function MobileFilterDrawer({
                 />
               </FilterField>
               <FieldError id={`${errorId}-minYield`} message={errorOf("minYield")} />
-              <p className="text-note leading-relaxed text-ink-soft">
-                Rendement brut calculé sur la mise à prix, {YIELD_CRITERIA_SCOPE}, avec un repère de
-                loyer départemental (indicatif). La fiche, les alertes, les exports et les
-                statistiques utilisent la carte des loyers de l’ANIL (par commune, charges
-                comprises) : une même vente peut donc donner deux chiffres différents.{" "}
-                {PRESUMED_SURFACE_CRITERIA_NOTE}
+              <p className="text-note text-ink-soft">
+                Calculé sur la mise à prix, {YIELD_CRITERIA_SCOPE}.
               </p>
+              <details className="text-note leading-relaxed text-ink-soft">
+                <summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">
+                  Comment ce rendement est calculé
+                </summary>
+                <p>
+                  Le loyer vient d’un repère départemental. La fiche, les alertes, les exports et
+                  les statistiques utilisent la carte des loyers de l’ANIL (par commune, charges
+                  comprises) : une même vente peut donc donner deux chiffres différents.{" "}
+                  {PRESUMED_SURFACE_CRITERIA_NOTE}
+                </p>
+              </details>
               {yieldConflict ? (
                 <p role="status" className="font-semibold">
                   {yieldConflict}
@@ -360,7 +369,7 @@ export function MobileFilterDrawer({
             </AdvancedGroup>
           </fieldset>
 
-          <AdvancedGroup title="Mots-clés et statut">
+          <AdvancedGroup title="Mots-clés et visites">
             <FilterField label="Mots-clés">
               <input
                 value={draft.keywords}
@@ -468,7 +477,7 @@ export function MobileFilterDrawer({
           </div>
         </AdvancedGroup>
 
-        <AdvancedGroup title="Statuts" className="mt-12">
+        <AdvancedGroup title="Statut de la vente" className="mt-12">
           <div className="flex flex-wrap gap-x-7">
             {STATUS_OPTIONS.map((option) => (
               <ChipToggle
@@ -493,13 +502,15 @@ export function MobileFilterDrawer({
           <RotateCcw className="h-4 w-4" />
           Réinitialiser
         </button>
+        <p role="status" className="ml-auto text-note text-ink-soft empty:hidden">
+          {shownCount === 0 ? "Aucune vente avec ces critères." : null}
+        </p>
         <button
           type="button"
           onClick={showResults}
           className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-ink-black px-7 font-semibold text-surface transition-colors hover:bg-brand-navy-soft"
         >
-          {/* Le total ne tient pas compte d'une saisie refusée : il n'est pas annoncé. */}
-          {showResultsLabel(hasRefusedNumber(draft) ? null : resultCount)}
+          {showResultsLabel(shownCount)}
         </button>
       </div>
     </aside>
@@ -511,10 +522,9 @@ export function MobileFilterDrawer({
  * avant de refermer si les critères trouvent quelque chose.
  */
 export function showResultsLabel(count: number | null | undefined): string {
-  if (count == null) return "Afficher les résultats";
-  if (count <= 0) return "Aucune annonce : élargir";
-  if (count === 1) return "Afficher l'annonce";
-  return `Afficher ${count.toLocaleString("fr-FR")} annonces`;
+  if (!count) return "Afficher les résultats";
+  if (count === 1) return "Afficher la vente";
+  return `Afficher ${count.toLocaleString("fr-FR")} ventes`;
 }
 
 function AdvancedGroup({

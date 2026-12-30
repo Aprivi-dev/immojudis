@@ -1,16 +1,17 @@
 "use client";
 
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
-import XCircle from "lucide-react/dist/esm/icons/x-circle.js";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { promotionOptionNames } from "@/lib/publication-promotion-options";
 import { toast } from "@/lib/toast";
 import { AdminPanel, AdminSectionHeading, AdminShell } from "@/components/admin/AdminShell";
 import { AdminPill } from "@/components/admin/admin-pill";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { formatShortDateTime } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
-import { EmptyState, useAdminRefresh } from "@/components/admin/admin-ui";
+import { AdminQueryErrorNotice, useAdminRefresh } from "@/components/admin/admin-ui";
+import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
+import { useAdminTabParam } from "@/components/admin/use-admin-tab-param";
 import { PUBLICATION_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
@@ -22,6 +23,14 @@ type PublicationRequest = Omit<Tables<"listing_publication_requests">, "status">
   status: PublicationRequestStatus;
 };
 type PublicationFilter = "all" | PublicationRequestStatus;
+type PublicationDecision = Extract<PublicationRequestStatus, "approved" | "rejected">;
+
+const FILTERS: ReadonlyArray<{ id: PublicationFilter; label: string }> = [
+  { id: "all", label: "Toutes" },
+  { id: "pending", label: "En attente" },
+  { id: "approved", label: "Validées" },
+  { id: "rejected", label: "Refusées" },
+];
 
 type UploadedPublicationDocument = {
   bucket?: string;
@@ -38,8 +47,9 @@ const PUBLICATION_PAGE_SIZE = 30;
 export function AdminPublicationsPage() {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
-  const [publicationStatus, setPublicationStatus] = useState<PublicationFilter>("all");
+  const [publicationStatus, setPublicationStatus] = useAdminTabParam(FILTERS, "all", "statut");
   const publicationSearch = searchQuery.trim();
+  const [confirm, confirmDialog] = useAdminConfirm();
   const { isRefreshing, refresh } = useAdminRefresh([PUBLICATION_REQUESTS_QUERY_KEY[0]]);
 
   const publicationRequestsQuery = useInfiniteQuery({
@@ -47,13 +57,14 @@ export function AdminPublicationsPage() {
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       fetchAdminPublicationRequests({
-        status: publicationStatus,
+        status: publicationStatus ?? "all",
         search: publicationSearch,
         offset: pageParam,
         limit: PUBLICATION_PAGE_SIZE,
       }),
     getNextPageParam: (page) =>
       page.hasMore && page.requests.length ? page.offset + page.requests.length : undefined,
+    enabled: publicationStatus !== null,
     staleTime: 30_000,
     retry: 1,
   });
@@ -62,13 +73,8 @@ export function AdminPublicationsPage() {
     publicationRequestsQuery.data?.pages.flatMap((page) => page.requests) ?? [];
 
   const reviewMutation = useMutation({
-    mutationFn: async ({
-      id,
-      status,
-    }: {
-      id: string;
-      status: Extract<PublicationRequestStatus, "approved" | "rejected">;
-    }) => reviewAdminPublicationRequest({ id, status }),
+    mutationFn: async ({ id, status }: { id: string; status: PublicationDecision }) =>
+      reviewAdminPublicationRequest({ id, status }),
     onSuccess: async (result, variables) => {
       toast.success(
         variables.status === "approved"
@@ -84,10 +90,22 @@ export function AdminPublicationsPage() {
     },
   });
 
+  function confirmReview({ id, title }: PublicationRequest, status: PublicationDecision) {
+    confirm({
+      title: status === "approved" ? "Créer la vente ?" : "Refuser cette demande ?",
+      description:
+        status === "approved"
+          ? `« ${title} » : une vente est créée à partir de cette demande. Elle restera à compléter et à vérifier.`
+          : `« ${title} » : aucune vente ne sera créée.`,
+      confirmLabel: status === "approved" ? "Créer la vente" : "Refuser la demande",
+      danger: status === "rejected",
+      onConfirm: () => reviewMutation.mutate({ id, status }),
+    });
+  }
+
   return (
     <AdminShell
       title="Publications"
-      description="Contrôlez les annonces professionnelles avant leur mise en ligne."
       searchValue={searchQuery}
       searchPlaceholder="Titre, ville, tribunal…"
       onSearchChange={setSearchQuery}
@@ -98,7 +116,7 @@ export function AdminPublicationsPage() {
         requests={publicationRequests}
         totalRequests={publicationPage?.total ?? null}
         pendingCount={publicationPage?.pendingCount ?? null}
-        loading={publicationRequestsQuery.isLoading}
+        loading={publicationRequestsQuery.isPending}
         error={publicationRequestsQuery.error}
         fetching={publicationRequestsQuery.isFetching}
         hasMore={publicationRequestsQuery.hasNextPage}
@@ -107,8 +125,9 @@ export function AdminPublicationsPage() {
         filter={publicationStatus}
         onFilterChange={setPublicationStatus}
         reviewPending={reviewMutation.isPending}
-        onReview={(id, status) => reviewMutation.mutate({ id, status })}
+        onReview={confirmReview}
       />
+      {confirmDialog}
     </AdminShell>
   );
 }
@@ -137,13 +156,10 @@ function AdminPublications({
   hasMore: boolean;
   onLoadMore: () => void;
   onRetry: () => void;
-  filter: PublicationFilter;
+  filter: PublicationFilter | null;
   onFilterChange: (filter: PublicationFilter) => void;
   reviewPending: boolean;
-  onReview: (
-    id: string,
-    status: Extract<PublicationRequestStatus, "approved" | "rejected">,
-  ) => void;
+  onReview: (request: PublicationRequest, status: PublicationDecision) => void;
 }) {
   return (
     <AdminPanel className="overflow-hidden">
@@ -152,28 +168,22 @@ function AdminPublications({
           title="File de validation"
           description={
             pendingCount == null || totalRequests == null
-              ? "Nombre de demandes indisponible"
+              ? undefined
               : filter === "all"
                 ? `${pendingCount} demande${pendingCount > 1 ? "s" : ""} en attente sur ${totalRequests}`
                 : `${totalRequests} demande${totalRequests > 1 ? "s" : ""} correspondant au filtre sélectionné`
           }
           action={
-            <div className="flex flex-wrap gap-1 rounded-lg bg-brand-navy/[0.04] p-1">
-              {(
-                [
-                  ["all", "Toutes"],
-                  ["pending", "En attente"],
-                  ["approved", "Validées"],
-                  ["rejected", "Refusées"],
-                ] as Array<[PublicationFilter, string]>
-              ).map(([value, label]) => (
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Statut des demandes">
+              {FILTERS.map(({ id, label }) => (
                 <button
-                  key={value}
+                  key={id}
                   type="button"
-                  onClick={() => onFilterChange(value)}
-                  className={`rounded-md px-3 py-2 text-xs font-semibold transition ${
-                    filter === value
-                      ? "bg-white text-brand-navy shadow-sm"
+                  aria-pressed={filter === id}
+                  onClick={() => onFilterChange(id)}
+                  className={`min-h-11 rounded-md px-3 text-sm font-medium transition-colors ${
+                    filter === id
+                      ? "bg-surface-tint text-brand-navy"
                       : "text-ink-soft hover:text-brand-navy"
                   }`}
                 >
@@ -186,51 +196,43 @@ function AdminPublications({
       </div>
 
       {error ? (
-        <div
-          className="m-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          role="alert"
-        >
-          <p>
-            {requests.length
-              ? "Actualisation impossible. Les demandes affichées peuvent être obsolètes."
-              : queryErrorMessage(error, "Erreur de chargement des demandes")}
-          </p>
-          <button
-            type="button"
-            className="admin-button-secondary mt-3"
-            onClick={onRetry}
-            disabled={loading}
-          >
-            {loading ? "Nouvelle tentative…" : "Réessayer"}
-          </button>
-        </div>
+        <AdminQueryErrorNotice
+          className="m-5"
+          error={error}
+          fallback="Erreur de chargement des demandes"
+          hasData={requests.length > 0}
+          isRetrying={fetching}
+          onRetry={onRetry}
+        />
       ) : null}
 
-      <div className="grid gap-3 p-5">
+      <div className="divide-y divide-brand-navy/10 px-5">
         {loading ? (
-          <EmptyState label="Chargement des demandes de publication" />
+          <p role="status" className="py-5 text-sm text-ink-soft">
+            Chargement des demandes…
+          </p>
         ) : requests.length ? (
           requests.map((request) => (
             <PublicationRequestCard
               key={request.id}
               request={request}
               disabled={reviewPending}
-              onReview={(status) => onReview(request.id, status)}
+              onReview={(status) => onReview(request, status)}
             />
           ))
         ) : (
-          <div className="py-16 text-center text-sm text-ink-soft">
+          <div className="py-5 text-sm text-ink-soft">
             {error
               ? "Les demandes sont indisponibles pour le moment."
               : "Aucune demande ne correspond aux filtres."}
           </div>
         )}
         {hasMore && !loading && !error ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-navy/10 pt-4">
-            <span className="text-xs text-ink-soft">
+          <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <span className="text-sm text-ink-soft">
               {requests.length} demande{requests.length > 1 ? "s" : ""} affichée
               {requests.length > 1 ? "s" : ""}
-              {totalRequests != null ? " sur " + totalRequests : ""} · filtre et recherche serveur
+              {totalRequests != null ? " sur " + totalRequests : ""}
             </span>
             <button
               type="button"
@@ -254,12 +256,20 @@ function PublicationRequestCard({
 }: {
   request: PublicationRequest;
   disabled: boolean;
-  onReview: (status: Extract<PublicationRequestStatus, "approved" | "rejected">) => void;
+  onReview: (status: PublicationDecision) => void;
 }) {
   const documents = asUploadedDocuments(request.submitted_documents);
+  const facts = [
+    ["Demandeur", request.requester_email ?? "email inconnu"],
+    ["Pièces annoncées", request.document_types.join(", ") || "non précisées"],
+    ...(request.anonymize_documents ? [["Pièces", "à anonymiser"]] : []),
+    ...(request.promotion_options.length
+      ? [["Options demandées", promotionOptionNames(request.promotion_options)]]
+      : []),
+  ];
 
   return (
-    <article className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4">
+    <article className="py-5">
       <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-start">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -278,105 +288,70 @@ function PublicationRequestCard({
                 : formatPrice(request.starting_price_eur)}
             </span>
           </div>
-          <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             {request.description ?? "Description non renseignée."}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {request.document_types.length ? (
-              request.document_types.slice(0, 4).map((type) => (
-                <span
-                  key={type}
-                  className="rounded-full border border-brand-navy/10 px-2.5 py-1 text-xs text-muted-foreground"
-                >
-                  {type}
-                </span>
-              ))
-            ) : (
-              <span className="rounded-full border border-amber-300/20 bg-warning-tint px-2.5 py-1 text-xs text-warning">
-                Types de pièces à vérifier
-              </span>
-            )}
-            {request.document_types.length > 4 ? (
-              <span className="rounded-full border border-brand-navy/10 px-2.5 py-1 text-xs text-muted-foreground">
-                +{request.document_types.length - 4} autre
-                {request.document_types.length - 4 > 1 ? "s" : ""}
-              </span>
-            ) : null}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-            <span className="rounded-full border border-brand-navy/10 px-2.5 py-1">
-              {request.anonymize_documents
-                ? "Anonymisation demandée"
-                : "Anonymisation non demandée"}
-            </span>
-            {request.promotion_options.map((option) => (
-              <span
-                key={option}
-                className="rounded-full border border-gold/20 px-2.5 py-1 text-gold-text"
-              >
-                {publicationPromotionLabel(option)}
-              </span>
+          <dl className="mt-3 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+            {facts.map(([label, value]) => (
+              <Fragment key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="text-foreground">{value}</dd>
+              </Fragment>
             ))}
-          </div>
-          <div className="mt-3 text-xs text-muted-foreground">
-            Demandeur : {request.requester_email ?? "email inconnu"} · {documents.length} fichier
-            {documents.length > 1 ? "s" : ""} privé{documents.length > 1 ? "s" : ""}
-          </div>
+          </dl>
           {request.published_sale_id ? (
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-success">
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
               <a
                 href={`/sales/${encodeURIComponent(request.published_sale_id)}`}
-                className="font-semibold underline underline-offset-2"
+                className="font-semibold text-gold-text underline underline-offset-2"
               >
                 Ouvrir la vente liée
               </a>
               {request.published_at ? (
                 <span>Créée le {formatShortDateTime(request.published_at)}</span>
               ) : null}
-              <span>Enrichissement et vérification à terminer</span>
+              <span>À compléter et à vérifier</span>
             </div>
           ) : null}
           {documents.length ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              {documents.slice(0, 4).map((document) => (
+              {documents.map((document) => (
                 <button
                   key={document.path ?? document.name}
                   type="button"
                   onClick={() => void openPublicationDocument(document)}
-                  className="rounded-full border border-brand-navy/10 px-2.5 py-1 text-xs text-gold-text transition hover:border-gold"
+                  className="admin-button-secondary"
                 >
                   {document.name ?? "Ouvrir la pièce"}
                 </button>
               ))}
-              {documents.length > 4 ? (
-                <span className="rounded-full border border-brand-navy/10 px-2.5 py-1 text-xs text-muted-foreground">
-                  +{documents.length - 4} autre{documents.length - 4 > 1 ? "s" : ""}
-                </span>
-              ) : null}
             </div>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap gap-2 lg:justify-end">
-          <button
-            type="button"
-            disabled={disabled || request.status === "approved"}
-            onClick={() => onReview("approved")}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-300/20 bg-success-tint px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-success transition hover:border-emerald-200 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <CheckCircle className="h-3.5 w-3.5" />
-            Valider
-          </button>
-          <button
-            type="button"
-            disabled={disabled || request.status === "rejected"}
-            onClick={() => onReview("rejected")}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-300/20 bg-danger-tint px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-danger transition hover:border-red-200 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <XCircle className="h-3.5 w-3.5" />
-            Refuser
-          </button>
-        </div>
+        {/* Une demande refusée peut encore être validée ; validée, elle est liée à une vente. */}
+        {request.status === "approved" ? null : (
+          <div className="flex flex-wrap gap-2 lg:justify-end">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onReview("approved")}
+              className="admin-button-primary"
+            >
+              Valider
+            </button>
+            {request.status === "pending" ? (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onReview("rejected")}
+                className="admin-button-danger"
+              >
+                Refuser
+              </button>
+            ) : null}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -392,17 +367,9 @@ function PublicationStatusPill({ status }: { status: PublicationRequestStatus })
   return <AdminPill tone={tone}>{label}</AdminPill>;
 }
 
-function publicationPromotionLabel(value: string): string {
-  if (value === "featured")
-    return "Mise en avant éditoriale (sans effet sur l'ordre des résultats)";
-  if (value === "seo") return "Préparation SEO";
-  if (value === "partners") return "Relais partenaire";
-  return value;
-}
-
 async function openPublicationDocument(document: UploadedPublicationDocument) {
   if (!document.path) {
-    toast.error("Chemin du document introuvable.");
+    toast.error("Cette pièce est introuvable.");
     return;
   }
 

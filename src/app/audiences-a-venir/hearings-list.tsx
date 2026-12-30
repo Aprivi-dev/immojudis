@@ -122,15 +122,15 @@ function Calendar({
   const rows = Math.ceil(highest / perRow);
   const labels = new Map([...week, ...later].map((day) => [day.dayKey, day.label]));
   return (
-    <div className="on-dark bg-ink-black py-14">
-      <div className="mb-9 flex flex-wrap justify-between gap-x-12 gap-y-3 px-(--page-gutter)">
+    <div className="on-dark bg-ink-black py-8 lg:py-10">
+      <div className="mb-6 flex flex-wrap justify-between gap-x-12 gap-y-3 px-(--page-gutter)">
         {[
           { key: "week", title: weekTitle(listing), total: totalOf(week), color: "bg-gold" },
           { key: "later", title: laterTitle(listing), total: totalOf(later), color: "bg-current" },
         ].map(({ key, title, total, color }) => (
           <p key={key} className="flex items-center gap-2.5">
             <span aria-hidden className={`size-2.5 ${color}`} />
-            {title} · {count.format(total)} {hearingWord(total)}
+            {title} : {count.format(total)} {hearingWord(total)}
           </p>
         ))}
       </div>
@@ -185,8 +185,8 @@ function weekTitle({ weekDays }: ListedWindows): string {
   return `Dans les ${weekDays} prochains jours`;
 }
 
-function laterTitle({ weekDays, windowDays }: ListedWindows): string {
-  return `Du ${weekDays + 1}e au ${windowDays}e jour`;
+function laterTitle({ windowDays }: ListedWindows): string {
+  return `Ensuite, jusqu’à ${windowDays} jours`;
 }
 
 /** Une fenêtre d'audiences. Son titre se lit dans la légende du calendrier : ici, pour les lecteurs d'écran. */
@@ -210,7 +210,7 @@ function HearingWindow({
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className="sr-only">
-        {title} · {count.format(total)} {hearingWord(total)}
+        {title} : {count.format(total)} {hearingWord(total)}
       </h2>
       {days.map((day, index) => (
         // Un jour par bloc repliable : 800 lignes d'un coup faisaient une page de 79 000 px. Le contenu
@@ -218,13 +218,10 @@ function HearingWindow({
         <section key={`${day.dayKey}-${openAll}`} aria-labelledby={`jour-${day.dayKey}`}>
           <details
             open={openAll || index < openFirst}
-            className="group border-t border-rule open:pb-12 lg:open:grid lg:open:grid-cols-[21rem_minmax(0,1fr)] lg:open:gap-x-16 lg:open:pt-12"
+            className="group border-t border-rule open:pb-10 lg:open:grid lg:open:grid-cols-[16rem_minmax(0,1fr)] lg:open:gap-x-12 lg:open:pt-10"
           >
             <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 lg:group-open:sticky lg:group-open:top-28 lg:group-open:block lg:group-open:self-start lg:group-open:py-0 [&::-webkit-details-marker]:hidden">
-              <h3
-                id={`jour-${day.dayKey}`}
-                className="title-row scroll-mt-2 group-open:text-[clamp(2rem,3.1vw,3.125rem)] group-open:leading-none"
-              >
+              <h3 id={`jour-${day.dayKey}`} className="title-row scroll-mt-2">
                 <RelativeDay
                   dayKey={day.dayKey}
                   label={day.label}
@@ -232,8 +229,7 @@ function HearingWindow({
                     group.hearings.map((hearing) => hearing.timeZone),
                   )}
                 />{" "}
-                <span className="font-sans text-base font-normal tracking-normal whitespace-nowrap text-ink-soft group-open:mt-3 group-open:block max-lg:block">
-                  <span className="group-open:sr-only max-lg:sr-only">· </span>
+                <span className="font-sans text-base font-normal tracking-normal whitespace-nowrap text-ink-soft group-open:mt-2 group-open:block max-lg:block">
                   {count.format(day.count)} {hearingWord(day.count)}
                 </span>
               </h3>
@@ -281,12 +277,12 @@ function DepartmentFilter({
         value={value ?? ""}
         disabled={disabled}
         onChange={(event) => onChange?.(event.target.value || null)}
-        className="field-line min-h-14 cursor-pointer font-display font-medium lg:text-[1.75rem]"
+        className="field-line cursor-pointer"
       >
         <option value="">Tous les départements</option>
         {departments.map((department) => (
           <option key={department.code} value={department.code}>
-            {department.label} · {count.format(department.count)} {hearingWord(department.count)}
+            {department.label}, {count.format(department.count)} {hearingWord(department.count)}
           </option>
         ))}
       </select>
@@ -322,7 +318,7 @@ export function HearingsListing({
       {departments.length > 0 ? (
         <section
           aria-label="Filtrer par département"
-          className="grid gap-x-16 gap-y-5 px-(--page-gutter) py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end"
+          className="grid gap-x-16 gap-y-5 px-(--page-gutter) py-8 lg:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end"
         >
           <DepartmentFilter
             departments={departments}
@@ -341,12 +337,7 @@ export function HearingsListing({
                 Voir tous les départements
               </button>
             </p>
-          ) : (
-            <p className="max-w-[34rem] text-ink-soft">
-              Choisissez un département pour ne voir que ses audiences et être prévenu de ses
-              nouvelles ventes.
-            </p>
-          )}
+          ) : null}
         </section>
       ) : null}
 
@@ -368,7 +359,7 @@ export function HearingsListing({
         {department && total === 0 ? (
           <section
             aria-labelledby="aucune-departement"
-            className="max-w-[45rem] border-t border-rule py-14"
+            className="max-w-[45rem] border-t border-rule py-10"
           >
             <h2 id="aucune-departement" className="title-section">
               Aucune audience dans ce département
@@ -382,11 +373,11 @@ export function HearingsListing({
       </div>
 
       {department ? (
-        <div className="on-dark mt-6 bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24">
+        <div className="on-dark mt-6 bg-brand-navy-soft px-(--page-gutter) py-12 lg:py-16">
           <Suspense fallback={null}>
             <SectorAlertCta
               criteria={{ department }}
-              intro={`Recevez les nouvelles ventes du département ${option?.label ?? department}, dont les prochaines audiences.`}
+              title={`Être prévenu des nouvelles ventes : ${option?.label ?? department}`}
             />
           </Suspense>
         </div>

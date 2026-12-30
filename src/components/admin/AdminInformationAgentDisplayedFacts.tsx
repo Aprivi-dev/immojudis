@@ -25,7 +25,7 @@ export function DisplayedReplyFacts({ items }: { items: DisplayedReplyFact[] | n
   });
   if (items === null) {
     return (
-      <p role="alert" className="border-b bg-amber-50/60 px-5 py-3 text-sm text-amber-950">
+      <p role="alert" className="border-b bg-warning-tint px-5 py-3 text-sm text-warning">
         Visites et DPE affichés sur les fiches : liste indisponible.
       </p>
     );
@@ -59,7 +59,7 @@ export function DisplayedReplyFacts({ items }: { items: DisplayedReplyFact[] | n
             </div>
             <button
               type="button"
-              className="admin-button-secondary shrink-0"
+              className="admin-button-danger shrink-0"
               disabled={withdraw.isPending}
               onClick={() => {
                 if (
@@ -94,27 +94,27 @@ export function ReplyFactPreviewNote({
 }) {
   if (!preview) {
     return (
-      <p role="alert" className="mt-3 text-xs font-medium text-red-700">
+      <p role="alert" className="mt-3 text-xs font-medium text-danger">
         Aperçu de la fiche indisponible : rechargez la page avant d’accepter.
       </p>
     );
   }
   return (
-    <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3 text-xs text-brand-navy">
+    <div className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-3 text-xs text-brand-navy">
       <p className="font-semibold">Texte affiché sur la fiche</p>
       <p className="mt-1 break-words text-sm">
         {preview.sentence ??
           "Rien : la valeur est illisible, vient d’une pièce que la fiche ne cite pas, ou le contact s’est opposé."}
       </p>
       {factKey === "visit_information" && preview.sentence ? (
-        <p className="mt-2 font-medium text-amber-900">
+        <p className="mt-2 font-medium text-warning">
           Ce texte sera affiché tel quel aux abonnés. Refusez-le s’il cite une personne (occupant,
           propriétaire, avocat, commissaire de justice), une adresse email, un téléphone ou un code
           d’accès.
         </p>
       ) : null}
       {preview.namesPerson ? (
-        <label className="mt-2 flex items-start gap-2 font-medium text-red-800">
+        <label className="mt-2 flex items-start gap-2 font-medium text-danger">
           <input
             type="checkbox"
             checked={namedPersonConfirmed}

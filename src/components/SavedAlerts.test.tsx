@@ -109,8 +109,10 @@ describe("saved alert management", () => {
     expect(screen.getByText("Surface minimale : 40 m²")).toBeTruthy();
     expect(screen.queryByText(/Immédiate/i)).toBeNull();
     expect(screen.getAllByText("Quotidienne").length).toBeGreaterThan(0);
-    expect(screen.getByText(/un email récapitulatif par semaine/)).toBeTruthy();
-    expect(screen.getByText(/n’est envoyé que si vous l’avez activé/)).toBeTruthy();
+    // Le réglage des emails est sur « Mon compte ».
+    expect(screen.getByRole("link", { name: "Mon compte" }).getAttribute("href")).toBe(
+      "/compte#acc-notifications",
+    );
   });
 
   it("dit qu'une surface présumée compte pour les critères de surface minimale et de rendement", async () => {
@@ -134,13 +136,13 @@ describe("saved alert management", () => {
     ]);
     setup();
     await screen.findByText("Alerte prix");
-    expect(screen.getAllByText(note)).toHaveLength(2);
-    for (const name of ["Alerte surface", "Alerte rendement"]) {
-      expect(screen.getByRole("article", { name }).textContent).toContain(note);
-    }
-    expect(screen.getByRole("article", { name: "Alerte prix" }).textContent).not.toContain(
-      "surface provisoire",
-    );
+    // Une fois pour toute la liste, et seulement si un de ces critères y figure.
+    expect(screen.getAllByText(note)).toHaveLength(1);
+    cleanup();
+    state.list.mockResolvedValue([alertWith("prix", { max_price_eur: 150000 })]);
+    setup();
+    await screen.findByText("Alerte prix");
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it("signale une alerte « Occupé » avec un rendement minimal, qui ne peut rien trouver", async () => {
@@ -327,7 +329,6 @@ describe("saved alert management", () => {
     await waitFor(() =>
       expect(state.update).toHaveBeenCalledWith("first", "alert-first", {
         name: "Ma recherche",
-        alert_frequency: "daily",
         max_price_eur: 200000,
         min_surface_m2: null,
       }),

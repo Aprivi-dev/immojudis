@@ -46,7 +46,7 @@ import {
   signupRefusalMessage,
   validateSignupName,
 } from "@/lib/signup-name";
-import { ACCOUNT_EXISTS_MESSAGE, userMessage } from "@/lib/user-messages";
+import { userMessage } from "@/lib/user-messages";
 
 type LoginSearch = {
   redirect?: string;
@@ -174,26 +174,29 @@ const modeCopy: Record<
   LoginMode,
   {
     title: string;
-    description: string;
+    description?: string;
     submit: string;
+    submitting: string;
   }
 > = {
   login: {
-    title: "Reprendre votre analyse",
-    description: "Retrouvez vos annonces, favoris, alertes et calculs d'enchère plafond.",
+    title: "Se connecter",
     submit: "Se connecter",
+    submitting: "Connexion…",
   },
   investor: {
-    title: "Explorer gratuitement",
+    title: "Créer un compte gratuit",
     // Le titre dit déjà « gratuitement » et la ligne qui suit (téléphone) « sans carte bancaire » : un
     // seul chapô, sans doublon (voir le rendu).
     description: "Compte Découverte : consultez les fiches et préparez votre première recherche.",
     submit: "Créer mon compte gratuit",
+    submitting: "Création du compte…",
   },
   professional: {
-    title: "Référencer une vente",
-    description: "Un espace B2B pour les avocats, notaires, commissaires de justice et tribunaux.",
+    title: "Créer un accès professionnel",
+    description: "Pour les avocats, notaires, commissaires de justice et tribunaux.",
     submit: "Demander mon accès pro",
+    submitting: "Envoi de la demande…",
   },
 };
 
@@ -374,11 +377,6 @@ export function LoginPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!isSupabaseConfigured) {
-      toast.error("Connexion indisponible : Supabase n'est pas configuré sur ce déploiement.");
-      return;
-    }
-
     // Une erreur de saisie se dit sur le champ (alerte du formulaire reliée au champ), pas par une
     // notification qui disparaît.
     function rejectField(field: InvalidField, message: string) {
@@ -434,7 +432,6 @@ export function LoginPage() {
         }
         // La fiche notée a servi (la page la garde pour la redirection) : l'onglet l'oublie.
         forgetSaleForSignup();
-        toast.success("Connecté");
         return;
       }
 
@@ -522,7 +519,7 @@ export function LoginPage() {
               </Feature>
             </Features>
           </AuthAside>
-        ) : (
+        ) : mode === "investor" ? (
           <AuthAside title="Préparez votre achat aux enchères.">
             <p>
               Découverte ouvre gratuitement le catalogue, avec le déblocage d’une vente (
@@ -532,21 +529,10 @@ export function LoginPage() {
                 ? ` (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
                 : checkoutOpen === false
                   ? ` (tarif prévu : ${nonBreakingUnits(resolveAnalysisOfferLabel())}, pas encore souscriptible).`
-                  : "."}{" "}
-              Les professionnels déposent et suivent leurs annonces dans leur espace.
+                  : "."}
             </p>
-            <Features>
-              <Feature
-                title="Découverte"
-                text="Explorer les annonces et les aperçus gratuitement."
-              />
-              <Feature
-                title="Professionnel"
-                text="Référencer une vente et structurer le dossier."
-              />
-            </Features>
           </AuthAside>
-        )
+        ) : undefined
       }
     >
       {connecting ? (
@@ -566,17 +552,14 @@ export function LoginPage() {
         </>
       ) : pendingEmail ? (
         <div>
-          <p className="text-note font-semibold text-gold-text">
-            {accountExists ? "Adresse déjà inscrite" : "Compte créé"}
-          </p>
-          <h1 ref={panelTitleRef} tabIndex={-1} className="title-section mt-3 outline-none">
+          <h1 ref={panelTitleRef} tabIndex={-1} className="title-section outline-none">
             {accountExists ? "Un compte existe déjà" : "Confirmez votre adresse email"}
           </h1>
           <div role="status" className="mt-5 text-lg leading-relaxed">
             {accountExists ? (
               <p>
-                {ACCOUNT_EXISTS_MESSAGE} Aucun email de confirmation n'a été envoyé à{" "}
-                <strong className="break-words">{pendingEmail}</strong>.
+                L’adresse <strong className="break-words">{pendingEmail}</strong> est déjà inscrite.
+                Connectez-vous avec votre mot de passe.
               </p>
             ) : (
               <p>
@@ -593,7 +576,20 @@ export function LoginPage() {
             </Notice>
           ) : null}
           <div className="mt-8 flex flex-wrap gap-3">
-            {accountExists ? null : (
+            {accountExists ? (
+              <>
+                <button
+                  type="button"
+                  onClick={goToLogin}
+                  className={buttonClasses({ variant: "primary", size: "lg" })}
+                >
+                  Se connecter
+                </button>
+                <Link href="/mot-de-passe-oublie" className={buttonClasses({ size: "lg" })}>
+                  Réinitialiser mon mot de passe
+                </Link>
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={() => void resendConfirmation(pendingEmail, signupRedirectTo())}
@@ -601,38 +597,46 @@ export function LoginPage() {
                 className={buttonClasses({ variant: "primary", size: "lg" })}
               >
                 {resending
-                  ? "Envoi..."
+                  ? "Envoi…"
                   : resendCountdown > 0
                     ? `Renvoyer l'email (${resendCountdown} s)`
                     : "Renvoyer l'email"}
               </button>
             )}
-            <button type="button" onClick={changeAddress} className={buttonClasses({ size: "lg" })}>
+            <button
+              type="button"
+              onClick={changeAddress}
+              className={buttonClasses(
+                accountExists ? { variant: "ghost", size: "lg" } : { size: "lg" },
+              )}
+            >
               Changer d'adresse
             </button>
           </div>
-          <p
-            data-testid="signup-help"
-            className="mt-8 border-t border-rule pt-5 text-note leading-relaxed text-ink-soft"
-          >
-            Vous ne recevez rien ? Vérifiez vos courriers indésirables. Si vous avez déjà un compte
-            avec cette adresse,{" "}
-            <button
-              type="button"
-              onClick={goToLogin}
-              className="cursor-pointer text-foreground underline underline-offset-4"
+          {accountExists ? null : (
+            <p
+              data-testid="signup-help"
+              className="mt-8 border-t border-rule pt-5 text-note leading-relaxed text-ink-soft"
             >
-              connectez-vous
-            </button>{" "}
-            ou{" "}
-            <Link
-              href="/mot-de-passe-oublie"
-              className="text-foreground underline underline-offset-4"
-            >
-              réinitialisez votre mot de passe
-            </Link>
-            .
-          </p>
+              Vous ne recevez rien ? Vérifiez vos courriers indésirables. Si vous avez déjà un
+              compte avec cette adresse,{" "}
+              <button
+                type="button"
+                onClick={goToLogin}
+                className="cursor-pointer text-foreground underline underline-offset-4"
+              >
+                connectez-vous
+              </button>{" "}
+              ou{" "}
+              <Link
+                href="/mot-de-passe-oublie"
+                className="text-foreground underline underline-offset-4"
+              >
+                réinitialisez votre mot de passe
+              </Link>
+              .
+            </p>
+          )}
         </div>
       ) : (
         <>
@@ -655,13 +659,15 @@ export function LoginPage() {
           >
             {copy.title}
           </h1>
-          <p className="mt-3 leading-relaxed text-ink-soft lg:text-lg">
-            {copy.description}
-            {mode === "investor" ? (
-              // Sur téléphone, la ligne qui suit le dit déjà.
-              <span className="hidden lg:inline"> Sans carte bancaire.</span>
-            ) : null}
-          </p>
+          {copy.description ? (
+            <p className="mt-3 leading-relaxed text-ink-soft lg:text-lg">
+              {copy.description}
+              {mode === "investor" ? (
+                // Sur téléphone, la ligne qui suit le dit déjà.
+                <span className="hidden lg:inline"> Sans carte bancaire.</span>
+              ) : null}
+            </p>
+          ) : null}
           {mode === "investor" ? (
             // The explanation column is hidden below the lg breakpoint: say the promise here.
             <div
@@ -685,9 +691,8 @@ export function LoginPage() {
           ) : null}
 
           {!isSupabaseConfigured ? (
-            <Notice tone="danger" className="mt-5">
-              Connexion temporairement indisponible : les variables Supabase publiques ne sont pas
-              présentes dans ce build.
+            <Notice tone="danger" role="alert" className="mt-5">
+              Connexion momentanément indisponible. Réessayez plus tard.
             </Notice>
           ) : null}
 
@@ -770,8 +775,7 @@ export function LoginPage() {
                   />
                 </AuthField>
                 <p className="text-sm leading-relaxed text-ink-soft">
-                  L'accès pro permet de préparer une annonce. La publication et les options de
-                  référencement pourront être validées séparément.
+                  Votre accès est validé par notre équipe avant votre premier dépôt.
                 </p>
               </>
             ) : null}
@@ -804,7 +808,6 @@ export function LoginPage() {
                     autoComplete={isSignup ? "new-password" : "current-password"}
                     required
                     minLength={isSignup ? 12 : 6}
-                    placeholder={isSignup ? "12 caractères minimum" : "Votre mot de passe"}
                     aria-invalid={credentialError("password") ? true : undefined}
                     aria-describedby={
                       [
@@ -833,7 +836,7 @@ export function LoginPage() {
               </AuthField>
               {isSignup ? (
                 <p id={PASSWORD_RULE_ID} className="mt-2 text-sm leading-relaxed text-ink-soft">
-                  Au moins 12 caractères. Une phrase facile à retenir fonctionne très bien.
+                  Au moins 12 caractères.
                 </p>
               ) : (
                 <Link href="/mot-de-passe-oublie" className="text-action mt-2 text-note">
@@ -861,7 +864,7 @@ export function LoginPage() {
                   className={buttonClasses({ size: "lg", className: "w-full" })}
                 >
                   {resending
-                    ? "Envoi..."
+                    ? "Envoi…"
                     : resendCountdown > 0
                       ? `Renvoyer l'email de confirmation (${resendCountdown} s)`
                       : "Renvoyer l'email de confirmation"}
@@ -870,14 +873,14 @@ export function LoginPage() {
             ) : null}
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || !isSupabaseConfigured}
               className={buttonClasses({
                 variant: "primary",
                 size: "lg",
                 className: "mt-2 min-h-14 w-full",
               })}
             >
-              {busy ? "Chargement..." : copy.submit}
+              {busy ? copy.submitting : copy.submit}
             </button>
             {isSignup ? (
               <div className="space-y-1.5 text-sm leading-relaxed text-ink-soft">
@@ -904,7 +907,7 @@ export function LoginPage() {
 
       <p className="mt-auto pt-10">
         <Link href="/" className="text-action">
-          Retour à la présentation
+          Retour à l’accueil
         </Link>
       </p>
     </AuthPage>

@@ -213,9 +213,9 @@ function DirectoryLayout({
     <main id="contenu" data-flush-footer>
       <section
         data-under-header
-        className="on-dark grid bg-ink-black lg:min-h-[48rem] lg:grid-cols-[minmax(0,1fr)_48%]"
+        className="on-dark grid bg-ink-black lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_48%]"
       >
-        <div className="flex min-w-0 flex-col px-(--page-gutter) pt-6 pb-12 lg:pt-32 lg:pr-[4.4vw] lg:pb-18">
+        <div className="flex min-w-0 flex-col px-(--page-gutter) pt-6 pb-10 lg:pt-28 lg:pr-[4.4vw] lg:pb-14">
           <Link
             href={search.saleId ? `/sales/${search.saleId}` : "/sales"}
             className="inline-flex min-h-11 items-center gap-2 self-start text-sm text-ink-soft underline-offset-4 hover:underline"
@@ -223,15 +223,9 @@ function DirectoryLayout({
             <ArrowLeft className="size-4" aria-hidden />
             {search.saleId ? "Retour à l'annonce" : "Retour aux ventes"}
           </Link>
-          <h1 className="title-page mt-4 max-w-[8em] text-[clamp(41px,5.4vw,86px)] lg:mt-8">
-            Avocats inscrits au barreau
-          </h1>
-          <p className="mt-6 max-w-[54ch] leading-relaxed text-ink-soft">
-            Consultez les avocats du barreau compétent. Les profils bénéficiant d'une mise en avant
-            payante (ou en période d'essai de cette offre) sont signalés séparément.
-          </p>
+          <h1 className="title-page mt-4">Avocats inscrits au barreau</h1>
           {/* Le formulaire précède directement les résultats, sur mobile aussi. */}
-          <form action="/avocats" method="get" className="mt-auto pt-10 lg:pt-14">
+          <form action="/avocats" method="get" className="mt-auto pt-10">
             {search.saleId ? <input type="hidden" name="saleId" value={search.saleId} /> : null}
             <label htmlFor="lawyer-bar" className="font-semibold">
               Rechercher un barreau
@@ -270,28 +264,35 @@ function DirectoryLayout({
         </div>
       </section>
 
+      <section aria-label="Résultats de l'annuaire">{results}</section>
+
       <section
         aria-labelledby="lawyer-ranking-title"
-        className="grid gap-x-20 gap-y-4 px-(--page-gutter) py-12 lg:grid-cols-2 lg:py-18"
+        className="grid gap-x-20 gap-y-4 border-t border-rule px-(--page-gutter) py-10 lg:grid-cols-2 lg:py-12"
       >
         <h2 id="lawyer-ranking-title" className="title-row">
           Comment sont classés les avocats ?
         </h2>
-        <p className="max-w-[72ch] text-note leading-relaxed text-ink-soft">
-          La liste est d'abord limitée au barreau recherché (pour une annonce : celui du tribunal
-          qui juge la vente, hors avocat poursuivant). Les avocats bénéficiant d'une mise en avant
-          sont affichés en premier, dans une section à part, selon un niveau de priorité attribué
-          par Immojudis puis par ordre alphabétique. Les autres suivent par ordre alphabétique :
-          d'abord les avocats référencés par Immojudis, puis ceux de l'annuaire officiel du CNB.
-          Aucune note, aucun avis ni critère de qualité n'entre dans ce classement.
-        </p>
+        <div className="max-w-[72ch] space-y-3 text-note leading-relaxed text-ink-soft">
+          <p>
+            La liste est d'abord limitée au barreau recherché (pour une annonce : celui du tribunal
+            qui juge la vente, hors avocat poursuivant). Les avocats bénéficiant d'une mise en avant
+            sont affichés en premier, dans une section à part, selon un niveau de priorité attribué
+            par Immojudis puis par ordre alphabétique. Les autres suivent par ordre alphabétique :
+            d'abord les avocats référencés par Immojudis, puis ceux de l'annuaire officiel du CNB.
+            Aucune note, aucun avis ni critère de qualité n'entre dans ce classement.
+          </p>
+          <p>
+            Une mise en avant, payante ou en période d'essai, ne constitue ni une notation, ni une
+            recommandation juridique, ni une garantie de résultat. Vérifiez directement auprès de
+            l'avocat sa disponibilité et les conditions de son intervention.
+          </p>
+        </div>
       </section>
-
-      <section aria-label="Résultats de l'annuaire">{results}</section>
 
       <aside
         aria-labelledby="lawyer-prosecuting-title"
-        className="grid gap-x-20 gap-y-4 border-t border-rule px-(--page-gutter) py-14 lg:grid-cols-2 lg:py-22"
+        className="grid gap-x-20 gap-y-4 border-t border-rule px-(--page-gutter) py-10 lg:grid-cols-2 lg:py-12"
       >
         <h2 id="lawyer-prosecuting-title" className="title-row">
           Vous poursuivez une vente ?
@@ -314,13 +315,13 @@ function DirectoryLayout({
 
       <aside
         aria-labelledby="lawyer-entry-title"
-        className="grid items-end gap-x-20 gap-y-8 bg-surface px-(--page-gutter) py-14 lg:grid-cols-[minmax(0,1fr)_auto] lg:py-24"
+        className="grid items-end gap-x-20 gap-y-6 bg-surface px-(--page-gutter) py-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:py-16"
       >
         <div>
           <h2 id="lawyer-entry-title" className="title-section">
             Vous êtes avocat ?
           </h2>
-          <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-pretty">
+          <p className="mt-4 max-w-[60ch] leading-relaxed text-pretty">
             Présentez votre cabinet aux acquéreurs de votre barreau. Les mises en avant sont
             signalées « {SPONSORED_LABEL} ». Vous pouvez aussi déposer une vente à publier : elle
             est vérifiée par l'équipe Immojudis avant sa mise en ligne.
@@ -349,21 +350,12 @@ function DirectoryLayout({
   );
 }
 
-/** Sans filtre dans l'adresse : une invitation à choisir un barreau, pas tout l'annuaire. */
+/** Sans filtre dans l'adresse, le champ de recherche suffit ; l'annuaire national reste à portée. */
 function DirectoryInvitation() {
   return (
-    <SplitSection
-      id="directory-invitation-title"
-      title="Choisissez un barreau"
-      className="mx-(--page-gutter)"
-    >
-      <p className="max-w-[68ch] leading-relaxed">
-        Saisissez un barreau ou la ville d'un tribunal judiciaire (Bordeaux, Paris, Lyon…) pour
-        afficher les avocats qui y sont inscrits. Depuis la fiche d'une vente, l'annuaire s'ouvre
-        directement sur le barreau du tribunal qui juge la vente.
-      </p>
-      <CnbDirectoryLink barAssociation={null} className="mt-7" />
-    </SplitSection>
+    <div className="px-(--page-gutter) py-10 lg:py-12">
+      <CnbDirectoryLink barAssociation={null} />
+    </div>
   );
 }
 
@@ -402,9 +394,8 @@ function DirectoryResults({
         className="mx-(--page-gutter)"
       >
         <p className="max-w-[68ch] leading-relaxed">
-          Vérifiez le nom du barreau dans le champ de recherche ou revenez au dossier. Si une
-          annonce est sélectionnée, Immojudis peut aussi rechercher manuellement un avocat
-          disponible sur ce secteur.
+          Vérifiez le nom du barreau dans le champ de recherche.
+          {saleId ? " Immojudis peut aussi chercher pour vous un avocat disponible." : null}
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-4">
           {saleId ? <LawyerReferralButton saleId={saleId} className="min-h-11" /> : null}
@@ -428,35 +419,28 @@ function DirectoryResults({
           présentation de l'annuaire.
         </Notice>
       ) : null}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2 border-t border-rule px-(--page-gutter) pt-12 pb-10 lg:pt-18">
-        <h2 className="title-section">
-          {sectorLabel ? `Avocats — ${sectorLabel}` : "Annuaire des avocats"}
-        </h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2 border-t border-rule px-(--page-gutter) pt-10 pb-8 lg:pt-12">
+        <h2 className="title-section">{sectorLabel ?? "Annuaire des avocats"}</h2>
         <p role="status" className="font-semibold">
-          {profileCount} profil{profileCount > 1 ? "s" : ""}
-          {lawyers.length < profileCount ? ` · ${lawyers.length} affichés` : ""}
+          {profileCount} avocat{profileCount > 1 ? "s" : ""}
+          {lawyers.length < profileCount ? `, ${lawyers.length} affichés` : ""}
         </p>
       </div>
 
       {sponsoredLawyers.length ? (
         <section
           aria-labelledby="partner-lawyers-title"
-          className="bg-sand px-(--page-gutter) py-12 lg:py-18"
+          className="bg-sand px-(--page-gutter) py-10 lg:py-12"
         >
-          <div className="mb-9 grid items-end gap-x-20 gap-y-4 lg:grid-cols-2">
-            <h3 id="partner-lawyers-title" className="title-section text-[clamp(32px,3.2vw,50px)]">
+          <div className="mb-6 grid items-end gap-x-20 gap-y-3 lg:grid-cols-2">
+            <h3 id="partner-lawyers-title" className="title-item">
               Avocats mis en avant
             </h3>
-            <div className="leading-relaxed">
-              <p className="font-semibold">
-                {hasTrialPlacement ? "Mise en avant (essai ou payante)" : "Mise en avant payante"}
-              </p>
-              <p className="max-w-[62ch]">
-                {hasTrialPlacement
-                  ? "Ces avocats bénéficient d'une visibilité renforcée sur ce barreau : mise en avant payante ou période d'essai de cette offre."
-                  : "Ces avocats rémunèrent Immojudis pour une visibilité renforcée sur ce barreau."}
-              </p>
-            </div>
+            <p className="max-w-[62ch] leading-relaxed">
+              {hasTrialPlacement
+                ? "Ces avocats bénéficient d'une visibilité renforcée sur ce barreau : mise en avant payante ou période d'essai de cette offre."
+                : "Ces avocats rémunèrent Immojudis pour une visibilité renforcée sur ce barreau."}
+            </p>
           </div>
           <div className="border-b border-rule">
             {sponsoredLawyers.map((lawyer) => (
@@ -475,44 +459,37 @@ function DirectoryResults({
       <section
         aria-labelledby="directory-lawyers-title"
         className={cn(
-          "px-(--page-gutter) pb-14 lg:pb-22",
-          sponsoredLawyers.length && "pt-14 lg:pt-20",
+          "px-(--page-gutter) pb-12 lg:pb-16",
+          sponsoredLawyers.length && "pt-10 lg:pt-12",
         )}
       >
-        <div className="mb-9 grid items-end gap-x-20 gap-y-4 lg:grid-cols-2">
-          <h3 id="directory-lawyers-title" className="title-section text-[clamp(32px,3.2vw,50px)]">
+        <div className="mb-6 grid items-end gap-x-20 gap-y-3 lg:grid-cols-2">
+          <h3 id="directory-lawyers-title" className="title-item">
             Avocats de l'annuaire
           </h3>
-          <div className="text-note leading-relaxed text-ink-soft">
-            <p>
-              Résultats naturels · {directoryLawyers.length} fiche
-              {directoryLawyers.length > 1 ? "s" : ""} standard
+          {officialSource ? (
+            <p className="text-note leading-relaxed text-ink-soft">
+              Source :{" "}
+              <a
+                href={officialSource.datasetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline underline-offset-4"
+              >
+                {officialSource.label}
+              </a>{" "}
+              (
+              <a
+                href={officialSource.licenseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline underline-offset-4"
+              >
+                {officialSource.licenseLabel}
+              </a>
+              ), mise à jour le {formatDate(officialSource.updatedAt, officialSource.updatedAt)}.
             </p>
-            {officialSource ? (
-              <p>
-                Source :{" "}
-                <a
-                  href={officialSource.datasetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold underline underline-offset-4"
-                >
-                  {officialSource.label}
-                </a>
-                {" · "}
-                <a
-                  href={officialSource.licenseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold underline underline-offset-4"
-                >
-                  {officialSource.licenseLabel}
-                </a>
-                <br />
-                Mise à jour le {formatDate(officialSource.updatedAt, officialSource.updatedAt)}
-              </p>
-            ) : null}
-          </div>
+          ) : null}
         </div>
 
         {directoryLawyers.length ? (
@@ -528,18 +505,12 @@ function DirectoryResults({
           </div>
         ) : (
           <p className="max-w-[68ch] border-t border-rule pt-6 leading-relaxed">
-            Aucune fiche standard n'est encore publiée pour ce barreau. Les profils mis en avant
-            affichés ci-dessus restent identifiés comme tels.
+            Aucun autre avocat n'est encore référencé pour ce barreau.
           </p>
         )}
         {more}
 
-        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-20 gap-y-6">
-          <p className="max-w-[72ch] text-note leading-relaxed text-ink-soft">
-            Une mise en avant, payante ou en période d'essai, ne constitue ni une notation, ni une
-            recommandation juridique, ni une garantie de résultat. Vérifiez directement auprès de
-            l'avocat sa disponibilité et les conditions de son intervention.
-          </p>
+        <div className="mt-8">
           <CnbDirectoryLink barAssociation={barAssociation} />
         </div>
       </section>
@@ -584,8 +555,14 @@ function LawyerRow({
   upcomingSales?: LawyerUpcomingSales;
   sponsored?: boolean;
 }) {
+  const office = [lawyer.address, lawyer.city].filter(Boolean).join(", ");
+  const bar = lawyer.barAssociation ? barName(lawyer.barAssociation) : null;
+  // Le barreau a sa propre ligne : il ne compte pas comme secteur d'intervention.
+  const sectors = (
+    lawyer.coverageLabels.length ? lawyer.coverageLabels : [lawyer.matchingLabel]
+  ).filter((label) => label && barName(label).toLowerCase() !== bar?.toLowerCase());
   return (
-    <article className="grid gap-x-12 gap-y-5 border-t border-rule py-7 [contain-intrinsic-size:auto_12rem] [content-visibility:auto] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.25fr)_12rem]">
+    <article className="grid gap-x-12 gap-y-4 border-t border-rule py-5 [contain-intrinsic-size:auto_12rem] [content-visibility:auto] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.25fr)_12rem]">
       <div className="min-w-0">
         <h4 className="title-row">{lawyer.displayName}</h4>
         {sponsored ? (
@@ -593,13 +570,7 @@ function LawyerRow({
             {sponsoredPlacementLabel(lawyer.placement)}
           </p>
         ) : null}
-        <p className="mt-2 text-note text-ink-soft">
-          {[lawyer.firmName, lawyer.barAssociation].filter(Boolean).join(" · ") ||
-            "Avocat inscrit à l'annuaire"}
-        </p>
-        {!sponsored && lawyer.source === "cnb" ? (
-          <p className="text-note text-ink-soft">Annuaire officiel CNB</p>
-        ) : null}
+        {lawyer.firmName ? <p className="mt-2 text-note text-ink-soft">{lawyer.firmName}</p> : null}
         {sponsored && lawyer.profileSummary ? (
           <p className="mt-4 line-clamp-4 max-w-[52ch] text-note leading-relaxed">
             {lawyer.profileSummary}
@@ -609,21 +580,18 @@ function LawyerRow({
 
       <div className="min-w-0">
         <dl className="grid gap-y-1.5 text-note">
-          <DirectoryFact label="Cabinet">
-            {[lawyer.address, lawyer.city].filter(Boolean).join(", ") || "Adresse à confirmer"}
-          </DirectoryFact>
-          <DirectoryFact label="Intervention">
-            {lawyer.coverageLabels.slice(0, 3).join(" · ") || lawyer.matchingLabel || "À distance"}
-          </DirectoryFact>
+          {bar ? <DirectoryFact label="Barreau">{bar}</DirectoryFact> : null}
+          {office ? <DirectoryFact label="Cabinet">{office}</DirectoryFact> : null}
+          {sectors.length ? (
+            <DirectoryFact label="Intervention">{sectors.slice(0, 3).join(", ")}</DirectoryFact>
+          ) : null}
           {lawyer.oathDate ? (
             <DirectoryFact label="Serment">
               {formatDate(lawyer.oathDate, lawyer.oathDate)}
             </DirectoryFact>
           ) : null}
           {lawyer.languages.length ? (
-            <DirectoryFact label="Langues">
-              {lawyer.languages.slice(0, 4).join(" · ")}
-            </DirectoryFact>
+            <DirectoryFact label="Langues">{lawyer.languages.slice(0, 4).join(", ")}</DirectoryFact>
           ) : null}
           {sponsored ? (
             <DirectoryFact label="Enchères">
@@ -681,16 +649,6 @@ function LawyerRow({
             Site <span aria-hidden>↗</span>
           </a>
         ) : null}
-        {lawyer.source === "cnb" ? (
-          <a
-            href={cnbDirectoryHref(lawyer.barAssociation)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={CONTACT_LINK}
-          >
-            Vérifier sur le CNB <span aria-hidden>↗</span>
-          </a>
-        ) : null}
       </div>
     </article>
   );
@@ -738,7 +696,7 @@ function ProsecutedSales({
                   </span>
                   {details.length ? (
                     <span className="block text-sm font-normal break-words text-ink-soft">
-                      {details.join(" · ")}
+                      {details.join(", ")}
                     </span>
                   ) : null}
                 </span>
@@ -761,21 +719,20 @@ function ProsecutedSales({
   );
 }
 
-function CnbDirectoryLink({
-  barAssociation,
-  className,
-}: {
-  barAssociation: string | null;
-  className?: string;
-}) {
+/** « Barreau de Bordeaux » ou « Bordeaux » selon la source : le nom seul. */
+function barName(label: string): string {
+  return label.replace(/^barreau\s+(?:des\s+|de\s+|du\s+|d['’]\s*)/i, "");
+}
+
+function CnbDirectoryLink({ barAssociation }: { barAssociation: string | null }) {
   return (
     <a
       href={cnbDirectoryHref(barAssociation)}
       target="_blank"
       rel="noopener noreferrer"
-      className={buttonClasses({ className: cn("shrink-0", className) })}
+      className={buttonClasses({ className: "shrink-0" })}
     >
-      Résultats officiels du CNB <span aria-hidden>↗</span>
+      Ouvrir l'annuaire du CNB <span aria-hidden>↗</span>
     </a>
   );
 }

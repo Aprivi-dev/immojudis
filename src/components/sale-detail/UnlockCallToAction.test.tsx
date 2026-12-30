@@ -161,7 +161,7 @@ describe("PremiumFeaturePreview, outside the sale page", () => {
   it("keeps its single link to the offer, and never the line of a closed sale", () => {
     render(
       <ClosedForSaleProvider value={{ linked: true }}>
-        <PremiumFeaturePreview title="Travaux" description="Description" labels={["A"]} />
+        <PremiumFeaturePreview title="Travaux" description="Description" />
       </ClosedForSaleProvider>,
     );
     expect(
@@ -169,26 +169,5 @@ describe("PremiumFeaturePreview, outside the sale page", () => {
     ).toBe("/offres");
     expect(screen.queryByRole("link", { name: "Voir comment l’ouvrir" })).toBeNull();
     expect(screen.queryByRole("link", { name: /Débloquer/ })).toBeNull();
-  });
-
-  it("makes the link to the offer the gold button once the subscription can be bought", () => {
-    mocks.checkoutOpen.mockReturnValue(true);
-    render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" }).className).toContain(
-      "bg-gold",
-    );
-  });
-
-  it("keeps the discreet link while the subscription is closed or unknown", () => {
-    for (const open of [false, null]) {
-      mocks.checkoutOpen.mockReturnValue(open);
-      const view = render(
-        <PremiumFeaturePreview title="Titre" description="Description" labels={["A", "B"]} />,
-      );
-      const link = screen.getByRole("link", { name: "Découvrir l’offre Analyse" });
-      expect(link.className).not.toContain("bg-gold");
-      expect(link.className).toContain("text-action");
-      view.unmount();
-    }
   });
 });

@@ -58,20 +58,16 @@ describe("/offres : rendu serveur", () => {
     const { markup, text } = render({ subscriptionOpen: false });
     expect(markup).toContain('data-testid="price-note"');
     expect(text).toContain("Tarif prévu, pas encore souscriptible");
-    expect(text).toContain("Analyse : tarif prévu 59 € TTC / mois, pas encore souscriptible.");
     expect(text).toContain(
       "Quand l’abonnement sera ouvert, les règles prévues sont les suivantes.",
     );
-    expect(text).not.toContain("Analyse coûte");
-    expect(text).not.toContain(
-      "Les conditions de souscription s’affichent une fois l’offre chargée",
-    );
+    expect(text).not.toContain("Abonnement mensuel prélevé");
   });
 
   it("souscription ouverte : le prix est dit sans la mention de tarif prévu", () => {
     const { markup, text } = render({ subscriptionOpen: true });
     expect(text).toContain(
-      "Analyse est un abonnement à 59 € TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment.",
+      "Abonnement mensuel prélevé automatiquement chaque mois jusqu’à sa résiliation. Sans engagement",
     );
     expect(markup).not.toContain('data-testid="price-note"');
     expect(text).not.toContain("pas encore souscriptible");
@@ -88,10 +84,9 @@ describe("/offres : rendu serveur", () => {
     expect(closed.markup).not.toContain("offers-sale-purchase");
   });
 
-  it("souscription non connue du serveur : ne dit ni « coûte » ni « pas encore souscriptible »", () => {
+  it("souscription non connue du serveur : ne dit ni prélèvement ni « pas encore souscriptible »", () => {
     const { text } = render({ subscriptionOpen: undefined });
-    expect(text).toContain("Les conditions de souscription s’affichent une fois l’offre chargée.");
-    expect(text).not.toContain("Analyse coûte");
+    expect(text).not.toContain("Abonnement mensuel prélevé");
     expect(text).not.toContain("pas encore souscriptible");
   });
 });

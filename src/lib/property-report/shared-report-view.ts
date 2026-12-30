@@ -58,27 +58,26 @@ const URBAN_PLANNING_STATUS_LABELS: Record<UrbanPlanningItem["status"], string> 
 
 const RENOVATION_PRIORITY_LABELS: Record<
   RenovationAnalysis["priority"] | DpeAnalysis["renovationPriority"],
-  string
+  string | null
 > = {
   low: "Faible",
-  medium: "À calibrer",
+  medium: "À chiffrer",
   high: "Prioritaire",
-  unknown: "À qualifier",
+  unknown: null,
 };
 
-// « ademe » (diagnostic retrouvé dans la base ADEME) n'a pas encore de libellé sur cette page : il
-// s'affiche « À confirmer ».
-const DPE_SOURCE_LABELS: Partial<Record<NonNullable<DpeAnalysis["source"]>, string>> = {
-  source_blocks: "Données source",
+const DPE_SOURCE_LABELS: Record<NonNullable<DpeAnalysis["source"]>, string> = {
+  ademe: "Base ADEME",
+  source_blocks: "Annonce",
   documents: "Pièces du dossier",
-  risk_evidence: "Preuves de risques",
+  risk_evidence: "Risques relevés pour la vente",
 };
 
-const LOCATION_QUALITY_LABELS: Record<NearbyServicesAnalysis["locationQuality"], string> = {
-  coordinates: "Coordonnées disponibles",
-  address: "Adresse disponible",
-  commune: "Commune disponible",
-  missing: "À géocoder",
+const LOCATION_QUALITY_LABELS: Record<NearbyServicesAnalysis["locationQuality"], string | null> = {
+  coordinates: "Position du bien connue",
+  address: "Adresse connue",
+  commune: "Commune seulement",
+  missing: null,
 };
 
 const NEIGHBORHOOD_SIGNAL_STATUS_LABELS: Record<
@@ -87,15 +86,15 @@ const NEIGHBORHOOD_SIGNAL_STATUS_LABELS: Record<
 > = {
   positive: "Atout",
   watch: "À vérifier",
-  to_enrich: "À enrichir",
+  to_enrich: "À confirmer",
 };
 
 const DEMOGRAPHIC_SIGNAL_STATUS_LABELS: Record<
   DemographicAnalysis["signals"][number]["status"],
   string
 > = {
-  source_signal: "Signal source",
-  proxy: "Proxy",
+  source_signal: "D’après l’annonce",
+  proxy: "Estimation indirecte",
 };
 
 const VALUATION_CHECKPOINT_STATUS_LABELS: Record<
@@ -110,6 +109,12 @@ const VALUATION_CHECKPOINT_STATUS_LABELS: Record<
 
 function labelOf(labels: Partial<Record<string, string>>, code: string, fallback: string): string {
   return (Object.hasOwn(labels, code) ? labels[code] : undefined) ?? fallback;
+}
+
+/** Le libellé d'un code, ou `null` quand il n'y a rien à dire (code absent, inconnu ou sans donnée). */
+function knownLabel(labels: Record<string, string | null>, code: unknown): string | null {
+  const key = stringOrNumberValue(code, "");
+  return Object.hasOwn(labels, key) ? labels[key] : null;
 }
 
 function textOf(record: Record<string, unknown>, key: string): string {
@@ -134,16 +139,16 @@ function priorityLabel(code: string): string {
   return labelOf(PRIORITY_LABELS, code, code);
 }
 
-export function renovationPriorityLabel(code: unknown): string {
-  return labelOf(RENOVATION_PRIORITY_LABELS, stringOrNumberValue(code, ""), "À confirmer");
+export function renovationPriorityLabel(code: unknown): string | null {
+  return knownLabel(RENOVATION_PRIORITY_LABELS, code);
 }
 
-export function dpeSourceLabel(code: unknown): string {
-  return labelOf(DPE_SOURCE_LABELS, stringOrNumberValue(code, ""), "À confirmer");
+export function dpeSourceLabel(code: unknown): string | null {
+  return knownLabel(DPE_SOURCE_LABELS, code);
 }
 
-export function locationQualityLabel(code: unknown): string {
-  return labelOf(LOCATION_QUALITY_LABELS, stringOrNumberValue(code, ""), "À confirmer");
+export function locationQualityLabel(code: unknown): string | null {
+  return knownLabel(LOCATION_QUALITY_LABELS, code);
 }
 
 /** Indices d'occupation, de DPE ou de travaux : `{ label, source, excerpt }`. */
@@ -237,14 +242,12 @@ export function valuationCheckpointLines(value: unknown): string[] {
 /** Biens comparables encore en vente. */
 export function activeComparableLines(value: unknown): string[] {
   return lines(value, (record) => {
-    const matchLabel = textOf(record, "matchLabel");
-    const matchScore = numberValue(record.matchScore);
     const saleDate = textOf(record, "saleDate");
     const startingPrice = numberValue(record.startingPriceEur);
     const pricePerM2 = numberValue(record.pricePerM2);
     const surface = numberValue(record.surfaceM2);
     return joinParts([
-      matchLabel && matchScore != null ? `${matchLabel} (${matchScore}/100)` : matchLabel,
+      textOf(record, "matchLabel"),
       stringOrNumberValue(record.title, "Bien actif"),
       textOf(record, "city"),
       saleDate ? formatDate(saleDate) : null,

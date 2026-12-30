@@ -39,4 +39,13 @@ describe("page Contact, carte « Exercer vos droits »", () => {
       "Vous ne pouvez pas vous connecter, ou votre contrat n’apparaît pas ? Envoyez votre rétractation par le formulaire de cette page, en indiquant vos prénom et nom, l’adresse de votre compte et le contrat concerné, avec sa date.",
     );
   });
+
+  it("n'a qu'un lien vers Mes droits hors du formulaire, et pas de bloc vide sans coordonnées", () => {
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "");
+    vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_PHONE", "");
+    render(<Page />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Contact");
+    expect(screen.getAllByRole("link", { name: "Mes droits" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: /Par email/ })).toBeNull();
+  });
 });

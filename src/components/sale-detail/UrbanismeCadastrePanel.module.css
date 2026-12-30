@@ -200,12 +200,6 @@
   font-weight: 600;
 }
 
-.coordinates {
-  margin-top: 8px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .documentItem,
 .actionItem,
 .empty {

@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { SettingToggle } from "@/components/SettingToggle";
 import { useNotificationPreferenceToggle } from "@/hooks/use-notification-preference-toggle";
 import {
   consentOffered,
@@ -39,81 +40,74 @@ export function WeeklyDigestToggle({ userId, className }: { userId: string; clas
         ? "Jour du récapitulatif enregistré"
         : update.weeklyDigestEnabled
           ? "Récapitulatif hebdomadaire activé"
-          : "Récapitulatif hebdomadaire retiré",
+          : "Récapitulatif hebdomadaire désactivé",
     failed: "Récapitulatif hebdomadaire : enregistrement impossible",
   });
 
   const data = preferencesQuery.data;
   const enabled = data?.preferences.weeklyDigestEnabled ?? false;
-  if (!data || !consentOffered(data.weeklyDigestAvailable, enabled)) return null;
-  const weekday = data.preferences.weeklyDigestWeekday ?? 2;
+  const available = data?.weeklyDigestAvailable;
+  const weekday = data?.preferences.weeklyDigestWeekday ?? 2;
 
   return (
-    <div className={`${className} flex-wrap`}>
-      <label className="flex min-w-0 flex-1 items-start justify-between gap-8">
-        <span>
-          <span className="block font-semibold">
-            Recevoir « Ma semaine » : un récapitulatif par semaine
-          </span>
-          <span className="block">
-            Mes audiences des 14 prochains jours, ce qui a changé sur mes ventes suivies et les
-            nouvelles ventes de mon département
-          </span>
-          <span className="mt-1 block">
-            Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
-          </span>
-          <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
-            {enabled
-              ? data.weeklyDigestAvailable
-                ? "Récapitulatif activé. "
-                : "Récapitulatif activé ; les envois sont suspendus pour le moment. "
-              : "Un seul email par semaine, jamais le jour où un autre email d’Immojudis vous est déjà parvenu. "}
-            Les envois dépendent des informations publiées par les sources ; aucun envoi n’est
-            garanti. Dates à vérifier auprès de l’avocat poursuivant.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          checked={enabled}
-          // `aria-busy` plutôt que `disabled` : la case garde le focus pendant l'enregistrement ; le
-          // clic est ignoré tant qu'il dure.
-          aria-busy={mutation.isPending}
-          onChange={(event) => {
-            if (mutation.isPending) return;
-            mutation.mutate({
-              weeklyDigestEnabled: event.target.checked,
-              consentSource: "settings",
-            });
-          }}
-          className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-        />
-      </label>
-      {enabled ? (
-        <div className="flex w-full basis-full items-center gap-4 text-sm">
-          <label htmlFor={weekdayId} className="font-semibold">
-            Jour d’envoi
-          </label>
-          <select
-            id={weekdayId}
-            value={weekday}
-            aria-busy={mutation.isPending}
-            onChange={(event) => {
-              if (mutation.isPending) return;
-              mutation.mutate({
-                weeklyDigestWeekday: Number(event.target.value),
-                consentSource: "settings",
-              });
-            }}
-            className="field-line max-w-56"
-          >
-            {WEEKDAYS.map((day) => (
-              <option key={day.value} value={day.value}>
-                {day.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-    </div>
+    <SettingToggle
+      className={className}
+      name="Récapitulatif hebdomadaire"
+      preferences={preferencesQuery}
+      offered={consentOffered(available, enabled)}
+      checked={enabled}
+      busy={mutation.isPending}
+      onChange={(checked) =>
+        mutation.mutate({ weeklyDigestEnabled: checked, consentSource: "settings" })
+      }
+      after={
+        enabled ? (
+          <div className="flex w-full basis-full items-center gap-4 text-sm">
+            <label htmlFor={weekdayId} className="font-semibold">
+              Jour d’envoi
+            </label>
+            <select
+              id={weekdayId}
+              value={weekday}
+              aria-busy={mutation.isPending}
+              onChange={(event) => {
+                if (mutation.isPending) return;
+                mutation.mutate({
+                  weeklyDigestWeekday: Number(event.target.value),
+                  consentSource: "settings",
+                });
+              }}
+              className="field-line max-w-56"
+            >
+              {WEEKDAYS.map((day) => (
+                <option key={day.value} value={day.value}>
+                  {day.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null
+      }
+    >
+      <span className="block font-semibold">
+        Recevoir « Ma semaine » : un récapitulatif par semaine
+      </span>
+      <span className="block">
+        Mes audiences des 14 prochains jours, ce qui a changé sur mes ventes suivies et les
+        nouvelles ventes de mon département
+      </span>
+      <span className="mt-1 block">
+        Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
+      </span>
+      <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
+        {enabled
+          ? available
+            ? "Récapitulatif activé. "
+            : "Récapitulatif activé ; les envois sont suspendus pour le moment. "
+          : "Un seul email par semaine, jamais le jour où un autre email d’Immojudis vous est déjà parvenu. "}
+        Les envois dépendent des informations publiées par les sources ; aucun envoi n’est garanti.
+        Dates à vérifier auprès de l’avocat poursuivant.
+      </span>
+    </SettingToggle>
   );
 }

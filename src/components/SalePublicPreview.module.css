@@ -1,6 +1,6 @@
 /*
  * Fiche publique (visiteur non connecté), maquette « plus de boîtes » validée le 29/12/2026, selon les
- * fondations (docs/design/fondations.md) : aplats à fond perdu, filets, montants en points à compter.
+ * fondations (docs/design/fondations.md) : aplats à fond perdu, filets.
  * Titre et inscription à gauche, visuel à fond perdu à droite ; puis la bande des faits, l'analyse sur
  * fond bordeaux, et les sections. Mobile : le visuel d'abord, puis tout à la suite.
  */
@@ -107,12 +107,6 @@
   background: var(--ink-black);
 }
 
-.photo .visualTag {
-  background: var(--ink-black);
-  padding: 2px 8px;
-  color: var(--surface);
-}
-
 .illustrationPlace {
   right: auto;
   left: var(--page-gutter);
@@ -168,17 +162,8 @@
   font-weight: 600;
 }
 
-.factLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  margin-top: 2px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
 /* Cibles tactiles de 44 px (repasse design n° 20), comme les autres actions de la fiche. */
-.factLinks a,
+.factAction,
 .factLink {
   display: inline-flex;
   align-items: center;
@@ -190,6 +175,11 @@
 
 .factLink {
   margin-block: 0 -8px;
+}
+
+.factAction {
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .pastDate {
@@ -248,21 +238,13 @@
   height: 27px;
 }
 
-.ruler::before,
-.bandZone::after {
+.ruler::before {
   position: absolute;
   inset: 0;
   background: currentColor;
   opacity: 0.24;
   mask: var(--point-rows);
   content: "";
-}
-
-/* La fourchette, au milieu de la rangée. */
-.bandZone::after {
-  inset-inline: 25%;
-  background: var(--gold);
-  opacity: 1;
 }
 
 .ruler b {
@@ -301,7 +283,7 @@
 /* ── Sections ─────────────────────────────────────────────────────────── */
 
 .sec {
-  padding-block: 56px;
+  padding-block: 44px;
 }
 
 .sec > * + * {
@@ -312,74 +294,41 @@
   border-top: 1px solid var(--rule);
 }
 
-/* L'analyse : le calcul en points sur fond bordeaux, face à la loupe. */
+/* L'analyse, sur fond bordeaux. */
 .analysis {
-  display: grid;
   background: var(--brand-navy-soft);
+  padding: 48px var(--page-gutter);
 }
 
-.analysisText {
-  min-width: 0;
-  padding: 52px var(--page-gutter);
-}
-
-.painting {
-  position: relative;
-  min-height: 420px;
-  overflow: hidden;
-  order: -1;
-  mask-image: linear-gradient(#000 82%, transparent);
-}
-
-.painting img {
-  object-fit: cover;
-  object-position: 100% 88%;
-}
-
-.cascade {
+/* Les montants publics d'un côté, les lignes réservées de l'autre. */
+.cascadeColumns {
+  display: grid;
+  gap: 32px 72px;
   margin-top: 26px;
 }
 
 .cascadeRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px 20px;
+  align-items: baseline;
+  gap: 6px 20px;
   border-top: 1px solid var(--rule);
-  padding: 16px 0;
-}
-
-.cascadeRow dt {
+  padding: 12px 0;
   line-height: 1.4;
 }
 
-.cascadeRow dd {
-  display: contents;
-}
-
-/* Les points passent sous le nom et le montant sur mobile. */
-.cascadeRow svg {
-  max-width: 100%;
-  height: auto;
-}
-
-.cascadeRow svg,
-.hollow {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.cascadeRow:last-child[data-cascade-line="reserved"] {
+.cascadeRow:last-child {
   border-bottom: 1px solid var(--rule);
 }
 
 .cascadeValue {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
 }
 
-/* Hypothèses des frais à la mise à prix, sous le montant, avec le lien du simulateur. */
+/* Hypothèses des frais à la mise à prix, sous le montant. */
 .cascadeHypotheses {
   grid-column: 1 / -1;
   color: var(--ink-soft);
@@ -387,7 +336,6 @@
   line-height: 1.45;
 }
 
-.cascadeHypotheses a,
 .nextSale a {
   color: var(--brand-navy);
   font-weight: 600;
@@ -395,56 +343,18 @@
   text-underline-offset: 4px;
 }
 
-.cascadeLegend {
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
 /* Ce qui ouvre les lignes réservées, dit une fois au-dessus d'elles. */
 .reservedTier {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 28px;
+  margin-bottom: 12px;
   font-weight: 600;
-}
-
-.reservedTier + .cascade {
-  margin-top: 12px;
-}
-
-/* Une ligne réservée : la même rangée de points vides pour toutes, qui ne dit rien de la valeur. */
-.hollow {
-  height: 27px;
-  background: currentColor;
-  opacity: 0.5;
-  mask: var(--point-hollow) 0 0 / 10px 10px round;
-}
-
-.ceiling dt {
-  font-family: var(--font-display);
-  font-size: 27px;
-  font-size-adjust: 0.386;
-  font-weight: 500;
-  line-height: 1.05;
-}
-
-.ceiling .hollow {
-  background: var(--gold-light);
-  opacity: 1;
 }
 
 .nextSale {
   margin-top: 22px;
   max-width: 64ch;
-  color: var(--ink-soft);
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.dossierNote {
-  border-bottom: 1px solid var(--rule);
-  padding-block: 22px;
   color: var(--ink-soft);
   font-size: 15px;
   line-height: 1.5;
@@ -505,14 +415,7 @@
   content: "";
 }
 
-.description {
-  max-width: 62ch;
-  font-size: 17px;
-  line-height: 1.6;
-}
-
-.sourceNote,
-.officialSources {
+.sourceNote {
   color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.5;
@@ -618,76 +521,9 @@
   line-height: 1.55;
 }
 
-/* Repliée par défaut : « Cette vente en clair ». */
-.fold {
-  border-bottom: 1px solid var(--rule);
-}
-
-.fold summary {
-  padding-block: 14px;
-  list-style: none;
-}
-
-.fold summary::-webkit-details-marker {
-  display: none;
-}
-
-.foldTitle,
-.foldHint {
-  display: block;
-}
-
-.foldHint {
-  color: var(--ink-soft);
-  font-size: 15px;
-  font-weight: 400;
-}
-
-.foldBody {
-  display: grid;
-  gap: 22px;
-  padding: 8px 0 28px;
-}
-
-.procedureText,
-.catalogueNote {
+.procedureText {
   max-width: 78ch;
   line-height: 1.6;
-}
-
-.tiers {
-  display: grid;
-  gap: 22px 48px;
-}
-
-.tierTitle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-size-adjust: none;
-  font-weight: 600;
-}
-
-.tierTitle svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.tier p,
-.catalogueNote {
-  margin-top: 6px;
-  color: var(--ink-soft);
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.catalogueNote strong {
-  display: block;
-  color: var(--brand-navy);
-  font-weight: 600;
 }
 
 /* Marché local : les chiffres mis en phrase. */
@@ -878,25 +714,7 @@
     grid-column: auto;
   }
 
-  .cascadeRow {
-    grid-template-columns: 200px minmax(0, 1fr) 92px;
-  }
-
   .cascadeRow svg,
-  .hollow {
-    grid-column: 2 / -1;
-    grid-row: 1;
-  }
-
-  .cascadeRow[data-cascade-line="public"] svg {
-    grid-column: 2;
-  }
-
-  .cascadeValue {
-    grid-column: 3;
-    text-align: right;
-  }
-
   .steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-top: 44px !important;
@@ -917,10 +735,6 @@
   .steps .stepNow::before {
     top: -12px;
     left: 0;
-  }
-
-  .tiers {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .furtherList :global(.ruled-link) > span {
@@ -948,25 +762,15 @@
   }
 
   .sec {
-    padding-block: 104px;
+    padding-block: 64px;
   }
 
   .analysis {
-    grid-template-columns: minmax(0, 1fr) min(640px, 44vw);
+    padding-block: 64px;
   }
 
-  .analysisText {
-    padding: 96px 0 96px var(--page-gutter);
-  }
-
-  .painting {
-    min-height: 0;
-    order: 0;
-    mask-image: linear-gradient(90deg, transparent, #000 9%);
-  }
-
-  .painting img {
-    object-position: 100% 100%;
+  .cascadeColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .pair {
@@ -981,8 +785,8 @@
   }
 
   .closing {
-    gap: 88px;
-    padding-block: 104px;
+    gap: 64px;
+    padding-block: 64px;
   }
 }
 

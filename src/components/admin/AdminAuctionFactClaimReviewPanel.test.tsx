@@ -86,7 +86,7 @@ describe("AdminAuctionFactClaimReviewPanel", () => {
     ).toBeTruthy();
     expect(await screen.findByText("Appartement T3")).toBeTruthy();
     expect(screen.getByText("Valeur extraite")).toBeTruthy();
-    expect(screen.getByText("Valeur canonique actuelle")).toBeTruthy();
+    expect(screen.getByText("Valeur affichée aujourd’hui")).toBeTruthy();
     expect(screen.getByText(/Mise à prix : 92 000/)).toBeTruthy();
     expect(screen.getByText("Preuve · Annonce")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Ouvrir la source/ }).getAttribute("href")).toBe(
@@ -156,7 +156,7 @@ describe("AdminAuctionFactClaimReviewPanel", () => {
     renderPanel();
 
     fireEvent.click(await screen.findByRole("button", { name: "Confirmer la valeur (inchangée)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirmer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la valeur" }));
 
     await waitFor(() => expect(mocks.review).toHaveBeenCalled());
     expect(mocks.review.mock.calls[0][0]).toEqual({
@@ -171,9 +171,9 @@ describe("AdminAuctionFactClaimReviewPanel", () => {
     renderPanel();
 
     fireEvent.click(await screen.findByRole("button", { name: "Rejeter" }));
-    const confirm = screen.getByRole("button", { name: "Confirmer" }) as HTMLButtonElement;
+    const confirm = screen.getByRole("button", { name: "Rejeter ce fait" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Justification obligatoire"), {
+    fireEvent.change(screen.getByLabelText("Justification (8 caractères au moins)"), {
       target: { value: "La source est contradictoire." },
     });
     expect(confirm.disabled).toBe(false);
@@ -191,11 +191,11 @@ describe("AdminAuctionFactClaimReviewPanel", () => {
     mocks.review.mockRejectedValue(new Error("La valeur canonique a changé."));
     renderPanel();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Marquer conflit" }));
-    fireEvent.change(screen.getByLabelText("Justification obligatoire"), {
+    fireEvent.click(await screen.findByRole("button", { name: "Signaler un conflit" }));
+    fireEvent.change(screen.getByLabelText("Justification (8 caractères au moins)"), {
       target: { value: "Écart à contrôler." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Confirmer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le conflit" }));
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("La valeur canonique a changé."));
   });
@@ -245,12 +245,10 @@ describe("AdminAuctionFactClaimReviewPanel", () => {
 
     expect(await screen.findByText("Conflit déjà enregistré")).toBeTruthy();
     expect(screen.getByText("Motif : Valeur source contredite.")).toBeTruthy();
-    expect(
-      screen.getByText(/lancer une nouvelle collecte ou attendre une nouvelle observation/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/Lancez ou attendez une nouvelle collecte/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Confirmer la valeur (inchangée)" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Rejeter" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Marquer conflit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Signaler un conflit" })).toBeNull();
     expect(mocks.review).not.toHaveBeenCalled();
   });
 });

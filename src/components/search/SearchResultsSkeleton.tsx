@@ -9,11 +9,10 @@ export function SearchResultsSkeleton() {
         <div className={`${styles.facts} space-y-3`}>
           <div className="h-7 w-4/5 bg-surface-tint" />
           <div className="h-4 w-3/5 bg-surface-tint" />
-          <div className="h-9 w-3/4 bg-surface-tint" />
+          <div className="h-5 w-3/4 bg-surface-tint" />
         </div>
-        <div className={`${styles.price} space-y-3`}>
+        <div className={styles.price}>
           <div className="h-8 w-32 bg-surface-tint" />
-          <div className="h-14 w-28 bg-surface-tint" />
         </div>
       </div>
     </div>

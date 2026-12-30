@@ -124,11 +124,11 @@ describe("report export from the listing", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Désactiver le lien du rapport" }));
 
     await screen.findByRole("button", { name: "Partager le rapport" });
-    expect(screen.getByRole("button", { name: "Rapport sauvegardé" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mettre à jour le rapport" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Désactiver le lien du rapport" })).toBeNull();
     expect(mocks.fetchReports).toHaveBeenCalledOnce();
     // Le rapport en cache reste celui du compte : l'export repart de lui, sans nouvelle sauvegarde.
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledWith({ reportId: "report-open" }));
     expect(mocks.save).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe("report export from the listing", () => {
     const confirm = vi.spyOn(window, "confirm");
     renderActions();
     // Le rapport est chargé : le lien échu n'est pas « nouveau ».
-    await screen.findByRole("button", { name: "Rapport sauvegardé" });
+    await screen.findByRole("button", { name: "Mettre à jour le rapport" });
     expect(screen.queryByRole("button", { name: "Générer un nouveau lien" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Partager le rapport" }));
     await waitFor(() => expect(mocks.share).toHaveBeenCalledWith({ reportId: "report-expired" }));
@@ -195,7 +195,7 @@ describe("report export from the listing", () => {
     });
     const expired = renderActions();
     // Le rapport est chargé : le lien échu n'est plus « actif ».
-    await screen.findByRole("button", { name: "Rapport sauvegardé" });
+    await screen.findByRole("button", { name: "Mettre à jour le rapport" });
     expect(screen.getByRole("button", { name: "Partager le rapport" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Désactiver le lien du rapport" })).toBeNull();
     expired.unmount();
@@ -249,9 +249,9 @@ describe("report export from the listing", () => {
       (screen.getByRole("button", { name: "Sauvegarder le rapport" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect((screen.getByRole("button", { name: "Export PDF" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByRole("button", { name: "Télécharger le PDF" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     mocks.loading = false;
     view.update();
     fireEvent.click(screen.getByRole("button", { name: "Sauvegarder le rapport" }));
@@ -268,8 +268,8 @@ describe("report export from the listing", () => {
       plan: null,
     });
     renderActions({ simulation, requireSimulation: true });
-    await screen.findByRole("button", { name: "Rapport sauvegardé" });
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    await screen.findByRole("button", { name: "Mettre à jour le rapport" });
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledWith({ reportId: "report-new" }));
     expect(mocks.save).toHaveBeenCalledOnce();
     expect(mocks.save).toHaveBeenCalledWith({
@@ -279,7 +279,7 @@ describe("report export from the listing", () => {
 
   it("cannot silently export defaults while the current simulation is unavailable", () => {
     renderActions({ requireSimulation: true });
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.exportPdf).not.toHaveBeenCalled();
   });
@@ -287,19 +287,19 @@ describe("report export from the listing", () => {
   it("does not reuse another account's cached report on the same property", async () => {
     mocks.fetchReports.mockResolvedValue({ reports: [{ id: "report-account-a" }], plan: null });
     const view = renderActions();
-    await screen.findByRole("button", { name: "Rapport sauvegardé" });
+    await screen.findByRole("button", { name: "Mettre à jour le rapport" });
     mocks.user = { id: "account-b" };
     mocks.fetchReports.mockResolvedValue({ reports: [], plan: null });
     view.update();
-    expect(screen.queryByRole("button", { name: "Rapport sauvegardé" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mettre à jour le rapport" })).toBeNull();
     await waitFor(() => expect(mocks.fetchReports).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledWith({ reportId: "report-new" }));
     expect(mocks.exportPdf).not.toHaveBeenCalledWith({ reportId: "report-account-a" });
   });
   it("saves a report, exports that report and starts the download", async () => {
     renderActions();
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("PDF exporté."));
     expect(mocks.save).toHaveBeenCalledWith({
       data: { saleId: "sale-1", reportKind: "opportunity" },
@@ -312,8 +312,8 @@ describe("report export from the listing", () => {
   it("reuses an existing report", async () => {
     mocks.fetchReports.mockResolvedValue({ reports: [{ id: "report-existing" }], plan: null });
     renderActions();
-    await screen.findByRole("button", { name: "Rapport sauvegardé" });
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    await screen.findByRole("button", { name: "Mettre à jour le rapport" });
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     await waitFor(() =>
       expect(mocks.exportPdf).toHaveBeenCalledWith({ reportId: "report-existing" }),
     );
@@ -322,7 +322,7 @@ describe("report export from the listing", () => {
   it("does not download or announce success after a denied export", async () => {
     mocks.exportPdf.mockRejectedValue(new ForbiddenError("Export PDF réservé à l’offre Analyse."));
     renderActions();
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith("Export PDF réservé à l’offre Analyse."),
     );
@@ -332,7 +332,7 @@ describe("report export from the listing", () => {
   it("requires authentication before any report write or export", () => {
     mocks.user = null;
     renderActions();
-    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
     expect(mocks.navigate).toHaveBeenCalledWith("/login?redirect=%2F&mode=investor&reason=offre");
     expect(mocks.fetchReports).not.toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
@@ -348,8 +348,8 @@ describe("report of a sale unlocked by the free account", () => {
     renderActions({ unlockedSale: true });
 
     // Le rapport, avec son lien encore ouvert, est chargé avant de vérifier l'absence du partage.
-    await screen.findByRole("button", { name: "Rapport sauvegardé" });
-    expect(screen.getByRole("button", { name: "Export PDF" })).toBeTruthy();
+    await screen.findByRole("button", { name: "Mettre à jour le rapport" });
+    expect(screen.getByRole("button", { name: "Télécharger le PDF" })).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: /Partager le rapport|Copier le lien|nouveau lien/ }),
     ).toBeNull();

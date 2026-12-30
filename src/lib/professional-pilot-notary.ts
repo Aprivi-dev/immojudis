@@ -245,7 +245,7 @@ export function buildNotaryPilot(sale: AuctionSale): PilotDefinition {
     description:
       "Préparez une offre notariale à partir des conditions publiées, des pièces disponibles et de vos hypothèses financières.",
     priceLabel: "Prix ou offre envisagée",
-    packetLabel: "Dossier de décision — vente notariale",
+    packetLabel: "Dossier de décision, vente notariale",
     counterpartyLabel: "Office notarial",
     counterparty,
     facts,

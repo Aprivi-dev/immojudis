@@ -44,7 +44,6 @@ describe("page de confirmation des liens d'email", () => {
     expect(mocks.verifyOtp).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(button).toBeTruthy();
-    expect(screen.getByText(/rien n’est validé tant que vous n’avez pas cliqué/)).toBeTruthy();
   });
 
   it("vérifie le jeton au clic, efface-le de l'adresse et mène vers l'adresse de retour du site", async () => {
@@ -218,7 +217,7 @@ describe("page de confirmation des liens d'email", () => {
   });
 
   it.each([
-    ["magiclink", "Me connecter", "/login", /Vous connecter/],
+    ["magiclink", "Se connecter", "/login", /Vous connecter/],
     ["invite", "Accepter l’invitation", "/contact", /contactez la personne/],
     ["email_change", "Confirmer le changement", "/compte", /reprenez le changement/],
   ])(
@@ -276,7 +275,7 @@ describe("page de confirmation des liens d'email", () => {
     ["signup", "Confirmer mon adresse"],
     ["recovery", "Choisir un nouveau mot de passe"],
     ["email_change", "Confirmer le changement"],
-    ["magiclink", "Me connecter"],
+    ["magiclink", "Se connecter"],
     ["invite", "Accepter l’invitation"],
   ])("propose le bouton du type %s", async (type, label) => {
     open(`?token_hash=${HASH}&type=${type}`);

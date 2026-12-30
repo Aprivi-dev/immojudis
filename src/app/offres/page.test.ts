@@ -83,13 +83,11 @@ describe("métadonnées de /offres", () => {
     vi.unstubAllEnvs();
     const content = props?.content as {
       openFeeRegimes: readonly string[];
-      benefits: { title: string }[];
-      unlockedItems: string;
+      analysisFeatures: readonly string[];
     };
     expect(content.openFeeRegimes).toEqual(["tribunal"]);
-    expect(content.benefits[0]?.title).toBe("Une enchère plafond chiffrée");
-    expect(content.unlockedItems).toContain("l’enchère plafond");
-    expect(content.unlockedItems).not.toContain("offre plafond");
+    expect(content.analysisFeatures[0]).toContain("Enchère plafond (ventes au tribunal) chiffrée");
+    expect(content.analysisFeatures.join(" ")).not.toContain("offre plafond");
   });
 
   it("transmet le prix de l'achat à l'unité seulement quand le checkout l'ouvre", () => {

@@ -21,8 +21,6 @@ export type CompactResultsProps = {
   returnTo: string;
   locked: boolean;
   analysisLocked: boolean;
-  /** Compte reconnu, liste publique gardée le temps de la vérification : ligne d'accès neutre. */
-  verifying?: boolean;
   isLoading: boolean;
   selectedSaleId: string | null;
   hoveredSaleId: string | null;
@@ -30,8 +28,6 @@ export type CompactResultsProps = {
   onSelect: (saleId: string | null) => void;
   /** Ventes que le compte Découverte a débloquées. */
   unlockedIds: ReadonlySet<string>;
-  /** Le déblocage gratuit du compte est lu et n'a pas servi (ligne d'accès du tableau). */
-  freeUnlockAvailable: boolean;
   /** Pépites publiables : une icône « Pépite », avec son texte pour lecteur d'écran. */
   pepiteSaleIds?: ReadonlySet<string>;
   /** Parmi les pépites, celles dont le bien est dans le périmètre d'un PPRi (mention courte). */

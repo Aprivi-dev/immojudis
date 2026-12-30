@@ -24,4 +24,14 @@ describe("page À propos : ce que le site ne fait pas", () => {
     expect(text).toContain("Il ne remplace ni la lecture des pièces, ni votre avocat.");
     expect(text).not.toMatch(/bonnes? affaires?/i);
   });
+
+  it("a un titre sobre et renvoie l'origine des données à la page Couverture", () => {
+    render(<Page />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("À propos d’Immojudis");
+    expect(
+      screen
+        .getByRole("link", { name: "Couverture et fraîcheur des données" })
+        .getAttribute("href"),
+    ).toBe("/couverture");
+  });
 });

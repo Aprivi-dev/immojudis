@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Check from "lucide-react/dist/esm/icons/check.js";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2.js";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2.js";
+import X from "lucide-react/dist/esm/icons/x.js";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
 import { updateAlertNotification } from "@/lib/client-api";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { AlertEmailRecapToggle } from "@/components/AlertEmailRecapToggle";
 import { alertReasonLabel } from "@/lib/alert-reasons";
 import { formatPercent } from "@/lib/format/numbers";
@@ -72,30 +72,18 @@ export default function AlertNotificationPanel({
   return (
     <div
       role="dialog"
-      aria-label="Notifications d'alertes"
+      aria-label="Notifications"
       className={
         mobile
           ? "mt-3 w-full overflow-hidden bg-surface text-left text-brand-navy"
           : "absolute right-0 top-full z-50 mt-4 w-[min(27rem,calc(100vw-2rem))] overflow-hidden bg-surface text-brand-navy shadow-xl"
       }
     >
-      <div className="flex items-center justify-between border-b border-rule py-3 pr-3 pl-5">
-        <div>
-          <p className="title-row">Alertes</p>
+      <div className="border-b border-rule px-5 py-3">
+        <p className="title-row">Notifications</p>
+        {unreadCount ? (
           <p className="mt-0.5 text-sm text-ink-soft">{`${unreadCount} non lue${unreadCount > 1 ? "s" : ""}`}</p>
-        </div>
-        <button
-          type="button"
-          aria-label="Rafraîchir"
-          onClick={() => void onRefresh()}
-          className="inline-grid size-11 cursor-pointer place-items-center text-ink-soft transition-colors hover:text-brand-navy"
-        >
-          {isFetching ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4" />
-          )}
-        </button>
+        ) : null}
       </div>
 
       {/* Un compte gratuit reçoit un récapitulatif par semaine, l'offre Analyse un par jour. */}
@@ -106,9 +94,11 @@ export default function AlertNotificationPanel({
 
       <div className="max-h-[28rem] overflow-y-auto">
         {isError ? (
-          <p role="alert" className="px-5 py-7 text-danger">
-            Notifications indisponibles. Utilisez « Rafraîchir » pour réessayer.
-          </p>
+          <LoadErrorNotice
+            title="Vos notifications n’ont pas pu être chargées."
+            onRetry={() => void onRefresh()}
+            retrying={isFetching}
+          />
         ) : isLoading ? (
           <div className="flex items-center gap-2 px-5 py-7 text-ink-soft">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -136,9 +126,12 @@ export default function AlertNotificationPanel({
             />
           ))
         ) : (
-          <p className="px-5 py-7 leading-relaxed">
-            Aucune nouvelle vente pour vos alertes pour le moment.
-          </p>
+          <div className="px-5 py-7 leading-relaxed">
+            <p>Aucune nouvelle vente pour vos alertes pour le moment.</p>
+            <Link href="/alertes" onClick={onClose} className="text-action">
+              Voir mes alertes
+            </Link>
+          </div>
         )}
       </div>
     </div>
@@ -182,7 +175,7 @@ function NotificationItem({
             ))}
             {notification.marketDiscountPct != null ? (
               <span className="text-success">
-                {formatPercent(notification.marketDiscountPct)} sous la valeur estimée (base DVF)
+                {formatPercent(notification.marketDiscountPct)} sous la valeur estimée
               </span>
             ) : null}
           </div>
@@ -208,7 +201,7 @@ function NotificationItem({
             onClick={onDismiss}
             className="inline-grid size-11 cursor-pointer place-items-center text-ink-soft transition-colors hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Trash2 className="h-4 w-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       </div>

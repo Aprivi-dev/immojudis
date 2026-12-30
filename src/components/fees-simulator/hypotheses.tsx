@@ -1,37 +1,12 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import {
-  DEFAULTS,
-  DMTO_DEFAULT_RATE,
-  DMTO_RATE_BY_DEPARTMENT,
-  DMTO_TABLE_DATE,
-  DMTO_TEMPORARY_INCREASE_END,
-} from "@/lib/profitability";
+import { DEFAULTS, DMTO_DEFAULT_RATE, DMTO_TEMPORARY_INCREASE_END } from "@/lib/profitability";
 import { FEES_SIMULATOR_DEPARTMENTS } from "./departments";
 import { formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
 import { AmountField, Field } from "./fields";
 
-/** « 11 départements (05, 06… et 976) à 5,81 % », un groupe par taux de la table, du plus haut au plus bas. */
-function departmentsBelowDefault(): string {
-  const codesByRate = new Map<number, string[]>();
-  for (const [code, rate] of Object.entries(DMTO_RATE_BY_DEPARTMENT).sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    codesByRate.set(rate, [...(codesByRate.get(rate) ?? []), code]);
-  }
-  const list = new Intl.ListFormat("fr", { type: "conjunction" });
-  return list.format(
-    [...codesByRate]
-      .sort(([a], [b]) => b - a)
-      .map(
-        ([rate, codes]) =>
-          `${codes.length} département${codes.length > 1 ? "s" : ""} (${list.format(codes)}) à ${formatShareAsPercent(rate, 2)}`,
-      ),
-  );
-}
-
-const DEPARTMENT_HINT = `Taux de ${formatShareAsPercent(DMTO_DEFAULT_RATE, 2)} par défaut, sauf ${departmentsBelowDefault()} (tableau DGFiP au ${DMTO_TABLE_DATE}). La hausse à 5 % de la part départementale est temporaire (actes passés jusqu’au ${DMTO_TEMPORARY_INCREASE_END}) et ne s’applique pas aux primo-accédants d’une résidence principale : vérifiez le taux avec votre avocat.`;
+const DEPARTMENT_HINT = `Le taux des droits de mutation suit le département choisi (${formatShareAsPercent(DMTO_DEFAULT_RATE, 2)} par défaut). La hausse à 5 % de la part départementale est temporaire (actes passés jusqu’au ${DMTO_TEMPORARY_INCREASE_END}) et ne s’applique pas aux primo-accédants d’une résidence principale : vérifiez le taux avec votre avocat.`;
 
 /** Hypothèses de frais communes aux deux sens du calcul (valeurs saisies, telles quelles). */
 export type Hypotheses = {

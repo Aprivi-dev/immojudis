@@ -93,7 +93,7 @@ describe("ListingPreparation", () => {
     expect(screen.queryByLabelText(/Niveau de détail/)).toBeNull();
     expect(container.textContent).not.toContain("130 critères");
     expect(container.textContent).not.toContain("12 informations essentielles");
-    expect(screen.getByRole("heading", { name: "L’essentiel à savoir" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "À vérifier avant d’enchérir" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Voir les .* informations à compléter/ }));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/Surface.*information manquante/);
@@ -198,7 +198,7 @@ describe("ListingPreparation", () => {
       />,
     );
 
-    const block = screen.getByRole("region", { name: "L’essentiel à savoir" });
+    const block = screen.getByRole("region", { name: "À vérifier avant d’enchérir" });
     expect(block.id).toBe("points-a-verifier");
     // Le point relevé dans les pièces dit déjà ce que dit la pastille : pas de doublon.
     expect(screen.getAllByText("Occupation à confirmer").length).toBeGreaterThan(0);
@@ -209,23 +209,10 @@ describe("ListingPreparation", () => {
     );
   });
 
-  it("leads with the starting price reminder and gathers the missing information on one line", () => {
-    render(
-      <ListingChecks
-        sale={sale({ occupancy_status: "occupied" })}
-        points={[]}
-        startingPriceSignal={{
-          title: "La mise à prix est un prix de départ",
-          text: "Les enchères partent de ce montant : le prix final dépendra des enchères.",
-          todo: "fixez votre plafond avant l’audience.",
-        }}
-      />,
-    );
+  it("gathers the missing information on one line", () => {
+    render(<ListingChecks sale={sale({ occupancy_status: "occupied" })} points={[]} />);
 
-    const block = screen.getByRole("region", { name: "L’essentiel à savoir" });
-    const rows = within(block).getAllByRole("listitem");
-    expect(rows[0].textContent).toContain("La mise à prix est un prix de départ");
-    expect(rows[0].textContent).toContain("Que faire : fixez votre plafond avant l’audience.");
+    const block = screen.getByRole("region", { name: "À vérifier avant d’enchérir" });
     // Aucune ligne « Manquante » : les informations absentes tiennent dans une seule mention.
     expect(within(block).queryByText("Manquante")).toBeNull();
     const missing = within(block).getByText("Absent du dossier").closest("p")?.textContent;

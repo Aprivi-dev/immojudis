@@ -1630,7 +1630,7 @@ describe("integrated listing", () => {
     selectTab("Quartier");
     expect(await screen.findByText("Section AB n° 123")).toBeTruthy();
     expect(screen.getByText("Référence cadastrale à recouper")).toBeTruthy();
-    expect(screen.getByText("Point géocodé · à recouper")).toBeTruthy();
+    expect(screen.getAllByText("Parcelle probable").length).toBeGreaterThan(0);
     expect(mocks.fetchUrbanism).toHaveBeenCalledWith(EXAMPLE_SALE_RECORDS.bordeaux.sale.id);
     live.unmount();
 

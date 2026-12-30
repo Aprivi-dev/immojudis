@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import AlertTriangle from "lucide-react/dist/esm/icons/alert-triangle.js";
 import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
 import ChevronRight from "lucide-react/dist/esm/icons/chevron-right.js";
-import Play from "lucide-react/dist/esm/icons/play.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -107,13 +106,11 @@ export function AdminHomePage() {
   return (
     <AdminShell
       title="Vue d’ensemble"
-      description="À traiter : alertes, Agent IA, demandes RGPD, mises en relation et collectes."
       onRefresh={() => void refresh()}
       isRefreshing={isRefreshing}
       primaryAction={
-        <Link href="/admin/operations" className="admin-button-primary">
-          <Play className="size-4" />
-          Lancer une collecte
+        <Link href="/admin/operations" className="admin-button-secondary">
+          Ouvrir les collectes
         </Link>
       }
     >
@@ -133,22 +130,18 @@ export function AdminHomePage() {
       ) : null}
 
       <div className="space-y-3">
-        <AdminPanel className="flex items-start gap-4 p-5 sm:gap-5 sm:p-6">
+        <AdminPanel className="flex items-start gap-3 p-5 sm:p-6">
           <span
-            className={`grid size-12 shrink-0 place-items-center rounded-full sm:size-14 ${
-              health === "loading"
-                ? "bg-slate-300 text-white"
-                : healthy
-                  ? "bg-emerald-600 text-white"
-                  : "bg-amber-500 text-white"
+            className={`mt-1 shrink-0 ${
+              health === "loading" ? "text-ink-soft" : healthy ? "text-success" : "text-warning"
             }`}
           >
             {health === "loading" ? (
-              <RefreshCw className="size-7 animate-spin" />
+              <RefreshCw className="size-5 animate-spin" aria-hidden />
             ) : healthy ? (
-              <CheckCircle className="size-8" />
+              <CheckCircle className="size-5" aria-hidden />
             ) : (
-              <AlertTriangle className="size-7" />
+              <AlertTriangle className="size-5" aria-hidden />
             )}
           </span>
           <div className="min-w-0 flex-1">
@@ -166,16 +159,16 @@ export function AdminHomePage() {
                           ? `Surveillance arrêtée depuis le ${formatShortDateTime(operations.lastHealthRunAt)}`
                           : "Surveillance arrêtée : aucune mesure de santé"
                         : health === "intervention"
-                          ? "Une intervention est requise"
+                          ? interventionTitle(failedRuns ?? 0, openAlerts ?? 0)
                           : "Aucune alerte ni échec récent"}
             </h2>
-            <p className="mt-2 text-sm text-ink-soft">
-              {data?.checkedAt
-                ? `Exécutions ${error ? "vérifiées pour la dernière fois" : "vérifiées"} ${formatRelativeTime(data.checkedAt)} · santé calculée sur les exécutions récentes, les alertes ouvertes et la surveillance`
-                : "Les résultats apparaîtront après la vérification du tableau de bord."}
-            </p>
+            {data?.checkedAt ? (
+              <p className="mt-1 text-sm text-ink-soft">
+                {error ? "Dernière vérification" : "Vérifié"} {formatRelativeTime(data.checkedAt)}
+              </p>
+            ) : null}
             {health === "error" ? (
-              <div role="alert" className="mt-3 text-sm text-red-700">
+              <div role="alert" className="mt-3 text-sm text-danger">
                 <p>{queryErrorMessage(error, "Erreur de chargement admin")}</p>
                 <button type="button" className="admin-button-secondary mt-3" onClick={retry}>
                   Réessayer
@@ -195,39 +188,6 @@ export function AdminHomePage() {
 
         <LawyerReferralsSection />
         <PublicationsSection />
-
-        <AdminPanel className="p-5">
-          <AdminSectionHeading
-            title="Retours de la semaine"
-            description="Ce que disent les comptes, à lire chaque lundi (30 minutes)."
-          />
-          <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-            <li>
-              <Link href="/admin/pilotage" className="font-semibold text-gold-text underline">
-                Pilotage
-              </Link>{" "}
-              : retours « Utile / Pas pertinent », questionnaire de la liste d’attente, parcours.
-            </li>
-            <li>
-              <Link
-                href="/admin/comptes?onglet=inscriptions"
-                className="font-semibold text-gold-text underline"
-              >
-                Inscriptions
-              </Link>{" "}
-              : nouveaux comptes, essais qui finissent, essais finis sans activité.
-            </li>
-            <li>
-              <Link
-                href="/admin/quality?onglet=pepites"
-                className="font-semibold text-gold-text underline"
-              >
-                Pépites
-              </Link>{" "}
-              : compteurs, presque-pépites, retours négatifs par vente.
-            </li>
-          </ul>
-        </AdminPanel>
       </div>
     </AdminShell>
   );
@@ -254,23 +214,21 @@ function SecondFactorWarning({ exposures }: { exposures: AdminSecondFactorExposu
         className="flex items-center gap-2 font-semibold text-warning"
       >
         <AlertTriangle className="size-4" aria-hidden />
-        Second facteur non exigé
+        Double authentification non obligatoire
       </h2>
       <p className="mt-2">
-        L’administration n’exige pas de second facteur alors que{" "}
-        {exposures.map((exposure) => SECOND_FACTOR_EXPOSURE_LABELS[exposure]).join(" et que ")}. Un
-        mot de passe volé suffirait pour agir.
+        Un mot de passe volé suffirait pour agir dans l’administration, alors que{" "}
+        {exposures.map((exposure) => SECOND_FACTOR_EXPOSURE_LABELS[exposure]).join(" et que ")}.
       </p>
       <p className="mt-2">
-        Enregistrez d’abord votre second facteur (code à 6 chiffres donné par une application) sur
-        la page Sécurité. Rendez-le ensuite obligatoire en suivant la procédure « Ouverture des
-        paiements », section 6 (docs/runbooks/ouverture-paiements.md).
+        Activez-la d’abord sur votre compte, puis rendez-la obligatoire dans les réglages du
+        serveur.
       </p>
       <Link
         href="/admin/securite"
         className="mt-3 inline-flex items-center gap-1 font-semibold text-gold-text"
       >
-        Ouvrir la page Sécurité <ChevronRight className="size-4" />
+        Sécurité du compte <ChevronRight className="size-4" />
       </Link>
     </section>
   );
@@ -286,7 +244,17 @@ function summaryCount(run: AuctionRun, key: string): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** Santé des collectes en une ligne : dernière exécution, volumes, file, échecs récents. */
+/** Ce qui demande une intervention, en nombres : « 2 collectes en échec, 1 alerte ouverte ». */
+function interventionTitle(failedRuns: number, openAlerts: number): string {
+  return [
+    failedRuns ? quantity(failedRuns, "collecte en échec", "collectes en échec") : null,
+    openAlerts ? quantity(openAlerts, "alerte ouverte", "alertes ouvertes") : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Dernière collecte en une ligne ; la file, les échecs et les erreurs seulement quand il y en a. */
 function CollectionsLine({ data }: { data: AdminDashboardRunsData }) {
   const run = data.runs[0] ?? null;
   const collected = run ? summaryCount(run, "collected") : null;
@@ -295,9 +263,11 @@ function CollectionsLine({ data }: { data: AdminDashboardRunsData }) {
   const facts = [
     collected === null ? null : quantity(collected, "collectée", "collectées"),
     integrated === null ? null : quantity(integrated, "intégrée", "intégrées"),
-    `${formatInteger(data.stats.queuedRuns)} en file`,
-    `${formatInteger(data.stats.runningRuns)} en cours`,
-    quantity(data.stats.failedRuns, "échec récent", "échecs récents"),
+    data.stats.queuedRuns ? `${formatInteger(data.stats.queuedRuns)} en file` : null,
+    data.stats.runningRuns ? `${formatInteger(data.stats.runningRuns)} en cours` : null,
+    data.stats.failedRuns
+      ? quantity(data.stats.failedRuns, "échec récent", "échecs récents")
+      : null,
     errors ? quantity(errors, "erreur à inspecter", "erreurs à inspecter") : null,
   ].filter(Boolean);
   return (
@@ -305,7 +275,7 @@ function CollectionsLine({ data }: { data: AdminDashboardRunsData }) {
       <span className="font-semibold text-brand-navy">Collectes :</span>
       {run ? (
         <>
-          <span>dernière exécution</span>
+          <span>dernière</span>
           <StatusPill status={run.status} />
           <span>
             {runSourceName(run.source)}
@@ -313,9 +283,9 @@ function CollectionsLine({ data }: { data: AdminDashboardRunsData }) {
           </span>
         </>
       ) : (
-        <span>aucune exécution trouvée</span>
+        <span>aucune pour le moment</span>
       )}
-      <span>· {facts.join(" · ")}</span>
+      {facts.length ? <span>· {facts.join(" · ")}</span> : null}
       <Link
         href="/admin/operations"
         className="inline-flex items-center gap-1 font-semibold text-gold-text"
@@ -348,7 +318,7 @@ function TodoLine({ children, action }: { children: ReactNode; action?: ReactNod
 }
 
 function Unavailable({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-red-700">{children}</p>;
+  return <p className="text-sm text-danger">{children}</p>;
 }
 
 const PILOT_TAB_HREF = "/admin/agent-ia?onglet=pilote";

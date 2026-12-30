@@ -9,7 +9,6 @@ export const metadata: Metadata = { title: "Page introuvable" };
 export default function NotFound() {
   return (
     <StatusPage
-      note="Erreur 404"
       title="Page introuvable"
       description="La page demandée n’existe pas ou a été déplacée. Cherchez une vente par ville, département ou région, ou revenez à l’accueil."
       actions={

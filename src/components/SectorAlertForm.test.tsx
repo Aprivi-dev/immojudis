@@ -58,16 +58,9 @@ describe("SectorAlertForm", () => {
   });
 
   it("transmet le consentement seulement quand la case est cochée, avec la version du texte vu", async () => {
-    render(
-      <SectorAlertForm
-        criteria={{ department: "33" }}
-        actionLabel="Recevoir les nouvelles ventes de ce secteur"
-      />,
-    );
+    render(<SectorAlertForm criteria={{ department: "33" }} />);
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Recevoir les nouvelles ventes de ce secteur" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Créer l’alerte" }));
     await waitFor(() => expect(state.create).toHaveBeenCalled());
     expect(state.create.mock.calls[0][1]).toEqual({
       emailRecap: SECTOR_ALERT_EMAIL_CONSENT_TEXTS.weekly.version,

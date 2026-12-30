@@ -218,7 +218,7 @@ function PropertyReportWorkspace({
         className="text-action disabled:opacity-50"
       >
         <Save className="h-4 w-4" />
-        {report ? "Rapport sauvegardé" : "Sauvegarder le rapport"}
+        {report ? "Mettre à jour le rapport" : "Sauvegarder le rapport"}
       </button>
       <button
         type="button"
@@ -229,7 +229,7 @@ function PropertyReportWorkspace({
         className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink-black px-6 font-semibold text-surface transition-colors hover:bg-brand-navy-soft disabled:opacity-50"
       >
         <Download className="h-4 w-4" />
-        {exportMutation.isPending ? "Export..." : "Export PDF"}
+        {exportMutation.isPending ? "Préparation…" : "Télécharger le PDF"}
       </button>
       {unlockedSale ? null : (
         <button

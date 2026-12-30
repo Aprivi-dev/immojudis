@@ -1,13 +1,8 @@
-const CLOUD_COLLECTION_SOURCES = ["petites_affiches", "cessions_etat"] as const;
-
-export function collectionTransportNote(source: string): string | null {
-  if (source === "all") {
-    return "Toutes les sources inclut Petites Affiches et Cessions État, téléchargées via Supabase. Un seul lancement suffit.";
-  }
-  if (CLOUD_COLLECTION_SOURCES.some((item) => item === source)) {
-    return "Les pages de cette source sont téléchargées via Supabase, puis extraites et intégrées par le collecteur. Le résultat apparaît dans cette même exécution.";
-  }
-  return null;
+/** Précision sous le choix de la source, avant de lancer une collecte. */
+export function collectionScopeNote(source: string): string | null {
+  return source === "all"
+    ? "Comprend Petites Affiches et Cessions de l’État : un seul lancement suffit."
+    : null;
 }
 
 export function collectionSourceResults(summary: Record<string, unknown>) {

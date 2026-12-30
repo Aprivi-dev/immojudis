@@ -30,10 +30,10 @@ describe("page Préparer une enchère", () => {
     );
     expect(
       steps().map((step) => within(step).getByRole("heading", { level: 2 }).textContent),
-    ).toEqual(PREPARATION_STEPS.map((step, index) => `Étape ${index + 1} : ${step.title}`));
+    ).toEqual(PREPARATION_STEPS.map((step, index) => `${index + 1}. ${step.title}`));
   });
 
-  it("relie chaque étape à ses articles puis à ses outils, et rien d'autre", () => {
+  it("relie chaque étape à ses outils puis à ses articles, et rien d'autre", () => {
     render(<Page />);
     const items = steps();
     PREPARATION_STEPS.forEach((step, index) => {
@@ -41,18 +41,32 @@ describe("page Préparer une enchère", () => {
         .getAllByRole("link")
         .map((link) => [plain(link.textContent), link.getAttribute("href")]);
       expect(links, step.id).toEqual([
-        ...preparationStepArticles(step.id).map((article) => [plain(article.title), article.href]),
         ...step.tools.map((tool) => [tool.label, tool.href]),
+        ...preparationStepArticles(step.id).map((article) => [plain(article.title), article.href]),
       ]);
     });
   });
 
-  it("renvoie au guide, au glossaire de référence et à Comment ça marche", () => {
+  it("replie les guides au-delà des premiers, en disant combien il en reste", () => {
+    render(<Page />);
+    const items = steps();
+    PREPARATION_STEPS.forEach((step, index) => {
+      const count = preparationStepArticles(step.id).length;
+      const details = items[index]!.querySelector("details");
+      if (count <= 3) return expect(details, step.id).toBeNull();
+      expect(details?.open, step.id).toBe(false);
+      expect(details?.querySelector("summary")?.textContent).toBe(
+        `Voir les ${count - 2} autres guides`,
+      );
+      expect(details?.querySelectorAll("a")).toHaveLength(count - 2);
+    });
+  });
+
+  it("renvoie au guide et au glossaire de référence", () => {
     render(<Page />);
     for (const [name, href] of [
-      ["le guide des ventes immobilières judiciaires", "/ventes-immobilieres-judiciaires"],
-      ["le glossaire des enchères immobilières", "/ressources/glossaire-encheres-immobilieres"],
-      ["Comment ça marche", "/comment-ca-marche"],
+      ["le guide des ventes judiciaires", "/ventes-immobilieres-judiciaires"],
+      ["le glossaire", "/ressources/glossaire-encheres-immobilieres"],
     ]) {
       expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(href);
     }

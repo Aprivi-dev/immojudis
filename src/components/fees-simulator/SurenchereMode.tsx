@@ -6,7 +6,7 @@ import { minimumSurenchere } from "@/lib/surenchere";
 import type { SurenchereReminder } from "@/lib/surenchere-reminder";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { AmountField, AmountPoints, toAmount } from "./fields";
-import { PriceASaleLink, ResultNote, ResultRule, SimulatorForm, SimulatorResult } from "./panels";
+import { ResultNote, ResultRule, SalesLink, SimulatorForm, SimulatorResult } from "./panels";
 import { SimulatorDisclaimer } from "./SimulatorDisclaimer";
 
 export const DEFAULT_SURENCHERE_PRICE = 100_000;
@@ -91,7 +91,7 @@ export function SurenchereMode({
         ) : null}
 
         <SimulatorDisclaimer />
-        <PriceASaleLink />
+        <SalesLink />
       </SimulatorResult>
     </>
   );

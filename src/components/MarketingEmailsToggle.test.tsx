@@ -78,7 +78,7 @@ describe("MarketingEmailsToggle", () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][0]).toMatchObject({ marketingEmailsEnabled: false });
     await waitFor(() =>
-      expect(mocks.success).toHaveBeenCalledWith("Nouveautés et offres retirées"),
+      expect(mocks.success).toHaveBeenCalledWith("Nouveautés et offres désactivées"),
     );
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { unbrokenTime } from "@/lib/format/dates";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -308,9 +309,11 @@ export function ListingOverview({
                     sourceName={sale.source_name}
                     sourceUrl={sale.source_url}
                   >
-                    {closesAt
-                      ? `Clôture le ${saleMoment(closesAt, timeZone)}`
-                      : saleMoment(eventDate, timeZone)}
+                    {unbrokenTime(
+                      closesAt
+                        ? `Clôture le ${saleMoment(closesAt, timeZone)}`
+                        : saleMoment(eventDate, timeZone),
+                    )}
                   </AiReviewField>
                   {publicDateFact ? (
                     <PublicListingFactSource fact={publicDateFact} compact />
@@ -339,7 +342,7 @@ export function ListingOverview({
           <div className={frame.cell}>
             <dt>Prochaine visite</dt>
             <dd>
-              <span className={frame.value}>{keyFacts.nextVisit}</span>
+              <span className={frame.value}>{unbrokenTime(keyFacts.nextVisit)}</span>
             </dd>
           </div>
         ) : null}
@@ -919,22 +922,12 @@ export function ListingDescription({
       <h3 id="listing-description-title" className={`title-row ${styles.heading}`}>
         Description
       </h3>
-      <p className={`${styles.body} mb-6`}>
-        {description.length > 360
-          ? `${description.slice(0, 360).replace(/\s+\S*$/, "")}…`
-          : description}
+      <p className={styles.body}>{description}</p>
+      <p className={`${styles.muted} mb-6 mt-3`}>
+        {hasBlockedField
+          ? "Certaines valeurs sont masquées jusqu’à leur vérification."
+          : "Synthèse des données de la fiche. Elle ne remplace pas le texte de l’annonce."}
       </p>
-      <details id="description-ia">
-        <summary className="ruled-link">Lire la synthèse du dossier</summary>
-        <div className="pb-6">
-          <p className={`${styles.muted} mb-3`}>
-            {hasBlockedField
-              ? "Certaines valeurs sont momentanément masquées jusqu’à vérification de la relecture IA."
-              : "Synthèse issue des données de la fiche. Elle ne remplace pas le texte source."}
-          </p>
-          <p className={styles.body}>{description}</p>
-        </div>
-      </details>
       {originalDiffers ? (
         <details>
           <summary className="ruled-link">Afficher le texte de l’annonce source</summary>
@@ -962,19 +955,21 @@ export function ListingDescription({
 
 /**
  * Ce que dit la position du bien sur la carte : un point au centre de la commune (précision
- * `municipality`) ne désigne pas le bien ; une précision absente ou inconnue n'est pas vérifiée ; un
- * point que le pipeline n'a pas pu recouper avec la source (`unverified_source_coordinates`) est à
- * vérifier. Rien à dire pour une position à l'adresse, à la parcelle ou à la rue.
+ * `municipality`) ne désigne pas le bien ; une précision inconnue, ou un point que le pipeline n'a pas pu
+ * recouper avec la source (`unverified_source_coordinates`), n'est qu'approximatif.
  */
-function locationPositionNotes(
+function locationPositionNote(
   sale: Pick<AuctionSale, "location_precision" | "quality_flags">,
-): string[] {
-  const notes: string[] = [];
-  if (isMunicipalityCenter(sale)) notes.push("Centre de la commune");
-  else if (isUnverifiedPrecision(sale)) notes.push("Précision non vérifiée");
-  const flags = Array.isArray(sale.quality_flags) ? sale.quality_flags : [];
-  if (flags.includes("unverified_source_coordinates")) notes.push("Position à vérifier");
-  return notes;
+): string {
+  if (isMunicipalityCenter(sale)) return "Position approximative : centre de la commune.";
+  if (
+    isUnverifiedPrecision(sale) ||
+    (Array.isArray(sale.quality_flags) &&
+      sale.quality_flags.includes("unverified_source_coordinates"))
+  ) {
+    return "Position approximative, à vérifier dans les pièces du dossier.";
+  }
+  return "Position à vérifier dans les pièces du dossier.";
 }
 
 export function ListingLocation({
@@ -989,7 +984,6 @@ export function ListingLocation({
   const coordinates = listingCoordinates(sale);
   const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
   const address = cityReview.blocked ? null : listingAddress(sale);
-  const positionNotes = coordinates && !cityReview.blocked ? locationPositionNotes(sale) : [];
   const price = positiveListingNumber(sale.starting_price_eur);
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
@@ -1031,14 +1025,11 @@ export function ListingLocation({
             {address || "Adresse non renseignée"}
           </AiReviewField>
         </p>
-        {positionNotes.length ? (
-          <p className={`${styles.muted} font-semibold`} data-testid="location-position-note">
-            {positionNotes.join(" · ")}
+        {coordinates && !cityReview.blocked ? (
+          <p className={styles.muted} data-testid="location-position-note">
+            {locationPositionNote(sale)}
           </p>
         ) : null}
-        <p className={styles.muted}>
-          Localisation indicative. À vérifier dans les pièces du dossier.
-        </p>
         {coordinates && !cityReview.blocked ? (
           <div className="flex flex-wrap gap-x-6">
             <StreetViewDialog target={{ ...coordinates, address }} className="text-action" />

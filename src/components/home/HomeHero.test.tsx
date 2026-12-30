@@ -62,9 +62,9 @@ describe("premier écran", () => {
     );
     expect(text).not.toContain("mises à jour le");
     // Rendu serveur : celui du visiteur. L'action principale est le catalogue, sans compte.
-    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Explorer les ventes/);
-    expect(markup).toMatch(/<a[^>]*href="\/login\?mode=investor"[^>]*>Créer mon compte/);
-    expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Voir l’exemple complet/);
+    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Voir les ventes/);
+    expect(markup).toMatch(/<a[^>]*href="\/login\?mode=investor"[^>]*>Créer un compte/);
+    expect(markup).toMatch(/<a[^>]*href="\/annonce-exemple"[^>]*>Voir une fiche exemple/);
     expect(markup).not.toContain("<em");
   });
 
@@ -72,7 +72,7 @@ describe("premier écran", () => {
     const markup = renderToStaticMarkup(<HomeHero example={example} summary={null} />);
     expect(markup).not.toContain("ventes à venir");
     expect(markup).not.toContain("Données collectées");
-    expect(markup).toContain("Créer mon compte");
+    expect(markup).toContain("Créer un compte");
   });
 
   it("accorde la ligne du catalogue, et tait une date ou un nombre de départements inconnus", () => {
@@ -132,7 +132,7 @@ describe("premier écran", () => {
       );
       expect(masked).toContain("Immojudis réunit les ventes immobilières des tribunaux, lit");
       expect(masked).toContain(
-        "Les ventes des tribunaux judiciaires, réunies sur une seule carte.",
+        "Toutes les ventes des tribunaux judiciaires, dans une seule recherche.",
       );
       expect(masked).not.toMatch(/l’État|notaire/);
     } finally {
@@ -214,7 +214,7 @@ describe("ordre de grandeur des frais", () => {
 describe("home closing and questions", () => {
   it("finit sur le catalogue, sans chiffre", () => {
     const markup = renderToStaticMarkup(<HomeClosing />);
-    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Commencer par la carte/);
+    expect(markup).toMatch(/<a[^>]*href="\/sales"[^>]*>Voir les ventes/);
     expect(visibleText(markup)).not.toMatch(/\d/);
   });
 

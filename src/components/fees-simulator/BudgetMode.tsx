@@ -7,7 +7,7 @@ import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatPrice, formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
 import { AmountField, CostLines, CostPoints, toAmount } from "./fields";
 import { HypothesesFields, type Hypotheses } from "./hypotheses";
-import { PriceASaleLink, ResultNote, ResultRule, SimulatorForm, SimulatorResult } from "./panels";
+import { ResultNote, ResultRule, SalesLink, SimulatorForm, SimulatorResult } from "./panels";
 import { SimulatorDisclaimer } from "./SimulatorDisclaimer";
 
 export const DEFAULT_SIMULATOR_BUDGET = 150_000;
@@ -59,7 +59,7 @@ export function BudgetMode({
           lead={
             <AmountField
               label="Budget total"
-              hint="Tout compris : prix d’adjudication, frais d’acquisition et travaux. Le simulateur cherche le prix maximal qui tient dans cette somme."
+              hint="Prix d’adjudication, frais d’acquisition et travaux compris."
               value={budget}
               onChange={onBudgetChange}
               slider
@@ -138,8 +138,7 @@ export function BudgetMode({
             )}
           </p>
           <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-            C’est une avance de trésorerie : le calendrier de l’enchère plafond la retranche du
-            solde du prix à payer ensuite, elle ne s’ajoute donc pas au budget total ci-dessus.
+            Elle est déduite du prix à payer : elle ne s’ajoute pas au budget total.
           </p>
         </ResultRule>
 
@@ -149,7 +148,7 @@ export function BudgetMode({
           prévoyez-les en plus si votre budget doit aussi les couvrir.
         </p>
         <SimulatorDisclaimer />
-        <PriceASaleLink />
+        <SalesLink />
       </SimulatorResult>
     </>
   );

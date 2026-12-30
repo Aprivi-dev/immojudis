@@ -5,7 +5,6 @@ import Heart from "lucide-react/dist/esm/icons/heart.js";
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import Plus from "lucide-react/dist/esm/icons/plus.js";
 import dynamic from "next/dynamic";
-import { HomePainting } from "@/components/home/HomePainting";
 import { Terme } from "@/components/ceiling/Terme";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import { PepiteBlockLazy } from "@/components/sale-detail/PepiteBlockLazy";
@@ -54,7 +53,7 @@ import {
   PARTIAL_RIGHTS_BAND,
   type PublicMarketGapBand,
 } from "@/lib/market-gap-band";
-import { publicSaleDescription } from "@/lib/public-sale-description";
+import { landSurface, saleAmenities } from "@/lib/public-sale-description";
 import { saleCityName } from "@/lib/search/city-name";
 import { getDisplaySurface } from "@/lib/surface";
 import {
@@ -74,7 +73,7 @@ import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open"
 // ses textes, ni de `plans.ts` (budget de JavaScript client, voir `check-build-budgets.mjs`).
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 import type { SalePublicProcedure } from "@/lib/sale-procedure";
-import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
+import { lawyerRequirementLabel } from "@/lib/sale-procedure-labels";
 import {
   saleDisplayTime,
   saleHeadline,
@@ -107,7 +106,7 @@ const SalePublicRentalMarketLazy = dynamic(() =>
 );
 
 /**
- * Frise et dépliant « Cette vente en clair » de la section « La vente », chargés à part : du texte
+ * Frise et déroulement de la section « La vente », chargés à part : du texte
  * sous la ligne de flottaison, rendu par le serveur comme le reste (budget de JavaScript client).
  */
 const SalePublicSaleStepsLazy = dynamic(() =>
@@ -178,13 +177,6 @@ export function publicSaleVenueCopy(venueType: SaleVenueType) {
   return VENUE_COPY[venueType];
 }
 
-/** Position de la mise à prix sur la réglette de la fourchette (décor, sans chiffre). */
-const BAND_POSITION: Partial<Record<PublicMarketGapBand, string>> = {
-  under: "12%",
-  near: "50%",
-  above: "88%",
-};
-
 /**
  * Écart de la mise à prix au marché local, en trois bandes et sans chiffre (le pourcentage et la
  * fourchette restent à l'offre Analyse et à la vente débloquée). Affichée seulement quand la base
@@ -200,19 +192,6 @@ function MarketGapBandNote({ band, saleId }: { band: PublicMarketGapBand; saleId
       <p className={styles.marketBandLabel}>
         <span data-nosnippet="">{MARKET_GAP_BAND_LABELS[band]}</span>
       </p>
-      {isBand ? (
-        // Réglette : la fourchette au milieu, la mise à prix avant, dedans ou après. Le libellé
-        // ci-dessus dit déjà la même chose : décor, ignoré des lecteurs d'écran.
-        <div aria-hidden>
-          <div className={`${styles.ruler} ${styles.bandZone}`}>
-            <b style={{ left: BAND_POSITION[band] }} />
-          </div>
-          <div className={styles.rulerLabels}>
-            <span>Bas de fourchette</span>
-            <span>Haut de fourchette</span>
-          </div>
-        </div>
-      ) : null}
       {isBand ? (
         <p className={styles.marketBandNote}>{MARKET_GAP_BAND_STARTING_PRICE_NOTE}</p>
       ) : null}
@@ -262,7 +241,6 @@ export function SalePublicPreview({
   procedure,
   returnTo,
   requestedHash = "",
-  adjudicationStatisticsEnabled = false,
   openFeeRegimes,
   rentReference = null,
   housingTension = null,
@@ -283,8 +261,6 @@ export function SalePublicPreview({
   procedure: SalePublicProcedure;
   returnTo: string;
   requestedHash?: string;
-  /** The statistics of the tribunal are only announced while their flag is open. */
-  adjudicationStatisticsEnabled?: boolean;
   /** Fee regimes whose bid ceiling is open (see `parseOpenFeeRegimes`); absent: every regime whose rules are defined. */
   openFeeRegimes?: readonly FeeRegimeKey[];
   /** Loyer de la commune (carte ANIL) et zonage tendu, lus par le serveur : section « Marché local ». */
@@ -317,7 +293,6 @@ export function SalePublicPreview({
   // its terms are needed here: the light vocabulary module keeps the fee rules out of this bundle.
   const feeRegimeKeys = feeRegimeKeysForVenue(procedure.venueType, openFeeRegimes);
   const ceilingTerms = ceilingTermsFor(feeRegimeKeys);
-  const venueCopy = publicSaleVenueCopy(procedure.venueType);
   const state = procedure.venueType === "state";
   const notary = procedure.venueType === "notary";
   const price = preview.starting_price_eur != null && preview.starting_price_eur > 0;
@@ -353,6 +328,7 @@ export function SalePublicPreview({
   const photoCount = Math.max(0, preview.photo_count ?? 0);
   const morePhotos = photoCount > (photo?.url ? 1 : 0);
   const surface = seoSurface(preview.app_surface_m2);
+  const land = landSurface(preview);
   const hearingDate = formatDate(due.date, null, timeZone);
   const hearingTime = saleHearingTime(due.date, timeZone);
   const displayTime = saleDisplayTime(due.date, timeZone);
@@ -428,8 +404,19 @@ export function SalePublicPreview({
             <dt>Pièces</dt>
             <dd className={styles.num}>
               {rooms}
-              {bedrooms ? ` · ${bedrooms} chambre${bedrooms > 1 ? "s" : ""}` : ""}
+              {bedrooms ? `, dont ${bedrooms} chambre${bedrooms > 1 ? "s" : ""}` : ""}
             </dd>
+          </div>
+        ) : bedrooms ? (
+          <div className={styles.fact}>
+            <dt>Chambres</dt>
+            <dd className={styles.num}>{bedrooms}</dd>
+          </div>
+        ) : null}
+        {land && land !== surface ? (
+          <div className={styles.fact}>
+            <dt>Terrain</dt>
+            <dd className={styles.num}>{land}</dd>
           </div>
         ) : null}
         {place ? (
@@ -506,58 +493,45 @@ export function SalePublicPreview({
         </dd>
       </div>
     ) : null;
-  // Lieu et conditions de la vente, sous l'inscription : « Trouver un avocat » et « Estimer les
-  // frais » y restent, sous « Pour enchérir ».
-  const saleFactRows = (
-    <>
-      {tribunal ? (
+  // Lieu de l'audience et condition pour enchérir : au tribunal seulement. Chez le notaire et pour l'État,
+  // l'annonce ne les publie pas, et une case vide n'apprend rien (le déroulement est dit dans « La vente »).
+  const saleFactRows =
+    procedure.venueType === "state" || notary ? null : (
+      <>
+        {tribunal ? (
+          <div className={frame.cell}>
+            <dt>Lieu</dt>
+            <dd>
+              {preview.tribunal_code ? (
+                <Link
+                  href={tribunalPath ?? tribunalCodePagePath(preview.tribunal_code)}
+                  className={`${frame.value} ${styles.factLink}`}
+                >
+                  {tribunal}
+                </Link>
+              ) : (
+                <span className={frame.value}>{tribunal}</span>
+              )}
+            </dd>
+          </div>
+        ) : null}
         <div className={frame.cell}>
-          <dt>Lieu</dt>
+          <dt>Pour enchérir</dt>
           <dd>
-            {preview.tribunal_code ? (
+            <span className={frame.value}>{lawyerRequirementLabel(procedure)}</span>
+            {procedure.lawyerRequired === true ? (
               <Link
-                href={tribunalPath ?? tribunalCodePagePath(preview.tribunal_code)}
-                className={`${frame.value} ${styles.factLink}`}
+                href={`/avocats?saleId=${encodeURIComponent(saleId)}`}
+                className={styles.factAction}
               >
-                {tribunal}
+                Trouver un avocat
               </Link>
-            ) : (
-              <span className={frame.value}>{tribunal}</span>
-            )}
+            ) : null}
           </dd>
         </div>
-      ) : null}
-      <div className={frame.cell}>
-        <dt>{state ? "Mode de cession" : "Type de vente"}</dt>
-        <dd className={frame.value}>
-          {state ? "À consulter dans le dossier" : saleVenueLabel(procedure.venueType)}
-        </dd>
-      </div>
-      <div className={frame.cell}>
-        <dt>{state ? "Démarches" : notary ? "Participation" : "Pour enchérir"}</dt>
-        <dd>
-          {state ? (
-            <span className={frame.value}>Conditions précisées par le service vendeur</span>
-          ) : notary ? (
-            <span className={frame.value}>Modalités à consulter dans le dossier</span>
-          ) : (
-            <>
-              <span className={frame.value}>{lawyerRequirementLabel(procedure)}</span>
-              {procedure.lawyerRequired === true ? (
-                <span className={styles.factLinks} data-testid="public-lawyer-links">
-                  <Link href={`/avocats?saleId=${encodeURIComponent(saleId)}`}>
-                    Trouver un avocat
-                  </Link>
-                  <Link href="/simulateur-frais-encheres">Estimer les frais (avocat compris)</Link>
-                </span>
-              ) : null}
-            </>
-          )}
-        </dd>
-      </div>
-    </>
-  );
-  const description = publicSaleDescription(preview);
+      </>
+    );
+  const amenities = saleAmenities(preview);
   // Le calcul en cascade (N5) : lignes publiques remplies, lignes réservées nommées. Les valeurs réservées
   // ne sont jamais envoyées à un visiteur sans compte, et aucun chiffre n'est inventé (« 000 000 € » était lu
   // comme une valeur par les robots et les assistants).
@@ -633,7 +607,7 @@ export function SalePublicPreview({
           <p className={styles.signupText}>{signupSentence}</p>
           <div className={styles.signupRow}>
             <Link href={accountLink} rel="nofollow" className={styles.primary} ref={setSignup}>
-              Créer mon compte gratuit
+              Créer un compte
             </Link>
             <p className={styles.signupLine} data-testid="public-signup-line">
               {FREE_ACCESS_LINE}
@@ -664,20 +638,13 @@ export function SalePublicPreview({
       )}
     </div>
   );
-  const venueSentence = saleVenueSentence(procedure.venueType);
-  // Ligne sous le titre : lieu · type de vente · date et heure, ou statut (la référence est dans le titre).
-  const headingLine = [
-    department
-      ? `${department.name} (${department.code})`
-      : preview.department
-        ? `Département ${preview.department}`
-        : null,
-    hearingMoment && !over
-      ? `${venueSentence}${due.closing ? " · clôture" : procedure.venueType === "tribunal" ? ", audience" : ""} le ${hearingMoment}`
-      : venueSentence,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // Ligne sous le titre : le lieu, et le statut d'une vente qui n'est plus à venir. Le type de vente est
+  // dans la pastille, la date dans la bande des faits.
+  const departmentLine = department
+    ? `${department.name} (${department.code})`
+    : preview.department
+      ? `Département ${preview.department}`
+      : null;
   const showMarket = Boolean(rentReference?.source.startsWith("anil_") || housingTension);
   const showAlert = Boolean(preview.department && !verifyingAccount);
 
@@ -730,15 +697,17 @@ export function SalePublicPreview({
               {shortHeading}
               <span className={styles.reference}>Réf. {saleReference(saleId)}</span>
             </h1>
-            <p className={frame.subtitle}>
-              {headingLine}
-              {over ? (
-                <>
-                  {" · "}
-                  <strong>{over.status}</strong>
-                </>
-              ) : null}
-            </p>
+            {departmentLine || over ? (
+              <p className={frame.subtitle}>
+                {departmentLine}
+                {over ? (
+                  <>
+                    {departmentLine ? ", " : null}
+                    <strong>{over.status}</strong>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
             <div className={frame.tags}>
               <SaleProcedureBadge procedure={procedure} />
               <SalePublicDeadlineLazy sale={preview} />
@@ -761,10 +730,11 @@ export function SalePublicPreview({
             <SalePublicIllustrationLazy propertyType={preview.property_type ?? null} />
           )}
           {/* Sans photo : l'illustration du type de bien, toujours signalée (docs/design/fondations.md). */}
-          <span className={styles.visualTag} aria-hidden>
-            {photo?.url ? "Photo de l’annonce" : "Illustration"}
-            {photo?.url && morePhotos ? ` · 1 / ${photoCount}` : null}
-          </span>
+          {photo?.url ? null : (
+            <span className={styles.visualTag} aria-hidden>
+              Illustration
+            </span>
+          )}
           {city && !photo?.url ? <span className={styles.illustrationPlace}>{city}</span> : null}
           {/* Les autres photos sont réservées au compte. Sans lien : l'invitation au compte est celle du
               haut de la fiche, à côté (N5). */}
@@ -775,11 +745,6 @@ export function SalePublicPreview({
                 {photoCount} photo{photoCount > 1 ? "s" : ""}
               </span>
               <span>avec un compte gratuit</span>
-              {photo?.url ? (
-                <span className="sr-only">
-                  Photo 1 sur {photoCount}, les autres avec un compte gratuit
-                </span>
-              ) : null}
             </p>
           ) : null}
           {photo?.url ? (
@@ -792,7 +757,7 @@ export function SalePublicPreview({
         <div className={frame.strip}>
           {priceBlock}
           {saleDateRow ? <dl className={styles.saleFacts}>{saleDateRow}</dl> : null}
-          <dl className={styles.saleFacts}>{saleFactRows}</dl>
+          {saleFactRows ? <dl className={styles.saleFacts}>{saleFactRows}</dl> : null}
         </div>
         {shownMarketGapBand ? (
           <MarketGapBandNote band={shownMarketGapBand} saleId={saleId} />
@@ -825,33 +790,20 @@ export function SalePublicPreview({
           </div>
         ) : null}
         <section className={`on-dark ${styles.analysis}`} aria-labelledby="public-teaser-title">
-          <div className={styles.analysisText}>
-            <h2 id="public-teaser-title" className="title-section">
-              L’analyse de cette vente
-            </h2>
-            <SalePublicCeilingCascade lines={cascadeLines} />
-            {/* Les prix de la suite, dès la fiche publique : personne ne devrait créer un compte pour
+          <h2 id="public-teaser-title" className="title-section">
+            L’analyse de cette vente
+          </h2>
+          <SalePublicCeilingCascade lines={cascadeLines} />
+          {/* Les prix de la suite, dès la fiche publique : personne ne devrait créer un compte pour
                 apprendre ce que coûte la vente suivante. Texte composé sur le serveur
                 (`publicNextSalePricesText`) ; absent, l'achat est fermé. Pas de bouton ici : une seule
                 invitation par écran (N5), celle du haut de la fiche, puis la barre du bas. */}
-            {nextSalePrices && !verifyingAccount ? (
-              <p data-testid="public-next-sale" className={styles.nextSale}>
-                {nonBreakingUnits(nextSalePrices)}
-              </p>
-            ) : null}
-          </div>
-          <div className={styles.painting}>
-            <HomePainting name="retable-pieces" alt="" sizes="(min-width: 1024px) 44vw, 100vw" />
-          </div>
+          {nextSalePrices && !verifyingAccount ? (
+            <p data-testid="public-next-sale" className={styles.nextSale}>
+              {nonBreakingUnits(nextSalePrices)}
+            </p>
+          ) : null}
         </section>
-        {/* « Mon dossier » (statut, enchère plafond) : ce que le compte gratuit ajoute, sans le montrer.
-            Hors du bloc « L’analyse » : le plafond noté est le sien, pas un calcul promis. */}
-        <p className={`${styles.wrap} ${styles.dossierNote}`} data-testid="public-dossier-teaser">
-          {/* Sans régime de frais ouvert, aucun plafond n'est promis sur la page : le statut seul. */}
-          {ceilingTerms
-            ? `Compte gratuit : notez votre statut et votre ${ceilingTerms.ceilingTerm} sur chaque vente suivie.`
-            : "Compte gratuit : notez votre statut sur chaque vente suivie."}
-        </p>
       </div>
 
       <div className={`${styles.wrap} ${styles.pair}`}>
@@ -862,14 +814,13 @@ export function SalePublicPreview({
           className={styles.half}
         >
           {propertyFacts}
-          {description.amenities.length > 0 ? (
+          {amenities.length > 0 ? (
             <ul className={styles.amenities} aria-label="Équipements mentionnés">
-              {description.amenities.map((item) => (
+              {amenities.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
           ) : null}
-          <p className={styles.description}>{description.sentence}</p>
           <p className={styles.sourceNote} data-testid="public-source-note">
             {preview.source_label ? <>Source de l’annonce : {preview.source_label}. </> : null}
             <Link href={contactReportPath(saleId)}>Signaler une erreur sur cette fiche</Link>
@@ -899,10 +850,8 @@ export function SalePublicPreview({
               ? `${due.closing ? "Clôture le " : ""}${hearingMoment}`
               : (over?.status ?? "Date à confirmer")
           }
-          venueSentence={venueSentence}
-          explanation={venueCopy.explanation}
-          ceilingTerms={ceilingTerms}
-          adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
+          venueSentence={saleVenueSentence(procedure.venueType)}
+          explanation={publicSaleVenueCopy(procedure.venueType).explanation}
         />
       </PreviewSection>
 
@@ -953,7 +902,7 @@ export function SalePublicPreview({
             </p>
           </div>
           <Link href={accountLink} rel="nofollow" className={styles.primary}>
-            Créer mon compte
+            Créer un compte
           </Link>
         </SalePublicSignupBar>
       )}

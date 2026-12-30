@@ -95,6 +95,12 @@ describe("InvestorProfileForm", () => {
     fireEvent.change(await screen.findByLabelText("Marge cible"), { target: { value: "80" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer mon profil" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Marge cible");
+    // L'erreur est au champ, qui reçoit le focus.
+    const margin = screen.getByLabelText("Marge cible");
+    expect(document.activeElement).toBe(margin);
+    expect(margin.getAttribute("aria-invalid")).toBe("true");
+    expect(margin.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+    expect(screen.getByLabelText("Apport personnel").getAttribute("aria-invalid")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Marge cible"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer mon profil" }));

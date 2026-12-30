@@ -28,7 +28,7 @@ describe("SaleHearingNav", () => {
     );
 
     const nav = within(screen.getByRole("navigation", { name: "Ventes de la même audience" }));
-    expect(nav.getByText("Audience du vendredi 27 novembre 2026")).toBeTruthy();
+    expect(nav.getByText("Les 3 ventes de cette audience")).toBeTruthy();
     expect(nav.getByText("2 / 3")).toBeTruthy();
     expect(
       nav.getByRole("link", { name: /^Vente précédente de l’audience/ }).getAttribute("href"),

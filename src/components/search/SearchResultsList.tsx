@@ -2,10 +2,10 @@ import type * as React from "react";
 import { type ComponentProps, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
+import { useFeeRegimes } from "@/components/FeeRegimesProvider";
 import { useAuth } from "@/hooks/use-auth";
 import { useSaleUnlocks } from "@/hooks/use-sale-unlocks";
 import { readFollowedSaleIds } from "@/lib/favorite-lookups";
-import { pointLegend, pointValueFor } from "@/lib/point-grid";
 import { propertyImages } from "@/lib/sale-media";
 import type { AuctionSale } from "@/lib/types";
 import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
@@ -22,7 +22,7 @@ import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 import { CompactFavoriteButton, ComparisonPendingContext, ListingCard } from "./SearchResults";
 import { LIST_INSET_CLASSES } from "./list-classes";
-import { pepiteFlags } from "./listing-text";
+import { catalogueAccessLine, pepiteFlags, stateSaleWithoutPrice } from "./listing-text";
 
 /**
  * Les vues compactes (tableau sur écran large, liste dense en dessous, agenda) ne servent qu'à qui
@@ -33,11 +33,12 @@ import { pepiteFlags } from "./listing-text";
  * importent est recopié pour chacune (voir le piège noté dans `scripts/check-build-budgets.mjs`).
  */
 const CompactResults = dynamic(() => import("./CompactResults").then((mod) => mod.CompactResults), {
+  // Haut comme l'écran : la pagination, dessous, reste hors de vue jusqu'à l'arrivée des lignes.
   loading: () => (
     <div
       aria-hidden="true"
       data-testid="compact-results-loading"
-      className="h-96 animate-pulse bg-surface-tint motion-reduce:animate-none"
+      className="h-svh animate-pulse bg-surface-tint motion-reduce:animate-none"
     />
   ),
 });
@@ -57,17 +58,6 @@ const EAGER_IMAGE_COUNT = 1;
 function eagerImageIndex(sales: readonly Pick<AuctionSale, "media">[]): number {
   const withPhoto = sales.findIndex((sale) => propertyImages(sale.media).length > 0);
   return withPhoto === -1 ? 0 : withPhoto;
-}
-
-/** Points que la colonne du prix d'une annonce peut montrer (30 colonnes de 10, voir `PointStrip`). */
-const MAX_PRICE_POINTS = 300;
-
-/** Valeur d'un point des mises à prix de la page : la même pour toutes, sinon elles ne se comparent plus. */
-function pagePointValue(sales: readonly Pick<AuctionSale, "starting_price_eur">[]): number {
-  return pointValueFor(
-    Math.max(0, ...sales.map((sale) => sale.starting_price_eur ?? 0)),
-    MAX_PRICE_POINTS,
-  );
 }
 
 /** La ligne sous le titre d'une vente (carte ou tableau), d'après ce que la liste en a chargé. */
@@ -153,13 +143,13 @@ export function SearchResultsList({
   pepiteExposedSaleIds?: ReadonlySet<string>;
   /** Actions de l'état vide quand « Pépites seulement » est actif (voir `NoResultsState`). */
   pepiteEmpty?: ComponentProps<typeof NoResultsState>["pepite"];
-  /** « Me prévenir des prochaines ventes ici » dans l'état vide (voir `NoResultsState`). */
+  /** « Créer une alerte » dans l'état vide (voir `NoResultsState`). */
   emptyAlertAction?: React.ReactNode;
 }) {
   const { user, loading: authLoading } = useAuth();
   const saleIds = useMemo(() => sales.map(({ id }) => id), [sales]);
   const firstEagerIndex = useMemo(() => eagerImageIndex(sales), [sales]);
-  const pointValue = useMemo(() => pagePointValue(sales), [sales]);
+  const explainedPriceIndex = sales.findIndex((sale) => !stateSaleWithoutPrice(sale));
   const favoriteQueryIds = useMemo(() => [...saleIds].sort(), [saleIds]);
   const favoriteQuery = useQuery({
     queryKey: queryKeys.searchFavoriteStatus(user?.id ?? null, favoriteQueryIds),
@@ -169,15 +159,22 @@ export function SearchResultsList({
     retry: false,
   });
   const favoriteIds = useMemo(() => new Set(favoriteQuery.data ?? []), [favoriteQuery.data]);
-  // Compte Découverte : la pastille « Débloquée » et, sur les autres ventes, la ligne d'accès.
+  // Compte Découverte : la pastille « Débloquée » et, au-dessus de la liste, la ligne d'accès.
   const { unlockedIds, freeUnlockAvailable } = useSaleUnlocks(
     user?.id,
     Boolean(user && !authLoading && !isLoading && !locked && analysisLocked),
   );
   const favoriteScope = user?.id ?? null;
-  // Compte reconnu sur la liste publique conservée pendant la vérification de ses droits : les
-  // cartes ne lui promettent pas un « compte gratuit » qu'il a déjà.
-  const verifying = Boolean(user) && locked;
+  const openFeeRegimes = useFeeRegimes()?.open;
+  // Compte reconnu sur la liste publique conservée pendant la vérification de ses droits : on ne lui
+  // promet pas un « compte gratuit » qu'il a déjà.
+  const accessLine = catalogueAccessLine(sales, {
+    visitor: locked && !user,
+    analysisLocked: analysisLocked && !locked,
+    unlockedIds,
+    freeUnlockAvailable,
+    openFeeRegimes,
+  });
 
   return (
     <div className="border-b border-rule">
@@ -203,10 +200,11 @@ export function SearchResultsList({
         />
       ) : null}
 
-      {view === "cards" && sales.length > 0 ? (
-        // La mise à prix se compte : la valeur d'un point est dite une fois pour toute la liste.
-        <p className={`-mt-2 pb-3 text-caption text-ink-soft ${LIST_INSET_CLASSES}`}>
-          {pointLegend(pointValue)}
+      {(locked || analysisLocked) && sales.length > 0 ? (
+        // Une fois pour toute la liste, quel que soit l'affichage. La ligne garde sa place tant que les
+        // droits du compte se lisent : son texte n'abaisse pas la liste en arrivant.
+        <p className={`-mt-2 min-h-7 pb-2 text-caption text-ink-soft ${LIST_INSET_CLASSES}`}>
+          {accessLine}
         </p>
       ) : null}
 
@@ -218,14 +216,12 @@ export function SearchResultsList({
             returnTo={returnTo}
             locked={locked}
             analysisLocked={analysisLocked}
-            verifying={verifying}
             isLoading={isLoading}
             selectedSaleId={selectedSaleId}
             hoveredSaleId={hoveredSaleId}
             onHover={onHover}
             onSelect={onSelect}
             unlockedIds={unlockedIds}
-            freeUnlockAvailable={freeUnlockAvailable}
             pepiteSaleIds={pepiteSaleIds}
             pepiteExposedSaleIds={pepiteExposedSaleIds}
             aiReviewBySaleId={aiReviewBySaleId}
@@ -249,12 +245,11 @@ export function SearchResultsList({
                     key={sale.id}
                     sale={sale}
                     returnTo={returnTo}
-                    pointValue={pointValue}
+                    explainPrice={index === explainedPriceIndex}
                     eagerImage={
                       index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
                     }
                     locked={locked}
-                    verifying={verifying}
                     analysisLocked={analysisLocked}
                     active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
                     onHover={onHover}
@@ -275,7 +270,6 @@ export function SearchResultsList({
                     favoriteScope={favoriteScope}
                     initialFavorite={favoriteIds.has(sale.id)}
                     unlocked={unlockedIds.has(sale.id)}
-                    freeUnlockAvailable={freeUnlockAvailable}
                     {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                     // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
                     // Retirée des favoris depuis la carte, elle n'a plus de dossier.

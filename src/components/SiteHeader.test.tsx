@@ -232,20 +232,20 @@ describe("SiteHeader", () => {
 
   it("propose Connexion à un visiteur et Mon compte à une personne connectée", () => {
     const { unmount } = render(<SiteHeader />);
-    expect(screen.getByRole("link", { name: "Connexion" }).getAttribute("href")).toBe("/login");
+    expect(screen.getByRole("link", { name: "Se connecter" }).getAttribute("href")).toBe("/login");
     expect(screen.queryByRole("button", { name: /Mon compte/ })).toBeNull();
     unmount();
 
     state.user = { id: "user-1" };
     render(<SiteHeader />);
     expect(screen.getByRole("button", { name: /Mon compte/ })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Connexion" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Se connecter" })).toBeNull();
   });
 
   it("ne précharge pas /login depuis Connexion et Créer un compte (supabase-js sur chaque page)", () => {
     render(<SiteHeader />);
     const loginLinks = linkProps.filter(
-      (link) => link.children === "Connexion" || link.children === "Créer un compte",
+      (link) => link.children === "Se connecter" || link.children === "Créer un compte",
     );
     expect(loginLinks.map((link) => link.href).sort()).toEqual(["/login", "/login?mode=investor"]);
     expect(loginLinks.every((link) => link.prefetch === false)).toBe(true);
@@ -340,7 +340,7 @@ describe("SiteHeader", () => {
       "/renoncer-au-contrat",
     );
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByRole("link", { name: "Connexion" }).getAttribute("href")).toBe("/login");
+    expect(dialog.getByRole("link", { name: "Se connecter" }).getAttribute("href")).toBe("/login");
   });
 
   it("ajoute les pages de l'espace personnel au menu mobile d'une personne connectée", async () => {

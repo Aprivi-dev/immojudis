@@ -1,10 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Pencil from "lucide-react/dist/esm/icons/pencil.js";
 import Plus from "lucide-react/dist/esm/icons/plus.js";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import Save from "lucide-react/dist/esm/icons/save.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
-import XCircle from "lucide-react/dist/esm/icons/x-circle.js";
 import { useState } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { toast } from "@/lib/toast";
@@ -12,11 +7,31 @@ import { fetchAdminReferencedLawyers, saveAdminReferencedLawyer } from "@/lib/cl
 import type { AdminReferencedLawyerInput, AdminReferencedLawyerSummary } from "@/lib/admin-lawyers";
 import { parseTimestamp as dateToTimestamp } from "@/lib/timestamp";
 import { dateTimeLocalToUtcIso, formatDateTimeLocalInput } from "@/lib/admin-subscription-datetime";
-import { TextField } from "@/components/admin/AdminFormFields";
-import { SelectField } from "@/components/admin/AdminFormFields";
+import { SelectField, TextField } from "@/components/admin/AdminFormFields";
 import { AdminPill } from "@/components/admin/admin-pill";
+import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
+import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { LAWYER_REFERRAL_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { REFERENCED_LAWYERS_QUERY_KEY } from "@/components/admin/admin-lawyers-query-keys";
+
+const STATUS_LABELS: Record<NonNullable<AdminReferencedLawyerInput["status"]>, string> = {
+  draft: "Brouillon",
+  active: "Actif",
+  paused: "Pause",
+  archived: "Archivé",
+};
+
+const PLACEMENT_LABELS: Record<
+  NonNullable<AdminReferencedLawyerInput["paidPlacementStatus"]>,
+  string
+> = {
+  not_started: "Non démarré",
+  trial: "Essai",
+  active: "Actif",
+  past_due: "Paiement en retard",
+  paused: "Pause",
+  cancelled: "Résilié",
+};
 
 type CoverageDraft = {
   tribunalCode: string;
@@ -53,6 +68,9 @@ type LawyerFormState = {
 export function AdminReferencedLawyersPanel() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<LawyerFormState>(() => emptyLawyerForm());
+  // Fiche telle qu'ouverte ou enregistrée : ce qui en diffère est une saisie à ne pas perdre.
+  const [opened, setOpened] = useState(form);
+  const [confirm, confirmDialog] = useAdminConfirm();
   const lawyersQuery = useQuery({
     queryKey: REFERENCED_LAWYERS_QUERY_KEY,
     queryFn: fetchAdminReferencedLawyers,
@@ -60,11 +78,30 @@ export function AdminReferencedLawyersPanel() {
   });
   const lawyers = lawyersQuery.data?.lawyers ?? [];
 
+  function open(next: LawyerFormState) {
+    setForm(next);
+    setOpened(next);
+  }
+
+  function openUnlessEditing(next: LawyerFormState) {
+    if (JSON.stringify(form) === JSON.stringify(opened)) {
+      open(next);
+      return;
+    }
+    confirm({
+      title: "Abandonner les modifications ?",
+      description: `La fiche ${opened.displayName ? `de ${opened.displayName}` : "en cours de saisie"} n’est pas enregistrée.`,
+      confirmLabel: "Abandonner",
+      danger: true,
+      onConfirm: () => open(next),
+    });
+  }
+
   const saveMutation = useMutation({
     mutationFn: () => saveAdminReferencedLawyer({ data: formToInput(form) }),
     onSuccess: async (response) => {
-      toast.success("Avocat référencé sauvegardé.");
-      setForm(formFromLawyer(response.lawyer));
+      toast.success("Avocat référencé enregistré.");
+      open(formFromLawyer(response.lawyer));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: REFERENCED_LAWYERS_QUERY_KEY }),
         // Les mises en relation montrent les avocats et comparent leur barreau à celui de la vente.
@@ -72,300 +109,268 @@ export function AdminReferencedLawyersPanel() {
       ]);
     },
     onError: (error) => {
-      toast.error(queryErrorMessage(error, "Sauvegarde impossible"));
+      toast.error(queryErrorMessage(error, "Enregistrement impossible"));
     },
   });
 
   return (
-    <section className="admin-panel mt-6 rounded-lg p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold-text">
-            <Scale className="h-4 w-4" />
-            Avocats référencés
-          </div>
-          <h2 className="mt-3 font-display text-2xl">Mise en relation avocat</h2>
-        </div>
-        <button
-          type="button"
-          onClick={() => void lawyersQuery.refetch()}
-          className="admin-panel inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text transition hover:border-gold"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${lawyersQuery.isFetching ? "animate-spin" : ""}`} />
-          Actualiser
-        </button>
-      </div>
+    <section className="admin-panel p-5">
+      <h2 className="text-lg font-semibold text-brand-navy">Avocats référencés</h2>
 
       {lawyersQuery.error ? (
-        <div className="mt-4 rounded-lg border border-red-300/20 bg-danger-tint p-3 text-sm text-danger">
-          {queryErrorMessage(lawyersQuery.error, "Chargement impossible")}
-        </div>
+        <AdminQueryErrorNotice
+          className="mt-4"
+          error={lawyersQuery.error}
+          fallback="Chargement impossible"
+          hasData={Boolean(lawyersQuery.data)}
+          isRetrying={lawyersQuery.isFetching}
+          onRetry={() => void lawyersQuery.refetch()}
+        />
       ) : null}
 
       <div className="mt-5 grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
         <form
-          className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4"
           onSubmit={(event) => {
             event.preventDefault();
             saveMutation.mutate();
           }}
         >
-          <div className="grid gap-3 md:grid-cols-2">
-            <TextField
-              label="Nom affiché"
-              value={form.displayName}
-              required
-              onChange={(displayName) => setForm((current) => ({ ...current, displayName }))}
-            />
-            <TextField
-              label="Cabinet"
-              value={form.firmName}
-              onChange={(firmName) => setForm((current) => ({ ...current, firmName }))}
-            />
-            <TextField
-              label="Email"
-              value={form.email}
-              type="email"
-              onChange={(email) => setForm((current) => ({ ...current, email }))}
-            />
-            <TextField
-              label="Téléphone"
-              value={form.phone}
-              onChange={(phone) => setForm((current) => ({ ...current, phone }))}
-            />
-            <TextField
-              label="Barreau"
-              value={form.barAssociation}
-              onChange={(barAssociation) => setForm((current) => ({ ...current, barAssociation }))}
-            />
-            <TextField
-              label="N° barreau"
-              value={form.barNumber}
-              onChange={(barNumber) => setForm((current) => ({ ...current, barNumber }))}
-            />
-            <TextField
-              label="Site"
-              value={form.websiteUrl}
-              type="url"
-              onChange={(websiteUrl) => setForm((current) => ({ ...current, websiteUrl }))}
-            />
-            <TextField
-              label="Ville"
-              value={form.city}
-              onChange={(city) => setForm((current) => ({ ...current, city }))}
-            />
-            <TextField
-              label="Département"
-              value={form.department}
-              onChange={(department) => setForm((current) => ({ ...current, department }))}
-            />
-            <TextField
-              label="Adresse cabinet"
-              value={form.address}
-              onChange={(address) => setForm((current) => ({ ...current, address }))}
-            />
-            <SelectField
-              label="Statut fiche"
-              value={form.status ?? "draft"}
-              options={[
-                ["draft", "Brouillon"],
-                ["active", "Actif"],
-                ["paused", "Pause"],
-                ["archived", "Archivé"],
-              ]}
-              onChange={(status) =>
-                setForm((current) => ({
-                  ...current,
-                  status: status as LawyerFormState["status"],
-                }))
-              }
-            />
-            <SelectField
-              label="Placement payant"
-              value={form.paidPlacementStatus ?? "not_started"}
-              options={[
-                ["not_started", "Non démarré"],
-                ["trial", "Essai"],
-                ["active", "Actif"],
-                ["past_due", "Paiement en retard"],
-                ["paused", "Pause"],
-                ["cancelled", "Résilié"],
-              ]}
-              onChange={(paidPlacementStatus) =>
-                setForm((current) => ({
-                  ...current,
-                  paidPlacementStatus:
-                    paidPlacementStatus as LawyerFormState["paidPlacementStatus"],
-                }))
-              }
-            />
-            <TextField
-              label="Priorité"
-              value={form.priorityWeight}
-              type="number"
-              onChange={(priorityWeight) => setForm((current) => ({ ...current, priorityWeight }))}
-            />
-            <TextField
-              label="Début placement"
-              value={form.paidPlacementStartsAt}
-              type="datetime-local"
-              onChange={(paidPlacementStartsAt) =>
-                setForm((current) => ({ ...current, paidPlacementStartsAt }))
-              }
-            />
-            <TextField
-              label="Fin placement"
-              value={form.paidPlacementEndsAt}
-              type="datetime-local"
-              onChange={(paidPlacementEndsAt) =>
-                setForm((current) => ({ ...current, paidPlacementEndsAt }))
-              }
-            />
-            <TextField
-              label="Tags"
-              value={form.practiceTags}
-              onChange={(practiceTags) => setForm((current) => ({ ...current, practiceTags }))}
-            />
-          </div>
-
-          <div className="mt-4 rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-3 text-xs leading-relaxed text-muted-foreground">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold uppercase tracking-[0.14em]">
-                Éligibilité bloc fiche
-              </span>
-              <StatusPill
-                label={isFormPlacementEligible(form) ? "Visible" : "Non visible"}
-                active={isFormPlacementEligible(form)}
+          <fieldset disabled={saveMutation.isPending} className="min-w-0">
+            <div className="grid gap-3 md:grid-cols-2">
+              <TextField
+                label="Nom affiché"
+                value={form.displayName}
+                required
+                onChange={(displayName) => setForm((current) => ({ ...current, displayName }))}
+              />
+              <TextField
+                label="Cabinet"
+                value={form.firmName}
+                onChange={(firmName) => setForm((current) => ({ ...current, firmName }))}
+              />
+              <TextField
+                label="Email"
+                value={form.email}
+                type="email"
+                onChange={(email) => setForm((current) => ({ ...current, email }))}
+              />
+              <TextField
+                label="Téléphone"
+                value={form.phone}
+                onChange={(phone) => setForm((current) => ({ ...current, phone }))}
+              />
+              <TextField
+                label="Barreau"
+                value={form.barAssociation}
+                onChange={(barAssociation) =>
+                  setForm((current) => ({ ...current, barAssociation }))
+                }
+              />
+              <TextField
+                label="Numéro au barreau"
+                value={form.barNumber}
+                onChange={(barNumber) => setForm((current) => ({ ...current, barNumber }))}
+              />
+              <TextField
+                label="Site"
+                value={form.websiteUrl}
+                type="url"
+                onChange={(websiteUrl) => setForm((current) => ({ ...current, websiteUrl }))}
+              />
+              <TextField
+                label="Ville"
+                value={form.city}
+                onChange={(city) => setForm((current) => ({ ...current, city }))}
+              />
+              <TextField
+                label="Département"
+                value={form.department}
+                onChange={(department) => setForm((current) => ({ ...current, department }))}
+              />
+              <TextField
+                label="Adresse cabinet"
+                value={form.address}
+                onChange={(address) => setForm((current) => ({ ...current, address }))}
+              />
+              <SelectField
+                label="Statut fiche"
+                value={form.status ?? "draft"}
+                options={Object.entries(STATUS_LABELS)}
+                onChange={(status) =>
+                  setForm((current) => ({
+                    ...current,
+                    status: status as LawyerFormState["status"],
+                  }))
+                }
+              />
+              <SelectField
+                label="Placement payant"
+                value={form.paidPlacementStatus ?? "not_started"}
+                options={Object.entries(PLACEMENT_LABELS)}
+                onChange={(paidPlacementStatus) =>
+                  setForm((current) => ({
+                    ...current,
+                    paidPlacementStatus:
+                      paidPlacementStatus as LawyerFormState["paidPlacementStatus"],
+                  }))
+                }
+              />
+              <TextField
+                label="Priorité"
+                value={form.priorityWeight}
+                type="number"
+                onChange={(priorityWeight) =>
+                  setForm((current) => ({ ...current, priorityWeight }))
+                }
+              />
+              <TextField
+                label="Début placement"
+                value={form.paidPlacementStartsAt}
+                type="datetime-local"
+                onChange={(paidPlacementStartsAt) =>
+                  setForm((current) => ({ ...current, paidPlacementStartsAt }))
+                }
+              />
+              <TextField
+                label="Fin placement"
+                value={form.paidPlacementEndsAt}
+                type="datetime-local"
+                onChange={(paidPlacementEndsAt) =>
+                  setForm((current) => ({ ...current, paidPlacementEndsAt }))
+                }
+              />
+              <TextField
+                label="Spécialités (séparées par des virgules)"
+                value={form.practiceTags}
+                onChange={(practiceTags) => setForm((current) => ({ ...current, practiceTags }))}
               />
             </div>
-            <p className="mt-2">
-              Pour apparaître dans le bloc sticky, la fiche doit être active, le placement en essai
-              ou actif, l'adjudication acceptée, au moins une zone renseignée et la fenêtre de
-              placement ouverte.
+
+            <p className="mt-4 text-sm text-ink-soft">
+              <strong className="text-brand-navy">
+                {isFormPlacementEligible(form)
+                  ? "Cette fiche s’affiche sur les ventes."
+                  : "Cette fiche ne s’affiche pas sur les ventes."}
+              </strong>{" "}
+              Il faut une fiche active, un placement en essai ou actif et en cours de validité, les
+              adjudications acceptées et au moins une zone.
             </p>
-          </div>
 
-          <div className="mt-4 grid gap-3 rounded-lg border border-brand-navy/10 p-3 md:grid-cols-2">
-            <label className="flex items-start gap-3 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={form.acceptsJudicialAuctions}
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <label className="flex items-start gap-3 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={form.acceptsJudicialAuctions}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      acceptsJudicialAuctions: event.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 size-4 accent-gold-soft"
+                />
+                <span>
+                  <span className="block font-medium text-foreground">
+                    Accepte les adjudications
+                  </span>
+                  <span className="mt-1 block text-sm">Proposé pour les ventes judiciaires.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={form.acceptsRemoteContact}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      acceptsRemoteContact: event.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 size-4 accent-gold-soft"
+                />
+                <span>
+                  <span className="block font-medium text-foreground">
+                    Accepte le contact à distance
+                  </span>
+                  <span className="mt-1 block text-sm">Sans rendez-vous préalable au cabinet.</span>
+                </span>
+              </label>
+            </div>
+
+            <label className="mt-3 grid gap-2 text-sm font-medium text-brand-navy">
+              Résumé
+              <textarea
+                value={form.profileSummary}
                 onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    acceptsJudicialAuctions: event.target.checked,
-                  }))
+                  setForm((current) => ({ ...current, profileSummary: event.target.value }))
                 }
-                className="mt-0.5 size-4 accent-gold-soft"
+                rows={3}
+                className="admin-template-input"
               />
-              <span>
-                <span className="block font-semibold text-foreground">
-                  Accepte les adjudications
-                </span>
-                <span className="mt-1 block text-xs">
-                  Autorise l’affichage dans les mises en relation liées aux ventes judiciaires.
-                </span>
-              </span>
             </label>
-            <label className="flex items-start gap-3 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={form.acceptsRemoteContact}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    acceptsRemoteContact: event.target.checked,
-                  }))
-                }
-                className="mt-0.5 size-4 accent-gold-soft"
-              />
-              <span>
-                <span className="block font-semibold text-foreground">
-                  Accepte le contact à distance
-                </span>
-                <span className="mt-1 block text-xs">
-                  Autorise les demandes de contact sans rendez-vous physique préalable.
-                </span>
-              </span>
-            </label>
-          </div>
 
-          <label className="mt-3 grid gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Résumé
-            <textarea
-              value={form.profileSummary}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, profileSummary: event.target.value }))
-              }
-              rows={3}
-              className="rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
-            />
-          </label>
-
-          <div className="mt-4 rounded-lg border border-brand-navy/10 p-3">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                Couverture
+            <div className="mt-4 border-t border-brand-navy/10 pt-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-brand-navy">Zones couvertes</h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      coverage: [...current.coverage, emptyCoverageDraft()],
+                    }))
+                  }
+                  className="admin-button-secondary"
+                >
+                  <Plus className="size-4" aria-hidden />
+                  Ajouter une zone
+                </button>
               </div>
+              <div className="grid gap-3">
+                {form.coverage.map((coverage, index) => (
+                  <CoverageRow
+                    key={index}
+                    coverage={coverage}
+                    onChange={(nextCoverage) =>
+                      setForm((current) => ({
+                        ...current,
+                        coverage: current.coverage.map((item, itemIndex) =>
+                          itemIndex === index ? nextCoverage : item,
+                        ),
+                      }))
+                    }
+                    onRemove={() =>
+                      setForm((current) => ({
+                        ...current,
+                        coverage: current.coverage.filter((_, itemIndex) => itemIndex !== index),
+                      }))
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={saveMutation.isPending}
+                className="admin-button-primary"
+              >
+                {saveMutation.isPending ? "Enregistrement…" : form.id ? "Mettre à jour" : "Créer"}
+              </button>
               <button
                 type="button"
-                onClick={() =>
-                  setForm((current) => ({
-                    ...current,
-                    coverage: [...current.coverage, emptyCoverageDraft()],
-                  }))
-                }
-                className="inline-flex items-center gap-1 rounded-md border border-brand-navy/10 px-2.5 py-1 text-xs text-gold-text transition hover:border-gold"
+                onClick={() => openUnlessEditing(emptyLawyerForm())}
+                className="admin-button-secondary"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Zone
+                Nouvelle fiche
               </button>
             </div>
-            <div className="grid gap-3">
-              {form.coverage.map((coverage, index) => (
-                <CoverageRow
-                  key={index}
-                  coverage={coverage}
-                  onChange={(nextCoverage) =>
-                    setForm((current) => ({
-                      ...current,
-                      coverage: current.coverage.map((item, itemIndex) =>
-                        itemIndex === index ? nextCoverage : item,
-                      ),
-                    }))
-                  }
-                  onRemove={() =>
-                    setForm((current) => ({
-                      ...current,
-                      coverage: current.coverage.filter((_, itemIndex) => itemIndex !== index),
-                    }))
-                  }
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={saveMutation.isPending}
-              className="bg-gold-soft text-white shadow-sm hover:bg-gold-text inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Save className="h-3.5 w-3.5" />
-              {saveMutation.isPending ? "Sauvegarde" : form.id ? "Mettre à jour" : "Créer"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setForm(emptyLawyerForm())}
-              className="admin-panel inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text transition hover:border-gold"
-            >
-              Nouveau
-            </button>
-          </div>
+          </fieldset>
         </form>
 
         <div className="overflow-hidden rounded-lg border border-brand-navy/10">
-          <div className="grid grid-cols-[1fr_0.7fr_0.75fr_0.45fr_auto] gap-3 bg-brand-navy/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <div className="grid grid-cols-[1fr_0.7fr_0.75fr_0.45fr_auto] gap-3 bg-surface-muted px-3 py-2 text-xs font-semibold text-ink-soft">
             <span>Avocat</span>
             <span>Statut</span>
             <span>30 jours</span>
@@ -374,21 +379,22 @@ export function AdminReferencedLawyersPanel() {
           </div>
           <div className="divide-y divide-brand-navy/10">
             {lawyersQuery.isLoading ? (
-              <div className="p-4 text-sm text-muted-foreground">Chargement</div>
+              <div className="p-4 text-sm text-muted-foreground">Chargement des avocats…</div>
             ) : lawyers.length ? (
               lawyers.map((lawyer) => (
                 <LawyerLine
                   key={lawyer.id}
                   lawyer={lawyer}
-                  onEdit={() => setForm(formFromLawyer(lawyer))}
+                  onEdit={() => openUnlessEditing(formFromLawyer(lawyer))}
                 />
               ))
-            ) : (
+            ) : lawyersQuery.data ? (
               <div className="p-4 text-sm text-muted-foreground">Aucun avocat référencé</div>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
+      {confirmDialog}
     </section>
   );
 }
@@ -410,29 +416,29 @@ function LawyerLine({
         </div>
       </div>
       <div className="min-w-0">
-        <StatusPill label={lawyer.status} active={lawyer.status === "active"} />
-        <div className="mt-1 text-xs text-muted-foreground">{lawyer.paidPlacementStatus}</div>
-        <div className="mt-1">
-          <StatusPill
-            label={isLawyerPlacementVisible(lawyer) ? "Visible bloc" : "Hors bloc"}
-            active={isLawyerPlacementVisible(lawyer)}
-          />
+        <AdminPill tone={isLawyerPlacementVisible(lawyer) ? "success" : "neutral"}>
+          {isLawyerPlacementVisible(lawyer) ? "Affiché" : "Non affiché"}
+        </AdminPill>
+        <div className="mt-1 text-xs text-muted-foreground">
+          Fiche : {STATUS_LABELS[lawyer.status].toLowerCase()}
+        </div>
+        <div className="text-xs text-muted-foreground">
+          Placement : {PLACEMENT_LABELS[lawyer.paidPlacementStatus].toLowerCase()}
         </div>
       </div>
       <div className="min-w-0 text-xs text-muted-foreground">
-        <div>{metrics.impressions} vue(s)</div>
-        <div className="mt-1">
-          {metrics.ctaClicks} clic(s) · {metrics.referralRequests} demande(s)
-        </div>
+        <div>Vues : {metrics.impressions}</div>
+        <div>Clics : {metrics.ctaClicks}</div>
+        <div>Demandes : {metrics.referralRequests}</div>
       </div>
       <span className="text-xs text-muted-foreground">{lawyer.coverage.length}</span>
       <button
         type="button"
         onClick={onEdit}
-        className="inline-grid h-8 w-8 place-items-center rounded-md border border-brand-navy/10 text-gold-text transition hover:border-gold"
-        aria-label="Modifier"
+        className="min-h-11 font-semibold text-gold-text underline"
+        aria-label={`Modifier ${lawyer.displayName}`}
       >
-        <Pencil className="h-3.5 w-3.5" />
+        Modifier
       </button>
     </div>
   );
@@ -465,22 +471,22 @@ function CoverageRow({
         onChange={(city) => onChange({ ...coverage, city })}
       />
       <CompactField
-        label="Dépt."
+        label="Département"
         value={coverage.department}
         onChange={(department) => onChange({ ...coverage, department })}
       />
       <CompactField
-        label="CP"
+        label="Code postal"
         value={coverage.postalCodePrefix}
         onChange={(postalCodePrefix) => onChange({ ...coverage, postalCodePrefix })}
       />
       <button
         type="button"
         onClick={onRemove}
-        className="inline-grid h-9 w-9 place-items-center rounded-md border border-brand-navy/10 text-muted-foreground transition hover:border-red-300/40 hover:text-danger md:self-end"
+        className="min-h-11 text-sm font-semibold text-danger underline md:self-end"
         aria-label="Retirer la zone"
       >
-        <XCircle className="h-4 w-4" />
+        Retirer
       </button>
     </div>
   );
@@ -496,19 +502,15 @@ function CompactField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+    <label className="grid gap-1 text-xs font-medium text-brand-navy">
       {label}
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-md border border-brand-navy/10 bg-white px-2 py-2 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+        className="admin-template-input"
       />
     </label>
   );
-}
-
-function StatusPill({ label, active }: { label: string; active: boolean }) {
-  return <AdminPill tone={active ? "success" : "warning"}>{label}</AdminPill>;
 }
 
 function emptyCoverageDraft(): CoverageDraft {

@@ -31,11 +31,8 @@ export function AdminCatalogueQualityPanel() {
   const snapshot = view?.snapshot;
 
   return (
-    <AdminPanel className="mt-6 p-5">
-      <AdminSectionHeading
-        title="Contrôles qualité du catalogue"
-        description="Ventes en ligne : cliché quotidien de la sentinelle et alertes ouvertes."
-      />
+    <AdminPanel className="p-5">
+      <AdminSectionHeading title="Contrôles qualité du catalogue" />
       {query.isPending ? (
         <p className="mt-3 text-sm text-brand-navy/70">Chargement des contrôles…</p>
       ) : null}
@@ -45,7 +42,7 @@ export function AdminCatalogueQualityPanel() {
         </p>
       ) : null}
       {view && !snapshot ? (
-        <p className="mt-3 text-sm text-brand-navy/70">Aucun cliché pour l’instant.</p>
+        <p className="mt-3 text-sm text-brand-navy/70">Aucune mesure pour l’instant.</p>
       ) : null}
       {snapshot ? (
         <>
@@ -192,10 +189,7 @@ function CrossSourceDuplicates({ duplicates }: { duplicates: CrossSourceDuplicat
           <p className="mt-1 text-xs text-ink-soft">{duplicates.note}</p>
         </>
       ) : (
-        <p className="mt-1 text-sm text-brand-navy/70">
-          Mesure indisponible : la fonction de lecture n’est pas encore déployée et l’alerte ne
-          s’est jamais ouverte.
-        </p>
+        <p className="mt-1 text-sm text-brand-navy/70">Mesure indisponible.</p>
       )}
     </div>
   );

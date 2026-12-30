@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Mail from "lucide-react/dist/esm/icons/mail.js";
+import Link from "next/link";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { toast } from "@/lib/toast";
 import { AdminPanel } from "@/components/admin/AdminShell";
@@ -68,15 +68,11 @@ export function AdminOfferOpeningPanel() {
     <AdminPanel className="mb-6 p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-            <Mail className="size-4" aria-hidden />
-            Liste d’attente
-          </div>
-          <h2 className="mt-2 text-xl font-semibold">Prévenir la liste d’attente</h2>
+          <h2 className="text-lg font-semibold text-brand-navy">Prévenir la liste d’attente</h2>
           {query.isPending ? (
             <p className="mt-2 text-sm text-ink-soft">Chargement de la liste d’attente…</p>
           ) : query.isError || !audience ? (
-            <p role="alert" className="mt-2 text-sm text-red-700">
+            <p role="alert" className="mt-2 text-sm text-danger">
               Liste d’attente indisponible.
             </p>
           ) : (
@@ -90,35 +86,30 @@ export function AdminOfferOpeningPanel() {
                 plus ; une personne n’est jamais prévenue deux fois.
               </p>
               {audience.needsReview > 0 ? (
-                <p
-                  role="status"
-                  className="mt-2 text-sm text-amber-800"
-                  data-testid="opening-review"
-                >
+                <p role="status" className="mt-2 text-sm text-warning" data-testid="opening-review">
                   {audience.needsReview} demande{audience.needsReview > 1 ? "s" : ""} à vérifier :
                   des essais d’envoi ont eu lieu sans confirmation, il y a plus de 23 h ou 3 fois.
-                  Avant de les relancer, consulter le journal d’envoi de Resend
-                  (docs/runbooks/mise-en-production-2026-10-20.md).
+                  Vérifiez-les dans l’
+                  <Link href="/admin/emails?onglet=historique" className="font-semibold underline">
+                    historique des emails
+                  </Link>{" "}
+                  avant de relancer.
                 </p>
               ) : null}
               {audience.configured ? null : (
-                <p role="status" className="mt-2 text-sm text-amber-800">
+                <p role="status" className="mt-2 text-sm text-warning">
                   Envoi d’emails non configuré sur ce serveur (manque :{" "}
                   {audience.missing.join(", ")}
                   ).
                 </p>
               )}
               {audience.checkoutOpen ? null : (
-                <p
-                  id="opening-checkout-closed"
-                  role="status"
-                  className="mt-2 text-sm text-amber-800"
-                >
+                <p id="opening-checkout-closed" role="status" className="mt-2 text-sm text-warning">
                   Les paiements de l’offre Analyse ne sont pas ouverts : l’envoi à la liste est
                   bloqué. L’envoi d’essai reste possible.
                 </p>
               )}
-              <details className="mt-3 rounded-lg bg-gold/10 p-3 text-sm leading-6">
+              <details className="mt-3 text-sm leading-6">
                 <summary className="cursor-pointer font-semibold">Aperçu du message</summary>
                 <p className="mt-2 font-semibold" data-testid="opening-preview-subject">
                   {audience.preview.subject}
@@ -129,10 +120,6 @@ export function AdminOfferOpeningPanel() {
                 >
                   {audience.preview.text}
                 </pre>
-                <p className="mt-2 text-xs text-ink-soft">
-                  Texte sobre, sans prix : il renvoie vers la page Offres. À faire relire avant le
-                  premier envoi réel.
-                </p>
               </details>
             </>
           )}

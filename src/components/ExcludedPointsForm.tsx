@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { InvestorProfileLoadError } from "@/components/InvestorProfileLoadError";
@@ -21,15 +22,14 @@ import { userMessage } from "@/lib/user-messages";
 import { cn } from "@/lib/utils";
 
 const INTRO =
-  "Cochez ce que vous ne voulez pas dans un bien. Sur chaque fiche, nous indiquons ce que l’annonce et les pièces en disent. Ce sont vos choix : Immojudis n’en tire aucun avis sur la vente.";
-const NOTE =
-  "Vos alertes email n’en tiennent pas compte : elles signalent toujours toutes les ventes qui répondent à leurs critères. Ces choix ne sont visibles que de vous.";
+  "Cochez ce que vous ne voulez pas dans un bien : chaque fiche vous indique ce que l’annonce et les pièces en disent. Immojudis n’en tire aucun avis sur la vente.";
+const NOTE = "Vos alertes email n’en tiennent pas compte. Ces choix ne sont visibles que de vous.";
 
 /**
  * « Mes points à écarter » (`/compte`) : sept cases, enregistrées sur la ligne du profil
  * d'investisseur, à part de ses hypothèses (`PATCH /api/investor-profile`). Réservé à l'offre
- * Analyse : sans elle, le bloc reste visible, grisé, et les points déjà cochés restent affichés et
- * peuvent être effacés.
+ * Analyse : sans elle, le bloc dit ce que l'offre permet, et les points déjà enregistrés restent
+ * affichés et peuvent être effacés.
  */
 export function ExcludedPointsForm({ userId }: { userId: string }) {
   const headingId = useId();
@@ -77,10 +77,8 @@ function PointsFields({
 }) {
   const queryClient = useQueryClient();
   const introId = useId();
-  const reservedId = useId();
   const [checked, setChecked] = useState<ExcludedPoint[]>(saved);
   const locked = hasAnalysisAccess !== true;
-  const reserved = hasAnalysisAccess === false;
   const choice = excludedPointsInOrder(checked);
   const unchanged = choice.join(",") === saved.join(",");
   const save = useMutation({
@@ -104,21 +102,48 @@ function PointsFields({
     save.mutate(choice);
   }
 
+  if (hasAnalysisAccess === false) {
+    return (
+      <>
+        <p className="text-ink-soft">
+          Réservé à l’offre Analyse : cochez ce que vous ne voulez pas dans un bien, chaque fiche
+          vous indique ce que l’annonce et les pièces en disent.
+        </p>
+        <Link href="/offres" className="text-action mt-3">
+          Voir l’offre Analyse
+        </Link>
+        {saved.length ? (
+          <>
+            <p className="mt-6 font-semibold">Points enregistrés</p>
+            <ul className="mt-2 divide-y divide-rule border-y border-rule">
+              {saved.map((key) => (
+                <li key={key} className="py-3">
+                  {EXCLUDED_POINT_LABELS[key]}
+                </li>
+              ))}
+            </ul>
+            <Button
+              variant="danger"
+              className="mt-6"
+              disabled={save.isPending}
+              onClick={() => {
+                if (window.confirm("Effacer vos points à écarter ?")) save.mutate([]);
+              }}
+            >
+              Effacer mes points à écarter
+            </Button>
+          </>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <form onSubmit={submit} noValidate aria-busy={save.isPending}>
-      <fieldset
-        disabled={locked}
-        aria-labelledby={headingId}
-        aria-describedby={reserved ? `${introId} ${reservedId}` : introId}
-      >
+      <fieldset disabled={locked} aria-labelledby={headingId} aria-describedby={introId}>
         <p id={introId} className="text-ink-soft">
           {INTRO}
         </p>
-        {reserved ? (
-          <p id={reservedId} className="mt-3 font-semibold">
-            Réservé à l’offre Analyse.
-          </p>
-        ) : null}
         <ul className="mt-6 grid gap-x-10 border-b border-rule sm:grid-cols-2">
           {EXCLUDED_POINTS.map((key) => (
             <li key={key} className="border-t border-rule">
@@ -147,23 +172,9 @@ function PointsFields({
         </ul>
       </fieldset>
       <p className="mt-4 text-sm leading-relaxed text-ink-soft">{NOTE}</p>
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="primary" disabled={locked || unchanged || save.isPending}>
-          {save.isPending ? "Enregistrement…" : "Enregistrer mes points à écarter"}
-        </Button>
-        {reserved && saved.length ? (
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={save.isPending}
-            onClick={() => {
-              if (window.confirm("Effacer vos points à écarter ?")) save.mutate([]);
-            }}
-          >
-            Effacer mes points à écarter
-          </Button>
-        ) : null}
-      </div>
+      <Button type="submit" className="mt-6" disabled={locked || unchanged || save.isPending}>
+        {save.isPending ? "Enregistrement…" : "Enregistrer mes points à écarter"}
+      </Button>
     </form>
   );
 }

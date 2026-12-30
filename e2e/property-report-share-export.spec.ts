@@ -243,7 +243,7 @@ async function openReportActions(page: Page) {
   await expect(page).toHaveURL(/#demarches$/);
   const section = page.locator("#rapport");
   await section.scrollIntoViewIfNeeded();
-  const exportButton = section.getByRole("button", { name: "Export PDF" });
+  const exportButton = section.getByRole("button", { name: "Télécharger le PDF" });
   await expect(exportButton).toBeEnabled({ timeout: 20_000 });
   return section;
 }
@@ -256,7 +256,7 @@ test("sauvegarde puis export : le PDF se télécharge et l'export est annoncé",
   const section = await openReportActions(page);
 
   const downloadEvent = page.waitForEvent("download");
-  await section.getByRole("button", { name: "Export PDF" }).click();
+  await section.getByRole("button", { name: "Télécharger le PDF" }).click();
 
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe(PDF_FILENAME);
@@ -274,7 +274,7 @@ test("export refusé : aucun téléchargement, le message d'erreur est affiché"
   let downloads = 0;
   page.on("download", () => (downloads += 1));
 
-  await section.getByRole("button", { name: "Export PDF" }).click();
+  await section.getByRole("button", { name: "Télécharger le PDF" }).click();
 
   await expect(toastMessage(page, "Export PDF réservé à l’offre Analyse.")).toBeVisible();
   await expect(toastMessage(page, "PDF exporté.")).toHaveCount(0);

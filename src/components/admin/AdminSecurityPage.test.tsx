@@ -49,7 +49,7 @@ describe("AdminSecurityPage", () => {
     fireEvent.click(within(alert).getByRole("button", { name: "Réessayer" }));
 
     expect(
-      await screen.findByRole("button", { name: "Configurer l'application d'authentification" }),
+      await screen.findByRole("button", { name: "Activer la double authentification" }),
     ).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -70,7 +70,7 @@ describe("AdminSecurityPage", () => {
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sécurité du compte");
     expect(
-      await screen.findByRole("button", { name: "Configurer l'application d'authentification" }),
+      await screen.findByRole("button", { name: "Activer la double authentification" }),
     ).toBeTruthy();
   });
 });

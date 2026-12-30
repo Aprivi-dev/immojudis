@@ -1,7 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import CreditCard from "lucide-react/dist/esm/icons/credit-card.js";
-import CircleX from "lucide-react/dist/esm/icons/circle-x.js";
-import Settings from "lucide-react/dist/esm/icons/settings.js";
 import { LoadBoundary } from "@/components/ui/load-boundary";
 import { toast } from "@/lib/toast";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
@@ -12,11 +9,10 @@ import { useCheckoutReturn, type CheckoutReturn } from "@/hooks/use-checkout-ret
 import { useOffersSaleReturn } from "@/hooks/use-offers-sale-return";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatShortDate } from "@/lib/format/dates";
 import { LAUNCH_OFFER_ACCOUNT_TEXT } from "@/lib/launch-offer";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { openBillingPortal, openSubscriptionCancellation } from "@/lib/client-billing";
-import { billingPortalActions, pastDueGraceEnd, type PlanBilling } from "@/lib/plans";
+import { billingPortalActions } from "@/lib/plans";
 import type { OfferOpeningConsentSource } from "@/lib/offer-opening-consent";
 import { ANALYSIS_SUBSCRIPTION_ONLY_LABEL, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { CheckoutReviewDialog } from "@/components/CheckoutReviewDialogLazy";
@@ -59,8 +55,6 @@ export function BillingActions({
   const plan = entitlements?.plan ?? null;
   // Plan Analyse pendant un essai prolongé (pas d'abonnement) : aucun parcours de paiement.
   const launchOfferPlan = entitlements?.launchOffer === true;
-  const currentPeriodEnd = entitlements?.currentPeriodEnd ?? null;
-  const billing = entitlements?.billing ?? null;
   const planState: PlanReadState =
     !userId || entitlements ? "ready" : planQuery.isError ? "error" : "loading";
   const refetchPlan = planQuery.refetch;
@@ -173,13 +167,7 @@ export function BillingActions({
     }
   }
 
-  const portalLabel =
-    busy === "portal"
-      ? "Ouverture..."
-      : hasAnalysis
-        ? "Gérer mon abonnement Analyse"
-        : "Gérer mon abonnement";
-  const expiryLabel = formatAccessEnd(currentPeriodEnd, billing);
+  const portalLabel = busy === "portal" ? "Ouverture…" : "Gérer mon abonnement";
   const checkoutBanner = checkoutReturnBanner({
     checkoutReturn,
     signedIn: Boolean(userId),
@@ -224,20 +212,8 @@ export function BillingActions({
             disabled={loading || Boolean(busy)}
             className={buttonClasses({ variant: "primary", size: "lg" })}
           >
-            <CreditCard className="h-4 w-4" />
             {portalLabel}
           </button>
-          {hasAnalysis ? (
-            <button
-              type="button"
-              onClick={openPortal}
-              disabled={loading || Boolean(busy)}
-              className={buttonClasses({ size: "lg" })}
-            >
-              <Settings className="h-4 w-4" />
-              {busy === "portal" ? "Ouverture..." : (expiryLabel ?? "Voir mes paiements")}
-            </button>
-          ) : null}
           {portal.cancel ? (
             <button
               type="button"
@@ -245,8 +221,7 @@ export function BillingActions({
               disabled={loading || Boolean(busy)}
               className={buttonClasses({ size: "lg" })}
             >
-              <CircleX className="h-4 w-4" aria-hidden />
-              {busy === "cancel" ? "Ouverture..." : "Résilier mon abonnement"}
+              {busy === "cancel" ? "Ouverture…" : "Résilier mon abonnement"}
             </button>
           ) : null}
         </div>
@@ -285,7 +260,7 @@ export function BillingActions({
         </div>
       ) : offer.status === "error" ? (
         <div role="alert" className="text-sm leading-relaxed text-brand-navy/80">
-          <p>L’offre n’a pas pu être chargée. Ce n’est pas une fermeture des souscriptions.</p>
+          <p>L’offre n’a pas pu être chargée.</p>
           <button
             type="button"
             onClick={reloadOffer}
@@ -305,7 +280,6 @@ export function BillingActions({
                 disabled={loading || Boolean(busy)}
                 className={buttonClasses({ variant: "primary", size: "lg" })}
               >
-                <CreditCard className="h-4 w-4" />
                 Souscrire à Analyse, {ANALYSIS_MONTHLY_PRICE_TEXT} par mois
               </button>
               {!hideHelper ? (
@@ -321,13 +295,6 @@ export function BillingActions({
               <p role="status" className="mt-3 font-medium">
                 Tarif prévu : {offerLabel}. Pas encore souscriptible.
               </p>
-              <p className="mt-1">
-                Vous pouvez explorer gratuitement le catalogue.{" "}
-                <Link href="/legal" className="underline">
-                  Voir les mentions légales
-                </Link>
-                .
-              </p>
             </div>
           )}
         </>
@@ -340,7 +307,7 @@ export function BillingActions({
           disabled={loading || Boolean(busy)}
           className={buttonClasses({ className: "mt-3" })}
         >
-          {busy === "portal" ? "Ouverture..." : "Voir mes factures"}
+          {busy === "portal" ? "Ouverture…" : "Voir mes factures"}
         </button>
       ) : null}
 
@@ -430,37 +397,4 @@ function checkoutReturnBanner({
     title: "Abonnement confirmé, activation en cours.",
     text: "Votre accès Analyse sera disponible dans quelques secondes.",
   };
-}
-
-/**
- * End of access shown on the portal button.  For a renewal that failed (`past_due`),
- * `current_period_end` holds the start of the unpaid period (already past): access
- * actually ends with the grace period, computed as in `plans.ts`.
- */
-function formatAccessEnd(
-  currentPeriodEnd: string | null,
-  billing: Pick<
-    PlanBilling,
-    "status" | "graceEndsAt" | "hasStripeCustomer" | "renewal"
-  > | null = null,
-): string | null {
-  const value =
-    billing?.status === "past_due"
-      ? (billing.graceEndsAt ?? pastDueGraceEnd(currentPeriodEnd))
-      : currentPeriodEnd;
-  const formatted = formatShortDate(value, "");
-  if (!formatted) return null;
-  if (billing?.renewal?.kind === "renews") {
-    return `Mon abonnement · prochain prélèvement le ${formatted}`;
-  }
-  if (billing?.renewal?.kind === "ends") return `Mon abonnement · accès jusqu’au ${formatted}`;
-  // Abonnement en cours, sans savoir s'il se renouvelle ou s'arrête : la date est l'échéance mensuelle,
-  // pas la fin d'un accès à durée fixe comme l'ancien accès de 30 jours.
-  if (
-    billing?.hasStripeCustomer &&
-    (billing.status === "active" || billing.status === "trialing")
-  ) {
-    return `Mon abonnement · échéance le ${formatted}`;
-  }
-  return `Actif jusqu'au ${formatted}`;
 }

@@ -76,7 +76,7 @@ describe("accueil", () => {
   it("propose l'inscription sans parler d'essai, quand il est coupé", () => {
     render(<HomeHero example={homeExample()} />);
     expect(screen.queryByText(HOME_TRIAL_NOTE)).toBeNull();
-    expect(screen.getByRole("link", { name: "Créer mon compte" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Créer un compte" }).getAttribute("href")).toBe(
       "/login?mode=investor",
     );
   });
@@ -94,8 +94,8 @@ describe("accueil", () => {
     mocks.user = { id: "u1" };
     render(<HomeHero example={homeExample()} />);
     expect(screen.queryByText(HOME_TRIAL_NOTE)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Créer mon compte" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Explorer les ventes" }).getAttribute("href")).toBe(
+    expect(screen.queryByRole("link", { name: "Créer un compte" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
       "/sales",
     );
   });
@@ -349,7 +349,8 @@ describe("page Mon compte", () => {
       await screen.findByText(/abonnement mensuel, prochaine échéance le 1er décembre 2026/),
     ).toBeTruthy();
     // Formule de l'article 2 des conditions générales : la période en cours n'est pas toujours payée.
-    expect(screen.getByText(/portail sécurisé Stripe/).textContent).toContain(
+    expect(screen.getByText(/portail sécurisé Stripe/)).toBeTruthy();
+    expect(screen.getByTestId("account-withdrawal").textContent).toContain(
       "La résiliation prend effet à la fin de la période mensuelle en cours.",
     );
     expect(screen.queryByText(/fin de la période payée/)).toBeNull();

@@ -146,7 +146,6 @@ const SECTION_ANCHORS: Record<SaleDetailSection, readonly string[]> = {
     "bien",
     // Ancien onglet Aperçu et ses blocs.
     "apercu",
-    "description-ia",
     "localisation",
     "caracteristiques",
     "risks",

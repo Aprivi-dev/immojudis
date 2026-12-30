@@ -14,28 +14,11 @@ describe("page Comment ça marche", () => {
     expect(steps).toHaveLength(3);
     const titles = steps.map((step) => within(step).getByRole("heading", { level: 2 }).textContent);
     expect(titles).toEqual([
-      "Étape 1 : Créez votre compte gratuit",
-      "Étape 2 : Repérez vos ventes",
-      "Étape 3 : Fixez votre plafond",
+      "1. Créer un compte gratuit",
+      "2. Repérer une vente",
+      "3. Fixer son enchère plafond",
     ]);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
-      /^De l’annonce à l’audience, en\strois étapes$/,
-    );
-  });
-
-  it("décrit la fiche gratuite sans la fourchette de valeur, et l'analyse complète de la première fiche ouverte", () => {
-    render(<Page />);
-    const step = within(screen.getByRole("list", { name: "Les trois étapes" })).getAllByRole(
-      "listitem",
-    )[0]!;
-    const text = step.textContent ?? "";
-    expect(text).not.toContain("fourchette de valeur");
-    expect(text).toContain("niveau d’écart avec le marché");
-    expect(text).toContain(
-      "L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente avec le compte gratuit (la première fiche que vous ouvrez une fois connecté) et pour toutes les ventes avec l’offre Analyse.",
-    );
-    // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
-    expect(text).not.toMatch(/que vous débloquez|de votre choix/);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Comment ça marche");
   });
 
   it("renvoie l'étape du plafond vers le simulateur de frais", () => {
@@ -48,51 +31,13 @@ describe("page Comment ça marche", () => {
     );
   });
 
-  it("garde un encadré « Ce qui surprend les débutants » : garantie, frais, prêt, surenchère, avec leur guide", () => {
-    render(<Page />);
-    const section = screen
-      .getByRole("heading", { name: "Ce qui surprend les débutants" })
-      .closest("section")!;
-    const items = within(section).getAllByRole("listitem");
-    expect(
-      items.map((item) => within(item).getByRole("heading", { level: 3 }).textContent),
-    ).toEqual([
-      "Une garantie à remettre avant l’audience",
-      "Des frais en plus du prix",
-      "Pas de condition suspensive de prêt",
-      "Une surenchère possible pendant dix jours",
-    ]);
-    expect(section.textContent).toContain("10 % de la mise à prix, avec un minimum de 3 000 €");
-    expect(section.textContent).toContain("au moins un dixième du prix principal");
-    const hrefs = within(section)
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("href"));
-    expect(hrefs).toEqual([
-      "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres",
-      "/ressources/frais-vente-encheres-judiciaire",
-      "/ressources/financer-achat-encheres-pret-delais",
-      "/ressources/apres-adjudication-surenchere-paiement-titre-vente",
-    ]);
-  });
-
-  it("range la mention commerciale sur les avocats dans une note distincte, hors des étapes", () => {
-    render(<Page />);
-    const note = screen.getByTestId("note-annuaire-avocats");
-    expect(note.textContent).toContain(
-      "La consultation de l’annuaire est gratuite. Certains avocats rémunèrent Immojudis pour une mise en avant payante, signalée comme telle. La demande de mise en relation depuis une annonce fait partie de l’offre Analyse.",
-    );
-    const steps = screen.getByRole("list", { name: "Les trois étapes" });
-    expect(steps.textContent).not.toContain("rémunèrent Immojudis");
-    expect(document.body.textContent).not.toMatch(/sponsoris/i);
-  });
-
   it("dit sur quelles ventes le plafond s'ouvre, avec le compte gratuit puis Analyse", () => {
     render(<Page />);
     const step = within(screen.getByRole("list", { name: "Les trois étapes" })).getAllByRole(
       "listitem",
     )[2]!;
     expect(step.textContent).toContain(
-      "que vous ajustez selon votre projet. Le compte gratuit ouvre ce calcul sur la première fiche que vous ouvrez une fois connecté, si la vente est concernée ; l’offre Analyse l’ouvre sur toutes les ventes concernées : enchère plafond (ventes au tribunal et ventes notariales à la bougie) ou offre plafond (ventes notariales interactives). Fixez la limite",
+      "Ce calcul existe pour les ventes au tribunal ou chez le notaire : le compte gratuit l’ouvre sur la première fiche que vous ouvrez une fois connecté, l’offre Analyse sur toutes.",
     );
     // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
     expect(step.textContent).not.toMatch(/que vous débloquez|de votre choix/);
@@ -106,6 +51,16 @@ describe("page Comment ça marche", () => {
     for (const link of links) {
       expect(link.className).toMatch(/min-h-12|text-action/);
     }
+  });
+
+  it("n'a qu'une action pleine, et renvoie aux règles du tribunal et à la couverture", () => {
+    const { container } = render(<Page />);
+    const filled = [...container.querySelectorAll("a")].filter((link) =>
+      link.className.includes("min-h-12"),
+    );
+    expect(filled.map((link) => link.textContent)).toEqual(["Créer un compte"]);
+    for (const href of ["/ventes-immobilieres-judiciaires", "/couverture"])
+      expect(container.querySelector(`a[href="${href}"]`), href).not.toBeNull();
   });
 
   it("ne mentionne plus les limites internes du produit", () => {

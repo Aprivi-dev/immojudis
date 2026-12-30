@@ -21,7 +21,7 @@ import type { ExcludedNoteFor } from "./SearchResultsList";
  * le navigateur, sur les ventes déjà lues : les points ne sont ni enregistrés ni envoyés.
  */
 
-const SWITCH_LABEL = "Masquer les ventes contraires à mes points à écarter";
+const SWITCH_LABEL = "Masquer les ventes qui ont un de mes points à écarter";
 const UNKNOWN_OCCUPANCY_LABEL = "Masquer aussi les ventes dont l’occupation n’est pas précisée";
 const REMINDER =
   "Filtre établi d’après ce que nous relevons automatiquement dans l’annonce et les pièces : il peut laisser passer ou masquer une vente à tort. Une vente dont l’annonce ne dit rien sur un point reste affichée.";

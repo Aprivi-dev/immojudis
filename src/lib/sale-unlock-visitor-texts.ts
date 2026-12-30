@@ -24,4 +24,4 @@ export const FREE_UNLOCK_LABEL = `${FREE_UNLOCK_TEXT.charAt(0).toUpperCase()}${F
  * Ce que le compte gratuit coûte et donne, en une ligne (accueil, cartes de résultats d'un
  * visiteur, fiche publique d'une vente). Les offres expliquent ce que le déblocage ouvre.
  */
-export const FREE_ACCESS_LINE = `Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`;
+export const FREE_ACCESS_LINE = `Gratuit et sans carte bancaire. Le compte débloque ${FIRST_OPENED_SALE_TEXT}.`;

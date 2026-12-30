@@ -68,6 +68,9 @@ vi.mock("@/lib/client-api", () => ({
 
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
 
+// L'onglet est écrit dans l'adresse : chaque test repart de l'onglet par défaut.
+beforeEach(() => window.history.replaceState(null, "", "/admin/operations"));
+
 const RUNS: AdminDashboardRunsData = {
   checkedAt: "2026-09-19T08:00:00.000Z",
   adminEmail: "admin@example.test",
@@ -206,6 +209,24 @@ describe("AdminOperationsPage", () => {
     // Les trois compteurs d'exécutions, répétés de l'accueil, ont laissé place aux alertes.
     expect(screen.queryByText("Runs en file")).toBeNull();
     expect(screen.queryByText("Runs échoués récents")).toBeNull();
+  });
+
+  it("keeps the open tab in the address", async () => {
+    window.history.replaceState(null, "", "/admin/operations?onglet=alertes");
+    renderOperations();
+    const alerts = await screen.findByRole("tab", { name: "Alertes" });
+    expect(alerts.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Documents" }));
+    expect(window.location.search).toBe("?onglet=documents");
+  });
+
+  it("never says there is no collection when the list could not be read", async () => {
+    mocks.fetchRuns.mockRejectedValue(new Error("lecture impossible"));
+    renderOperations();
+    expect(
+      await screen.findByText("Collectes indisponibles.", {}, { timeout: 5_000 }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Aucune collecte trouvée.")).toBeNull();
   });
 
   it("refreshes the active dashboard queries from the section toolbar", async () => {

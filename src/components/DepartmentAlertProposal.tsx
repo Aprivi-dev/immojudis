@@ -56,11 +56,8 @@ export function DepartmentAlertProposal({
           ))}
         </select>
         <p className="mt-5 max-w-[78ch] text-note leading-relaxed text-ink-soft">
-          Choisissez votre département : l’alerte vous prévient, dans votre compte, des nouvelles
-          ventes référencées dans ce département. L’email récapitulatif est facultatif : il n’est
-          activé que si vous cochez la case prévue à cet effet (décochée par défaut) ; il est
-          hebdomadaire avec l’offre Découverte, quotidien avec l’offre Analyse. Si vous l’avez déjà
-          activé dans votre compte, il s’applique aussi à cette alerte.
+          Les nouvelles ventes du département arrivent dans votre compte. L’email récapitulatif est
+          facultatif : il n’est envoyé que si vous l’activez.
         </p>
         {loading ? null : (
           <>
@@ -74,20 +71,20 @@ export function DepartmentAlertProposal({
                   }
                   className={buttonClasses({ variant: "primary" })}
                 >
-                  {DEPARTMENT_ALERT_LABEL}
+                  Créer l’alerte
                 </Link>
               ) : (
                 <Button variant="primary" disabled aria-describedby={hintId}>
-                  {DEPARTMENT_ALERT_LABEL}
+                  Créer l’alerte
                 </Button>
               )}
             </div>
-            <p id={hintId} className="mt-3 text-note text-ink-soft">
+            <p id={hintId} className="mt-3 min-h-lh text-note text-ink-soft">
               {!department
                 ? "Choisissez d’abord un département."
                 : connected
-                  ? "Vous confirmez l’alerte sur la page suivante et y choisissez si vous voulez aussi l’email récapitulatif : la case est décochée par défaut."
-                  : "Compte gratuit, sans carte bancaire. Après la connexion, vous confirmez l’alerte et choisissez si vous voulez aussi l’email récapitulatif : la case est décochée par défaut."}
+                  ? null
+                  : "Compte gratuit, sans carte bancaire. Vous confirmez l’alerte après la connexion."}
             </p>
           </>
         )}

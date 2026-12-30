@@ -317,7 +317,7 @@ describe("AuthGate", () => {
       const request = screen.getByRole("link", { name: "Demander un accès pro" });
       expect(request.getAttribute("href")).toBe("/contact?sujet=professionnel");
       expect(request.className).toContain("bg-brand-navy");
-      expect(screen.getByRole("link", { name: "Retour aux annonces" }).getAttribute("href")).toBe(
+      expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
         "/sales",
       );
     });

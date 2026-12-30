@@ -68,28 +68,28 @@ type Case = {
 };
 
 /**
- * « Votre suivi » sous le titre de /sales, pour un abonné de l'offre Analyse : une case par donnée
- * déjà connue du compte, chacune un lien vers l'endroit où la voir en entier.
+ * « Votre suivi » sous le titre de /sales, pour un abonné de l'offre Analyse : un lien par donnée
+ * déjà connue du compte, vers l'endroit où la voir en entier.
  *
- * - ventes suivies (« Mes favoris ») ;
- * - ventes suivies qui ont lieu ou se clôturent aujourd'hui, seulement s'il y en a (une seule : lien vers sa fiche) ;
- * - changements récents des ventes suivies (30 jours, « Changements récents » de « Mes favoris ») ;
+ * - favoris (« Mes favoris ») ;
+ * - favoris qui ont lieu ou se clôturent aujourd'hui, seulement s'il y en a (une seule : lien vers sa fiche) ;
+ * - changements récents des favoris (30 jours, « Changements récents » de « Mes favoris ») ;
  * - nouvelles ventes des alertes : notifications non lues de la cloche (« Mes alertes »).
  *
- * Une case dont la donnée n'est pas lue (chargement, panne) n'est pas affichée : jamais de chiffre
- * de remplacement. Sur mobile, les cases forment une rangée qui défile ; dès `sm`, un bandeau.
+ * Une case à zéro, ou dont la donnée n'est pas lue (chargement, panne), n'est pas affichée : jamais de
+ * chiffre de remplacement ; sans aucune case, rien. Une rangée d'une ligne, qui défile sur mobile.
  */
 export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) {
   const cases: Case[] = [];
   const { favorites, todaySales, changes, alertNews } = followed;
 
-  if (favorites) {
+  if (favorites?.length) {
     cases.push({
       key: "followed",
       href: "/favoris",
       value: favorites.length.toLocaleString("fr-FR"),
-      label: plural(favorites.length, "vente suivie", "ventes suivies"),
-      shortLabel: plural(favorites.length, "vente suivie", "ventes suivies"),
+      label: plural(favorites.length, "favori", "favoris"),
+      shortLabel: plural(favorites.length, "favori", "favoris"),
     });
   }
 
@@ -104,23 +104,23 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
       key: "today",
       href: only ? saleDetailPath(only.saleId) : "/favoris",
       value: todaySales.length.toLocaleString("fr-FR"),
-      label: `${closings ? plural(todaySales.length, "clôture") : plural(todaySales.length, "vente suivie", "ventes suivies")} aujourd’hui${detail ? ` · ${detail}` : ""}`,
+      label: `${closings ? plural(todaySales.length, "clôture") : plural(todaySales.length, "favori", "favoris")} aujourd’hui${detail ? `, ${detail}` : ""}`,
       shortLabel: `${closings ? `${plural(todaySales.length, "clôture")} ` : ""}aujourd’hui${time ? `, ${time}` : ""}`,
       urgent: true,
     });
   }
 
-  if (changes) {
+  if (changes?.length) {
     cases.push({
       key: "changes",
       href: FAVORITE_CHANGES_HREF,
       value: changes.length.toLocaleString("fr-FR"),
-      label: `${plural(changes.length, "changement récent", "changements récents")} sur vos ventes suivies`,
+      label: `${plural(changes.length, "changement récent", "changements récents")} sur vos favoris`,
       shortLabel: plural(changes.length, "changement", "changements"),
     });
   }
 
-  if (alertNews) {
+  if (alertNews && alertNews.saleCount > 0) {
     const value = `${alertNews.saleCount.toLocaleString("fr-FR")}${alertNews.capped ? "+" : ""}`;
     const many = alertNews.capped || alertNews.saleCount > 1;
     const sales = many ? "nouvelles ventes" : "nouvelle vente";
@@ -145,8 +145,7 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
     <nav
       aria-label="Votre suivi"
       data-testid="followed-sales-summary"
-      className="-mx-(--page-gutter) mt-7 flex overflow-x-auto px-(--page-gutter) [scrollbar-width:none] sm:mx-0 sm:grid sm:overflow-visible sm:border-y sm:border-rule sm:px-0"
-      style={{ gridTemplateColumns: `repeat(${cases.length}, minmax(0, 1fr))` }}
+      className="-mx-(--page-gutter) flex gap-x-7 overflow-x-auto px-(--page-gutter) [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
     >
       {cases.map((item) => (
         <SummaryCase key={item.key} item={item} />
@@ -160,14 +159,12 @@ function SummaryCase({ item }: { item: Case }): ReactNode {
     <Link
       href={item.href}
       prefetch={false}
-      className="flex min-h-11 min-w-[8.5rem] shrink-0 flex-col gap-0.5 border-l border-rule px-4 py-3 text-brand-navy transition-colors first:border-l-0 first:pl-0 hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft sm:min-w-0"
+      className="inline-block shrink-0 py-3 text-sm text-brand-navy underline decoration-1 underline-offset-4 transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft"
     >
-      <span className={`figure text-3xl leading-tight ${item.urgent ? "text-danger" : ""}`}>
+      <span className={`font-semibold tabular-nums ${item.urgent ? "text-danger" : ""}`}>
         {item.value}
-      </span>
-      <span
-        className={`text-caption ${item.urgent ? "font-semibold text-danger" : "text-ink-soft"}`}
-      >
+      </span>{" "}
+      <span className={item.urgent ? "font-semibold text-danger" : "text-ink-soft"}>
         <span className="sm:hidden">{item.shortLabel}</span>
         <span className="hidden sm:inline">{item.label}</span>
       </span>

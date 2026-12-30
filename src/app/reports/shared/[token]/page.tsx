@@ -12,7 +12,7 @@ import {
 import { SharedReportSignup } from "@/components/SharedReportSignup";
 import { StatusPage } from "@/components/StatusPage";
 import { PageShell } from "@/components/PageShell";
-import { Notice, buttonClasses } from "@/components/ui/primitives";
+import { buttonClasses } from "@/components/ui/primitives";
 import {
   formatCompactAddress,
   formatDate,
@@ -40,7 +40,6 @@ import {
   formatReportQuantity,
   normalizeStringList,
   normalizeValuationRiskFlags,
-  opportunityScoreLabel,
   reportPresumedSurfaceNote,
   reportSurfaceLabel,
 } from "@/lib/property-report/serialization";
@@ -59,7 +58,6 @@ import {
   urbanPlanningLines,
   valuationCheckpointLines,
 } from "@/lib/property-report/shared-report-view";
-import { rentabilityLabel } from "@/lib/profitability";
 
 type PageParams = {
   params: Promise<{ token: string }>;
@@ -101,7 +99,6 @@ export default async function SharedReportPage({ params }: PageParams) {
   if (report instanceof SharedReportUnavailableError) {
     return (
       <StatusPage
-        note="Rapport partagé"
         title="Ce rapport n’est plus partagé"
         description={UNAVAILABLE_REASON_TEXT[report.reason]}
       >
@@ -110,7 +107,7 @@ export default async function SharedReportPage({ params }: PageParams) {
           ressemble une analyse sur un exemple fictif.
         </p>
         <Link href="/annonce-exemple" className={buttonClasses({ size: "lg", className: "mt-6" })}>
-          Voir une analyse exemple
+          Voir une fiche exemple
         </Link>
         <SharedReportSignup state="unavailable" />
       </StatusPage>
@@ -119,7 +116,6 @@ export default async function SharedReportPage({ params }: PageParams) {
   if (report instanceof ReportSourceChangedError) {
     return (
       <StatusPage
-        note="Rapport partagé"
         title="Rapport à actualiser"
         description="Les données de cette analyse ne peuvent plus être confirmées. Demandez à la personne qui vous a transmis ce lien de sauvegarder une nouvelle analyse depuis l’annonce, puis de vous partager le lien actualisé."
       />
@@ -145,17 +141,44 @@ export default async function SharedReportPage({ params }: PageParams) {
       ? unreliableEstimateNotes(opportunity.marketRefusal).gap
       : null;
   const rentabilityScore = asRecord(opportunity.rentabilityScore);
-  // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore
-  // « Très rentable à confirmer » ou « Très favorable » dans son instantané.
-  const opportunityScore = numberValue(opportunity.score);
-  const apparentDiscountPct = numberValue(opportunity.apparentDiscountPct);
-  const rentabilityScoreValue = numberValue(rentabilityScore.score);
   const acquisitionCosts = asRecord(opportunity.acquisitionCosts);
+  const apparentDiscountPct = numberValue(opportunity.apparentDiscountPct);
+  const marketGap =
+    apparentDiscountPct != null
+      ? formatReportMarketGap(apparentDiscountPct)
+      : textOrNull(opportunity.apparentDiscountNote);
+  const medianPricePerM2 = valueEstimate.medianPricePerM2
+    ? formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))
+    : refused;
+  const aggregateMedianNote = textOrNull(valueEstimate.aggregateMedianNote);
+  const sample =
+    refused || aggregateMedianNote
+      ? null
+      : formatReportQuantity(valueEstimate.sampleSize, "vente comparable", "");
+  const estimateQuality =
+    textOrNull(marketComparables.confidenceLabel) ?? textOrNull(valueEstimate.qualityLabel);
+  const hasMarketFacts = Boolean(marketGap || medianPricePerM2 || aggregateMedianNote || sample);
+  const totalCost = priceOrNull(acquisitionCosts.totalCost);
+  const estimatedFees = priceOrNull(acquisitionCosts.acquisitionFeesTotal);
+  const grossYield = percentOrNull(opportunity.grossYieldPct);
+  const netYield = percentOrNull(rentabilityScore.netYieldPct);
+  const monthlyCashflow = priceOrNull(rentabilityScore.cashflowMonthly);
+  const rentabilityReason = textOrNull(rentabilityScore.reason);
+  const rentabilityUnavailable =
+    numberValue(rentabilityScore.score) == null && rentabilityReason
+      ? `Non calculée (${rentabilityReason})`
+      : null;
+  const hasYieldFacts = Boolean(
+    estimatedFees ||
+    totalCost ||
+    grossYield ||
+    netYield ||
+    monthlyCashflow ||
+    rentabilityUnavailable,
+  );
   const presumedSurfaceNote = reportPresumedSurfaceNote(sale);
   const rentReference = reportRentReference(opportunity.rentReference);
-  const legalAttentionPoints = Array.isArray(analysis.legalAttentionPoints)
-    ? analysis.legalAttentionPoints
-    : [];
+  const legalAttentionPoints = normalizeStringList(analysis.legalAttentionPoints);
   const sourceTrace = report.sourceTrace;
   const limitations = report.limitations;
   const cadastral = asRecord(analysis.cadastralAnalysis);
@@ -210,6 +233,7 @@ export default async function SharedReportPage({ params }: PageParams) {
   const activeComparableActions = normalizeStringList(activeComparablesAnalysis.nextActions);
   const audienceReadinessAnalysis = asRecord(analysis.audienceReadinessAnalysis);
   const audienceChecklistItems = audienceChecklistLines(audienceReadinessAnalysis.checklist);
+  const visitCount = normalizeStringList(audienceReadinessAnalysis.visitDates).length;
   const audienceReadinessActions = normalizeStringList(audienceReadinessAnalysis.nextActions);
   const ceiling = asRecord(report.ceiling);
   const personalSimulation = describeReportSimulation(ceiling.personalSimulation);
@@ -226,70 +250,27 @@ export default async function SharedReportPage({ params }: PageParams) {
       // Le destinataire du lien n'a pas accepté les CGU : l'avertissement vient avant les chiffres.
       description={<p>{reportIndicativeNotice(report.generatedAt)}</p>}
       meta={
-        <>
-          Rapport partagé Immojudis
-          <br />
-          Mis à jour le {formatDate(report.updatedAt)} · partagé le{" "}
-          {report.sharedAt ? formatDate(report.sharedAt) : "date inconnue"}
-        </>
+        report.generatedAt
+          ? "Rapport partagé Immojudis"
+          : `Rapport partagé Immojudis, mis à jour le ${formatDate(report.updatedAt)}`
       }
     >
       <article>
-        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
+        {/* Ce que le destinataire vient chercher : quel bien, quand, à partir de combien, jusqu'où. */}
+        <section className={FACTS} aria-label="L’essentiel">
           <SharedMetric
             label="Localisation"
             value={formatCompactAddress(
               [sale.address, sale.city, sale.department].map(stringValue),
             )}
           />
-          <SharedMetric
-            label={wording.venueLabel}
-            value={stringOrNumberValue(sale.tribunal, "À confirmer")}
-          />
           {reportSaleSchedule(sale).map(({ label, value }) => (
             <SharedMetric key={label} label={label} value={value} />
           ))}
           <SharedMetric
-            label={wording.audiencePreparation}
-            value={stringOrNumberValue(audienceReadinessAnalysis.summary, "À compléter")}
-          />
-          <SharedMetric
             label={wording.referencePrice}
             value={formatStartingPrice(numberValue(sale.startingPrice))}
           />
-          <SharedMetric
-            label="Occupation"
-            value={stringOrNumberValue(
-              occupancyAnalysis.summary,
-              stringOrNumberValue(sale.occupancy, "À vérifier"),
-            )}
-          />
-          <SharedMetric label="Type" value={stringOrNumberValue(sale.propertyType, "Bien")} />
-          <SharedMetric label="Surface" value={reportSurfaceLabel(sale) ?? "À confirmer"} />
-        </section>
-
-        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
-          <SharedMetric
-            label="Prix/m² médian"
-            value={
-              valueEstimate.medianPricePerM2
-                ? formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))
-                : (refused ?? "À compléter")
-            }
-          />
-          {/* Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans échantillon de
-              ventes comparables (n° 50). */}
-          {typeof valueEstimate.aggregateMedianNote === "string" ? (
-            <SharedMetric label="Médiane DVF agrégée" value={valueEstimate.aggregateMedianNote} />
-          ) : (
-            <SharedMetric
-              label="Échantillon DVF"
-              value={
-                refused ??
-                formatReportQuantity(valueEstimate.sampleSize, "vente comparable", NOT_COMPUTED)
-              }
-            />
-          )}
           <SharedMetric
             label={stringOrNumberValue(ceiling.label, wording.ceilingLabel)}
             value={
@@ -298,38 +279,12 @@ export default async function SharedReportPage({ params }: PageParams) {
                 : stringOrNumberValue(ceiling.reason, "Plafond indisponible")
             }
           />
-          <SharedMetric
-            label="Qualité estimation"
-            value={stringOrNumberValue(
-              marketComparables.confidenceLabel,
-              stringOrNumberValue(valueEstimate.qualityLabel, "Fragile"),
-            )}
-          />
-          <SharedMetric
-            label="Audit estimation"
-            value={stringOrNumberValue(valuationAudit.summary, "Audit estimation à construire")}
-          />
-          <SharedMetric
-            label="Analyse quartier"
-            value={stringOrNumberValue(neighborhoodAnalysis.summary, "Quartier à qualifier")}
-          />
-          <SharedMetric
-            label="Analyse démographique"
-            value={stringOrNumberValue(
-              demographicAnalysis.summary,
-              "Données démographiques à enrichir",
-            )}
-          />
-          <SharedMetric
-            label="Comparables en vente"
-            value={stringOrNumberValue(activeComparablesAnalysis.summary, "À rechercher")}
-          />
         </section>
 
         {ceiling.available === true &&
         (ceiling.reserveNotice || ceiling.scopeNote || estimatedFeeLabels.length > 0) ? (
           <section
-            className="border-b border-rule py-9 leading-relaxed"
+            className="border-b border-rule py-6 leading-relaxed"
             aria-label="Réserves sur le plafond"
           >
             {typeof ceiling.reserveNotice === "string" ? (
@@ -346,6 +301,33 @@ export default async function SharedReportPage({ params }: PageParams) {
           </section>
         ) : null}
 
+        <section className={FACTS} aria-label="Le bien">
+          {/* Valeur estimée, écart et rendement calculés sur une surface présumée : dit avant les chiffres. */}
+          {presumedSurfaceNote ? (
+            <p className="py-4 leading-relaxed text-ink-soft sm:col-span-2 lg:col-span-4">
+              {presumedSurfaceNote}
+            </p>
+          ) : null}
+          <SharedMetric
+            label="Valeur médiane estimée"
+            value={
+              priceOrNull(opportunity.estimatedMarketValue) ??
+              textOrNull(opportunity.estimatedMarketValueNote)
+            }
+          />
+          <SharedMetric
+            label="Occupation"
+            value={textOrNull(occupancyAnalysis.summary) ?? textOrNull(sale.occupancy)}
+          />
+          <SharedMetric label="Surface" value={reportSurfaceLabel(sale)} />
+          <SharedMetric label="Type" value={textOrNull(sale.propertyType)} />
+          <SharedMetric label={wording.venueLabel} value={textOrNull(sale.tribunal)} />
+          <SharedMetric
+            label="Documents"
+            value={formatReportQuantity(analysis.documentsCount, "pièce", "")}
+          />
+        </section>
+
         {personalSimulation ? (
           <ReportSection title="Scénario personnel sauvegardé">
             <SharedMetrics>
@@ -356,50 +338,77 @@ export default async function SharedReportPage({ params }: PageParams) {
                 label="Marge de sécurité"
                 value={formatReportPercent(ceiling.safetyDiscountPct)}
               />
-              <SharedMetric
-                label="Base retenue"
-                value={stringOrNumberValue(ceiling.basisLabel, "À confirmer")}
-              />
+              <SharedMetric label="Base retenue" value={textOrNull(ceiling.basisLabel)} />
               <SharedMetric
                 label={
                   isCurrentReportSimulation(ceiling.personalSimulation)
                     ? `Coût complet à la ${wording.referencePriceLower}`
                     : "Coût complet au prix simulé"
                 }
-                value={
-                  typeof acquisitionCosts.totalCost === "number"
-                    ? formatPrice(acquisitionCosts.totalCost)
-                    : "À confirmer"
-                }
+                value={totalCost}
               />
             </SharedMetrics>
           </ReportSection>
         ) : null}
 
+        {hasMarketFacts ? (
+          <ReportSection title="Prix de marché">
+            <SharedMetrics>
+              {/* Comme le PDF : sans pourcentage, la phrase qui dit pourquoi (estimation non fiable, bien
+                  occupé, écart non significatif). */}
+              <SharedMetric label="Écart avec le marché" value={marketGap} />
+              <SharedMetric label="Prix/m² médian" value={medianPricePerM2} />
+              {/* Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans échantillon
+                  de ventes comparables (n° 50). */}
+              <SharedMetric label="Médiane DVF agrégée" value={aggregateMedianNote} />
+              <SharedMetric label="Échantillon DVF" value={sample} />
+              <SharedMetric label="Fiabilité de l’estimation" value={estimateQuality} />
+            </SharedMetrics>
+          </ReportSection>
+        ) : null}
+
+        {hasYieldFacts ? (
+          <ReportSection title="Coût et rendement">
+            <SharedMetrics>
+              <SharedMetric label="Frais estimés" value={estimatedFees} />
+              {/* Avec un scénario personnel, le coût complet est déjà donné avec lui. */}
+              <SharedMetric label="Coût complet" value={personalSimulation ? null : totalCost} />
+              <SharedMetric
+                label={
+                  rentReference
+                    ? "Rendement brut potentiel, charges comprises"
+                    : "Rendement brut potentiel"
+                }
+                value={grossYield}
+              />
+              <SharedMetric
+                label={
+                  rentReference ? "Rendement estimé, charges comprises" : "Rendement net estimé"
+                }
+                value={netYield}
+              />
+              <SharedMetric label="Cashflow mensuel" value={monthlyCashflow} />
+              <SharedMetric label="Rentabilité" value={rentabilityUnavailable} />
+            </SharedMetrics>
+            {rentReference ? (
+              <RentSourceNotice reference={rentReference} className="pt-4 text-sm text-ink-soft" />
+            ) : null}
+          </ReportSection>
+        ) : null}
+
         {marketComparables.available ? (
           <ReportSection title="Comparables DVF">
+            <SharedSummary text={marketComparables.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(marketComparables.summary, "Comparables à compléter")}
-              />
-              <SharedMetric
-                label="Mode"
-                value={stringOrNumberValue(marketComparables.comparableModeLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Fenêtre surface"
-                value={stringOrNumberValue(marketComparables.surfaceWindowLabel, "À confirmer")}
-              />
-              <SharedMetric
                 label="Fourchette"
-                value={stringOrNumberValue(marketComparables.priceRangeLabel, "À confirmer")}
+                value={textOrNull(marketComparables.priceRangeLabel)}
               />
             </SharedMetrics>
             <SharedList items={retainedComparables} limit={5} />
             {addressHistory.length ? (
               <div className="mt-7">
-                <h3 className="font-sans font-semibold">Historique adresse</h3>
+                <h3 className="font-sans font-semibold">Ventes passées à cette adresse</h3>
                 <ul className={LIST}>
                   {addressHistory.slice(0, 3).map((row, index) => (
                     <li key={`${index}-${row}`}>{row}</li>
@@ -412,28 +421,8 @@ export default async function SharedReportPage({ params }: PageParams) {
         ) : null}
 
         {valuationAudit.available || valuationCheckpoints.length ? (
-          <ReportSection title="Audit de valorisation">
-            <SharedMetrics>
-              <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(valuationAudit.summary, "Audit estimation à construire")}
-              />
-              <SharedMetric
-                label="Niveau"
-                value={stringOrNumberValue(valuationAudit.confidenceLabel, "À vérifier")}
-              />
-              <SharedMetric
-                label="Score"
-                value={formatKnownCount(valuationAudit.score, "/100", NOT_COMPUTED)}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  valuationAudit.decisionImpact,
-                  "Estimation à recouper avant plafond",
-                )}
-              />
-            </SharedMetrics>
+          <ReportSection title="Contrôle de l’estimation">
+            <SharedSummary text={valuationAudit.confidenceLabel} />
             <SharedList items={valuationCheckpoints} limit={8} />
             {valuationRiskFlags.length ? (
               <p className="mt-5 text-sm leading-relaxed text-ink-soft">
@@ -451,28 +440,11 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {activeComparablesAnalysis.available ? (
           <ReportSection title="Biens comparables en vente">
+            <SharedSummary text={activeComparablesAnalysis.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(
-                  activeComparablesAnalysis.summary,
-                  "Comparables à rechercher",
-                )}
-              />
-              <SharedMetric
                 label="Périmètre"
-                value={stringOrNumberValue(activeComparablesAnalysis.scopeLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(activeComparablesAnalysis.confidenceLabel, "À vérifier")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  activeComparablesAnalysis.decisionImpact,
-                  "À croiser avec le plafond",
-                )}
+                value={textOrNull(activeComparablesAnalysis.scopeLabel)}
               />
             </SharedMetrics>
             <SharedList items={activeComparableItems} limit={5} />
@@ -482,46 +454,15 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {audienceReadinessAnalysis.available ? (
           <ReportSection title={wording.audiencePreparation}>
+            <SharedSummary text={audienceReadinessAnalysis.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(
-                  audienceReadinessAnalysis.summary,
-                  "Préparation à compléter",
-                )}
-              />
-              <SharedMetric
                 label="Urgence"
-                value={stringOrNumberValue(
-                  audienceReadinessAnalysis.urgencyLabel,
-                  "Date à confirmer",
-                )}
-              />
-              <SharedMetric
-                label="Progression"
-                value={formatKnownCount(audienceReadinessAnalysis.progressPct, " %", NOT_COMPUTED)}
-              />
-              <SharedMetric
-                label="Points prioritaires"
-                value={formatKnownCount(
-                  audienceReadinessAnalysis.highPriorityOpenCount,
-                  "",
-                  NOT_COMPUTED,
-                )}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  audienceReadinessAnalysis.decisionImpact,
-                  `À arbitrer ${wording.beforeBid}`,
-                )}
+                value={textOrNull(audienceReadinessAnalysis.urgencyLabel)}
               />
               <SharedMetric
                 label="Visites"
-                value={counted(
-                  normalizeStringList(audienceReadinessAnalysis.visitDates).length,
-                  "mention",
-                )}
+                value={visitCount ? counted(visitCount, "mention") : null}
               />
             </SharedMetrics>
             <SharedList items={audienceChecklistItems} limit={8} />
@@ -529,149 +470,13 @@ export default async function SharedReportPage({ params }: PageParams) {
           </ReportSection>
         ) : null}
 
-        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
-          {/* Valeur estimée, écart et rendement calculés sur une surface présumée : dit avant les chiffres. */}
-          {presumedSurfaceNote ? (
-            <p className="py-4 leading-relaxed text-ink-soft sm:col-span-2 lg:col-span-4">
-              {presumedSurfaceNote}
-            </p>
-          ) : null}
-          <SharedMetric
-            label="Score du dossier"
-            value={
-              opportunityScore != null
-                ? `${opportunityScore}/100 · ${opportunityScoreLabel(opportunityScore)}`
-                : "À compléter"
-            }
-          />
-          {/* Comme le PDF : sans pourcentage, la phrase qui dit pourquoi (estimation non fiable, bien
-              occupé, écart non significatif). */}
-          <SharedMetric
-            label="Écart avec le marché"
-            value={
-              apparentDiscountPct != null
-                ? formatReportMarketGap(apparentDiscountPct)
-                : stringOrNumberValue(opportunity.apparentDiscountNote, NOT_COMPUTED)
-            }
-          />
-          <SharedMetric
-            label="Valeur médiane estimée"
-            value={formatComputedPrice(
-              opportunity.estimatedMarketValue,
-              stringOrNumberValue(opportunity.estimatedMarketValueNote, NOT_COMPUTED),
-            )}
-          />
-          <SharedMetric
-            label={
-              rentReference
-                ? "Rendement brut potentiel, charges comprises"
-                : "Rendement brut potentiel"
-            }
-            value={formatComputedPercent(opportunity.grossYieldPct)}
-          />
-          <SharedMetric
-            label="Score rentabilité"
-            value={
-              rentabilityScoreValue != null
-                ? `${rentabilityScoreValue}/100 · ${rentabilityLabel(rentabilityScoreValue)}`
-                : typeof rentabilityScore.reason === "string"
-                  ? `${NOT_COMPUTED} (${rentabilityScore.reason})`
-                  : NOT_COMPUTED
-            }
-          />
-          <SharedMetric
-            label={rentReference ? "Rendement estimé, charges comprises" : "Rendement net estimé"}
-            value={formatComputedPercent(rentabilityScore.netYieldPct)}
-          />
-          <SharedMetric
-            label="Cashflow mensuel"
-            value={formatComputedPrice(rentabilityScore.cashflowMonthly)}
-          />
-          <SharedMetric
-            label="Frais estimés"
-            value={stringOrNumberValue(
-              auctionCostAnalysis.summary,
-              formatComputedPrice(acquisitionCosts.acquisitionFeesTotal),
-            )}
-          />
-          <SharedMetric
-            label="Travaux / état"
-            value={stringOrNumberValue(renovationAnalysis.summary, "À qualifier")}
-          />
-          <SharedMetric
-            label="Coût complet"
-            value={formatComputedPrice(acquisitionCosts.totalCost)}
-          />
-          {rentReference ? (
-            <RentSourceNotice
-              reference={rentReference}
-              className="pt-4 text-sm text-ink-soft sm:col-span-2 lg:col-span-4"
-            />
-          ) : null}
-        </section>
-
-        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
-          <SharedMetric
-            label="Cadastre"
-            value={stringOrNumberValue(
-              cadastral.summary,
-              cadastral.available ? "Repère disponible" : "Référence cadastrale à confirmer",
-            )}
-          />
-          <SharedMetric
-            label="DPE / diagnostics"
-            value={stringOrNumberValue(
-              dpe.summary,
-              dpe.available ? stringOrNumberValue(dpe.class, "Diagnostic repéré") : "À rechercher",
-            )}
-          />
-          <SharedMetric
-            label="Urbanisme / permis"
-            value={stringOrNumberValue(
-              urbanPlanningAnalysis.summary,
-              "Urbanisme, permis et servitudes à vérifier",
-            )}
-          />
-          <SharedMetric
-            label="Travaux / état"
-            value={stringOrNumberValue(renovationAnalysis.summary, "À qualifier")}
-          />
-          <SharedMetric
-            label="Façade et rue"
-            value={stringOrNumberValue(streetFacadeAnalysis.summary, "Localisation à confirmer")}
-          />
-          <SharedMetric
-            label="Services de proximité"
-            value={stringOrNumberValue(
-              nearbyServices.summary,
-              nearbyServices.available ? "Signaux repérés" : "À qualifier",
-            )}
-          />
-          <SharedMetric
-            label="Analyse du quartier"
-            value={stringOrNumberValue(neighborhoodAnalysis.summary, "À qualifier")}
-          />
-          <SharedMetric
-            label="Démographie locale"
-            value={stringOrNumberValue(demographicAnalysis.summary, "Données locales à enrichir")}
-          />
-          <SharedMetric
-            label="Documents"
-            value={formatReportQuantity(analysis.documentsCount, "pièce", "Non renseigné")}
-          />
-          <SharedMetric label="Vues du lien" value={String(report.viewCount)} />
-        </section>
-
         {cadastral.available ? (
           <ReportSection title="Analyse cadastrale">
+            <SharedSummary text={cadastral.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(cadastral.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
                 label="Surface terrain"
-                value={landSurfaceM2 == null ? "À confirmer" : `${formatNumber(landSurfaceM2)} m²`}
+                value={landSurfaceM2 == null ? null : `${formatNumber(landSurfaceM2)} m²`}
               />
             </SharedMetrics>
             <SharedList items={cadastralReferences} />
@@ -686,15 +491,9 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {dpe.available ? (
           <ReportSection title="DPE et diagnostics">
+            <SharedSummary text={dpe.label} />
             <SharedMetrics>
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(dpe.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Impact"
-                value={stringOrNumberValue(dpe.impactLabel, "Impact à qualifier")}
-              />
+              <SharedMetric label="Impact" value={textOrNull(dpe.impactLabel)} />
               <SharedMetric
                 label="Priorité travaux"
                 value={renovationPriorityLabel(dpe.renovationPriority)}
@@ -712,26 +511,13 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {renovationAnalysis.available ? (
           <ReportSection title="Travaux et état">
+            <SharedSummary text={renovationAnalysis.summary} />
             <SharedMetrics>
               <SharedMetric
                 label="Priorité"
                 value={renovationPriorityLabel(renovationAnalysis.priority)}
               />
-              <SharedMetric
-                label="Budget indicatif"
-                value={renovationBudgetRange || "À chiffrer"}
-              />
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(renovationAnalysis.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  renovationAnalysis.decisionImpact,
-                  `État à confirmer ${wording.beforeBid}`,
-                )}
-              />
+              <SharedMetric label="Budget indicatif" value={renovationBudgetRange} />
             </SharedMetrics>
             <SharedList items={renovationEvidence} limit={4} />
             <SharedList items={renovationActions} limit={3} muted />
@@ -740,30 +526,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {urbanPlanningAnalysis.status || urbanPlanningMissingChecks.length ? (
           <ReportSection title="Urbanisme, permis et servitudes">
-            <SharedMetrics>
-              <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(
-                  urbanPlanningAnalysis.summary,
-                  "Urbanisme, permis et servitudes à vérifier",
-                )}
-              />
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(urbanPlanningAnalysis.confidenceLabel, "À vérifier")}
-              />
-              <SharedMetric
-                label="Contrôles manquants"
-                value={counted(urbanPlanningMissingChecks.length, "point")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  urbanPlanningAnalysis.decisionImpact,
-                  `À intégrer avant ${wording.ceilingTermWithArticle}`,
-                )}
-              />
-            </SharedMetrics>
+            <SharedSummary text={urbanPlanningAnalysis.summary} />
             <SharedList items={urbanPlanningItems} limit={6} />
             <SharedList items={urbanPlanningMissingChecks} limit={4} muted />
             <SharedList items={urbanPlanningActions} limit={4} muted />
@@ -777,36 +540,18 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {streetFacadeAnalysis.available ? (
           <ReportSection title="Façade et rue">
+            <SharedSummary text={streetFacadeAnalysis.summary} />
             <SharedMetrics>
-              <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(
-                  streetFacadeAnalysis.summary,
-                  "Localisation à confirmer",
-                )}
-              />
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(streetFacadeAnalysis.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Adresse"
-                value={stringOrNumberValue(streetFacadeAnalysis.addressLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  streetFacadeAnalysis.decisionImpact,
-                  `Vérifier l'environnement visible ${wording.beforeBid}`,
-                )}
-              />
+              <SharedMetric label="Adresse" value={textOrNull(streetFacadeAnalysis.addressLabel)} />
             </SharedMetrics>
             {mapUrl || streetLevelUrl || aerial3dUrl ? (
               <div className="mt-4 flex flex-wrap gap-x-7">
                 {streetLevelUrl ? (
-                  <SharedExternalLink href={streetLevelUrl} label="Vue 3D du quartier" />
+                  <SharedExternalLink href={streetLevelUrl} label="Vue de la rue" />
                 ) : null}
-                {aerial3dUrl ? <SharedExternalLink href={aerial3dUrl} label="Vue 3D" /> : null}
+                {aerial3dUrl ? (
+                  <SharedExternalLink href={aerial3dUrl} label="Vue aérienne" />
+                ) : null}
                 {mapUrl ? <SharedExternalLink href={mapUrl} label="Carte" /> : null}
               </div>
             ) : null}
@@ -821,36 +566,19 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {neighborhoodAnalysis.available ? (
           <ReportSection title="Analyse du quartier">
+            <SharedSummary text={neighborhoodAnalysis.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(neighborhoodAnalysis.summary, "Quartier à qualifier")}
-              />
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(neighborhoodAnalysis.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
                 label="Marché local"
-                value={stringOrNumberValue(neighborhoodAnalysis.marketPositionLabel, "À calculer")}
+                value={textOrNull(neighborhoodAnalysis.marketPositionLabel)}
               />
               <SharedMetric
                 label="Services"
-                value={stringOrNumberValue(
-                  neighborhoodAnalysis.serviceCoverageLabel,
-                  "À qualifier",
-                )}
+                value={textOrNull(neighborhoodAnalysis.serviceCoverageLabel)}
               />
               <SharedMetric
                 label="Localisation"
-                value={stringOrNumberValue(neighborhoodAnalysis.locationQualityLabel, "À géocoder")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  neighborhoodAnalysis.decisionImpact,
-                  "À intégrer avant décision",
-                )}
+                value={textOrNull(neighborhoodAnalysis.locationQualityLabel)}
               />
             </SharedMetrics>
             {neighborhoodDimensions.length ? (
@@ -865,37 +593,13 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {demographicAnalysis.status || demographicMissingData.length ? (
           <ReportSection title="Analyse démographique">
+            <SharedSummary text={demographicAnalysis.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(
-                  demographicAnalysis.summary,
-                  "Données démographiques à enrichir",
-                )}
-              />
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(demographicAnalysis.confidenceLabel, "À vérifier")}
-              />
-              <SharedMetric
                 label="Profil local"
-                value={stringOrNumberValue(demographicAnalysis.profileLabel, "Profil à enrichir")}
+                value={textOrNull(demographicAnalysis.profileLabel)}
               />
-              <SharedMetric
-                label="Demande"
-                value={stringOrNumberValue(demographicAnalysis.demandLabel, "Demande à qualifier")}
-              />
-              <SharedMetric
-                label="Données manquantes"
-                value={counted(demographicMissingData.length, "point")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  demographicAnalysis.decisionImpact,
-                  "À intégrer avant de figer le scénario",
-                )}
-              />
+              <SharedMetric label="Demande" value={textOrNull(demographicAnalysis.demandLabel)} />
             </SharedMetrics>
             <SharedList items={demographicSignals} limit={6} />
             <SharedList items={demographicMissingData} limit={4} muted />
@@ -910,11 +614,8 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {nearbyServices.available ? (
           <ReportSection title="Services de proximité">
+            <SharedSummary text={nearbyServices.summary} />
             <SharedMetrics>
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(nearbyServices.confidenceLabel, "À confirmer")}
-              />
               <SharedMetric
                 label="Localisation"
                 value={locationQualityLabel(nearbyServices.locationQuality)}
@@ -925,21 +626,8 @@ export default async function SharedReportPage({ params }: PageParams) {
           </ReportSection>
         ) : null}
 
-        {occupancyAnalysis.available ? (
+        {occupancyAnalysis.available && (occupancyEvidence.length || occupancyActions.length) ? (
           <ReportSection title="Occupation">
-            <SharedMetrics>
-              <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(occupancyAnalysis.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
-                label="Impact décision"
-                value={stringOrNumberValue(
-                  occupancyAnalysis.decisionImpact,
-                  `À vérifier ${wording.beforeBid}`,
-                )}
-              />
-            </SharedMetrics>
             <SharedList items={occupancyEvidence} limit={4} />
             <SharedList items={occupancyActions} limit={3} muted />
           </ReportSection>
@@ -947,22 +635,19 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {auctionCostAnalysis.available ? (
           <ReportSection title="Frais et garantie">
+            <SharedSummary text={auctionCostAnalysis.summary} />
             <SharedMetrics>
               <SharedMetric
-                label="Niveau de confiance"
-                value={stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "À confirmer")}
-              />
-              <SharedMetric
                 label="Garantie"
-                value={reportGuaranteeText(reportGuarantee(sale, consignation)) ?? "À confirmer"}
+                value={reportGuaranteeText(reportGuarantee(sale, consignation))}
               />
               <SharedMetric
                 label="Émoluments TTC"
-                value={formatKnownPrice(numberValue(auctionCostAnalysis.emolumentsTtcEur))}
+                value={priceOrNull(auctionCostAnalysis.emolumentsTtcEur)}
               />
               <SharedMetric
                 label="Droits estimés"
-                value={formatKnownPrice(numberValue(auctionCostAnalysis.registrationDutiesEur))}
+                value={priceOrNull(auctionCostAnalysis.registrationDutiesEur)}
               />
             </SharedMetrics>
             <SharedList items={auctionCostSignals} limit={4} />
@@ -970,95 +655,58 @@ export default async function SharedReportPage({ params }: PageParams) {
           </ReportSection>
         ) : null}
 
-        {legalAttentionAnalysis.available ? (
-          <ReportSection title="Points à vérifier dans les pièces">
-            <SharedMetrics>
-              <SharedMetric
-                label="Synthèse"
-                value={stringOrNumberValue(legalAttentionAnalysis.summary, "Points à relire")}
-              />
-              <SharedMetric
-                label="Niveau de revue"
-                value={stringOrNumberValue(legalAttentionAnalysis.confidenceLabel, "À vérifier")}
-              />
-            </SharedMetrics>
-            <SharedList items={legalAttentionItems} limit={6} />
+        {legalAttentionAnalysis.available || legalAttentionPoints.length ? (
+          <ReportSection title="À vérifier">
+            <SharedSummary text={legalAttentionAnalysis.summary} />
+            {/* Un rapport ancien n'a que les points, sans leur détail. */}
+            {legalAttentionItems.length ? (
+              <SharedList items={legalAttentionItems} limit={6} />
+            ) : (
+              <SharedList items={legalAttentionPoints} />
+            )}
             <SharedList items={legalAttentionActions} limit={4} muted />
-            <p className="mt-5 text-sm leading-relaxed text-ink-soft">
-              {stringOrNumberValue(
-                legalAttentionAnalysis.disclaimer,
-                "Revue opérationnelle, sans avis juridique.",
-              )}
-            </p>
           </ReportSection>
         ) : null}
 
-        {legalAttentionPoints.length ? (
-          <ReportSection title="Points d'attention">
-            <ul className={LIST}>
-              {legalAttentionPoints.map((point, index) => (
-                <li key={`${index}-${String(point)}`}>{stringOrNumberValue(point, "")}</li>
-              ))}
-            </ul>
+        {sourceTrace.length || limitations.length ? (
+          <ReportSection title="Sources et limites">
+            {sourceTrace.length ? (
+              <ul className="divide-y divide-rule border-y border-rule">
+                {sourceTrace.map((entry) => (
+                  <li key={entry.id} className="py-4 leading-relaxed">
+                    <p className="font-semibold">{entry.label}</p>
+                    <p className="text-ink-soft">
+                      {entry.sourceName}
+                      {entry.capturedAt ? ` · ${formatDate(entry.capturedAt)}` : ""}
+                    </p>
+                    {entry.detail ? <p className="mt-1">{entry.detail}</p> : null}
+                    <p className="mt-1 text-sm text-ink-soft">{entry.confidenceLabel}</p>
+                    {entry.url ? (
+                      <a
+                        className="text-action"
+                        href={entry.url}
+                        rel="noreferrer"
+                        target={entry.url.startsWith("http") ? "_blank" : undefined}
+                      >
+                        Ouvrir la source
+                      </a>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <SharedList items={limitations} muted />
           </ReportSection>
         ) : null}
 
-        {sourceTrace.length ? (
-          <ReportSection title="Sources et traçabilité">
-            <ul className="divide-y divide-rule border-y border-rule">
-              {sourceTrace.map((entry) => (
-                <li key={entry.id} className="py-4 leading-relaxed">
-                  <p className="font-semibold">{entry.label}</p>
-                  <p className="text-ink-soft">
-                    {entry.sourceName}
-                    {entry.capturedAt ? ` · ${formatDate(entry.capturedAt)}` : ""}
-                  </p>
-                  {entry.detail ? <p className="mt-1">{entry.detail}</p> : null}
-                  <p className="mt-1 text-sm text-ink-soft">{entry.confidenceLabel}</p>
-                  {entry.url ? (
-                    <a
-                      className="text-action"
-                      href={entry.url}
-                      rel="noreferrer"
-                      target={entry.url.startsWith("http") ? "_blank" : undefined}
-                    >
-                      Ouvrir la source
-                    </a>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </ReportSection>
-        ) : null}
-
-        {limitations.length ? (
-          <ReportSection title="Limites à confirmer">
-            <ul className={LIST}>
-              {limitations.map((limitation, index) => (
-                <li key={`${index}-${limitation}`}>{limitation}</li>
-              ))}
-            </ul>
-          </ReportSection>
-        ) : null}
-
-        <Notice tone="info" className="mt-2">
-          {/* L'avertissement enregistré dit « avant toute enchère » : pour une vente par offres, « avant
-              toute offre ». */}
-          {typeof report.disclaimer === "string"
-            ? report.disclaimer.replaceAll("avant toute enchère", wording.beforeAnyBid)
-            : report.disclaimer}
-        </Notice>
-        <p className="mt-10 leading-relaxed">
-          Cette analyse a été préparée avec Immojudis.{" "}
-          <Link href="/annonce-exemple" className="text-action">
-            Voir une analyse exemple
-          </Link>
-        </p>
         <SharedReportSignup state="open" />
       </article>
     </PageShell>
   );
 }
+
+const FACTS =
+  "grid gap-x-10 border-b border-rule pb-8 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-8";
 
 const LIST = "mt-6 divide-y divide-rule border-y border-rule leading-relaxed [&>li]:py-2.5";
 
@@ -1073,16 +721,25 @@ function ReportSection({ title, children }: { title: string; children: ReactNode
 }
 
 function SharedMetrics({ children }: { children: ReactNode }) {
-  return <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">{children}</div>;
+  return (
+    <div className="grid gap-x-10 border-b border-rule empty:hidden sm:grid-cols-2">{children}</div>
+  );
 }
 
-function SharedMetric({ label, value }: { label: string; value: string }) {
+/** Un fait du rapport. Sans donnée, rien : le destinataire n'a pas à lire ce qui manque à l'analyse. */
+function SharedMetric({ label, value }: { label: string; value: string | null }) {
+  if (!value) return null;
   return (
     <div className="border-t border-rule py-3.5">
       <p className="text-sm text-ink-soft">{label}</p>
-      <p className="mt-0.5 font-semibold">{value || "À confirmer"}</p>
+      <p className="mt-0.5 font-semibold">{value}</p>
     </div>
   );
+}
+
+function SharedSummary({ text }: { text: unknown }) {
+  const summary = textOrNull(text);
+  return summary ? <p className="mb-6 leading-relaxed">{summary}</p> : null;
 }
 
 function SharedList({
@@ -1112,23 +769,15 @@ function SharedExternalLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** Ce que le rapport n'a pas pu calculer : ni zéro, ni « prix non communiqué ». */
-const NOT_COMPUTED = "Non calculé";
+function textOrNull(value: unknown): string | null {
+  return stringOrNumberValue(value, "") || null;
+}
 
-function formatComputedPrice(value: unknown, missing = NOT_COMPUTED): string {
+function priceOrNull(value: unknown): string | null {
   const amount = numberValue(value);
-  return amount == null ? missing : formatPrice(amount);
+  return amount == null ? null : formatPrice(amount);
 }
 
-function formatComputedPercent(value: unknown): string {
-  return numberValue(value) == null ? NOT_COMPUTED : formatReportPercent(value);
-}
-
-function formatKnownCount(value: unknown, suffix: string, missing: string): string {
-  const count = stringOrNumberValue(value, "");
-  return count ? `${count}${suffix}` : missing;
-}
-
-function formatKnownPrice(value: number | null): string {
-  return value == null ? "À confirmer" : formatPrice(value);
+function percentOrNull(value: unknown): string | null {
+  return numberValue(value) == null ? null : formatReportPercent(value);
 }

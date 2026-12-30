@@ -347,6 +347,11 @@
   padding-bottom: 24px;
 }
 
+.retryButton:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .retryButton,
 .upcomingToggle {
   display: inline-flex;

@@ -85,7 +85,7 @@ export function salePopupHtml(
 }
 
 /**
- * Adresse du « Voir le détail » de la fenêtre : la fiche, avec la recherche en cours (`from`) et
+ * Adresse du « Voir la fiche » de la fenêtre : la fiche, avec la recherche en cours (`from`) et
  * `map=true`, pour que « Retour à la carte » rouvre la carte. La fenêtre n'existe qu'après un clic
  * dans le navigateur : l'origine n'entre dans aucun HTML rendu par le serveur ni pour les robots.
  */
@@ -164,7 +164,7 @@ function buildPopupHtml(sale: MappedSale, access: PopupAccess) {
         <div class="immo-mapbox-popup-metrics">
           <span>${escapeHtml(displaySurface.label)}</span>
           <span>${escapeHtml(formatPricePerM2(pricePerSquareMeter))}</span>
-          <span>Indice Immojudis : ${access.analysisLocked ? ANALYSIS_LOCK_HTML : escapeHtml(score)} <a class="immo-mapbox-popup-help" href="/classement-des-annonces" aria-label="Comment est calculé l’indice Immojudis (score d’investissement) ?">?</a></span>
+          <span>Score d’investissement : ${access.analysisLocked ? ANALYSIS_LOCK_HTML : escapeHtml(score)} <a class="immo-mapbox-popup-help" href="/classement-des-annonces" aria-label="Comment est calculé le score d’investissement ?">?</a></span>
           <span>Risques : ${access.analysisLocked ? ANALYSIS_LOCK_HTML : escapeHtml(riskLabel)}</span>
         </div>
         <div class="immo-mapbox-popup-tags">
@@ -193,7 +193,7 @@ function buildPopupHtml(sale: MappedSale, access: PopupAccess) {
             : ""
         }
         ${access.preview ? `<p class="immo-mapbox-popup-location">${PREVIEW_POSITION_NOTE.one}</p>` : ""}
-        <a class="immo-mapbox-popup-link" href="${escapeHtml(detailUrl)}">Voir le détail</a>
+        <a class="immo-mapbox-popup-link" href="${escapeHtml(detailUrl)}">Voir la fiche</a>
       </div>
     </article>
   `;

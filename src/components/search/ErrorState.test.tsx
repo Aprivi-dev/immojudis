@@ -36,8 +36,8 @@ it("never reports zero listings when the search failed", () => {
   };
   const { rerender } = render(<ResultsSummary {...props} hasError />);
   expect(screen.getByText(/Catalogue momentanément indisponible/)).toBeTruthy();
-  expect(screen.queryByText(/0 annonce/)).toBeNull();
+  expect(screen.queryByText(/0 vente/)).toBeNull();
 
   rerender(<ResultsSummary {...props} />);
-  expect(screen.getByText(/0 annonce/)).toBeTruthy();
+  expect(screen.getByText(/0 vente/)).toBeTruthy();
 });

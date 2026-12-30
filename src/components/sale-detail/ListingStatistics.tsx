@@ -396,6 +396,7 @@ function PriceSection({
   localScope,
   nationalScope,
   onRetry,
+  retrying,
 }: {
   premium: boolean;
   publicDemo: boolean;
@@ -405,6 +406,7 @@ function PriceSection({
   localScope: AdjudicationPriceStatisticsScope | null;
   nationalScope: AdjudicationPriceStatisticsScope | null;
   onRetry: () => void;
+  retrying: boolean;
 }) {
   return (
     <section
@@ -439,7 +441,12 @@ function PriceSection({
       ) : pricesError ? (
         <div className={styles.statusCard} role="alert">
           <p>Les résultats d’adjudication n’ont pas pu être chargés.</p>
-          <button type="button" className={styles.retryButton} onClick={onRetry}>
+          <button
+            type="button"
+            className={styles.retryButton}
+            onClick={onRetry}
+            disabled={retrying}
+          >
             Réessayer : résultats d’adjudication
           </button>
         </div>
@@ -682,7 +689,12 @@ export function ListingStatistics({
               ? "Aucune statistique nationale ou celle d’une autre ville n’est substituée à ce périmètre local."
               : "Vérifiez votre connexion puis relancez le chargement des données."}
           </p>
-          <button type="button" className={styles.retryButton} onClick={retryActivity}>
+          <button
+            type="button"
+            className={styles.retryButton}
+            onClick={retryActivity}
+            disabled={activityQuery.isFetching}
+          >
             Réessayer : statistiques du tribunal
           </button>
         </div>
@@ -1016,6 +1028,7 @@ export function ListingStatistics({
             pricesError={priceQuery.error instanceof Error ? priceQuery.error : null}
             localScope={localScope}
             nationalScope={nationalScope}
+            retrying={priceQuery.isFetching}
             onRetry={() => {
               void priceQuery.refetch();
             }}

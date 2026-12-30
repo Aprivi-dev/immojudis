@@ -52,7 +52,7 @@ describe("ExampleSalePage", () => {
     vi.clearAllMocks();
   });
 
-  it("finit sur un compte gratuit et le catalogue, jamais sur /offres (non souscriptible)", () => {
+  it("finit sur les ventes, une seule action, jamais sur /offres (non souscriptible)", () => {
     mocks.auth = { user: null, loading: false };
     render(<ExampleSalePage example={getExampleSaleRecords().bordeaux} />);
     const block = screen.getByTestId("example-next-steps");
@@ -60,10 +60,7 @@ describe("ExampleSalePage", () => {
       link.textContent,
       link.getAttribute("href"),
     ]);
-    expect(hrefs).toEqual([
-      ["Créer mon compte gratuit", "/login?redirect=%2Fsales&mode=investor&reason=exemple"],
-      ["Explorer les ventes", "/sales"],
-    ]);
+    expect(hrefs).toEqual([["Voir les ventes", "/sales"]]);
     expect(block.innerHTML).not.toContain("/offres");
     expect(block.textContent).not.toMatch(/offre Analyse|abonn|€/i);
   });
@@ -81,11 +78,11 @@ describe("ExampleSalePage", () => {
     render(<ExampleSalePage example={getExampleSaleRecords().bordeaux} />);
     const cta = screen.getByTestId("example-summary-cta");
     const link = cta.querySelector("a");
-    expect(link?.textContent).toBe("Créer mon compte gratuit");
+    expect(link?.textContent).toBe("Créer un compte");
     expect(link?.getAttribute("href")).toBe(
       "/login?redirect=%2Fsales&mode=investor&reason=exemple",
     );
-    expect(cta.textContent).toContain("Gratuit, sans carte bancaire");
+    expect(cta.textContent).toContain("Gratuit et sans carte bancaire");
     // La synthèse est dans la vue de l'exemple, avant le bloc de fin de page.
     expect(screen.getByTestId("example-detail").contains(cta)).toBe(true);
   });
@@ -102,7 +99,7 @@ describe("ExampleSalePage", () => {
     ).toBeTruthy();
     expect(document.body.textContent).toContain("L’email récapitulatif est facultatif");
     expect(screen.queryByRole("checkbox")).toBeNull();
-    // Le bloc de fin garde ses deux liens : la proposition d'alerte est à part.
+    // Le bloc de fin garde son lien : la proposition d'alerte est à part.
     const block = screen.getByTestId("example-next-steps");
     expect(block.textContent).not.toContain("Être prévenu");
   });
@@ -111,7 +108,7 @@ describe("ExampleSalePage", () => {
     mocks.auth = { user: { id: "user-1" }, loading: false };
     render(<ExampleSalePage example={getExampleSaleRecords().bordeaux} />);
     const block = screen.getByTestId("example-next-steps");
-    expect(block.textContent).not.toContain("Créer mon compte gratuit");
+    expect(screen.queryByRole("link", { name: "Créer un compte" })).toBeNull();
     expect(block.querySelector('a[href="/sales"]')).not.toBeNull();
     expect(screen.queryByTestId("example-summary-cta")).toBeNull();
     mocks.auth = { user: null, loading: false };

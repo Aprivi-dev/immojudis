@@ -98,7 +98,7 @@ describe("WeeklyDigestToggle", () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][0]).toMatchObject({ weeklyDigestEnabled: false });
     await waitFor(() =>
-      expect(mocks.success).toHaveBeenCalledWith("Récapitulatif hebdomadaire retiré"),
+      expect(mocks.success).toHaveBeenCalledWith("Récapitulatif hebdomadaire désactivé"),
     );
   });
 

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { AdminPanel, AdminShell } from "@/components/admin/AdminShell";
 
-// Cinq panneaux lourds (maturité du catalogue, missions, faits, réponses, template) : chargés
+// Cinq panneaux lourds (maturité du catalogue, missions, faits, réponses, modèle) : chargés
 // après le cadre de la page pour tenir le budget de JavaScript initial de la route.
 const LazyAdminInformationAgentWorkspace = dynamic(
   () =>
@@ -24,16 +24,13 @@ export function AgentPanelsLoading() {
 }
 
 /**
- * Vue « Agent IA ». Pas de bouton « Actualiser » global : rafraîchir l'éditeur du template
+ * Vue « Agent IA ». Pas de bouton « Actualiser » global : rafraîchir l'éditeur du modèle
  * le remonterait depuis la réponse du serveur et pourrait effacer un brouillon en cours. Chaque
  * panneau charge et pagine ses propres listes.
  */
 export function AdminAgentPage() {
   return (
-    <AdminShell
-      title="Agent IA"
-      description="Configurez les prises de contact et contrôlez le template envoyé aux professionnels."
-    >
+    <AdminShell title="Agent IA">
       <LazyAdminInformationAgentWorkspace />
     </AdminShell>
   );

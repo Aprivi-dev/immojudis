@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import {
-  LISTING_DETAIL_LINE,
+  catalogueAccessLine,
   listingAccessLine,
   listingDate,
   listingDepartmentLine,
@@ -17,103 +17,83 @@ const tribunal = { id: "a", sale_venue_type: "tribunal" } as unknown as AuctionS
 const notary = { id: "b", sale_venue_type: "notary" } as unknown as AuctionSale;
 const state = { id: "c", sale_venue_type: "state" } as unknown as AuctionSale;
 const unknownVenue = { id: "d", sale_venue_type: "unknown" } as unknown as AuctionSale;
-// Visiteur : la formule du compte créé aujourd'hui ; compte déjà créé : l'ancienne, vraie pour les
-// comptes antérieurs au déblocage automatique (`ACCOUNT_ACCESS_LINE`).
-const FREE_LINE =
-  "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté";
-const ACCOUNT_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
+const VISITOR_LINE =
+  "Compte gratuit, sans carte bancaire : fiches complètes et déblocage de la première fiche que vous ouvrez une fois connecté.";
+const VISITOR_LINE_WITHOUT_UNLOCK = "Compte gratuit, sans carte bancaire : fiches complètes.";
+const ACCOUNT_LINE = "Votre compte gratuit comprend une vente à débloquer.";
 
-describe("listingAccessLine", () => {
-  it("promet un compte gratuit au visiteur sans compte", () => {
-    const access = {
-      locked: true,
-      analysisLocked: false,
-      unlocked: false,
-      freeUnlockAvailable: false,
-    };
-    expect(listingAccessLine(tribunal, access)).toBe(FREE_LINE);
+describe("catalogueAccessLine", () => {
+  const visitor = {
+    visitor: true,
+    analysisLocked: false,
+    unlockedIds: new Set<string>(),
+    freeUnlockAvailable: false,
+  };
+  const freeAccount = {
+    ...visitor,
+    visitor: false,
+    analysisLocked: true,
+    freeUnlockAvailable: true,
+  };
+  const tribunalOnly = ["tribunal"] as const;
+
+  it("promet un compte gratuit au visiteur, et le déblocage si une vente de la page en a un", () => {
+    expect(catalogueAccessLine([state, tribunal], visitor)).toBe(VISITOR_LINE);
     // Le déblocage ouvre le plafond des ventes notariales (bougie ou interactive) comme celui du tribunal.
-    expect(listingAccessLine(notary, access)).toBe(FREE_LINE);
+    expect(catalogueAccessLine([notary], visitor)).toBe(VISITOR_LINE);
     // Ventes domaniales et type inconnu : pas de plafond, donc rien à débloquer de plus.
-    expect(listingAccessLine(state, access)).toBe("Fiche complète avec un compte gratuit");
-    expect(listingAccessLine(unknownVenue, access)).toBe("Fiche complète avec un compte gratuit");
+    expect(catalogueAccessLine([state, unknownVenue], visitor)).toBe(VISITOR_LINE_WITHOUT_UNLOCK);
   });
 
-  it("propose le déblocage d'une vente notariale à un compte gratuit, pas d'une vente domaniale", () => {
-    const access = {
-      locked: false,
-      analysisLocked: true,
-      unlocked: false,
-      freeUnlockAvailable: true,
-    };
-    expect(listingAccessLine(notary, access)).toBe(ACCOUNT_LINE);
-    expect(listingAccessLine(state, access)).toBe(LISTING_DETAIL_LINE);
-    expect(listingAccessLine(notary, { ...access, unlocked: true })).toBe(LISTING_DETAIL_LINE);
+  it("propose le déblocage à un compte gratuit tant qu'une vente de la page peut en profiter", () => {
+    expect(catalogueAccessLine([notary], freeAccount)).toBe(ACCOUNT_LINE);
+    expect(catalogueAccessLine([state], freeAccount)).toBeNull();
+    expect(
+      catalogueAccessLine([notary], { ...freeAccount, unlockedIds: new Set([notary.id]) }),
+    ).toBeNull();
   });
 
   it("ne promet pas de déblocage d'une vente notariale quand l'interrupteur ferme ses régimes", () => {
-    const tribunalOnly = ["tribunal"] as const;
-    const visitor = {
-      locked: true,
-      analysisLocked: false,
-      unlocked: false,
-      freeUnlockAvailable: false,
-    };
-    const freeAccount = {
-      locked: false,
-      analysisLocked: true,
-      unlocked: false,
-      freeUnlockAvailable: true,
-    };
-    expect(listingAccessLine(notary, { ...visitor, openFeeRegimes: tribunalOnly })).toBe(
-      "Fiche complète avec un compte gratuit",
+    expect(catalogueAccessLine([notary], { ...visitor, openFeeRegimes: tribunalOnly })).toBe(
+      VISITOR_LINE_WITHOUT_UNLOCK,
     );
-    expect(listingAccessLine(notary, { ...freeAccount, openFeeRegimes: tribunalOnly })).toBe(
-      LISTING_DETAIL_LINE,
-    );
-    // Le tribunal reste ouvert, et une seule de ses deux formes notariales suffit.
-    expect(listingAccessLine(tribunal, { ...freeAccount, openFeeRegimes: tribunalOnly })).toBe(
+    expect(
+      catalogueAccessLine([notary], { ...freeAccount, openFeeRegimes: tribunalOnly }),
+    ).toBeNull();
+    // Le tribunal reste ouvert, et une seule des deux formes notariales suffit.
+    expect(catalogueAccessLine([tribunal], { ...freeAccount, openFeeRegimes: tribunalOnly })).toBe(
       ACCOUNT_LINE,
     );
     expect(
-      listingAccessLine(notary, { ...freeAccount, openFeeRegimes: ["tribunal", "notary_online"] }),
+      catalogueAccessLine([notary], {
+        ...freeAccount,
+        openFeeRegimes: ["tribunal", "notary_online"],
+      }),
     ).toBe(ACCOUNT_LINE);
   });
 
-  it("reste neutre pour un compte reconnu dont les droits sont en cours de vérification", () => {
-    const access = {
-      locked: true,
-      analysisLocked: false,
-      unlocked: false,
-      freeUnlockAvailable: false,
-      verifying: true,
-    };
-    expect(listingAccessLine(tribunal, access)).toBe(LISTING_DETAIL_LINE);
-    expect(listingAccessLine(notary, access)).toBe(LISTING_DETAIL_LINE);
+  it("ne dit rien à l'offre Analyse, ni quand le déblocage n'est pas connu disponible", () => {
+    expect(catalogueAccessLine([tribunal], { ...freeAccount, analysisLocked: false })).toBeNull();
+    expect(
+      catalogueAccessLine([tribunal, notary], { ...freeAccount, freeUnlockAvailable: false }),
+    ).toBeNull();
+  });
+});
+
+describe("listingAccessLine (cartes des favoris)", () => {
+  const access = { analysisLocked: true, unlocked: false, freeUnlockAvailable: true };
+
+  it("propose le déblocage d'une vente notariale, pas d'une vente domaniale", () => {
+    expect(listingAccessLine(tribunal, access)).toBe(ACCOUNT_LINE);
+    expect(listingAccessLine(notary, access)).toBe(ACCOUNT_LINE);
+    expect(listingAccessLine(state, access)).toBeNull();
+    expect(listingAccessLine(notary, { ...access, openFeeRegimes: ["tribunal"] })).toBeNull();
   });
 
-  it("garde les lignes d'un compte dont les droits sont connus", () => {
-    const available = { locked: false, freeUnlockAvailable: true };
-    expect(
-      listingAccessLine(tribunal, { ...available, analysisLocked: true, unlocked: false }),
-    ).toBe(ACCOUNT_LINE);
-    expect(
-      listingAccessLine(tribunal, { ...available, analysisLocked: true, unlocked: true }),
-    ).toBe(LISTING_DETAIL_LINE);
-    expect(
-      listingAccessLine(tribunal, { ...available, analysisLocked: false, unlocked: false }),
-    ).toBe(LISTING_DETAIL_LINE);
-  });
-
-  it("reste neutre pour un compte gratuit dont le déblocage n'est pas connu disponible", () => {
-    const access = {
-      locked: false,
-      analysisLocked: true,
-      unlocked: false,
-      freeUnlockAvailable: false,
-    };
-    expect(listingAccessLine(tribunal, access)).toBe(LISTING_DETAIL_LINE);
-    expect(listingAccessLine(notary, access)).toBe(LISTING_DETAIL_LINE);
+  it("ne dit rien d'une vente débloquée, à l'offre Analyse, ou sans déblocage disponible", () => {
+    expect(listingAccessLine(tribunal, { ...access, unlocked: true })).toBeNull();
+    expect(listingAccessLine(tribunal, { ...access, analysisLocked: false })).toBeNull();
+    expect(listingAccessLine(tribunal, { ...access, freeUnlockAvailable: false })).toBeNull();
   });
 });
 

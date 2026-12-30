@@ -1,7 +1,7 @@
 import "server-only";
 import { serverEnv, type EnvSource } from "@/lib/env";
 import { parseOpenFeeRegimes } from "@/lib/fee-regime";
-import { ceilingScopeNoteText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
+import { ceilingScopeNoteText, ceilingVenuesShortText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 
@@ -35,5 +35,5 @@ export function feeRegimesSettingsFromEnv(env?: EnvSource): {
  * présenter à un visiteur (« Comment ça marche », simulateur de frais).
  */
 export function ceilingAccessTextFromEnv(env?: EnvSource): string {
-  return `Le compte gratuit ouvre ce calcul sur ${FIRST_OPENED_SALE_TEXT}, si la vente est concernée ; l’offre Analyse l’ouvre sur toutes les ventes concernées : ${ceilingTermWithScopeText(openFeeRegimesFromEnv(env))}.`;
+  return `Ce calcul existe pour les ventes ${ceilingVenuesShortText(openFeeRegimesFromEnv(env))} : le compte gratuit l’ouvre sur ${FIRST_OPENED_SALE_TEXT}, l’offre Analyse sur toutes.`;
 }

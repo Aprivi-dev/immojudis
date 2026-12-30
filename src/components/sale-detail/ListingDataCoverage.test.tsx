@@ -138,9 +138,9 @@ describe("ListingDataCoverage", () => {
     expect(screen.getByText("3 chambres")).toBeTruthy();
     expect(screen.getByText("PV descriptif · p.4")).toBeTruthy();
     expect(screen.getByText("À confirmer")).toBeTruthy();
-    expect(screen.getAllByText("Source à préciser")).toHaveLength(2);
+    expect(screen.getAllByText("Source non précisée")).toHaveLength(2);
     expect(screen.getByText("Estimation")).toBeTruthy();
-    expect(screen.getByText("Sources à départager")).toBeTruthy();
+    expect(screen.getByText("Sources contradictoires")).toBeTruthy();
     expect(screen.queryByText("rooms_count")).toBeNull();
     expect(screen.queryByText("130 critères")).toBeNull();
     expect(screen.queryByText("indice pondéré")).toBeNull();
@@ -251,7 +251,7 @@ describe("ListingDataCoverage", () => {
     render(<ListingDataCoverage sale={sale()} publicInformation={publicInformation()} />);
 
     const explainButton = screen.getByRole("button", {
-      name: "Source à préciser pour Occupation",
+      name: "Source non précisée pour Occupation",
     });
     fireEvent.click(explainButton);
 

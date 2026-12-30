@@ -1,3 +1,4 @@
+import { SettingToggle } from "@/components/SettingToggle";
 import { useNotificationPreferenceToggle } from "@/hooks/use-notification-preference-toggle";
 import {
   consentOffered,
@@ -22,49 +23,42 @@ export function SaleRemindersToggle({ userId, className }: { userId: string; cla
   const preferencesQuery = useNotificationPreferencesQuery(userId);
   const mutation = useNotificationPreferenceToggle(userId, {
     saved: (update) =>
-      update.saleRemindersEnabled ? "Rappels d’audience activés" : "Rappels d’audience retirés",
+      update.saleRemindersEnabled ? "Rappels d’audience activés" : "Rappels d’audience désactivés",
     failed: "Rappels d’audience : enregistrement impossible",
   });
 
   const data = preferencesQuery.data;
   const enabled = data?.preferences.saleRemindersEnabled ?? false;
-  if (!data || !consentOffered(data.saleRemindersAvailable, enabled)) return null;
+  const available = data?.saleRemindersAvailable;
 
   return (
-    <label className={className}>
-      <span>
-        <span className="block font-semibold">
-          Me prévenir par email : rappel 7 jours avant puis la veille de l’audience, et si la date
-          change ou si la vente est retirée, reportée, annulée ou adjugée
-        </span>
-        <span className="mt-1 block">
-          Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
-        </span>
-        <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
-          {enabled
-            ? data.saleRemindersAvailable
-              ? "Rappels d’audience activés. "
-              : "Rappels d’audience activés ; les envois sont suspendus pour le moment. "
-            : "Pour vos favoris et vos ventes débloquées. "}
-          Les envois dépendent des informations publiées par les sources ; aucun envoi n’est
-          garanti. Dates à vérifier auprès de l’avocat poursuivant.
-        </span>
+    <SettingToggle
+      className={className}
+      name="Rappels d’audience"
+      preferences={preferencesQuery}
+      offered={consentOffered(available, enabled)}
+      checked={enabled}
+      busy={mutation.isPending}
+      onChange={(checked) =>
+        mutation.mutate({ saleRemindersEnabled: checked, consentSource: "settings" })
+      }
+    >
+      <span className="block font-semibold">
+        Me prévenir par email : rappel 7 jours avant puis la veille de l’audience, et si la date
+        change ou si la vente est retirée, reportée, annulée ou adjugée
       </span>
-      <input
-        type="checkbox"
-        checked={enabled}
-        // `aria-busy` plutôt que `disabled` : la case garde le focus pendant l'enregistrement (un
-        // lecteur d'écran n'est pas expulsé de la case) ; le clic est ignoré tant qu'il dure.
-        aria-busy={mutation.isPending}
-        onChange={(event) => {
-          if (mutation.isPending) return;
-          mutation.mutate({
-            saleRemindersEnabled: event.target.checked,
-            consentSource: "settings",
-          });
-        }}
-        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-      />
-    </label>
+      <span className="mt-1 block">
+        Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
+      </span>
+      <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
+        {enabled
+          ? available
+            ? "Rappels d’audience activés. "
+            : "Rappels d’audience activés ; les envois sont suspendus pour le moment. "
+          : "Pour vos favoris et vos ventes débloquées. "}
+        Les envois dépendent des informations publiées par les sources ; aucun envoi n’est garanti.
+        Dates à vérifier auprès de l’avocat poursuivant.
+      </span>
+    </SettingToggle>
   );
 }

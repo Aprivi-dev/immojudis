@@ -502,6 +502,10 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
 
   it("donne une hauteur tactile d'au moins 44 px aux boutons du plafond", () => {
     renderPlanner();
+    // Rien à annuler tant qu'aucune hypothèse n'a changé.
+    expect(screen.queryByRole("button", { name: "Revenir aux hypothèses Immojudis" })).toBeNull();
+    cleanup();
+    renderPlanner({ choices: { fpt: 4_200 } });
     expect(
       screen.getByRole("button", { name: "Revenir aux hypothèses Immojudis" }).className,
     ).toMatch(TOUCH_TARGET);
@@ -881,7 +885,7 @@ describe("CeilingPlanner : un bouton efface l'erreur d'une saisie abandonnée", 
     ["button", "Revenir aux hypothèses Immojudis"],
     ["radio", /^Équilibré/],
   ] as const)("%s « %s » efface celui des hypothèses", (role, name) => {
-    renderPlanner();
+    renderPlanner({ choices: { fpt: 4_200 } });
     fireEvent.click(screen.getByRole("button", { name: "Modifier les hypothèses" }));
     const fees = () => screen.getByLabelText(/^Frais préalables \(/);
     fireEvent.change(fees(), { target: { value: "cinq mille" } });

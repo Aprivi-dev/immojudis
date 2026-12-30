@@ -460,7 +460,6 @@ export function FinancingSimulator({
     insuranceEnabled: `${componentId}-insurance-enabled`,
     insuranceRate: `${componentId}-insurance-rate`,
     projectPriceHelp: `${componentId}-project-price-help`,
-    downPaymentHelp: `${componentId}-down-payment-help`,
     annualRateHelp: `${componentId}-annual-rate-help`,
     bankFeesHelp: `${componentId}-bank-fees-help`,
     guaranteeFeesHelp: `${componentId}-guarantee-fees-help`,
@@ -485,7 +484,6 @@ export function FinancingSimulator({
         <form className={styles.panel} onSubmit={(event) => event.preventDefault()} noValidate>
           <fieldset>
             <legend className={styles.panelTitle}>Vos paramètres</legend>
-            <p className={styles.intro}>Modifiez les valeurs pour ajuster votre scénario.</p>
 
             <div className={styles.fields}>
               <div className={styles.field}>
@@ -599,7 +597,6 @@ export function FinancingSimulator({
                   onChange={(event) => setDownPaymentInput(event.currentTarget.value)}
                   {...track("downPayment")}
                   aria-invalid={shown.downPayment || undefined}
-                  aria-describedby={ids.downPaymentHelp}
                 />
                 <input
                   id={ids.downPaymentRange}
@@ -623,9 +620,6 @@ export function FinancingSimulator({
                   <span>{formatPercent(downPaymentPercent)}</span>
                   <span>100 %</span>
                 </div>
-                <p id={ids.downPaymentHelp} className={styles.help}>
-                  Ajustez l’apport avec le curseur.
-                </p>
                 {shown.downPayment ? (
                   <p className={styles.error} role="alert">
                     L’apport doit être compris entre 0 € et le coût total du projet.
@@ -679,7 +673,6 @@ export function FinancingSimulator({
                       </option>
                     ))}
                   </select>
-                  <p className={styles.help}>Choisissez une durée.</p>
                 </div>
               </div>
 

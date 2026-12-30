@@ -606,7 +606,7 @@ describe("neutralité", () => {
         "Bien occupé",
         "Travaux importants ou désordres mentionnés",
         "Contraire à vos choix",
-        "Masquer les ventes contraires à mes points à écarter",
+        "Masquer les ventes qui ont un de mes points à écarter",
         "Masquer aussi les ventes dont l’occupation n’est pas précisée",
         "Aucune vente masquée",
         " selon vos points à écarter",

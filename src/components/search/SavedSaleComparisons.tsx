@@ -185,11 +185,11 @@ function AuthenticatedSavedSaleComparisons({
               : "Enregistrer"}
         </button>
       </div>
-      <p className="mt-2 text-ink-soft">
-        {setsQuery.data?.limit == null
-          ? "Comparaisons enregistrées sans limite fixe."
-          : `${savedSets.length}/${setsQuery.data?.limit ?? 1} comparaison enregistrée · ${setsQuery.data?.itemLimit ?? 3} biens maximum.`}
-      </p>
+      {setsQuery.data?.limit != null ? (
+        <p className="mt-2 text-ink-soft">
+          {`${savedSets.length}/${setsQuery.data.limit} comparaison enregistrée · ${setsQuery.data.itemLimit ?? 3} biens maximum.`}
+        </p>
+      ) : null}
 
       {setsQuery.isError ? (
         <p role="alert" className="mt-3 font-semibold text-danger">

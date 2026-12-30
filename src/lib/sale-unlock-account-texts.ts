@@ -13,4 +13,4 @@
 export const ACCOUNT_UNLOCK_TEXT = "une vente à débloquer";
 
 /** `FREE_ACCESS_LINE` pour un compte déjà créé. */
-export const ACCOUNT_ACCESS_LINE = `Gratuit, sans carte bancaire · ${ACCOUNT_UNLOCK_TEXT}`;
+export const ACCOUNT_ACCESS_LINE = "Votre compte gratuit comprend une vente à débloquer.";

@@ -14,65 +14,24 @@ afterEach(() => {
   mocks.open = null;
 });
 
-describe("PremiumFeaturePreview : offre fermée ou ouverte", () => {
-  const link = () => screen.getByRole("link", { name: "Découvrir l’offre Analyse" });
-
-  it("offre fermée : un lien discret, pas le bouton d'un achat qui n'existe pas encore", () => {
-    mocks.open = false;
-    render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(link().className).toBe("text-action");
-    expect(
-      screen.getByText("L’offre Analyse n’est pas encore ouverte à la souscription."),
-    ).toBeTruthy();
-  });
-
-  it("état encore inconnu : le lien discret aussi, jamais le bouton", () => {
-    render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(link().className).toBe("text-action");
-  });
-
-  it("offre ouverte : le bouton revient", () => {
-    mocks.open = true;
-    render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(link().className).toContain("bg-ink-black");
-  });
-
-  it("offre ouverte : l'abonnement seul, sans annoncer d'essai", () => {
-    mocks.open = true;
-    const { container } = render(
-      <PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />,
-    );
-    expect(container.textContent).toContain(
-      "L’offre Analyse est proposée sur abonnement mensuel, prélevé chaque mois jusqu’à résiliation, résiliable à tout moment.",
-    );
-    expect(container.textContent).not.toMatch(/offerte pendant|essai|7 jours/);
-  });
-});
-
 describe("PremiumFeaturePreview", () => {
-  it("offers the offer page and a worked example of the analysis", () => {
-    render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A", "B"]} />);
+  const closed = () =>
+    screen.queryByText("L’offre Analyse n’est pas encore ouverte à la souscription.");
 
+  it("nomme la fonction et renvoie vers les offres", () => {
+    render(<PremiumFeaturePreview title="Titre" description="Description" />);
+    expect(screen.getByRole("region", { name: "Titre" }).textContent).toContain("Description");
     expect(
       screen.getByRole("link", { name: "Découvrir l’offre Analyse" }).getAttribute("href"),
     ).toBe("/offres");
-    expect(
-      screen.getByRole("link", { name: "Voir une analyse exemple" }).getAttribute("href"),
-    ).toBe("/annonce-exemple");
   });
 
-  it("tient en une ligne en version compacte, sans aperçu", () => {
-    const { container } = render(
-      <PremiumFeaturePreview compact title="Titre" description="Description" labels={["A", "B"]} />,
-    );
-
-    expect(screen.getByText("Titre")).toBeTruthy();
-    expect(screen.getByText("Description")).toBeTruthy();
-    expect(screen.queryByText("A")).toBeNull();
-    expect(container.querySelector("div[aria-hidden='true']")).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "Découvrir l’offre Analyse" }).getAttribute("href"),
-    ).toBe("/offres");
-    expect(screen.queryByRole("link", { name: "Voir une analyse exemple" })).toBeNull();
+  it("dit que l'offre n'est pas ouverte seulement quand c'est établi", () => {
+    for (const open of [null, true, false]) {
+      mocks.open = open;
+      const view = render(<PremiumFeaturePreview title="Titre" description="Description" />);
+      expect(Boolean(closed())).toBe(open === false);
+      view.unmount();
+    }
   });
 });

@@ -36,7 +36,7 @@ const LazyDateFilter = dynamic(() => import("./DateFilter").then((module) => mod
 });
 /** Une case de la rangée de recherche, séparée de la précédente par un filet. */
 const SEARCH_CELL_CLASSES =
-  "relative flex min-h-13 items-center gap-2 border-l border-rule px-4 font-medium text-brand-navy lg:min-h-17 xl:px-5";
+  "relative flex min-h-13 items-center gap-2 border-l border-rule px-4 font-medium text-brand-navy lg:min-h-14 xl:px-5";
 const SEARCH_CELL_FOCUS_CLASSES =
   "focus-within:outline-2 focus-within:-outline-offset-4 focus-within:outline-gold-soft";
 
@@ -236,7 +236,7 @@ function GeographicSearch({
         }}
         placeholder="Ville, département ou région"
         autoComplete="off"
-        className="h-14 w-full min-w-0 text-ellipsis bg-transparent font-display text-[1.625rem] font-medium leading-none outline-none placeholder:text-ink-soft lg:h-17 lg:text-[1.375rem] xl:text-[2.125rem]"
+        className="h-14 w-full min-w-0 text-ellipsis bg-transparent font-display text-[1.625rem] font-medium leading-none outline-none placeholder:text-ink-soft lg:text-[1.375rem] xl:text-[1.75rem]"
       />
       <button
         type="submit"
@@ -515,15 +515,12 @@ export function SaveSearchButton({
   freeAlertUsage = null,
   unfollowedNote = null,
   onOpen,
-  label = "Créer une alerte",
   secondary = false,
   onClick,
 }: {
   saving: boolean;
   /** Bouton secondaire (cadre, sans fond) : à côté d'une action principale, comme dans l'état vide. */
   secondary?: boolean;
-  /** Texte du bouton. */
-  label?: string;
   /** Connecté : on propose le choix de la fréquence ; sinon on envoie vers la connexion. */
   signedIn?: boolean;
   dailyAllowed?: boolean;
@@ -550,14 +547,14 @@ export function SaveSearchButton({
       disabled={saving}
       title="Créer une alerte à partir de cette recherche"
       onClick={signedIn ? undefined : () => onClick()}
-      className={`inline-flex min-h-13 shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full px-6 font-semibold max-sm:w-full max-sm:px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:bg-surface-tint disabled:text-ink-soft ${
+      className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full px-6 font-semibold max-sm:w-full max-sm:px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:bg-surface-tint disabled:text-ink-soft ${
         secondary
           ? "border border-line text-brand-navy hover:border-brand-navy"
           : "bg-ink-black text-surface hover:bg-brand-navy"
       }`}
     >
       {saving ? <LoaderCircle className="size-4.5 animate-spin" /> : <Bell className="size-4.5" />}
-      {label}
+      Créer une alerte
     </button>
   );
   if (!signedIn) return button;
@@ -665,13 +662,13 @@ export function CsvExportButton({
   locked: boolean;
   onClick: () => void;
 }) {
-  // À droite du titre du catalogue, sous l'alerte, sur grand écran seulement. Mêmes droits qu'avant : le clic d'un visiteur ou de l'offre Découverte explique, il ne télécharge rien.
+  // À droite du titre du catalogue, sur grand écran seulement. Réservé à l'offre Analyse, dit avant le
+  // clic ; celui d'un visiteur ou de l'offre Découverte explique, il ne télécharge rien.
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={exporting}
-      title={locked ? "Export CSV réservé à l'offre Analyse" : "Exporter les résultats en CSV"}
       className="text-action max-lg:hidden disabled:cursor-not-allowed disabled:text-ink-soft"
     >
       {exporting ? (
@@ -679,13 +676,13 @@ export function CsvExportButton({
       ) : (
         <Download className="h-4 w-4" />
       )}
-      Exporter en CSV
+      {locked ? "Exporter en CSV (offre Analyse)" : "Exporter en CSV"}
     </button>
   );
 }
 
 export function LayoutToggle({ wideMap, onToggle }: { wideMap: boolean; onToggle: () => void }) {
-  const label = wideMap ? "Plus de résultats" : "Agrandir la carte";
+  const label = wideMap ? "Réduire la carte" : "Agrandir la carte";
   return (
     <button type="button" onClick={onToggle} className="text-action max-2xl:hidden">
       <LayoutPanelLeft className="h-4 w-4" />
@@ -695,9 +692,9 @@ export function LayoutToggle({ wideMap, onToggle }: { wideMap: boolean; onToggle
 }
 
 /**
- * Compteur de la barre de liste : « 833 annonces · page 1 sur 35 ». Seul le nombre d'annonces est
- * annoncé aux lecteurs d'écran (région polie), pas toute la ligne. Le titre en phrase du catalogue
- * dit déjà la zone : elle n'est plus répétée ici.
+ * Début de la barre de liste : « Page 1 sur 35 », ou l'état de la recherche. Le total est dans le titre
+ * du catalogue ; il n'est répété ici que pour les lecteurs d'écran, à qui il annonce l'effet d'un filtre
+ * (région polie).
  */
 export function ResultsSummary({
   displayCount,
@@ -720,13 +717,21 @@ export function ResultsSummary({
 }) {
   return (
     <p className="mr-auto min-w-0 text-ink-soft">
-      <strong className="font-semibold text-brand-navy tabular-nums" aria-live="polite">
+      <strong
+        className={isLoading || hasError ? "font-semibold text-brand-navy" : "sr-only"}
+        aria-live="polite"
+      >
         {isLoading
           ? "Recherche en cours…"
           : hasError
             ? "Catalogue momentanément indisponible"
-            : `${displayCount.toLocaleString("fr-FR")} annonce${displayCount === 1 ? "" : "s"}`}
+            : `${displayCount.toLocaleString("fr-FR")} vente${displayCount > 1 ? "s" : ""}`}
       </strong>
+      {!isLoading && !hasError && totalPages > 1 ? (
+        <span className="tabular-nums">
+          {`Page ${page.toLocaleString("fr-FR")} sur ${totalPages.toLocaleString("fr-FR")}`}
+        </span>
+      ) : null}
       {/* Indicateur visuel seul (l'annonce « Mise à jour des résultats » existe pour les
           lecteurs d'écran) : plus petit que la ligne, il ne change pas sa hauteur. */}
       {refreshing ? (
@@ -736,12 +741,7 @@ export function ResultsSummary({
           className="ml-1.5 inline-block size-3 animate-spin rounded-full border-2 border-current border-t-transparent align-[-1px] motion-reduce:animate-none"
         />
       ) : null}
-      {!isLoading && !hasError && totalPages > 1 ? (
-        <span className="hidden tabular-nums sm:inline">
-          {` · page ${page.toLocaleString("fr-FR")} sur ${totalPages.toLocaleString("fr-FR")}`}
-        </span>
-      ) : null}
-      {geocoding ? " · localisation en cours" : ""}
+      {geocoding ? " Localisation en cours…" : ""}
     </p>
   );
 }

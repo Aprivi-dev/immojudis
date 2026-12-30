@@ -29,20 +29,15 @@ export function MapPreview({
       data-testid="map-preview"
       className="halftone flex h-full min-h-[28rem] flex-col gap-6 px-8 pb-8 pt-3.5"
     >
-      <div className="flex items-center gap-5">
-        <button
-          type="button"
-          data-map-explicit-start=""
-          onClick={onStart}
-          className={BUTTON_CLASSES}
-        >
-          <Map className="h-4 w-4" aria-hidden="true" />
-          Afficher la carte
-        </button>
-        <p className="max-w-[36ch] text-[0.8125rem] leading-snug text-surface/80">
-          Elle s’affiche aussi quand vous cliquez ou faites défiler la molette sur ce cadre.
-        </p>
-      </div>
+      <button
+        type="button"
+        data-map-explicit-start=""
+        onClick={onStart}
+        className={`${BUTTON_CLASSES} self-start`}
+      >
+        <Map className="h-4 w-4" aria-hidden="true" />
+        Afficher la carte
+      </button>
       <div className="min-h-0 flex-1">
         <SalesFigure {...figure} />
       </div>

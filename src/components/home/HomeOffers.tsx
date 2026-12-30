@@ -8,17 +8,15 @@ import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { launchOfferText } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
-import { FREE_UNLOCK_LABEL, UNLOCK_HIGHLIGHTS_TEXT } from "@/lib/sale-unlocks";
 import { HomeSignupLink } from "./HomeActions";
 import styles from "./HomePage.module.css";
 
-const discoveryFeatures = (unlockHighlights: string) =>
-  [
-    "Accès aux annonces, sur la carte et en liste",
-    "Informations essentielles de chaque vente",
-    `${FREE_UNLOCK_LABEL}, qui ouvre ${unlockHighlights}`,
-    `Jusqu’à ${PLAN_LIMITS.decouverte.favoriteSales} favoris`,
-  ] as const;
+const DISCOVERY_FEATURES = [
+  "Les ventes, sur la carte et en liste",
+  "Les informations essentielles de chaque vente",
+  "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
+  `Jusqu’à ${PLAN_LIMITS.decouverte.favoriteSales} favoris`,
+] as const;
 
 /**
  * Première ligne de la carte Analyse : la description de l'offre sur /offres
@@ -54,15 +52,12 @@ function Features({ items }: { items: readonly string[] }) {
  * souscription ne sont ouverts.
  */
 export function HomeOffers({
-  unlockHighlights = UNLOCK_HIGHLIGHTS_TEXT,
   ceilingFeature = DEFAULT_HOME_CEILING_FEATURE,
 }: {
   /**
-   * Ce qu'un déblocage ouvre, composé par la page serveur avec les régimes de frais ouverts
-   * (`unlockHighlightsText`) ; absent : le texte des régimes ouverts par défaut.
+   * Première ligne de la carte Analyse, composée par la page serveur avec les régimes de frais
+   * ouverts (`analysisOfferDescription`) ; absent : le texte des régimes ouverts par défaut.
    */
-  unlockHighlights?: string;
-  /** Première ligne de la carte Analyse (`analysisOfferDescription`), composée de même. */
   ceilingFeature?: string;
 } = {}) {
   const checkoutOpen = useAnalysisCheckoutOpen();
@@ -71,17 +66,12 @@ export function HomeOffers({
 
   return (
     <section id="offres" className={styles.section} aria-labelledby="offers-title">
-      <h2 id="offers-title">
-        {trialOpen ? "Explorez gratuitement." : "Une vente débloquée gratuitement,"}{" "}
-        <span className={styles.ownLine}>
-          {trialOpen ? `Analysez ${ANALYSIS_TRIAL_DAYS} jours sans payer.` : "toutes avec Analyse."}
-        </span>
-      </h2>
+      <h2 id="offers-title">Offres</h2>
       <div className={styles.offers}>
         <article>
           <h3>Découverte</h3>
           <p className={styles.offerPrice}>0&nbsp;€, sans limite de durée.</p>
-          <Features items={discoveryFeatures(unlockHighlights)} />
+          <Features items={DISCOVERY_FEATURES} />
           <HomeSignupLink className={styles.button}>Créer mon compte gratuit</HomeSignupLink>
           {trialOpen && !user ? (
             <p className={styles.note}>Rien n’est prélevé à la fin de l’essai.</p>

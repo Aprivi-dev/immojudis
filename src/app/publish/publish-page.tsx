@@ -1,36 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type * as React from "react";
-import { useId, useMemo, useState } from "react";
-import { formatShortDate } from "@/lib/format/dates";
+import { useId, useState } from "react";
 import { toast } from "@/lib/toast";
 import { GateLoading, GateScreen } from "@/components/GateScreen";
 import { PageShell } from "@/components/PageShell";
-import { PointStrip } from "@/components/PointStrip";
 import { SplitSection } from "@/components/SplitSection";
 import { buttonClasses, Notice } from "@/components/ui/primitives";
 import { FieldError } from "@/components/ui/field-error";
 import { useTypingField } from "@/hooks/use-typing-field";
 import { useAuth } from "@/hooks/use-auth";
-import { getProfessionalStatus, isProfessionalAccount } from "@/lib/account";
+import { isProfessionalAccount } from "@/lib/account";
 import {
   PROFESSIONAL_ACCESS_REQUEST_HREF,
+  PROFESSIONAL_ONLY_GATE,
   PROFESSIONAL_WORKSPACE_HREF,
 } from "@/lib/professional-access";
-import {
-  fetchPublicationRequestsClient,
-  submitPublicationRequestClient,
-  type PublicationRequestSummary,
-} from "@/lib/publication-requests-client";
+import { submitPublicationRequestClient } from "@/lib/publication-requests-client";
 import { numericInputError } from "@/lib/parse-numeric-input";
+import { PROMOTION_OPTIONS } from "@/lib/publication-promotion-options";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
-import { PublicationStatusPill as StatusPill } from "@/components/PublicationStatusPill";
 import { counted } from "@/lib/format/counted";
-import type { PointGrid } from "@/lib/point-grid";
 import { cn } from "@/lib/utils";
 
 type PublishDraft = {
@@ -45,7 +40,6 @@ type PublishDraft = {
   anonymizeDocuments: boolean;
   selectedDocuments: string[];
   selectedPromotions: string[];
-  fileCount: number;
 };
 
 const INITIAL_DRAFT: PublishDraft = {
@@ -61,12 +55,9 @@ const INITIAL_DRAFT: PublishDraft = {
   selectedDocuments: [],
   // Aucune option n'est cochée d'office: chacune est une demande adressée à l'équipe.
   selectedPromotions: [],
-  fileCount: 0,
 };
 
 const CHECKBOX = "size-5 shrink-0 accent-[var(--gold)]";
-/** Un point : un pour cent. */
-const COMPLETION_GRID: PointGrid = { rows: 5, size: 14, gap: 6 };
 
 const DOCUMENT_TYPES = [
   "Cahier des conditions de vente",
@@ -76,23 +67,24 @@ const DOCUMENT_TYPES = [
   "Plans ou annexes",
 ] as const;
 
-const PROMOTION_OPTIONS = [
-  {
-    id: "featured",
-    label: "Demander une mise en avant éditoriale (sélections et contenus Immojudis)",
-    desc: "L'équipe étudie une présentation dans les sélections et contenus éditoriaux d'Immojudis. Cette option n'a aucun effet sur l'ordre des résultats de recherche : le classement ne dépend d'aucune rémunération ni demande. Si une contrepartie est convenue, le contenu concerné est signalé comme publicité.",
-  },
-  {
-    id: "seo",
-    label: "Demander une préparation SEO",
-    desc: "L'équipe peut préparer les éléments de visibilité après validation du dossier.",
-  },
-  {
-    id: "partners",
-    label: "Demander un relais partenaire",
-    desc: "Une diffusion externe éventuelle reste soumise à une validation séparée.",
-  },
-] as const;
+type RequiredField = "title" | "location" | "description" | "startingPrice" | "documents";
+
+/** Ce qui manque à une demande, dans l'ordre du formulaire. */
+function missingFields(
+  draft: PublishDraft,
+  fileCount: number,
+  startingPriceError: string | null,
+): Partial<Record<RequiredField, string>> {
+  return {
+    ...(draft.title.trim() ? {} : { title: "Donnez un titre à l’annonce." }),
+    ...(draft.location.trim() ? {} : { location: "Indiquez une adresse ou un secteur." }),
+    ...(startingPriceError ? { startingPrice: startingPriceError } : {}),
+    ...(draft.description.trim() ? {} : { description: "Décrivez le bien." }),
+    ...(draft.selectedDocuments.length || fileCount
+      ? {}
+      : { documents: "Cochez au moins un type de document, ou joignez une pièce." }),
+  };
+}
 
 export function PublishPage() {
   const { user, profile, loading } = useAuth();
@@ -100,36 +92,23 @@ export function PublishPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const isProfessional = isProfessionalAccount(user, profile);
-  const professionalStatus = getProfessionalStatus(profile);
-
-  const { data: recentRequestsData, isLoading: requestsLoading } = useQuery({
-    queryKey: queryKeys.publicationRequests(user?.id),
-    enabled: Boolean(user?.id && isProfessional),
-    queryFn: () => fetchPublicationRequestsClient(1),
-  });
-  const recentRequests = recentRequestsData?.requests ?? [];
-
-  const completion = useMemo(() => {
-    const checks = [
-      draft.title.trim(),
-      draft.location.trim(),
-      draft.startingPrice.trim(),
-      draft.hearingDate.trim(),
-      draft.court.trim(),
-      draft.description.trim(),
-      draft.selectedDocuments.length > 0 ? "documents" : "",
-      draft.fileCount > 0 ? "files" : "",
-    ];
-
-    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  }, [draft]);
-
   const startingPriceError = numericInputError(draft.startingPrice, "amount");
-  const startingPriceErrorId = useId();
+  const formId = useId();
   const { typing, track } = useTypingField<"startingPrice">();
-  const shownPriceError = typing ? null : startingPriceError;
+  /** Un envoi a été refusé : ce qui manque se lit sous chaque champ, jusqu'à ce qu'il soit rempli. */
+  const [refused, setRefused] = useState(false);
+  const missing = missingFields(draft, files.length, startingPriceError);
+  const shownErrors = refused ? missing : { startingPrice: missing.startingPrice };
+  const errorId = (field: RequiredField) => `${formId}-${field}-error`;
+  const errorOf = (field: RequiredField) =>
+    (field === "startingPrice" && typing ? null : shownErrors[field]) ?? null;
+  const fieldA11y = (field: RequiredField) => ({
+    "aria-invalid": errorOf(field) ? true : undefined,
+    "aria-describedby": errorOf(field) ? errorId(field) : undefined,
+  });
 
   const updateDraft = <K extends keyof PublishDraft>(key: K, value: PublishDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -154,9 +133,7 @@ export function PublishPage() {
   };
 
   const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const nextFiles = Array.from(event.currentTarget.files ?? []);
-    setFiles(nextFiles);
-    updateDraft("fileCount", nextFiles.length);
+    setFiles(Array.from(event.currentTarget.files ?? []));
   };
 
   const submitRequest = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -172,18 +149,10 @@ export function PublishPage() {
       return;
     }
 
-    if (!draft.title.trim() || !draft.location.trim() || !draft.description.trim()) {
-      toast.error("Ajoutez au minimum un titre, une localisation et une description.");
-      return;
-    }
-
-    if (startingPriceError) {
-      toast.error(`Mise à prix : ${startingPriceError}`);
-      return;
-    }
-
-    if (!draft.selectedDocuments.length && !files.length) {
-      toast.error("Ajoutez au moins un type de document ou une pièce transmise.");
+    const [firstMissing] = Object.keys(missing);
+    if (firstMissing) {
+      setRefused(true);
+      event.currentTarget.querySelector<HTMLElement>(`[data-field="${firstMissing}"]`)?.focus();
       return;
     }
 
@@ -207,8 +176,7 @@ export function PublishPage() {
 
       await queryClient.invalidateQueries({ queryKey: queryKeys.publicationRequestsAll() });
       toast.success("Demande envoyée. Elle attend maintenant la validation de l'équipe Immojudis.");
-      setDraft(INITIAL_DRAFT);
-      setFiles([]);
+      router.push(PROFESSIONAL_WORKSPACE_HREF);
     } catch (error) {
       toast.error(userMessage(error, "Impossible d'enregistrer la demande de publication."));
     } finally {
@@ -217,18 +185,14 @@ export function PublishPage() {
   };
 
   if (loading) {
-    return <GateLoading>Vérification de l'accès pro...</GateLoading>;
+    return <GateLoading>Vérification de l'accès pro…</GateLoading>;
   }
 
   if (!isProfessional) {
     // La page est derrière `AuthGate` : la personne est connectée. `/login?mode=professional`
     // l'aurait renvoyée ici aussitôt (boucle) : la demande d'accès passe par le contact.
     return (
-      <GateScreen
-        note="Accès professionnel"
-        title="La publication d'annonce est réservée aux comptes pro."
-        description="Les comptes Découverte conservent l'accès au catalogue et les comptes Analyse aux outils de suivi. Pour référencer une vente, créez un compte professionnel avocat, notaire, commissaire de justice ou tribunal."
-      >
+      <GateScreen {...PROFESSIONAL_ONLY_GATE}>
         <Link
           href={PROFESSIONAL_ACCESS_REQUEST_HREF}
           className={buttonClasses({ variant: "primary", size: "lg" })}
@@ -240,40 +204,8 @@ export function PublishPage() {
   }
 
   return (
-    <PageShell
-      title="Transmettre une annonce complète pour validation Immojudis."
-      description="Votre demande et ses pièces sont enregistrées en attente de validation. L'équipe Immojudis les vérifie, peut les compléter, puis valide la mise en ligne."
-    >
-      <div className="grid items-end gap-x-20 gap-y-6 border-t-2 border-brand-navy pt-7 pb-12 lg:grid-cols-[1fr_1.25fr] lg:pb-16">
-        <div>
-          <p className="font-semibold">Préparation</p>
-          <p className="figure mt-1 text-[clamp(72px,8vw,128px)] leading-[0.9]">{completion}%</p>
-        </div>
-        <div>
-          <div
-            role="progressbar"
-            aria-label="Préparation de la demande"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={completion}
-          >
-            <PointStrip
-              segments={[
-                { points: completion, className: "text-(--gold)" },
-                { points: 100 - completion, hollow: true },
-              ]}
-              grid={COMPLETION_GRID}
-              className="h-auto max-w-full"
-            />
-          </div>
-          <p className="mt-5 max-w-xl leading-relaxed text-ink-soft">
-            Statut pro : {professionalStatusLabel(professionalStatus)}. La publication reste soumise
-            à validation interne avant diffusion.
-          </p>
-        </div>
-      </div>
-
-      <form onSubmit={submitRequest}>
+    <PageShell title="Déposer une annonce">
+      <form onSubmit={submitRequest} noValidate>
         {!user?.email?.trim() ? (
           <Notice tone="warning" role="alert" className="mb-10">
             Une adresse email confirmée est obligatoire avant tout dépôt. Ajoutez-la à votre compte
@@ -281,39 +213,49 @@ export function PublishPage() {
           </Notice>
         ) : null}
         <SplitSection id="publish-facts" title="Informations de l'annonce">
-          <p className="text-lg">Les éléments qui structurent la lecture investisseur.</p>
-
-          <div className="mt-8 grid gap-x-10 gap-y-8 md:grid-cols-2">
-            <Field label="Titre de l'annonce">
-              <input
-                value={draft.title}
-                onChange={(event) => updateDraft("title", event.target.value)}
-                className="field-line"
-                placeholder="Appartement T3 avec terrasse..."
-              />
-            </Field>
-            <Field label="Adresse ou secteur">
-              <input
-                value={draft.location}
-                onChange={(event) => updateDraft("location", event.target.value)}
-                className="field-line"
-                placeholder="Bordeaux, département 33"
-              />
-            </Field>
+          <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+            <div className="grid content-start gap-2">
+              <Field label="Titre de l'annonce" required>
+                <input
+                  data-field="title"
+                  required
+                  {...fieldA11y("title")}
+                  value={draft.title}
+                  onChange={(event) => updateDraft("title", event.target.value)}
+                  className="field-line"
+                  placeholder="Appartement T3 avec terrasse"
+                />
+              </Field>
+              <FieldError id={errorId("title")} message={errorOf("title")} />
+            </div>
+            <div className="grid content-start gap-2">
+              <Field label="Adresse ou secteur" required>
+                <input
+                  data-field="location"
+                  required
+                  {...fieldA11y("location")}
+                  value={draft.location}
+                  onChange={(event) => updateDraft("location", event.target.value)}
+                  className="field-line"
+                  placeholder="Bordeaux, département 33"
+                />
+              </Field>
+              <FieldError id={errorId("location")} message={errorOf("location")} />
+            </div>
             <div className="grid content-start gap-2">
               <Field label="Mise à prix">
                 <input
                   value={draft.startingPrice}
                   onChange={(event) => updateDraft("startingPrice", event.target.value)}
                   {...track("startingPrice")}
-                  aria-invalid={shownPriceError ? true : undefined}
-                  aria-describedby={shownPriceError ? startingPriceErrorId : undefined}
+                  data-field="startingPrice"
+                  {...fieldA11y("startingPrice")}
                   className="field-line"
                   inputMode="decimal"
                   placeholder="340000"
                 />
               </Field>
-              <FieldError id={startingPriceErrorId} message={shownPriceError} />
+              <FieldError id={errorId("startingPrice")} message={errorOf("startingPrice")} />
             </div>
             <Field label="Date de vente">
               <input
@@ -368,14 +310,20 @@ export function PublishPage() {
           ) : null}
 
           <div className="mt-9 grid gap-9">
-            <Field label="Description détaillée">
-              <textarea
-                value={draft.description}
-                onChange={(event) => updateDraft("description", event.target.value)}
-                className="field-line min-h-32 py-2"
-                placeholder="Décrire le bien, son contexte, les surfaces, annexes et conditions de visite."
-              />
-            </Field>
+            <div className="grid gap-2">
+              <Field label="Description détaillée" required>
+                <textarea
+                  data-field="description"
+                  required
+                  {...fieldA11y("description")}
+                  value={draft.description}
+                  onChange={(event) => updateDraft("description", event.target.value)}
+                  className="field-line min-h-32 py-2"
+                  placeholder="Décrire le bien, son contexte, les surfaces, annexes et conditions de visite."
+                />
+              </Field>
+              <FieldError id={errorId("description")} message={errorOf("description")} />
+            </div>
             <div className="grid gap-x-10 gap-y-9 md:grid-cols-2">
               <Field label="Atouts à mettre en avant">
                 <textarea
@@ -385,7 +333,7 @@ export function PublishPage() {
                   placeholder="Terrasse, cave, stationnement, emplacement..."
                 />
               </Field>
-              <Field label="Points à contextualiser">
+              <Field label="Points à signaler">
                 <textarea
                   value={draft.cautions}
                   onChange={(event) => updateDraft("cautions", event.target.value)}
@@ -398,16 +346,24 @@ export function PublishPage() {
         </SplitSection>
 
         <SplitSection id="publish-documents" title="Documents et confidentialité">
-          <p className="text-lg">
-            Les pièces sont conservées dans un espace privé avant validation.
+          <p id={`${formId}-documents-label`} className="text-lg">
+            Cochez les documents de votre dossier.
           </p>
+          <div className="mt-2">
+            <FieldError id={errorId("documents")} message={errorOf("documents")} />
+          </div>
 
-          <ul className="mt-7 grid gap-x-10 border-b border-rule sm:grid-cols-2">
-            {DOCUMENT_TYPES.map((name) => (
+          <ul
+            aria-labelledby={`${formId}-documents-label`}
+            className="mt-5 grid gap-x-10 border-b border-rule sm:grid-cols-2"
+          >
+            {DOCUMENT_TYPES.map((name, index) => (
               <li key={name} className="border-t border-rule">
                 <label className="flex min-h-13 cursor-pointer items-center gap-3 py-2">
                   <input
                     type="checkbox"
+                    data-field={index === 0 ? "documents" : undefined}
+                    {...fieldA11y("documents")}
                     checked={draft.selectedDocuments.includes(name)}
                     onChange={() => toggleDocument(name)}
                     className={CHECKBOX}
@@ -428,16 +384,15 @@ export function PublishPage() {
             <span>
               <span className="block font-semibold">Demander l'anonymisation avant diffusion</span>
               <span className="mt-1 block leading-relaxed text-ink-soft">
-                Les pièces restent privées. Cette demande sera traitée lors de la validation ; la
-                diffusion publique ne doit conserver que les éléments utiles à l'investisseur.
+                Vos pièces restent dans un espace privé. L'anonymisation se fait pendant la
+                validation.
               </span>
             </span>
           </label>
         </SplitSection>
 
-        <SplitSection id="publish-promotion" title="Promotion">
-          <p className="text-lg">Choisir comment donner de la visibilité au dossier.</p>
-          <ul className="mt-7 divide-y divide-rule border-y border-rule">
+        <SplitSection id="publish-promotion" title="Visibilité (facultatif)">
+          <ul className="divide-y divide-rule border-y border-rule">
             {PROMOTION_OPTIONS.map((option) => (
               <li key={option.id}>
                 <label className="flex cursor-pointer items-start gap-3 py-4">
@@ -459,8 +414,8 @@ export function PublishPage() {
 
         <SplitSection id="publish-send" title="Envoyer à la validation">
           <p className="text-lg leading-relaxed">
-            L'équipe Immojudis reçoit la demande et les fichiers associés, et les contrôle avant
-            toute publication.
+            Votre demande et ses pièces sont enregistrées en attente de validation. L'équipe
+            Immojudis les vérifie, peut les compléter, puis valide la mise en ligne.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button
@@ -468,67 +423,34 @@ export function PublishPage() {
               disabled={submitting || !user?.email?.trim()}
               className={buttonClasses({ variant: "primary", size: "lg" })}
             >
-              {submitting ? "Envoi en cours" : "Envoyer pour validation"}
+              {submitting ? "Envoi…" : "Envoyer pour validation"}
             </button>
             <Link href={PROFESSIONAL_WORKSPACE_HREF} className={buttonClasses({ size: "lg" })}>
-              Ouvrir mon espace pro
+              Voir mes publications
             </Link>
           </div>
         </SplitSection>
       </form>
-
-      <SplitSection id="publish-recent-title" title="Mes demandes">
-        {recentRequests.length ? (
-          <ul className="divide-y divide-rule border-y border-rule">
-            {recentRequests.map((request) => (
-              <PublicationRequestLine key={request.id} request={request} />
-            ))}
-          </ul>
-        ) : requestsLoading ? (
-          <p role="status" className="text-ink-soft">
-            Chargement…
-          </p>
-        ) : (
-          <p className="text-ink-soft">Aucune demande encore transmise depuis ce compte.</p>
-        )}
-      </SplitSection>
     </PageShell>
   );
 }
 
-function PublicationRequestLine({ request }: { request: PublicationRequestSummary }) {
-  return (
-    <li className="py-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <p className="title-row">{request.title}</p>
-        <StatusPill status={request.status} />
-      </div>
-      <p className="mt-1.5 text-ink-soft">{request.location ?? "Localisation à préciser"}</p>
-      <p className="mt-1 flex flex-wrap gap-x-5 text-ink-soft">
-        <span>{counted(request.documentCount, "fichier")}</span>
-        <span>{formatShortDate(request.createdAt)}</span>
-      </p>
-      {request.publishedUrl ? (
-        <Link href={request.publishedUrl} className="text-action">
-          Voir la vente publiée
-        </Link>
-      ) : null}
-    </li>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  required = false,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <label className="grid content-start">
-      <span className="text-sm font-semibold">{label}</span>
+      <span className="text-sm font-semibold">
+        {label}
+        {required ? <span className="font-normal text-ink-soft"> (obligatoire)</span> : null}
+      </span>
       {children}
     </label>
   );
-}
-
-function professionalStatusLabel(status: ReturnType<typeof getProfessionalStatus>) {
-  if (status === "approved") return "validé";
-  if (status === "rejected") return "refusé";
-  if (status === "pending") return "en cours de revue";
-  return "professionnel";
 }

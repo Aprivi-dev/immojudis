@@ -90,7 +90,9 @@ describe("SaleRemindersToggle", () => {
     const checkbox = await screen.findByRole("checkbox");
     expect(document.body.textContent).toContain("Rappels d’audience activés.");
     fireEvent.click(checkbox);
-    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Rappels d’audience retirés"));
+    await waitFor(() =>
+      expect(mocks.success).toHaveBeenCalledWith("Rappels d’audience désactivés"),
+    );
   });
 
   it("marque la case occupée (aria-busy) sans la désactiver pendant l'enregistrement", async () => {
@@ -135,7 +137,9 @@ describe("SaleRemindersToggle", () => {
     fireEvent.click(checkbox);
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][0]).toMatchObject({ saleRemindersEnabled: false });
-    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Rappels d’audience retirés"));
+    await waitFor(() =>
+      expect(mocks.success).toHaveBeenCalledWith("Rappels d’audience désactivés"),
+    );
   });
 
   it("ne propose rien quand l'envoi n'est pas ouvert à cette personne", async () => {
@@ -151,6 +155,17 @@ describe("SaleRemindersToggle", () => {
     setup();
     expect(await screen.findByRole("checkbox")).toBeTruthy();
     expect(document.body.textContent).toContain("envois sont suspendus");
+  });
+
+  it("dit une lecture en échec et la relance, au lieu de faire disparaître le réglage", async () => {
+    mocks.preferences.mockRejectedValueOnce(new Error("hors ligne"));
+    mocks.preferences.mockResolvedValue(preferences({ enabled: true }));
+    setup();
+    expect((await screen.findByRole("alert")).textContent).toContain("Rappels d’audience");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(((await screen.findByRole("checkbox")) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("affiche une erreur en français quand l'enregistrement échoue", async () => {

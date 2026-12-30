@@ -125,7 +125,10 @@ describe("notification panel", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     await screen.findByRole("alert");
-    expect(screen.queryByText("Aucune alerte")).toBeNull();
+    expect(screen.queryByText(/Aucune nouvelle vente/)).toBeNull();
+    state.list.mockResolvedValue({ notifications: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText(/Aucune nouvelle vente/);
   });
   it("closes the previous account panel immediately on account change", async () => {
     const ui = setup();
@@ -148,7 +151,9 @@ describe("notification panel", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     await screen.findByText("Aucune nouvelle vente pour vos alertes pour le moment.");
-    expect(screen.queryByText("Aucune alerte")).toBeNull();
+    expect(screen.getByRole("link", { name: "Voir mes alertes" }).getAttribute("href")).toBe(
+      "/alertes",
+    );
   });
 
   it("donne aux boutons de la cloche une cible de 44 px, espacée de 8 px", async () => {
@@ -157,8 +162,7 @@ describe("notification panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     const read = await screen.findByRole("button", { name: "Marquer comme lue" });
     const hide = screen.getByRole("button", { name: "Masquer" });
-    const refresh = screen.getByRole("button", { name: "Rafraîchir" });
-    for (const button of [read, hide, refresh]) {
+    for (const button of [read, hide]) {
       expect(button.className).toContain("size-11");
       expect(button.className).not.toContain("h-8");
     }

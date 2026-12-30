@@ -1,3 +1,4 @@
+import { SettingToggle } from "@/components/SettingToggle";
 import { useNotificationPreferenceToggle } from "@/hooks/use-notification-preference-toggle";
 import {
   consentOffered,
@@ -27,35 +28,28 @@ export function MarketingEmailsToggle({
     saved: (update) =>
       update.marketingEmailsEnabled
         ? "Nouveautés et offres activées"
-        : "Nouveautés et offres retirées",
+        : "Nouveautés et offres désactivées",
     failed: "Nouveautés et offres : enregistrement impossible",
   });
 
   const data = preferencesQuery.data;
   const enabled = data?.preferences.marketingEmailsEnabled ?? false;
-  if (!data || !consentOffered(data.marketingEmailsAvailable, enabled)) return null;
+  const available = data?.marketingEmailsAvailable;
 
   return (
-    <label className={className}>
-      <span>
-        <span className="block font-semibold">Nouveautés et offres</span>
-        <span className="block">{MARKETING_EMAILS_CONSENT_TEXT}</span>
-      </span>
-      <input
-        type="checkbox"
-        checked={enabled}
-        // `aria-busy` plutôt que `disabled` : la case garde le focus pendant l'enregistrement ; le clic
-        // est ignoré tant qu'il dure.
-        aria-busy={mutation.isPending}
-        onChange={(event) => {
-          if (mutation.isPending) return;
-          mutation.mutate({
-            marketingEmailsEnabled: event.target.checked,
-            consentSource: "settings",
-          });
-        }}
-        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-      />
-    </label>
+    <SettingToggle
+      className={className}
+      name="Nouveautés et offres"
+      preferences={preferencesQuery}
+      offered={consentOffered(available, enabled)}
+      checked={enabled}
+      busy={mutation.isPending}
+      onChange={(checked) =>
+        mutation.mutate({ marketingEmailsEnabled: checked, consentSource: "settings" })
+      }
+    >
+      <span className="block font-semibold">Nouveautés et offres</span>
+      <span className="block">{MARKETING_EMAILS_CONSENT_TEXT}</span>
+    </SettingToggle>
   );
 }

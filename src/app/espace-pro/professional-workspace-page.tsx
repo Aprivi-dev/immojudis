@@ -10,7 +10,10 @@ import { buttonClasses, Notice } from "@/components/ui/primitives";
 import { formatShortDate } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 import { pathWithSearch } from "@/lib/navigation";
-import { PROFESSIONAL_ACCESS_REQUEST_HREF } from "@/lib/professional-access";
+import {
+  PROFESSIONAL_ACCESS_REQUEST_HREF,
+  PROFESSIONAL_ONLY_GATE,
+} from "@/lib/professional-access";
 import { useAuth } from "@/hooks/use-auth";
 import {
   getAccountType,
@@ -25,6 +28,7 @@ import {
   type PublicationRequestDetail,
   type PublicationRequestSummary,
 } from "@/lib/publication-requests-client";
+import { promotionOptionNames } from "@/lib/publication-promotion-options";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
@@ -62,7 +66,7 @@ export function ProfessionalWorkspacePage() {
   }, [requests, selectedId]);
 
   if (loading) {
-    return <GateLoading>Vérification de votre espace pro...</GateLoading>;
+    return <GateLoading>Vérification de votre espace pro…</GateLoading>;
   }
 
   if (!user) {
@@ -122,10 +126,7 @@ export function ProfessionalWorkspacePage() {
 
   if (!professional && !admin && !pendingProfessional) {
     return (
-      <GateScreen
-        title="Cet espace est réservé aux comptes professionnels"
-        description="Les avocats, notaires, commissaires de justice et tribunaux peuvent demander la publication et suivre leurs dossiers ici."
-      >
+      <GateScreen {...PROFESSIONAL_ONLY_GATE}>
         <Link
           href={PROFESSIONAL_ACCESS_REQUEST_HREF}
           className={buttonClasses({ variant: "primary", size: "lg" })}
@@ -139,53 +140,30 @@ export function ProfessionalWorkspacePage() {
   const selectedDetail = detailQuery.data?.request ?? null;
 
   return (
-    <PageShell
-      title="Suivre vos ventes déposées et publiées."
-      description={
-        <p>
-          Retrouvez chaque demande, son statut de validation, les informations transmises et les
-          pièces privées associées. Les liens vers les documents sont temporaires et réservés à
-          votre compte.
-        </p>
-      }
-      meta={
-        <>
-          Compte connecté : <strong className="break-all text-brand-navy">{user.email}</strong>
-          <br />
-          {admin
-            ? "Accès administrateur"
-            : pendingProfessional
-              ? "Validation professionnelle en cours"
-              : "Compte professionnel validé"}
-        </>
-      }
-    >
+    <PageShell title="Mes publications">
       <div className="-mx-(--page-gutter) grid border-t border-rule lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <section
           aria-labelledby="pro-requests-title"
           className="px-(--page-gutter) py-10 lg:pr-14 lg:pb-20"
         >
-          <h2 id="pro-requests-title" className="title-section">
-            Historique de dépôt
+          <h2 id="pro-requests-title" className="sr-only">
+            Mes demandes
           </h2>
           {pendingProfessional ? (
-            <Notice tone="warning" className="mt-7">
+            <Notice tone="warning">
               Votre compte professionnel est en cours de validation. Vous pourrez déposer une vente
               dès que ce contrôle sera terminé ; vos demandes déjà transmises restent visibles dans
               cette page.
             </Notice>
           ) : (
-            <Link
-              href="/publish"
-              className={buttonClasses({ variant: "primary", size: "lg", className: "mt-7" })}
-            >
-              Nouvelle demande
+            <Link href="/publish" className={buttonClasses({ variant: "primary", size: "lg" })}>
+              Déposer une annonce
             </Link>
           )}
 
           {requestsQuery.isPending ? (
             <p role="status" className="mt-8 text-ink-soft">
-              Chargement des demandes...
+              Chargement des demandes…
             </p>
           ) : requestsQuery.isError ? (
             <LoadErrorNotice
@@ -207,40 +185,32 @@ export function ProfessionalWorkspacePage() {
               ))}
             </ul>
           ) : (
-            <div className="mt-9 border-t border-rule pt-6">
-              <p className="text-lg">Aucune demande n'est encore associée à ce compte.</p>
-              {pendingProfessional ? (
-                <p className="mt-3 text-ink-soft">
-                  Le dépôt sera disponible après validation du compte.
-                </p>
-              ) : (
-                <Link href="/publish" className="text-action mt-3">
-                  Préparer un dépôt
-                </Link>
-              )}
-            </div>
+            <p className="mt-9 border-t border-rule pt-6 text-lg">
+              Aucune demande déposée depuis ce compte.
+            </p>
           )}
         </section>
 
-        <section
-          aria-label="Détail de la demande"
-          className="bg-surface px-(--page-gutter) py-10 lg:pb-20 lg:pl-14"
-        >
-          {selectedRequest ? (
-            <RequestDetailPanel
-              request={selectedDetail ?? selectedRequest}
-              loading={detailQuery.isPending}
-              error={detailQuery.error}
-            />
-          ) : (
-            <>
-              <h2 className="title-section">Sélectionnez une demande</h2>
-              <p className="mt-4 max-w-md text-lg leading-relaxed">
-                Les informations détaillées, notes de validation et pièces privées apparaîtront ici.
+        {requests.length ? (
+          <section
+            aria-label="Détail de la demande"
+            className="bg-surface px-(--page-gutter) py-10 lg:pb-20 lg:pl-14"
+          >
+            {selectedRequest ? (
+              <RequestDetailPanel
+                request={selectedDetail ?? selectedRequest}
+                loading={detailQuery.isPending}
+                error={detailQuery.error}
+                retrying={detailQuery.isFetching}
+                onRetry={() => void detailQuery.refetch()}
+              />
+            ) : (
+              <p className="text-lg text-ink-soft">
+                Choisissez une demande pour voir son détail, ses pièces et le retour de l’équipe.
               </p>
-            </>
-          )}
-        </section>
+            )}
+          </section>
+        ) : null}
       </div>
     </PageShell>
   );
@@ -293,10 +263,14 @@ function RequestDetailPanel({
   request,
   loading,
   error,
+  retrying,
+  onRetry,
 }: {
   request: PublicationRequestSummary | PublicationRequestDetail;
   loading: boolean;
   error: Error | null;
+  retrying: boolean;
+  onRetry: () => void;
 }) {
   const detail = "documents" in request ? request : null;
 
@@ -326,9 +300,11 @@ function RequestDetailPanel({
           value={request.anonymizeDocuments ? "Demandée avant diffusion" : "Non demandée"}
         />
         <Fact
-          label="Promotion"
+          label="Visibilité"
           value={
-            request.promotionOptions.length ? request.promotionOptions.join(", ") : "Aucune option"
+            request.promotionOptions.length
+              ? promotionOptionNames(request.promotionOptions)
+              : "Aucune option"
           }
         />
       </dl>
@@ -337,13 +313,13 @@ function RequestDetailPanel({
         <TextBlock label="Description" value={request.description} />
         <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
           <TextBlock label="Atouts" value={request.strengths} />
-          <TextBlock label="Points à contextualiser" value={request.cautions} />
+          <TextBlock label="Points à signaler" value={request.cautions} />
         </div>
       </div>
 
       {request.publishedUrl ? (
         <a href={request.publishedUrl} className={buttonClasses({ size: "lg", className: "mt-8" })}>
-          Ouvrir la vente publiée
+          Voir la vente publiée
         </a>
       ) : null}
 
@@ -357,12 +333,16 @@ function RequestDetailPanel({
       <h3 className="title-row mt-11">Pièces privées</h3>
       {loading ? (
         <p role="status" className="mt-4 text-ink-soft">
-          Génération des liens sécurisés...
+          Chargement des pièces…
         </p>
       ) : error ? (
-        <Notice tone="danger" role="alert" className="mt-4">
-          {userMessage(error, "Impossible de charger les pièces.")}
-        </Notice>
+        <LoadErrorNotice
+          className="mt-4"
+          title="Impossible de charger les pièces."
+          detail={userMessage(error, "Réessayez dans quelques instants.")}
+          onRetry={onRetry}
+          retrying={retrying}
+        />
       ) : detail?.documents.length ? (
         <ul className="mt-4 divide-y divide-rule border-y border-rule">
           {detail.documents.map((document) => (
@@ -385,7 +365,7 @@ function DocumentRow({ document }: { document: PublicationDocumentView }) {
       <div className="min-w-0">
         <p className="truncate font-semibold">{document.name}</p>
         <p className="mt-0.5 text-sm text-ink-soft">
-          {formatFileSize(document.size)} · {document.mime_type}
+          {formatFileSize(document.size)} · {fileKind(document.mime_type)}
         </p>
       </div>
       {document.signedUrl ? (
@@ -402,6 +382,11 @@ function DocumentRow({ document }: { document: PublicationDocumentView }) {
       )}
     </li>
   );
+}
+
+function fileKind(mimeType: string): string {
+  if (mimeType === "application/pdf") return "PDF";
+  return mimeType.startsWith("image/") ? "Image" : "Fichier";
 }
 
 function Fact({ label, value }: { label: string; value: string }) {

@@ -1,4 +1,4 @@
-/* « L'essentiel à savoir » et « Ce que nous savons de ce bien » : des lignes entre filets, un point par
+/* « À vérifier avant d'enchérir » et « Ce que nous savons de ce bien » : des lignes entre filets, un point par
    ligne ; la fenêtre des informations à compléter. */
 
 .header {
@@ -36,10 +36,6 @@
   margin-top: 8px;
   background: var(--warning);
   content: "";
-}
-
-.checkList > .infoRow::before {
-  background: var(--gold);
 }
 
 .checkList > li > div {

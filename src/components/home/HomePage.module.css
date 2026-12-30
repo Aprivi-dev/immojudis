@@ -49,7 +49,7 @@
 }
 
 .page :where(h2) {
-  font-size: clamp(40px, 5.2cqw, 84px);
+  font-size: clamp(32px, 3.8cqw, 56px);
   line-height: 0.98;
 }
 
@@ -71,7 +71,7 @@
 
 @container (max-width: 860px) {
   .page :where(h2) {
-    font-size: clamp(38px, 10.6cqw, 64px);
+    font-size: clamp(32px, 8cqw, 48px);
   }
 }
 
@@ -145,19 +145,8 @@
   text-underline-offset: 0.25em;
 }
 
-.textLink:hover,
-.inlineLink:hover {
+.textLink:hover {
   text-decoration-thickness: 2px;
-}
-
-/* Un lien au milieu d'une phrase suit la ligne : la boîte de 44 px écarterait les interlignes
-   (exception « en ligne » du critère WCAG 2.5.8). */
-.inlineLink {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
 }
 
 .links {
@@ -192,7 +181,7 @@
 }
 
 .offers h3 {
-  font-size: clamp(44px, 4.4cqw, 66px);
+  font-size: clamp(28px, 2.8cqw, 42px);
   line-height: 1;
 }
 

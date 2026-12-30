@@ -35,11 +35,11 @@ export type ListingDataCoverageProps = {
 const MISSING_INFORMATION_LABEL = "Information manquante";
 
 const STATUS_LABELS: Record<PublicListingFact["status"], string> = {
-  sourced: "Source à préciser",
-  reported: "Source à préciser",
+  sourced: "Source non précisée",
+  reported: "Source non précisée",
   estimated: "Estimation",
   missing: MISSING_INFORMATION_LABEL,
-  conflict: "Sources à départager",
+  conflict: "Sources contradictoires",
 };
 
 const STATUS_CLASSES = {
@@ -73,14 +73,14 @@ function factValue(fact: PublicListingFact): string {
   if (fact.status === "missing") return MISSING_INFORMATION_LABEL;
   if (fact.value?.trim()) return fact.value.trim();
   if (fact.status === "reported") return "À confirmer";
-  if (fact.status === "conflict") return "Valeur non tranchée";
+  if (fact.status === "conflict") return "À confirmer";
   if (fact.status === "estimated") return "Estimation indisponible";
   return MISSING_INFORMATION_LABEL;
 }
 
 function statusBadgeLabel(fact: PublicListingFact): string | null {
   if (fact.status === "estimated") return "Estimation";
-  if (fact.status === "conflict") return "Sources à départager";
+  if (fact.status === "conflict") return "Sources contradictoires";
   return null;
 }
 
@@ -92,7 +92,7 @@ function factActionLabel(fact: PublicListingFact): string | null {
     if (fact.status === "conflict") return "Comparer les sources";
     return sourceButtonLabel(fact);
   }
-  if (fact.status === "reported") return "Source à préciser";
+  if (fact.status === "reported") return "Source non précisée";
   if (fact.status === "missing") return fact.explanation.trim() ? "En savoir plus" : null;
   if (fact.status === "estimated" || fact.status === "conflict") {
     return fact.explanation.trim() ? "Voir l’origine" : null;

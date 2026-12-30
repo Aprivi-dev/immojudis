@@ -121,7 +121,7 @@ test.describe("« Retour » sur /sales", () => {
       await expect(page).toHaveURL(/[?&]map=true/, { timeout: 1000 });
     }).toPass();
     // Le bouton « Liste » de la carte plein écran : la bascule de vue de la liste porte le même nom.
-    const map = page.getByRole("dialog", { name: "Carte des annonces" });
+    const map = page.getByRole("dialog", { name: "Carte des ventes" });
     await expect(map.getByRole("button", { name: "Liste" })).toBeVisible();
     // Fenêtre modale : la bascule de vue, derrière elle, n'est plus exposée ; un seul « Liste ».
     await expect(page.getByRole("button", { name: "Liste" })).toHaveCount(1);

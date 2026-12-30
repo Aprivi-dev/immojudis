@@ -137,7 +137,7 @@ describe("ProfessionalWorkspacePage", () => {
     expect(
       await screen.findByRole("button", { name: /Maison judiciaire à Bordeaux/ }),
     ).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Nouvelle demande/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Déposer une annonce/ })).toBeNull();
   });
 
   it("loads the selected request and exposes only its signed document URL", async () => {
@@ -182,6 +182,34 @@ describe("ProfessionalWorkspacePage", () => {
     expect(await screen.findByText(detail)).toBeTruthy();
   });
 
+  it("nomme les options de visibilité et le type des pièces, sans identifiant technique", async () => {
+    const summary = publicationSummary({ promotionOptions: ["featured", "seo", "partners"] });
+    mocks.list.mockResolvedValue({ requests: [summary] });
+    mocks.detail.mockResolvedValue({ request: { ...publicationDetail(), ...summary } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Maison judiciaire à Bordeaux/ }));
+
+    expect(
+      await screen.findByText(
+        "Mise en avant éditoriale, Aide au référencement Google, Relais partenaire",
+      ),
+    ).toBeTruthy();
+    expect((await screen.findByText("cahier.pdf")).nextSibling?.textContent).toMatch(/ · PDF$/);
+    expect(document.body.textContent).not.toMatch(/featured|partners|application\/pdf/);
+  });
+
+  it("propose de relire les pièces quand leur chargement échoue", async () => {
+    const summary = publicationSummary();
+    mocks.list.mockResolvedValue({ requests: [summary] });
+    mocks.detail.mockRejectedValueOnce(new Error("panne"));
+    mocks.detail.mockResolvedValue({ request: { ...publicationDetail(), ...summary } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Maison judiciaire à Bordeaux/ }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("link", { name: "Ouvrir" })).toBeTruthy();
+  });
+
   it("explains the login path to signed-out visitors without calling the private API", () => {
     mocks.auth.user = null;
     mocks.auth.profile = null;
@@ -218,7 +246,7 @@ describe("ProfessionalWorkspacePage", () => {
       renderPage();
 
       expect(
-        screen.getByRole("heading", { name: "Cet espace est réservé aux comptes professionnels" }),
+        screen.getByRole("heading", { name: "Espace réservé aux professionnels" }),
       ).toBeTruthy();
       const link = screen.getByRole("link", { name: /Demander un accès pro/ });
       expect(link.getAttribute("href")).toBe("/contact?sujet=professionnel");

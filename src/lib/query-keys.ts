@@ -185,7 +185,6 @@ export const adjudicationPriceStatisticsDirectory = (userId: Id) =>
   ["adjudication-price-statistics-directory", userId] as const;
 
 // Publication requests
-export const publicationRequests = (userId: Id) => ["publication-requests", userId] as const;
 /** Prefix of every publication-requests key (all users and workspaces). */
 export const publicationRequestsAll = () => ["publication-requests"] as const;
 export const publicationRequestsWorkspace = (userId: Id) =>

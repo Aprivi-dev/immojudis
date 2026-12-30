@@ -15,13 +15,12 @@ describe("page « Nouveautés »", () => {
     expect(metadata.openGraph).toMatchObject({ url: "/nouveautes" });
   });
 
-  it("affiche le titre, la date de mise à jour et ne parle que de ce qui est en ligne", () => {
+  it("affiche le titre et la date de mise à jour", () => {
     const { container } = render(<Page />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nouveautés");
     const updated = container.querySelector("main time");
     expect(updated?.getAttribute("dateTime")).toBe(CHANGELOG_PAGE.updatedAt);
     expect(updated?.parentElement?.textContent).toBe("Mis à jour le 28 décembre 2026");
-    expect(container.textContent).toContain("Elle ne contient ni projet ni annonce");
   });
 
   it("liste chaque entrée, datée, de la plus récente à la plus ancienne", () => {

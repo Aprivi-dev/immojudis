@@ -4,7 +4,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import AlertTriangle from "lucide-react/dist/esm/icons/alert-triangle.js";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
@@ -48,6 +47,14 @@ const ACTION_LABELS: Record<FactClaimDecisionAction, string> = {
   reject: "Rejeter l’observation",
   withdraw: "Retirer de la fiche",
   oppose: "Enregistrer une opposition",
+};
+
+/** Retrait et opposition touchent la fiche ou le professionnel : bouton rouge. */
+const ACTION_CLASSES: Record<FactClaimDecisionAction, string> = {
+  accept: "admin-button-primary",
+  reject: "admin-button-secondary",
+  withdraw: "admin-button-danger",
+  oppose: "admin-button-danger",
 };
 
 const OCCUPANCY_LABELS: Record<string, string> = {
@@ -141,17 +148,13 @@ export function AdminFactClaimDecisionPanel() {
   return (
     <section
       id={FACT_CLAIM_DECISIONS_SECTION_ID}
-      className="overflow-hidden rounded-xl border bg-white"
+      className="admin-panel overflow-hidden"
       aria-labelledby="fact-decision-title"
     >
       <div className="border-b px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-              <Scale className="size-4" aria-hidden="true" />
-              Registre des pièces
-            </div>
-            <h2 id="fact-decision-title" className="mt-2 font-semibold">
+            <h2 id="fact-decision-title" className="font-semibold">
               Observations à décider, qui peuvent modifier la fiche
             </h2>
             <p className="mt-1 max-w-3xl text-sm text-ink-soft">
@@ -381,7 +384,7 @@ function DecisionLine({
             <button
               key={action}
               type="button"
-              className={action === "accept" ? "admin-button-primary" : "admin-button-secondary"}
+              className={ACTION_CLASSES[action]}
               disabled={pending}
               aria-describedby={titleId}
               aria-expanded={draft?.action === action}
@@ -542,7 +545,15 @@ function DecisionForm({
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="submit" className="admin-button-primary" disabled={!ready || pending}>
+        <button
+          type="submit"
+          className={
+            ACTION_CLASSES[draft.action] === "admin-button-danger"
+              ? "admin-button-danger"
+              : "admin-button-primary"
+          }
+          disabled={!ready || pending}
+        >
           {pending ? "Enregistrement…" : submitLabel(draft.action, isFinal)}
         </button>
         <button type="button" className="admin-button-secondary" onClick={onCancel}>

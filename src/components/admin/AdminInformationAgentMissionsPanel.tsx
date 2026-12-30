@@ -1,14 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Bot from "lucide-react/dist/esm/icons/bot.js";
 import Copy from "lucide-react/dist/esm/icons/copy.js";
 import MailCheck from "lucide-react/dist/esm/icons/mail-check.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
 import X from "lucide-react/dist/esm/icons/x.js";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import type { InformationRequestSelection } from "@/components/admin/AdminCatalogueReadinessPanel";
+import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { AdminInformationAgentPreviewPanel as PreviewPanel } from "@/components/admin/AdminInformationAgentPreviewPanel";
 import {
   missionsQuery as missionsQueryOptions,
@@ -18,6 +19,7 @@ import {
   isMissionEditable,
   missionStatusLabel,
 } from "@/components/admin/information-agent-missions-ui";
+import { saleDetailPath } from "@/lib/navigation";
 import { ADMIN_PAGE_MAX_LIMIT } from "@/lib/admin-pagination";
 import {
   createAdminInformationAgentMission,
@@ -85,6 +87,7 @@ export function AdminInformationAgentMissionsPanel({
       return active && (status === "queued" || status === "running") ? 5_000 : false;
     },
   });
+  const [confirm, confirmDialog] = useAdminConfirm();
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [activeMission, setActiveMission] = useState<InformationAgentMission | null>(null);
@@ -325,8 +328,8 @@ export function AdminInformationAgentMissionsPanel({
       );
       toast.success(
         response.request?.reused
-          ? "Un refresh actif de cette source est déjà pris en compte."
-          : "Refresh source demandé. Le statut sera actualisé automatiquement.",
+          ? "L’annonce est déjà en cours de relecture."
+          : "Relecture de l’annonce demandée.",
       );
     },
     onError: showError,
@@ -589,20 +592,16 @@ export function AdminInformationAgentMissionsPanel({
     <section
       ref={composerSectionRef}
       aria-busy={Boolean(preparingSelectionKey)}
-      className="overflow-hidden rounded-xl border bg-white"
+      className="admin-panel overflow-hidden"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-            <Bot className="size-4" />
-            Enrichissement administré
-          </div>
-          <h2 ref={composerHeadingRef} tabIndex={-1} className="mt-2 font-semibold">
+          <h2 ref={composerHeadingRef} tabIndex={-1} className="font-semibold">
             Demandes d’informations
           </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Le brouillon est préparé automatiquement. Chaque envoi est déclenché à la main, fiche
-            par fiche, après l’aperçu du message ; aucune relance n’est automatique.
+            Choisissez un dossier dans la liste : le message est préparé, vous le relisez avant
+            l’envoi.
           </p>
         </div>
         {selection || activeMission ? (
@@ -613,12 +612,11 @@ export function AdminInformationAgentMissionsPanel({
       </div>
 
       {selection && !activeMission ? (
-        <div className="border-b bg-amber-50/50 p-5">
+        <div className="border-b bg-warning-tint p-5">
           <h3 className="font-semibold">Préparation du message · {selection.title}</h3>
-          <p className="mt-1 text-xs text-ink-soft">Annonce {selection.saleId}</p>
           <p className="mt-3 text-sm text-brand-navy/70" role="status" aria-live="polite">
             {preparingSelectionKey
-              ? "Le brouillon est en cours de préparation avec le contact vérifié côté serveur…"
+              ? "Le brouillon est en cours de préparation…"
               : draftError
                 ? "Le message n’a pas pu être préparé automatiquement. Vérifiez le contact puis réessayez."
                 : "Le message sera affiché ici dès qu’il est prêt à être relu."}
@@ -626,7 +624,7 @@ export function AdminInformationAgentMissionsPanel({
           {draftError ? (
             <p
               role="alert"
-              className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              className="mt-3 rounded-lg border border-danger/25 bg-danger-tint p-3 text-sm text-danger"
             >
               {draftError}
             </p>
@@ -671,23 +669,29 @@ export function AdminInformationAgentMissionsPanel({
       ) : null}
 
       {activeMission ? (
-        <div className="border-b bg-slate-50 p-5">
+        <div className="border-b bg-surface-muted p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-semibold">
-                Brouillon pour {recipientEmail.trim() || "destinataire à vérifier"}
+                {isMissionEditable(activeMission.status) ? "Brouillon" : "Message"} pour{" "}
+                {recipientEmail.trim() || "destinataire à vérifier"}
               </h3>
               <p className="mt-1 text-xs text-ink-soft">
-                Statut : {missionStatusLabel(activeMission.status)} · annonce {activeMission.saleId}{" "}
-                · préparé le {formatShortDateTime(activeMission.createdAt)}
+                Statut : <strong>{missionStatusLabel(activeMission.status)}</strong> · préparé le{" "}
+                {formatShortDateTime(activeMission.createdAt)}
+                {activeMission.saleId ? (
+                  <>
+                    {" · "}
+                    <Link href={saleDetailPath(activeMission.saleId)} className="underline">
+                      {sendSaleLabel}
+                    </Link>
+                  </>
+                ) : null}
               </p>
             </div>
-            <span className="rounded-full border bg-white px-2.5 py-1 text-xs">
-              {missionStatusLabel(activeMission.status)}
-            </span>
           </div>
           {activeMission.failureReason ? (
-            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-900">
+            <p className="mt-3 rounded-lg border border-danger/25 bg-danger-tint p-3 text-xs leading-5 text-danger">
               <span className="font-semibold">
                 {activeMission.status === "failed" && activeMission.sendOutcome !== "unverified"
                   ? "Motif de l’échec"
@@ -698,7 +702,7 @@ export function AdminInformationAgentMissionsPanel({
             </p>
           ) : null}
           {isMissionEditable(activeMission.status) && isStaleDraft(activeMission.createdAt) ? (
-            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+            <p className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-3 text-xs leading-5 text-warning">
               Brouillon préparé il y a plus de {STALE_DRAFT_DAYS} jours : l’aperçu relit la vente et
               bloque l’envoi si sa date, sa mise à prix ou son statut ont changé. Régénérez-le au
               besoin.
@@ -759,7 +763,7 @@ export function AdminInformationAgentMissionsPanel({
             </label>
             {recipientReviewNotice ? (
               <p
-                className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                className="rounded-lg border border-warning/25 bg-warning-tint p-3 text-xs text-warning"
                 role="status"
               >
                 L’adresse du destinataire a changé. Relisez le nom et la formule d’appel dans le
@@ -811,16 +815,15 @@ export function AdminInformationAgentMissionsPanel({
               />
             ) : null}
             {selection ? (
-              <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-3">
+              <div className="rounded-lg border bg-surface p-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-sky-950">
+                    <p className="text-sm font-semibold text-info">
                       Actualiser la source (facultatif)
                     </p>
-                    <p className="mt-1 max-w-2xl text-xs leading-5 text-sky-950/70">
-                      Facultatif, et sans rapport avec l’origine de l’adresse du destinataire. Cela
-                      relit l’annonce pour mettre la fiche à jour ; le brouillon ne change que si
-                      vous le régénérez.
+                    <p className="mt-1 max-w-2xl text-xs leading-5 text-info">
+                      Relit l’annonce pour mettre la fiche à jour, sans rapport avec l’origine de
+                      l’adresse du destinataire. Le brouillon ne change que si vous le régénérez.
                     </p>
                   </div>
                   <button
@@ -833,7 +836,7 @@ export function AdminInformationAgentMissionsPanel({
                       className={`size-3.5 ${sourceRefresh.isPending ? "animate-spin" : ""}`}
                     />
                     {sourceRefreshInProgress
-                      ? "Refresh en cours…"
+                      ? "Relecture en cours…"
                       : sourceRefresh.isPending
                         ? "Mise en file…"
                         : "Actualiser la source"}
@@ -946,13 +949,20 @@ export function AdminInformationAgentMissionsPanel({
                 </button>
                 <button
                   type="button"
-                  className="admin-button-secondary"
+                  className="admin-button-danger"
                   disabled={runAction.isPending}
                   onClick={() =>
-                    runAction.mutate({ action: "cancel", missionId: activeMission.id })
+                    confirm({
+                      title: "Abandonner ce brouillon ?",
+                      description: `Le message pour ${activeMission.recipientEmail} ne sera pas envoyé et ne pourra pas être repris.`,
+                      confirmLabel: "Abandonner",
+                      danger: true,
+                      onConfirm: () =>
+                        runAction.mutate({ action: "cancel", missionId: activeMission.id }),
+                    })
                   }
                 >
-                  Annuler la mission
+                  Abandonner ce brouillon
                 </button>
               </div>
               {sendDisabledReason ? (
@@ -997,6 +1007,7 @@ export function AdminInformationAgentMissionsPanel({
           ) : null}
         </div>
       ) : null}
+      {confirmDialog}
     </section>
   );
 }
@@ -1143,7 +1154,7 @@ function QuestionChoice({
               />
               {INFORMATION_AGENT_QUESTIONS[key].label}
               {!asked.includes(key) ? (
-                <span className="text-xs text-brand-navy/50">(non posée)</span>
+                <span className="text-xs text-ink-soft">(non posée)</span>
               ) : null}
             </label>
           </li>
@@ -1209,13 +1220,12 @@ function SourceRefreshStatus({
   error: unknown;
 }) {
   if (loading) {
-    return <p className="mt-2 text-xs text-sky-950/65">Recherche du dernier statut…</p>;
+    return <p className="mt-2 text-xs text-info">Recherche du dernier statut…</p>;
   }
   if (error) {
     return (
-      <p className="mt-2 text-xs text-amber-900">
-        Le statut du refresh n’est pas disponible pour le moment. La demande reste protégée par la
-        file serveur.
+      <p className="mt-2 text-xs text-warning">
+        L’état de la relecture n’est pas disponible pour le moment.
       </p>
     );
   }
@@ -1224,13 +1234,13 @@ function SourceRefreshStatus({
       (response?.request?.id === requestId ? response.request : null))
     : response?.request;
   if (!request) {
-    return <p className="mt-2 text-xs text-sky-950/65">Aucun refresh récent pour cette annonce.</p>;
+    return <p className="mt-2 text-xs text-info">Aucune relecture récente de cette annonce.</p>;
   }
   const detail = request.errorMessage ? ` · ${request.errorMessage}` : "";
   return (
-    <p className="mt-2 text-xs text-sky-950/75">
-      Dernier refresh : <strong>{sourceRefreshStatusLabel(request.status)}</strong>
-      {request.completedAt ? ` · terminé le ${formatShortDateTime(request.completedAt)}` : ""}
+    <p className="mt-2 text-xs text-info">
+      Dernière relecture : <strong>{sourceRefreshStatusLabel(request.status)}</strong>
+      {request.completedAt ? ` · terminée le ${formatShortDateTime(request.completedAt)}` : ""}
       {detail}
     </p>
   );
@@ -1241,9 +1251,9 @@ function sourceRefreshStatusLabel(status: string): string {
     {
       queued: "en file",
       running: "en cours",
-      completed: "terminé, données disponibles",
+      completed: "terminée, données disponibles",
       failed: "en échec",
-      cancelled: "annulé",
+      cancelled: "annulée",
     }[status] ?? status
   );
 }

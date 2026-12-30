@@ -152,7 +152,7 @@ describe("readable listing sections", () => {
       return text;
     };
     expect(lead({ ...notary(), ...open })).toMatch(
-      /^Date annoncéeClôture le 20 juin 2099 à 10 h 00$/,
+      /^Date annoncéeClôture le 20 juin 2099 à 10\sh\s00$/,
     );
     expect(lead({ ...notary(), ...open, sale_venue_type: "state" })).toMatch(
       /^Échéance annoncée20 juin 2099/,
@@ -197,7 +197,7 @@ describe("readable listing sections", () => {
       sale_procedure: { sale_window },
     };
     const { container } = render(<ListingOverview sale={sale} />);
-    expect(container.querySelector("dl > div")!.textContent).toContain("17 juin 2099 à 14 h 00");
+    expect(container.querySelector("dl > div")!.textContent).toMatch(/17 juin 2099 à 14\sh\s00/);
   });
 
   it("shows both boundaries of a multi-day bidding window in Paris time", () => {
@@ -348,13 +348,15 @@ describe("readable listing sections", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "Source à préciser pour Date de vente" }),
+      screen.getByRole("button", { name: "Source non précisée pour Date de vente" }),
     ).toBeTruthy();
-    const price = screen.getByRole("button", { name: "Source à préciser pour Mise à prix" });
+    const price = screen.getByRole("button", { name: "Source non précisée pour Mise à prix" });
     // L'icône seule : le nom de la pièce passe dans le nom accessible et la bulle du survol.
     expect(price.textContent).toBe("");
-    expect(price.getAttribute("title")).toBe("Source à préciser");
-    expect(screen.getByRole("button", { name: "Source à préciser pour Occupation" })).toBeTruthy();
+    expect(price.getAttribute("title")).toBe("Source non précisée");
+    expect(
+      screen.getByRole("button", { name: "Source non précisée pour Occupation" }),
+    ).toBeTruthy();
   });
   it("keeps a blocked occupancy behind its review, with its source", () => {
     const projection: AiReviewProjectionReadModel = {
@@ -701,7 +703,7 @@ describe("readable listing sections", () => {
         sale={item({ source_description: buildStructuredDescription(item()) })}
       />,
     );
-    expect(container.querySelectorAll("details")).toHaveLength(1);
+    expect(container.querySelectorAll("details")).toHaveLength(0);
   });
   it("labels the generated description as a fiche synthesis", () => {
     render(
@@ -714,8 +716,8 @@ describe("readable listing sections", () => {
         })}
       />,
     );
-    expect(screen.getByText(/Synthèse issue des données de la fiche/)).toBeTruthy();
-    expect(screen.getByText(/ne remplace pas le texte source/)).toBeTruthy();
+    expect(screen.getByText(/Synthèse des données de la fiche/)).toBeTruthy();
+    expect(screen.getByText(/ne remplace pas le texte de l’annonce/)).toBeTruthy();
   });
   it("does not invent a location or offer a broken map interaction", () => {
     render(<ListingLocation sale={item({ latitude: NaN })} />);
@@ -727,40 +729,47 @@ describe("readable listing sections", () => {
     render(<ListingLocation sale={item()} />);
     expect(screen.getByText("Carte")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Explorer le quartier" })).toBeTruthy();
-    expect(screen.getByText(/Localisation indicative/)).toBeTruthy();
-    // Position à l'adresse et sans signalement : rien de plus à dire.
-    expect(screen.queryByTestId("location-position-note")).toBeNull();
+    // Position à l'adresse et sans signalement : la seule réserve générale.
+    expect(screen.getByTestId("location-position-note").textContent).toBe(
+      "Position à vérifier dans les pièces du dossier.",
+    );
   });
   it("dit « Centre de la commune » quand la position n'est que celle de la commune", () => {
     render(<ListingLocation sale={item({ location_precision: "municipality" })} />);
-    expect(screen.getByTestId("location-position-note").textContent).toBe("Centre de la commune");
+    expect(screen.getByTestId("location-position-note").textContent).toBe(
+      "Position approximative : centre de la commune.",
+    );
   });
-  it("dit « Précision non vérifiée » quand la précision de la position est nulle ou inconnue", () => {
+  it("dit que la position est approximative quand sa précision est nulle ou inconnue", () => {
     for (const location_precision of [null, "unknown"]) {
       const view = render(<ListingLocation sale={item({ location_precision })} />);
       expect(screen.getByTestId("location-position-note").textContent).toBe(
-        "Précision non vérifiée",
+        "Position approximative, à vérifier dans les pièces du dossier.",
       );
       view.unmount();
     }
     for (const location_precision of ["parcel", "street"]) {
       const view = render(<ListingLocation sale={item({ location_precision })} />);
-      expect(screen.queryByTestId("location-position-note")).toBeNull();
+      expect(screen.getByTestId("location-position-note").textContent).toBe(
+        "Position à vérifier dans les pièces du dossier.",
+      );
       view.unmount();
     }
   });
-  it("dit « Position à vérifier » quand la position n'a pas pu être recoupée avec la source", () => {
+  it("dit que la position est approximative quand elle n'a pas pu être recoupée avec la source", () => {
     render(<ListingLocation sale={item({ quality_flags: ["unverified_source_coordinates"] })} />);
-    expect(screen.getByTestId("location-position-note").textContent).toBe("Position à vérifier");
+    expect(screen.getByTestId("location-position-note").textContent).toBe(
+      "Position approximative, à vérifier dans les pièces du dossier.",
+    );
   });
-  it("cumule les deux mentions, et n'en ajoute pas sans coordonnées", () => {
+  it("ne dit qu'une réserve à la fois, et aucune sans coordonnées", () => {
     const flagged = item({
       location_precision: "municipality",
       quality_flags: ["unverified_source_coordinates"],
     });
     const view = render(<ListingLocation sale={flagged} />);
     expect(screen.getByTestId("location-position-note").textContent).toBe(
-      "Centre de la commune · Position à vérifier",
+      "Position approximative : centre de la commune.",
     );
     view.unmount();
     render(<ListingLocation sale={{ ...flagged, latitude: NaN }} />);

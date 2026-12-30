@@ -130,7 +130,6 @@ describe("queryKeys", () => {
     expect(queryKeys.saleDetail("s1", "u1", "analysis").slice(0, 2)).toEqual([...salePrefix]);
 
     const allRequests = queryKeys.publicationRequestsAll();
-    expect(queryKeys.publicationRequests("u1").slice(0, 1)).toEqual([...allRequests]);
     expect(queryKeys.publicationRequestsWorkspace("u1").slice(0, 1)).toEqual([...allRequests]);
   });
 

@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import Download from "lucide-react/dist/esm/icons/download.js";
-import FileSpreadsheet from "lucide-react/dist/esm/icons/file-spreadsheet.js";
 import { useState } from "react";
 import { formatInteger, queryErrorMessage } from "@/components/admin/admin-format";
 import { fetchAdminLawyerStatement } from "@/lib/client-api/admin";
@@ -38,14 +37,10 @@ export function AdminLawyerStatementPanel() {
   const canExport = Boolean(statement && statement.month === month && statement.rows.length);
 
   return (
-    <section className="admin-panel mt-6 rounded-lg p-5" aria-labelledby="lawyer-statement-title">
+    <section className="admin-panel p-5" aria-labelledby="lawyer-statement-title">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold-text">
-            <FileSpreadsheet className="h-4 w-4" aria-hidden />
-            Relevé mensuel
-          </div>
-          <h2 id="lawyer-statement-title" className="mt-3 font-display text-2xl">
+          <h2 id="lawyer-statement-title" className="text-lg font-semibold text-brand-navy">
             Relevé des avocats référencés
           </h2>
           <p className="mt-2 max-w-2xl text-sm text-brand-navy/70">
@@ -54,7 +49,7 @@ export function AdminLawyerStatementPanel() {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <label className="grid gap-2 text-sm font-medium text-brand-navy">
             Mois
             <input
               type="month"
@@ -63,12 +58,12 @@ export function AdminLawyerStatementPanel() {
               pattern="\d{4}-\d{2}"
               placeholder="AAAA-MM"
               aria-invalid={!monthIsValid}
-              className="min-h-11 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+              className="admin-template-input"
             />
           </label>
           <button
             type="button"
-            className="admin-button-secondary inline-flex min-h-11 items-center gap-2"
+            className="admin-button-secondary"
             disabled={!canExport}
             onClick={() => {
               if (!statement) return;
@@ -92,7 +87,7 @@ export function AdminLawyerStatementPanel() {
       {monthIsValid && query.isError ? (
         <div
           role="alert"
-          className="mt-4 rounded-lg border border-red-300/20 bg-danger-tint p-3 text-sm text-danger"
+          className="mt-4 rounded-lg border border-danger/30 bg-danger-tint p-3 text-sm text-danger"
         >
           {queryErrorMessage(query.error, "Relevé indisponible")}
           <button
@@ -122,7 +117,7 @@ export function AdminLawyerStatementPanel() {
                   Relevé de {lawyerStatementMonthLabel(statement.month)} par avocat référencé
                 </caption>
                 <thead>
-                  <tr className="border-b border-brand-navy/12 text-xs uppercase tracking-[0.08em] text-ink-soft">
+                  <tr className="border-b border-brand-navy/12 text-xs text-ink-soft">
                     <th scope="col" className="py-2 pr-4 font-semibold">
                       Avocat
                     </th>

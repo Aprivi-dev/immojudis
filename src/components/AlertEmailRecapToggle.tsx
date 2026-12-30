@@ -1,4 +1,5 @@
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
+import { SettingToggle } from "@/components/SettingToggle";
 import { useNotificationPreferenceToggle } from "@/hooks/use-notification-preference-toggle";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
 import { SETTINGS_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/settings";
@@ -20,8 +21,9 @@ export function AlertEmailRecapToggle({
   const preferencesQuery = useNotificationPreferencesQuery(userId);
   const emailEnabled = preferencesQuery.data?.preferences.alertEmailEnabled ?? false;
   const preferencesMutation = useNotificationPreferenceToggle(userId, {
-    saved: () => "Préférences mises à jour",
-    failed: "Préférences impossibles",
+    saved: (update) =>
+      update.alertEmailEnabled ? "Alertes email activées" : "Alertes email désactivées",
+    failed: "Alertes email : enregistrement impossible",
   });
 
   const consentText = hasAnalysisAccess
@@ -29,34 +31,31 @@ export function AlertEmailRecapToggle({
     : SETTINGS_ALERT_EMAIL_CONSENT_TEXTS.weekly;
 
   return (
-    <label className={className}>
-      <span>
-        <span className="block font-semibold">{consentText.label}</span>
-        <span className="mt-1 block text-sm text-ink-soft">
-          {emailEnabled
-            ? hasAnalysisAccess
-              ? "Consentement actif"
-              : "Consentement actif : un email récapitulatif par semaine"
-            : consentText.help}
-        </span>
+    <SettingToggle
+      className={className}
+      name="Alertes email"
+      preferences={preferencesQuery}
+      offered
+      checked={emailEnabled}
+      busy={preferencesMutation.isPending}
+      onChange={(checked) =>
+        preferencesMutation.mutate(
+          checked
+            ? {
+                alertEmailEnabled: true,
+                alertEmailConsentTextVersion: consentText.version,
+                consentSource: "settings",
+              }
+            : { alertEmailEnabled: false, consentSource: "settings" },
+        )
+      }
+    >
+      <span className="block font-semibold">{consentText.label}</span>
+      <span className="mt-1 block text-sm text-ink-soft">
+        {emailEnabled
+          ? `Activées : un email récapitulatif par ${hasAnalysisAccess ? "jour" : "semaine"}`
+          : consentText.help}
       </span>
-      <input
-        type="checkbox"
-        checked={emailEnabled}
-        disabled={preferencesQuery.isLoading || preferencesMutation.isPending}
-        onChange={(event) =>
-          preferencesMutation.mutate(
-            event.target.checked
-              ? {
-                  alertEmailEnabled: true,
-                  alertEmailConsentTextVersion: consentText.version,
-                  consentSource: "settings",
-                }
-              : { alertEmailEnabled: false, consentSource: "settings" },
-          )
-        }
-        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-      />
-    </label>
+    </SettingToggle>
   );
 }

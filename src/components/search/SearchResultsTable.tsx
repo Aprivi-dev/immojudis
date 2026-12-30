@@ -2,13 +2,11 @@ import ArrowDown from "lucide-react/dist/esm/icons/arrow-down.js";
 import ArrowUp from "lucide-react/dist/esm/icons/arrow-up.js";
 import ArrowUpDown from "lucide-react/dist/esm/icons/arrow-up-down.js";
 import Link from "next/link";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, type MouseEvent } from "react";
 import { AiReviewField } from "@/components/sale-detail/AiReviewField";
 import { PepiteInfoBadge } from "@/components/PepiteBadge";
 import { PointsToVerifyBadge } from "@/components/PointsToVerifyBadge";
 import { SaleCountdown } from "@/components/SaleCountdown";
-import { SaleProcedureBadge } from "@/components/SaleProcedureBadge";
-import { useFeeRegimes } from "@/components/FeeRegimesProvider";
 import { useViewedSales } from "@/hooks/use-viewed-sales";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
@@ -20,8 +18,9 @@ import {
   tableSortDirection,
   type TableSortColumn,
 } from "@/lib/search/table-sort";
+import { openRowLink } from "@/lib/open-row-link";
 import type { AuctionSale } from "@/lib/types";
-import { LISTING_DETAIL_LINE, listingAccessLine, pepiteFlags } from "./listing-text";
+import { pepiteFlags, saleTypeBadgeLabel } from "./listing-text";
 import { listingRowFacts } from "./listing-row-facts";
 import { useSaleDetailLink } from "./use-sale-detail-link";
 import type { CompactResultsProps } from "./CompactResults";
@@ -37,7 +36,7 @@ export type TableSortProps = {
 
 /**
  * Les mêmes annonces que les cartes, en lignes, pour parcourir beaucoup de dossiers : commune,
- * type, surface, prix, date, statut. Rien n'y est affiché que la carte ne montre pas au même
+ * type, surface, prix, date, repères. Rien n'y est affiché que la carte ne montre pas au même
  * visiteur (mêmes champs, même relecture IA, mêmes règles d'accès).
  *
  * Les en-têtes « Surface », « Prix » et « Date de vente » sont des boutons qui changent le tri de la
@@ -55,14 +54,12 @@ export function SearchResultsTable({
   returnTo,
   locked,
   analysisLocked,
-  verifying = false,
   isLoading,
   selectedSaleId,
   hoveredSaleId,
   onHover,
   onSelect,
   unlockedIds,
-  freeUnlockAvailable,
   pepiteSaleIds,
   pepiteExposedSaleIds,
   favoriteIds,
@@ -97,8 +94,8 @@ export function SearchResultsTable({
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">
           {analysisColumns
-            ? "Annonces de cette page : commune et département, type de bien, surface, prix, occupation, date de vente, statut et votre enchère plafond"
-            : "Annonces de cette page : commune et département, type de bien, surface, prix, date de vente et statut"}
+            ? "Annonces de cette page : commune et département, type de bien, surface, prix, occupation, date de vente, repères et votre enchère plafond"
+            : "Annonces de cette page : commune et département, type de bien, surface, prix, date de vente et repères"}
         </caption>
         <thead className="border-b border-rule text-xs text-ink-soft">
           <tr>
@@ -123,7 +120,7 @@ export function SearchResultsTable({
               Date de vente
             </SortableHeader>
             <th scope="col" className="px-3 py-2 font-semibold">
-              Statut
+              Repères
             </th>
             {analysisColumns ? (
               <th scope="col" className="px-3 py-2 text-right font-semibold">
@@ -150,13 +147,11 @@ export function SearchResultsTable({
                   sale={sale}
                   returnTo={returnTo}
                   locked={locked}
-                  verifying={verifying}
                   analysisLocked={analysisLocked}
                   active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
                   onHover={onHover}
                   onSelect={onSelect}
                   unlocked={unlockedIds.has(sale.id)}
-                  freeUnlockAvailable={freeUnlockAvailable}
                   {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
                   aiReviewProjections={aiReviewBySaleId?.[sale.id]}
                   aiReviewStatus={aiReviewStatus}
@@ -219,13 +214,11 @@ const ListingRow = memo(function ListingRow({
   sale,
   returnTo,
   locked,
-  verifying = false,
   analysisLocked,
   active,
   onHover,
   onSelect,
   unlocked,
-  freeUnlockAvailable,
   pepite = false,
   pepiteFloodExposed = false,
   aiReviewProjections,
@@ -243,13 +236,11 @@ const ListingRow = memo(function ListingRow({
   sale: AuctionSale;
   returnTo: string;
   locked: boolean;
-  verifying?: boolean;
   analysisLocked: boolean;
   active: boolean;
   onHover: (saleId: string | null) => void;
   onSelect: (saleId: string | null) => void;
   unlocked: boolean;
-  freeUnlockAvailable: boolean;
   pepite?: boolean;
   pepiteFloodExposed?: boolean;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
@@ -273,34 +264,31 @@ const ListingRow = memo(function ListingRow({
     pepite,
     pepiteFloodExposed,
   });
-  const openFeeRegimes = useFeeRegimes()?.open;
-  const accessLine = listingAccessLine(sale, {
-    locked,
-    analysisLocked,
-    unlocked,
-    freeUnlockAvailable,
-    verifying,
-    openFeeRegimes,
-  });
   const review = facts.review;
+  const openFromRow = (event: MouseEvent<HTMLElement>) => {
+    // Une note ouverte dans la ligne se lit : y cliquer n'ouvre pas la vente.
+    if (!(event.target as Element).closest("[role='note']")) openRowLink(event);
+  };
 
   return (
     <tr
+      onClick={openFromRow}
       onMouseEnter={() => onHover(sale.id)}
       onMouseLeave={() => onHover(null)}
       onFocusCapture={() => onHover(sale.id)}
       onBlurCapture={() => onHover(null)}
-      className={`border-b border-rule align-top last:border-b-0 ${active ? "bg-surface" : "hover:bg-surface"}`}
+      className={`cursor-pointer border-b border-rule align-top last:border-b-0 ${active ? "bg-surface" : "hover:bg-surface"}`}
     >
       <th scope="row" className="min-w-0 px-3 py-3 text-left font-normal">
         <Link
+          data-row-link=""
           id={`sale-card-${sale.id}`}
           href={detailLink.href}
           {...detailLink.armProps}
           prefetch={false}
           onClick={() => onSelect(sale.id)}
           aria-label={facts.linkLabel}
-          className="font-semibold text-brand-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+          className="font-semibold text-brand-navy underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
         >
           {facts.blocked.city ? (
             <AiReviewField fieldKey="property.city" fallback="Localisation à préciser" {...review}>
@@ -313,9 +301,7 @@ const ListingRow = memo(function ListingRow({
         {facts.departmentLine ? (
           <span className="mt-0.5 block text-xs text-ink-soft">{facts.departmentLine}</span>
         ) : null}
-        {accessLine !== LISTING_DETAIL_LINE ? (
-          <span className="mt-0.5 block text-xs text-ink-soft">{accessLine}</span>
-        ) : null}
+        <span className="mt-0.5 block text-xs text-ink-soft">{saleTypeBadgeLabel(sale)}</span>
         {excludedNote ? (
           <span className="mt-0.5 block text-xs text-ink-strong">{excludedNote}</span>
         ) : null}
@@ -354,7 +340,7 @@ const ListingRow = memo(function ListingRow({
         ) : null}
       </td>
       {analysisColumns ? (
-        <td className="whitespace-nowrap px-3 py-3">
+        <td className="px-3 py-3">
           {sale.occupancy_status ? (
             <span
               className={
@@ -370,11 +356,11 @@ const ListingRow = memo(function ListingRow({
               </AiReviewField>
             </span>
           ) : (
-            <span className="text-ink-soft">n.c.</span>
+            <span className="text-ink-soft">Non précisée</span>
           )}
         </td>
       ) : null}
-      <td className="px-3 py-3">
+      <td className="whitespace-nowrap px-3 py-3">
         {facts.closing || facts.procedure.venueType === "tribunal" ? (
           <span className="block text-xs text-ink-soft">
             {facts.closing ? "Clôture le" : "Audience"}
@@ -383,6 +369,9 @@ const ListingRow = memo(function ListingRow({
         <AiReviewField fieldKey="sale.sale_date" {...review}>
           {facts.dateText}
         </AiReviewField>
+        <span className="block font-semibold empty:hidden">
+          <SaleCountdown sale={facts.reviewed} precisionUnknown={locked} omitPast={facts.past} />
+        </span>
       </td>
       <td className="px-3 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -397,10 +386,6 @@ const ListingRow = memo(function ListingRow({
               Vu
             </span>
           ) : null}
-          <span className="w-full font-semibold empty:hidden">
-            <SaleCountdown sale={facts.reviewed} precisionUnknown={locked} omitPast={facts.past} />
-          </span>
-          <SaleProcedureBadge procedure={facts.procedure} />
           {/* Pas la place d'un libellé en tableau : une icône, au nom accessible « N points à vérifier ». */}
           <PointsToVerifyBadge
             variant="icon"

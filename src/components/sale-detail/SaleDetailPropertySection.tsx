@@ -17,7 +17,6 @@ import {
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
-import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
 import type { PepitePayload } from "@/lib/sale-pepite-view";
@@ -44,8 +43,6 @@ export function SaleDetailPropertySection({
   pepite,
   signupHref,
   heroCeiling,
-  startingPrice,
-  isTribunalSale,
   preparation,
   factReliabilities,
   aiReviewProjections,
@@ -61,8 +58,6 @@ export function SaleDetailPropertySection({
   /** Inscription d'un visiteur sans compte : l'action du bloc « Pépite » verrouillé y mène. */
   signupHref: string | null;
   heroCeiling: number | null;
-  startingPrice: number | null;
-  isTribunalSale: boolean;
   /** Action principale du bloc « À vérifier » (calcul du plafond, sinon rendez-vous du dossier). */
   preparation: { href: string; label: string };
   factReliabilities: FactReliabilityMap | null;
@@ -71,15 +66,6 @@ export function SaleDetailPropertySection({
 }) {
   const blocked = (fieldKey: AiReviewFieldKey) =>
     getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
-  const startingPriceSignal =
-    isTribunalSale && startingPrice != null && !listingSaleStatus(displaySale)
-      ? {
-          title: "La mise à prix est un prix de départ",
-          text: "Les enchères partent de ce montant : le prix final dépendra des enchères.",
-          todo: "fixez votre plafond avant l’audience.",
-        }
-      : null;
-
   return (
     <DetailSection id="bien">
       <ListingChecks
@@ -90,7 +76,6 @@ export function SaleDetailPropertySection({
         saleId={saleId}
         ownerId={userId ?? "guest-demo"}
         preparation={preparation}
-        startingPriceSignal={startingPriceSignal}
         factReliabilities={factReliabilities}
         aiReviewProjections={aiReviewProjections}
         aiReviewStatus={aiReviewStatus}

@@ -23,7 +23,6 @@ describe("SalePublicFurther", () => {
     expect(hrefs()).toEqual([
       "/ventes-immobilieres-judiciaires",
       "/ressources/frais-vente-encheres-judiciaire",
-      "/simulateur-frais-encheres",
       "/ressources/a",
       "/ressources/b",
       "/sales",
@@ -47,6 +46,6 @@ describe("SalePublicFurther", () => {
 
   it("garde les liens communs seuls sans article transmis", () => {
     render(<SalePublicFurther returnTo="/sales" />);
-    expect(hrefs()).toHaveLength(4);
+    expect(hrefs()).toHaveLength(3);
   });
 });

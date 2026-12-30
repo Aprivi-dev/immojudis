@@ -197,11 +197,11 @@ const LazyFollowedSalesPanel = dynamic(
 
 // Encart des avocats, en fin de liste : chargé après l'hydratation. `ssr: false` est voulu : rendu
 // côté serveur, son chunk serait préchargé dans le HTML de la page, et le poids de `/sales` ne
-// baisserait qu'en apparence. L'espace réservé a la hauteur minimale de l'encart (`min-h-[320px]`)
+// baisserait qu'en apparence. L'espace réservé a la hauteur minimale de l'encart (`min-h-[240px]`)
 // pour que son arrivée ne décale pas la page.
 const LazySearchLawyerPlacement = dynamic(
   () => import("./SearchLawyerPlacement").then((mod) => mod.SearchLawyerPlacement),
-  { ssr: false, loading: () => <div aria-hidden className="min-h-[320px]" /> },
+  { ssr: false, loading: () => <div aria-hidden className="min-h-[240px]" /> },
 );
 
 const LazySearchStatisticsPanel = dynamic(
@@ -814,7 +814,7 @@ export function SearchPage({
     page === 1 &&
     displayCount === 0 &&
     filteredCount === 0;
-  // Total annoncé par le bouton de la fenêtre des filtres (« Afficher 1 646 annonces ») : seulement
+  // Total annoncé par le bouton de la fenêtre des filtres (« Afficher 1 646 ventes ») : seulement
   // quand les critères saisis sont déjà ceux de la liste et que celle-ci est à jour. Sinon le
   // bouton garde son libellé neutre plutôt que d'annoncer le total d'une autre recherche.
   const draftMatchesSearch = useMemo(
@@ -1197,8 +1197,6 @@ export function SearchPage({
               search={search}
               total={titleTotal}
               week={weekCount}
-              // Le chapô pour qui n'a pas l'offre Analyse ; l'abonné voit son suivi à la place.
-              lede={!isAnalysis}
               followed={
                 followedFor ? (
                   <LazyFollowedSalesPanel
@@ -1214,17 +1212,15 @@ export function SearchPage({
               // Actions de la recherche. Droits inchangés : export réservé à l'offre Analyse, alerte gratuite.
               actions={
                 <>
-                  <SaveSearchButton
-                    label="Créer une alerte sur cette recherche"
-                    {...alertButtonProps}
-                  />
+                  {/* Sans résultat, l'action principale est dans l'état vide (« Effacer les filtres »). */}
+                  <SaveSearchButton secondary={noResults} {...alertButtonProps} />
                   <CsvExportButton
                     exporting={exportingCsv}
                     locked={csvExportLocked}
                     onClick={exportCsv}
                   />
                   {excludedSearch.exportNote ? (
-                    <p className="text-xs leading-normal text-ink-soft max-lg:hidden">
+                    <p className="text-xs leading-normal text-ink-soft max-lg:hidden lg:max-w-64">
                       {excludedSearch.exportNote}
                     </p>
                   ) : null}
@@ -1255,17 +1251,17 @@ export function SearchPage({
             id={SALES_RESULTS_ID}
             tabIndex={-1}
             // La barre de filtres ne colle à l'écran qu'à partir de lg : en dessous, rien à dégager.
-            className="min-w-0 scroll-mt-3 [--lot-end:var(--page-gutter)] [--lot-start:var(--page-gutter)] lg:order-1 lg:scroll-mt-(--sales-header-height) lg:[--lot-end:1.625rem]"
+            className="min-w-0 scroll-mt-3 [--lot-end:var(--page-gutter)] [--lot-start:var(--page-gutter)] lg:order-1 lg:scroll-mt-(--sales-header-height) lg:[--lot-end:1.625rem] lg:max-[90rem]:[--lot-visual:148px]"
             aria-label="Résultats de recherche"
             aria-busy={listBusy}
           >
-            {/* Barre de liste : « N annonces · page X sur Y », le tri, puis l'affichage. Les liens
-              d'aide sont au pied de la liste (`ResultsHelp`). Sans résultat, seul le compteur reste :
-              l'état vide et ses actions montent au premier écran. */}
-            {/* Mobile : compteur et tri sur une ligne (le tri se tronque plutôt que de passer dessous),
+            {/* Barre de liste : « Page X sur Y » (le total est dans le titre), le tri, puis l'affichage. Les
+              liens d'aide sont au pied de la liste (`ResultsHelp`). Sans résultat, tri et affichage
+              disparaissent : l'état vide et ses actions montent au premier écran. */}
+            {/* Mobile : page et tri sur une ligne (le tri se tronque plutôt que de passer dessous),
               l'affichage sur la suivante, à droite ; à 320 px les trois ne tiennent pas ensemble. */}
             <div
-              className={`grid min-h-18 grid-cols-[auto_minmax(0,1fr)] items-center justify-items-end gap-x-3 py-2 text-[0.9375rem] sm:flex sm:flex-wrap sm:gap-x-6 ${LIST_INSET_CLASSES}`}
+              className={`grid min-h-14 grid-cols-[auto_minmax(0,1fr)] items-center justify-items-end gap-x-3 py-1 text-[0.9375rem] sm:flex sm:flex-wrap sm:gap-x-6 ${LIST_INSET_CLASSES}`}
             >
               <ResultsSummary
                 displayCount={displayCount}
@@ -1277,7 +1273,7 @@ export function SearchPage({
                 refreshing={listBusy && !isInitialLoading}
               />
               {noResults ? null : (
-                <div className="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:justify-end sm:gap-x-6">
+                <div className="contents xl:flex xl:min-w-0 xl:flex-wrap xl:items-center xl:justify-end xl:gap-x-6">
                   {/* Un affichage qui impose son tri (l'agenda) : pas de tri à choisir. */}
                   {sortImposedByView(resultsView) !== undefined ? null : (
                     <span className="flex min-w-0 max-w-full items-center gap-2">
@@ -1359,13 +1355,7 @@ export function SearchPage({
                 alertSaving: savingAlert,
               }}
               // Sans résultat : l'alerte de la recherche est proposée dans l'état vide lui-même.
-              emptyAlertAction={
-                <SaveSearchButton
-                  secondary
-                  label="Me prévenir des prochaines ventes ici"
-                  {...alertButtonProps}
-                />
-              }
+              emptyAlertAction={<SaveSearchButton secondary {...alertButtonProps} />}
               // Encart des avocats : en fin de liste, sur la première page seulement.
               sponsoredPlacement={
                 page === 1 ? (
@@ -1384,7 +1374,7 @@ export function SearchPage({
             !error &&
             page === 1 &&
             activeFiltersCount > 0 &&
-            // Aucun résultat : l'état vide porte déjà l'alerte (« Me prévenir des prochaines ventes ici »).
+            // Aucun résultat : l'état vide porte déjà l'alerte.
             displayCount > 0 &&
             displayCount < FEW_RESULTS_ALERT_THRESHOLD ? (
               <SectorAlertPrompt resultCount={displayCount} alertButton={alertButtonProps} />
@@ -1414,33 +1404,36 @@ export function SearchPage({
             )}
 
             {excludedSearch.exportNote ? (
-              <p className={`pt-3 text-xs leading-normal text-ink-soft ${LIST_INSET_CLASSES}`}>
+              // Sur ordinateur, la même mention est à côté de l'export, en haut de page.
+              <p
+                className={`pt-3 text-xs leading-normal text-ink-soft lg:hidden ${LIST_INSET_CLASSES}`}
+              >
                 {excludedSearch.exportNote}
               </p>
             ) : null}
-            <details
-              className={LIST_INSET_CLASSES}
-              onToggle={(event) => setStatisticsOpen(event.currentTarget.open)}
-            >
-              <summary className="ruled-link">Repères sur cette recherche</summary>
-              {statisticsOpen ? (
-                <LazySearchStatisticsPanel
-                  statistics={statisticsData.statistics}
-                  locked={statisticsLocked}
-                  signedIn={Boolean(user)}
-                  dpeLocked={dpeLocked}
-                  loading={entitlementsLoading || statisticsData.loading}
-                  dpeExplorer={statisticsData.dpeExplorer}
-                  dpeExplorerLoading={statisticsData.dpeExplorerLoading}
-                  dpeExplorerError={statisticsData.dpeExplorerError}
-                  dpeExplorerRequested={dpeExplorerOpen}
-                  onLoadDpeExplorer={() => {
-                    setDpeExplorerOpen(true);
-                    if (dpeExplorerOpen) void statisticsData.refetchDpeExplorer();
-                  }}
-                />
-              ) : null}
-            </details>
+            {statisticsLocked ? null : (
+              <details
+                className={LIST_INSET_CLASSES}
+                onToggle={(event) => setStatisticsOpen(event.currentTarget.open)}
+              >
+                <summary className="ruled-link">Repères sur cette recherche</summary>
+                {statisticsOpen ? (
+                  <LazySearchStatisticsPanel
+                    statistics={statisticsData.statistics}
+                    dpeLocked={dpeLocked}
+                    loading={entitlementsLoading || statisticsData.loading}
+                    dpeExplorer={statisticsData.dpeExplorer}
+                    dpeExplorerLoading={statisticsData.dpeExplorerLoading}
+                    dpeExplorerError={statisticsData.dpeExplorerError}
+                    dpeExplorerRequested={dpeExplorerOpen}
+                    onLoadDpeExplorer={() => {
+                      setDpeExplorerOpen(true);
+                      if (dpeExplorerOpen) void statisticsData.refetchDpeExplorer();
+                    }}
+                  />
+                ) : null}
+              </details>
+            )}
             <Footer />
           </section>
 
