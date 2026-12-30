@@ -361,6 +361,7 @@ describe("smart alert batch", () => {
     ["Saint-Étienne", "St Etienne"],
     ["Paris 12e", "PARIS 12EME ARRONDISSEMENT"],
     ["Lyon 3e", "Lyon Cedex 03"],
+    ["Paris 12e", "Paris 11e et 12e"],
   ])(
     "lit et retient, pour l'alerte gratuite « %s », une vente écrite « %s »",
     async (wanted, stored) => {

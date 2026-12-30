@@ -133,6 +133,7 @@ describe("POST /api/alerts/commune", () => {
     // Plusieurs arrondissements : l'alerte n'en suit jamais un seul sans le dire.
     { city: "Paris (11e, 12e)" },
     { city: "Paris 11e 12e" },
+    { city: "Paris 11e et 12e" },
     { city: "Paris 11e (12)" },
     { city: "Paris (XIe, 12e)" },
     { city: "75012 Paris 11e" },

@@ -28,16 +28,28 @@ export type CommuneLabel = {
   unknownArrondissement: boolean;
 };
 
-/** Les écritures que lit la collecte : « 2nd » devient « 2e », « Arrdt » disparaît, les espaces se réduisent. */
+const ORDINAL = "(?: ?(?:er|ere|e|eme))";
+const LISTED_ARRONDISSEMENTS = new RegExp(
+  `\\b(\\d{1,2}${ORDINAL}?) (?:et|ou) (?=\\d{1,2}${ORDINAL}\\b)`,
+  "gi",
+);
+
+/**
+ * Les écritures que lit la collecte : « 2nd » devient « 2e », « Arrdt » disparaît, les accents aussi, les espaces
+ * se réduisent, et « 11e et 12e » s'écrit « 11e, 12e ». Le second numéro doit porter son « e » : sans lui, ce peut
+ * être le département (« Marseille 12e et 13 »).
+ */
 function collectedSpelling(text: string): string {
   return text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .replace(/(\d)\s?nde?\b/gi, "$1e")
-    .replace(/\b(?:arrdt|ardt|arrond|arrondissement|arr)\b\.?/gi, " ")
+    .replace(/\b(?:arrdt|ardt|arrond|arrondissement|arr)s?\b\.?/gi, " ")
     .replace(/\s+/g, " ")
+    .replace(LISTED_ARRONDISSEMENTS, "$1, ")
     .trim();
 }
 
-const ORDINAL = "(?: ?(?:er|ere|e|eme))";
 const CEDEX_NUMBER = new RegExp(`\\bcedex (\\d{1,2})\\b(?!${ORDINAL}\\b)`);
 const ARRONDISSEMENT = new RegExp(`\\b(?:\\d{1,2}|[ivx]{1,5})${ORDINAL}?\\b`, "g");
 
