@@ -20,8 +20,10 @@ const OutcomeForecast = dynamic(
   { loading: () => null },
 );
 
+const TITLE = "Les statistiques du tribunal";
+
 /**
- * « Les prix au tribunal » du dossier, repliés : scénarios d'enchères, perspective d'adjudication et
+ * « Les statistiques du tribunal » du dossier, repliées : scénarios d'enchères, perspective d'adjudication et
  * statistiques. Leurs requêtes ne partent qu'à l'ouverture (`WhenNear`).
  */
 export function SaleDetailCourtSection({
@@ -32,8 +34,6 @@ export function SaleDetailCourtSection({
   publicDemo,
   userId,
   statisticsAvailable,
-  adjudicationStatisticsEnabled,
-  propertyTypeVerified,
   forecastAvailable,
   force,
 }: {
@@ -46,17 +46,13 @@ export function SaleDetailCourtSection({
   userId: string | undefined;
   /** Les statistiques des tribunaux sont ouvertes et la vente a lieu au tribunal. */
   statisticsAvailable: boolean;
-  adjudicationStatisticsEnabled: boolean;
-  propertyTypeVerified: boolean;
   /** Tribunal vérifié et données sans contradiction : une perspective peut être lue. */
   forecastAvailable: boolean;
   /** Une ancre a demandé le bloc : il monte sans attendre le défilement. */
   force: boolean;
 }) {
   if (!fullData)
-    return statisticsAvailable ? (
-      <ClosedForSaleBlock id="statistiques" title="Les statistiques du tribunal" />
-    ) : null;
+    return statisticsAvailable ? <ClosedForSaleBlock id="statistiques" title={TITLE} /> : null;
   const forecastShown = forecastAvailable && !publicDemo;
   if (!statisticsAvailable && !forecastShown) return null;
   return (
@@ -65,14 +61,18 @@ export function SaleDetailCourtSection({
     // (`keepAnchorAfterLateContent`, racine de `ListingStatistics`).
     <Fold
       id="statistiques"
-      title="Les prix au tribunal"
+      title={TITLE}
       summary={
         statisticsAvailable
           ? "Scénarios d’enchères, prix d’adjudication constatés et calendrier du tribunal"
           : "Perspective d’adjudication"
       }
     >
-      <WhenNear force={force} placeholder="Chargement des prix au tribunal…" minHeight={480}>
+      <WhenNear
+        force={force}
+        placeholder="Chargement des statistiques du tribunal…"
+        minHeight={480}
+      >
         {statisticsAvailable ? (
           <AuctionScenariosSection
             saleId={sale.id}
@@ -87,10 +87,8 @@ export function SaleDetailCourtSection({
         {statisticsAvailable ? (
           <ListingStatistics
             sale={sale}
-            premium={adjudicationStatisticsEnabled}
             showUpcomingListings={access === "analysis"}
             publicDemo={publicDemo}
-            propertyTypeVerified={propertyTypeVerified}
           />
         ) : null}
       </WhenNear>

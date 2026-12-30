@@ -30,7 +30,7 @@ import { saleDisplayTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 import styles from "./SaleOverview.module.css";
-import type { OverviewAction } from "./SaleListing";
+import type { SaleDetailAction } from "./sale-detail-anchors";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
@@ -111,7 +111,7 @@ export function preparationState(
 export function nextPreparationStep(
   steps: readonly PreparationStep[],
   state: PreparationState | null,
-): OverviewAction | null {
+): SaleDetailAction | null {
   const done = state?.done;
   if (!state || !done || state.hearingOver) return null;
   if (!steps.some((step) => checkable(step.id) && done[step.id])) return null;

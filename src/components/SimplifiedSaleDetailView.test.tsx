@@ -187,9 +187,7 @@ vi.mock("next/dynamic", () => ({
       sale?: AuctionSale;
       marketEstimateOverride?: unknown;
       forecastQuery?: unknown;
-      premium?: boolean;
       showUpcomingListings?: boolean;
-      propertyTypeVerified?: boolean;
       onOpenWorkspace?: () => void;
       title?: string;
       saleTitle?: string;
@@ -205,9 +203,7 @@ vi.mock("next/dynamic", () => ({
         sale,
         marketEstimateOverride,
         forecastQuery,
-        premium,
         showUpcomingListings,
-        propertyTypeVerified,
         onOpenWorkspace,
         title,
         saleTitle,
@@ -270,15 +266,13 @@ vi.mock("next/dynamic", () => ({
           </section>
         );
       }
-      if (sale && marketEstimateOverride === undefined && premium !== undefined) {
+      if (sale && marketEstimateOverride === undefined && showUpcomingListings !== undefined) {
         return (
           <section
             id="stats-overview"
             data-sale-id={sale.id}
             data-court-code={sale.tribunal_code}
-            data-premium={premium ? "true" : "false"}
             data-upcoming-listings={showUpcomingListings === false ? "false" : "true"}
-            data-property-type-verified={propertyTypeVerified ? "true" : "false"}
           >
             Statistiques du tribunal
           </section>
@@ -1106,7 +1100,7 @@ describe("integrated listing", () => {
     );
   });
 
-  it("opens « Démarches » with the single list of steps", () => {
+  it("opens the last part with the single list of steps", () => {
     renderDetail("analysis");
     const list = screen.getByRole("region", { name: "Préparer mon audience" });
     // Premier bloc de la partie, avant les rendez-vous ; aucune autre liste d'étapes.
@@ -1211,7 +1205,7 @@ describe("integrated listing", () => {
     const { container } = renderDetail("analysis", undefined, true, true);
 
     expect(container.querySelector("#stats-overview")).toBeNull();
-    expect(screen.getByText("Chargement des prix au tribunal…")).toBeTruthy();
+    expect(screen.getByText("Chargement des statistiques du tribunal…")).toBeTruthy();
     openSection("statistiques");
     expect(screen.getByText("Statistiques du tribunal")).toBeTruthy();
   });
@@ -1986,6 +1980,36 @@ describe("integrated listing", () => {
     expect(mocks.fetchFactReliabilities).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["au tribunal", "tribunal", true],
+    ["de l’État, sans plafond ouvert", "state", false],
+  ])(
+    "annonce le calcul du plafond seulement s'il existe pour une vente %s",
+    async (_, venue, said) => {
+      mocks.authUser = { id: "free-account" };
+      mocks.fetchValuePreview.mockResolvedValue({
+        access: "teaser",
+        band: "under",
+        comparables: null,
+      });
+      const { container } = renderDetail(
+        "discovery",
+        {
+          ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+          occupancy_status: "vacant",
+          sale_venue_type: venue,
+          sale_procedure: null,
+          source_blocks: null,
+        } as AuctionSale,
+        true,
+        true,
+      );
+
+      await screen.findByTestId("market-reference");
+      expect(container.textContent?.includes("Reste à savoir jusqu’où aller")).toBe(said);
+    },
+  );
+
   it("shows no comparables line to a free account when their count is unknown", async () => {
     mocks.authUser = { id: "free-account" };
     mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
@@ -2008,7 +2032,7 @@ describe("integrated listing", () => {
         source_blocks: null,
       } as AuctionSale;
       const { container } = renderDetail("analysis", sale, false);
-      expect(screen.queryByText("Chargement des prix au tribunal…")).toBeNull();
+      expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
       openSection("prix");
 
       expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();
@@ -2045,7 +2069,7 @@ describe("integrated listing", () => {
       const { container } = renderDetail(access);
 
       expect(container.querySelector("#stats-overview")).toBeNull();
-      expect(screen.queryByText("Chargement des prix au tribunal…")).toBeNull();
+      expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
       expect(container.textContent).not.toContain(
         "Prix d’adjudication accessibles avec l’offre Analyse",
       );
@@ -2062,7 +2086,7 @@ describe("integrated listing", () => {
       const { container } = renderDetail(access);
 
       expectShown("dossier");
-      expect(screen.queryByText("Chargement des prix au tribunal…")).toBeNull();
+      expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
       expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
       expect(container.textContent).not.toContain(
         "Prix d’adjudication accessibles avec l’offre Analyse",
@@ -2081,7 +2105,7 @@ describe("integrated listing", () => {
         source_blocks: null,
       } as AuctionSale);
       expectShown("dossier");
-      expect(screen.queryByText("Chargement des prix au tribunal…")).toBeNull();
+      expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
       expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
     },
   );
@@ -2093,7 +2117,6 @@ describe("integrated listing", () => {
     const statistics = container.querySelector("#stats-overview");
     expect(statistics?.getAttribute("data-sale-id")).toBe(sale.id);
     expect(statistics?.getAttribute("data-court-code")).toBe("tj-bordeaux");
-    expect(statistics?.getAttribute("data-premium")).toBe("true");
   });
 
   it("preserves the no-photo and no-location states", () => {
@@ -2403,7 +2426,6 @@ describe("the free unlock on the sale page", () => {
     openSection("statistiques");
     const statistics = container.querySelector("#stats-overview");
     expect(statistics?.getAttribute("data-sale-id")).toBe(EXAMPLE_SALE_RECORDS.bordeaux.sale.id);
-    expect(statistics?.getAttribute("data-premium")).toBe("true");
     // The list of the other upcoming sales of the tribunal is not sent to an unlocked account.
     expect(statistics?.getAttribute("data-upcoming-listings")).toBe("false");
   });
@@ -2796,7 +2818,7 @@ describe("the free unlock on the sale page", () => {
       source_blocks: null,
     } as AuctionSale);
     expect(mocks.fetchMarket).toHaveBeenCalled();
-    expect(screen.queryByText("Chargement des prix au tribunal…")).toBeNull();
+    expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
     openSection("prix");
     expect(container.querySelector("#calculation")).toBeNull();
     expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();

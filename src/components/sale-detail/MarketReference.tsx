@@ -4,11 +4,11 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/format";
 import { describeMarketGap } from "@/lib/market-gap";
 import {
+  isMarketGapPosition,
   MARKET_GAP_BAND_LABELS,
   MARKET_GAP_BAND_METHOD_LABEL,
   MARKET_GAP_BAND_METHOD_PATH,
   MARKET_GAP_BAND_STARTING_PRICE_NOTE,
-  type MarketGapBand,
   type PublicMarketGapBand,
 } from "@/lib/market-gap-band";
 import type { SalePlausibilityInput } from "@/lib/sale-plausibility";
@@ -16,11 +16,6 @@ import type { ValuePreview } from "@/lib/value-preview";
 import { MarketGapPlausibilityNotice } from "./MarketGapPlausibilityNotice";
 import styles from "./SaleOverview.module.css";
 import { VisitorSignupInvite } from "./VisitorSignupInvite";
-
-/** Le niveau situe la mise à prix (sous, dans, au-dessus de la fourchette), au lieu d'en dire la raison. */
-export function isMarketGapPosition(band: PublicMarketGapBand): band is MarketGapBand {
-  return band === "under" || band === "near" || band === "above";
-}
 
 /**
  * « Repère marché » : la fourchette de valeur estimée du bien (ventes comparables DVF) et ce qu'elle

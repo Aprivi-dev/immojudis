@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useId, type MouseEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import layoutStyles from "./SaleDetailLayout.module.css";
 
 /** `id` of the unlock card (SaleUnlockPanel): the one place of the page that says how to open the sale. */
@@ -35,15 +35,9 @@ export function useClosedForSale(): ClosedForSaleState {
 
 /**
  * Moves to the unlock card and puts the focus on its title, which says what the card is about in
- * every state (some have no button). The card is at the top of the page, so the link works wherever
- * the page was scrolled to; the hash is left alone on purpose (an unknown hash makes the page fall
- * back to the first tab).
+ * every state (some have no button); false without the card. Called for every link to `#debloquer`
+ * of the page (`useSaleDetailAnchors`).
  */
-function goToUnlockPanel(event: MouseEvent<HTMLAnchorElement>) {
-  if (focusUnlockPanel()) event.preventDefault();
-}
-
-/** The same move for any link to `#debloquer` (mobile bar); false without the card. */
 export function focusUnlockPanel(): boolean {
   const panel = document.getElementById(UNLOCK_PANEL_ID);
   if (!panel) return false;
@@ -72,7 +66,6 @@ export function ClosedForSale({ describedBy }: { describedBy?: string } = {}) {
           {" "}
           <a
             href={`#${UNLOCK_PANEL_ID}`}
-            onClick={goToUnlockPanel}
             aria-describedby={describedBy}
             className="font-semibold text-gold-text underline underline-offset-4"
           >

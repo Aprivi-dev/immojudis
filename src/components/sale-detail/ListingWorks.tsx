@@ -64,7 +64,7 @@ function useWorksReading(sale: AuctionSale, args: ReadingQueryArgs) {
   };
 }
 
-export type ListingWorksProps = {
+type ListingWorksProps = {
   sale: AuctionSale;
   /** La lecture des pièces de la vente, telle que ce compte peut la lire. */
   reading: ReadingQueryArgs;

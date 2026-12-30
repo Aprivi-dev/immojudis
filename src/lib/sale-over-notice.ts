@@ -44,14 +44,14 @@ export function saleOverStatus(
   return null;
 }
 
-/** Ce que la fiche dit d'une vente reportée, annulée ou passée, en tête et dans le bloc du plafond. */
+/** Ce que la fiche dit d'une vente reportée, annulée ou passée, en tête et sous le plafond. */
 export type SaleOverNotice = {
   /** « Vente reportée au 12 mars 2027 », « Vente reportée, clôture le 20 mars 2027 », « Vente annulée »… (`saleOverStatus`). */
   status: string;
   text: string;
   /** Annulée ou passée : plus rien à préparer. Une vente reportée garde son plafond. */
   closed: boolean;
-  /** Dans la case du plafond : à la place du montant (`closed`), sinon à sa suite ; `null` : rien. */
+  /** À la suite du plafond, pour une vente reportée sans nouvelle date ; `null` : rien. */
   ceilingNote: string | null;
 };
 
@@ -87,7 +87,7 @@ export function saleOverNotice(
     status,
     text: `Il n’y a ${cancelled ? "rien" : "plus rien"} à préparer pour cette vente.`,
     closed: true,
-    ceilingNote: `Rien à préparer : ${cancelled ? "vente annulée" : "date de vente passée"}`,
+    ceilingNote: null,
   };
 }
 

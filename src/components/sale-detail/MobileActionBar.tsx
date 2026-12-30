@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPrice } from "@/lib/format";
-import type { OverviewAction } from "./SaleListing";
+import type { SaleDetailAction } from "./sale-detail-anchors";
 import styles from "./SaleOverview.module.css";
 
 /** Là où la barre s'affiche : `SaleOverview.module.css` la masque à partir de 1024 px. */
@@ -28,7 +28,7 @@ export function MobileActionBar({
   price: number | null;
   /** Le plafond calculé ; absent s'il n'y en a pas (ou s'il est en cours de vérification). */
   ceiling?: number | null;
-  action: OverviewAction | null;
+  action: SaleDetailAction | null;
   /**
    * Offre Analyse : « plafond · Mon dossier ». Le plafond en grand avec sa légende (« votre plafond ·
    * 27 nov. »), et le bouton qui ouvre le dossier de travail à la place de l'action principale.

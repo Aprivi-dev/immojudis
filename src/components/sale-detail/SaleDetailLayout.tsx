@@ -103,8 +103,8 @@ export function Folds({ children }: { children: ReactNode }) {
 
 /**
  * Monte un bloc lourd (chargé à la demande) quand sa place approche de l'écran, à 800 px près, ou
- * dès qu'une ancre le demande (`force`) : la fiche sur une seule page garde le chargement différé
- * des anciens onglets, et le JavaScript comme les requêtes de ces blocs n'arrivent qu'à l'approche.
+ * dès qu'une ancre le demande (`force`) : le JavaScript comme les requêtes
+ * de ces blocs n'arrivent qu'à l'approche.
  * Sans `IntersectionObserver` (vieux navigateur, rendu de test), le bloc est monté tout de suite.
  *
  * Le bloc est souvent du code téléchargé à ce moment-là (`next/dynamic`) : la frontière `Suspense`

@@ -133,20 +133,6 @@ export function ListingActions({
 }
 
 /**
- * Le vocabulaire du plafond de la vente (régime de frais) : absent, celui du tribunal. Le panneau de
- * décision n'en lit que `byOffers` (le prix de départ d'une vente par offres).
- */
-export type CeilingWording = {
-  /** « Enchère plafond (simulation) » ou « Offre plafond (simulation) ». */
-  label: string;
-  /** Une vente par offres : le prix de départ est la « première offre possible ». */
-  byOffers?: boolean;
-};
-
-/** L'action principale du haut de page : un lien interne (onglet, ancre) ou une page du site. */
-export type OverviewAction = { href: string; label: string };
-
-/**
  * Champs que la fiche tient pour retenus : ceux de la relecture IA, et un type de bien contredit par
  * le titre de la source (`propertyTypeToConfirm`).
  */

@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { isMarketGapPosition } from "@/components/sale-detail/MarketReference";
 import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import { VisitorCeilingSignupAction } from "@/components/sale-detail/VisitorCeilingSignupAction";
 import {
@@ -15,7 +14,11 @@ import { fetchValuePreview } from "@/lib/client-api";
 import type { FeeRegime } from "@/lib/fee-regime";
 import { showsPointEstimate, type SaleMarketEstimate } from "@/lib/market-estimate-ceiling";
 import { estimateSourceNote } from "@/lib/market-estimate-display";
-import { marketGapWithheldReason, type PublicMarketGapBand } from "@/lib/market-gap-band";
+import {
+  isMarketGapPosition,
+  marketGapWithheldReason,
+  type PublicMarketGapBand,
+} from "@/lib/market-gap-band";
 import type { MarketEstimate } from "@/lib/market.server";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -49,8 +52,7 @@ export type PriceSummaryCeiling =
       /** Le prix de départ, sans article (« mise à prix », « première offre possible »). */
       startTerm?: string;
     }
-  | { kind: "note"; note: string }
-  | { kind: "locked"; action: ReactNode };
+  | { kind: "note"; note: string };
 
 /** Pourquoi la valeur, tirée de ventes de biens libres, n'est pas « estimée » pour ce bien. */
 export type FreeValueReason = "occupied" | "occupancy_unknown";
@@ -187,36 +189,36 @@ export function useSalePriceSummary({
   // inconnue (réglette) ; le panneau la libelle comme telle.
   const comparedValue =
     !occupancyGapWithheld && priceSummaryValue?.kind === "amount" ? priceSummaryValue.amount : null;
-  const ceilingNote = overNotice?.ceilingNote;
-  const priceSummaryCeiling: PriceSummaryCeiling | null = !ceilingPromised
-    ? null
-    : overNotice?.closed && ceilingNote
-      ? { kind: "note", note: ceilingNote }
-      : fullData
-        ? valuationConflict || criticalAnalysisInputsBlocked
-          ? { kind: "note", note: "En cours de vérification" }
-          : heroCeiling != null
-            ? {
-                kind: "amount",
-                amount: heroCeiling,
-                reminder: ceilingNote ?? null,
-                reliability: ceilingConfidence(ceilingHypotheses).label,
-                startGap: startingPrice != null ? ceilingPlan.startingPriceGap : null,
-                startTerm: feeRegime?.labels.referencePriceTerm,
-              }
-            : heroCeilingUnreachable
-              ? { kind: "note", note: UNPROFITABLE_HEADLINE }
-              : ceilingEnabled && marketPending
-                ? { kind: "note", note: "Calcul…" }
-                : ceilingMissing
-                  ? { kind: "note", note: ceilingGapText(ceilingMissing) }
-                  : null
-        : signupHref
+  // Annulée ou passée : l'avis en tête de fiche dit qu'il n'y a rien à préparer.
+  const ceilingShown = ceilingPromised && !overNotice?.closed;
+  const priceSummaryCeiling: PriceSummaryCeiling | null =
+    fullData && ceilingShown
+      ? valuationConflict || criticalAnalysisInputsBlocked
+        ? { kind: "note", note: "En cours de vérification" }
+        : heroCeiling != null
           ? {
-              kind: "locked",
-              action: <VisitorCeilingSignupAction signupHref={signupHref} />,
+              kind: "amount",
+              amount: heroCeiling,
+              reminder: overNotice?.ceilingNote ?? null,
+              reliability: ceilingConfidence(ceilingHypotheses).label,
+              startGap: startingPrice != null ? ceilingPlan.startingPriceGap : null,
+              startTerm: feeRegime?.labels.referencePriceTerm,
             }
-          : { kind: "locked", action: <ClosedForSale /> };
+          : heroCeilingUnreachable
+            ? { kind: "note", note: UNPROFITABLE_HEADLINE }
+            : ceilingEnabled && marketPending
+              ? { kind: "note", note: "Calcul…" }
+              : ceilingMissing
+                ? { kind: "note", note: ceilingGapText(ceilingMissing) }
+                : null
+      : null;
+  // Le plafond que ce compte ne lit pas encore : comment l'ouvrir.
+  const lockedCeiling: ReactNode =
+    fullData || !ceilingShown ? null : signupHref ? (
+      <VisitorCeilingSignupAction signupHref={signupHref} />
+    ) : (
+      <ClosedForSale />
+    );
   return {
     valuePreviewLoading: valuePreviewQuery.isLoading,
     valueGuarded,
@@ -227,5 +229,6 @@ export function useSalePriceSummary({
     priceSummaryValue,
     comparedValue,
     priceSummaryCeiling,
+    lockedCeiling,
   };
 }

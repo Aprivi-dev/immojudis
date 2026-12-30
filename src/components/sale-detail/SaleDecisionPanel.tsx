@@ -42,12 +42,11 @@ import {
 } from "@/lib/sale-procedure-labels";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleAppliedSchedule, saleClosesAt, saleDateIsStale, saleEndDate } from "@/lib/sale-window";
-import type { AuctionSale } from "@/lib/types";
+import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { AiReviewField } from "./AiReviewField";
 import { LawyerFactSourceNote } from "./LawyerFactSourceNote";
 import { PublicListingFactSource } from "./ListingDataCoverage";
-import type { CeilingWording, OverviewAction } from "./SaleListing";
-import { SALE_DETAIL_PIECES_HREF } from "./sale-detail-anchors";
+import { SALE_DETAIL_PIECES_HREF, type SaleDetailAction } from "./sale-detail-anchors";
 import styles from "./SaleDecisionPanel.module.css";
 
 /** « Habiter · Équilibré · sans travaux » : les hypothèses du plafond en une ligne. */
@@ -66,6 +65,12 @@ export function hypothesesSummary(h: CeilingHypotheses): string {
             .find((row) => row.key === h.works.key)
             ?.label.toLowerCase() ?? `travaux ${formatPrice(h.works.amount)}`);
   return [project, profile, works].filter(Boolean).join(" · ");
+}
+
+/** Le nom du prix de départ : panneau, réglette et barre du bas. */
+export function startPriceLabel(venueType: SaleVenueType, byOffers: boolean): string {
+  if (venueType === "state") return "Prix publié";
+  return byOffers ? "Première offre possible" : "Mise à prix";
 }
 
 /** Une ligne du panneau : un libellé, sa valeur en face, et ce qu'il faut en savoir dessous. */
@@ -130,11 +135,7 @@ export function CeilingLead({
         <LeadAmount amount={amount.amount} />
       ) : (
         <p className={`title-section ${styles.amountText}`}>
-          {ceiling?.kind === "note"
-            ? ceiling.note
-            : ceiling?.kind === "locked"
-              ? ceiling.action
-              : "Non disponible pour cette vente"}
+          {ceiling?.kind === "note" ? ceiling.note : "Non disponible pour cette vente"}
         </p>
       )}
       {amount?.startGap != null ? (
@@ -230,7 +231,7 @@ export function SaleDecisionPanel({
   factReliabilities = null,
   aiReviewProjections = null,
   aiReviewStatus = "ready",
-  ceilingWording = null,
+  byOffers = false,
   preparation = null,
   lead = null,
   amounts = null,
@@ -249,10 +250,10 @@ export function SaleDecisionPanel({
   actions?: ReactNode;
   /** L'action de la page elle-même à la place des rendez-vous et contacts (annonce exemple). */
   footer?: ReactNode;
-  /** Vocabulaire du plafond de la vente ; absent : celui du tribunal. */
-  ceilingWording?: CeilingWording | null;
+  /** Vente par offres : le prix de départ est la « première offre possible ». */
+  byOffers?: boolean;
   /** Action principale (« Créer un compte », « Préparer mon enchère »…). */
-  preparation?: OverviewAction | null;
+  preparation?: SaleDetailAction | null;
   factReliabilities?: FactReliabilityMap | null;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus?: AiReviewRequestStatus;
@@ -331,14 +332,14 @@ export function SaleDecisionPanel({
   const priceSource = publicPriceFact ? (
     <PublicListingFactSource fact={publicPriceFact} compact />
   ) : null;
+  const contactHref = state ? "#participation" : "#rendez-vous";
+  const startLabel = startPriceLabel(procedure.venueType, byOffers);
   const priceLabel = (
     <>
       {state ? (
-        "Prix publié"
-      ) : ceilingWording?.byOffers ? (
-        <Terme terme="premiere-offre">Première offre possible</Terme>
+        startLabel
       ) : (
-        <Terme terme="mise-a-prix">Mise à prix</Terme>
+        <Terme terme={byOffers ? "premiere-offre" : "mise-a-prix"}>{startLabel}</Terme>
       )}
       {priceSource}
     </>
@@ -377,7 +378,7 @@ export function SaleDecisionPanel({
               ? price != null
                 ? "Conditions et frais à vérifier dans l’annonce officielle"
                 : "Consultez les conditions de cession"
-              : ceilingWording?.byOffers
+              : byOffers
                 ? "Plus bas montant que l’on peut proposer, hors frais"
                 : "Prix de départ des enchères, hors frais"}
           </p>
@@ -521,8 +522,8 @@ export function SaleDecisionPanel({
               </Link>
             )
           ) : null)}
-        {actions || footer ? null : (
-          <a href={state ? "#participation" : "#rendez-vous"} className="text-action">
+        {actions || footer || preparation?.href === contactHref ? null : (
+          <a href={contactHref} className="text-action">
             {state ? "Voir la procédure de cession" : "Rendez-vous et contacts"}
           </a>
         )}

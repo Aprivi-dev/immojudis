@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PremiumFeaturePreview } from "@/components/PremiumFeaturePreview";
 
@@ -13,13 +13,11 @@ import {
   ClosedForSaleBlock,
   ClosedForSaleProvider,
   UNLOCK_PANEL_ID,
-  UNLOCK_PANEL_TITLE_ID,
 } from "./UnlockCallToAction";
 
 beforeEach(() => {
   mocks.checkoutOpen.mockReset();
   mocks.checkoutOpen.mockReturnValue(true);
-  Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
 
@@ -43,33 +41,6 @@ describe("ClosedForSale, the line of a closed block", () => {
     expect(screen.getByRole("link", { name: "Voir comment l’ouvrir" }).getAttribute("href")).toBe(
       `#${UNLOCK_PANEL_ID}`,
     );
-  });
-
-  it("scrolls to the unlock card and puts the focus on its title, wherever the page was", () => {
-    // With a button (free unlock, purchase) or without (subscription alone, offer unreadable or
-    // being read): the title takes the focus in every state of the card.
-    for (const withButton of [true, false]) {
-      const view = renderLine({ linked: true });
-      const card = document.createElement("section");
-      card.id = UNLOCK_PANEL_ID;
-      const title = document.createElement("h2");
-      title.id = UNLOCK_PANEL_TITLE_ID;
-      title.tabIndex = -1;
-      card.append(title);
-      if (withButton) card.append(document.createElement("button"));
-      document.body.append(card);
-      const scroll = vi.fn();
-      card.scrollIntoView = scroll;
-
-      const click = fireEvent.click(screen.getByRole("link", { name: "Voir comment l’ouvrir" }));
-
-      // The default (a hash change) is cancelled: the page would fall back to the first tab.
-      expect(click).toBe(false);
-      expect(scroll).toHaveBeenCalledWith({ block: "start" });
-      expect(document.activeElement).toBe(title);
-      card.remove();
-      view.unmount();
-    }
   });
 
   it("tells which block each repeated link opens, through the title of its block", () => {
@@ -148,12 +119,6 @@ describe("ClosedForSale, the line of a closed block", () => {
       "Les statistiques du tribunalFermé pour cette vente.",
     );
     expect(screen.queryByRole("link")).toBeNull();
-  });
-
-  it("follows the hash when the card is not on the page", () => {
-    renderLine({ linked: true });
-    const link = screen.getByRole("link", { name: "Voir comment l’ouvrir" });
-    expect(fireEvent.click(link)).toBe(true);
   });
 });
 

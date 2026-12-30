@@ -7,7 +7,6 @@ import type { useCeilingChoices } from "@/components/ceiling/use-ceiling-choices
 import { SaleSignalFeedback } from "@/components/SaleSignalFeedback";
 import { CourtPriceScale } from "@/components/sale-detail/CourtPriceScale";
 import { ListingBudget } from "@/components/sale-detail/ListingBudget";
-import { isMarketGapPosition } from "@/components/sale-detail/MarketReference";
 import { DetailPart } from "@/components/sale-detail/SaleDetailLayout";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { adjudicationVersusCeilingLine } from "@/lib/adjudication-vs-ceiling";
@@ -17,7 +16,7 @@ import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import type { FeeRegime } from "@/lib/fee-regime";
 import { formatSurface } from "@/lib/format";
 import { leaseMentionText } from "@/lib/lease-mention";
-import type { PublicMarketGapBand } from "@/lib/market-gap-band";
+import { isMarketGapPosition, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getMarketValuationSurfaces } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -43,7 +42,6 @@ export function SaleDetailPriceSection({
   feeRegime,
   nothingToPrepare,
   valuationConflict,
-  criticalAnalysisInputsBlocked,
   marketError,
   partialRights,
   salePast,
@@ -84,7 +82,6 @@ export function SaleDetailPriceSection({
   /** Vente annulée ou passée : le calcul est replié, plus rien à préparer. */
   nothingToPrepare: boolean;
   valuationConflict: string | null;
-  criticalAnalysisInputsBlocked: boolean;
   /** Estimation de marché en échec, à relancer ; `null` : rien à signaler. */
   marketError: string | null;
   /** L'annonce mentionne un droit partiel : rien à relancer, la vente n'est pas estimée. */
@@ -125,7 +122,7 @@ export function SaleDetailPriceSection({
   // Après la vente : le prix d'adjudication connu, placé par rapport au plafond du compte (neutre).
   const adjudicationLine = adjudicationVersusCeilingLine({
     adjudicationEur: displaySale.adjudication_price_eur,
-    ceilingEur: criticalAnalysisInputsBlocked ? null : heroCeiling,
+    ceilingEur: heroCeiling,
     saleDate: displaySale.sale_date,
     ceilingTerm: feeRegime?.labels.ceilingTerm,
     byOffers: feeRegime?.labels.byOffers,
@@ -219,7 +216,7 @@ export function SaleDetailPriceSection({
               courtEnabled={statisticsAvailable && Boolean(userId) && !publicDemo}
               startingPrice={startingPrice}
               startLabel={startLabelText}
-              ceiling={criticalAnalysisInputsBlocked || nothingToPrepare ? null : heroCeiling}
+              ceiling={nothingToPrepare ? null : heroCeiling}
               value={comparedValue}
               range={marketRange}
             />
@@ -249,9 +246,11 @@ export function SaleDetailPriceSection({
         ) : null}
         {!fullData && marketGapBand && isMarketGapPosition(marketGapBand) ? (
           <div>
-            <p className="max-w-[78ch]">
-              {`Reste à savoir jusqu’où ${ceilingTermWithArticle == null || ceilingTermWithArticle === "l’enchère plafond" ? "enchérir" : "aller"} une fois les frais, les travaux et la libération du bien comptés : c’est le calcul de ${ceilingTermWithArticle ?? "l’enchère plafond"}.`}
-            </p>
+            {ceilingTermWithArticle ? (
+              <p className="max-w-[78ch]">
+                {`Reste à savoir jusqu’où aller une fois les frais, les travaux et la libération du bien comptés : c’est le calcul de ${ceilingTermWithArticle}.`}
+              </p>
+            ) : null}
             <SaleSignalFeedback saleId={saleId} signal="market_gap_band" />
           </div>
         ) : null}

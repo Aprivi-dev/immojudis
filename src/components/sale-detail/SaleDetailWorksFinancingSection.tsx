@@ -37,6 +37,8 @@ const ListingRental = dynamic(() =>
   import("@/components/sale-detail/ListingRental").then((module) => module.ListingRental),
 );
 
+const WORKS_TITLE = "Travaux et état du bien";
+
 /** « Travaux et état du bien » et « Financement et location » du dossier, repliés. */
 export function SaleDetailWorksFinancingSection({
   saleId,
@@ -105,7 +107,7 @@ export function SaleDetailWorksFinancingSection({
       {fullData ? (
         <Fold
           id="works"
-          title="Travaux et état du bien"
+          title={WORKS_TITLE}
           summary={
             retainedWorks
               ? `Budget retenu : ${formatPrice(retainedWorks)}`
@@ -140,7 +142,7 @@ export function SaleDetailWorksFinancingSection({
           </WhenNear>
         </Fold>
       ) : (
-        <ClosedForSaleBlock id="works" title="Travaux et état du bien" />
+        <ClosedForSaleBlock id="works" title={WORKS_TITLE} />
       )}
       <Fold
         id="financing"

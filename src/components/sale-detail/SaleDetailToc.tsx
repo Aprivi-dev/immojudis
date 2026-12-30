@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
   partLabel,
   partTitleId,
@@ -58,10 +58,7 @@ export function SaleDetailToc({
  * première, c'est elle. Sans `IntersectionObserver`, la première partie reste en avant.
  */
 export function usePartSpy(onPart: (part: SaleDetailPart) => void) {
-  const callback = useRef(onPart);
-  useEffect(() => {
-    callback.current = onPart;
-  });
+  const report = useEffectEvent(onPart);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const parts = SALE_DETAIL_PARTS.flatMap(({ id }) => document.getElementById(id) ?? []);
@@ -72,7 +69,7 @@ export function usePartSpy(onPart: (part: SaleDetailPart) => void) {
       () => {
         const line = window.innerHeight * 0.25;
         const read = parts.filter((part) => part.getBoundingClientRect().top <= line).at(-1);
-        callback.current((read ?? parts[0]).id as SaleDetailPart);
+        report((read ?? parts[0]).id as SaleDetailPart);
       },
       { rootMargin: "1000000px 0px -75% 0px" },
     );

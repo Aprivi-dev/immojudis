@@ -191,7 +191,7 @@ describe("ListingStatistics", () => {
 
   afterEach(cleanup);
 
-  it("charges le tribunal exact sur trois mois et conserve l’appel prix désactivé sans premium", async () => {
+  it("charge le tribunal exact sur trois mois, puis sur la période choisie", async () => {
     renderStatistics();
 
     expect(
@@ -201,7 +201,6 @@ describe("ListingStatistics", () => {
       saleId: EXAMPLE_SALE.id,
       historyMonths: 3,
     });
-    expect(mocks.fetchPrices).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Période des annonces"), { target: { value: "12" } });
     await waitFor(() => {
@@ -212,21 +211,21 @@ describe("ListingStatistics", () => {
     });
   });
 
-  it("ne sollicite les prix adjugés qu’après activation premium", async () => {
-    renderStatistics({ premium: true });
+  it("lit les prix adjugés du tribunal de la vente", async () => {
+    renderStatistics();
 
     expect(await screen.findByText("Prix d’adjudication publiés")).toBeTruthy();
     await waitFor(() => expect(mocks.fetchPrices).toHaveBeenCalledWith(EXAMPLE_SALE.id));
   });
 
   it("écrit le ratio publié / mise à prix comme les autres écrans de la fiche", async () => {
-    renderStatistics({ premium: true });
+    renderStatistics();
 
     expect((await screen.findAllByText("×1,4")).length).toBeGreaterThan(0);
   });
 
   it("utilise la fixture fictive sans appeler les endpoints pour une démo publique", async () => {
-    renderStatistics({ publicDemo: true, premium: true });
+    renderStatistics({ publicDemo: true });
 
     expect(await screen.findByText(/Données fictives de démonstration/)).toBeTruthy();
     expect(mocks.getExampleStatistics).toHaveBeenCalledWith(EXAMPLE_SALE, 3);
@@ -239,7 +238,7 @@ describe("ListingStatistics", () => {
       ...prices,
       tribunal: priceScope("tribunal", "tj-paris"),
     });
-    renderStatistics({ premium: true });
+    renderStatistics();
 
     expect(await screen.findByText("Pas d’échantillon local vérifié")).toBeTruthy();
     expect(screen.getByText("France entière")).toBeTruthy();
@@ -343,7 +342,7 @@ describe("ListingStatistics", () => {
         metrics: { ...prices.tribunal.metrics, medianStartingPriceEur: null },
       },
     });
-    const { container } = renderStatistics({ premium: true });
+    const { container } = renderStatistics();
 
     await screen.findAllByText("Mise à prix médiane");
     expect(container.textContent).toContain("Échantillon insuffisant");
@@ -429,7 +428,7 @@ describe("ListingStatistics", () => {
   });
 
   it("masque la liste des autres ventes du tribunal pour une vente débloquée, sans toucher aux chiffres", async () => {
-    const { container } = renderStatistics({ premium: true, showUpcomingListings: false });
+    const { container } = renderStatistics({ showUpcomingListings: false });
 
     expect(await screen.findByText("Prix d’adjudication publiés")).toBeTruthy();
     expect(container.querySelector("#stats-ventes")).toBeNull();

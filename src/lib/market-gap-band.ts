@@ -59,6 +59,11 @@ export type PublicMarketGapBand =
   | typeof PARTIAL_RIGHTS_BAND
   | (typeof MARKET_GAP_INSUFFICIENT_BANDS)[number];
 
+/** Le niveau situe la mise à prix (sous, dans, au-dessus de la fourchette), au lieu d'en dire la raison. */
+export function isMarketGapPosition(band: PublicMarketGapBand): band is MarketGapBand {
+  return (MARKET_GAP_BANDS as readonly string[]).includes(band);
+}
+
 const PUBLIC_MARKET_GAP_BANDS: readonly string[] = [
   ...MARKET_GAP_BANDS,
   ...MARKET_GAP_OCCUPANCY_BANDS,

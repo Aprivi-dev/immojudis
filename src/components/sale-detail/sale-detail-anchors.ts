@@ -20,7 +20,7 @@ export const SALE_DETAIL_PARTS: ReadonlyArray<{
 ];
 
 /** Les blocs repliés de la partie « Le dossier ». */
-export type SaleDetailFold =
+type SaleDetailFold =
   | "pieces"
   | "marche"
   | "statistiques"
@@ -37,6 +37,9 @@ const SALE_EVENT_PART_LABELS = {
   seance: "La séance",
   echeance: "L’échéance",
 } as const;
+
+/** Une action de la fiche : un lien vers une de ses ancres, ou vers une page du site. */
+export type SaleDetailAction = { href: string; label: string };
 
 /** L'id du titre d'une partie (`DetailPart`), que le sommaire fait prendre au focus. */
 export function partTitleId(part: SaleDetailPart): string {
@@ -265,7 +268,7 @@ function releaseWhenReaderScrolls() {
  * Va à la cible de l'ancre en attente quand elle vient d'apparaître ou qu'elle a bougé dans la page
  * depuis qu'on l'a atteinte ; rien sinon. Les blocs repliés qui la contiennent s'ouvrent.
  */
-export function keepPendingAnchor() {
+function keepPendingAnchor() {
   if (!pendingAnchor) return;
   // L'adresse a changé sans passer par la fiche (autre page, autre ancre) : l'ancre n'est plus
   // celle du lecteur.

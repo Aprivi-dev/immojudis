@@ -40,14 +40,12 @@ type ExampleTribunalStatistics = {
 
 export type ListingStatisticsProps = {
   sale: AuctionSale;
-  premium?: boolean;
   /**
    * The list of the other upcoming sales of the tribunal. False for a sale unlocked by a Découverte
    * account: the server does not send that list to it.
    */
   showUpcomingListings?: boolean;
   publicDemo?: boolean;
-  propertyTypeVerified?: boolean;
 };
 
 const PERIOD_OPTIONS: readonly ListingHistoryMonths[] = [3, 12, 36];
@@ -388,7 +386,6 @@ function PriceScopeCard({
 }
 
 function PriceSection({
-  premium,
   publicDemo,
   prices,
   pricesLoading,
@@ -398,7 +395,6 @@ function PriceSection({
   onRetry,
   retrying,
 }: {
-  premium: boolean;
   publicDemo: boolean;
   prices: AdjudicationPriceStatisticsResponse | null | undefined;
   pricesLoading: boolean;
@@ -425,16 +421,7 @@ function PriceSection({
           Données fictives de démonstration · aucun prix réel n’est associé à cette annonce.
         </p>
       ) : null}
-      {!premium && !publicDemo ? (
-        <div className={styles.lockedCard} role="note">
-          <p className={styles.cardEyebrow}>Analyse avancée</p>
-          <h5 className={styles.cardTitle}>Prix d’adjudication accessibles avec l’offre Analyse</h5>
-          <p>
-            Débloquez les résultats locaux publiés pour comparer les mises à prix et les prix
-            d’adjudication du tribunal rattaché à cette vente.
-          </p>
-        </div>
-      ) : pricesLoading ? (
+      {pricesLoading ? (
         <div className={styles.statusCard} role="status" aria-live="polite">
           Chargement des résultats d’adjudication…
         </div>
@@ -491,7 +478,6 @@ function PriceSection({
 
 export function ListingStatistics({
   sale,
-  premium = false,
   showUpcomingListings = true,
   publicDemo = false,
 }: ListingStatisticsProps) {
@@ -525,7 +511,7 @@ export function ListingStatistics({
   const priceQuery = useQuery<AdjudicationPriceStatisticsResponse>({
     queryKey: queryKeys.listingStatisticsPrices(sale.id),
     queryFn: () => fetchAdjudicationPriceStatistics(sale.id),
-    enabled: Boolean(sale.id) && premium && !publicDemo && activityQuery.isSuccess,
+    enabled: Boolean(sale.id) && !publicDemo && activityQuery.isSuccess,
     retry: false,
     staleTime: 5 * 60_000,
   });
@@ -1021,10 +1007,9 @@ export function ListingStatistics({
           </section>
 
           <PriceSection
-            premium={premium}
             publicDemo={publicDemo}
             prices={prices}
-            pricesLoading={priceQuery.isPending && premium && !publicDemo}
+            pricesLoading={priceQuery.isPending && !publicDemo}
             pricesError={priceQuery.error instanceof Error ? priceQuery.error : null}
             localScope={localScope}
             nationalScope={nationalScope}

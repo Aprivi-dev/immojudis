@@ -404,12 +404,7 @@ describe("readable listing sections", () => {
     expect(screen.queryByText("Garantie pour enchérir")).toBeNull();
   });
   it("writes « première offre possible » for a sale by offers", () => {
-    render(
-      <SaleDecisionPanel
-        sale={item({ starting_price_eur: 100_000 })}
-        ceilingWording={{ label: "Offre plafond (simulation)", byOffers: true }}
-      />,
-    );
+    render(<SaleDecisionPanel sale={item({ starting_price_eur: 100_000 })} byOffers />);
 
     expect(screen.getByText("Première offre possible")).toBeTruthy();
     expect(screen.queryByText("Mise à prix")).toBeNull();
@@ -522,6 +517,15 @@ describe("readable listing sections", () => {
         ["Rendez-vous et contacts", "#rendez-vous"],
       ]),
     );
+  });
+  it("says the appointments once when they are the main action (vente annulée ou passée)", () => {
+    render(
+      <SaleDecisionPanel
+        sale={item()}
+        preparation={{ href: "#rendez-vous", label: "Rendez-vous et contacts" }}
+      />,
+    );
+    expect(screen.getAllByRole("link", { name: "Rendez-vous et contacts" })).toHaveLength(1);
   });
   it.each([
     [
@@ -1058,11 +1062,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
 
   it.each<[Partial<AuctionSale>, RegExp, Partial<ComponentProps<typeof SaleDecisionPanel>>]>([
     [{}, /^Mise à prix/, {}],
-    [
-      {},
-      /^Première offre possible/,
-      { ceilingWording: { label: "Offre plafond", byOffers: true } },
-    ],
+    [{}, /^Première offre possible/, { byOffers: true }],
     // Une cession de l'État : son prix publié.
     [{ sale_venue_type: "state", sale_procedure: null, source_blocks: null }, /^Prix publié/, {}],
   ])(
