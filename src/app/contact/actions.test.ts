@@ -85,3 +85,66 @@ describe("sendContactMessage : limiteur partagé du dépôt", () => {
     log.mockRestore();
   });
 });
+
+describe("sendContactMessage : un seul envoi par contenu", () => {
+  const send = (message?: string) => {
+    const data = form();
+    if (message) data.set("message", message);
+    return sendContactMessage({ status: "idle" }, data);
+  };
+  const keys = () =>
+    mocks.send.mock.calls.map(
+      ([, options]) => (options as { idempotencyKey: string }).idempotencyKey,
+    );
+  const refusal = (name: string) => ({ error: { name, statusCode: 409, message: "Conflict" } });
+
+  it("donne la même clé à deux envois identiques, une autre à un contenu différent", async () => {
+    await send();
+    await send();
+    await send("La mise à prix est inexacte sur cette fiche.");
+    const [first, second, other] = keys();
+    expect(second).toBe(first);
+    expect(other).not.toBe(first);
+    // Une empreinte seulement : rien de ce que la personne a saisi ne s'y lit.
+    expect(first).toMatch(/^immojudis-contact-[0-9a-f]{24}$/);
+  });
+
+  it("redemande avec la même clé l'issue d'un envoi identique encore en cours", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.send.mockResolvedValueOnce(refusal("concurrent_idempotent_requests"));
+      const pending = send();
+      await vi.runAllTimersAsync();
+      expect((await pending).status).toBe("sent");
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+      expect(new Set(keys()).size).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ne dit pas « envoyé » si l'issue reste inconnue, et ne journalise pas la clé", async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      mocks.send.mockResolvedValue(refusal("concurrent_idempotent_requests"));
+      const pending = send();
+      await vi.runAllTimersAsync();
+      expect((await pending).status).toBe("error");
+      expect(mocks.send).toHaveBeenCalledTimes(3);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0][0])).not.toContain(keys()[0].split("-").at(-1));
+    } finally {
+      log.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("ne réessaie pas un autre refus", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.send.mockResolvedValue(refusal("validation_error"));
+    expect((await send()).status).toBe("error");
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+});
