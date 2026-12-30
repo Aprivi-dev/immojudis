@@ -4,8 +4,9 @@ import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import type * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { SearchDraft } from "./search-page-state";
-import { saleDateRangeLabel } from "./active-filter-chips";
+import { draftDatesLabel } from "./active-filter-chips";
 import { DateRangeFields } from "./DateRangeFields";
+import { SEARCH_CELL_BUTTON_CLASSES } from "./search-cell-classes";
 
 export function DateFilter({
   draft,
@@ -14,7 +15,7 @@ export function DateFilter({
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
 }) {
-  const dates = saleDateRangeLabel(draft.minSaleDate, draft.maxSaleDate);
+  const dates = draftDatesLabel(draft);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -65,8 +66,7 @@ export function DateFilter({
         aria-expanded={open}
         aria-controls={open ? contentId : undefined}
         onClick={() => setOpen((current) => !current)}
-        // La case de la rangée de recherche (`SEARCH_CELL_CLASSES` de `SearchHeader`).
-        className="flex min-h-14 cursor-pointer items-center gap-2 whitespace-nowrap border-l border-rule px-4 font-medium text-brand-navy hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-soft xl:px-5"
+        className={`${SEARCH_CELL_BUTTON_CLASSES} whitespace-nowrap`}
       >
         {dates ? <span className="sr-only">Date de vente : </span> : null}
         {dates ?? "Date de vente"}

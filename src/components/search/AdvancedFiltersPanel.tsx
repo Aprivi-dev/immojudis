@@ -25,9 +25,9 @@ import { FieldError } from "@/components/ui/field-error";
 import { firstRefusedNumber, useDraftNumbers } from "./use-draft-numbers";
 import {
   draftNumber,
-  hasRefusedNumber,
+  hasRefusedEntry,
+  saleDatesError,
   type SearchDraft,
-  surfaceRangeError,
   toggleValue,
 } from "./search-page-state";
 import { SaleTypeFilter } from "./SaleTypeFilter";
@@ -125,16 +125,19 @@ export function MobileFilterDrawer({
   onClose: () => void;
   onReset: () => void;
 }) {
-  const surfaceError = surfaceRangeError(draft);
   const errorId = useId();
   const surfaceErrorId = `${errorId}-surface`;
   const { errorOf, field } = useDraftNumbers(draft, setDraft);
   const yieldConflict = yieldOccupancyConflict(draftNumber(draft, "minYield"), draft.occupancy);
   // Le total ne tient pas compte d'une saisie refusée : il n'est pas annoncé.
-  const shownCount = hasRefusedNumber(draft) ? null : resultCount;
+  const shownCount = hasRefusedEntry(draft) ? null : resultCount;
   const panelRef = useRef<HTMLElement>(null);
   const showResults = () => {
-    const refused = firstRefusedNumber(panelRef.current!, draft);
+    const refused =
+      firstRefusedNumber(panelRef.current!, draft) ??
+      (saleDatesError(draft)
+        ? panelRef.current!.querySelector<HTMLInputElement>('input[type="date"]')
+        : null);
     if (!refused) return onClose();
     // Sortir du champ fait dire son erreur, même s'il était encore en cours de frappe.
     refused.blur();
@@ -251,23 +254,20 @@ export function MobileFilterDrawer({
           <AdvancedGroup title="Prix et surface">
             <FilterField label="Surface minimum">
               <input
-                {...field("minSqft", surfaceErrorId, surfaceError != null)}
+                {...field("minSqft", surfaceErrorId)}
                 placeholder="60"
                 className="field-line"
               />
             </FilterField>
             <FilterField label="Surface maximum">
               <input
-                {...field("maxSqft", surfaceErrorId, surfaceError != null)}
+                {...field("maxSqft", surfaceErrorId)}
                 placeholder="180"
                 className="field-line"
               />
             </FilterField>
-            {/* Minimum au-dessus du maximum : la recherche ne trouverait rien, on le dit (comme le prix). */}
-            <FieldError
-              id={surfaceErrorId}
-              message={surfaceError ?? errorOf("minSqft") ?? errorOf("maxSqft")}
-            />
+            {/* Minimum au-dessus du maximum : la recherche garde la fourchette d’avant, on le dit (comme le prix). */}
+            <FieldError id={surfaceErrorId} message={errorOf("minSqft") ?? errorOf("maxSqft")} />
             <FilterField label={preview ? "Prix/m² max · avec un compte" : "Prix/m² max"}>
               <input
                 {...field("maxPricePerM2", `${errorId}-maxPricePerM2`)}

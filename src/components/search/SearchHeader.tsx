@@ -22,7 +22,8 @@ import { FORCED_COLORS_SELECTED } from "./forced-colors";
 import { SaleTypeFilter } from "./SaleTypeFilter";
 import { FieldError } from "@/components/ui/field-error";
 import { useDraftNumbers } from "./use-draft-numbers";
-import { priceRangeError, type SearchDraft } from "./search-page-state";
+import { SEARCH_CELL_BUTTON_CLASSES, SEARCH_CELL_CLASSES } from "./search-cell-classes";
+import type { SearchDraft } from "./search-page-state";
 
 const LazyDateFilter = dynamic(() => import("./DateFilter").then((module) => module.DateFilter), {
   // Same box as the real trigger (label, icons, padding): the toolbar must not
@@ -34,9 +35,6 @@ const LazyDateFilter = dynamic(() => import("./DateFilter").then((module) => mod
     </span>
   ),
 });
-/** Une case de la rangée de recherche, séparée de la précédente par un filet. */
-const SEARCH_CELL_CLASSES =
-  "relative flex min-h-13 items-center gap-2 border-l border-rule px-4 font-medium text-brand-navy lg:min-h-14 xl:px-5";
 const SEARCH_CELL_FOCUS_CLASSES =
   "focus-within:outline-2 focus-within:-outline-offset-4 focus-within:outline-gold-soft";
 
@@ -96,7 +94,11 @@ export function SearchHeader({
   }, []);
   const filtersButtonLabel = (
     <>
-      Tous les filtres
+      {/* Entre lg et xl, seul « Filtres » se voit : le champ du lieu a besoin de la place. */}
+      <span>
+        <span className="lg:max-xl:hidden">Tous les</span>{" "}
+        <span className="lg:max-xl:inline-block lg:max-xl:first-letter:uppercase">filtres</span>
+      </span>
       {activeFiltersCount > 0 && (
         <span className="rounded-md bg-brand-navy px-2 py-0.5 text-xs text-white">
           {activeFiltersCount}
@@ -125,9 +127,9 @@ export function SearchHeader({
                 type="button"
                 aria-expanded={filtersOpen}
                 onClick={(event) => onFiltersOpenChange(!filtersOpen, event.currentTarget)}
-                className={`${SEARCH_CELL_CLASSES} cursor-pointer !pr-0 hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-soft`}
+                className={`${SEARCH_CELL_BUTTON_CLASSES} !pr-0`}
               >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden />
+                <SlidersHorizontal className="h-4 w-4 lg:max-xl:hidden" aria-hidden />
                 {filtersButtonLabel}
               </button>
             </div>
@@ -205,6 +207,7 @@ function GeographicSearch({
           : "Code postal";
   function apply() {
     const text = value.trim();
+    setValue(text);
     setDraft((c) => ({
       ...c,
       city: scope.kind === "text" ? text : "",
@@ -220,7 +223,7 @@ function GeographicSearch({
         event.preventDefault();
         apply();
       }}
-      className={`relative flex min-w-0 flex-1 items-center ${SEARCH_CELL_FOCUS_CLASSES}`}
+      className={`relative flex min-w-0 flex-1 items-center lg:min-w-44 ${SEARCH_CELL_FOCUS_CLASSES}`}
     >
       <input
         aria-label="Ville, département ou région"
@@ -230,9 +233,14 @@ function GeographicSearch({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => {
+          setTimeout(() => setOpen(false), 150);
+          if (value.trim() !== selected) apply();
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
+          if (event.key !== "Escape") return;
+          setValue(selected);
+          setOpen(false);
         }}
         placeholder="Ville, département ou région"
         autoComplete="off"
@@ -272,30 +280,20 @@ export function PriceFilter({
   /** Dans le panneau de filtres : un libellé visible au-dessus de chaque champ. */
   stacked?: boolean;
 }) {
-  // Minimum au-dessus du maximum : la recherche ne trouverait rien, on le dit à côté des champs.
-  const rangeError = priceRangeError(draft);
   const errorId = useId();
   const { errorOf, field } = useDraftNumbers(draft, setDraft);
   const errorMessage = (
-    <FieldError id={errorId} message={rangeError ?? errorOf("minPrice") ?? errorOf("maxPrice")} />
+    <FieldError id={errorId} message={errorOf("minPrice") ?? errorOf("maxPrice")} />
   );
   if (stacked) {
     return (
       <div className="grid gap-2">
         <div className="grid grid-cols-2 gap-3">
           <StackedField label="Minimum (€)">
-            <input
-              {...field("minPrice", errorId, rangeError != null)}
-              placeholder="Aucun"
-              className="field-line"
-            />
+            <input {...field("minPrice", errorId)} placeholder="Aucun" className="field-line" />
           </StackedField>
           <StackedField label="Maximum (€)">
-            <input
-              {...field("maxPrice", errorId, rangeError != null)}
-              placeholder="Aucun"
-              className="field-line"
-            />
+            <input {...field("maxPrice", errorId)} placeholder="Aucun" className="field-line" />
           </StackedField>
         </div>
         {errorMessage}
@@ -303,27 +301,28 @@ export function PriceFilter({
     );
   }
   return (
-    <>
-      <div className={`${SEARCH_CELL_CLASSES} ${SEARCH_CELL_FOCUS_CLASSES}`}>
-        <span className="whitespace-nowrap">Mise à prix</span>
-        <input
-          aria-label="Prix minimum"
-          {...field("minPrice", errorId, rangeError != null)}
-          placeholder="min €"
-          className="h-11 w-16 bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-ink-soft"
-        />
-        <span aria-hidden="true" className="text-ink-soft">
-          –
-        </span>
-        <input
-          aria-label="Prix maximum"
-          {...field("maxPrice", errorId, rangeError != null)}
-          placeholder="max €"
-          className="h-11 w-16 bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-ink-soft"
-        />
+    <div className={`${SEARCH_CELL_CLASSES} ${SEARCH_CELL_FOCUS_CLASSES} lg:max-xl:gap-1`}>
+      <span className="whitespace-nowrap">Mise à prix</span>
+      <input
+        aria-label="Prix minimum"
+        {...field("minPrice", errorId)}
+        placeholder="min €"
+        className="h-11 w-16 lg:max-xl:w-[3.875rem] bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-ink-soft"
+      />
+      <span aria-hidden="true" className="text-ink-soft">
+        –
+      </span>
+      <input
+        aria-label="Prix maximum"
+        {...field("maxPrice", errorId)}
+        placeholder="max €"
+        className="h-11 w-16 lg:max-xl:w-[3.875rem] bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-ink-soft"
+      />
+      {/* Sous la case, hors de la rangée : le message ne prend pas la place du champ du lieu. */}
+      <div className="absolute inset-x-0 top-full z-40 border border-rule bg-surface p-3 shadow-lg empty:hidden">
+        {errorMessage}
       </div>
-      {errorMessage}
-    </>
+    </div>
   );
 }
 
@@ -378,7 +377,7 @@ export function HomeTypeFilter({
             homeTypes: event.target.value === "all" ? [] : [event.target.value],
           }))
         }
-        className="h-full cursor-pointer appearance-none bg-transparent pl-4 pr-10 outline-none xl:pl-5"
+        className="h-full cursor-pointer appearance-none text-ellipsis bg-transparent pl-3 pr-8 outline-none lg:max-xl:w-40 xl:pl-5 xl:pr-10"
       >
         <option value="all">Tous biens</option>
         {HOME_TYPE_OPTIONS.map((option) => (
@@ -716,7 +715,10 @@ export function ResultsSummary({
   refreshing?: boolean;
 }) {
   return (
-    <p className="mr-auto min-w-0 text-ink-soft">
+    <p
+      // En panne, le message prend la ligne sur téléphone : le tri passe dessous, lisible.
+      className={`mr-auto min-w-0 text-ink-soft ${hasError ? "max-sm:col-span-2" : ""}`}
+    >
       <strong
         className={isLoading || hasError ? "font-semibold text-brand-navy" : "sr-only"}
         aria-live="polite"

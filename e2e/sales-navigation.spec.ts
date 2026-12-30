@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { mapPreviewRows, type PreviewSearchRow } from "@/lib/search/preview-search";
 
 /**
- * Navigation de /sales : « Retour » du navigateur (page, carte mobile, fiche) et liens d'évitement.
+ * Navigation de /sales : « Retour » du navigateur (page, carte mobile, fenêtres, fiche), saisie des critères,
+ * panne et liens d'évitement.
  * Le catalogue est servi par la route d'aperçu simulée ci-dessous, sur 3 pages de 24 annonces.
  */
 
@@ -130,6 +131,127 @@ test.describe("« Retour » sur /sales", () => {
     await expect(page).toHaveURL(/\/sales$/);
     await expect(map).toBeHidden();
   });
+});
+
+test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith("mobile-"), "Fenêtres plein écran des mobiles");
+    await mockCatalogue(page);
+  });
+
+  test("referme les filtres et garde les critères choisis, puis les défait", async ({ page }) => {
+    await page.goto("/offres");
+    await page.goto("/sales");
+    const filters = page.getByRole("dialog", { name: "Tous les filtres" });
+    const openFilters = page
+      .getByRole("group", { name: "Filtres rapides" })
+      .getByRole("button", { name: /^Filtres/ });
+    await expect(async () => {
+      await openFilters.click();
+      await expect(filters.getByRole("button", { name: "Fermer" })).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await page.goBack();
+    await expect(filters).toBeHidden();
+    await expect(page).toHaveURL(/\/sales$/);
+
+    await openFilters.click();
+    await filters.getByRole("button", { name: "Au tribunal" }).click();
+    await expect(page).toHaveURL(/\/sales\?saleType=tribunal$/);
+    await page.goBack();
+    await expect(filters).toBeHidden();
+    await expect(page).toHaveURL(/\/sales\?saleType=tribunal$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sales$/);
+  });
+
+  test("referme le comparateur", async ({ page }) => {
+    await page.goto("/offres");
+    await page.goto("/sales");
+    const open = page.getByRole("button", { name: "Comparer (1)" });
+    await expect(async () => {
+      // Le choix reste d'un essai à l'autre : ne pas le retirer.
+      if (!(await open.isVisible())) {
+        await page
+          .getByRole("button", { name: /^Comparer Appartement/ })
+          .first()
+          .click();
+      }
+      await expect(open).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await open.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page).toHaveURL(/\/sales$/);
+  });
+});
+
+test.describe("critères saisis au clavier", () => {
+  test("la date de fin tapée chiffre à chiffre garde la date de début", async ({
+    page,
+  }, testInfo) => {
+    await mockCatalogue(page);
+    await page.goto("/sales?minSaleDate=2027-01-05");
+    const to = page.getByLabel("Date de vente maximum");
+    await expect(async () => {
+      if (!(await to.isVisible())) {
+        await page
+          .getByRole("button", { name: /Date de vente/ })
+          .filter({ visible: true })
+          .click();
+      }
+      await expect(to).toBeVisible({ timeout: 1000 });
+    }).toPass();
+
+    await to.focus();
+    // Le 2 février se tape pareil quel que soit l'ordre jour et mois, celui de la langue du navigateur.
+    // Plus lent que l'écriture différée de l'adresse : chaque étape de l'année y passerait.
+    await page.keyboard.type("02022027", { delay: 400 });
+    // WebKit de Playwright hors macOS : le champ date y est un champ de texte, sans jour à taper.
+    test.skip(
+      testInfo.project.name.endsWith("webkit") && (await to.inputValue()) === "02022027",
+      "Champ date sans saisie par segments",
+    );
+    await expect(to).toHaveValue("2027-02-02");
+    await expect(page.getByLabel("Date de vente minimum")).toHaveValue("2027-01-05");
+    await expect(page).toHaveURL(/minSaleDate=2027-01-05&maxSaleDate=2027-02-02/);
+  });
+
+  test("une ville tapée s'applique à la sortie du champ", async ({ page }) => {
+    await mockCatalogue(page);
+    await page.goto("/sales");
+    const place = page.getByRole("textbox", { name: "Ville, département ou région" });
+    await expect(async () => {
+      await place.fill("");
+      await place.pressSequentially("Bordeaux");
+      await page.keyboard.press("Tab");
+      await expect(page).toHaveURL(/\/sales\?city=Bordeaux$/, { timeout: 1500 });
+    }).toPass();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("à Bordeaux");
+
+    await place.pressSequentially("x");
+    await page.keyboard.press("Escape");
+    await expect(place).toHaveValue("Bordeaux");
+  });
+});
+
+test("« Réessayer » après une panne relance la liste et le total", async ({ page }) => {
+  await mockCatalogue(page);
+  let down = true;
+  await page.route("**/api/catalogue/preview*", (route) =>
+    down ? route.fulfill({ status: 503, json: { error: "panne" } }) : route.fallback(),
+  );
+  await page.goto("/sales");
+  const retry = page.getByRole("button", { name: "Réessayer" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Chez le notaire" }).click();
+    await expect(page).toHaveURL(/[?&]saleType=notary/, { timeout: 1500 });
+  }).toPass();
+  await expect(retry).toBeVisible({ timeout: 20_000 });
+  down = false;
+  await retry.click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("60 ventes");
+  await expect(page.getByRole("link", { name: "Page suivante" })).toBeVisible();
 });
 
 /** Ouvre la fiche de la vente connue depuis la recherche `search`, comme un clic dans la liste. */

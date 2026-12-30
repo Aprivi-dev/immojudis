@@ -16,12 +16,12 @@ import {
 } from "@/lib/search/search-filters";
 import { PepiteIcon } from "@/components/PepiteBadge";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
-import { saleDateRangeLabel } from "./active-filter-chips";
+import { draftDatesLabel } from "./active-filter-chips";
 import { DateRangeFields } from "./DateRangeFields";
 import { FORCED_COLORS_SELECTED } from "./forced-colors";
 import { FieldError } from "@/components/ui/field-error";
 import { useDraftNumbers } from "./use-draft-numbers";
-import { draftNumber, priceRangeError, type SearchDraft } from "./search-page-state";
+import { draftNumber, type SearchDraft } from "./search-page-state";
 
 const CHIP_BASE =
   "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
@@ -258,15 +258,14 @@ function MaxPriceChip({
 }) {
   const max = draftNumber(draft, "maxPrice");
   const { errorOf, field, settle } = useDraftNumbers(draft, setDraft);
-  const unreadable = errorOf("maxPrice");
-  const error = unreadable ?? priceRangeError(draft);
+  const error = errorOf("maxPrice");
   const errorId = useId();
   return (
     <PopoverPrimitive.Root onOpenChange={settle}>
       <PopoverPrimitive.Trigger asChild>
-        <button type="button" className={chipClass(max != null || unreadable != null)}>
+        <button type="button" className={chipClass(max != null || error != null)}>
           Mise à prix max.
-          {unreadable ? " · à corriger" : max != null ? ` · ${compactPrice(max)}` : null}
+          {error ? " · à corriger" : max != null ? ` · ${compactPrice(max)}` : null}
           <ChevronDown className="h-4 w-4" aria-hidden />
         </button>
       </PopoverPrimitive.Trigger>
@@ -280,7 +279,7 @@ function MaxPriceChip({
           <label className="grid gap-1.5">
             <span className="font-semibold text-brand-navy">Mise à prix maximum (€)</span>
             <input
-              {...field("maxPrice", errorId, error != null)}
+              {...field("maxPrice", errorId)}
               placeholder="Aucun"
               className="form-input h-11"
             />
@@ -308,7 +307,7 @@ function SaleDateChip({
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
 }) {
-  const dates = saleDateRangeLabel(draft.minSaleDate, draft.maxSaleDate);
+  const dates = draftDatesLabel(draft);
   return (
     <PopoverPrimitive.Root>
       <PopoverPrimitive.Trigger asChild>

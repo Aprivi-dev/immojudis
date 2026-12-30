@@ -109,11 +109,6 @@ describe("canonicalSalesQuery", () => {
     expect(canonicalSalesQuery(new URLSearchParams("minSqft=120"))).toBeNull();
   });
 
-  it("garde les bornes inversées telles quelles quand on le demande (saisie en cours)", () => {
-    const params = new URLSearchParams("minPrice=500000&maxPrice=100000");
-    expect(canonicalSalesQuery(params, { swapInvertedRanges: false })).toBeNull();
-  });
-
   it("écrit le tri que la recherche lit : ancien nom, valeur inconnue ou par défaut", () => {
     expect(canonical("sort=date_desc&city=Pau")).toBe("sort=newest&city=Pau");
     expect(canonical("city=Pau&sort=inconnu")).toBe("city=Pau");

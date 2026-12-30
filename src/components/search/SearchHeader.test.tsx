@@ -292,6 +292,16 @@ describe("ResultsSummary (barre de liste)", () => {
   });
 });
 
+describe("ResultsSummary en panne", () => {
+  it("laisse au tri sa propre ligne sur téléphone, seulement en panne", () => {
+    const props = { displayCount: 0, isLoading: false, geocoding: false, page: 1, totalPages: 0 };
+    const { container, rerender } = render(<ResultsSummary {...props} hasError />);
+    expect(container.querySelector("p")!.className).toContain("max-sm:col-span-2");
+    rerender(<ResultsSummary {...props} />);
+    expect(container.querySelector("p")!.className).not.toContain("col-span-2");
+  });
+});
+
 describe("PriceFilter : minimum au-dessus du maximum", () => {
   it("dit que la mise à prix minimum dépasse le maximum, dans les deux présentations", () => {
     const draft = { ...emptySearchDraft(), minPrice: "300000", maxPrice: "100000" };
@@ -585,5 +595,85 @@ describe("PriceFilter : pendant la frappe", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.keyDown(min, { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+  });
+
+  it("attend aussi pour dire une fourchette inversée, sous la case et hors de la rangée", () => {
+    const draft = { ...emptySearchDraft(), minPrice: "50000", maxPrice: "30" };
+    render(<PriceFilter draft={draft} setDraft={vi.fn()} />);
+    const max = screen.getByLabelText("Prix maximum");
+    fireEvent.input(max, { target: { value: "300" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(max.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.blur(max);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("La mise à prix minimum dépasse le maximum");
+    expect(alert.parentElement!.className).toContain("absolute");
+    expect(max.getAttribute("aria-describedby")).toBe(alert.id);
+  });
+});
+
+describe("SearchHeader : champ du lieu", () => {
+  function Header({ city = "", onDraft }: { city?: string; onDraft: () => void }) {
+    const [draft, setDraft] = useState<SearchDraft>({ ...emptySearchDraft(), city });
+    return (
+      <>
+        <SearchHeader
+          draft={draft}
+          setDraft={(update) => {
+            onDraft();
+            setDraft(update);
+          }}
+          activeFiltersCount={0}
+          filtersOpen={false}
+          onFiltersOpenChange={vi.fn()}
+          onReset={vi.fn()}
+        />
+        <output data-testid="place">{JSON.stringify([draft.city, draft.query])}</output>
+      </>
+    );
+  }
+  const field = () =>
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Ville, département ou région" });
+  const place = () => JSON.parse(screen.getByTestId("place").textContent!);
+
+  it("applique la saisie, ou le champ vidé, quand il perd le focus", () => {
+    render(<Header onDraft={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: "Bordeaux" } });
+    expect(place()).toEqual(["", ""]);
+    fireEvent.blur(field());
+    expect(place()).toEqual(["Bordeaux", ""]);
+    fireEvent.change(field(), { target: { value: "Gironde" } });
+    fireEvent.blur(field());
+    expect(place()).toEqual(["", "Gironde"]);
+    fireEvent.change(field(), { target: { value: "" } });
+    fireEvent.blur(field());
+    expect(place()).toEqual(["", ""]);
+  });
+
+  it("ne réapplique rien quand la saisie est déjà appliquée", () => {
+    const onDraft = vi.fn();
+    render(<Header city="Lyon" onDraft={onDraft} />);
+    fireEvent.focus(field());
+    fireEvent.blur(field());
+    expect(onDraft).not.toHaveBeenCalled();
+    fireEvent.change(field(), { target: { value: "Bordeaux" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Bordeaux/ }));
+    fireEvent.blur(field());
+    expect(onDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("Échap remet la valeur appliquée", () => {
+    const onDraft = vi.fn();
+    render(<Header city="Lyon" onDraft={onDraft} />);
+    fireEvent.change(field(), { target: { value: "Bordeaux" } });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(field().value).toBe("Lyon");
+    fireEvent.blur(field());
+    expect(onDraft).not.toHaveBeenCalled();
+  });
+
+  it("garde une largeur minimale dans la rangée du bureau", () => {
+    render(<Header onDraft={vi.fn()} />);
+    expect(screen.getByRole("search").className).toContain("lg:min-w-44");
   });
 });

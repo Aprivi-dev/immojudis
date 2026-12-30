@@ -1,33 +1,27 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import type { HistoryMode } from "./search-page-state";
+import { useWindowHistoryEntry } from "./use-window-history-entry";
 
 /**
  * Carte mobile ouverte ou non : elle suit `?map=true` de l'adresse. L'ouvrir ajoute une entrée à
- * l'historique, « Retour » la referme. La refermer par le bouton « Liste » défait cette entrée (au
- * lieu d'en empiler une) quand c'est nous qui l'avons ajoutée ; une adresse ouverte directement sur
- * la carte se referme sans quitter la page.
+ * l'historique, « Retour » la referme, et le bouton « Liste » défait cette entrée ; une adresse ouverte
+ * directement sur la carte se referme sans quitter la page.
  */
 export function useMobileMap(
   mapInAddress: SalesSearchParams["map"],
   updateSearch: (patch: Partial<SalesSearchParams>, mode?: HistoryMode) => void,
 ) {
-  const openedByUsRef = useRef(false);
+  const entry = useWindowHistoryEntry();
   const openMap = useCallback(() => {
-    openedByUsRef.current = true;
-    updateSearch({ map: true }, "push");
-  }, [updateSearch]);
+    entry.add(() => updateSearch({ map: true }, "push"));
+  }, [entry, updateSearch]);
   const closeMap = useCallback(() => {
-    if (openedByUsRef.current) {
-      openedByUsRef.current = false;
-      window.history.back();
-      return;
-    }
-    updateSearch({ map: false });
-  }, [updateSearch]);
+    if (!entry.undo()) updateSearch({ map: false });
+  }, [entry, updateSearch]);
   useEffect(() => {
-    if (!mapInAddress) openedByUsRef.current = false;
-  }, [mapInAddress]);
+    if (!mapInAddress) entry.release();
+  }, [entry, mapInAddress]);
 
   return { open: Boolean(mapInAddress), openMap, closeMap };
 }

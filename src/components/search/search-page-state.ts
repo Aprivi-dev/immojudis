@@ -132,8 +132,9 @@ export function emptySearchDraft(): SearchDraft {
 
 /**
  * Critères de l'adresse pour les champs affichés. Une saisie illisible ou hors limites rend le critère
- * d'avant la frappe, même si un début de cette frappe a déjà été appliqué. `current` ne donne que ce
- * que les champs ne portent pas : tri, carte et nombre de résultats.
+ * d'avant la frappe, même si un début de cette frappe a déjà été appliqué. `current` donne ce que les
+ * champs ne portent pas (tri, carte, nombre de résultats) et les bornes à garder tant que celles des
+ * champs sont inversées.
  */
 export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): SalesSearchParams {
   const kept = (field: DraftNumberField) =>
@@ -143,9 +144,21 @@ export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): S
         : draft,
       field,
     );
+  const dates = orderedRange(
+    [validCalendarDay(draft.minSaleDate), validCalendarDay(draft.maxSaleDate)],
+    [current.minSaleDate, current.maxSaleDate],
+  );
+  const price = orderedRange(
+    [kept("minPrice"), kept("maxPrice")],
+    [current.minPrice, current.maxPrice],
+  );
+  const surface = orderedRange(
+    [kept("minSqft"), kept("maxSqft")],
+    [current.minSqft, current.maxSqft],
+  );
   return {
-    minSaleDate: validCalendarDay(draft.minSaleDate),
-    maxSaleDate: validCalendarDay(draft.maxSaleDate),
+    minSaleDate: dates[0],
+    maxSaleDate: dates[1],
     saleType: parseSaleType(draft.saleType),
     sort: current.sort,
     viewport: current.viewport,
@@ -156,12 +169,12 @@ export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): S
     department: cleanString(draft.department),
     tribunal: cleanString(draft.tribunal),
     query: cleanString(draft.query),
-    minPrice: kept("minPrice"),
-    maxPrice: kept("maxPrice"),
+    minPrice: price[0],
+    maxPrice: price[1],
     minBeds: kept("minBeds"),
     minBaths: kept("minBaths"),
-    minSqft: kept("minSqft"),
-    maxSqft: kept("maxSqft"),
+    minSqft: surface[0],
+    maxSqft: surface[1],
     homeTypes: draft.homeTypes.length ? draft.homeTypes : undefined,
     status: draft.status.length ? draft.status : undefined,
     keywords: cleanString(draft.keywords),
@@ -182,6 +195,16 @@ export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): S
     pepite: draft.pepite || undefined,
     visitSoon: draft.visitSoon || undefined,
   };
+}
+
+type Range<T> = readonly [min: T | undefined, max: T | undefined];
+
+function isInverted<T extends string | number>([min, max]: Range<T>): boolean {
+  return min != null && max != null && min > max;
+}
+
+function orderedRange<T extends string | number>(range: Range<T>, fallback: Range<T>): Range<T> {
+  return isInverted(range) ? fallback : range;
 }
 
 /** Écriture dans l'historique du navigateur : une nouvelle entrée, ou le remplacement de l'actuelle. */
@@ -266,10 +289,13 @@ export function draftNumberError(
   );
 }
 
-/** Un critère chiffré au moins est refusé : la recherche garde sa valeur d'avant la frappe. */
-export function hasRefusedNumber(draft: SearchDraft): boolean {
-  return (Object.keys(DRAFT_NUMBER_KINDS) as DraftNumberField[]).some(
-    (field) => draftNumberError(draft, field) != null,
+/** Une saisie au moins est refusée : la recherche garde un critère que les champs ne montrent plus. */
+export function hasRefusedEntry(draft: SearchDraft): boolean {
+  return (
+    saleDatesError(draft) != null ||
+    (Object.keys(DRAFT_NUMBER_KINDS) as DraftNumberField[]).some(
+      (field) => (draftNumberError(draft, field) ?? draftRangeError(draft, field)) != null,
+    )
   );
 }
 
@@ -284,22 +310,43 @@ export function draftNumber<F extends DraftNumberField>(
   return kind === "amount" ? Math.round(value) : value;
 }
 
-const MIN_PRICE_ABOVE_MAX_MESSAGE = "La mise à prix minimum dépasse le maximum";
+const DRAFT_NUMBER_RANGES: readonly {
+  min: DraftNumberField;
+  max: DraftNumberField;
+  inverted: string;
+}[] = [
+  { min: "minPrice", max: "maxPrice", inverted: "La mise à prix minimum dépasse le maximum" },
+  { min: "minSqft", max: "maxSqft", inverted: "La surface minimum dépasse le maximum" },
+];
 
-/** Message à afficher quand la mise à prix minimum saisie dépasse le maximum, sinon `null`. */
-export function priceRangeError(draft: Pick<SearchDraft, "minPrice" | "maxPrice">): string | null {
-  const min = draftNumber(draft, "minPrice");
-  const max = draftNumber(draft, "maxPrice");
-  return min != null && max != null && min > max ? MIN_PRICE_ABOVE_MAX_MESSAGE : null;
+const rangeOf = (field: DraftNumberField) =>
+  DRAFT_NUMBER_RANGES.find(({ min, max }) => field === min || field === max);
+
+/** Vrai pour les deux bornes d'une même fourchette. */
+export function inSameRange(a: DraftNumberField, b: DraftNumberField): boolean {
+  const range = rangeOf(a);
+  return range !== undefined && range === rangeOf(b);
 }
 
-const MIN_SURFACE_ABOVE_MAX_MESSAGE = "La surface minimum dépasse le maximum";
+/** Message quand le minimum saisi de la fourchette de ce champ dépasse son maximum, sinon `null`. */
+export function draftRangeError(draft: SearchDraft, field: DraftNumberField): string | null {
+  const range = rangeOf(field);
+  return range && isInverted([draftNumber(draft, range.min), draftNumber(draft, range.max)])
+    ? range.inverted
+    : null;
+}
 
-/** Message à afficher quand la surface minimum saisie dépasse le maximum, sinon `null`. */
-export function surfaceRangeError(draft: Pick<SearchDraft, "minSqft" | "maxSqft">): string | null {
-  const min = draftNumber(draft, "minSqft");
-  const max = draftNumber(draft, "maxSqft");
-  return min != null && max != null && min > max ? MIN_SURFACE_ABOVE_MAX_MESSAGE : null;
+/** Ce qu'il faut dire des dates de vente saisies (année incomplète, dates inversées), sinon `null`. */
+export function saleDatesError(
+  draft: Pick<SearchDraft, "minSaleDate" | "maxSaleDate">,
+): string | null {
+  const entered = [draft.minSaleDate, draft.maxSaleDate];
+  if (entered.some((day) => day && !validCalendarDay(day))) {
+    return "Écrivez les quatre chiffres de l’année";
+  }
+  return isInverted([draft.minSaleDate || undefined, draft.maxSaleDate || undefined])
+    ? "La date de début dépasse la date de fin"
+    : null;
 }
 
 function cleanString(value: string) {

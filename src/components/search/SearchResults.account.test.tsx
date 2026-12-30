@@ -58,7 +58,12 @@ function withClient(children: ReactNode) {
   );
 }
 
-function renderList(sales: AuctionSale[], locked: boolean, placement?: ReactNode) {
+function renderList(
+  sales: AuctionSale[],
+  locked: boolean,
+  placement?: ReactNode,
+  comparedSaleIds: string[] = [],
+) {
   return render(
     withClient(
       <SearchResultsList
@@ -75,7 +80,7 @@ function renderList(sales: AuctionSale[], locked: boolean, placement?: ReactNode
         hoveredSaleId={null}
         onHover={vi.fn()}
         onSelect={vi.fn()}
-        comparedSaleIds={[]}
+        comparedSaleIds={comparedSaleIds}
         comparisonDisabled={false}
         onToggleComparison={vi.fn()}
       />,
@@ -99,6 +104,18 @@ describe("compte en cours de vérification", () => {
     for (const card of screen.getAllByRole("article")) {
       expect(line.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
+  });
+});
+
+describe("ligne d'accès sous la barre du comparateur", () => {
+  it("ne remonte sur elle à aucune largeur où la barre se voit", () => {
+    const line = () => screen.getByText(FREE_LINE).className.split(/\s+/);
+    renderList([sale("sale-a"), sale("sale-b")], true);
+    expect(line()).toContain("-mt-2");
+    cleanup();
+    renderList([sale("sale-a"), sale("sale-b")], true, undefined, ["sale-a"]);
+    expect(line()).not.toContain("-mt-2");
+    expect(line()).toContain("lg:pt-2");
   });
 });
 

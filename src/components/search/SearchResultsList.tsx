@@ -202,8 +202,11 @@ export function SearchResultsList({
 
       {(locked || analysisLocked) && sales.length > 0 ? (
         // Une fois pour toute la liste, quel que soit l'affichage. La ligne garde sa place tant que les
-        // droits du compte se lisent : son texte n'abaisse pas la liste en arrivant.
-        <p className={`-mt-2 min-h-7 pb-2 text-caption text-ink-soft ${LIST_INSET_CLASSES}`}>
+        // droits du compte se lisent : son texte n'abaisse pas la liste en arrivant. Remontée vers la barre de
+        // liste, sauf sous la barre du comparateur, qu'elle ne doit pas toucher.
+        <p
+          className={`${comparedSaleIds.length > 0 ? "max-lg:-mt-2 lg:pt-2" : "-mt-2"} min-h-7 pb-2 text-caption text-ink-soft ${LIST_INSET_CLASSES}`}
+        >
           {accessLine}
         </p>
       ) : null}

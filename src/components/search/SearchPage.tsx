@@ -95,6 +95,8 @@ import { useCompareFromAddress } from "./use-compare-from-address";
 import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
 import { useMobileMap } from "./use-mobile-map";
+import { usePageWindow } from "./use-page-window";
+import { writeLater } from "./write-later";
 import { useViewportWrite } from "./use-viewport-write";
 import { MobileMapBand } from "./MapPreview";
 import { MobileMapDialog } from "./MobileMapDialog";
@@ -234,6 +236,11 @@ export function SearchPage({
   const currentHref = withoutAlertRequest(queryString ? `${pathname}?${queryString}` : pathname);
   // Cartes, liste ou agenda : lu dans l'adresse (`?view=…`), hors des filtres de la recherche.
   const resultsView = useResultsView();
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  // Filtres et comparateur : sur téléphone, « Retour » les referme au lieu de quitter la page.
+  const { openedWindow, openWindow, closeWindow, writePageAddress } = usePageWindow<
+    "filters" | "comparison"
+  >(!isDesktop);
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
   // The filters live in the URL: updating them rewrites the query string in place, without a
   // server round trip. Next.js keeps `useSearchParams` in sync with `history.replaceState`.
@@ -243,11 +250,9 @@ export function SearchPage({
   // « replace » remplace l'adresse (saisie en cours : une frappe n'empile rien).
   const writeAddress = useCallback(
     (record: SalesSearchUrlRecord, mode: HistoryMode) => {
-      const url = keepAlertRequest(pathWithSearch(pathname, record));
-      if (mode === "push") window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
+      writePageAddress(keepAlertRequest(pathWithSearch(pathname, record)), mode);
     },
-    [pathname],
+    [pathname, writePageAddress],
   );
   const replaceSearch = useCallback(
     (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
@@ -260,16 +265,8 @@ export function SearchPage({
   // l'agenda remplace, un `view` répété) est ramenée à ce que la recherche retient réellement, à
   // chaque changement d'adresse (arrivée, retour dans l'historique, lien suivi) : l'adresse partagée
   // dit la même chose que la liste affichée.
-  // Bornes inversées (`minPrice=500000&maxPrice=100000`) : échangées à l'arrivée sur la page seulement.
-  // Pendant la saisie, l'adresse suit les champs tels qu'ils sont tapés (un minimum provisoirement
-  // au-dessus du maximum) et le message de la fourchette le dit : on n'échange pas les champs sous les doigts.
-  const canonicalChecked = useRef(false);
   useEffect(() => {
-    const arrival = !canonicalChecked.current;
-    canonicalChecked.current = true;
-    const canonical = canonicalSalesQuery(new URLSearchParams(queryString), {
-      swapInvertedRanges: arrival,
-    });
+    const canonical = canonicalSalesQuery(new URLSearchParams(queryString));
     if (!canonical) return;
     const next = canonical.toString();
     window.history.replaceState(
@@ -285,13 +282,17 @@ export function SearchPage({
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const [mapViewport, setMapViewport] = useState<MapViewportChange | null>(null);
   const [wideMap, setWideMap] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersOpen = openedWindow === "filters";
   // Bouton qui a ouvert la fenêtre des filtres : le focus y revient à sa fermeture (Échap compris).
   const filtersTriggerRef = useRef<HTMLElement | null>(null);
-  const changeFiltersOpen = useCallback((open: boolean, trigger?: HTMLElement) => {
-    if (open && trigger) filtersTriggerRef.current = trigger;
-    setFiltersOpen(open);
-  }, []);
+  const changeFiltersOpen = useCallback(
+    (open: boolean, trigger?: HTMLElement) => {
+      if (!open) return closeWindow();
+      if (trigger) filtersTriggerRef.current = trigger;
+      openWindow("filters");
+    },
+    [closeWindow, openWindow],
+  );
   const updateSearch = useCallback(
     (patch: Partial<SalesSearchParams>, mode: HistoryMode = "replace") => {
       const next = mergeSalesSearch(searchRef.current, patch);
@@ -305,8 +306,6 @@ export function SearchPage({
     [updateSearch],
   );
   const mobileMap = useMobileMap(search.map, updateSearch);
-  // Fenêtre du comparateur : ouverte par la barre (bureau) ou par la pastille de la barre basse.
-  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [dpeExplorerOpen, setDpeExplorerOpen] = useState(false);
   const [statisticsOpen, setStatisticsOpen] = useState(false);
@@ -318,7 +317,6 @@ export function SearchPage({
   const firstDraftSync = useRef(true);
   const [center, setCenter] = useState<GeoPoint | null>(null);
   const [geocoding, setGeocoding] = useState(false);
-  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   // Sur bureau, la carte (mapbox-gl + points) ne se télécharge ni ne s'initialise qu'au premier
   // geste fait DANS sa zone (appui, molette, toucher) ou au bouton « Afficher la carte » (voir
   // `useFirstGestureStart`, `MapPreview`, `DesktopMapZone`) : ni le défilement de la liste, ni le
@@ -340,7 +338,6 @@ export function SearchPage({
     searchRef.current = search;
   }, [search]);
 
-  const draftSignature = useMemo(() => JSON.stringify(draft), [draft]);
   const ownDraftNavigations = useRef(new Set<string>());
   const searchDraftSignature = useMemo(() => JSON.stringify(searchToDraft(search)), [search]);
 
@@ -364,7 +361,7 @@ export function SearchPage({
       return;
     }
 
-    const timeout = window.setTimeout(() => {
+    return writeLater(() => {
       const nextSearch = draftToSearch(draft, searchRef.current);
       if (placeChanged(searchRef.current, nextSearch)) Object.assign(nextSearch, LEAVE_MAP_SEARCH);
       const currentRecord = salesSearchToUrlRecord(searchRef.current);
@@ -374,9 +371,7 @@ export function SearchPage({
       // Un choix (type de vente, case, classe…) est une étape de l'historique, une saisie non.
       replaceSearch(nextRecord, historyModeForDraftChange(searchToDraft(searchRef.current), draft));
     }, 320);
-
-    return () => window.clearTimeout(timeout);
-  }, [draft, draftSignature, replaceSearch]);
+  }, [draft, replaceSearch]);
 
   useEffect(() => {
     if (!search.aroundAddress) {
@@ -469,7 +464,6 @@ export function SearchPage({
     isFetching,
     isLoading,
     isPlaceholderData,
-    refetch: refetchSales,
   } = useQuery({
     queryKey: salesSearchQueryKey(filteredKey(searchKeySignature, rowFilter), catalogScope),
     placeholderData: (previous, query) =>
@@ -1306,8 +1300,8 @@ export function SearchPage({
               onRemove={comparison.remove}
               onClear={comparison.clear}
               onRestore={comparison.replace}
-              open={comparisonOpen}
-              onOpenChange={setComparisonOpen}
+              open={openedWindow === "comparison"}
+              onOpenChange={(open) => (open ? openWindow("comparison") : closeWindow())}
               hideWhenEmpty
             />
 
@@ -1318,7 +1312,13 @@ export function SearchPage({
               analysisLocked={isDiscovery && !publicListShown}
               isLoading={isInitialLoading}
               error={pageOutOfRange ? null : error}
-              onRetry={() => void refetchSales()}
+              // Le total et les autres lectures échouent souvent avec la liste : tout ce qui a échoué repart.
+              onRetry={() =>
+                void queryClient.refetchQueries({
+                  type: "active",
+                  predicate: (query) => query.state.status === "error",
+                })
+              }
               selectedSaleId={selectedSaleId}
               hoveredSaleId={hoveredSaleId}
               onHover={setHoveredSaleId}
@@ -1462,7 +1462,7 @@ export function SearchPage({
             setDraft={setDraft}
             activeFiltersCount={activeFiltersCount}
             resultCount={filtersResultCount}
-            onClose={() => setFiltersOpen(false)}
+            onClose={closeWindow}
             onReset={resetFilters}
             returnFocusRef={filtersTriggerRef}
           />
@@ -1470,7 +1470,7 @@ export function SearchPage({
 
         <MobileMapToggle
           comparedCount={comparison.items.length}
-          onOpenComparison={() => setComparisonOpen(true)}
+          onOpenComparison={() => openWindow("comparison")}
           // Le module de la carte (et Mapbox GL) se télécharge dès l'appui, pendant que le doigt se
           // relève : la carte est prête, ou presque, au moment du clic.
           onPreloadMap={preloadMapModules}

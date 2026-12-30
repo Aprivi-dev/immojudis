@@ -247,6 +247,124 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
   });
 });
 
+describe("/sales sur téléphone : « Retour » referme les filtres et le comparateur", () => {
+  /** « Retour » du navigateur : comme Next, l'adresse retrouvée passe dans `useSearchParams`. */
+  async function goBack() {
+    const landed = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    await act(async () => {
+      window.history.back();
+      await landed;
+      state.listeners.forEach((listener) => listener());
+    });
+  }
+  const filtersDialog = () => screen.queryByRole("dialog", { name: "Tous les filtres" });
+  async function openFilters() {
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Filtres rapides" })).getByRole("button", {
+        name: /^Filtres/,
+      }),
+    );
+    // La fenêtre se télécharge à la première ouverture.
+    return screen.findByRole("button", { name: "Fermer" }, { timeout: 10_000 });
+  }
+
+  it("referme les filtres sans changer d'adresse", async () => {
+    renderSales("/sales?city=Pau", { desktop: false });
+    await openFilters();
+    expect(pushStateCalls()).toHaveLength(1);
+    await goBack();
+    expect(filtersDialog()).toBeNull();
+    expect(window.location.search).toBe("?city=Pau");
+  });
+
+  it("garde les critères choisis dans la fenêtre, en une seule étape que « Retour » défait", async () => {
+    renderSales("/sales", { desktop: false });
+    await openFilters();
+    const inWindow = within(filtersDialog()!);
+    fireEvent.click(inWindow.getByRole("button", { name: "Au tribunal" }));
+    await waitFor(() => expect(window.location.search).toBe("?saleType=tribunal"));
+    fireEvent.click(inWindow.getByRole("button", { name: "Maison" }));
+    await waitFor(() => expect(window.location.search).toContain("homeTypes=house"));
+    expect(pushStateCalls()).toHaveLength(1);
+
+    await goBack();
+    expect(filtersDialog()).toBeNull();
+    expect(window.location.search).toContain("saleType=tribunal");
+    expect(window.location.search).toContain("homeTypes=house");
+
+    await goBack();
+    expect(window.location.search).toBe("");
+  });
+
+  it("« Fermer » défait l'entrée ajoutée, sauf si des critères ont changé", async () => {
+    renderSales("/sales", { desktop: false });
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    fireEvent.click(await openFilters());
+    expect(back).toHaveBeenCalledTimes(1);
+
+    const close = await openFilters();
+    fireEvent.click(within(filtersDialog()!).getByRole("button", { name: "Au tribunal" }));
+    await waitFor(() => expect(window.location.search).toBe("?saleType=tribunal"));
+    fireEvent.click(close);
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toBe("?saleType=tribunal");
+  });
+
+  it("referme le comparateur", async () => {
+    renderSales("/sales", { desktop: false });
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Comparer Appartement/ }))[0]);
+    // La pastille du téléphone : la barre, masquée par le CSS, a un bouton du même nom.
+    const pill = () => document.querySelector("[data-comparison-pill]");
+    await waitFor(() => expect(pill()).not.toBeNull());
+    fireEvent.click(pill()!);
+    await screen.findByRole("dialog");
+    await goBack();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.pathname).toBe("/sales");
+  });
+
+  it("n'ajoute aucune entrée sur grand écran", async () => {
+    renderSales("/sales");
+    fireEvent.click(screen.getByRole("button", { name: /^Tous les filtres/ }));
+    await screen.findByRole("button", { name: "Fermer" });
+    expect(pushStateCalls()).toEqual([]);
+  });
+});
+
+describe("/sales : ville tapée sans la valider", () => {
+  it("s'applique à la sortie du champ, en une seule recherche", async () => {
+    renderSales("/sales");
+    const place = screen.getByRole("textbox", { name: "Ville, département ou région" });
+    fireEvent.change(place, { target: { value: "Bordeaux" } });
+    fireEvent.blur(place);
+    fireEvent.click(screen.getByRole("button", { name: "Rechercher la localisation" }));
+    await waitFor(() => expect(pushStateCalls()).toEqual(["/sales?city=Bordeaux"]));
+    await waitFor(() =>
+      expect(
+        state.fetchSearchResults.mock.calls.filter(([args]) => args.search.city === "Bordeaux"),
+      ).toHaveLength(1),
+    );
+  });
+});
+
+describe("/sales : « Réessayer » après une panne", () => {
+  it("relance la liste et le total : la page suivante revient", async () => {
+    state.fetchSearchResults.mockRejectedValue(new Error("panne"));
+    state.fetchSearchCount.mockRejectedValue(new Error("panne"));
+    renderSales("/sales?city=Pau");
+    const retry = await screen.findByRole("button", { name: "Réessayer" });
+    expect(screen.queryByRole("link", { name: "Page suivante" })).toBeNull();
+
+    state.fetchSearchResults.mockResolvedValue(sales);
+    state.fetchSearchCount.mockResolvedValue(100);
+    fireEvent.click(retry);
+    expect(await screen.findByRole("link", { name: "Page suivante" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^100 ventes/);
+  });
+});
+
 describe("/sales : liens d'évitement", () => {
   it("propose résultats, pagination et carte, dans cet ordre, vers des cibles qui existent", () => {
     renderSales("/sales");
@@ -378,13 +496,18 @@ describe("/sales : adresse nettoyée", () => {
     );
   });
 
-  it("n'échange pas les champs pendant la saisie : le minimum provisoirement au-dessus du maximum reste", async () => {
+  it("un minimum saisi au-dessus du maximum reste dans son champ, hors de la recherche", async () => {
     renderSales("/sales?maxPrice=100000");
+    const min = screen.getByRole<HTMLInputElement>("textbox", { name: "Prix minimum" });
+    fireEvent.input(min, { target: { value: "500000" } });
     await act(async () => {
-      window.history.replaceState(null, "", "/sales?minPrice=500000&maxPrice=100000");
+      await new Promise((resolve) => setTimeout(resolve, 400));
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(window.location.search).toBe("?minPrice=500000&maxPrice=100000");
+    expect(window.location.search).toBe("?maxPrice=100000");
+    expect(min.value).toBe("500000");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.blur(min);
+    expect(screen.getByRole("alert").textContent).toBe("La mise à prix minimum dépasse le maximum");
   });
 
   it("ne touche pas à une adresse déjà claire", () => {

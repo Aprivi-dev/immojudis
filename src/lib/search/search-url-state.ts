@@ -364,7 +364,7 @@ function swapInvertedRange(record: SalesSearchUrlRecord, minKey: string, maxKey:
  * Adresse canonique d'une adresse dont un critère n'est pas pris tel quel : critère numérique à
  * valeur négative ou illisible (retirée), notation scientifique ou montant au-dessus du plafond
  * (ramené à la valeur retenue), `page=1` (retiré), mise à prix ou surface dont le minimum dépasse le
- * maximum (bornes échangées, sauf avec `swapInvertedRanges: false`) ; tri que la recherche lit
+ * maximum (bornes échangées) ; tri que la recherche lit
  * autrement (ancien nom, valeur inconnue, « relevance » par défaut, tri imposé par l'affichage) ;
  * `sort` ou `view` répété (seule la dernière valeur est lue, elle reste seule). Renvoie `null` quand
  * rien ne change. Les autres paramètres (`utm_*`, critères textuels) sont conservés tels quels.
@@ -372,19 +372,14 @@ function swapInvertedRange(record: SalesSearchUrlRecord, minKey: string, maxKey:
  * `SearchPage` l'applique à chaque changement d'adresse (arrivée, retour dans l'historique, lien
  * suivi), pas seulement à l'arrivée sur la page.
  */
-export function canonicalSalesQuery(
-  params: URLSearchParams,
-  { swapInvertedRanges = true }: { swapInvertedRanges?: boolean } = {},
-): URLSearchParams | null {
+export function canonicalSalesQuery(params: URLSearchParams): URLSearchParams | null {
   const record: Record<string, string> = {};
   params.forEach((value, key) => {
     record[key] = value;
   });
   const canonicalRecord = salesSearchToUrlRecord(validateSalesSearch(record));
-  if (swapInvertedRanges) {
-    swapInvertedRange(canonicalRecord, "minPrice", "maxPrice");
-    swapInvertedRange(canonicalRecord, "minSqft", "maxSqft");
-  }
+  swapInvertedRange(canonicalRecord, "minPrice", "maxPrice");
+  swapInvertedRange(canonicalRecord, "minSqft", "maxSqft");
 
   let changed = false;
   const next = new URLSearchParams(params);
