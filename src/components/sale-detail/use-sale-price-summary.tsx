@@ -143,12 +143,8 @@ export function useSalePriceSummary({
   const occupancyGapWithheld = marketGapWithheldReason(displaySale.occupancy_status);
   // Le niveau d'écart d'une vente non débloquée, ou la raison d'une vente ouverte sans estimation.
   const servedBand = valuePreviewResponse?.band ?? null;
-  // Réponse reçue, sans niveau ni ventes comparables : aucune estimation n'est enregistrée. Un niveau
-  // illisible alors que des ventes comparables existent n'en est pas une absence.
   const notEstimated =
-    valuePreviewResponse?.access === "teaser" &&
-    !valuePreviewResponse.band &&
-    !valuePreviewResponse.comparables;
+    valuePreviewResponse?.access === "teaser" && valuePreviewResponse.notEstimated;
   const marketGapBand: PublicMarketGapBand | null =
     servedBand && occupancyGapWithheld && isMarketGapPosition(servedBand)
       ? occupancyGapWithheld

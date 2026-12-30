@@ -27,6 +27,7 @@ import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/g
 import { cn } from "@/lib/utils";
 import { counted } from "@/lib/format/counted";
 import { safeExternalHttpUrl } from "@/lib/external-url";
+import { LOCKED_ANALYSIS_LABEL } from "@/lib/property-report/entitlements";
 import { reportIndicativeNotice, reportWording } from "@/lib/property-report/report-wording";
 import { RentSourceNotice } from "@/components/RentSourceNotice";
 import { unreliableEstimateNotes } from "@/lib/property-report/market-snapshot-reading";
@@ -775,10 +776,10 @@ function SharedSummary({ text }: { text: unknown }) {
   return summary ? <p className="mb-6 leading-relaxed">{summary}</p> : null;
 }
 
-/** La confiance d'une analyse, sous sa phrase ; sans valeur enregistrée, rien. */
+/** La confiance d'une analyse, sous sa phrase ; sans valeur enregistrée ou analyse verrouillée, rien. */
 function SharedConfidence({ label = "Confiance", value }: { label?: string; value: unknown }) {
   const confidence = textOrNull(value);
-  return confidence ? (
+  return confidence && confidence !== LOCKED_ANALYSIS_LABEL ? (
     <p className="mb-6 text-sm text-ink-soft [p+&]:-mt-4">
       {label} : {confidence}
     </p>
