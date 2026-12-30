@@ -62,7 +62,7 @@ describe("métadonnées de /offres", () => {
   it("reprend le libellé public quand l'offre est ouverte", () => {
     vi.stubEnv("NEXT_PUBLIC_ANALYSIS_OFFER_LABEL", "");
     const description = String(generateMetadata().description);
-    expect(description).toContain("59 € TTC / mois");
+    expect(description).toContain("18 € TTC / mois");
     expect(description.length).toBeLessThanOrEqual(160);
     vi.unstubAllEnvs();
   });

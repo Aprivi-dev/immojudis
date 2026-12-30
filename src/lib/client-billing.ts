@@ -23,7 +23,7 @@ export type BillingOfferResponse = {
    */
   trialAvailable: false;
   label: string;
-  /** Achat du déblocage d'une vente à l'unité : ouvert ou non, libellé (« 19 € TTC ») et montant. */
+  /** Achat du déblocage d'une vente à l'unité : ouvert ou non, libellé (« 9 € TTC ») et montant. */
   saleUnlock: { open: boolean; label: string; amountCents: number };
   /**
    * Compte connecté : montant des achats à l'unité qui serait déduit du premier mois d'abonnement

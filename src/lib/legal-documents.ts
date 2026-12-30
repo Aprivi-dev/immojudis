@@ -215,8 +215,7 @@ export const SALE_PURCHASE_TERMS_EFFECTIVE_DATE = "15 novembre 2026";
  * - Comptes existants : rien ne change pour eux (choix de la vente, confirmation). Aucun préavis de
  *   l'article 2 ou de l'article 14 n'est donc nécessaire, et aucun n'a été envoyé. Le code applique la
  *   même frontière : la version acceptée à l'inscription (`terms_version` des métadonnées du compte)
- *   doit être au moins `AUTO_UNLOCK_MIN_TERMS_VERSION` (`sale-auto-unlock.ts`, égale à cette version :
- *   un test les compare).
+ *   doit être au moins `AUTO_UNLOCK_MIN_TERMS_VERSION` (`sale-auto-unlock.ts`, égale à cette version).
  * - Points à soumettre à la relecture : consommation sans confirmation d'un avantage gratuit non
  *   renouvelable ; information donnée avant l'inscription (page Offres, formulaire) ; formulation
  *   « la première vente pouvant être débloquée ».
@@ -739,6 +738,25 @@ export const PRIVACY_THANK_YOU_EFFECTIVE_DATE = "26 décembre 2026";
  */
 export const PRIVACY_CONVERSIONS_EFFECTIVE_DATE = "28 décembre 2026";
 
+/**
+ * CGV 2026-12-30.1 : nouveaux prix (décision du propriétaire du 30/12/2026).
+ *
+ * - Article 2 bis : l'achat d'une vente à l'unité coûte 9 € TTC au lieu de 19 €.
+ * - Article 4 : l'abonnement Analyse coûte 18 € TTC par mois au lieu de 59 € (`DEFAULT_ANALYSIS_OFFER_LABEL`, lu par la
+ *   page : le texte ne change pas).
+ * - En-tête : ce qui change par rapport à la version précédente. Les dates d'application par article, toutes passées,
+ *   n'y sont plus.
+ * - Article 2 : le déblocage automatique visait « la mise en ligne de la présente version ». Il cite désormais la version
+ *   qui l'a créé (`AUTO_UNLOCK_MIN_TERMS_VERSION`) : sans cela, chaque nouvelle version aurait déplacé la frontière.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2026-12-04.1 est archivée. En vigueur à la mise en ligne, sans le préavis de l'article 14 : les prix ne
+ * valent que pour les commandes à venir, et chaque commande fait accepter la version en cours. Date de rédaction ; à
+ * décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte). Relecture d'un
+ * avocat à faire.
+ */
+export const TERMS_PRICES_EFFECTIVE_DATE = "30 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-21.1",
@@ -747,9 +765,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/legal",
   },
   terms: {
-    version: "2026-12-04.1",
-    sha256: "c07045d71c9909bbc05ca8dc7a9b55e998466eb9a6c45a3f81571485f53dae14",
-    effectiveDate: PEPITE_TERMS_EFFECTIVE_DATE,
+    version: "2026-12-30.1",
+    sha256: "c4c490180fc850e5aa9d097aabef4738f55a3b4a8f41682f0bf35bb9ea8217bf",
+    effectiveDate: TERMS_PRICES_EFFECTIVE_DATE,
     path: "/conditions-generales",
   },
   privacy: {

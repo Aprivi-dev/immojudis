@@ -849,10 +849,10 @@ describe("login page", () => {
     mocks.checkoutOpen = true;
     const open = render(<LoginPage />);
     expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Créez votre compte gratuit, puis souscrivez à l’offre Analyse depuis la page Offres (abonnement à 59\u00a0€\u00a0TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment).",
+      "Créez votre compte gratuit, puis souscrivez à l’offre Analyse depuis la page Offres (abonnement à 18\u00a0€\u00a0TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment).",
     );
     expect(open.container.textContent).toContain(
-      "(abonnement à 59\u00a0€\u00a0TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment).",
+      "(abonnement à 18\u00a0€\u00a0TTC / mois, prélevé automatiquement chaque mois jusqu’à résiliation, résiliable à tout moment).",
     );
     expect(open.container.textContent).not.toContain("pas encore");
     open.unmount();
@@ -871,7 +871,7 @@ describe("login page", () => {
     mocks.search = { mode: "investor" };
     const closed = render(<LoginPage />);
     expect(closed.container.textContent).toContain(
-      "tarif prévu : 59\u00a0€\u00a0TTC / mois, pas encore souscriptible",
+      "tarif prévu : 18\u00a0€\u00a0TTC / mois, pas encore souscriptible",
     );
     expect(closed.container.textContent).not.toContain("sur abonnement résiliable");
   });

@@ -74,7 +74,7 @@ const acknowledgement: EmailTemplateDefinition = {
             withdrawal: {
               kind: "subscription",
               subscribedAt: "2026-11-14T10:20:00Z",
-              priceLabel: "59 € TTC / mois",
+              priceLabel: "18 € TTC / mois",
             },
             message: "Je me rétracte de l’abonnement souscrit le 14 novembre.\nMerci.",
           },

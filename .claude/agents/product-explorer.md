@@ -36,7 +36,7 @@ lis les comptes-rendus récents de `docs/equipe/` pour ne pas reproposer ce qui 
 - `docs/roadmaps/decision-perimetre-2026-10-09.md` (France entière),
   `docs/roadmaps/droits-vendus-vs-livres-2026-10-09.md`,
   `docs/roadmaps/offre-pro-ventes-2026-09-23.md` (offre Pro : hypothèse à tester, rien à coder).
-- Prix : source de vérité `src/lib/analysis-offer.ts` (Analyse à 59 € TTC par mois) et
+- Prix : source de vérité `src/lib/analysis-offer.ts` (Analyse à 18 € TTC par mois) et
   `src/lib/plans.ts` ; vérifie-les avant de citer un prix.
 - Les audits de `docs/audits/` (dont `2026-10-09-plan-correctif.md`).
 

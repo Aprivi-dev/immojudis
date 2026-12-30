@@ -5,7 +5,7 @@ import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 /** Un montant et sa mention, jamais coupés en fin de ligne. */
 const withTax = (cents: number) => `${formatEuroCents(cents)}\u00a0TTC`;
 
-/** « 59 € TTC » : le prix d'un mois, contrôlé contre le Price Stripe avant chaque paiement. */
+/** « 18 € TTC » : le prix d'un mois, contrôlé contre le Price Stripe avant chaque paiement. */
 export const ANALYSIS_MONTHLY_PRICE_TEXT = withTax(ANALYSIS_RECURRING_PRICE_CENTS);
 
 /**
@@ -21,7 +21,7 @@ export function nextMonthlyCharge(start: Date): Date {
   return next;
 }
 
-/** « 59 € moins 19 € d'achats déjà payés ». */
+/** « 18 € moins 9 € d'achats déjà payés ». */
 export function paidPurchasesDeductionText(priceCents: number, deductionCents: number): string {
   return `${formatEuroCents(priceCents)} moins ${formatEuroCents(deductionCents)} d’achats déjà payés`;
 }
@@ -31,7 +31,7 @@ export type SubscriptionSchedule = {
   today: string;
   /** « 40 € TTC » ; `null` quand la déduction n'est pas connue : aucun montant n'est annoncé. */
   todayAmount: string | null;
-  /** « 59 € moins 19 € d'achats déjà payés » ; `null` sans achat déduit. */
+  /** « 18 € moins 9 € d'achats déjà payés » ; `null` sans achat déduit. */
   deduction: string | null;
   /** Date du prélèvement suivant, « 23 janvier 2027 ». */
   next: string;

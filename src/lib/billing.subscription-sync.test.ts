@@ -61,7 +61,7 @@ function subscription(overrides: Partial<Stripe.Subscription> = {}): Stripe.Subs
     metadata: { user_id: USER_ID },
     created: 1_790_000_000,
     items: {
-      data: [{ current_period_end: PERIOD_END, price: { id: "price_a", unit_amount: 5_900 } }],
+      data: [{ current_period_end: PERIOD_END, price: { id: "price_a", unit_amount: 1_800 } }],
     },
     ...overrides,
   } as unknown as Stripe.Subscription;
@@ -172,7 +172,7 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
   });
 
   it.each([
-    [{}, { kind: "renews", amountCents: 5_900 }],
+    [{}, { kind: "renews", amountCents: 1_800 }],
     [{ cancel_at_period_end: true }, { kind: "ends" }],
     [{ cancel_at: PERIOD_END }, { kind: "ends" }],
     [{ status: "past_due" }, null],
@@ -188,7 +188,7 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
           data: [
             {
               current_period_end: PERIOD_END,
-              price: { id: "price_a", unit_amount: 5_900, currency: "eur" },
+              price: { id: "price_a", unit_amount: 1_800, currency: "eur" },
             },
           ],
         } as unknown as Stripe.Subscription["items"],
@@ -658,7 +658,7 @@ describe("chemins permissifs fermés (n° 47)", () => {
     expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
   });
 
-  it("refuse l'accès au Price courant quand son montant n'est pas 59 €", async () => {
+  it("refuse l'accès au Price courant quand son montant n'est pas 18 €", async () => {
     stubRpc({ applied: true, reason: "applied" });
     const wrongAmount = withPrice({ id: "price_a", unit_amount: 3_000 });
     mocks.subscriptionsRetrieve.mockResolvedValue(wrongAmount);
@@ -670,9 +670,9 @@ describe("chemins permissifs fermés (n° 47)", () => {
     });
   });
 
-  it("accepte le Price courant à 59 €", async () => {
+  it("accepte le Price courant à 18 €", async () => {
     stubRpc({ applied: true, reason: "applied" });
-    const good = withPrice({ id: "price_a", unit_amount: 5_900 });
+    const good = withPrice({ id: "price_a", unit_amount: 1_800 });
     mocks.subscriptionsRetrieve.mockResolvedValue(good);
 
     await deliver("customer.subscription.updated", good);
@@ -685,7 +685,7 @@ describe("chemins permissifs fermés (n° 47)", () => {
   it("n'ouvre aucun accès tant qu'aucun Price n'est configuré", async () => {
     vi.stubEnv("STRIPE_ANALYSIS_PRICE_ID", "");
     stubRpc({ applied: true, reason: "applied" });
-    const active = withPrice({ id: "price_a", unit_amount: 5_900 });
+    const active = withPrice({ id: "price_a", unit_amount: 1_800 });
     mocks.subscriptionsRetrieve.mockResolvedValue(active);
 
     await deliver("customer.subscription.updated", active);

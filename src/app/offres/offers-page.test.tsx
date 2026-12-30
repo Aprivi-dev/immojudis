@@ -60,7 +60,7 @@ beforeEach(() => {
   mocks.legalReady.mockReturnValue({ ready: true, missing: [] });
   mocks.offer.mockResolvedValue({
     configured: true,
-    label: "59 € TTC / mois",
+    label: "18 € TTC / mois",
   });
 });
 afterEach(() => {
@@ -84,7 +84,7 @@ describe("page Offres", () => {
       within(table).getByRole("rowheader", { name: /Enchère plafond ou offre plafond chiffrée/ }),
     ).toBeTruthy();
 
-    expect(plain(screen.getByRole("article", { name: "Analyse" }).textContent)).toContain("59 €");
+    expect(plain(screen.getByRole("article", { name: "Analyse" }).textContent)).toContain("18 €");
     expect(await screen.findByText("Recommandée")).toBeTruthy();
   });
 
@@ -150,7 +150,7 @@ describe("page Offres", () => {
 
     mocks.offer.mockResolvedValue({
       configured: false,
-      label: "59 € TTC / mois",
+      label: "18 € TTC / mois",
     });
     render(<OffersPage />);
     expect((await screen.findByTestId("price-note")).textContent).toBe(
@@ -182,13 +182,13 @@ describe("page Offres", () => {
     expect(await screen.findByText("Recommandée")).toBeTruthy();
     cleanup();
 
-    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "18 €" });
     render(<OffersPage />);
     await screen.findByText("Tarif prévu, pas encore souscriptible");
     expect(screen.queryByText("Recommandée")).toBeNull();
     cleanup();
 
-    mocks.offer.mockResolvedValue({ configured: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: true, label: "18 €" });
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     render(<OffersPage />);
     await screen.findByText("Tarif prévu, pas encore souscriptible");
@@ -325,7 +325,7 @@ describe("page Offres", () => {
   });
 
   it("offre fermée : le tarif prévu est annoncé sans promettre un prix à payer", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "18 €" });
     const { container } = render(<OffersPage />);
     await screen.findByText("Tarif prévu, pas encore souscriptible");
     expect(container.textContent).toContain("Tarif prévu, pas encore souscriptible");
@@ -342,7 +342,7 @@ describe("page Offres", () => {
   });
 
   it("souscription fermée : « Tarif prévu » sous le prix, résilier et rembourser au futur", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "18 €" });
     const { container } = render(<OffersPage />);
     expect((await screen.findByTestId("price-note")).textContent).toBe(
       "Tarif prévu, pas encore souscriptible",
@@ -386,8 +386,8 @@ describe("page Offres", () => {
   it("achat à l'unité ouvert : la réponse renvoie aussi à l'article 6 pour l'achat", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
+      label: "18 € TTC / mois",
+      saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
     });
     const { container } = render(<OffersPage />);
     await screen.findByTestId("offers-sale-purchase-line");
@@ -515,14 +515,14 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat fermé : la page actuelle, sans ligne ni phrase ni ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      label: "59 € TTC / mois",
-      saleUnlock: { open: false, label: "19 € TTC", amountCents: 1900 },
+      label: "18 € TTC / mois",
+      saleUnlock: { open: false, label: "9 € TTC", amountCents: 900 },
     });
     const { container } = render(<OffersPage />);
     await screen.findByText("Recommandée");
     expect(screen.queryByTestId("offers-sale-purchase-line")).toBeNull();
     expect(screen.queryByTestId("offers-sale-purchase-note")).toBeNull();
-    expect(container.textContent).not.toMatch(/à l’unité|19 €/);
+    expect(container.textContent).not.toMatch(/à l’unité|9 €/);
     expect(container.textContent).toContain(
       "Pour ouvrir d’autres ventes, il faut l’offre Analyse.",
     );
@@ -531,34 +531,34 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat ouvert : la ligne sous Découverte, la phrase sous les cartes et la ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
+      label: "18 € TTC / mois",
+      saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
     });
     render(<OffersPage />);
     const line = await screen.findByTestId("offers-sale-purchase-line");
-    expect(line.textContent).toBe("Vente supplémentaire à l’unité : 19 € TTC");
+    expect(line.textContent).toBe("Vente supplémentaire à l’unité : 9 € TTC");
     expect(line.closest("article")?.getAttribute("aria-labelledby")).toBe("offre-Découverte");
     expect(screen.getByTestId("offers-sale-purchase-note").textContent).toBe(
-      "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de quatre ventes achetées à l’unité dans le même mois, l’abonnement revient moins cher.",
+      "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de trois ventes achetées à l’unité dans le même mois, l’abonnement revient moins cher.",
     );
     const table = screen.getByRole("table", {
       name: "Comparaison des offres Découverte et Analyse",
     });
     const row = within(table).getByRole("rowheader", { name: /Vente supplémentaire à l’unité/ });
-    expect(plain(row.closest("tr")?.textContent)).toContain("19 € TTC");
+    expect(plain(row.closest("tr")?.textContent)).toContain("9 € TTC");
   });
 
   it("achat ouvert : la FAQ du déblocage propose la vente à l'unité ou l'offre Analyse", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
+      label: "18 € TTC / mois",
+      saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
     });
     const { container } = render(<OffersPage />);
     await screen.findByTestId("offers-sale-purchase-line");
     const answer = faqAnswer(container, "déblocage du compte gratuit");
     expect(answer).toContain(
-      "mois après le déblocage. Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (19 € TTC la vente) ou prendre l’offre Analyse. Aucune carte bancaire",
+      "mois après le déblocage. Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (9 € TTC la vente) ou prendre l’offre Analyse. Aucune carte bancaire",
     );
     expect(answer).not.toContain("il faut l’offre Analyse");
   });
@@ -566,14 +566,14 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("le prix suit l'offre lue, et le seuil de la comparaison suit l'arithmétique des prix", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "12 € TTC", amountCents: 1200 },
+      label: "18 € TTC / mois",
+      saleUnlock: { open: true, label: "4 € TTC", amountCents: 400 },
     });
     render(<OffersPage />);
     expect((await screen.findByTestId("offers-sale-purchase-line")).textContent).toBe(
-      "Vente supplémentaire à l’unité : 12 € TTC",
+      "Vente supplémentaire à l’unité : 4 € TTC",
     );
-    // 4 × 12 € = 48 € ≤ 59 € < 5 × 12 € = 60 €.
+    // 4 × 4 € = 16 € ≤ 18 € < 5 × 4 € = 20 €.
     expect(screen.getByTestId("offers-sale-purchase-note").textContent).toBe(
       "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de cinq ventes achetées à l’unité dans le même mois, l’abonnement revient moins cher.",
     );
@@ -583,8 +583,8 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     mocks.offer.mockResolvedValue({
       configured: true,
-      label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
+      label: "18 € TTC / mois",
+      saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
     });
     render(<OffersPage />);
     await screen.findByText("Tarif prévu, pas encore souscriptible");

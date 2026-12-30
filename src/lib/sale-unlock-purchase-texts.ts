@@ -40,7 +40,7 @@ export const UNLOCK_CREDIT_CONFIRMATION_TEXT =
  * Sur la carte du déblocage gratuit, dès qu'elle s'affiche et quand l'achat à l'unité est ouvert : les
  * prix de la suite, avant que le déblocage soit utilisé (décision du 25/11/2026 : personne ne doit
  * dépenser son déblocage pour apprendre ce que coûte la vente suivante). `priceLabel` : le prix lu dans l'offre
- * (« 19 € TTC »), jamais écrit ici. `subscriptionLabel` : le libellé de l'abonnement (« 59 € TTC / mois »)
+ * (« 9 € TTC »), jamais écrit ici. `subscriptionLabel` : le libellé de l'abonnement (« 18 € TTC / mois »)
  * quand il se souscrit vraiment ; absent, l'offre Analyse est nommée sans prix.
  */
 export function unlockNextSaleText(priceLabel: string, subscriptionLabel?: string | null): string {
@@ -85,7 +85,7 @@ export type SaleUnlockPurchaseChoiceTexts = {
 
 /**
  * Ce que la carte dit de l'achat de cette vente quand le déblocage du compte gratuit a servi et que
- * l'achat est ouvert. `subscriptionLabel` : le libellé de l'abonnement (« 59 € TTC / mois »), repris
+ * l'achat est ouvert. `subscriptionLabel` : le libellé de l'abonnement (« 18 € TTC / mois »), repris
  * tel quel, quand il se souscrit vraiment ; `null` sinon. `subscriptionCents` : le prix mensuel lu
  * dans ce libellé (`null` s'il ne s'y lit pas : rien n'est déduit). `firstMonthDeductionCents` : ce
  * que le serveur déduirait du premier mois (achats à l'unité des 30 derniers jours) ; `null` : inconnu,
@@ -97,7 +97,7 @@ export function saleUnlockPurchaseChoiceTexts({
   subscriptionCents,
   firstMonthDeductionCents,
 }: {
-  /** L'achat à l'unité lu dans l'offre : prix affiché (« 19 € TTC ») et montant. */
+  /** L'achat à l'unité lu dans l'offre : prix affiché (« 9 € TTC ») et montant. */
   unit: { label: string; amountCents: number };
   subscriptionLabel: string | null;
   subscriptionCents: number | null;

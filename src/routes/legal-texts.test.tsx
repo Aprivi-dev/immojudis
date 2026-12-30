@@ -20,8 +20,10 @@ import {
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
+  TERMS_PRICES_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
 import { PREVIOUS_LEGAL_DOCUMENTS } from "@/lib/legal-documents-previous";
+import { AUTO_UNLOCK_MIN_TERMS_VERSION } from "@/lib/sale-auto-unlock";
 import { PAST_DUE_GRACE_DAYS, PLAN_LIMITS } from "@/lib/plans";
 import { FREE_SALE_UNLOCKS } from "@/lib/sale-unlocks";
 import { TermsPage } from "./conditions-generales";
@@ -107,10 +109,10 @@ describe("conditions générales", () => {
     cleanup();
     // Only a label stating the billed price (scripts/verify-required-env.mjs) and « TTC »
     // (resolveAnalysisOfferLabel) is shown; one without « TTC » gives way to the approved label.
-    vi.stubEnv("NEXT_PUBLIC_ANALYSIS_OFFER_LABEL", "59 € TTC par mois");
-    expect(pageText(<TermsPage />)).toContain("Prix de l’abonnement Analyse : 59 € TTC par mois");
+    vi.stubEnv("NEXT_PUBLIC_ANALYSIS_OFFER_LABEL", "18 € TTC par mois");
+    expect(pageText(<TermsPage />)).toContain("Prix de l’abonnement Analyse : 18 € TTC par mois");
     cleanup();
-    vi.stubEnv("NEXT_PUBLIC_ANALYSIS_OFFER_LABEL", "59 € / mois");
+    vi.stubEnv("NEXT_PUBLIC_ANALYSIS_OFFER_LABEL", "18 € / mois");
     expect(pageText(<TermsPage />)).toContain(
       `Prix de l’abonnement Analyse : ${DEFAULT_ANALYSIS_OFFER_LABEL}`,
     );
@@ -175,14 +177,16 @@ describe("conditions générales : classement, référencement et mise en avant"
     expect(text).toContain("12. Réclamations, médiation et droit applicable");
   });
 
-  it("portent la version 2026-12-04.1 (déblocage automatique de la première vente ouverte), ancrée par l'empreinte de leur source ; les 2026-11-15.3, 2026-11-15.2, 2026-11-15.1, 2026-11-10.1 et 2026-10-26.1 sont archivées", () => {
-    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-04.1");
+  it("portent la version 2026-12-30.1 (nouveaux prix), ancrée par l'empreinte de leur source ; les 2026-12-04.1, 2026-11-15.3, 2026-11-15.2, 2026-11-15.1, 2026-11-10.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
+    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-30.1");
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.version).toBe("2026-12-04.1");
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier.map((earlier) => earlier.version)).toEqual([
       "2026-11-15.3",
       "2026-11-15.2",
       "2026-11-15.1",
       "2026-11-10.1",
       "2026-10-26.1",
+      "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[0].applicableUntil).toBe(
       AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
@@ -198,19 +202,10 @@ describe("conditions générales : classement, référencement et mise en avant"
     );
   });
 
-  // Décision du propriétaire du 15/11/2026 : l'article 2 (offre Découverte) et l'article 13
-  // s'appliquent aux comptes existants dès la mise en ligne, sans ce préavis (legal-documents.ts).
-  it("gardent le préavis de 30 jours de l'article 14 pour les autres stipulations : comptes existants soumis au reste de la version au moins 30 jours après le 1er novembre 2026, dernier jour d'envoi de l'information", () => {
-    expect(LEGAL_DOCUMENTS.terms.effectiveDate).toBe("1er décembre 2026");
-    const entreeEnVigueur = dateDEffet(LEGAL_DOCUMENTS.terms.effectiveDate);
-    const informationAuPlusTard = Date.UTC(2026, 10, 1);
-    expect(entreeEnVigueur - informationAuPlusTard).toBeGreaterThanOrEqual(30 * 24 * 3600 * 1000);
-  });
-
-  it("précisent dans l'en-tête qui est soumis à quelle version, et où obtenir la précédente", () => {
+  it("précisent dans l'en-tête ce qui change, pour qui, et où obtenir la version précédente", () => {
     const text = pageText(<TermsPage />);
     expect(text).toContain(
-      `Version 2026-12-04.1, applicable dès l’inscription pour les comptes créés à partir de sa mise en ligne. Pour les comptes existants, l’article 2, pour ce qui concerne l’offre Découverte et son déblocage, s’applique à compter du ${FULL_SALE_UNLOCK_EFFECTIVE_DATE}, et l’article 13 à compter du ${FREE_UNLOCK_EFFECTIVE_DATE} ; les autres stipulations s’appliquent à compter du 1er décembre 2026. Jusqu’à cette date, la version précédente (2026-10-25.1) reste applicable aux comptes existants pour ces autres stipulations ; elle est communiquée sur demande à contact@immojudis.example. L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les comptes créés à partir de la mise en ligne de la présente version.`,
+      `Version 2026-12-30.1, applicable dès l’inscription pour les comptes créés à partir de sa mise en ligne, le ${TERMS_PRICES_EFFECTIVE_DATE}. Par rapport à la version précédente (2026-12-04.1), elle ne modifie que les prix : celui de l’achat d’une vente à l’unité (article 2 bis) et celui de l’offre Analyse (article 4). Pour les comptes existants, ces prix s’appliquent aux commandes passées à partir de cette date ; les autres stipulations restent celles de la version précédente, communiquée sur demande à contact@immojudis.example. L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les comptes créés sous la version ${AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente.`,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.applicableUntil).toBe(
       LEGAL_DOCUMENTS.terms.effectiveDate,
@@ -393,7 +388,7 @@ describe("conditions générales : un déblocage de vente en tout", () => {
     );
     // Jamais « réservé » pour un élément que le déblocage ouvre.
     const reserved = text.slice(text.indexOf("Restent réservés à l’offre Analyse :"));
-    const reservedSentence = reserved.slice(0, reserved.indexOf("Pour un compte créé à partir"));
+    const reservedSentence = reserved.slice(0, reserved.indexOf("Pour un compte créé sous"));
     for (const received of [
       "enchère plafond",
       "estimation détaillée",
@@ -424,14 +419,14 @@ describe("conditions générales : un déblocage de vente en tout", () => {
   it("disent quand le déblocage est consommé, rendu ou non, et quand un déblocage redevient disponible", () => {
     const text = pageText(<TermsPage />);
     expect(text).toContain(
-      "Pour un compte créé à partir de la mise en ligne de la présente version, le déblocage s’applique automatiquement, sans confirmation, à la première vente pouvant être débloquée dont vous ouvrez la fiche en étant connecté : il est alors consommé, et la fiche vous en informe. Vous ne choisissez donc cette vente qu’en ouvrant sa fiche. Si cette application automatique n’a pas pu se faire, la fiche propose de débloquer la vente après confirmation.",
+      "Pour un compte créé sous la version 2026-12-04.1 des présentes conditions ou une version plus récente, le déblocage s’applique automatiquement, sans confirmation, à la première vente pouvant être débloquée dont vous ouvrez la fiche en étant connecté : il est alors consommé, et la fiche vous en informe. Vous ne choisissez donc cette vente qu’en ouvrant sa fiche. Si cette application automatique n’a pas pu se faire, la fiche propose de débloquer la vente après confirmation.",
     );
     // Les comptes créés avant gardent le choix de la vente et la confirmation.
     expect(text).toContain(
-      "Pour un compte créé avant cette mise en ligne, le déblocage ouvre la vente de votre choix et n’est consommé que lorsque vous le confirmez, après affichage du nombre restant. Dans tous les cas, il n’est pas consommé en cas d’erreur technique, ni si la vente est déjà débloquée.",
+      "Pour un compte créé sous une version antérieure, le déblocage ouvre la vente de votre choix et n’est consommé que lorsque vous le confirmez, après affichage du nombre restant. Dans tous les cas, il n’est pas consommé en cas d’erreur technique, ni si la vente est déjà débloquée.",
     );
     expect(text).toContain(
-      "Un déblocage rendu ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine fiche ouverte pour un compte créé à partir de la mise en ligne de la présente version, après confirmation pour les autres comptes.",
+      "Un déblocage rendu ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine fiche ouverte pour un compte créé sous la version 2026-12-04.1 ou une version plus récente, après confirmation pour les autres comptes.",
     );
     expect(text).toContain(
       "Il est rendu automatiquement si la vente est retirée avant d’avoir lieu, par la juridiction, le notaire ou la source.",
@@ -532,7 +527,7 @@ describe("conditions générales : achat d'une vente à l'unité (article 2 bis)
       "Cet achat ouvre, pour la vente choisie, les mêmes éléments qu’un déblocage du compte gratuit (article 2), tant que la vente est en ligne sur Immojudis, dans la limite de 24 mois après le déblocage",
     );
     expect(text).toContain(
-      "Prix : 19 € TTC par vente. Ce prix est un prix final : TVA non applicable, art. 293 B du CGI. Le paiement est unique, par carte bancaire, par l’intermédiaire de Stripe",
+      "Prix : 9 € TTC par vente. Ce prix est un prix final : TVA non applicable, art. 293 B du CGI. Le paiement est unique, par carte bancaire, par l’intermédiaire de Stripe",
     );
     expect(text).toContain(
       "L’analyse de la vente est un contenu numérique fourni dès la confirmation du paiement, à la demande expresse du client. Avant le paiement, le client demande cet accès immédiat et reconnaît perdre son droit de rétractation une fois l’accès fourni (article 6). L’achat est confirmé par email.",

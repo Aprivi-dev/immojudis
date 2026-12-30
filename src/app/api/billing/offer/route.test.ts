@@ -82,11 +82,11 @@ describe("GET /api/billing/offer", () => {
     );
   });
 
-  it("annonce l'achat à l'unité (fermé par défaut, 19 €) et une déduction inconnue à un visiteur", async () => {
+  it("annonce l'achat à l'unité (fermé par défaut, 9 €) et une déduction inconnue à un visiteur", async () => {
     const response = await request();
 
     expect(await response.json()).toMatchObject({
-      saleUnlock: { open: false, label: "19 € TTC", amountCents: 1_900 },
+      saleUnlock: { open: false, label: "9 € TTC", amountCents: 900 },
       firstMonthDeductionCents: null,
     });
     expect(mocks.deduction).not.toHaveBeenCalled();
@@ -104,12 +104,12 @@ describe("GET /api/billing/offer", () => {
   it("donne au compte connecté la déduction de son premier mois, en réponse privée", async () => {
     mocks.readiness.mockReturnValue({ open: true, missing: [] });
     mocks.requireAuth.mockResolvedValue({ userId: "user-1" });
-    mocks.deduction.mockResolvedValue({ data: 3_800, error: null });
+    mocks.deduction.mockResolvedValue({ data: 900, error: null });
 
     const response = await request({ authorization: "Bearer jeton" });
 
     expect(response.status).toBe(200);
-    expect((await response.json()).firstMonthDeductionCents).toBe(3_800);
+    expect((await response.json()).firstMonthDeductionCents).toBe(900);
     expect(mocks.deduction).toHaveBeenCalledWith("preview_unit_purchase_deduction", {
       p_user_id: "user-1",
       p_now: expect.any(String),

@@ -84,7 +84,7 @@ type WithdrawnPurchase = { paidAt: string; amountCents: number };
  * Contrat visé par une rétractation, tel que la page « Renoncer au contrat » l'affiche et que l'accusé de
  * réception le reprend. Chaque donnée est nulle quand elle est inconnue (demande déposée avant qu'elle soit
  * inscrite, ou valeur illisible) : le contrat est alors désigné sans elle, jamais avec une valeur fausse.
- * - abonnement : date de souscription et prix mensuel affiché (« 59 € TTC / mois ») ;
+ * - abonnement : date de souscription et prix mensuel affiché (« 18 € TTC / mois ») ;
  * - achat : date de paiement et prix payé, et la ligne de la vente (type de bien, ville, audience).
  */
 export type WithdrawalTarget =
@@ -125,7 +125,7 @@ export function withdrawalTargetDescription(target: WithdrawalTarget): string {
 }
 
 /**
- * « Achat d’une vente à l’unité payé le 12 décembre 2026 (19,00 €) » : le contrat tel que la personne le
+ * « Achat d’une vente à l’unité payé le 12 décembre 2026 (9,00 €) » : le contrat tel que la personne le
  * choisit sur la page « Renoncer au contrat » et le retrouve dans l'accusé de réception.
  */
 export function withdrawalTargetLabel(target: WithdrawalTarget): string {
@@ -137,7 +137,7 @@ export function withdrawalTargetLabel(target: WithdrawalTarget): string {
 }
 
 /**
- * Seconde ligne du contrat : « Souscrit le 9 décembre 2026 · 59 € TTC / mois » pour l'abonnement, la ligne
+ * Seconde ligne du contrat : « Souscrit le 9 décembre 2026 · 18 € TTC / mois » pour l'abonnement, la ligne
  * de la vente pour un achat ; `null` quand rien n'est connu.
  */
 export function withdrawalTargetDetail(target: WithdrawalTarget): string | null {
