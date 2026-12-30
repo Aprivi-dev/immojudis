@@ -65,6 +65,9 @@ export const DEPARTMENT_REGIONS: ReadonlyArray<{
   { inseeCode: null, name: "Outre-mer", departments: ["971", "972", "973", "974", "976"] },
 ];
 
+/** Latitude puis longitude, en degrés. */
+export type LatLng = readonly [latitude: number, longitude: number];
+
 const REGION_BY_DEPARTMENT = new Map(
   DEPARTMENT_REGIONS.flatMap((region) =>
     region.departments.map((code) => [code, region.name] as const),
@@ -92,7 +95,7 @@ export function departmentRegionName(code: string): string | null {
  * latitude moyenne du département, arrondi au millième de degré (une centaine de mètres). Les
  * départements d'outre-mer ne sont pas sur la carte : ils sont dans la liste.
  */
-export const DEPARTMENT_CENTROIDS: Readonly<Record<string, readonly [lat: number, lon: number]>> = {
+export const DEPARTMENT_CENTROIDS: Readonly<Record<string, LatLng>> = {
   "01": [46.099, 5.348], // Ain
   "02": [49.56, 3.558], // Aisne
   "03": [46.394, 3.188], // Allier
@@ -233,14 +236,14 @@ export function projectInFranceMapInset(lat: number, lon: number): { x: number; 
   };
 }
 
-/** Rayon du plus grand rond (le département qui compte le plus de ventes), en unités de carte. */
+/** Demi-côté du plus grand carré (le département qui compte le plus de ventes), en unités de carte. */
 export const FRANCE_MAP_MAX_RADIUS = 44;
-/** Rayon d'un département sans vente : un rond vide. */
+/** Demi-côté d'un département sans vente : un carré vide. */
 export const FRANCE_MAP_EMPTY_RADIUS = 6;
 
 /**
- * Rayon d'un rond : son aire est proportionnelle au nombre de ventes, le plus grand mesurant
- * `FRANCE_MAP_MAX_RADIUS`. `null` sans vente (rond vide de rayon fixe).
+ * Demi-côté d'un carré : son aire est proportionnelle au nombre de ventes, le plus grand mesurant
+ * `FRANCE_MAP_MAX_RADIUS`. `null` sans vente (carré vide, de taille fixe).
  */
 export function franceMapRadius(count: number, maxCount: number): number | null {
   if (!(count > 0) || !(maxCount > 0)) return null;

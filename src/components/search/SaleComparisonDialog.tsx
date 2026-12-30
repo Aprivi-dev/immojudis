@@ -51,20 +51,22 @@ export default function SaleComparisonDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         // Écran très bas (zoom à 200 %) : la fenêtre entière défile, sinon il ne resterait rien au tableau.
-        className="grid max-h-[90svh] w-[calc(100%-1.5rem)] max-w-5xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-xl p-0 text-brand-navy [@media(max-height:30rem)]:block [@media(max-height:30rem)]:overflow-y-auto [&>button]:right-0.5 [&>button]:top-0.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
+        className="grid max-h-[90svh] w-[calc(100%-1.5rem)] max-w-5xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 text-brand-navy [@media(max-height:30rem)]:block [@media(max-height:30rem)]:overflow-y-auto [&>button]:right-0.5 [&>button]:top-0.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onRestoreFocus();
         }}
       >
-        <DialogHeader className="space-y-0 px-4 pb-1 pr-12 pt-3 text-left sm:px-6">
-          <DialogTitle className="text-xl font-semibold">Comparer les biens</DialogTitle>
-          <DialogDescription className="sr-only sm:not-sr-only">
+        <DialogHeader className="space-y-0 px-4 pb-3 pr-14 pt-4 text-left sm:px-6">
+          <DialogTitle className="title-row text-[clamp(26px,2.4vw,34px)]">
+            Comparer les biens
+          </DialogTitle>
+          <DialogDescription className="sr-only sm:not-sr-only sm:pt-1 sm:text-base sm:text-ink-soft">
             Les faits publiés, côte à côte. À vous de les peser.
           </DialogDescription>
-          {unlockOffered ? <p className="text-xs text-ink-soft">{ACCOUNT_ACCESS_LINE}</p> : null}
+          {unlockOffered ? <p className="text-sm text-ink-soft">{ACCOUNT_ACCESS_LINE}</p> : null}
           {items.length < 2 ? (
-            <p className="text-xs text-ink-soft">
+            <p className="text-sm text-ink-soft">
               Ajoutez un autre bien depuis la liste pour le comparer.
             </p>
           ) : null}
@@ -77,11 +79,11 @@ export default function SaleComparisonDialog({
             onRemove={onRemove}
           />
         ) : (
-          <div className="grid min-h-24 place-items-center px-4 text-center text-sm text-ink-soft">
+          <div className="grid min-h-24 place-items-center px-4 py-6 text-center">
             Restaurez une comparaison ci-dessous ou ajoutez des biens depuis le catalogue.
           </div>
         )}
-        <div className="border-t border-line-soft bg-white text-xs leading-relaxed text-ink-soft">
+        <div className="border-t border-rule bg-sand text-sm leading-relaxed text-ink-soft">
           <button
             type="button"
             aria-expanded={footerOpen}

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { Terme } from "@/components/ceiling/Terme";
 import { FEES_SIMULATOR_DEPARTMENTS } from "@/components/fees-simulator/departments";
-import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
+import { buttonClasses } from "@/components/ui/primitives";
 import { SALE_CALENDAR_DISCLAIMER } from "@/lib/sale-calendar";
 import { formatDate } from "@/lib/format";
 import {
@@ -50,45 +52,28 @@ export function HearingsView({
   const total = windows.weekCount + windows.laterCount;
   const updated = formatDate(generatedAt.toISOString(), null);
   const departments = departmentOptions(windows);
-  const listing = listHearings(windows, Object.fromEntries(tribunalPaths));
+  const listing = listHearings(windows, Object.fromEntries(tribunalPaths), generatedAt);
 
   return (
-    <PageShell
-      // Le fil d'Ariane au-dessus du titre, comme sur les autres pages (repasse design n° 41).
-      breadcrumb={
-        <nav aria-label="Fil d’Ariane" className="mb-6 text-sm text-ink-soft">
-          <ol className="flex flex-wrap items-center gap-x-2">
-            <li>
-              <Link href="/" className="hover:underline">
-                Accueil
-              </Link>
-            </li>
-            <li aria-hidden>/</li>
-            <li>
-              <Link href="/tribunaux" className="hover:underline">
-                Tribunaux
-              </Link>
-            </li>
-            <li aria-hidden>/</li>
-            <li aria-current="page">Audiences à venir</li>
-          </ol>
-        </nav>
-      }
-      eyebrow="Ventes judiciaires"
-      title={HEARINGS_PAGE_TITLE}
-      description={
-        <>
-          <p>
+    <main id="contenu">
+      <header className="grid gap-x-20 gap-y-8 px-(--page-gutter) pb-14 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)] lg:items-end lg:pb-16">
+        <div>
+          <Breadcrumb
+            trail={[{ label: "Tribunaux", href: "/tribunaux" }]}
+            current="Audiences à venir"
+          />
+          <h1 className="title-page mt-6 lg:mt-8">{HEARINGS_PAGE_TITLE}</h1>
+        </div>
+        <div className="max-w-[42rem]">
+          <p className="text-lg text-ink-soft">
             Les <Terme terme="adjudication">audiences d’adjudication</Terme> des{" "}
             {HEARINGS_WEEK_DAYS} puis des {HEARINGS_WINDOW_DAYS} prochains jours, avec la{" "}
             <Terme terme="mise-a-prix">mise à prix</Terme> de chaque bien, jour par jour et tribunal
             par tribunal.
           </p>
-          <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold text-brand-navy underline underline-offset-2">
-              À savoir avant de lire la liste
-            </summary>
-            <div className="mt-2 grid gap-2">
+          <details className="mt-6 border-b border-rule">
+            <summary className="ruled-link">À savoir avant de lire la liste</summary>
+            <div className="grid gap-3 pb-5 text-note text-ink-soft">
               <p>
                 Seules figurent les ventes au tribunal dont la date est annoncée et n’est contredite
                 par aucune source. Les ventes dont le report est connu n’y figurent pas ; une date
@@ -100,70 +85,59 @@ export function HearingsView({
               </p>
             </div>
           </details>
-        </>
-      }
-    >
-      <div className="grid gap-5">
-        {total === 0 && unavailable ? (
-          <Card as="section" aria-labelledby="indisponible">
-            <h2 id="indisponible" className="font-display text-2xl font-semibold">
-              Audiences momentanément indisponibles
-            </h2>
-            <p className="mt-3 text-ink-soft">
-              La liste des audiences n’a pas pu être lue. Réessayez dans quelques instants ou
-              consultez les ventes à venir tribunal par tribunal.
-            </p>
-          </Card>
-        ) : null}
+        </div>
+      </header>
 
-        {total === 0 && !unavailable ? (
-          <Card as="section" aria-labelledby="aucune">
-            <h2 id="aucune" className="font-display text-2xl font-semibold">
-              Aucune audience à date annoncée
-            </h2>
-            <p className="mt-3 text-ink-soft">
-              Aucune vente au tribunal n’a, pour le moment, une date d’audience annoncée dans les{" "}
-              {HEARINGS_WINDOW_DAYS} prochains jours. Le catalogue est mis à jour régulièrement.
-            </p>
-          </Card>
-        ) : null}
+      {total === 0 ? (
+        <section
+          aria-labelledby={unavailable ? "indisponible" : "aucune"}
+          className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
+        >
+          <h2 id={unavailable ? "indisponible" : "aucune"} className="title-section">
+            {unavailable
+              ? "Audiences momentanément indisponibles"
+              : "Aucune audience à date annoncée"}
+          </h2>
+          <p className="mt-5 max-w-[45rem] text-ink-soft">
+            {unavailable
+              ? "La liste des audiences n’a pas pu être lue. Réessayez dans quelques instants ou consultez les ventes à venir tribunal par tribunal."
+              : `Aucune vente au tribunal n’a, pour le moment, une date d’audience annoncée dans les ${HEARINGS_WINDOW_DAYS} prochains jours. Le catalogue est mis à jour régulièrement.`}
+          </p>
+        </section>
+      ) : (
+        // Le choix du département est dans l'adresse, lu dans le navigateur : la page reste produite
+        // à l'avance. En attendant (et pour les robots) la frontière montre la liste complète.
+        <Suspense
+          fallback={
+            <HearingsListing listing={listing} departments={departments} department={null} />
+          }
+        >
+          <HearingsFilteredListing listing={listing} departments={departments} />
+        </Suspense>
+      )}
 
-        {total > 0 ? (
-          // Le choix du département est dans l'adresse, lu dans le navigateur : la page reste produite
-          // à l'avance. En attendant (et pour les robots) la frontière montre la liste complète.
-          <Suspense
-            fallback={
-              <HearingsListing listing={listing} departments={departments} department={null} />
-            }
-          >
-            <HearingsFilteredListing listing={listing} departments={departments} />
-          </Suspense>
-        ) : null}
-
+      <div className="px-(--page-gutter)">
         {truncated ? (
-          <p className="text-sm text-ink-soft" role="note">
+          <p className="border-t border-rule py-5 text-ink-soft" role="note">
             La liste est limitée aux premières audiences ; les suivantes sont dans la recherche.
           </p>
         ) : null}
 
-        <Card as="section" aria-labelledby="suites">
-          <h2 id="suites" className="font-display text-2xl font-semibold">
-            Pour aller plus loin
-          </h2>
-          <p className="mt-3 text-ink-soft">
+        <SplitSection id="suites" title="Pour aller plus loin">
+          <p className="max-w-[45rem] text-ink-soft">
             Chaque fiche détaille la vente et permet d’ajouter l’audience à votre agenda. Pour voir
             toutes les ventes à venir, y compris celles dont la date n’est pas encore annoncée :
           </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link href="/sales" className={buttonClasses({ variant: "primary", size: "md" })}>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
               Rechercher les ventes à venir
             </Link>
-            <Link href="/tribunaux" className={buttonClasses({ variant: "secondary", size: "md" })}>
+            <Link href="/tribunaux" className={buttonClasses({ variant: "secondary", size: "lg" })}>
               Ventes par tribunal
             </Link>
           </div>
-        </Card>
+        </SplitSection>
       </div>
-    </PageShell>
+    </main>
   );
 }

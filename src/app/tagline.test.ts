@@ -6,7 +6,7 @@ const TAGLINE = "Les enchères immobilières, en toute clarté";
 const WITHOUT_COMMA = "Les enchères immobilières en toute clarté";
 
 describe("accroche unique (avec virgule)", () => {
-  it.each(["src/app/layout.tsx", "src/app/ressources/page.tsx"])("%s", (file) => {
+  it.each(["src/app/layout.tsx", "src/components/SiteFooter.tsx"])("%s", (file) => {
     const source = readFileSync(join(process.cwd(), file), "utf8");
     expect(source).toContain(TAGLINE);
     expect(source).not.toContain(WITHOUT_COMMA);

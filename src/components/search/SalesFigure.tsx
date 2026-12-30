@@ -80,7 +80,7 @@ export function SalesFigure({
               className={styles.pin}
               data-active={active || undefined}
               data-side={sides.get(pin.sale.id) ?? (pin.x > 62 ? "left" : "right")}
-              style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
+              style={{ left: `${pin.x.toFixed(2)}%`, top: `${pin.y.toFixed(2)}%` }}
             >
               {price != null && (active || sides.has(pin.sale.id)) ? (
                 <span className={styles.tag}>

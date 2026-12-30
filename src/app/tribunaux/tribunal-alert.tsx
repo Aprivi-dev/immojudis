@@ -1,6 +1,5 @@
 import { useId } from "react";
-import Bell from "lucide-react/dist/esm/icons/bell.js";
-import { Card, buttonClasses } from "@/components/ui/primitives";
+import { buttonClasses } from "@/components/ui/primitives";
 import { alertCreationLoginPath, alertCreationPath } from "@/lib/discovery-alerts";
 import { TribunalAlertChoice, type TribunalAlertOption } from "./tribunal-alert-choice";
 
@@ -21,7 +20,7 @@ function option(
 }
 
 /**
- * La seule carte d'alerte de la page d'un tribunal (repasse design n° 28) : la personne choisit ce
+ * La seule alerte de la page d'un tribunal (repasse design n° 28) : la personne choisit ce
  * que suit l'alerte, ce tribunal seulement ou tout son département, puis un seul bouton l'emmène
  * dans le parcours existant. Un visiteur passe par la connexion (motif « alerte ») et retrouve son
  * choix sur la page de confirmation (`/alertes/creer`) ; une personne connectée y va directement.
@@ -62,16 +61,20 @@ export function TribunalAlert({
   if (!options.length) return null;
 
   return (
-    <Card as="section" aria-labelledby={titleId} className="grid gap-3">
-      <h2 id={titleId} className="flex items-center gap-2 font-display text-2xl font-semibold">
-        <Bell className="size-4 shrink-0 text-gold-text" aria-hidden />
+    <section
+      aria-labelledby={titleId}
+      className="on-dark grid gap-x-16 gap-y-6 bg-brand-navy-soft px-(--page-gutter) py-16 lg:grid-cols-2 lg:py-24"
+    >
+      <h2 id={titleId} className="title-section">
         {tribunal ? TRIBUNAL_ALERT_TITLE : DEPARTMENT_ALERT_TITLE}
       </h2>
-      <TribunalAlertChoice
-        options={options}
-        buttonClassName={buttonClasses({ variant: "primary" })}
-      />
-    </Card>
+      <div className="grid max-w-xl content-start gap-5">
+        <TribunalAlertChoice
+          options={options}
+          buttonClassName={buttonClasses({ variant: "primary", size: "lg" })}
+        />
+      </div>
+    </section>
   );
 }
 

@@ -1,16 +1,9 @@
-import { Badge } from "@/components/ui/primitives";
+import { StatusPoint } from "@/components/ui/primitives";
 import type { PublicationRequestSummary } from "@/lib/publication-requests-client";
 
+/** L'état d'une demande de publication. */
 export function PublicationStatusPill({ status }: { status: PublicationRequestSummary["status"] }) {
-  const [tone, label] =
-    status === "approved"
-      ? (["success", "Validée"] as const)
-      : status === "rejected"
-        ? (["danger", "Refusée"] as const)
-        : (["warning", "En attente"] as const);
-  return (
-    <Badge tone={tone} className="shrink-0">
-      {label}
-    </Badge>
-  );
+  if (status === "approved") return <StatusPoint tone="success">Validée</StatusPoint>;
+  if (status === "rejected") return <StatusPoint tone="danger">Refusée</StatusPoint>;
+  return <StatusPoint tone="warning">En attente</StatusPoint>;
 }

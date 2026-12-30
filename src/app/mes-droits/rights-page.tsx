@@ -1,15 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
-import Clock from "lucide-react/dist/esm/icons/clock.js";
-import Send from "lucide-react/dist/esm/icons/send.js";
 import { useState } from "react";
 import { formatDate } from "@/lib/format/dates";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
-import { Badge, buttonClasses, Card, Notice, PageShell } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { Button, Notice, StatusPoint } from "@/components/ui/primitives";
 import { createPrivacyRequestClient, fetchPrivacyRequests } from "@/lib/client-api";
 import {
   PRIVACY_REQUEST_TYPE_OPTIONS as requestOptions,
@@ -21,6 +19,8 @@ import {
 } from "@/lib/privacy-request-types";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
+
+const LINK = "font-semibold underline underline-offset-4";
 
 export function RightsPage() {
   const queryClient = useQueryClient();
@@ -44,7 +44,6 @@ export function RightsPage() {
 
   return (
     <PageShell
-      eyebrow="Espace authentifié"
       title="Mes droits"
       description={
         <p>
@@ -54,32 +53,29 @@ export function RightsPage() {
         </p>
       }
     >
-      <Notice tone="info" className="mb-6" data-testid="rights-withdrawal">
+      <div className="border-y border-rule py-6 text-lg" data-testid="rights-withdrawal">
         <p>
           Vous voulez vous rétracter d’un abonnement ou d’un achat ?{" "}
-          <Link
-            href={WITHDRAWAL_PAGE_LINK.href}
-            className="font-semibold text-gold-text underline underline-offset-4"
-          >
+          <Link href={WITHDRAWAL_PAGE_LINK.href} className={LINK}>
             {WITHDRAWAL_PAGE_LINK.label}
           </Link>
         </p>
-        <p className="mt-1">
+        <p className="mt-1 text-base text-ink-soft">
           Les rétractations envoyées restent visibles ci-dessous, dans le suivi des demandes.
         </p>
-      </Notice>
-      <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
-        <Card as="section" aria-labelledby="rights-new-title" className="sm:p-6">
-          <h2 id="rights-new-title" className="font-display text-2xl font-semibold text-brand-navy">
+      </div>
+      <div className="grid gap-x-24 gap-y-16 pt-12 lg:grid-cols-2 lg:pt-18">
+        <section aria-labelledby="rights-new-title">
+          <h2 id="rights-new-title" className="title-section">
             Nouvelle demande
           </h2>
-          <label className="mt-5 grid gap-2 text-sm font-semibold text-brand-navy">
+          <label className="mt-9 grid gap-1 font-semibold">
             Nature de la demande
             <select
               value={requestType}
               onChange={(event) => setRequestType(event.target.value as RightsFormRequestType)}
               aria-describedby="rights-request-detail"
-              className="form-input font-normal"
+              className="field-line font-normal"
             >
               {requestOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -88,10 +84,10 @@ export function RightsPage() {
               ))}
             </select>
           </label>
-          <p id="rights-request-detail" className="mt-2 text-sm leading-relaxed text-ink-soft">
+          <p id="rights-request-detail" className="mt-3 leading-relaxed text-ink-soft">
             {requestOptions.find((option) => option.value === requestType)?.detail}
           </p>
-          <label className="mt-5 grid gap-2 text-sm font-semibold text-brand-navy">
+          <label className="mt-8 grid gap-1 font-semibold">
             Précisions utiles
             <textarea
               value={message}
@@ -99,101 +95,79 @@ export function RightsPage() {
               maxLength={4000}
               rows={7}
               placeholder="Décrivez les données ou la correction concernée."
-              className="form-textarea font-normal"
+              className="field-line py-2 font-normal"
             />
           </label>
-          <button
-            type="button"
+          <Button
+            size="lg"
+            variant="primary"
             disabled={mutation.isPending}
             onClick={() => mutation.mutate()}
-            className={buttonClasses({ variant: "primary", className: "mt-5 w-full" })}
+            className="mt-8 w-full sm:w-auto"
           >
-            <Send className="h-4 w-4" aria-hidden />
             {mutation.isPending ? "Enregistrement…" : "Envoyer la demande"}
-          </button>
-          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+          </Button>
+          <p className="mt-6 leading-relaxed text-ink-soft">
             Consultez la{" "}
-            <Link href="/privacy" className="text-gold-text underline">
+            <Link href="/privacy" className={LINK}>
               politique de confidentialité
             </Link>{" "}
             et les{" "}
-            <Link href="/conditions-generales" className="text-gold-text underline">
+            <Link href="/conditions-generales" className={LINK}>
               conditions générales
             </Link>
             .
           </p>
-        </Card>
+        </section>
 
-        <Card as="section" aria-labelledby="rights-follow-title" className="sm:p-6">
-          <h2
-            id="rights-follow-title"
-            className="font-display text-2xl font-semibold text-brand-navy"
-          >
+        <section aria-labelledby="rights-follow-title">
+          <h2 id="rights-follow-title" className="title-section">
             Suivi des demandes
           </h2>
           {isLoading ? (
-            <p role="status" className="mt-5 text-sm text-ink-soft">
+            <p role="status" className="mt-9 text-ink-soft">
               Chargement…
             </p>
           ) : null}
           {error ? (
-            <Notice tone="danger" role="alert" className="mt-5">
+            <Notice tone="danger" role="alert" className="mt-9">
               {userMessage(error, "Suivi indisponible")}
             </Notice>
           ) : null}
           {!isLoading && !data?.requests.length ? (
-            <p className="mt-5 text-sm text-ink-soft">Aucune demande enregistrée.</p>
+            <p className="mt-9 text-lg text-ink-soft">Aucune demande enregistrée.</p>
           ) : null}
-          <div className="mt-5 space-y-3">
-            {data?.requests.map((request) => (
-              <article key={request.id} className="rounded-lg border border-line bg-white p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold text-foreground">
-                      {requestTypeLabel(request.requestType)}
-                    </h3>
-                    <p className="mt-1 text-sm text-ink-soft">
-                      {request.requestType === "contract_withdrawal"
-                        ? `${WITHDRAWAL_RECEIPT_LABELS.sentAt} ${withdrawalSentAt(request.submittedAt)}`
-                        : `Déposée le ${formatDate(request.submittedAt)}`}
-                    </p>
+          {data?.requests.length ? (
+            <div className="mt-9 divide-y divide-rule border-y border-rule">
+              {data.requests.map((request) => (
+                <article key={request.id} className="py-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                    <h3 className="title-row">{requestTypeLabel(request.requestType)}</h3>
+                    <StatusPoint tone={request.status === "completed" ? "success" : "gold"}>
+                      {statusLabel(request.status)}
+                    </StatusPoint>
                   </div>
-                  <StatusBadge status={request.status} />
-                </div>
-                <div className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
-                  <Clock className="h-4 w-4 text-gold-text" aria-hidden />
-                  Échéance de réponse : {formatDate(request.dueAt)}
-                </div>
-                {request.message ? (
-                  <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-foreground">
-                    {request.message}
+                  <p className="mt-2 text-ink-soft">
+                    {request.requestType === "contract_withdrawal"
+                      ? `${WITHDRAWAL_RECEIPT_LABELS.sentAt} ${withdrawalSentAt(request.submittedAt)}`
+                      : `Déposée le ${formatDate(request.submittedAt)}`}
                   </p>
-                ) : null}
-                {privacyResolutionText(request.resolutionCode) ? (
-                  <p className="mt-3 text-sm font-semibold text-foreground">
-                    {privacyResolutionText(request.resolutionCode)}
-                  </p>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        </Card>
+                  <p className="text-ink-soft">Échéance de réponse : {formatDate(request.dueAt)}</p>
+                  {request.message ? (
+                    <p className="mt-3 line-clamp-3 leading-relaxed">{request.message}</p>
+                  ) : null}
+                  {privacyResolutionText(request.resolutionCode) ? (
+                    <p className="mt-3 font-semibold">
+                      {privacyResolutionText(request.resolutionCode)}
+                    </p>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          ) : null}
+        </section>
       </div>
     </PageShell>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const terminal = status === "completed";
-  return (
-    <Badge tone={terminal ? "success" : "gold"} className="shrink-0">
-      {terminal ? (
-        <CheckCircle className="h-4 w-4" aria-hidden />
-      ) : (
-        <Clock className="h-4 w-4" aria-hidden />
-      )}
-      {statusLabel(status)}
-    </Badge>
   );
 }
 

@@ -13,6 +13,7 @@ import {
 import { formatDate } from "@/lib/format";
 import { counted } from "@/lib/format/counted";
 import Link from "next/link";
+import { buttonClasses } from "@/components/ui/primitives";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import type {
   SaleAnalysisSet,
@@ -42,14 +43,14 @@ export function SavedSaleComparisons({
 }) {
   if (!userId) {
     return (
-      <div className="rounded-lg border border-line-soft bg-white p-3">
+      <div>
         <p className="font-semibold text-brand-navy">Retrouver cette comparaison plus tard</p>
-        <p className="mt-1 text-ink-soft">
+        <p className="mt-1">
           Créez un compte gratuit pour enregistrer une comparaison de trois biens et la partager.
         </p>
         <Link
           href={loginPathWithRedirect(localRedirect(returnTo))}
-          className="mt-2 inline-flex min-h-11 items-center rounded-full bg-ink-black px-3 font-semibold text-white"
+          className={buttonClasses({ variant: "primary", className: "mt-3" })}
         >
           Se connecter ou créer un compte
         </Link>
@@ -159,23 +160,23 @@ function AuthenticatedSavedSaleComparisons({
   const canSave = items.length > 0 && saveName.length >= 2;
 
   return (
-    <div className="rounded-lg border border-line-soft bg-white p-3 text-brand-navy">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-[14rem] flex-1 text-xs font-semibold">
+    <div className="text-brand-navy">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+        <label className="min-w-[14rem] flex-1 font-semibold">
           Nom de la comparaison
           <input
             value={name}
             onChange={(event) => setName(event.target.value.slice(0, 140))}
             disabled={Boolean(existingSingleSet)}
             maxLength={140}
-            className="mt-1 min-h-11 w-full rounded-md border border-line bg-white px-3 font-normal focus:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:bg-surface-muted"
+            className="field-line font-normal disabled:text-ink-soft"
           />
         </label>
         <button
           type="button"
           onClick={() => saveMutation.mutate()}
           disabled={!canSave || saveMutation.isPending || setsQuery.isLoading}
-          className="min-h-11 rounded-full bg-ink-black px-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          className={buttonClasses({ variant: "primary" })}
         >
           {saveMutation.isPending
             ? "Enregistrement…"
@@ -184,33 +185,33 @@ function AuthenticatedSavedSaleComparisons({
               : "Enregistrer"}
         </button>
       </div>
-      <p className="mt-1 text-xs text-ink-soft">
+      <p className="mt-2 text-ink-soft">
         {setsQuery.data?.limit == null
           ? "Comparaisons enregistrées sans limite fixe."
           : `${savedSets.length}/${setsQuery.data?.limit ?? 1} comparaison enregistrée · ${setsQuery.data?.itemLimit ?? 3} biens maximum.`}
       </p>
 
       {setsQuery.isError ? (
-        <p role="alert" className="mt-2 text-xs font-semibold text-red-700">
+        <p role="alert" className="mt-3 font-semibold text-danger">
           {userMessage(setsQuery.error, "Chargement des sauvegardes impossible.")}
         </p>
       ) : null}
 
       {shareLink ? (
-        <label className="mt-3 block text-xs font-semibold">
+        <label className="mt-5 block font-semibold">
           Lien de partage · valable 30 jours
           <input
             readOnly
             value={shareLink.url}
             onFocus={(event) => event.currentTarget.select()}
-            className="mt-1 min-h-11 w-full rounded-md border border-line px-3 font-normal"
+            className="field-line font-normal"
           />
         </label>
       ) : null}
 
       {savedSets.length ? (
         <ul
-          className="mt-3 max-h-36 space-y-2 overflow-y-auto pr-1"
+          className="mt-5 max-h-44 divide-y divide-rule overflow-y-auto border-y border-rule pr-1"
           aria-label="Comparaisons enregistrées"
         >
           {savedSets.map((set) => (
@@ -244,7 +245,7 @@ function AuthenticatedSavedSaleComparisons({
           ))}
         </ul>
       ) : setsQuery.isLoading ? (
-        <p className="mt-3 text-xs text-ink-soft">Chargement de vos comparaisons…</p>
+        <p className="mt-4 text-ink-soft">Chargement de vos comparaisons…</p>
       ) : null}
     </div>
   );
@@ -266,16 +267,16 @@ function SavedComparisonRow({
   onDelete: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-tint px-3 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-6 py-2">
       <div>
         <p className="font-semibold">{set.name}</p>
-        <p className="text-xs text-ink-soft">
+        <p className="text-ink-soft">
           {counted(readSaleComparisonSnapshot(set.summary_snapshot).length, "bien")} · mise à jour
           le {formatDate(set.updated_at)}
           {set.sharing.enabled ? ` · lien actif jusqu’au ${formatDate(set.sharing.expiresAt)}` : ""}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center gap-x-5">
         <SmallButton disabled={busy} onClick={onRestore}>
           Restaurer
         </SmallButton>
@@ -311,7 +312,7 @@ function SmallButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`min-h-11 rounded-md px-2 text-xs font-semibold disabled:opacity-50 ${tone === "danger" ? "text-red-700" : "text-brand-navy"}`}
+      className={`text-action cursor-pointer disabled:opacity-50 ${tone === "danger" ? "text-danger" : ""}`}
     >
       {children}
     </button>

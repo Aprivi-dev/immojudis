@@ -15,6 +15,7 @@ import { OBSERVATORY_EDITION } from "@/lib/observatory";
  * - `{{@edition}}`, `{{@auteur}}`, `{{@editeur}}`, `{{@contact}}`, `{{@licence}}` : les choix de
  *   `OBSERVATORY_EDITION`.
  * - `[[graphique:…]]`, `[[tableau:…]]`, `[[bloc:…]]`, seuls sur leur ligne : ce que la page y place.
+ * - `[[dessin:…]]` : le dessin du paragraphe qui précède, à l'écran seulement.
  * - `> [!citer]` : la citation qui suit porte un bouton de copie.
  */
 export type Inline =
@@ -32,7 +33,7 @@ export type Block =
   | { kind: "list"; ordered: boolean; items: Inline[][] }
   | { kind: "quote"; copyable: boolean; paragraphs: Inline[][] }
   | { kind: "table"; headers: Inline[][]; rows: Inline[][][] }
-  | { kind: "graphique" | "tableau" | "bloc"; id: string };
+  | { kind: "graphique" | "tableau" | "bloc" | "dessin"; id: string };
 
 export type StudySection = { id: string; title: string; blocks: Block[] };
 
@@ -186,9 +187,9 @@ export function parseStudy(markdown: string): Study {
       blocks.push({ kind: "subheading", id: slug(inlineText(content)), content });
       index += 1;
     } else if (line.startsWith("[[")) {
-      const slot = /^\[\[(graphique|tableau|bloc):([\w-]+)\]\]$/.exec(line);
+      const slot = /^\[\[(graphique|tableau|bloc|dessin):([\w-]+)\]\]$/.exec(line);
       if (!slot) return refuse(index, "emplacement inconnu");
-      blocks.push({ kind: slot[1] as "graphique" | "tableau" | "bloc", id: slot[2] });
+      blocks.push({ kind: slot[1] as "graphique" | "tableau" | "bloc" | "dessin", id: slot[2] });
       index += 1;
     } else if (/^([-*_])\1{2,}$/.test(line)) {
       refuse(index, "trait de séparation non prévu");

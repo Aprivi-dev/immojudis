@@ -38,9 +38,9 @@ export function AuthConnectionBanner({
       tone="warning"
       role="alert"
       data-testid="auth-connection-banner"
-      className={`mx-auto flex max-w-[1260px] flex-wrap items-center gap-3 ${className}`}
+      className={`flex flex-wrap items-center gap-3 ${className}`}
     >
-      <p className="font-medium">
+      <p className="font-semibold">
         {expired
           ? "Votre session a expiré. Reconnectez-vous pour continuer."
           : "Nous n’avons pas pu vérifier votre connexion."}
@@ -51,11 +51,11 @@ export function AuthConnectionBanner({
         </Button>
       )}
       {onReconnect ? (
-        <Button variant={expired ? "dark" : "secondary"} onClick={onReconnect}>
+        <Button variant={expired ? "primary" : "secondary"} onClick={onReconnect}>
           Se reconnecter
         </Button>
       ) : (
-        <a href={href} className={buttonClasses({ variant: expired ? "dark" : "secondary" })}>
+        <a href={href} className={buttonClasses({ variant: expired ? "primary" : "secondary" })}>
           Se reconnecter
         </a>
       )}

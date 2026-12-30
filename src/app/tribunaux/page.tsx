@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { PointMap } from "@/components/PointMap";
 import { PublicTribunalActivitySection } from "@/components/PublicTribunalActivity";
 import { TribunalJudicialActivityExplorer } from "@/components/TribunalJudicialActivityExplorer";
 import { TribunalSectorAlert } from "@/components/TribunalSectorAlert";
+import { FRANCE_SHAPE, tribunalPlace } from "@/lib/department-points.server";
 import { serverEnv } from "@/lib/env";
 import { pageMetadata } from "@/lib/page-metadata";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
@@ -46,6 +48,16 @@ export default async function Page() {
       <BreadcrumbJsonLd trail={[{ name: "Tribunaux", path: "/tribunaux" }]} />
       <TribunalJudicialActivityExplorer
         adjudicationStatisticsEnabled={adjudication}
+        map={
+          <PointMap
+            shape={FRANCE_SHAPE}
+            sales={publicActivity.flatMap((activity) => {
+              const place = tribunalPlace(activity);
+              return place ? [place] : [];
+            })}
+            className="text-brand-navy/30 [--map-height:24rem] lg:[--map-height:36rem]"
+          />
+        }
         publicActivity={
           <>
             <PublicTribunalActivitySection

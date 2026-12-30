@@ -52,7 +52,7 @@ describe("page d'erreur", () => {
 });
 
 describe("gabarit commun des pages d'état (repasse design n° 37)", () => {
-  it("met la page 404 et la page d'erreur dans la même carte, avec le même titre de page", () => {
+  it("met la page 404 et la page d'erreur dans la même mise en page, avec le même titre de page", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { unmount } = render(<NotFound />);
     const notFoundTitle = screen.getByRole("heading", { level: 1 });

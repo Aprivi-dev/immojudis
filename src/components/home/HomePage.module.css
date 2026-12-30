@@ -18,7 +18,7 @@
   --home-ochre: #a9853f;
   /* La moulure et le filet du retable. */
   --home-gilt: #8a6a32;
-  --home-gilt-light: #d8b76a;
+  --home-gilt-light: var(--gilt);
   overflow-x: clip;
   background: var(--background);
   color: var(--brand-navy);

@@ -19,6 +19,9 @@ function steps() {
     .filter((item) => item.parentElement?.tagName === "OL");
 }
 
+/** Les espaces insécables de la mise en page ne comptent pas. */
+const plain = (text: string | null) => (text ?? "").replace(/\s/g, " ");
+
 describe("page Préparer une enchère", () => {
   it("présente les étapes dans l'ordre de la table", () => {
     render(<Page />);
@@ -36,9 +39,9 @@ describe("page Préparer une enchère", () => {
     PREPARATION_STEPS.forEach((step, index) => {
       const links = within(items[index]!)
         .getAllByRole("link")
-        .map((link) => [link.textContent, link.getAttribute("href")]);
+        .map((link) => [plain(link.textContent), link.getAttribute("href")]);
       expect(links, step.id).toEqual([
-        ...preparationStepArticles(step.id).map((article) => [article.title, article.href]),
+        ...preparationStepArticles(step.id).map((article) => [plain(article.title), article.href]),
         ...step.tools.map((tool) => [tool.label, tool.href]),
       ]);
     });

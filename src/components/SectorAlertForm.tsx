@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import Bell from "lucide-react/dist/esm/icons/bell.js";
-import { Badge, Button, Card, buttonClasses } from "@/components/ui/primitives";
+import { Button, buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useCreateAlert } from "@/hooks/use-create-alert";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
@@ -12,6 +11,7 @@ import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-text
 import { FEES_SIMULATOR_DEPARTMENTS } from "@/components/fees-simulator/departments";
 import { alertCreationPath, publicAlertCriteria } from "@/lib/discovery-alerts";
 import type { SalesSearchUrlRecord } from "@/lib/search/search-url-state";
+import { cn } from "@/lib/utils";
 
 /**
  * Création d'une alerte pour un secteur (département…) depuis une page publique ou la page de
@@ -24,12 +24,14 @@ export function SectorAlertForm({
   title = "Être prévenu des nouvelles ventes de ce secteur",
   intro,
   actionLabel = "Créer l’alerte",
+  className,
 }: {
   criteria: SalesSearchUrlRecord;
   title?: string;
   intro?: string;
   /** Libellé du bouton qui crée l'alerte. */
   actionLabel?: string;
+  className?: string;
 }) {
   const checkboxId = useId();
   const titleId = useId();
@@ -79,11 +81,11 @@ export function SectorAlertForm({
 
   if (created) {
     return (
-      <Card role="status" className="grid gap-3">
-        <h2 ref={createdTitleRef} tabIndex={-1} className="font-semibold outline-none">
+      <div role="status" className="grid gap-5">
+        <h2 ref={createdTitleRef} tabIndex={-1} className="title-section outline-none">
           Alerte créée.
         </h2>
-        <p className="text-sm text-ink-soft">
+        <p>
           {emailRecap
             ? "Les nouvelles ventes de ce secteur arriveront aussi dans votre email récapitulatif."
             : "Les nouvelles ventes de ce secteur apparaîtront dans vos alertes."}{" "}
@@ -94,7 +96,7 @@ export function SectorAlertForm({
             Voir mes alertes
           </Link>
         </div>
-      </Card>
+      </div>
     );
   }
 
@@ -107,39 +109,46 @@ export function SectorAlertForm({
   }
 
   return (
-    <Card as="section" aria-labelledby={titleId} className="grid gap-3">
-      <h2 id={titleId} className="flex items-center gap-2 font-display text-2xl font-semibold">
-        <Bell className="size-4 text-gold-text" aria-hidden />
+    <section
+      aria-labelledby={titleId}
+      className={cn("grid gap-x-16 gap-y-6 lg:grid-cols-2", className)}
+    >
+      <h2 id={titleId} className="title-section">
         {title}
       </h2>
-      {intro ? <p className="text-sm text-ink-soft">{intro}</p> : null}
-      {summary.length > 0 ? (
-        <ul aria-label="Critères de l'alerte" className="flex flex-wrap gap-2">
-          {summary.map((criterion) => (
-            <li key={criterion}>
-              <Badge>{criterion}</Badge>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex items-start gap-3">
-        <input
-          id={checkboxId}
-          type="checkbox"
-          checked={emailRecap}
-          onChange={(event) => setEmailRecap(event.target.checked)}
-          className="mt-1 size-5 shrink-0 accent-[var(--gold)]"
-        />
-        <label htmlFor={checkboxId} className="min-h-11 text-sm">
-          <span className="font-semibold">{emailConsentText.label}</span>
-          <span className="block text-ink-soft">{emailConsentText.help}</span>
-        </label>
+      <div className="grid max-w-xl content-start gap-5">
+        {intro ? <p>{intro}</p> : null}
+        {summary.length > 0 ? (
+          <ul
+            aria-label="Critères de l'alerte"
+            className="divide-y divide-rule border-y border-rule font-semibold"
+          >
+            {summary.map((criterion) => (
+              <li key={criterion} className="py-2.5">
+                {criterion}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex items-start gap-3">
+          <input
+            id={checkboxId}
+            type="checkbox"
+            checked={emailRecap}
+            onChange={(event) => setEmailRecap(event.target.checked)}
+            className="mt-1 size-5 shrink-0 accent-[var(--gold)]"
+          />
+          <label htmlFor={checkboxId} className="min-h-11 text-sm">
+            <span className="font-semibold">{emailConsentText.label}</span>
+            <span className="block text-ink-soft">{emailConsentText.help}</span>
+          </label>
+        </div>
+        <div>
+          <Button variant="primary" size="lg" disabled={saving} onClick={() => void create()}>
+            {saving ? "Création…" : actionLabel}
+          </Button>
+        </div>
       </div>
-      <div>
-        <Button variant="primary" disabled={saving} onClick={() => void create()}>
-          {saving ? "Création…" : actionLabel}
-        </Button>
-      </div>
-    </Card>
+    </section>
   );
 }

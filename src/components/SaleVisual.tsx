@@ -100,6 +100,36 @@ function withLoadedUrl(current: VisualSelection, saleId: string, url: string): V
   };
 }
 
+/**
+ * Sans photo ni vue fiable : l'illustration du type de bien, signalée « Illustration » (mot visible,
+ * nom accessible) pour ne jamais passer pour une photo du bien (docs/design/fondations.md).
+ */
+export function SaleIllustration({
+  propertyType,
+  className,
+}: {
+  propertyType: string | null | undefined;
+  className?: string;
+}) {
+  return (
+    <div
+      data-testid="sale-visual-illustration"
+      className={cn(
+        "relative flex h-full w-full items-end justify-center overflow-hidden bg-ink-black px-3 pb-4 pt-9 text-surface",
+        className,
+      )}
+    >
+      <span className="pointer-events-none absolute left-3 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap text-xs font-medium">
+        Illustration
+      </span>
+      <PropertyIllustration
+        kind={illustrationKind(propertyType)}
+        className="h-auto max-h-full w-full max-w-64"
+      />
+    </div>
+  );
+}
+
 export function SaleVisual({
   sale,
   title,
@@ -251,25 +281,7 @@ export function SaleVisual({
         </div>
       );
     }
-    // Sans photo ni vue fiable : l'illustration du type de bien, signalée « Illustration » (mot
-    // visible, nom accessible) pour ne jamais passer pour une photo du bien (docs/design/fondations.md).
-    return (
-      <div
-        data-testid="sale-visual-illustration"
-        className={cn(
-          "relative flex h-full w-full items-end justify-center overflow-hidden bg-ink-black px-3 pb-4 pt-9 text-surface",
-          className,
-        )}
-      >
-        <span className="pointer-events-none absolute left-3 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap text-xs font-medium">
-          Illustration
-        </span>
-        <PropertyIllustration
-          kind={illustrationKind(sale.property_type)}
-          className="h-auto max-h-full w-full max-w-64"
-        />
-      </div>
-    );
+    return <SaleIllustration propertyType={sale.property_type} className={className} />;
   }
 
   // Visuels prioritaires (`eager`, souvent l'élément LCP) : une vignette Mapbox ou une copie
@@ -323,7 +335,7 @@ export function SaleVisual({
         }`}
       />
       {candidateIsReady ? (
-        <span className="pointer-events-none absolute left-2 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap rounded-md bg-white/95 px-2 py-0.5 text-caption font-medium text-brand-navy">
+        <span className="pointer-events-none absolute left-2 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap rounded-md bg-white/95 px-2 py-0.5 text-caption font-medium text-ink-black">
           {candidate.label}
         </span>
       ) : null}

@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import { SectorAlertCta } from "@/components/SectorAlertCta";
-import { Card } from "@/components/ui/primitives";
 import { FEES_SIMULATOR_DEPARTMENTS } from "@/components/fees-simulator/departments";
 
 /**
@@ -15,32 +14,34 @@ export function TribunalSectorAlert() {
   const titleId = useId();
   const [code, setCode] = useState("");
   return (
-    <div className="mb-10 grid gap-4">
-      <Card as="section" aria-labelledby={titleId} className="grid gap-3">
-        <h2 id={titleId} className="font-display text-2xl font-semibold">
+    <div className="on-dark grid gap-14 bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24">
+      <section aria-labelledby={titleId} className="grid gap-x-16 gap-y-6 lg:grid-cols-2">
+        <h2 id={titleId} className="title-section">
           Être prévenu des nouvelles ventes d’un département
         </h2>
-        <p className="text-sm text-ink-soft">
-          Choisissez un département : l’alerte porte sur tous ses tribunaux. Pour ne suivre qu’un
-          seul tribunal, ouvrez sa page et utilisez « Être prévenu des ventes de ce tribunal ».
-        </p>
-        <label htmlFor={selectId} className="text-sm font-semibold">
-          Département
-        </label>
-        <select
-          id={selectId}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          className="form-input min-h-11 max-w-sm"
-        >
-          <option value="">Choisir un département</option>
-          {FEES_SIMULATOR_DEPARTMENTS.map((department) => (
-            <option key={department.code} value={department.code}>
-              {department.code} · {department.name}
-            </option>
-          ))}
-        </select>
-      </Card>
+        <div className="grid max-w-xl content-start gap-6">
+          <p>
+            Choisissez un département : l’alerte porte sur tous ses tribunaux. Pour ne suivre qu’un
+            seul tribunal, ouvrez sa page et utilisez « Être prévenu des ventes de ce tribunal ».
+          </p>
+          <label htmlFor={selectId}>
+            <span className="text-sm text-ink-soft">Département</span>
+            <select
+              id={selectId}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              className="field-line [&>option]:text-ink-black"
+            >
+              <option value="">Choisir un département</option>
+              {FEES_SIMULATOR_DEPARTMENTS.map((department) => (
+                <option key={department.code} value={department.code}>
+                  {department.code} · {department.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </section>
       {code ? <SectorAlertCta key={code} criteria={{ department: code }} /> : null}
     </div>
   );

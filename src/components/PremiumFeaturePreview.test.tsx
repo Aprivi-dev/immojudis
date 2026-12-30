@@ -17,25 +17,24 @@ afterEach(() => {
 describe("PremiumFeaturePreview : offre fermée ou ouverte", () => {
   const link = () => screen.getByRole("link", { name: "Découvrir l’offre Analyse" });
 
-  it("offre fermée : un lien discret, pas le bouton or d'un achat qui n'existe pas encore", () => {
+  it("offre fermée : un lien discret, pas le bouton d'un achat qui n'existe pas encore", () => {
     mocks.open = false;
     render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(link().className).not.toContain("bg-gold");
-    expect(link().className).toContain("underline");
+    expect(link().className).toBe("text-action");
     expect(
       screen.getByText("L’offre Analyse n’est pas encore ouverte à la souscription."),
     ).toBeTruthy();
   });
 
-  it("état encore inconnu : le lien discret aussi, jamais le bouton or", () => {
+  it("état encore inconnu : le lien discret aussi, jamais le bouton", () => {
     render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(link().className).not.toContain("bg-gold");
+    expect(link().className).toBe("text-action");
   });
 
-  it("offre ouverte : le bouton or revient", () => {
+  it("offre ouverte : le bouton revient", () => {
     mocks.open = true;
     render(<PremiumFeaturePreview title="Titre" description="Description" labels={["A"]} />);
-    expect(link().className).toContain("bg-gold");
+    expect(link().className).toContain("bg-ink-black");
   });
 
   it("offre ouverte : l'abonnement seul, sans annoncer d'essai", () => {
@@ -62,7 +61,7 @@ describe("PremiumFeaturePreview", () => {
     ).toBe("/annonce-exemple");
   });
 
-  it("tient en une ligne en version compacte, sans aperçu flouté", () => {
+  it("tient en une ligne en version compacte, sans aperçu", () => {
     const { container } = render(
       <PremiumFeaturePreview compact title="Titre" description="Description" labels={["A", "B"]} />,
     );

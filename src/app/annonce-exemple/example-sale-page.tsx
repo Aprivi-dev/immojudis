@@ -32,7 +32,7 @@ function ExampleSummarySignup() {
     <div className="flex flex-wrap items-center gap-x-8 gap-y-3" data-testid="example-summary-cta">
       <Link
         href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-        className={buttonClasses({ variant: "light", size: "lg" })}
+        className={buttonClasses({ variant: "primary", size: "lg" })}
       >
         Créer mon compte gratuit
       </Link>
@@ -117,14 +117,14 @@ export function ExampleSalePage({
           {user ? null : (
             <Link
               href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-              className={buttonClasses({ variant: "light", size: "lg" })}
+              className={buttonClasses({ variant: "primary", size: "lg" })}
             >
               Créer mon compte gratuit
             </Link>
           )}
           <Link
             href="/sales"
-            className={user ? buttonClasses({ variant: "light", size: "lg" }) : "text-action"}
+            className={user ? buttonClasses({ variant: "primary", size: "lg" }) : "text-action"}
           >
             Explorer les ventes
           </Link>

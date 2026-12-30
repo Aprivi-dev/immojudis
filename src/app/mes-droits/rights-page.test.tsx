@@ -51,8 +51,7 @@ afterEach(() => {
 describe("/mes-droits (repasse n° 6 et 14)", () => {
   it("garde le texte des droits et un seul titre de page", () => {
     renderPage();
-    const title = screen.getByRole("heading", { level: 1, name: "Mes droits" });
-    expect(title.className).toContain("sm:text-[2.5rem]");
+    expect(screen.getByRole("heading", { level: 1, name: "Mes droits" })).toBeTruthy();
     expect(document.body.textContent).toContain(
       "aucune pièce d’identité n’est demandée sauf doute raisonnable",
     );
@@ -62,17 +61,17 @@ describe("/mes-droits (repasse n° 6 et 14)", () => {
   it("présente des champs lisibles, décrits, et un bouton principal", () => {
     renderPage();
     const select = screen.getByRole("combobox", { name: "Nature de la demande" });
-    expect(select.className).toContain("form-input");
+    expect(select.className).toContain("field-line");
     expect(select.getAttribute("aria-describedby")).toBe("rights-request-detail");
     expect(screen.getByRole("textbox", { name: "Précisions utiles" }).className).toContain(
-      "form-textarea",
+      "field-line",
     );
     expect(screen.getByRole("button", { name: "Envoyer la demande" }).className).toContain(
       "bg-brand-navy",
     );
   });
 
-  it("affiche les statuts en pastilles de la charte, sans couleurs d'un thème sombre", async () => {
+  it("affiche les statuts à la couleur de l'état, sans couleurs d'un thème sombre", async () => {
     mocks.fetchPrivacyRequests.mockResolvedValue({
       requests: [request({ id: "a" }), request({ id: "b", status: "completed" })],
     });
@@ -81,7 +80,7 @@ describe("/mes-droits (repasse n° 6 et 14)", () => {
     expect((await screen.findByText("Traitée")).className).toContain("text-success");
     expect(screen.getByText("Reçue").className).toContain("text-gold-text");
     expect(document.body.innerHTML).not.toMatch(
-      /text-(?:emerald|red)-(?:100|200)\b|text-\[1[01]px\]|text-\[10px\]|liquid-|glass-shell|border-white\/10/,
+      /text-(?:emerald|red)-(?:100|200)\b|text-\[1[01]px\]|text-\[10px\]|border-white\/10/,
     );
   });
 

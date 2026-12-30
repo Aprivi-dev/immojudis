@@ -112,10 +112,10 @@ export function AdjudicationBarometer({
       <section id={`${id}-resultats`} className={styles.section} aria-labelledby={`${id}-scope`}>
         <div className={styles.sectionHeading}>
           <div>
-            <p className={styles.eyebrow}>01 · Comprendre les résultats</p>
             <h3 id={`${id}-scope`} ref={profileHeading} tabIndex={-1}>
               {scope?.label ?? "Tribunal sans résultats publiables"}
             </h3>
+            <p className={styles.kicker}>Comprendre les résultats</p>
             <p>
               Prix adjugé publié (hors frais, avant surenchère) ·{" "}
               {selectedType ? propertyTypeLabel(propertyType) : "Tous types de biens"}
@@ -198,8 +198,8 @@ export function AdjudicationBarometer({
         className={styles.section}
         aria-labelledby={`${id}-distribution-title`}
       >
-        <p className={styles.eyebrow}>02 · Situer le prix final</p>
         <h3 id={`${id}-distribution-title`}>Où se situent les adjudications ?</h3>
+        <p className={styles.kicker}>Situer le prix final</p>
         <p className={styles.description}>
           Chaque vente est comptée une seule fois, selon le rapport prix adjugé / mise à prix.{" "}
           {scope?.label}
@@ -216,8 +216,8 @@ export function AdjudicationBarometer({
       </section>
 
       <section id={`${id}-types`} className={styles.section} aria-labelledby={`${id}-types-title`}>
-        <p className={styles.eyebrow}>03 · Comparer des biens similaires</p>
         <h3 id={`${id}-types-title`}>Résultats par type de bien</h3>
+        <p className={styles.kicker}>Comparer des biens similaires</p>
         <p className={styles.description}>
           {scope?.label ?? "Tribunal sélectionné"} · Chaque ligne porte sur son propre échantillon,
           à partir de 10 résultats. Le filtre de type ci-dessus ne masque pas les autres lignes.
@@ -318,8 +318,8 @@ export function AdjudicationBarometer({
       >
         <div className={styles.sectionHeading}>
           <div>
-            <p className={styles.eyebrow}>04 · Explorer les tribunaux</p>
             <h3 id={`${id}-comparison-title`}>Comparer les tribunaux</h3>
+            <p className={styles.kicker}>Explorer les tribunaux</p>
           </div>
           <button
             className={styles.export}
@@ -471,8 +471,8 @@ export function AdjudicationBarometer({
         className={styles.section}
         aria-labelledby={`${id}-method-title`}
       >
-        <p className={styles.eyebrow}>05 · Lire les chiffres avec leur contexte</p>
         <h3 id={`${id}-method-title`}>Méthode et questions fréquentes</h3>
+        <p className={styles.kicker}>Lire les chiffres avec leur contexte</p>
         <div className={styles.methodGrid}>
           <div>
             <h4>Un périmètre documenté</h4>
@@ -521,7 +521,7 @@ export function AdjudicationBarometer({
           </p>
         </div>
         <details className={styles.faq}>
-          <summary>Comment lire un multiple de 2× ?</summary>
+          <summary className="ruled-link">Comment lire un multiple de 2× ?</summary>
           <p>
             Le prix adjugé vaut deux fois la mise à prix. Les frais d’acquisition, travaux et coûts
             liés à l’occupation s’ajoutent au prix adjugé. Un multiple faible ne suffit donc pas à
@@ -529,7 +529,9 @@ export function AdjudicationBarometer({
           </p>
         </details>
         <details className={styles.faq}>
-          <summary>Pourquoi certains tribunaux ou types de biens manquent-ils ?</summary>
+          <summary className="ruled-link">
+            Pourquoi certains tribunaux ou types de biens manquent-ils ?
+          </summary>
           <p>
             Un résultat peut être absent, insuffisamment documenté ou rattaché à un tribunal ambigu.
             Les groupes de moins de 10 observations restent masqués. Leur absence ne signifie pas
@@ -537,7 +539,7 @@ export function AdjudicationBarometer({
           </p>
         </details>
         <details className={styles.faq}>
-          <summary>Les prix et les taux sont-ils définitifs ?</summary>
+          <summary className="ruled-link">Les prix et les taux sont-ils définitifs ?</summary>
           <p>
             {data.meta.warning} La part au-dessus de la mise à prix porte sur les prix connus ; ce
             n’est pas le taux de réussite de toutes les ventes annoncées.

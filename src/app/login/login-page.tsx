@@ -3,19 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import BriefcaseBusiness from "lucide-react/dist/esm/icons/briefcase-business.js";
-import Building2 from "lucide-react/dist/esm/icons/building-2.js";
 import Eye from "lucide-react/dist/esm/icons/eye.js";
 import EyeOff from "lucide-react/dist/esm/icons/eye-off.js";
-import FileCheck2 from "lucide-react/dist/esm/icons/file-check-2.js";
-import FileSearch from "lucide-react/dist/esm/icons/file-search.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
-import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
-import Mail from "lucide-react/dist/esm/icons/mail.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import { Badge, buttonClasses, Card, Notice, PageTitle } from "@/components/ui/primitives";
+import { AUTH_INPUT, AuthAside, AuthField, AuthPage } from "@/components/auth/AuthPage";
+import { buttonClasses, Notice } from "@/components/ui/primitives";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { ByEmail } from "@/components/WithdrawalByEmail";
 import { toast } from "@/lib/toast";
@@ -182,20 +173,17 @@ function reasonCopy(
 const modeCopy: Record<
   LoginMode,
   {
-    eyebrow: string;
     title: string;
     description: string;
     submit: string;
   }
 > = {
   login: {
-    eyebrow: "Connexion",
     title: "Reprendre votre analyse",
     description: "Retrouvez vos annonces, favoris, alertes et calculs d'enchère plafond.",
     submit: "Se connecter",
   },
   investor: {
-    eyebrow: "Compte Découverte",
     title: "Explorer gratuitement",
     // Le titre dit déjà « gratuitement » et la ligne qui suit (téléphone) « sans carte bancaire » : un
     // seul chapô, sans doublon (voir le rendu).
@@ -203,7 +191,6 @@ const modeCopy: Record<
     submit: "Créer mon compte gratuit",
   },
   professional: {
-    eyebrow: "Compte professionnel",
     title: "Référencer une vente",
     description: "Un espace B2B pour les avocats, notaires, commissaires de justice et tribunaux.",
     submit: "Demander mon accès pro",
@@ -505,510 +492,422 @@ export function LoginPage() {
   }
 
   return (
-    <main id="contenu" className="min-h-screen px-4 py-6 text-foreground sm:px-6 sm:py-10">
-      <div className="mx-auto grid min-h-[calc(100svh-8rem)] max-w-6xl items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,29rem)]">
-        {mode === "professional" ? (
+    <AuthPage
+      aside={
+        mode === "professional" ? (
           // Repasse n° 35 : en mode professionnel, la colonne parle à l'avocat (dépôt, suivi,
           // annuaire), plus de l'achat aux enchères.
-          <Card
-            as="section"
-            data-testid="login-professional-column"
-            className="hidden min-h-[38rem] p-8 lg:block"
-          >
-            <div className="max-w-xl">
-              <Badge tone="gold">
-                <BriefcaseBusiness className="h-4 w-4" aria-hidden />
-                Espace professionnel
-              </Badge>
-              <p className="mt-6 font-display text-5xl leading-tight text-foreground">
-                Déposez et suivez vos ventes.
-              </p>
-              <p className="mt-5 max-w-md text-sm leading-relaxed text-ink-soft">
-                Avocats, notaires, commissaires de justice et tribunaux transmettent une vente avec
-                ses pièces : l’équipe Immojudis la vérifie avant toute mise en ligne. Le compte
-                professionnel est validé avant le premier dépôt.
-              </p>
-              <div className="mt-10 grid gap-3">
-                <FeatureLine
-                  icon={FileText}
-                  title="Déposer une vente"
-                  text="Informations, pièces privées et demandes de visibilité, transmises pour validation."
-                />
-                <FeatureLine
-                  icon={FileCheck2}
-                  title="Suivre vos demandes"
-                  text="Statut de validation, retour de l’équipe et lien vers la vente publiée, dans votre espace pro."
-                />
-                <FeatureLine
-                  icon={Scale}
-                  title="Présenter votre cabinet"
-                  text={`Les avocats peuvent demander une mise en avant dans l’annuaire, signalée « ${SPONSORED_LABEL} ».`}
-                >
-                  <Link
-                    href={LAWYER_CONTACT_HREF}
-                    className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
-                  >
-                    Présenter mon cabinet
-                  </Link>
-                </FeatureLine>
-              </div>
-            </div>
-          </Card>
-        ) : (
-          <Card as="section" className="hidden min-h-[38rem] p-8 lg:block">
-            <div className="max-w-xl">
-              <Badge tone="gold">
-                <ShieldCheck className="h-4 w-4" aria-hidden />
-                Accès Immojudis
-              </Badge>
-              <p className="mt-6 font-display text-5xl leading-tight text-foreground">
-                Préparez votre achat aux enchères.
-              </p>
-              <p className="mt-5 max-w-md text-sm leading-relaxed text-ink-soft">
-                Découverte ouvre gratuitement le catalogue, avec le déblocage d’une vente (
-                {UNLOCK_HIGHLIGHTS_INLINE_TEXT}). Analyse ouvre toutes les ventes, avec les
-                comparables, les alertes quotidiennes et les exports
-                {checkoutOpen === true
-                  ? ` (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
-                  : checkoutOpen === false
-                    ? ` (tarif prévu : ${nonBreakingUnits(resolveAnalysisOfferLabel())}, pas encore souscriptible).`
-                    : "."}{" "}
-                Les professionnels déposent et suivent leurs annonces dans leur espace.
-              </p>
-              <div className="mt-10 grid gap-3">
-                <FeatureLine
-                  icon={FileSearch}
-                  title="Découverte"
-                  text="Explorer les annonces et les aperçus gratuitement."
-                />
-                <FeatureLine
-                  icon={BriefcaseBusiness}
-                  title="Professionnel"
-                  text="Référencer une vente et structurer le dossier."
-                />
-              </div>
-            </div>
-          </Card>
-        )}
-
-        <Card as="section" className="p-5 sm:p-8">
-          {connecting ? (
-            <PageTitle role="status" className="text-foreground">
-              Connexion en cours…
-            </PageTitle>
-          ) : verificationFailed ? (
-            <>
-              <PageTitle className="text-foreground">Connexion à vérifier</PageTitle>
-              <AuthConnectionBanner
-                className="mt-4"
-                onReconnect={() => {
-                  setArrivedWithSession(false);
-                  switchMode("login");
-                }}
+          <AuthAside testId="login-professional-column" title="Déposez et suivez vos ventes.">
+            <p>
+              Avocats, notaires, commissaires de justice et tribunaux transmettent une vente avec
+              ses pièces : l’équipe Immojudis la vérifie avant toute mise en ligne. Le compte
+              professionnel est validé avant le premier dépôt.
+            </p>
+            <Features>
+              <Feature
+                title="Déposer une vente"
+                text="Informations, pièces privées et demandes de visibilité, transmises pour validation."
               />
-            </>
-          ) : pendingEmail ? (
-            <div>
-              <div className="flex items-center gap-3 text-xs font-semibold text-gold-text">
-                <Mail className="h-4 w-4" />
-                {accountExists ? "Adresse déjà inscrite" : "Compte créé"}
-              </div>
-              <PageTitle
-                ref={panelTitleRef}
-                tabIndex={-1}
-                className="mt-4 text-foreground outline-none"
+              <Feature
+                title="Suivre vos demandes"
+                text="Statut de validation, retour de l’équipe et lien vers la vente publiée, dans votre espace pro."
+              />
+              <Feature
+                title="Présenter votre cabinet"
+                text={`Les avocats peuvent demander une mise en avant dans l’annuaire, signalée « ${SPONSORED_LABEL} ».`}
               >
-                {accountExists ? "Un compte existe déjà" : "Confirmez votre adresse email"}
-              </PageTitle>
-              <div
-                role="status"
-                className="mt-4 rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-foreground"
-              >
-                {accountExists ? (
-                  <p>
-                    {ACCOUNT_EXISTS_MESSAGE} Aucun email de confirmation n'a été envoyé à{" "}
-                    <strong>{pendingEmail}</strong>.
-                  </p>
-                ) : (
-                  <p>
-                    Un email de confirmation a été envoyé à <strong>{pendingEmail}</strong>, cliquez
-                    sur le lien pour continuer.
-                  </p>
-                )}
-                {resendNotice ? <p className="mt-2 text-muted-foreground">{resendNotice}</p> : null}
-              </div>
-              <p
-                data-testid="signup-help"
-                className="mt-3 text-sm leading-relaxed text-muted-foreground"
-              >
-                Vous ne recevez rien ? Vérifiez vos courriers indésirables. Si vous avez déjà un
-                compte avec cette adresse,{" "}
-                <button type="button" onClick={goToLogin} className="text-foreground underline">
-                  connectez-vous
-                </button>{" "}
-                ou{" "}
-                <Link href="/mot-de-passe-oublie" className="text-foreground underline">
-                  réinitialisez votre mot de passe
+                <Link href={LAWYER_CONTACT_HREF} className="text-action text-foreground">
+                  Présenter mon cabinet
                 </Link>
-                .
+              </Feature>
+            </Features>
+          </AuthAside>
+        ) : (
+          <AuthAside title="Préparez votre achat aux enchères.">
+            <p>
+              Découverte ouvre gratuitement le catalogue, avec le déblocage d’une vente (
+              {UNLOCK_HIGHLIGHTS_INLINE_TEXT}). Analyse ouvre toutes les ventes, avec les
+              comparables, les alertes quotidiennes et les exports
+              {checkoutOpen === true
+                ? ` (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
+                : checkoutOpen === false
+                  ? ` (tarif prévu : ${nonBreakingUnits(resolveAnalysisOfferLabel())}, pas encore souscriptible).`
+                  : "."}{" "}
+              Les professionnels déposent et suivent leurs annonces dans leur espace.
+            </p>
+            <Features>
+              <Feature
+                title="Découverte"
+                text="Explorer les annonces et les aperçus gratuitement."
+              />
+              <Feature
+                title="Professionnel"
+                text="Référencer une vente et structurer le dossier."
+              />
+            </Features>
+          </AuthAside>
+        )
+      }
+    >
+      {connecting ? (
+        <h1 role="status" className="title-section">
+          Connexion en cours…
+        </h1>
+      ) : verificationFailed ? (
+        <>
+          <h1 className="title-section">Connexion à vérifier</h1>
+          <AuthConnectionBanner
+            className="mt-6"
+            onReconnect={() => {
+              setArrivedWithSession(false);
+              switchMode("login");
+            }}
+          />
+        </>
+      ) : pendingEmail ? (
+        <div>
+          <p className="text-note font-semibold text-gold-text">
+            {accountExists ? "Adresse déjà inscrite" : "Compte créé"}
+          </p>
+          <h1 ref={panelTitleRef} tabIndex={-1} className="title-section mt-3 outline-none">
+            {accountExists ? "Un compte existe déjà" : "Confirmez votre adresse email"}
+          </h1>
+          <div role="status" className="mt-5 text-lg leading-relaxed">
+            {accountExists ? (
+              <p>
+                {ACCOUNT_EXISTS_MESSAGE} Aucun email de confirmation n'a été envoyé à{" "}
+                <strong className="break-words">{pendingEmail}</strong>.
               </p>
-              {formError ? (
-                <Notice tone="danger" role="alert" className="mt-3">
-                  {formError}
-                </Notice>
-              ) : null}
-              <div className="mt-5 flex flex-wrap gap-3">
-                {accountExists ? null : (
+            ) : (
+              <p>
+                Un email de confirmation a été envoyé à{" "}
+                <strong className="break-words">{pendingEmail}</strong>, cliquez sur le lien pour
+                continuer.
+              </p>
+            )}
+            {resendNotice ? <p className="mt-3 text-note text-ink-soft">{resendNotice}</p> : null}
+          </div>
+          {formError ? (
+            <Notice tone="danger" role="alert" className="mt-5">
+              {formError}
+            </Notice>
+          ) : null}
+          <div className="mt-8 flex flex-wrap gap-3">
+            {accountExists ? null : (
+              <button
+                type="button"
+                onClick={() => void resendConfirmation(pendingEmail, signupRedirectTo())}
+                disabled={resending || resendCountdown > 0}
+                className={buttonClasses({ variant: "primary", size: "lg" })}
+              >
+                {resending
+                  ? "Envoi..."
+                  : resendCountdown > 0
+                    ? `Renvoyer l'email (${resendCountdown} s)`
+                    : "Renvoyer l'email"}
+              </button>
+            )}
+            <button type="button" onClick={changeAddress} className={buttonClasses({ size: "lg" })}>
+              Changer d'adresse
+            </button>
+          </div>
+          <p
+            data-testid="signup-help"
+            className="mt-8 border-t border-rule pt-5 text-note leading-relaxed text-ink-soft"
+          >
+            Vous ne recevez rien ? Vérifiez vos courriers indésirables. Si vous avez déjà un compte
+            avec cette adresse,{" "}
+            <button
+              type="button"
+              onClick={goToLogin}
+              className="cursor-pointer text-foreground underline underline-offset-4"
+            >
+              connectez-vous
+            </button>{" "}
+            ou{" "}
+            <Link
+              href="/mot-de-passe-oublie"
+              className="text-foreground underline underline-offset-4"
+            >
+              réinitialisez votre mot de passe
+            </Link>
+            .
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap justify-between gap-x-2 border-b border-rule pb-1.5 sm:justify-start sm:gap-x-7">
+            <ModeButton active={mode === "login"} onClick={() => switchMode("login")}>
+              Se connecter
+            </ModeButton>
+            <ModeButton active={mode === "investor"} onClick={() => switchMode("investor")}>
+              Créer un compte
+            </ModeButton>
+            <ModeButton active={mode === "professional"} onClick={() => switchMode("professional")}>
+              Professionnel
+            </ModeButton>
+          </div>
+
+          <h1
+            ref={panelTitleRef}
+            tabIndex={-1}
+            className="title-section mt-7 outline-none lg:mt-12"
+          >
+            {copy.title}
+          </h1>
+          <p className="mt-3 leading-relaxed text-ink-soft lg:text-lg">
+            {copy.description}
+            {mode === "investor" ? (
+              // Sur téléphone, la ligne qui suit le dit déjà.
+              <span className="hidden lg:inline"> Sans carte bancaire.</span>
+            ) : null}
+          </p>
+          {mode === "investor" ? (
+            // The explanation column is hidden below the lg breakpoint: say the promise here.
+            <div
+              data-testid="login-free-promise"
+              className="mt-1 leading-relaxed text-foreground lg:hidden"
+            >
+              <p className="font-medium">
+                {`Gratuit : ${FREE_UNLOCK_TEXT} (${UNLOCK_HIGHLIGHTS_INLINE_TEXT}), sans carte bancaire`}
+              </p>
+            </div>
+          ) : null}
+          {reason ? (
+            <p
+              data-testid="login-reason"
+              className="mt-5 border-y border-rule py-4 leading-relaxed font-medium"
+            >
+              {isSignup
+                ? reasonCopy(reason, checkoutOpen).signup
+                : reasonCopy(reason, checkoutOpen).login}
+            </p>
+          ) : null}
+
+          {!isSupabaseConfigured ? (
+            <Notice tone="danger" className="mt-5">
+              Connexion temporairement indisponible : les variables Supabase publiques ne sont pas
+              présentes dans ce build.
+            </Notice>
+          ) : null}
+
+          <form onSubmit={submit} className="mt-7 grid gap-5">
+            {isSignup ? (
+              // Côte à côte dès que la largeur le permet : un champ de moins en hauteur.
+              <div className="grid gap-x-7 gap-y-5 min-[360px]:grid-cols-2">
+                <AuthField label="Prénom">
+                  <input
+                    id={FIELD_IDS.first_name}
+                    ref={firstNameField}
+                    type="text"
+                    required
+                    autoComplete="given-name"
+                    maxLength={SIGNUP_NAME_MAX_LENGTH}
+                    aria-invalid={invalidField === "first_name" ? true : undefined}
+                    aria-describedby={invalidField === "first_name" ? FORM_ERROR_ID : undefined}
+                    defaultValue={firstName}
+                    onChange={(e) => {
+                      setFirstName(e.target.value);
+                      if (invalidField === "first_name") clearFieldError();
+                    }}
+                    className={AUTH_INPUT}
+                  />
+                </AuthField>
+                <AuthField label="Nom">
+                  <input
+                    id={FIELD_IDS.last_name}
+                    ref={lastNameField}
+                    type="text"
+                    required
+                    autoComplete="family-name"
+                    maxLength={SIGNUP_NAME_MAX_LENGTH}
+                    aria-invalid={invalidField === "last_name" ? true : undefined}
+                    aria-describedby={invalidField === "last_name" ? FORM_ERROR_ID : undefined}
+                    defaultValue={lastName}
+                    onChange={(e) => {
+                      setLastName(e.target.value);
+                      if (invalidField === "last_name") clearFieldError();
+                    }}
+                    className={AUTH_INPUT}
+                  />
+                </AuthField>
+              </div>
+            ) : null}
+
+            {mode === "professional" ? (
+              <>
+                <AuthField label="Profil professionnel">
+                  <select
+                    value={professionalRole}
+                    onChange={(event) =>
+                      setProfessionalRole(event.target.value as ProfessionalRole)
+                    }
+                    className={AUTH_INPUT}
+                  >
+                    {PROFESSIONAL_ROLE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </AuthField>
+                <AuthField label="Organisation">
+                  <input
+                    id={FIELD_IDS.organization}
+                    ref={organizationField}
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    placeholder="Cabinet, étude, office, tribunal..."
+                    aria-invalid={invalidField === "organization" ? true : undefined}
+                    aria-describedby={invalidField === "organization" ? FORM_ERROR_ID : undefined}
+                    defaultValue={organizationName}
+                    onChange={(e) => {
+                      setOrganizationName(e.target.value);
+                      if (invalidField === "organization") clearFieldError();
+                    }}
+                    className={AUTH_INPUT}
+                  />
+                </AuthField>
+                <p className="text-sm leading-relaxed text-ink-soft">
+                  L'accès pro permet de préparer une annonce. La publication et les options de
+                  référencement pourront être validées séparément.
+                </p>
+              </>
+            ) : null}
+
+            <AuthField label="Email">
+              <input
+                id={FIELD_IDS.email}
+                ref={emailField}
+                type="email"
+                autoComplete="email"
+                required
+                aria-invalid={credentialError("email") ? true : undefined}
+                aria-describedby={credentialError("email") ? FORM_ERROR_ID : undefined}
+                placeholder="vous@exemple.fr"
+                defaultValue={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (invalidField === "email") clearFieldError();
+                }}
+                className={AUTH_INPUT}
+              />
+            </AuthField>
+            <div>
+              <AuthField label="Mot de passe">
+                <span className="relative block">
+                  <input
+                    id={FIELD_IDS.password}
+                    ref={passwordField}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={isSignup ? "new-password" : "current-password"}
+                    required
+                    minLength={isSignup ? 12 : 6}
+                    placeholder={isSignup ? "12 caractères minimum" : "Votre mot de passe"}
+                    aria-invalid={credentialError("password") ? true : undefined}
+                    aria-describedby={
+                      [
+                        isSignup ? PASSWORD_RULE_ID : null,
+                        credentialError("password") ? FORM_ERROR_ID : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    onChange={() => {
+                      if (invalidField === "password") clearFieldError();
+                    }}
+                    className={`${AUTH_INPUT} pr-12`}
+                  />
                   <button
                     type="button"
-                    onClick={() => void resendConfirmation(pendingEmail, signupRedirectTo())}
-                    disabled={resending || resendCountdown > 0}
-                    className={buttonClasses({ variant: "primary" })}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={
+                      showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
+                    }
+                    className="absolute top-1/2 right-0 inline-flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center text-ink-soft hover:text-foreground"
                   >
-                    {resending
-                      ? "Envoi..."
-                      : resendCountdown > 0
-                        ? `Renvoyer l'email (${resendCountdown} s)`
-                        : "Renvoyer l'email"}
+                    {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
                   </button>
-                )}
+                </span>
+              </AuthField>
+              {isSignup ? (
+                <p id={PASSWORD_RULE_ID} className="mt-2 text-sm leading-relaxed text-ink-soft">
+                  Au moins 12 caractères. Une phrase facile à retenir fonctionne très bien.
+                </p>
+              ) : (
+                <Link href="/mot-de-passe-oublie" className="text-action mt-2 text-note">
+                  Mot de passe oublié ?
+                </Link>
+              )}
+            </div>
+
+            {formError ? (
+              <Notice id={FORM_ERROR_ID} tone="danger" role="alert">
+                {formError}
+              </Notice>
+            ) : null}
+            {unconfirmedEmail && !isSignup ? (
+              <>
+                {resendNotice ? (
+                  <p role="status" className="text-sm leading-relaxed">
+                    {resendNotice}
+                  </p>
+                ) : null}
                 <button
                   type="button"
-                  onClick={changeAddress}
-                  className={buttonClasses({ variant: "secondary" })}
+                  onClick={() => void resendConfirmation(unconfirmedEmail, unconfirmedRedirectTo())}
+                  disabled={resending || resendCountdown > 0}
+                  className={buttonClasses({ size: "lg", className: "w-full" })}
                 >
-                  Changer d'adresse
+                  {resending
+                    ? "Envoi..."
+                    : resendCountdown > 0
+                      ? `Renvoyer l'email de confirmation (${resendCountdown} s)`
+                      : "Renvoyer l'email de confirmation"}
                 </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-[1fr_1fr_1.3fr] gap-1 rounded-lg border border-line bg-surface-tint p-1">
-                <ModeButton active={mode === "login"} onClick={() => switchMode("login")}>
-                  Se connecter
-                </ModeButton>
-                <ModeButton active={mode === "investor"} onClick={() => switchMode("investor")}>
-                  Créer un compte
-                </ModeButton>
-                <ModeButton
-                  active={mode === "professional"}
-                  onClick={() => switchMode("professional")}
-                  noWrap
-                >
-                  Professionnel
-                </ModeButton>
-              </div>
-
-              {reason ? (
-                <p
-                  data-testid="login-reason"
-                  className="mt-5 rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-foreground"
-                >
-                  {isSignup
-                    ? reasonCopy(reason, checkoutOpen).signup
-                    : reasonCopy(reason, checkoutOpen).login}
+              </>
+            ) : null}
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClasses({
+                variant: "primary",
+                size: "lg",
+                className: "mt-2 min-h-14 w-full",
+              })}
+            >
+              {busy ? "Chargement..." : copy.submit}
+            </button>
+            {isSignup ? (
+              <div className="space-y-1.5 text-sm leading-relaxed text-ink-soft">
+                <p>
+                  En cliquant sur « {copy.submit} », vous acceptez les{" "}
+                  <Link href="/conditions-generales" className="underline underline-offset-4">
+                    conditions générales
+                  </Link>{" "}
+                  et vous reconnaissez avoir pris connaissance de la{" "}
+                  <Link href="/privacy" className="underline underline-offset-4">
+                    politique de confidentialité
+                  </Link>
+                  .
                 </p>
-              ) : null}
+                <p>
+                  Votre prénom et votre nom servent à personnaliser votre compte et nos échanges
+                  avec vous.
+                </p>
+              </div>
+            ) : null}
+          </form>
+        </>
+      )}
 
-              {mode === "investor" ? null : (
-                // L'inscription fusionne ce repère dans son chapô (« Compte Découverte : … ») : un
-                // bouton de moins sous la ligne de flottaison sur un téléphone de 740 px.
-                <div className="mt-6 flex items-center gap-3 text-xs font-semibold text-gold-text">
-                  {mode === "professional" ? (
-                    <BriefcaseBusiness className="h-4 w-4" />
-                  ) : (
-                    <LockKeyhole className="h-4 w-4" />
-                  )}
-                  {copy.eyebrow}
-                </div>
-              )}
-              <PageTitle
-                ref={panelTitleRef}
-                tabIndex={-1}
-                className={`${mode === "investor" ? "mt-5" : "mt-4"} text-foreground outline-none`}
-              >
-                {copy.title}
-              </PageTitle>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {copy.description}
-                {mode === "investor" ? (
-                  // Sur téléphone, la ligne qui suit le dit déjà.
-                  <span className="hidden lg:inline"> Sans carte bancaire.</span>
-                ) : null}
-              </p>
-              {mode === "investor" ? (
-                // The explanation column is hidden below the lg breakpoint: say the promise here.
-                <div
-                  data-testid="login-free-promise"
-                  className="mt-1 text-sm leading-relaxed text-foreground lg:hidden"
-                >
-                  <p className="font-medium">
-                    {`Gratuit : ${FREE_UNLOCK_TEXT} (${UNLOCK_HIGHLIGHTS_INLINE_TEXT}), sans carte bancaire`}
-                  </p>
-                </div>
-              ) : null}
-
-              {!isSupabaseConfigured ? (
-                <div className="mt-5 rounded-lg border border-danger/30 bg-danger-tint px-4 py-3 text-sm leading-relaxed text-danger">
-                  Connexion temporairement indisponible : les variables Supabase publiques ne sont
-                  pas présentes dans ce build.
-                </div>
-              ) : null}
-
-              <form onSubmit={submit} className="mt-5 space-y-3">
-                {isSignup ? (
-                  // Côte à côte dès que la largeur le permet : un champ de moins en hauteur.
-                  <div className="grid gap-3 min-[360px]:grid-cols-2">
-                    <label className="grid gap-2">
-                      <span className="text-caption font-semibold text-muted-foreground">
-                        Prénom
-                      </span>
-                      <input
-                        id={FIELD_IDS.first_name}
-                        ref={firstNameField}
-                        type="text"
-                        required
-                        autoComplete="given-name"
-                        maxLength={SIGNUP_NAME_MAX_LENGTH}
-                        aria-invalid={invalidField === "first_name" ? true : undefined}
-                        aria-describedby={invalidField === "first_name" ? FORM_ERROR_ID : undefined}
-                        defaultValue={firstName}
-                        onChange={(e) => {
-                          setFirstName(e.target.value);
-                          if (invalidField === "first_name") clearFieldError();
-                        }}
-                        className="form-input"
-                      />
-                    </label>
-                    <label className="grid gap-2">
-                      <span className="text-caption font-semibold text-muted-foreground">Nom</span>
-                      <input
-                        id={FIELD_IDS.last_name}
-                        ref={lastNameField}
-                        type="text"
-                        required
-                        autoComplete="family-name"
-                        maxLength={SIGNUP_NAME_MAX_LENGTH}
-                        aria-invalid={invalidField === "last_name" ? true : undefined}
-                        aria-describedby={invalidField === "last_name" ? FORM_ERROR_ID : undefined}
-                        defaultValue={lastName}
-                        onChange={(e) => {
-                          setLastName(e.target.value);
-                          if (invalidField === "last_name") clearFieldError();
-                        }}
-                        className="form-input"
-                      />
-                    </label>
-                  </div>
-                ) : null}
-
-                {mode === "professional" ? (
-                  <div className="grid gap-3">
-                    <label className="grid gap-2">
-                      <span className="text-caption font-semibold text-muted-foreground">
-                        Profil professionnel
-                      </span>
-                      <select
-                        value={professionalRole}
-                        onChange={(event) =>
-                          setProfessionalRole(event.target.value as ProfessionalRole)
-                        }
-                        className="form-input"
-                      >
-                        {PROFESSIONAL_ROLE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="grid gap-2">
-                      <span className="text-caption font-semibold text-muted-foreground">
-                        Organisation
-                      </span>
-                      <div className="relative">
-                        <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/80" />
-                        <input
-                          id={FIELD_IDS.organization}
-                          ref={organizationField}
-                          type="text"
-                          required
-                          autoComplete="organization"
-                          placeholder="Cabinet, étude, office, tribunal..."
-                          aria-invalid={invalidField === "organization" ? true : undefined}
-                          aria-describedby={
-                            invalidField === "organization" ? FORM_ERROR_ID : undefined
-                          }
-                          defaultValue={organizationName}
-                          onChange={(e) => {
-                            setOrganizationName(e.target.value);
-                            if (invalidField === "organization") clearFieldError();
-                          }}
-                          className="form-input pl-10"
-                        />
-                      </div>
-                    </label>
-                    <div className="rounded-lg border border-gold/20 bg-gold/10 px-4 py-3 text-xs leading-relaxed text-gold-text">
-                      L'accès pro permet de préparer une annonce. La publication et les options de
-                      référencement pourront être validées séparément.
-                    </div>
-                  </div>
-                ) : null}
-
-                <label className="grid gap-2">
-                  <span className="text-caption font-semibold text-muted-foreground">Email</span>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/80" />
-                    <input
-                      id={FIELD_IDS.email}
-                      ref={emailField}
-                      type="email"
-                      autoComplete="email"
-                      required
-                      aria-invalid={credentialError("email") ? true : undefined}
-                      aria-describedby={credentialError("email") ? FORM_ERROR_ID : undefined}
-                      placeholder="vous@exemple.fr"
-                      defaultValue={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (invalidField === "email") clearFieldError();
-                      }}
-                      className="form-input pl-10"
-                    />
-                  </div>
-                </label>
-                <div className="grid gap-1.5">
-                  <label className="grid gap-2">
-                    <span className="text-caption font-semibold text-muted-foreground">
-                      Mot de passe
-                    </span>
-                    <div className="relative">
-                      <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/80" />
-                      <input
-                        id={FIELD_IDS.password}
-                        ref={passwordField}
-                        type={showPassword ? "text" : "password"}
-                        autoComplete={isSignup ? "new-password" : "current-password"}
-                        required
-                        minLength={isSignup ? 12 : 6}
-                        placeholder={isSignup ? "12 caractères minimum" : "Votre mot de passe"}
-                        aria-invalid={credentialError("password") ? true : undefined}
-                        aria-describedby={
-                          [
-                            isSignup ? PASSWORD_RULE_ID : null,
-                            credentialError("password") ? FORM_ERROR_ID : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" ") || undefined
-                        }
-                        onChange={() => {
-                          if (invalidField === "password") clearFieldError();
-                        }}
-                        className="form-input pl-10 pr-12"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((visible) => !visible)}
-                        aria-label={
-                          showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
-                        }
-                        className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                  </label>
-                  {isSignup ? (
-                    <p
-                      id={PASSWORD_RULE_ID}
-                      className="text-xs leading-relaxed text-muted-foreground"
-                    >
-                      Au moins 12 caractères. Une phrase facile à retenir fonctionne très bien.
-                    </p>
-                  ) : null}
-                </div>
-
-                {!isSignup ? (
-                  <div className="pb-2 text-right">
-                    <Link
-                      href="/mot-de-passe-oublie"
-                      className="inline-flex min-h-11 items-center text-sm underline"
-                    >
-                      Mot de passe oublié ?
-                    </Link>
-                  </div>
-                ) : null}
-                {formError ? (
-                  <Notice id={FORM_ERROR_ID} tone="danger" role="alert">
-                    {formError}
-                  </Notice>
-                ) : null}
-                {unconfirmedEmail && !isSignup ? (
-                  <>
-                    {resendNotice ? (
-                      <p role="status" className="text-sm leading-relaxed">
-                        {resendNotice}
-                      </p>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void resendConfirmation(unconfirmedEmail, unconfirmedRedirectTo())
-                      }
-                      disabled={resending || resendCountdown > 0}
-                      className={buttonClasses({ variant: "secondary", className: "w-full" })}
-                    >
-                      {resending
-                        ? "Envoi..."
-                        : resendCountdown > 0
-                          ? `Renvoyer l'email de confirmation (${resendCountdown} s)`
-                          : "Renvoyer l'email de confirmation"}
-                    </button>
-                  </>
-                ) : null}
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className={buttonClasses({ variant: "primary", className: "w-full" })}
-                >
-                  {busy ? "Chargement..." : copy.submit}
-                  {!busy ? <ArrowRight className="h-4 w-4" /> : null}
-                </button>
-                {isSignup ? (
-                  <p className="text-center text-xs leading-relaxed text-muted-foreground">
-                    En cliquant sur « {copy.submit} », vous acceptez les{" "}
-                    <Link href="/conditions-generales" className="underline">
-                      conditions générales
-                    </Link>{" "}
-                    et vous reconnaissez avoir pris connaissance de la{" "}
-                    <Link href="/privacy" className="underline">
-                      politique de confidentialité
-                    </Link>
-                    .
-                  </p>
-                ) : null}
-                {isSignup ? (
-                  <p className="text-center text-xs leading-relaxed text-muted-foreground">
-                    Votre prénom et votre nom servent à personnaliser votre compte et nos échanges
-                    avec vous.
-                  </p>
-                ) : null}
-              </form>
-            </>
-          )}
-
-          <div className="mt-6 border-t border-line-soft pt-4 text-center text-xs text-muted-foreground">
-            <Link href="/" className="hover:text-foreground">
-              Retour à la présentation
-            </Link>
-          </div>
-        </Card>
-      </div>
-    </main>
+      <p className="mt-auto pt-10">
+        <Link href="/" className="text-action">
+          Retour à la présentation
+        </Link>
+      </p>
+    </AuthPage>
   );
 }
 
@@ -1044,51 +943,37 @@ function ModeButton({
   active,
   children,
   onClick,
-  noWrap = false,
 }: {
   active: boolean;
   children: ReactNode;
   onClick: () => void;
-  /** Le libellé tient sur une ligne : sa colonne est plus large (« Professionnel »). */
-  noWrap?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`min-h-11 rounded-md px-2 py-2 text-caption font-semibold leading-tight transition sm:px-3 sm:text-sm ${
-        noWrap ? "whitespace-nowrap" : ""
-      } ${
-        active
-          ? "bg-gold text-brand-navy"
-          : "text-muted-foreground hover:bg-card hover:text-foreground"
-      }`}
+      className="point-tab max-sm:gap-1.5 max-sm:text-[0.8125rem]"
     >
       {children}
     </button>
   );
 }
 
-function FeatureLine({
-  icon: Icon,
-  title,
-  text,
-  children,
-}: {
-  icon: typeof FileSearch;
-  title: string;
-  text: string;
-  children?: ReactNode;
-}) {
+function Features({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-line bg-surface-muted p-4">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-gold-text" aria-hidden />
-      <div>
-        <div className="text-sm font-semibold text-foreground">{title}</div>
-        <p className="mt-1 text-sm leading-relaxed text-ink-soft">{text}</p>
-        {children}
-      </div>
+    <dl className="mt-8 grid grid-cols-2 gap-x-10 gap-y-6 border-t border-rule pt-6">{children}</dl>
+  );
+}
+
+function Feature({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return (
+    <div className="last:odd:col-span-2">
+      <dt className="font-semibold text-foreground">{title}</dt>
+      <dd className="mt-1.5 text-note">
+        {text}
+        {children ? <span className="block">{children}</span> : null}
+      </dd>
     </div>
   );
 }

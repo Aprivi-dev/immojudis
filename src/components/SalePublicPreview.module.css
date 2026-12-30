@@ -304,8 +304,7 @@
   padding-block: 56px;
 }
 
-.sec > * + *,
-.alert > * + * {
+.sec > * + * {
   margin-top: 22px;
 }
 
@@ -755,17 +754,6 @@
   gap: 56px;
   background: var(--surface);
   padding: 56px var(--page-gutter);
-}
-
-/* L'alerte du secteur (`SectorAlertCta`) sans son encadré, au rang d'une section. */
-.alert > section {
-  border: 0;
-  background: none;
-  padding: 0;
-}
-
-.alert h2 {
-  font-size: clamp(36px, 3.9vw, 62px);
 }
 
 .furtherTitle {

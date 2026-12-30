@@ -11,5 +11,5 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function Page() {
-  return <PageContentView content={CHANGELOG_PAGE} eyebrow="Journal du site" />;
+  return <PageContentView content={CHANGELOG_PAGE} />;
 }

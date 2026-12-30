@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/integrations/supabase/lazy";
-import { Button, Card, PageTitle } from "@/components/ui/primitives";
+import { AUTH_INPUT, AuthField, AuthPage } from "@/components/auth/AuthPage";
+import { Button, Notice } from "@/components/ui/primitives";
 import { useResendCooldown } from "@/hooks/use-resend-cooldown";
 import {
   expiredConfirmationReturn,
@@ -108,49 +109,54 @@ export function AuthLinkConfirmation() {
   const copy = link ? COPY[link.type] : null;
   const failed = phase === "failed" ? (link ?? expired) : null;
   return (
-    <main id="contenu" className="mx-auto min-h-[75vh] w-full max-w-md px-4 py-12 text-foreground">
-      <Card as="section" className="sm:p-8">
-        {phase === "reading" ? (
-          <p role="status">Vérification du lien…</p>
-        ) : failed ? (
-          <FailedLink link={failed} />
-        ) : phase === "invalid" || !copy ? (
-          <>
-            <PageTitle>Lien incomplet</PageTitle>
-            <p role="alert" className="mt-5 text-sm leading-relaxed">
-              Ce lien est incomplet ou n’est plus valable. Ouvrez-le depuis l’email le plus récent
-              reçu d’Immojudis, ou demandez-en un nouveau.
-            </p>
-            <p className="mt-5 text-sm leading-relaxed">
-              Vous confirmiez votre inscription ? Recevez un nouvel email de confirmation.
-            </p>
-            <ResendConfirmationForm link={UNREADABLE_LINK} />
-            <Link href="/mot-de-passe-oublie" className="mt-5 block text-sm underline">
+    <AuthPage>
+      {phase === "reading" ? (
+        <p role="status" className="text-lg">
+          Vérification du lien…
+        </p>
+      ) : failed ? (
+        <FailedLink link={failed} />
+      ) : phase === "invalid" || !copy ? (
+        <>
+          <h1 className="title-section">Lien incomplet</h1>
+          <p role="alert" className="mt-6 text-lg leading-relaxed">
+            Ce lien est incomplet ou n’est plus valable. Ouvrez-le depuis l’email le plus récent
+            reçu d’Immojudis, ou demandez-en un nouveau.
+          </p>
+          <p className="mt-5 leading-relaxed">
+            Vous confirmiez votre inscription ? Recevez un nouvel email de confirmation.
+          </p>
+          <ResendConfirmationForm link={UNREADABLE_LINK} />
+          <p className="mt-5">
+            <Link href="/mot-de-passe-oublie" className="text-action">
               Mot de passe oublié
             </Link>
-          </>
-        ) : (
-          <>
-            <PageTitle>{copy.title}</PageTitle>
-            <p className="mt-5 text-sm leading-relaxed">{copy.text}</p>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Pour votre sécurité, rien n’est validé tant que vous n’avez pas cliqué sur le bouton.
-            </p>
-            <Button
-              variant="primary"
-              onClick={() => void confirm()}
-              disabled={phase === "verifying"}
-              className="mt-6 w-full"
-            >
-              {phase === "verifying" ? "Veuillez patienter…" : copy.button}
-            </Button>
-          </>
-        )}
-        <Link href="/login" className="mt-6 block text-sm underline">
+          </p>
+        </>
+      ) : (
+        <>
+          <h1 className="title-section">{copy.title}</h1>
+          <p className="mt-6 text-lg leading-relaxed">{copy.text}</p>
+          <p className="mt-3 text-note text-ink-soft">
+            Pour votre sécurité, rien n’est validé tant que vous n’avez pas cliqué sur le bouton.
+          </p>
+          <Button
+            variant="primary"
+            onClick={() => void confirm()}
+            disabled={phase === "verifying"}
+            size="lg"
+            className="mt-8 min-h-14 w-full"
+          >
+            {phase === "verifying" ? "Veuillez patienter…" : copy.button}
+          </Button>
+        </>
+      )}
+      <p className="mt-auto pt-10">
+        <Link href="/login" className="text-action">
           Retour à la connexion
         </Link>
-      </Card>
-    </main>
+      </p>
+    </AuthPage>
   );
 }
 
@@ -202,9 +208,8 @@ function ResendConfirmationForm({ link }: { link: FailedAuthLink }) {
   }
 
   return (
-    <form onSubmit={resend} className="mt-6 grid gap-4">
-      <label className="grid gap-2 text-sm">
-        Adresse email du compte
+    <form onSubmit={resend} className="mt-7 grid gap-5">
+      <AuthField label="Adresse email du compte">
         <input
           ref={emailField}
           type="email"
@@ -218,10 +223,16 @@ function ResendConfirmationForm({ link }: { link: FailedAuthLink }) {
               setError(null);
             }
           }}
-          className="form-input"
+          className={AUTH_INPUT}
         />
-      </label>
-      <Button type="submit" variant="primary" disabled={busy || cooldown.secondsLeft > 0}>
+      </AuthField>
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        className="min-h-14 w-full"
+        disabled={busy || cooldown.secondsLeft > 0}
+      >
         {busy
           ? "Veuillez patienter…"
           : cooldown.secondsLeft > 0
@@ -229,14 +240,14 @@ function ResendConfirmationForm({ link }: { link: FailedAuthLink }) {
             : "Renvoyer l’email"}
       </Button>
       {notice ? (
-        <p role="status" className="text-sm">
+        <p role="status" className="leading-relaxed">
           {notice}
         </p>
       ) : null}
       {error ? (
-        <p id={RESEND_ERROR_ID} role="alert" className="text-sm text-danger">
+        <Notice tone="danger" id={RESEND_ERROR_ID} role="alert">
           {error}
-        </p>
+        </Notice>
       ) : null}
     </form>
   );
@@ -246,16 +257,16 @@ function ResendConfirmationForm({ link }: { link: FailedAuthLink }) {
 function FailedLink({ link }: { link: FailedAuthLink }) {
   return (
     <>
-      <PageTitle>Ce lien n’est plus valable</PageTitle>
-      <p role="alert" className="mt-5 text-sm leading-relaxed">
+      <h1 className="title-section">Ce lien n’est plus valable</h1>
+      <p role="alert" className="mt-6 text-lg leading-relaxed">
         Il a expiré ou il a déjà servi. Les liens des emails Immojudis sont temporaires et ne
         fonctionnent qu’une fois.
       </p>
       {link.type === "signup" ? (
         <>
-          <p className="mt-3 text-sm leading-relaxed">
+          <p className="mt-4 leading-relaxed">
             Si vous avez déjà confirmé votre adresse,{" "}
-            <Link href="/login" className="underline">
+            <Link href="/login" className="underline underline-offset-4">
               connectez-vous
             </Link>
             .
@@ -263,21 +274,23 @@ function FailedLink({ link }: { link: FailedAuthLink }) {
           <ResendConfirmationForm link={link} />
         </>
       ) : link.type === "magiclink" ? (
-        <Link href="/login" className="mt-5 block text-sm underline">
-          Vous connecter pour recevoir un nouveau lien
-        </Link>
+        <p className="mt-5">
+          <Link href="/login" className="text-action">
+            Vous connecter pour recevoir un nouveau lien
+          </Link>
+        </p>
       ) : link.type === "invite" ? (
-        <p className="mt-5 text-sm leading-relaxed">
+        <p className="mt-5 leading-relaxed">
           Pour recevoir une nouvelle invitation, contactez la personne qui vous l’a envoyée ou{" "}
-          <Link href="/contact" className="underline">
+          <Link href="/contact" className="underline underline-offset-4">
             écrivez-nous
           </Link>
           .
         </p>
       ) : (
-        <p className="mt-5 text-sm leading-relaxed">
+        <p className="mt-5 leading-relaxed">
           Pour confirmer votre nouvelle adresse, reprenez le changement depuis{" "}
-          <Link href="/compte" className="underline">
+          <Link href="/compte" className="underline underline-offset-4">
             votre compte
           </Link>
           .

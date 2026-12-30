@@ -45,6 +45,11 @@ function field(name: string) {
   return screen.getByLabelText(name) as HTMLInputElement;
 }
 
+/** Le montant d'un champ, sans ses espaces. */
+function amount(name: string) {
+  return field(name).value.replace(/\s/g, "");
+}
+
 function choose(label: RegExp) {
   fireEvent.click(screen.getByRole("radio", { name: label }));
 }
@@ -52,7 +57,7 @@ function choose(label: RegExp) {
 describe("sélecteur de mode", () => {
   it("est un groupe de boutons radio nommé, avec le calcul direct choisi par défaut", () => {
     render(<FeesSimulator />);
-    const group = screen.getByRole("group", { name: "Que voulez-vous calculer ?" });
+    const group = screen.getByRole("group", { name: /^Que voulez-vous calculer\s\?$/ });
     const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((radio) => radio.checked)).toEqual([true, false, false]);
     expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
@@ -94,7 +99,7 @@ describe("mode inverse : budget vers prix maximal", () => {
   it("donne le prix maximal du budget par défaut avec le moteur de frais", () => {
     render(<FeesSimulator />);
     choose(/Budget vers prix maximal/);
-    expect(field("Budget total").value).toBe(String(DEFAULT_SIMULATOR_BUDGET));
+    expect(amount("Budget total")).toBe(String(DEFAULT_SIMULATOR_BUDGET));
 
     const expected = maxPriceForBudget(DEFAULT_SIMULATOR_BUDGET, {
       fpt: DEFAULTS.fpt,
@@ -154,12 +159,12 @@ describe("mode inverse : budget vers prix maximal", () => {
     fireEvent.change(screen.getByLabelText("Département du bien"), { target: { value: "36" } });
 
     choose(/Budget vers prix maximal/);
-    expect(field("Travaux").value).toBe("30000");
-    expect(field("Honoraires de l’avocat enchérisseur").value).toBe("2500");
+    expect(amount("Travaux")).toBe("30000");
+    expect(amount("Honoraires de l’avocat enchérisseur")).toBe("2500");
     expect((screen.getByLabelText("Département du bien") as HTMLSelectElement).value).toBe("36");
 
     choose(/Prix vers coût total/);
-    expect(field("Travaux").value).toBe("30000");
+    expect(amount("Travaux")).toBe("30000");
   });
 
   it("ferme la boucle avec le calcul direct : le coût du prix maximal tient dans le budget", () => {
@@ -262,26 +267,13 @@ describe("mode inverse : budget vers prix maximal", () => {
     expect(mocks.track).toHaveBeenCalledTimes(1);
     expect(mocks.track).toHaveBeenCalledWith("fees_simulator_used");
   });
-
-  it("met les champs à 16 px (text-base) pour éviter le zoom mobile", () => {
-    render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
-    for (const name of [
-      "Budget total",
-      "Travaux",
-      "Département du bien",
-      "Mise à prix (facultatif)",
-    ]) {
-      expect(screen.getByLabelText(name).className).toContain("text-base");
-    }
-  });
 });
 
 describe("surenchère du dixième", () => {
   it("donne le prix minimal d'une surenchère : prix + 10 %", () => {
     render(<FeesSimulator />);
     choose(/Surenchère du dixième/);
-    expect(field("Prix d’adjudication").value).toBe("100000");
+    expect(amount("Prix d’adjudication")).toBe("100000");
     expect(live()).toBe(euro.format(110_000));
 
     fireEvent.change(field("Prix d’adjudication"), { target: { value: "85000" } });

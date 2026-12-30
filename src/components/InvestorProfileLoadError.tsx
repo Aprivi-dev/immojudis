@@ -21,7 +21,7 @@ export function InvestorProfileLoadError({
   const messageId = useId();
   return (
     <>
-      <p id={messageId} role="alert" className="mt-2 text-sm text-danger">
+      <p id={messageId} role="alert" className="mt-4 text-danger">
         {message}
       </p>
       <Button

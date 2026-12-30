@@ -10,18 +10,18 @@ dans `src/components/ui/primitives.tsx`.
 
 ## Refonte du 29/12/2026 : des filets et des points, plus de boîtes
 
-Direction validée par le propriétaire le 29/12/2026, sur maquettes. Elle s'applique au catalogue
-(`/sales`) et à la fiche de vente ; les autres pages suivront famille par famille. Sur ces deux pages, elle
-remplace les règles plus bas qui parlent de cartes blanches, d'onglets encadrés et d'arrondis.
+Direction validée par le propriétaire le 29/12/2026, sur maquettes. Elle s'applique à toutes les pages du site
+hors administration et emails ; l'accueil garde sa propre mise en page. Elle remplace les règles plus bas qui
+parlent de cartes blanches, d'onglets encadrés et d'arrondis.
 
 - **Plus de boîtes** : un bloc ne se détache ni par un cadre, ni par un fond arrondi, ni par une ombre. Il se
   sépare par un filet (`border-rule`, `divide-rule`) ou par un **champ** plein écran : pierre
   (`--background`), ivoire (`--surface`), bordeaux (`--brand-navy-soft`) ou noir (`--ink-black`). Sur un champ
-  sombre, la classe `on-dark` change les jetons ; le bouton principal y prend la variante `light`.
+  sombre, la classe `on-dark` change les jetons ; le bouton principal y devient ivoire de lui-même.
 - **Un point, une unité** : les montants et les fourchettes se dessinent en points carrés, sans dégradé ni
   décor. Une légende dit toujours ce que vaut un point (« Un point vaut 1 000 € »). Le calcul est dans
   `src/lib/point-grid.ts`. Un point creux est une valeur manquante ou réservée.
-- **Titres** : `title-page`, `title-section`, `title-row` et `figure` (montants), en Cormorant Garamond. Ni
+- **Titres** : `title-page`, `title-section`, `title-item`, `title-row` et `figure` (montants), en Cormorant Garamond. Ni
   surtitre au-dessus d'un titre, ni numéro de section.
 - **Choix et actions** : `point-tab` pour un choix ou un onglet (carré plein quand il est retenu),
   `text-action` pour une action dans une ligne, `ruled-link` pour une ligne qui mène ailleurs ou se déplie.
@@ -29,8 +29,31 @@ remplace les règles plus bas qui parlent de cartes blanches, d'onglets encadré
 - **Champs de saisie** : `field-line`, une ligne à remplir, sans cadre ; rouge quand la valeur est refusée.
 - **Marges** : `--page-gutter` aligne tout ce qui touche au bord ; les champs, eux, vont d'un bord à l'autre.
 - **Icônes** : seulement quand elles aident à trouver une action ; aucune icône de décor devant un titre.
+- **Cartes en points** : `PointMap` dessine la France ou un département, un point allumé par vente ;
+  `DepartmentPointMap` y pose un carré noir par tribunal. Les contours sont dans
+  `src/content/departements/` (domaine public, voir son `LISEZ-MOI.md`).
+- **Nombres en points** : `PointCounts` pour des nombres à comparer, sur une grille commune.
+- **Sections** : `SplitSection`, titre à gauche et contenu à droite, sous un filet. Une page peut finir sur un
+  champ bordeaux collé au pied de page (`main[data-flush-footer]`), réservé à l'alerte ou à l'action finale.
+- **Fil d'Ariane** : `Breadcrumb`, au-dessus du titre.
+- **Or vif** : `--gilt`, sur un champ sombre seulement (moulure du pied de page, contour de focus). Sur un fond
+  clair, l'accent reste `--gold` et le texte `--gold-text`.
 - **Surface à trame** : `halftone` remplace une carte pas encore chargée ou un visuel absent. Le dessin d'un
   bien sans photo garde sa mention « Illustration ».
+
+Les pages se construisent avec ces composants, un par type de page :
+
+| Page                          | Composant                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| Espace personnel, formulaires | `PageShell` : l'en-tête (`PageHeader`), puis le contenu dans les marges                           |
+| Texte à lire                  | `PageHeader`, puis `ReadingLayout` et ses `ReadingSection` : sommaire à gauche, texte à 68 signes |
+| Document juridique            | `LegalDocument`, autour du fichier de `src/routes/`                                               |
+| Connexion, mot de passe       | `AuthPage` et `AuthAside` : un champ bordeaux à gauche, le formulaire à droite                    |
+| Accès réservé, chargement     | `GateScreen` et `GateLoading`                                                                     |
+| Erreur, page introuvable      | `StatusPage` ; dans une page, `LoadErrorNotice` avec son bouton pour réessayer                    |
+
+Un état (« Reçue », « Validée ») s'écrit avec `StatusPoint` : un point et son mot, à la couleur de l'état. Un
+message (`Notice`) est un aplat de teinte, sans cadre ; le ton `neutral` (sable) n'annonce ni alerte ni réussite.
 
 ## Refonte du 24/11/2026 : pierre, bordeaux et Cormorant Garamond
 
@@ -190,4 +213,5 @@ Damir Sokolovsky (CC BY 4.0). Règles retenues, pour toutes les pages hors admin
 
 Écarts assumés, par choix du propriétaire : les peintures animées en boucle et les scènes épinglées
 de l'accueil (avec leur propre courbe), et Cormorant sur les petits titres. Les textes juridiques
-(`src/routes/`) ne sont pas touchés : leur fichier est soumis à une empreinte.
+(`src/routes/`) sont soumis à une empreinte : leur fichier ne change pas, leur mise en page vient de
+`src/components/reading/LegalDocument.module.css`.

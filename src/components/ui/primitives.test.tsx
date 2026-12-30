@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Badge, Button, Card, Eyebrow, PageShell, buttonClasses } from "./primitives";
+import { PageShell } from "@/components/PageShell";
+import { Badge, Button, Card, Eyebrow, buttonClasses } from "./primitives";
 
 afterEach(cleanup);
 
@@ -73,7 +74,7 @@ describe("primitives", () => {
 
   it("PageShell pose le contenu principal, un seul h1 et aucun décalage codé en dur", () => {
     const { container } = render(
-      <PageShell eyebrow="Mon espace" title="Mes alertes">
+      <PageShell title="Mes alertes">
         <p>contenu</p>
       </PageShell>,
     );

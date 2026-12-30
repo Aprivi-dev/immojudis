@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import Check from "lucide-react/dist/esm/icons/check.js";
-import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import Minus from "lucide-react/dist/esm/icons/minus.js";
 import { BillingActions } from "@/components/BillingActions";
 import { Terme } from "@/components/ceiling/Terme";
-import { Badge, Card, Eyebrow, buttonClasses } from "@/components/ui/primitives";
+import { Breadcrumb } from "@/components/Breadcrumb";
+import { PointStrip } from "@/components/PointStrip";
+import { buttonClasses } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
+import { keepPunctuation } from "@/lib/format/typography";
 import { analysisOfferLabelAmountsCents, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
 import { useAuth } from "@/hooks/use-auth";
@@ -68,6 +67,8 @@ const NOT_OPEN_PREFIX = "Quand l’abonnement sera ouvert, les règles prévues 
 const NO_COMMITMENT_TEXT =
   "Sans engagement : résiliez quand vous voulez, même dès le premier jour ; vous gardez l’accès jusqu’à la fin de la période mensuelle en cours.";
 
+const INLINE_LINK = "font-semibold text-gold-text underline underline-offset-4";
+
 const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = [
   {
     question: "Comment résilier ?",
@@ -123,14 +124,14 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
       <>
         {subscriptionOpen ? null : NOT_OPEN_PREFIX}Vous disposez d’un délai de rétractation de 14
         jours. {OFFERS_WITHDRAWAL_TEXT.beforeLink}
-        <Link href={WITHDRAWAL_PAGE_LINK.href} className="font-semibold text-gold-text underline">
+        <Link href={WITHDRAWAL_PAGE_LINK.href} className={INLINE_LINK}>
           {WITHDRAWAL_PAGE_LINK.label}
         </Link>
         {OFFERS_WITHDRAWAL_TEXT.afterLink}{" "}
         {salePurchase ? `${OFFERS_WITHDRAWAL_TEXT.salePurchase} ` : null}
         Si vous demandez l’exécution immédiate du service, un montant proportionnel au service déjà
         fourni peut rester dû. Les règles complètes figurent dans les{" "}
-        <Link href="/conditions-generales" className="font-semibold text-gold-text underline">
+        <Link href="/conditions-generales" className={INLINE_LINK}>
           conditions générales
         </Link>
         .
@@ -144,7 +145,7 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
         Le catalogue couvre la France entière. La couverture varie selon les sources : certaines
         régions comptent plus d’annonces que d’autres, et une donnée absente ne signifie pas
         l’absence de risque. La page{" "}
-        <Link href="/comment-ca-marche" className="font-semibold text-gold-text underline">
+        <Link href="/comment-ca-marche" className={INLINE_LINK}>
           Comment ça marche
         </Link>{" "}
         détaille les limites.
@@ -158,7 +159,7 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
         Immojudis est un outil d’information et d’aide à la décision : il ne donne pas de conseil
         juridique et ne vous représente pas. Pour enchérir à une vente au tribunal, un avocat du
         barreau compétent est nécessaire ; l’{" "}
-        <Link href="/avocats" className="font-semibold text-gold-text underline">
+        <Link href="/avocats" className={INLINE_LINK}>
           annuaire des avocats
         </Link>{" "}
         est gratuit.
@@ -214,122 +215,113 @@ export function OffersPage({
   const salePurchase = offer.status === "ready" ? offer.saleUnlock : initialSalePurchase;
 
   return (
-    <main id="contenu" className="min-h-screen bg-white text-brand-navy">
-      <section className="border-b border-brand-navy/10 bg-background">
-        <div className="mx-auto grid max-w-[1460px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(500px,0.85fr)] lg:items-center lg:px-8 lg:py-12">
+    <main id="contenu" data-flush-footer>
+      <section className="px-(--page-gutter) pt-4 pb-14 lg:pt-8 lg:pb-20">
+        <Breadcrumb current="Offres" />
+        <h1 className="title-page mt-5 max-w-[14em] lg:mt-9">
+          {keepPunctuation("La mise à prix est un départ. Préparez votre limite avant l’enchère.")}
+        </h1>
+        <div className="mt-9 grid gap-x-20 gap-y-9 lg:mt-11 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div>
-            <Eyebrow className="mb-4">Offres</Eyebrow>
-            <h1 className="max-w-3xl font-display text-[clamp(2.6rem,4.5vw,4.5rem)] font-medium leading-[0.98] text-brand-navy">
-              La mise à prix est un départ. Préparez votre limite avant l’enchère.
-            </h1>
-            <p className="mt-6 max-w-2xl text-base leading-relaxed text-ink-soft sm:text-lg">
+            <p className="max-w-[58ch] text-lg leading-relaxed">
               Immojudis réunit les comparables disponibles, les frais et les travaux pour vous aider
               à fixer une limite selon votre projet et vos hypothèses.
             </p>
-            <p data-testid="offers-price-line" className="mt-4 text-sm font-semibold">
+            <p data-testid="offers-price-line" className="mt-5 font-semibold">
               {priceLine}
             </p>
             {/* Lien ordinaire : l'ancre place le titre des prix sous l'en-tête collant
                 (`scroll-padding-top` de `styles.css`) et y met le focus. */}
-            <a
-              href="#tarifs"
-              className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-            >
+            <a href="#tarifs" className="text-action">
               Voir les prix
             </a>
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <Link
-                href="/annonce-exemple"
-                className={buttonClasses({ variant: "primary", size: "lg" })}
-              >
-                Voir une analyse exemple
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
-              <Link href="/sales" className={buttonClasses({ size: "lg" })}>
-                Explorer gratuitement
-              </Link>
-            </div>
           </div>
-          {content.decisionEquation}
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Link
+              href="/annonce-exemple"
+              className={buttonClasses({ variant: "primary", size: "lg" })}
+            >
+              Voir une analyse exemple
+            </Link>
+            <Link href="/sales" className={buttonClasses({ size: "lg" })}>
+              Explorer gratuitement
+            </Link>
+          </div>
         </div>
       </section>
 
-      <section
-        aria-labelledby="benefices"
-        className="mx-auto max-w-[1220px] px-4 pt-12 sm:px-6 lg:px-8"
-      >
+      {content.decisionEquation}
+
+      <section aria-labelledby="benefices" className="px-(--page-gutter) pt-14 lg:pt-20">
         <h2 id="benefices" className="sr-only">
           Ce que l’offre Analyse apporte
         </h2>
-        <ul className="grid gap-4 md:grid-cols-3">
+        <ul className="grid gap-y-8 lg:grid-cols-3 lg:divide-x lg:divide-rule">
           {content.benefits.map((benefit) => (
-            <li key={benefit.title}>
-              <Card className="h-full">
-                <span className="text-gold-text">{benefit.icon}</span>
-                <div className="mt-3 flex items-start gap-2">
-                  <h3 className="font-display text-2xl font-semibold leading-tight">
-                    {benefit.title}
-                  </h3>
-                  {benefit.term ? (
-                    <span className="mt-1">
-                      <Terme terme={benefit.term} bare />
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-2 text-sm leading-relaxed text-ink-soft">{benefit.text}</p>
-              </Card>
+            <li
+              key={benefit.title}
+              className="max-lg:border-t max-lg:border-rule max-lg:pt-6 lg:px-9 lg:first:pl-0 lg:last:pr-0"
+            >
+              <div>
+                <h3 className="title-row inline text-[clamp(27px,2.3vw,36px)]">{benefit.title}</h3>{" "}
+                {benefit.term ? <Terme terme={benefit.term} bare /> : null}
+              </div>
+              <p className="mt-4 max-w-[52ch] leading-relaxed text-ink-soft">{benefit.text}</p>
             </li>
           ))}
         </ul>
       </section>
 
-      <section
-        aria-labelledby="tarifs"
-        className="mx-auto max-w-[1220px] px-4 py-12 sm:px-6 lg:px-8"
-      >
-        <h2
-          id="tarifs"
-          tabIndex={-1}
-          className="font-display text-3xl font-medium outline-none sm:text-4xl"
-        >
-          {salePurchase
-            ? `Une vente chiffrée avec le compte gratuit, les suivantes à ${salePurchase.label} l’unité, toutes avec Analyse.`
-            : "Une vente chiffrée avec le compte gratuit, toutes avec Analyse."}
-        </h2>
-        <p className="mt-2 max-w-3xl text-ink-soft">
-          Découverte est gratuite, sans limite de durée ; elle comprend le déblocage d’une vente,
-          qui ouvre pour cette vente {content.unlockedItems}.{" "}
-          {subscriptionKnownOpen === false
-            ? `Analyse : tarif prévu ${price}, pas encore souscriptible.`
-            : offerKnown
-              ? `Analyse est un ${analysisSubscriptionTerms(price)}.`
-              : `Analyse : ${price}. Les conditions de souscription s’affichent une fois l’offre chargée.`}
-        </p>
-        {salePurchase ? (
-          // Avant les cartes (25/11/2026) : l'achat à l'unité est le premier achat proposé.
-          <p data-testid="offers-sale-purchase-note" className="mt-3 max-w-3xl text-sm font-medium">
-            {salePurchaseOffersNote({
-              unitCents: salePurchase.amountCents,
-              subscriptionCents: analysisOfferLabelAmountsCents(price)[0] ?? null,
-            })}
-          </p>
-        ) : null}
-        <div className="mt-6 grid gap-5 lg:grid-cols-2">
+      <section aria-labelledby="tarifs" className="pt-20 lg:pt-28">
+        <div className="grid gap-x-20 gap-y-7 px-(--page-gutter) pb-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-end lg:pb-16">
+          <h2 id="tarifs" tabIndex={-1} className="title-section outline-none">
+            {salePurchase
+              ? `Une vente chiffrée avec le compte gratuit, les suivantes à ${salePurchase.label} l’unité, toutes avec Analyse.`
+              : "Une vente chiffrée avec le compte gratuit, toutes avec Analyse."}
+          </h2>
+          <div className="space-y-4 leading-relaxed">
+            <p className="max-w-[68ch] text-ink-soft">
+              Découverte est gratuite, sans limite de durée ; elle comprend le déblocage d’une
+              vente, qui ouvre pour cette vente {content.unlockedItems}.{" "}
+              {subscriptionKnownOpen === false
+                ? `Analyse : tarif prévu ${price}, pas encore souscriptible.`
+                : offerKnown
+                  ? `Analyse est un ${analysisSubscriptionTerms(price)}.`
+                  : `Analyse : ${price}. Les conditions de souscription s’affichent une fois l’offre chargée.`}
+            </p>
+            {salePurchase ? (
+              // Avant les cartes (25/11/2026) : l'achat à l'unité est le premier achat proposé.
+              <p data-testid="offers-sale-purchase-note" className="max-w-[68ch] font-semibold">
+                {salePurchaseOffersNote({
+                  unitCents: salePurchase.amountCents,
+                  subscriptionCents: analysisOfferLabelAmountsCents(price)[0] ?? null,
+                })}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="grid lg:grid-cols-2">
           <PlanPanel
             name="Découverte"
             price="0 €"
             description="Pour repérer les ventes et chiffrer celle qui vous intéresse le plus."
             features={content.discoveryFeatures}
+            openedSales="one"
+            className="bg-surface"
           >
             {salePurchase ? (
-              <p data-testid="offers-sale-purchase-line" className="mb-4 text-sm font-medium">
+              <p data-testid="offers-sale-purchase-line" className="mb-6 font-semibold">
                 {salePurchaseOfferLine(salePurchase.label)}
               </p>
             ) : null}
             {user ? null : (
               <Link
                 href={OFFER_SIGNUP_PATH}
-                className={buttonClasses({ size: "lg", className: "w-full" })}
+                className={buttonClasses({
+                  variant: "primary",
+                  size: "lg",
+                  className: "max-sm:w-full",
+                })}
               >
                 Créer mon compte gratuit
               </Link>
@@ -342,68 +334,67 @@ export function OffersPage({
             description={analysisOfferDescription(content.openFeeRegimes)}
             features={content.analysisFeatures}
             priceNote={priceNote}
-            highlighted
+            openedSales="all"
             recommended={subscriptionOpen}
+            className="on-dark bg-ink-black"
           >
             {subscriptionLine ? (
-              <p className="mb-4 text-center text-sm font-medium">{subscriptionLine}</p>
+              <p className="mb-6 max-w-[62ch] leading-relaxed font-medium">{subscriptionLine}</p>
             ) : null}
             <BillingActions
               openingSource="offers_page"
               hideHelper
               offerSource={source}
               handleCheckoutReturn
-              className="[&>button]:w-full"
             />
           </PlanPanel>
         </div>
-        <p data-testid="offers-heavy-use-note" className="mt-5 max-w-3xl text-sm text-ink-soft">
-          {HEAVY_USE_NOTE}
+        <p
+          data-testid="offers-heavy-use-note"
+          className="figure bg-sand px-(--page-gutter) py-10 text-[clamp(25px,2.2vw,34px)] leading-[1.16] lg:py-14 [&>span]:block [&>span]:max-w-[38em]"
+        >
+          <span>{keepPunctuation(HEAVY_USE_NOTE)}</span>
         </p>
       </section>
 
-      <section
-        aria-labelledby="comparatif"
-        className="border-t border-brand-navy/10 bg-surface-muted"
-      >
-        <div className="mx-auto max-w-[1220px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-          <h2 id="comparatif" className="font-display text-3xl font-medium sm:text-4xl">
-            Comparer les deux offres
-          </h2>
-          <ComparisonTable
-            open={content.openFeeRegimes}
-            analysisOpen={subscriptionOpen}
-            salePurchaseLabel={salePurchase?.label ?? null}
-          />
-          {content.comparisonNote}
-        </div>
+      <section aria-labelledby="comparatif" className="px-(--page-gutter) py-18 lg:py-28">
+        <h2 id="comparatif" className="title-section">
+          Comparer les deux offres
+        </h2>
+        <ComparisonTable
+          open={content.openFeeRegimes}
+          analysisOpen={subscriptionOpen}
+          salePurchaseLabel={salePurchase?.label ?? null}
+        />
+        {content.comparisonNote}
       </section>
 
-      <section aria-labelledby="faq" className="mx-auto max-w-[900px] px-4 py-12 sm:px-6 lg:py-16">
-        <h2 id="faq" className="font-display text-3xl font-medium sm:text-4xl">
+      <section
+        aria-labelledby="faq"
+        className="grid gap-x-20 gap-y-9 bg-surface px-(--page-gutter) py-18 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:py-26"
+      >
+        <h2 id="faq" className="title-section">
           Questions fréquentes
         </h2>
-        <div className="mt-6 divide-y divide-line border-y border-line">
-          {FAQ.map((item) => (
-            <details key={item.question} className="group py-4">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft">
-                {item.question}
-                <ChevronDown
-                  className="size-5 shrink-0 transition-transform group-open:rotate-180"
-                  aria-hidden
-                />
-              </summary>
-              <div className="mt-2 text-sm leading-relaxed text-ink-soft">
-                {item.answer({
-                  salePurchase,
-                  subscriptionOpen,
-                  ceilingWithArticle: ceilingTermWithArticleText(content.openFeeRegimes),
-                })}
-              </div>
-            </details>
-          ))}
+        <div>
+          <div className="border-b border-rule">
+            {FAQ.map((item) => (
+              <details key={item.question}>
+                <summary className="ruled-link min-h-17 text-lg">
+                  {keepPunctuation(item.question)}
+                </summary>
+                <div className="max-w-[72ch] pt-1 pb-8 leading-relaxed text-ink-soft">
+                  {item.answer({
+                    salePurchase,
+                    subscriptionOpen,
+                    ceilingWithArticle: ceilingTermWithArticleText(content.openFeeRegimes),
+                  })}
+                </div>
+              </details>
+            ))}
+          </div>
+          {content.disclaimer}
         </div>
-        {content.disclaimer}
       </section>
     </main>
   );
@@ -434,29 +425,17 @@ function ComparisonTable({
 /** Les lignes incluses à l'identique dans les deux offres, repliées par défaut. */
 function SharedComparisonRows({ rows }: { rows: readonly OfferRow[] }) {
   return (
-    <details
-      data-testid="offer-comparison-shared"
-      className="group mt-4 rounded-xl border border-line bg-white"
-    >
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-3 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft sm:px-4">
-        Inclus dans les deux offres
-        <ChevronDown
-          className="size-5 shrink-0 transition-transform group-open:rotate-180"
-          aria-hidden
-        />
-      </summary>
-      <ul className="divide-y divide-line-soft border-t border-line-soft">
+    <details data-testid="offer-comparison-shared" className="border-b border-rule max-sm:border-t">
+      <summary className="ruled-link border-t-0">Inclus dans les deux offres</summary>
+      <ul className="pb-6 sm:grid sm:grid-cols-2 sm:gap-x-14">
         {rows.map((row) => (
-          <li
-            key={row.id}
-            className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2 px-3 py-3 text-sm sm:px-4"
-          >
-            <Check className="mt-0.5 size-4 text-success" aria-hidden />
+          <li key={row.id} className="flex gap-3.5 border-t border-rule py-3.5">
+            <CellPoints open points={3} />
             <span>
               <span className="font-medium">{row.label}</span>
               {row.analyse.text === "Inclus" ? null : ` : ${row.analyse.text}`}
               {row.hint ? (
-                <span className="mt-0.5 block text-xs text-ink-soft">{row.hint}</span>
+                <span className="mt-1 block text-sm text-ink-soft">{row.hint}</span>
               ) : null}
             </span>
           </li>
@@ -467,23 +446,27 @@ function SharedComparisonRows({ rows }: { rows: readonly OfferRow[] }) {
 }
 
 /** Sous 640 px : une ligne par fonctionnalité, « Découverte : … » puis « Analyse : … ». */
-function ComparisonList({ rows }: { rows: ReturnType<typeof offerComparisonRows> }) {
+function ComparisonList({ rows }: { rows: readonly OfferRow[] }) {
   return (
     <ul
       aria-label="Comparaison des offres Découverte et Analyse, en liste"
-      className="mt-6 divide-y divide-line-soft overflow-hidden rounded-xl border border-line bg-white sm:hidden"
+      className="mt-8 divide-y divide-rule border-t border-rule sm:hidden"
     >
       {rows.map((row) => (
-        <li key={row.id} className="px-3 py-3 text-sm">
-          <p className="font-medium">{row.label}</p>
-          {row.hint ? <p className="mt-0.5 text-xs text-ink-soft">{row.hint}</p> : null}
-          <p
-            className={`mt-2 ${row.decouverte.included || row.decouverte.limited ? "" : "text-ink-soft"}`}
-          >
-            <span className="font-semibold">Découverte :</span> {row.decouverte.text}
+        <li key={row.id} className="py-5">
+          <p className="font-semibold">{row.label}</p>
+          {row.hint ? <p className="mt-1.5 text-sm text-ink-soft">{row.hint}</p> : null}
+          <p className={cn("mt-3 flex gap-3", !isOpen(row.decouverte) && "text-ink-soft")}>
+            <CellPoints open={isOpen(row.decouverte)} points={1} />
+            <span>
+              <span className="font-semibold">Découverte :</span> {row.decouverte.text}
+            </span>
           </p>
-          <p className={row.analyse.included || row.analyse.limited ? "" : "text-ink-soft"}>
-            <span className="font-semibold">Analyse :</span> {row.analyse.text}
+          <p className={cn("mt-1.5 flex gap-3", !isOpen(row.analyse) && "text-ink-soft")}>
+            <CellPoints open={isOpen(row.analyse)} points={3} />
+            <span>
+              <span className="font-semibold">Analyse :</span> {row.analyse.text}
+            </span>
           </p>
         </li>
       ))}
@@ -491,39 +474,41 @@ function ComparisonList({ rows }: { rows: ReturnType<typeof offerComparisonRows>
   );
 }
 
-function ComparisonGrid({ rows }: { rows: ReturnType<typeof offerComparisonRows> }) {
+function ComparisonGrid({ rows }: { rows: readonly OfferRow[] }) {
   return (
-    <div className="mt-6 hidden overflow-hidden rounded-xl border border-line bg-white sm:block">
-      <table className="w-full table-fixed border-collapse text-left text-sm">
+    <div className="mt-11 hidden sm:block">
+      <table className="w-full table-fixed border-collapse text-left">
         <caption className="sr-only">Comparaison des offres Découverte et Analyse</caption>
-        <thead className="bg-surface-tint">
-          <tr>
-            <th scope="col" className="w-[40%] px-3 py-3 font-semibold sm:px-4">
+        <thead>
+          <tr className="align-bottom">
+            <th scope="col" className="w-[46%] pr-6 pb-4 text-sm font-medium text-ink-soft">
               Fonctionnalité
             </th>
-            <th scope="col" className="px-3 py-3 font-semibold sm:px-4">
+            <th scope="col" className="title-row pr-6 pb-4">
               Découverte
             </th>
-            <th scope="col" className="px-3 py-3 font-semibold sm:px-4">
+            <th scope="col" className="title-row pb-4">
               Analyse
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-soft">
+        <tbody className="divide-y divide-rule border-y border-rule">
           {rows.map((row) => (
-            <tr key={row.id}>
-              <th scope="row" className="px-3 py-3 align-top font-medium sm:px-4">
+            <tr key={row.id} className="align-top">
+              <th scope="row" className="py-4 pr-6 font-semibold lg:pr-14">
                 {row.id === "ceiling" ? (
                   <Terme terme="enchere-plafond">{row.label}</Terme>
                 ) : (
                   row.label
                 )}
                 {row.hint ? (
-                  <span className="mt-0.5 block text-xs font-normal text-ink-soft">{row.hint}</span>
+                  <span className="mt-1.5 block max-w-[62ch] text-sm font-normal text-ink-soft">
+                    {row.hint}
+                  </span>
                 ) : null}
               </th>
-              <ComparisonCell cell={row.decouverte} />
-              <ComparisonCell cell={row.analyse} />
+              <ComparisonCell cell={row.decouverte} points={1} />
+              <ComparisonCell cell={row.analyse} points={3} />
             </tr>
           ))}
         </tbody>
@@ -532,23 +517,54 @@ function ComparisonGrid({ rows }: { rows: ReturnType<typeof offerComparisonRows>
   );
 }
 
-function ComparisonCell({ cell }: { cell: OfferCell }) {
-  const open = cell.included || cell.limited;
+function ComparisonCell({ cell, points }: { cell: OfferCell; points: 1 | 3 }) {
   return (
-    <td className="px-3 py-3 align-top sm:px-4">
-      <span className="flex items-start gap-2">
-        {cell.included ? (
-          <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-        ) : cell.limited ? (
-          <LockKeyholeOpen className="mt-0.5 size-4 shrink-0 text-gold-text" aria-hidden />
-        ) : (
-          <Minus className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden />
-        )}
-        <span className={open ? "" : "text-ink-soft"}>{cell.text}</span>
+    <td className={cn("py-4 pr-6", !isOpen(cell) && "text-ink-soft")}>
+      <span className="flex gap-3">
+        <CellPoints open={isOpen(cell)} points={points} />
+        <span>{cell.text}</span>
       </span>
     </td>
   );
 }
+
+const isOpen = (cell: OfferCell) => cell.included || Boolean(cell.limited);
+
+/** Un point pour un droit limité (Découverte), trois pour un droit entier (Analyse), vide s'il manque. */
+function CellPoints({ open, points }: { open: boolean; points: 1 | 3 }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "mt-[0.42em] flex h-2.5 w-10 shrink-0 gap-[5px]",
+        // Dans le tableau, la colonne Découverte n'a jamais qu'un point.
+        points === 1 && "sm:w-auto",
+      )}
+    >
+      {open ? (
+        Array.from({ length: points }, (_, index) => (
+          <span key={index} className={cn("size-2.5", points === 1 ? "bg-gold" : "bg-current")} />
+        ))
+      ) : (
+        <span className="size-2.5 border-[1.5px] border-current" />
+      )}
+    </span>
+  );
+}
+
+/** Le catalogue en points : une vente ouverte avec Découverte, toutes avec Analyse. */
+const CATALOGUE_GRID = { rows: 7, size: 15, gap: 7 };
+const CATALOGUE_POINTS = 112;
+const OPENED_POINT = 53;
+
+const CATALOGUE_SEGMENTS = {
+  one: [
+    { points: OPENED_POINT, hollow: true, className: "text-ink-soft/70" },
+    { points: 1, className: "text-(--gold)" },
+    { points: CATALOGUE_POINTS - OPENED_POINT - 1, hollow: true, className: "text-ink-soft/70" },
+  ],
+  all: [{ points: CATALOGUE_POINTS, className: "text-(--gilt)" }],
+};
 
 function PlanPanel({
   name,
@@ -557,8 +573,9 @@ function PlanPanel({
   features,
   priceNote,
   children,
-  highlighted = false,
+  openedSales,
   recommended = false,
+  className,
 }: {
   name: string;
   price: string;
@@ -567,55 +584,51 @@ function PlanPanel({
   /** Précision sous le prix (« Tarif prévu, pas encore souscriptible »). */
   priceNote?: string;
   children: ReactNode;
-  highlighted?: boolean;
-  /** The « Recommandée » badge only appears once the plan can really be bought. */
+  /** Ventes ouvertes par l'offre, dessinées dans le catalogue en points. */
+  openedSales: keyof typeof CATALOGUE_SEGMENTS;
+  /** « Recommandée » ne s'affiche qu'une fois l'offre réellement souscriptible. */
   recommended?: boolean;
+  className: string;
 }) {
+  // « 59 € TTC / mois » : le montant en grand, le reste à sa suite.
+  const [amount, terms] = price.split(/(?<=€)/);
   return (
-    <Card
-      as="article"
-      padded={false}
+    <article
       aria-labelledby={`offre-${name}`}
-      className={`flex flex-col overflow-hidden ${highlighted ? "border-brand-navy" : ""}`}
+      className={cn("flex flex-col px-(--page-gutter) py-14 lg:py-21", className)}
     >
-      <div
-        className={
-          highlighted
-            ? "flex items-center justify-between bg-brand-navy px-6 py-4 text-white"
-            : "px-6 pt-5"
-        }
-      >
-        <h3 id={`offre-${name}`} className="font-display text-3xl font-semibold">
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
+        <h3 id={`offre-${name}`} className="title-section text-[clamp(34px,3.3vw,52px)]">
           {name}
         </h3>
-        {highlighted && recommended ? (
-          <Badge tone="gold" className="!border-gold-light !bg-transparent !text-gold-light">
-            Recommandée
-          </Badge>
+        {recommended ? <span className="font-semibold text-(--gilt)">Recommandée</span> : null}
+      </div>
+      <strong className="figure mt-9 block text-[clamp(88px,11vw,168px)] leading-[0.8] lg:mt-11">
+        {amount}
+        {terms ? (
+          <span className="ml-2 font-sans text-lg font-medium tracking-normal">{terms}</span>
         ) : null}
-      </div>
-      <div className="flex flex-1 flex-col p-6 sm:p-8">
-        <div>
-          <strong className="font-display text-5xl font-medium leading-none sm:text-6xl">
-            {price}
-          </strong>
-          {priceNote ? (
-            <p data-testid="price-note" className="mt-2 text-sm font-medium text-ink-soft">
-              {priceNote}
-            </p>
-          ) : null}
-          <p className="mt-3 text-sm text-ink-soft">{description}</p>
-        </div>
-        <ul className="my-6 grid gap-3">
-          {features.map((feature) => (
-            <li key={feature} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3 text-sm">
-              <Check className="mt-0.5 size-4 text-success" aria-hidden />
-              <span className="leading-relaxed">{feature}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-auto">{children}</div>
-      </div>
-    </Card>
+      </strong>
+      {priceNote ? (
+        <p data-testid="price-note" className="mt-6 font-medium text-ink-soft">
+          {priceNote}
+        </p>
+      ) : null}
+      <PointStrip
+        grid={CATALOGUE_GRID}
+        segments={CATALOGUE_SEGMENTS[openedSales]}
+        className="mt-11 h-auto w-full max-w-[35rem]"
+      />
+      <p className="mt-9 max-w-[56ch] text-lg leading-snug font-semibold">{description}</p>
+      <ul className="mt-6 mb-9 divide-y divide-rule border-y border-rule">
+        {features.map((feature) => (
+          <li key={feature} className="flex gap-4 py-3.5 leading-normal">
+            <span aria-hidden className="mt-[0.5em] size-2 shrink-0 bg-current" />
+            {feature}
+          </li>
+        ))}
+      </ul>
+      <div>{children}</div>
+    </article>
   );
 }

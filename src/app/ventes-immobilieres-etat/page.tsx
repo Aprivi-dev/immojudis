@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HighlightedFigure } from "@/components/departments/HighlightedFigure";
 import { SaleLandingSection, SaleLandingView } from "@/components/sale-landing/SaleLandingView";
 import { getResourceArticle } from "@/lib/resource-articles";
 import { SALE_LANDING_PAGES, saleLandingMetadata } from "@/lib/sale-landing-pages";
@@ -52,7 +51,7 @@ function Heading({ total }: { total: number | null }) {
   }
   return (
     <>
-      Ventes immobilières de l’État : <HighlightedFigure>{count.format(total)}</HighlightedFigure>{" "}
+      Ventes immobilières de l’État : {count.format(total)}{" "}
       {total > 1 ? "biens en vente." : "bien en vente."}
     </>
   );

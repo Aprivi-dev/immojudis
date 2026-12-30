@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { keepPunctuation } from "@/lib/format/typography";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHANGELOG_PAGE } from "@/lib/page-content";
@@ -25,11 +26,13 @@ describe("page « Nouveautés »", () => {
 
   it("liste chaque entrée, datée, de la plus récente à la plus ancienne", () => {
     const { container } = render(<Page />);
-    const items = within(container.querySelector("main ol")!).getAllByRole("listitem");
+    const items = within(container.querySelector("main ol:not(nav ol)")!).getAllByRole("listitem");
     expect(items).toHaveLength(CHANGELOG_PAGE.entries!.length);
     items.forEach((item, index) => {
       const entry = CHANGELOG_PAGE.entries![index];
-      expect(within(item).getByRole("heading", { level: 2 }).textContent).toBe(entry.title);
+      expect(within(item).getByRole("heading", { level: 2 }).textContent).toBe(
+        keepPunctuation(entry.title),
+      );
       expect(item.querySelector("time")?.getAttribute("dateTime")).toBe(entry.date);
       expect(item.textContent).toContain(entry.text);
     });
@@ -37,7 +40,7 @@ describe("page « Nouveautés »", () => {
     expect(dates).toEqual([...dates].sort().reverse());
     expect(items[0].querySelector("time")?.textContent).toBe("28 décembre 2026");
     expect(
-      within(container.querySelector("main ol")!)
+      within(container.querySelector("main ol:not(nav ol)")!)
         .getByRole("link", { name: "Observatoire des adjudications immobilières" })
         .getAttribute("href"),
     ).toBe("/observatoire-encheres-immobilieres");
@@ -45,7 +48,7 @@ describe("page « Nouveautés »", () => {
 
   it("ne met un lien que sur les entrées qui renvoient à une page", () => {
     const { container } = render(<Page />);
-    const items = within(container.querySelector("main ol")!).getAllByRole("listitem");
+    const items = within(container.querySelector("main ol:not(nav ol)")!).getAllByRole("listitem");
     items.forEach((item, index) => {
       const entry = CHANGELOG_PAGE.entries![index];
       const links = within(item).queryAllByRole("link");

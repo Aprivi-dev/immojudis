@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { upcomingSalesPhrase } from "@/components/departments/sales-phrase";
+import { PointMap } from "@/components/PointMap";
 import {
   DEPARTMENT_CENTROIDS,
   FRANCE_MAP_EMPTY_RADIUS,
@@ -11,23 +13,20 @@ import {
   projectInFranceMapInset,
   projectOnFranceMap,
 } from "@/lib/department-geography";
+import { FRANCE_SHAPE } from "@/lib/department-points.server";
 import { cn } from "@/lib/utils";
 
-export type DepartmentMapEntry = { code: string; name: string; path: string; count: number };
+type DepartmentMapEntry = { code: string; name: string; path: string; count: number };
 
 const count = new Intl.NumberFormat("fr-FR");
 
-/** Côté minimal de la zone cliquable d'un rond, quelle que soit sa taille à l'écran. */
+/** Côté minimal de la zone cliquable d'un carré, quelle que soit sa taille à l'écran. */
 const MIN_TARGET = "24px";
-
-function salesPhrase(total: number): string {
-  if (total === 0) return "aucune vente à venir";
-  return `${count.format(total)} ${total > 1 ? "ventes" : "vente"} à venir`;
-}
 
 /** Position en pourcentage du cadre de la carte. */
 function at(x: number, y: number): CSSProperties {
-  return { left: `${(x / FRANCE_MAP_WIDTH) * 100}%`, top: `${(y / FRANCE_MAP_HEIGHT) * 100}%` };
+  const percent = (value: number, size: number) => `${((value / size) * 100).toFixed(2)}%`;
+  return { left: percent(x, FRANCE_MAP_WIDTH), top: percent(y, FRANCE_MAP_HEIGHT) };
 }
 
 /** Longueur en unités de carte, à l'échelle du cadre (un conteneur de requêtes : `cqw`). */
@@ -36,18 +35,18 @@ function mapUnits(value: number): string {
 }
 
 /**
- * Carte de France des ventes à venir : un rond par département de métropole, posé sur le centre
+ * Carte de France des ventes à venir : un carré par département de métropole, posé sur le centre
  * officiel du département (`DEPARTMENT_CENTROIDS`), d'aire proportionnelle au nombre de ventes ; un
- * rond vide pour un département sans vente. Paris et la petite couronne sont agrandis dans un
- * médaillon. Chaque rond est un lien vers la page du département, avec une info-bulle au survol.
- * Tout est rendu par le serveur, en HTML et CSS (aucun JavaScript) : les ronds sont posés en
+ * carré vide pour un département sans vente. Paris et la petite couronne sont agrandis dans un
+ * médaillon. Chaque carré est un lien vers la page du département, avec une info-bulle au survol.
+ * Tout est rendu par le serveur, en HTML et CSS (aucun JavaScript) : les carrés sont posés en
  * pourcentage du cadre et dimensionnés en unités de conteneur. La carte complète la liste, qui
  * reste la référence (l'outre-mer n'est que dans la liste).
  *
- * Accessibilité (repasse design n° 21 et 40) : les 96 ronds sont hors de la tabulation (la liste
+ * Accessibilité (repasse design n° 21 et 40) : les 96 carrés sont hors de la tabulation (la liste
  * qui suit est la voie clavier, et l'intitulé du groupe le dit) ; le nom de chaque lien reprend le
- * texte de son info-bulle ; la zone cliquable fait au moins 24 px de côté autour d'un petit rond ;
- * en contraste élevé, les ronds pleins restent pleins (couleurs système).
+ * texte de son info-bulle ; la zone cliquable fait au moins 24 px de côté autour d'un petit carré ;
+ * en contraste élevé, les carrés pleins restent pleins (couleurs système).
  */
 export function DepartmentFranceMap({
   departments,
@@ -64,7 +63,7 @@ export function DepartmentFranceMap({
       const radius = franceMapRadius(department.count, maxCount);
       return { ...department, ...point, inset, radius };
     })
-    // Les plus grands ronds d'abord : les petits restent visibles par-dessus.
+    // Les plus grands carrés d'abord : les petits restent visibles par-dessus.
     .sort(
       (a, b) =>
         (b.radius ?? FRANCE_MAP_EMPTY_RADIUS) - (a.radius ?? FRANCE_MAP_EMPTY_RADIUS) ||
@@ -77,15 +76,17 @@ export function DepartmentFranceMap({
   const emptySize = `max(8px, ${mapUnits(2 * FRANCE_MAP_EMPTY_RADIUS)})`;
 
   return (
-    <div className="@container mt-3">
+    <div className="@container w-full">
       <div
         role="group"
-        aria-label="Carte de France du nombre de ventes à venir par département. Au clavier, utilisez la liste détaillée des départements qui suit la carte : les ronds de la carte ne sont pas atteints avec la touche Tab."
-        className="relative aspect-[1060/1000] w-full"
+        aria-label="Carte de France du nombre de ventes à venir par département. Au clavier, utilisez la liste détaillée des départements qui suit la carte : les carrés de la carte ne sont pas atteints avec la touche Tab."
+        className="relative w-full"
+        style={{ aspectRatio: `${FRANCE_MAP_WIDTH} / ${FRANCE_MAP_HEIGHT}` }}
       >
+        <PointMap shape={FRANCE_SHAPE} className="absolute inset-x-0 top-0 text-brand-navy/15" />
         <div
           aria-hidden
-          className="absolute rounded-lg border border-line bg-surface-muted"
+          className="absolute border border-rule"
           style={{
             ...at(inset.x, inset.y),
             width: `${(inset.width / FRANCE_MAP_WIDTH) * 100}%`,
@@ -98,13 +99,13 @@ export function DepartmentFranceMap({
         </div>
         <span
           aria-hidden
-          className="absolute -translate-x-1/2 -translate-y-1/2 rounded-sm border border-dashed border-line"
+          className="absolute -translate-x-1/2 -translate-y-1/2 border border-dashed border-ink-soft"
           style={{ ...at(parisMark.x, parisMark.y), width: mapUnits(28), height: mapUnits(24) }}
         />
         {dots.map((dot) => {
-          const label = `${dot.name} (${dot.code}) · ${salesPhrase(dot.count)}`;
+          const label = `${dot.name} (${dot.code}) · ${upcomingSalesPhrase(dot.count)}`;
           const size = dot.radius ? mapUnits(2 * dot.radius) : emptySize;
-          // Zone cliquable d'au moins 24 px de côté, centrée sur le rond (WCAG 2.5.8).
+          // Zone cliquable d'au moins 24 px de côté, centrée sur le carré (WCAG 2.5.8).
           const target = `max(${MIN_TARGET}, ${size})`;
           return (
             <a
@@ -113,16 +114,16 @@ export function DepartmentFranceMap({
               data-code={dot.code}
               tabIndex={-1}
               aria-label={label}
-              className="group absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none hover:z-20 focus-visible:z-20"
+              className="group absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none hover:z-20 focus-visible:z-20"
               style={{ ...at(dot.x, dot.y), width: target, height: target }}
             >
               <span
                 aria-hidden
                 className={cn(
-                  "relative block shrink-0 rounded-full transition-colors motion-reduce:transition-none forced-colors:forced-color-adjust-none",
+                  "relative block shrink-0 transition-colors motion-reduce:transition-none forced-colors:forced-color-adjust-none",
                   dot.radius
-                    ? "border border-white bg-brand-navy/85 group-hover:bg-gold group-focus-visible:bg-gold group-focus-visible:ring-2 group-focus-visible:ring-brand-navy forced-colors:border-[color:Canvas] forced-colors:bg-[color:CanvasText] forced-colors:group-hover:bg-[color:Highlight]"
-                    : "border-2 border-line bg-white group-hover:border-gold group-focus-visible:border-gold group-focus-visible:ring-2 group-focus-visible:ring-brand-navy forced-colors:border-[color:CanvasText] forced-colors:bg-[color:Canvas] forced-colors:group-hover:border-[color:Highlight]",
+                    ? "border border-background bg-brand-navy group-hover:bg-gold group-focus-visible:bg-gold group-focus-visible:ring-2 group-focus-visible:ring-brand-navy forced-colors:border-[color:Canvas] forced-colors:bg-[color:CanvasText] forced-colors:group-hover:bg-[color:Highlight]"
+                    : "border-2 border-brand-navy/50 bg-background group-hover:border-gold group-focus-visible:border-gold group-focus-visible:ring-2 group-focus-visible:ring-brand-navy forced-colors:border-[color:CanvasText] forced-colors:bg-[color:Canvas] forced-colors:group-hover:border-[color:Highlight]",
                 )}
                 style={{ width: size, height: size }}
               >
@@ -134,7 +135,7 @@ export function DepartmentFranceMap({
               </span>
               <span
                 aria-hidden
-                className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 rounded-full bg-ink-black px-2.5 py-1.5 text-caption font-semibold whitespace-nowrap text-white shadow-lg group-hover:block group-focus-visible:block"
+                className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 bg-ink-black px-2.5 py-1.5 text-caption font-semibold whitespace-nowrap text-surface group-hover:block group-focus-visible:block"
               >
                 {label}
               </span>
@@ -144,14 +145,14 @@ export function DepartmentFranceMap({
       </div>
       <div
         aria-hidden
-        className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-ink-soft"
+        className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-caption text-ink-soft"
       >
         {legend.map((value) => {
           const size = mapUnits(2 * (franceMapRadius(value, maxCount) ?? 0));
           return (
             <span key={value} className="inline-flex items-center gap-2">
               <i
-                className="inline-block rounded-full bg-brand-navy/85 forced-colors:bg-[color:CanvasText] forced-colors:forced-color-adjust-none"
+                className="inline-block bg-brand-navy forced-colors:bg-[color:CanvasText] forced-colors:forced-color-adjust-none"
                 style={{ width: size, height: size }}
               />
               {value === 1 ? "1 vente" : `${count.format(value)} ventes`}
@@ -160,7 +161,7 @@ export function DepartmentFranceMap({
         })}
         <span className="inline-flex items-center gap-2">
           <i
-            className="inline-block rounded-full border-2 border-line bg-white forced-colors:border-[color:CanvasText] forced-colors:bg-[color:Canvas] forced-colors:forced-color-adjust-none"
+            className="inline-block border-2 border-brand-navy/50 bg-background forced-colors:border-[color:CanvasText] forced-colors:bg-[color:Canvas] forced-colors:forced-color-adjust-none"
             style={{ width: emptySize, height: emptySize }}
           />
           Aucune vente à venir

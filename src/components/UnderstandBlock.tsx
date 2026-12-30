@@ -1,69 +1,50 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
 import { EXISTING_GUIDE, type ResourceSummary } from "@/lib/resource-articles";
 
-export type UnderstandLink = {
-  href: string;
-  label: string;
-  /** Précision après le lien, « (12 ventes) » par exemple. */
-  detail?: string;
-};
-
 /**
- * Bloc « Pour comprendre » des pages département et tribunal : le guide des ventes judiciaires,
- * deux articles à lire avant de miser et, selon la page, les départements limitrophes ou les
- * autres tribunaux du département. Des liens simples vers des pages publiques, sans promesse
- * chiffrée : il sert au lecteur autant qu'au maillage interne.
+ * Bloc « Pour comprendre » des pages département, tribunal et type de vente : le guide des ventes
+ * judiciaires et les articles à lire avant de miser, puis ce que la page ajoute. Des liens simples
+ * vers des pages publiques : il sert au lecteur autant qu'au maillage interne.
  */
 export function UnderstandBlock({
+  intro,
   articles,
-  nearbyTitle,
-  nearby,
+  children,
 }: {
+  intro?: ReactNode;
   articles: readonly ResourceSummary[];
-  nearbyTitle?: string;
-  nearby?: readonly UnderstandLink[];
+  children?: ReactNode;
 }) {
   return (
-    <Card as="section" aria-labelledby="comprendre">
-      <h2 id="comprendre" className="font-display text-2xl font-semibold">
-        Pour comprendre
-      </h2>
-      <p className="mt-3 text-ink-soft">
-        Une vente judiciaire suit des règles précises : avocat obligatoire, dossier à lire avant la
-        visite, frais en plus du prix. Ces pages les expliquent.
-      </p>
-      <ul className="mt-3 list-disc space-y-1 pl-5">
+    <SplitSection id="comprendre" title="Pour comprendre">
+      {intro ? <p className="mb-6 max-w-[45rem] text-ink-soft">{intro}</p> : null}
+      <ul className="border-b border-rule">
         <li>
-          <Link href={EXISTING_GUIDE.href} className="font-semibold text-gold-text underline">
-            Le guide des ventes aux enchères judiciaires immobilières
-          </Link>{" "}
-          <span className="text-ink-soft">({EXISTING_GUIDE.readingMinutes} min de lecture)</span>
+          <Link href={EXISTING_GUIDE.href} className="ruled-link">
+            <span>
+              Le guide des ventes aux enchères judiciaires immobilières{" "}
+              <span className="block text-sm font-normal text-ink-soft">
+                {EXISTING_GUIDE.readingMinutes} min de lecture
+              </span>
+            </span>
+          </Link>
         </li>
         {articles.map((article) => (
           <li key={article.slug}>
-            <Link href={article.href} className="font-semibold text-gold-text underline">
-              {article.title}
-            </Link>{" "}
-            <span className="text-ink-soft">({article.readingMinutes} min de lecture)</span>
+            <Link href={article.href} className="ruled-link">
+              <span>
+                {article.title}{" "}
+                <span className="block text-sm font-normal text-ink-soft">
+                  {article.readingMinutes} min de lecture
+                </span>
+              </span>
+            </Link>
           </li>
         ))}
       </ul>
-      {nearby?.length ? (
-        <>
-          <h3 className="mt-5 font-semibold">{nearbyTitle}</h3>
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-            {nearby.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} className="font-semibold text-gold-text underline">
-                  {item.label}
-                </Link>
-                {item.detail ? <span className="text-ink-soft"> {item.detail}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </Card>
+      {children}
+    </SplitSection>
   );
 }

@@ -1,5 +1,4 @@
 import { EMOLUMENT_SCALE_DATE, EMOLUMENT_SCALE_REFERENCE } from "@/lib/profitability";
-import { cn } from "@/lib/utils";
 import { formatScaleDate } from "./scale-date";
 
 /**
@@ -7,9 +6,9 @@ import { formatScaleDate } from "./scale-date";
  * préalables à vérifier dans le cahier des conditions de vente) et celui du reste du site (ni conseil
  * juridique ni conseil financier).
  */
-export function SimulatorDisclaimer({ className }: { className?: string }) {
+export function SimulatorDisclaimer() {
   return (
-    <p className={cn("text-xs leading-relaxed text-ink-soft", className)}>
+    <p className="mt-4 text-sm leading-relaxed text-ink-soft">
       Estimation indicative, au barème du {formatScaleDate(EMOLUMENT_SCALE_DATE)} (
       {EMOLUMENT_SCALE_REFERENCE}) : elle ne constitue ni un conseil juridique ni un conseil
       financier. Les frais préalables réels figurent dans le cahier des conditions de vente ; faites

@@ -1,3 +1,4 @@
+import { SplitSection } from "@/components/SplitSection";
 import {
   LAUNCH_OFFER_DATA_TEXT,
   LAUNCH_OFFER_DURATION_TEXT,
@@ -23,56 +24,46 @@ export function AccountLaunchOfferEnd({
 }: {
   endsAt?: string | null;
   extended?: boolean;
-} = {}) {
-  const stays = LAUNCH_OFFER_END_STAYS;
-  const needsAnalysis = LAUNCH_OFFER_END_NEEDS_ANALYSIS;
+}) {
   return (
-    <section
-      className="mt-6 rounded-xl border border-border bg-card p-5"
-      aria-labelledby="acc-offer-end"
-      data-testid="account-offer-end"
-    >
-      <h2 id="acc-offer-end" className="text-lg font-semibold text-foreground">
-        À la fin de votre essai
-      </h2>
-      {endsAt ? (
-        <p
-          data-testid="account-offer-end-date"
-          className="mt-2 text-sm font-medium text-foreground"
-        >
-          {extended
-            ? "Votre essai gratuit, prolongé, se termine le "
-            : "Votre essai gratuit se termine le "}
-          {signupTrialDateLabel(endsAt)}.
+    <div data-testid="account-offer-end">
+      <SplitSection id="acc-offer-end" title="À la fin de votre essai" compact>
+        {endsAt ? (
+          <p data-testid="account-offer-end-date" className="mb-3 font-semibold">
+            {extended
+              ? "Votre essai gratuit, prolongé, se termine le "
+              : "Votre essai gratuit se termine le "}
+            {signupTrialDateLabel(endsAt)}.
+          </p>
+        ) : null}
+        <p className="mb-3 leading-relaxed text-ink-soft">{LAUNCH_OFFER_DURATION_TEXT}</p>
+        <p className="mb-3 leading-relaxed text-ink-soft">
+          {LAUNCH_OFFER_DATA_TEXT} Les fonctions qui se ferment à la fin de l’essai sont listées
+          ci-dessous.
         </p>
-      ) : null}
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-        {LAUNCH_OFFER_DURATION_TEXT}
-      </p>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-        {LAUNCH_OFFER_DATA_TEXT} Les fonctions qui se ferment à la fin de l’essai sont listées
-        ci-dessous.
-      </p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Ce qui reste gratuit</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
-            {stays.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+        <div className="mt-7 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          <div>
+            <h3 className="title-row">Ce qui reste gratuit</h3>
+            <ul className="mt-3 divide-y divide-rule border-y border-rule text-ink-soft">
+              {LAUNCH_OFFER_END_STAYS.map((item) => (
+                <li key={item} className="py-2.5">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="title-row">Ce qui demandera l’offre Analyse</h3>
+            <ul className="mt-3 divide-y divide-rule border-y border-rule text-ink-soft">
+              {LAUNCH_OFFER_END_NEEDS_ANALYSIS.map((item) => (
+                <li key={item} className="py-2.5">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">
-            Ce qui demandera l’offre Analyse
-          </h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
-            {needsAnalysis.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </section>
+      </SplitSection>
+    </div>
   );
 }

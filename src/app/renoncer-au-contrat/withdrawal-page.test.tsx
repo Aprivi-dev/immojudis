@@ -155,7 +155,6 @@ describe("/renoncer-au-contrat : personne non connectée", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Renoncer au contrat" })).toBeTruthy();
     expectText(
-      "Droit de rétractation",
       "Vous pouvez exercer ici votre droit de rétractation, sans avoir à donner de motif.",
       "Connectez-vous pour renoncer au contrat",
       "Vos contrats s’affichent après connexion, avec vos informations déjà remplies.",

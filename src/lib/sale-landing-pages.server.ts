@@ -51,8 +51,9 @@ export async function readSaleLanding(
   return {
     generatedAt: now.toISOString(),
     upcomingCount: sales.length,
+    positions: sales.flatMap(({ position }) => (position ? [position] : [])),
     // Une seule écriture par arrondissement, comme sur les pages de département.
-    sales: sales.slice(0, SALE_LANDING_LISTED_SALES).map((sale) => ({
+    sales: sales.slice(0, SALE_LANDING_LISTED_SALES).map(({ position: _position, ...sale }) => ({
       ...sale,
       city: normalizeDepartmentCity(sale.city),
     })),
@@ -69,10 +70,10 @@ async function readSaleLandingFromDatabase(key: SaleLandingKey): Promise<SaleLan
 // cache. Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès).
 // « v2 » : les ventes y sont triées par date sur tout le filtre ; une liste mise en cache avant ne
 // l'est pas. « v3 » : la nouvelle date des ventes reportées. « v4 » : la clôture des ventes
-// ouvertes plusieurs jours.
+// ouvertes plusieurs jours. « v5 » : le lieu des ventes.
 const cachedSaleLanding = unstable_cache(
   readSaleLandingFromDatabase,
-  ["sale-landing-pages", "v4"],
+  ["sale-landing-pages", "v5"],
   {
     revalidate: SALE_LANDING_REVALIDATE_SECONDS,
     tags: [PUBLIC_CATALOGUE_CACHE_TAG],

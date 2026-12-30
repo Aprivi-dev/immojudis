@@ -3,8 +3,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PremiumFeaturePreview } from "@/components/PremiumFeaturePreview";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
-import { Card, buttonClasses } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
 import {
   getAiReviewFieldResult,
   type AiReviewProjectionReadModel,
@@ -39,7 +40,7 @@ type Props = {
 /** Une ligne sous les favoris : le suivi des changements n'est pas inclus dans l'offre. */
 function LockedChanges() {
   return (
-    <section className="mt-8" aria-label="Changements des ventes suivies">
+    <section aria-label="Changements des ventes suivies">
       <PremiumFeaturePreview
         compact
         title="Suivez les changements de vos ventes"
@@ -138,81 +139,71 @@ function AnalysisChanges({
   }
 
   return (
-    <section className="mt-8" aria-labelledby="favorite-changes-title">
-      <h2 id="favorite-changes-title" className="font-display text-2xl font-semibold">
-        Changements récents
-      </h2>
-      <p className="mt-1 text-sm text-ink-soft">
+    <SplitSection id="favorite-changes-title" title="Changements récents" className="pb-0 lg:pb-0">
+      <p className="text-ink-soft">
         Ce qui a changé sur vos ventes suivies ces {RECENT_SALE_CHANGE_DAYS} derniers jours.
       </p>
 
       {pending ? (
-        <p role="status" className="mt-4 text-ink-soft">
+        <p role="status" className="mt-7 text-ink-soft">
           Chargement des changements de vos ventes…
         </p>
       ) : null}
 
       {query.isError ? (
-        <Card role="alert" className="mt-4">
-          <p className="font-semibold">Impossible de charger les changements pour le moment.</p>
-          <p className="mt-1 text-sm text-ink-soft">{userMessage(query.error)}</p>
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-            className={buttonClasses({ className: "mt-3" })}
-          >
-            Réessayer
-          </button>
-        </Card>
+        <LoadErrorNotice
+          className="mt-7"
+          title="Impossible de charger les changements pour le moment."
+          detail={userMessage(query.error)}
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
       ) : null}
 
       {!pending && query.data && shown.length === 0 ? (
-        <Card className="mt-4">
-          <p className="font-semibold">Aucun changement détecté</p>
-          <p className="mt-1 text-sm text-ink-soft">
+        <div className="mt-7 border-t border-rule pt-5">
+          <p className="title-row">Aucun changement détecté</p>
+          <p className="mt-2 text-ink-soft">
             Aucun changement détecté sur vos favoris ces {RECENT_SALE_CHANGE_DAYS} derniers jours
             dans les annonces que nous collectons. L’absence de changement affiché n’est pas une
             garantie : vérifiez la date et le statut auprès de l’avocat poursuivant avant de vous
             déplacer.
           </p>
-        </Card>
+        </div>
       ) : null}
 
       {!pending && shown.length > 0 ? (
         <>
-          <ul className="mt-4 grid gap-3">
+          <ul className="mt-7 divide-y divide-rule border-y border-rule">
             {shown.map(({ event, label, detail }) => {
               const detectedOn = saleChangeDetectedOn(event.detectedAt);
               return (
-                <li key={event.id}>
-                  <Card className="!py-3">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                      <p className="font-semibold">{label}</p>
-                      {detectedOn ? (
-                        <time dateTime={event.detectedAt} className="text-sm text-ink-soft">
-                          Détecté le {detectedOn}
-                        </time>
-                      ) : null}
-                    </div>
-                    {detail ? <p className="mt-1 text-sm">{detail}</p> : null}
-                    <p className="mt-1 text-sm">
-                      {withdrawnById.get(event.saleId)?.heading ?? (
-                        <SaleDetailLink
-                          saleId={event.saleId}
-                          returnTo="/favoris"
-                          className="font-semibold text-gold-text underline underline-offset-4"
-                        >
-                          {saleLabel(event.saleId)}
-                        </SaleDetailLink>
-                      )}
-                    </p>
-                  </Card>
+                <li key={event.id} className="py-5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                    <p className="title-row">{label}</p>
+                    {detectedOn ? (
+                      <time dateTime={event.detectedAt} className="text-sm text-ink-soft">
+                        Détecté le {detectedOn}
+                      </time>
+                    ) : null}
+                  </div>
+                  {detail ? <p className="mt-2 tabular-nums">{detail}</p> : null}
+                  <p className="mt-1">
+                    {withdrawnById.get(event.saleId)?.heading ?? (
+                      <SaleDetailLink
+                        saleId={event.saleId}
+                        returnTo="/favoris"
+                        className="font-semibold underline underline-offset-4 hover:decoration-2"
+                      >
+                        {saleLabel(event.saleId)}
+                      </SaleDetailLink>
+                    )}
+                  </p>
                 </li>
               );
             })}
           </ul>
-          <p className="mt-3 text-xs text-ink-soft">
+          <p className="mt-4 text-sm text-ink-soft">
             Changements détectés automatiquement dans les annonces collectées, à la date indiquée.
             Vérifiez toute date ou tout montant auprès de l’avocat poursuivant ou de l’annonce
             officielle.
@@ -222,6 +213,6 @@ function AnalysisChanges({
           </p>
         </>
       ) : null}
-    </section>
+    </SplitSection>
   );
 }

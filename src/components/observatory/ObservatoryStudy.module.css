@@ -1,37 +1,10 @@
 /* Texte de l'observatoire, à l'écran puis à l'impression : le PDF est l'impression de la page. */
-.study {
-  display: grid;
-  gap: 20px;
-}
-
-.study > * {
-  min-width: 0;
-}
-
-.study :where(h2) {
-  font-family: var(--font-display);
-  font-size: 1.625rem;
-  font-weight: 600;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-
-.study :where(h3) {
-  margin-top: 28px;
-  font-family: var(--font-sans);
-  font-size: 1.0625rem;
-  font-size-adjust: none;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
 .study :where(p, ul, ol, blockquote, figure) {
   margin-top: 12px;
 }
 
 .study :where(p, li, td, blockquote) {
   color: var(--ink-soft);
-  line-height: 1.65;
 }
 
 .study :where(ul, ol) {
@@ -50,37 +23,6 @@
 
 .study :where(a, code) {
   overflow-wrap: anywhere;
-}
-
-/* Le résumé : ses chiffres clés se lisent d'abord, en deux colonnes quand la place le permet. */
-.summary :where(ul) {
-  gap: 18px 24px;
-  padding-left: 0;
-  list-style: none;
-}
-
-.summary :where(li strong) {
-  font-size: 1.1875rem;
-  font-weight: 700;
-}
-
-.contents :where(ul) {
-  gap: 0;
-  padding-left: 0;
-  list-style: none;
-}
-
-.contents a {
-  display: block;
-  padding-block: 8px;
-  color: var(--gold-text);
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-.study .quote {
-  border-left: 3px solid var(--gold);
-  padding: 4px 0 4px 16px;
 }
 
 .quote > :first-child {
@@ -191,12 +133,6 @@
   font-weight: 600;
 }
 
-@media (min-width: 640px) {
-  .summary :where(ul) {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
 @media (max-width: 639px) {
   /* Cinq colonnes ou plus : un cran plus serré, pour tenir sans défiler. */
   .tableRegion table:has(th:nth-child(5)) {
@@ -228,6 +164,216 @@
 
   .tableRegion :is(th, td):not(:last-child) {
     padding-right: 8px;
+  }
+}
+
+@media screen {
+  .study {
+    /* Le fond des tableaux qui défilent et le liseré des valeurs d'un graphique : celui de la page. */
+    --surface: var(--background);
+    --accent-point: var(--gold);
+  }
+
+  .opening,
+  .statements,
+  .summaryPart,
+  .citation,
+  .contents,
+  .part {
+    padding: 4.5rem var(--page-gutter);
+  }
+
+  .opening {
+    --accent-point: var(--gilt);
+
+    background: var(--brand-navy-soft);
+  }
+
+  .opening > h2 {
+    max-width: 17em;
+  }
+
+  .statements,
+  .statement {
+    display: grid;
+    gap: 3rem;
+  }
+
+  .summaryPart,
+  .part {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .statement {
+    align-content: space-between;
+  }
+
+  .opening > .statement {
+    margin-top: 3rem;
+  }
+
+  /* Une phrase du résumé et son dessin. Celle qui n'en a pas (les définitions) reste à la taille du texte. */
+  .statement:has(> div) > p {
+    margin-top: 0;
+    font: 500 clamp(1.5rem, 2.05vw, 2.125rem) / 1.2 var(--font-display);
+    font-size-adjust: 0.386;
+    font-variant-numeric: lining-nums;
+    text-wrap: pretty;
+  }
+
+  .summaryPart {
+    background: var(--color-surface);
+    padding-block: 3.5rem;
+  }
+
+  .summaryPart + .summaryPart {
+    padding-top: 0;
+  }
+
+  .summaryPart li,
+  .notes > li {
+    border-top: 1px solid var(--rule);
+  }
+
+  .summaryPart li {
+    padding-block: 1.125rem;
+    font-size: 1.125rem;
+  }
+
+  .summaryPart ul {
+    gap: 0;
+    border-bottom: 1px solid var(--rule);
+    padding-left: 0;
+    list-style: none;
+  }
+
+  .citation {
+    background: var(--olive);
+  }
+
+  .citation .quote > p {
+    max-width: 34em;
+    color: var(--foreground);
+    font: 500 clamp(1.625rem, 2.7vw, 2.75rem) / 1.16 var(--font-display);
+    font-size-adjust: 0.386;
+    font-variant-numeric: lining-nums;
+    text-wrap: pretty;
+  }
+
+  .contents > ul {
+    gap: 0;
+    margin-top: 2.5rem;
+    border-bottom: 1px solid var(--rule);
+    padding-left: 0;
+    list-style: none;
+  }
+
+  .part {
+    border-top: 1px solid var(--rule);
+  }
+
+  .part > h2 {
+    font-size: clamp(2rem, 2.7vw, 2.75rem);
+  }
+
+  .text > :first-child,
+  .summaryPart > div > :first-child {
+    margin-top: 0;
+  }
+
+  .text h3 {
+    margin-top: 3.5rem;
+  }
+
+  .text > :is(p, ul, ol, blockquote) {
+    max-width: 70ch;
+  }
+
+  .study .quote {
+    border-block: 1px solid var(--rule);
+    padding-block: 1.25rem;
+  }
+
+  .citation .quote {
+    margin-top: 1.25rem;
+    border: 0;
+    padding: 0;
+  }
+
+  .citation .quote > button {
+    margin-top: 2rem;
+  }
+
+  .notes {
+    gap: 0;
+    font-size: 0.9375rem;
+  }
+
+  .notes > li {
+    padding-block: 0.75rem;
+  }
+
+  @media (min-width: 1024px) {
+    .opening,
+    .statements,
+    .citation,
+    .contents,
+    .part {
+      padding-block: 6.5rem;
+    }
+
+    .opening,
+    .statements,
+    .summaryPart,
+    .part {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 4.5rem 6rem;
+    }
+
+    /* Le titre et sa phrase à gauche, le dessin à droite sur toute la hauteur. */
+    .opening {
+      grid-template-rows: auto 1fr;
+      row-gap: 2.5rem;
+    }
+
+    .opening > .statement {
+      display: contents;
+    }
+
+    .opening > .statement > div {
+      grid-area: 1 / 2 / span 2;
+    }
+
+    .statement:not(:has(> div)) {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--rule);
+      padding-top: 1.5rem;
+    }
+
+    .summaryPart,
+    .part {
+      grid-template-columns: minmax(0, 24rem) minmax(0, 54rem);
+      gap: 2rem 6rem;
+    }
+
+    .part > h2 {
+      position: sticky;
+      top: 7rem;
+      align-self: start;
+    }
+
+    .contents > ul {
+      display: block;
+      columns: 2;
+      column-gap: 6rem;
+      border-bottom: 0;
+    }
+
+    .contents li {
+      break-inside: avoid;
+    }
   }
 }
 
@@ -273,6 +419,9 @@
   /* Un titre sur une ligne : les signets du PDF collent les mots séparés par un retour. */
   :root:has(.study) h1 {
     font-size: 23pt;
+    font-size-adjust: var(--font-display-adjust);
+    font-weight: 600;
+    line-height: 1.2;
     text-wrap: wrap;
   }
 
@@ -281,30 +430,51 @@
     display: none;
   }
 
+  /* Les aplats sombres s'impriment sans fond : leur texte reprend les couleurs de la page. */
+  :root:has(.study) :global(.on-dark) {
+    --brand-navy: inherit;
+    --foreground: inherit;
+    --ink-soft: inherit;
+    --gold-text: inherit;
+    --rule: inherit;
+
+    color: inherit;
+  }
+
   .study {
     --surface: #ffffff;
-
-    display: block;
   }
 
   .study > * {
-    border: 0;
-    padding: 0;
     margin-top: 20pt;
   }
 
-  .study :where(h2) {
+  .study h2 {
     font-size: 13.5pt;
+    font-size-adjust: var(--font-display-adjust);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: normal;
     text-wrap: wrap;
   }
 
-  .study :where(h3) {
+  .study h3 {
     margin-top: 12pt;
+    font-family: var(--font-sans);
     font-size: 10.5pt;
+    font-size-adjust: none;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: normal;
   }
 
   .study :where(p, ul, ol, blockquote) {
     margin-top: 6pt;
+  }
+
+  .study .quote {
+    border-left: 3px solid var(--gold);
+    padding: 4px 0 4px 16px;
   }
 
   .study :where(p, li, td, blockquote) {
@@ -321,8 +491,10 @@
     margin-top: 3pt;
   }
 
-  .summary :where(li strong) {
-    font-size: inherit;
+  .contents ul,
+  .summaryPart ul {
+    padding-left: 0;
+    list-style: none;
   }
 
   /* Ni titre seul en bas de page, ni phrase séparée de la liste qu'elle annonce. */
@@ -377,7 +549,8 @@
 
   .narrowChart,
   .figureTools,
-  .screenOnly {
+  .screenOnly,
+  .statement > div {
     display: none;
   }
 
@@ -385,13 +558,19 @@
      lire. */
   .contents a {
     display: flex;
+    min-height: 0;
     justify-content: space-between;
     gap: 12pt;
+    border: 0;
     padding-block: 2pt;
-    text-decoration: none;
+    color: var(--gold-text);
   }
 
-  .contents a[data-page]::after {
+  .contents a::after {
+    width: auto;
+    height: auto;
+    background: none;
+    mask: none;
     content: attr(data-page);
     font-variant-numeric: tabular-nums;
   }

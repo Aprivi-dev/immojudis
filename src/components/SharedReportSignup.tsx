@@ -21,19 +21,19 @@ export function SharedReportSignup({ state }: { state: SharedReportState }) {
   return (
     <section
       aria-labelledby="shared-report-signup-title"
-      className="mt-6 rounded-lg border border-border bg-white p-5"
+      className="mt-12 border-t border-rule pt-8"
     >
-      <h2 id="shared-report-signup-title" className="font-display text-xl text-brand-navy">
+      <h2 id="shared-report-signup-title" className="title-section text-[clamp(32px,3.2vw,50px)]">
         Suivre vos propres ventes
       </h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+      <p className="mt-4 max-w-xl leading-relaxed text-ink-soft">
         Créez un compte gratuit, sans carte bancaire, pour garder des ventes en favori et être
         prévenu des nouvelles annonces de votre département.
       </p>
       <Link
         href={loginPathWithRedirect(undefined, { reason: "rapport" })}
         prefetch={false}
-        className={`${buttonClasses({ variant: "primary" })} mt-3`}
+        className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
       >
         Créer mon compte gratuit
       </Link>

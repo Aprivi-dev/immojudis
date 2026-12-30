@@ -8,13 +8,13 @@ import LoginLoading from "@/app/login/loading";
 const css = () => readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
 describe("PageLoadingSkeleton", () => {
-  it("utilise le fond de page commun, sans variante", () => {
+  it("est le contenu principal de la page, sans fond ni carte à lui", () => {
     for (const html of [
       renderToStaticMarkup(<PageLoadingSkeleton />),
       renderToStaticMarkup(<LoginLoading />),
     ]) {
-      expect(html).toContain("liquid-page ");
-      expect(html).not.toContain("liquid-page-plain");
+      expect(html).toContain('<main id="contenu"');
+      expect(html).not.toMatch(/liquid-page|rounded/);
     }
   });
 });
@@ -35,13 +35,5 @@ describe(".liquid-page", () => {
     expect(existsSync(resolve(process.cwd(), "public/media/landing/cloud-background.webp"))).toBe(
       false,
     );
-  });
-
-  it("les cartes de connexion sont ivoire à filet, sans flou ni ombre", () => {
-    const rule = /\.glass-shell\s*\{([^}]*)\}/.exec(css())?.[1] ?? "";
-    expect(rule).toContain("background: var(--surface)");
-    expect(rule).toContain("border: 1px solid var(--line)");
-    expect(rule).not.toContain("backdrop-filter");
-    expect(rule).not.toContain("box-shadow");
   });
 });

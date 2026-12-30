@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import screenSlider from "@/components/ui/ScreenSlider.module.css";
 import { formatPrice } from "@/lib/format";
 import type { HomeExample } from "./home-example";
 import styles from "./HomePage.module.css";
@@ -103,6 +104,7 @@ export function HomeBalance({ example }: { example: HomeExample }) {
             ref={slider}
             id="home-bid"
             type="range"
+            className={screenSlider.slider}
             min={0}
             max={lastNotch}
             step={1}

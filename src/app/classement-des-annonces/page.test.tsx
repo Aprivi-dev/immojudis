@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keepPunctuation } from "@/lib/format/typography";
 import Page, { metadata } from "./page";
 
 beforeEach(() => {
@@ -26,14 +27,14 @@ describe("page « Comment sont classées les annonces ? »", () => {
     expect(container.querySelector("main#contenu")).not.toBeNull();
     const titles = screen.getAllByRole("heading", { level: 1 });
     expect(titles.map((title) => title.textContent)).toEqual([
-      "Comment sont classées les annonces ?",
+      keepPunctuation("Comment sont classées les annonces ?"),
     ]);
   });
 
   it("décrit les trois critères du classement par défaut dans l'ordre réel", () => {
     render(<Page />);
     const section = screen.getByRole("region", {
-      name: "Le classement par défaut : « Mieux renseignées d’abord »",
+      name: keepPunctuation("Le classement par défaut : « Mieux renseignées d’abord »"),
     });
     const items = within(section)
       .getAllByRole("listitem")
@@ -83,7 +84,9 @@ describe("page « Comment sont classées les annonces ? »", () => {
 
   it("dit que les professionnels validés peuvent transmettre une annonce, contrôlée, sans priorité", () => {
     render(<Page />);
-    const origin = screen.getByRole("region", { name: "D’où viennent les annonces ?" });
+    const origin = screen.getByRole("region", {
+      name: keepPunctuation("D’où viennent les annonces ?"),
+    });
     expect(origin.textContent).toContain(
       "Les professionnels (avocats, notaires, commissaires de justice, tribunaux) disposant d’un compte professionnel validé peuvent aussi transmettre une annonce. Elle est contrôlée par l’équipe avant publication. Cette transmission ne donne aucune priorité de classement à l’annonce.",
     );
@@ -101,7 +104,7 @@ describe("page « Comment sont classées les annonces ? »", () => {
 
   it("présente le repère « Pépite » comme un repère calculé, sans effet sur l'ordre, avec renvoi vers sa méthode", () => {
     render(<Page />);
-    const section = screen.getByRole("region", { name: "Le repère « Pépite »" });
+    const section = screen.getByRole("region", { name: keepPunctuation("Le repère « Pépite »") });
     const text = (section.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain(
       "repère calculé automatiquement par Immojudis, sur des critères publics",
@@ -136,7 +139,7 @@ describe("page « Comment sont classées les annonces ? »", () => {
   it("énonce les motifs de retrait réellement appliqués", () => {
     render(<Page />);
     const end = screen.getByRole("region", {
-      name: "Quand une annonce n’est-elle plus affichée ?",
+      name: keepPunctuation("Quand une annonce n’est-elle plus affichée ?"),
     });
     expect(end.textContent).toContain("retirée par sa source");
     expect(end.textContent).toContain(
@@ -146,7 +149,9 @@ describe("page « Comment sont classées les annonces ? »", () => {
 
   it("explique que le repère « bien renseignée » mesure la quantité, pas l'exactitude", () => {
     render(<Page />);
-    const section = screen.getByRole("region", { name: "Le repère « Annonce bien renseignée »" });
+    const section = screen.getByRole("region", {
+      name: keepPunctuation("Le repère « Annonce bien renseignée »"),
+    });
     expect(section.textContent).toContain("pas leur exactitude");
     expect(section.textContent).toContain(
       "Ce n’est ni une vérification ni une garantie d’exactitude.",
@@ -177,10 +182,12 @@ describe("page « Comment sont classées les annonces ? »", () => {
 
   it("dit d'où viennent les annonces, quand elles disparaissent et comment signaler une erreur", () => {
     render(<Page />);
-    const origin = screen.getByRole("region", { name: "D’où viennent les annonces ?" });
+    const origin = screen.getByRole("region", {
+      name: keepPunctuation("D’où viennent les annonces ?"),
+    });
     expect(origin.textContent).toContain("ne garantit pas leur exactitude");
     const end = screen.getByRole("region", {
-      name: "Quand une annonce n’est-elle plus affichée ?",
+      name: keepPunctuation("Quand une annonce n’est-elle plus affichée ?"),
     });
     expect(end.textContent).toContain("minuit (heure de Paris)");
     expect(end.textContent).toContain("adjugée, annulée ou retirée");

@@ -1,0 +1,293 @@
+/*
+ * Mentions légales, conditions générales, confidentialité. Leurs fichiers (src/routes) sont soumis à une
+ * empreinte et gardent leurs classes d'origine : cette feuille, hors de tout calque, passe devant elles et vise
+ * les balises. Le reste de la mise en page vient de `Reading.module.css`.
+ */
+.document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(3, auto) 1fr;
+}
+
+/* En-tête, avertissement, sommaire, texte : le document se place sur les lignes de la page pour que le
+   sommaire, qui n'est pas dans son fichier, vienne entre son en-tête et son texte. */
+.sheet,
+.sheet > main,
+.sheet > main > * {
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+
+/* Le document couvre toute la grille : ses propres `z-index` restent sous le sommaire, sinon il en prend les clics. */
+.sheet {
+  isolation: isolate;
+}
+
+.document header {
+  display: grid;
+  grid-area: 1 / 1 / 2 / -1;
+  align-items: end;
+  gap: 1rem 6rem;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 2rem var(--page-gutter) 3rem;
+}
+
+.document h1 {
+  order: -1;
+  margin: 0 0 1rem;
+  font-size: clamp(36px, 4.5vw, 72px);
+  font-size-adjust: 0.386;
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.document header > div {
+  color: inherit;
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.document header > p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.document [role="status"] {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--warning-tint);
+  padding: 1rem var(--page-gutter);
+  color: inherit;
+  font-size: 1rem;
+}
+
+.contents {
+  z-index: 1;
+  grid-row: 3;
+  grid-column: 1;
+  align-self: start;
+  padding: 1.5rem var(--page-gutter) 0;
+}
+
+.sheet > main > * > div:last-child {
+  grid-row: 4;
+  grid-column: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 3rem var(--page-gutter) 5rem;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.document section {
+  margin: 0;
+  border-radius: 0;
+  padding: 0;
+  scroll-margin-top: 0.5rem;
+}
+
+.document section + section {
+  margin-top: clamp(3.25rem, 5vw, 4.75rem);
+}
+
+.document section > h2 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(30px, 2.7vw, 42px);
+  font-weight: 500;
+  line-height: 1.04;
+}
+
+.document section > div {
+  margin: 0;
+}
+
+.document section a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.document section a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.document section ol {
+  gap: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document section ol > li {
+  position: relative;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  padding: 0.8rem 0 0.8rem 1.6rem;
+}
+
+.document section ol > li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.document section ol > li::before {
+  position: absolute;
+  top: 1.45em;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--gold);
+  content: "";
+}
+
+.document section dl {
+  gap: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.document section :is(dt, dd) {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  padding-block: 0.8rem;
+}
+
+.document section dt {
+  padding-right: 1.5rem;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.document section dd {
+  color: inherit;
+  font-weight: 600;
+}
+
+/* Un formulaire recopié dans le texte. */
+.document section div:has(> h3) {
+  max-width: 68ch;
+  margin-top: 2rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--sand);
+  padding: 1.5rem;
+}
+
+.document section div:has(> h3) > h3 {
+  margin: 0;
+}
+
+.document section div:has(> h3) > p {
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+/* Le tableau des traitements défile sur un petit écran : ses cellules ne portent pas l'intitulé de leur colonne. */
+.document section table {
+  font-size: 0.9375rem;
+}
+
+.document section :is(thead, tbody, tr) {
+  border: 0;
+  color: inherit;
+}
+
+.document section :is(th, td) {
+  padding: 1rem 1.5rem 1rem 0;
+}
+
+@media (width < 40rem) {
+  .document section dt {
+    padding-bottom: 0;
+  }
+
+  .document section dd {
+    border: 0;
+    padding-top: 0;
+  }
+}
+
+@media (width < 48rem) {
+  .document section table {
+    display: table;
+    min-width: 58rem;
+    font-size: 0.875rem;
+  }
+
+  .document section thead {
+    display: table-header-group;
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .document section tbody {
+    display: table-row-group;
+  }
+
+  .document section tr {
+    display: table-row;
+  }
+
+  .document section td {
+    display: table-cell;
+    margin: 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  .document section td::before {
+    content: none;
+  }
+}
+
+@media (width >= 64rem) {
+  .document {
+    grid-template-columns: calc(15rem + var(--page-gutter)) minmax(0, 1fr);
+    grid-template-rows: repeat(2, auto) 1fr;
+  }
+
+  .document header {
+    grid-template-rows: auto auto;
+    grid-template-columns: minmax(0, 1fr) 30rem;
+    padding-bottom: 4rem;
+  }
+
+  .document h1 {
+    grid-row: 1 / -1;
+    margin: 0;
+  }
+
+  .sheet > main > * > div:last-child {
+    grid-row: 3;
+    grid-column: 2;
+    padding: 5rem var(--page-gutter) 7rem 5rem;
+  }
+
+  .contents {
+    position: sticky;
+    top: 7rem;
+    overflow-y: auto;
+    max-height: calc(100dvh - 8.5rem);
+    margin-top: 5rem;
+    padding: 0 0 0 var(--page-gutter);
+  }
+}
