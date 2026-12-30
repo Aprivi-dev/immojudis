@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePageQuery } from "@/components/search/page-address";
 import { SearchPage } from "@/components/search/SearchPage";
 import { searchParamsToRecord } from "@/lib/navigation";
 import { catalogueSearch } from "@/lib/search/search-filters";
@@ -43,10 +43,9 @@ export function SalesPage({
   staticQuery?: string;
   today?: string;
 }) {
-  const searchParams = useSearchParams();
+  const pageQuery = usePageQuery();
   const hydrated = useHydrated();
-  const queryString =
-    staticQuery !== undefined && !hydrated ? staticQuery : searchParams.toString();
+  const queryString = staticQuery !== undefined && !hydrated ? staticQuery : pageQuery;
   const search = useMemo(
     () =>
       catalogueSearch(validateSalesSearch(searchParamsToRecord(new URLSearchParams(queryString)))),

@@ -233,6 +233,44 @@ test.describe("critères saisis au clavier", () => {
     await page.keyboard.press("Escape");
     await expect(place).toHaveValue("Bordeaux");
   });
+
+  /** Page prête à réagir : une première ville validée, puis « Bordeaux » tapé sans quitter le champ. */
+  async function typeCity(page: Page) {
+    await mockCatalogue(page, 0);
+    await page.goto("/sales");
+    const place = page.getByRole("textbox", { name: "Ville, département ou région" });
+    await expect(async () => {
+      await place.fill("Pau");
+      await place.press("Enter");
+      await expect(page).toHaveURL(/\/sales\?city=Pau$/, { timeout: 1500 });
+    }).toPass();
+    await page.evaluate(() => window.scrollTo(0, 100));
+    await place.fill("Bordeaux");
+  }
+
+  test("une ville tapée puis la carte : « Retour » referme la carte et garde la ville", async ({
+    page,
+  }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith("mobile-"), "Carte plein écran des mobiles");
+    await typeCity(page);
+    await page.getByRole("button", { name: "Voir sur la carte", exact: true }).click();
+    const map = page.getByRole("dialog", { name: "Carte des ventes" });
+    await expect(map).toBeVisible();
+    await expect(page).toHaveURL(/\/sales\?city=Bordeaux&map=true$/);
+    await page.goBack();
+    await expect(map).toBeHidden();
+    await expect(page).toHaveURL(/\/sales\?city=Bordeaux$/);
+  });
+
+  test("une ville tapée puis une fiche : la fiche s'ouvre, « Retour » rend la ville", async ({
+    page,
+  }) => {
+    await typeCity(page);
+    await page.locator(`a[href^="/sales/${KNOWN_SALE}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/sales/${KNOWN_SALE}`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sales\?city=Bordeaux$/);
+  });
 });
 
 test("« Réessayer » après une panne relance la liste et le total", async ({ page }) => {

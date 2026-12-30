@@ -1,6 +1,5 @@
 import { activeMinYield } from "@/lib/min-yield";
 import { validCalendarDay } from "@/lib/calendar-day";
-import { useSearchParams } from "next/navigation";
 import type { DpeClass } from "@/lib/dpe";
 import {
   formatNumericInput,
@@ -10,7 +9,6 @@ import {
 } from "@/lib/parse-numeric-input";
 import type { AuctionSale } from "@/lib/types";
 import { summarizeSalesSample, type SalesSampleSummary } from "@/lib/sales-statistics-summary";
-import { resultsViewOf, type ResultsView } from "@/lib/search/results-view";
 import { MAX_PRICE_EUR, type SalesSearchParams } from "@/lib/search/search-url-state";
 import { parseSaleType, type SaleTypeFilter } from "@/lib/sale-types";
 
@@ -370,9 +368,4 @@ export function searchStatisticsFromServer(summary: SalesSampleSummary): SearchS
     dpeCounts: summary.dpeCounts,
     dpeKnownCount: summary.dpeKnownCount,
   };
-}
-
-/** Affichage des résultats (cartes, liste ou agenda) lu dans l'adresse courante, à côté des filtres. */
-export function useResultsView(): ResultsView {
-  return resultsViewOf(useSearchParams());
 }

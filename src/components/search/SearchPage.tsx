@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { ALERT_ADDRESS_UNLOCATED_TEXT, useCreateAlert } from "@/hooks/use-create-alert";
 import { useSaleComparison } from "@/hooks/use-sale-comparison";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { exportSalesCsv } from "@/lib/client-api";
 import { downloadBlob } from "@/lib/download-blob";
@@ -40,6 +40,7 @@ import {
   effectiveResultsView,
   keepCurrentResultsView,
   resultsViewAddress,
+  resultsViewOf,
   withResultsView,
   type ResultsView,
 } from "@/lib/search/results-view";
@@ -96,7 +97,8 @@ import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
 import { useMobileMap } from "./use-mobile-map";
 import { usePageWindow } from "./use-page-window";
-import { writeLater } from "./write-later";
+import { usePageQuery } from "./page-address";
+import { usePendingWrite, usePlaceholderAfterClick } from "./use-pending-write";
 import { useViewportWrite } from "./use-viewport-write";
 import { MobileMapBand } from "./MapPreview";
 import { MobileMapDialog } from "./MobileMapDialog";
@@ -138,7 +140,6 @@ import {
   historyModeForDraftChange,
   searchToDraft,
   type HistoryMode,
-  useResultsView,
 } from "./search-page-state";
 import { trackProductEvent } from "@/lib/product-events";
 import { userMessage } from "@/lib/user-messages";
@@ -231,16 +232,16 @@ export function SearchPage({
   const router = useRouter();
   const queryClient = useQueryClient();
   const pathname = usePublicPathname();
-  const searchParams = useSearchParams();
-  const queryString = searchParams.toString();
+  const queryString = usePageQuery();
   const currentHref = withoutAlertRequest(queryString ? `${pathname}?${queryString}` : pathname);
   // Cartes, liste ou agenda : lu dans l'adresse (`?view=…`), hors des filtres de la recherche.
-  const resultsView = useResultsView();
+  const resultsView = useMemo(() => resultsViewOf(new URLSearchParams(queryString)), [queryString]);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const { writeLater, applyPending } = usePendingWrite();
   // Filtres et comparateur : sur téléphone, « Retour » les referme au lieu de quitter la page.
   const { openedWindow, openWindow, closeWindow, writePageAddress } = usePageWindow<
     "filters" | "comparison"
-  >(!isDesktop);
+  >(!isDesktop, applyPending);
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
   // The filters live in the URL: updating them rewrites the query string in place, without a
   // server round trip. Next.js keeps `useSearchParams` in sync with `history.replaceState`.
@@ -371,7 +372,7 @@ export function SearchPage({
       // Un choix (type de vente, case, classe…) est une étape de l'historique, une saisie non.
       replaceSearch(nextRecord, historyModeForDraftChange(searchToDraft(searchRef.current), draft));
     }, 320);
-  }, [draft, replaceSearch]);
+  }, [draft, replaceSearch, writeLater]);
 
   useEffect(() => {
     if (!search.aroundAddress) {
@@ -682,10 +683,12 @@ export function SearchPage({
       center,
     );
 
+  const refiltered = usePlaceholderAfterClick(isPlaceholderData);
+  const mapRefiltered = usePlaceholderAfterClick(isMapPlaceholder);
   const filteredSales = useMemo(
-    () => (listIsPublic ? rawSales : localFilter(rawSales, isPlaceholderData)),
+    () => (listIsPublic ? rawSales : localFilter(rawSales, refiltered)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `localFilter` ne lit que ces valeurs.
-    [center, isPlaceholderData, listIsPublic, localFilterSearch, rawSales],
+    [center, listIsPublic, localFilterSearch, rawSales, refiltered],
   );
 
   const mappableSales = useMemo(
@@ -695,19 +698,19 @@ export function SearchPage({
         : listIsPublic
           ? rawSales
           : rawMapSales.length
-            ? localFilter(rawMapSales, isMapPlaceholder)
-            : localFilter(rawSales, isPlaceholderData)
+            ? localFilter(rawMapSales, mapRefiltered)
+            : localFilter(rawSales, refiltered)
       ).filter(hasCoordinates),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `localFilter` ne lit que ces valeurs.
     [
       center,
-      isMapPlaceholder,
-      isPlaceholderData,
       listIsPublic,
       localFilterSearch,
+      mapRefiltered,
       mapVisible,
       rawMapSales,
       rawSales,
+      refiltered,
     ],
   );
   const displayedSales = filteredSales;
