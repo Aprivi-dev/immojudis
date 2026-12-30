@@ -111,7 +111,7 @@ function CompareButton({
   return (
     <button
       type="button"
-      aria-label={`Comparer ${title}`}
+      aria-label={`${selected ? "Sélectionné" : "Comparer"} ${title}`}
       aria-pressed={selected}
       disabled={disabled || pending}
       onClick={(event) => {

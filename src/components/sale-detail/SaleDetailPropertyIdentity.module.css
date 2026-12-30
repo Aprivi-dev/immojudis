@@ -49,6 +49,7 @@
 }
 
 .carousel > button {
+  position: relative;
   width: 100%;
   height: 100%;
   flex: none;
@@ -58,6 +59,20 @@
 
 .stage button:focus-visible {
   outline-offset: -4px;
+}
+
+/* Sur une photo, claire ou sombre : un anneau ivoire et un liseré noir à l'intérieur. */
+.pane :is(.carousel > button, .desktopPhoto, .thumbnails > button):focus-visible {
+  outline: 2px solid var(--band-dark-fg);
+  outline-offset: -4px;
+}
+
+.pane :is(.carousel > button, .desktopPhoto, .thumbnails > button):focus-visible::after {
+  position: absolute;
+  inset: 4px;
+  border: 2px solid var(--ink-black);
+  content: "";
+  pointer-events: none;
 }
 
 .bar {

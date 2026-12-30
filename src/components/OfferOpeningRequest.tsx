@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -65,6 +65,8 @@ export function OfferOpeningRequest({
   const [survey, setSurvey] = useState<OfferOpeningSurveyState | null>(null);
   const [openingBusy, setOpeningBusy] = useState(false);
   const resumed = useRef(false);
+  /** La demande vient d'un clic : le bouton disparaît, le focus va au message qui le remplace. */
+  const focusMessage = useRef(false);
   /**
    * Compte pour lequel la personne a changé sa demande : la lecture de l'état initial de ce compte,
    * si elle répond après, ne doit pas effacer ce qu'elle vient d'enregistrer (le bouton est affiché
@@ -96,6 +98,12 @@ export function OfferOpeningRequest({
       setOpeningBusy(false);
     }
   }
+
+  const messageRef = useCallback((message: HTMLParagraphElement | null) => {
+    if (!message || !focusMessage.current) return;
+    focusMessage.current = false;
+    message.focus();
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -141,7 +149,7 @@ export function OfferOpeningRequest({
   if (openingRequested) {
     return (
       <div className={className}>
-        <p role="status" className="font-medium">
+        <p ref={messageRef} role="status" tabIndex={-1} className="font-medium outline-none">
           {OFFER_OPENING_REQUESTED_TEXT}{" "}
           <button
             type="button"
@@ -161,12 +169,17 @@ export function OfferOpeningRequest({
     <div className={className}>
       <button
         type="button"
-        onClick={() => changeOpeningRequest(source)}
-        disabled={openingBusy || loading}
+        onClick={() => {
+          focusMessage.current = true;
+          void changeOpeningRequest(source);
+        }}
+        disabled={loading}
+        // Non `disabled` pendant l'envoi, qui ferait perdre le focus : `changeOpeningRequest` ignore le clic.
+        aria-disabled={openingBusy || undefined}
         className={buttonClasses({
           variant: primary ? "primary" : "secondary",
           size: primary ? "lg" : "md",
-          className: "max-sm:w-full",
+          className: "max-sm:w-full aria-disabled:cursor-wait aria-disabled:opacity-60",
         })}
       >
         <Bell className="h-4 w-4" aria-hidden />

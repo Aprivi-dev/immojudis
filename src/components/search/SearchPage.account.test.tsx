@@ -302,7 +302,9 @@ describe("/sales : fin de la vérification de session d'un visiteur", () => {
   it("active « Comparer » sans rendre les cartes à nouveau", async () => {
     const client = seededClient();
     const compareButtons = () =>
-      screen.getAllByRole<HTMLButtonElement>("button", { name: /^Comparer Appartement/ });
+      screen.getAllByRole<HTMLButtonElement>("button", {
+        name: /^(Comparer|Sélectionné) Appartement/,
+      });
     const view = render(page(client));
     expect(compareButtons()).toHaveLength(24);
     expect(compareButtons().every((button) => button.disabled)).toBe(true);

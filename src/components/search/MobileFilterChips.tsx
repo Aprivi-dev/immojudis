@@ -10,6 +10,7 @@ import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal.js
 import { compactPrice } from "@/lib/format/compact-price";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import {
+  BELOW_RANGE_FILTER_LABEL,
   FILTER_NOT_IN_ALERT_NOTE,
   HOME_TYPE_OPTIONS,
   NO_POINTS_TO_VERIFY_FILTER_LABEL,
@@ -35,8 +36,8 @@ const POPOVER_CLASSES =
 
 /**
  * Les trois critères les plus utilisés, sous le champ de recherche, sur mobile : « Type de bien »,
- * « Mise à prix max. » et « Date de vente ». Avant, ils ne se trouvaient que dans « Filtres
- * avancés » sous `lg`. La rangée défile horizontalement ; chaque pastille mesure 44 px de haut.
+ * « Mise à prix max. » et « Date de vente ». La rangée défile horizontalement ; chaque pastille mesure 44 px
+ * de haut, et 4 px de marge intérieure (repris en marge négative) laissent voir son anneau de focus.
  * Les fenêtres des pastilles sont rendues hors de la rangée (portail) : le défilement ne les rogne pas.
  *
  * Deux pastilles à bascule s'y ajoutent : « Sous le marché » et « Sans point à vérifier ». Leur texte
@@ -81,12 +82,13 @@ export function MobileFilterChips({
   pepitesActive?: boolean;
 }) {
   const notInAlertId = useId();
+  const belowRangeId = useId();
   return (
     <>
       <div
         role="group"
         aria-label="Filtres rapides"
-        className="-mx-(--page-gutter) flex w-screen gap-2 overflow-x-auto px-(--page-gutter) pb-0.5 [scrollbar-width:none] lg:hidden"
+        className="-mx-(--page-gutter) flex w-screen gap-2 overflow-x-auto px-(--page-gutter) -mt-1 -mb-0.5 py-1 [scrollbar-width:none] lg:hidden"
       >
         {onOpenFilters ? (
           <button
@@ -134,8 +136,7 @@ export function MobileFilterChips({
             <ToggleChip
               pressed={draft.belowRange}
               label="Mise à prix sous le marché"
-              title="Mise à prix sous la fourchette des ventes comparables"
-              describedBy={notInAlertId}
+              describedBy={`${belowRangeId} ${notInAlertId}`}
               onToggle={() =>
                 setDraft((current) => ({ ...current, belowRange: !current.belowRange }))
               }
@@ -148,6 +149,9 @@ export function MobileFilterChips({
                 setDraft((current) => ({ ...current, noPointsToVerify: !current.noPointsToVerify }))
               }
             />
+            <span id={belowRangeId} className="sr-only">
+              {BELOW_RANGE_FILTER_LABEL}.
+            </span>
             <span id={notInAlertId} className="sr-only">
               {FILTER_NOT_IN_ALERT_NOTE}
             </span>
@@ -185,23 +189,19 @@ function GuestChip({ label, href }: { label: string; href: string }) {
 function ToggleChip({
   pressed,
   label,
-  title,
   describedBy,
   onToggle,
 }: {
   pressed: boolean;
   label: string;
-  /** Nom complet quand le libellé court ne suffit pas à un lecteur d'écran. */
-  title?: string;
-  /** Texte qui complète le nom (ici : « non inclus dans l'alerte »). */
-  describedBy?: string;
+  /** Textes qui complètent le nom : ce que couvre le filtre, « non inclus dans l'alerte ». */
+  describedBy: string;
   onToggle: () => void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
-      aria-label={title}
       aria-describedby={describedBy}
       onClick={onToggle}
       className={chipClass(pressed)}

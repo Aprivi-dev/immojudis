@@ -84,7 +84,7 @@
 .periodControl select {
   min-height: 46px;
   min-width: 200px;
-  border-bottom: 1px solid var(--color-field-border);
+  border-bottom: 1px solid var(--field-border);
   background: transparent;
   cursor: pointer;
 }

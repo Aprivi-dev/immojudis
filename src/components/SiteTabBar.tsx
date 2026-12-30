@@ -75,7 +75,7 @@ export function SiteTabBar() {
                 {active ? (
                   <span
                     aria-hidden
-                    className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-gold"
+                    className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-gold-text"
                   />
                 ) : null}
                 {tab.label}

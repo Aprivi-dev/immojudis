@@ -63,6 +63,8 @@
     max-height: calc(100vh - 32px);
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* L'élément au focus reste au-dessus des boutons collants (`.actions` du panneau). */
+    scroll-padding-bottom: 16rem;
     scrollbar-width: thin;
   }
 }

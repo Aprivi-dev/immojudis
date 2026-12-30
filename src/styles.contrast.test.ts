@@ -246,8 +246,10 @@ describe("bordure des champs hors .form-input (border-field-border)", () => {
   };
 
   it("reprend exactement la bordure de .form-input (3:1 sur fond clair)", () => {
-    const token = /--color-field-border:\s*(rgb\(\d+ \d+ \d+ \/ \d+%\));/.exec(css);
-    expect(token, "jeton --color-field-border").not.toBeNull();
+    // La classe lit le jeton sur l'élément : `.on-dark` peut le changer.
+    expect(css).toMatch(/--color-field-border:\s*var\(--field-border\);/);
+    const token = /--field-border:\s*(rgb\(\d+ \d+ \d+ \/ \d+%\));/.exec(css);
+    expect(token, "jeton --field-border").not.toBeNull();
     expect(token![1]).toBe(formInputBorder());
   });
 
@@ -269,9 +271,7 @@ describe("bordure des champs hors .form-input (border-field-border)", () => {
   });
 
   it("souligne les champs sans cadre (.field-line), avec le focus en or foncé et l'erreur en rouge", () => {
-    expect(css).toMatch(
-      /\.field-line \{[^}]*border-bottom: 1px solid var\(--color-field-border\);/,
-    );
+    expect(css).toMatch(/\.field-line \{[^}]*border-bottom: 1px solid var\(--field-border\);/);
     expect(css).toMatch(
       /\.field-line:focus-visible,[^{}]*\{\s*outline: 2px solid var\(--gold-soft\);/,
     );
@@ -321,5 +321,48 @@ describe("champs de formulaire (.form-input)", () => {
     expect(focus).not.toMatch(/border-color/);
     expect(focus).not.toMatch(/0 0 0 3px/);
     expect(contrastRatio(token("gold-soft"), "#ffffff")).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("aplats sombres (.on-dark)", () => {
+  const onDark = /\n\.on-dark \{([^}]*)\}/.exec(css)![1];
+  const grounds = ["ink-black", "brand-navy", "brand-navy-soft"].map(token);
+
+  it("l'anneau de focus ivoire tient 3:1, sur l'olive aussi", () => {
+    expect(onDark).toMatch(/--gold-soft:\s*var\(--band-dark-fg\);/);
+    for (const background of [...grounds, token("olive")]) {
+      expect(contrastRatio(token("band-dark-fg"), background), background).toBeGreaterThanOrEqual(
+        3,
+      );
+    }
+  });
+
+  it("la bordure des champs tient 3:1", () => {
+    const [, ...channels] = /--field-border:\s*rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)/.exec(onDark)!;
+    const [r, g, b, alpha] = channels.map(Number);
+    for (const background of grounds) {
+      expect(
+        contrastRatio(blend([r, g, b, alpha / 100], background), background),
+        background,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe("olive des illustrations", () => {
+  it("porte un petit texte noir à 4,5:1 et un grand titre ivoire à 3:1", () => {
+    expect(contrastRatio(token("ink-black"), token("olive"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(token("band-dark-fg"), token("olive"))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("notifications (couleurs d'état sur les teintes de sonner)", () => {
+  it.each([
+    ["success", "#ecfdf3"],
+    ["danger", "#fff0f0"],
+    ["warning", "#fffcf0"],
+    ["info", "#f0f8ff"],
+  ])("le texte --%s tient 4,5:1", (name, background) => {
+    expect(contrastRatio(token(name), background)).toBeGreaterThanOrEqual(4.5);
   });
 });

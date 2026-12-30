@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OfferOpeningRequest } from "./OfferOpeningRequest";
@@ -77,5 +77,34 @@ describe("OfferOpeningRequest", () => {
     } finally {
       reactGlobal.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
     }
+  });
+
+  it("envoie une seule demande, garde le focus pendant l'envoi puis le donne au message", async () => {
+    mocks.fetchOfferOpeningNotification.mockResolvedValue({ notification: { requested: false } });
+    let answer!: (value: { notification: { requested: boolean } }) => void;
+    mocks.updateOfferOpeningNotification.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<OfferOpeningRequest source="offers_page" />);
+    await act(async () => undefined);
+    const button = screen.getByRole("button", { name: "Me prévenir de l’ouverture" });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledTimes(1);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
+
+    await act(async () => answer({ notification: { requested: true } }));
+    expect(document.activeElement?.textContent).toContain("Votre demande est enregistrée");
+  });
+
+  it("ne déplace pas le focus vers une demande déjà enregistrée", async () => {
+    mocks.fetchOfferOpeningNotification.mockResolvedValue({ notification: { requested: true } });
+    render(<OfferOpeningRequest source="offers_page" />);
+    expect(await screen.findByText(/Votre demande est enregistrée/)).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
   });
 });

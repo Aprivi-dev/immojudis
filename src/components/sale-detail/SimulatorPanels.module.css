@@ -106,7 +106,7 @@
   width: 100%;
   min-width: 0;
   min-height: 46px;
-  border-bottom: 1px solid var(--color-field-border);
+  border-bottom: 1px solid var(--field-border);
   background: transparent;
   font-size: 18px;
 }

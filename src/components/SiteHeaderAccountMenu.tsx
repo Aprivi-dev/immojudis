@@ -28,6 +28,7 @@ export function AccountMenu({ links }: { links: AccountLink[] }) {
         <PopoverPrimitive.Content
           align="end"
           sideOffset={8}
+          aria-label="Mon compte"
           className="z-[70] w-60 rounded-lg border border-border bg-white p-1.5 text-sm text-foreground shadow-xl outline-none"
         >
           <ul>

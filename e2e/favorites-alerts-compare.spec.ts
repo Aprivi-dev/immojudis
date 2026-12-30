@@ -156,7 +156,9 @@ test.describe("visiteur sans compte", () => {
 
     // Le premier clic peut précéder l'hydratation : on le rejoue jusqu'à ce qu'il soit pris.
     for (const index of [0, 1]) {
-      const toggle = page.getByRole("button", { name: /^Comparer Appartement/ }).nth(index);
+      const toggle = page
+        .getByRole("button", { name: /^(Comparer|Sélectionné) Appartement/ })
+        .nth(index);
       await expect(async () => {
         await toggle.click();
         await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
