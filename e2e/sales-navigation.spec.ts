@@ -205,7 +205,9 @@ test.describe("filtres rapides sur téléphone", () => {
 test.describe("critères saisis au clavier", () => {
   test("la date de fin tapée chiffre à chiffre garde la date de début", async ({
     page,
-  }, testInfo) => {
+    hasTouch,
+    browserName,
+  }) => {
     await mockCatalogue(page);
     await page.goto("/sales?minSaleDate=2027-01-05");
     const to = page.getByLabel("Date de vente maximum");
@@ -221,63 +223,21 @@ test.describe("critères saisis au clavier", () => {
 
     await to.focus();
     await expect(to).toBeFocused();
-    // Où vont les touches, dit par l'échec : le 30/12/2026, le champ est resté vide sur le seul
-    // mobile-chromium de la CI, sans se reproduire ailleurs avec la même image.
-    const journal = await to.evaluateHandle((field: HTMLInputElement) => {
-      const lines: string[] = [];
-      const add = (line: string) => lines.push(`${Math.round(performance.now())} ${line}`);
-      add(`${navigator.language} ${navigator.userAgent}`);
-      for (const type of ["focusin", "focusout", "keydown", "keypress", "input"]) {
-        window.addEventListener(type, (event) => {
-          const same = event.target === field ? "champ" : (event.target as Element).nodeName;
-          const key = event instanceof KeyboardEvent ? event.key : "";
-          add(
-            `${type} ${key} ${same} « ${field.value} »${event.defaultPrevented ? " bloqué" : ""}`,
-          );
-        });
-      }
-      new MutationObserver((changes) => {
-        for (const { attributeName, oldValue } of changes) {
-          const value = field.getAttribute(attributeName!);
-          if (value !== oldValue) add(`attribut ${attributeName} : ${oldValue} → ${value}`);
-        }
-      }).observe(field, { attributes: true, attributeOldValue: true });
-      return lines;
-    });
-    const cdp = testInfo.project.name.endsWith("chromium")
-      ? await page.context().newCDPSession(page)
-      : null;
-    /** Mois, jour et année que le champ montre, lus dans l'arbre d'accessibilité. */
-    const noteParts = async () => {
-      if (!cdp) return;
-      const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-      const parts = nodes
-        .filter((node) => node.role?.value === "spinbutton")
-        .map((node) => {
-          const focused = node.properties?.some((p) => p.name === "focused" && p.value.value);
-          return `${node.name?.value}=${node.value?.value ?? ""}${focused ? "*" : ""}`;
-        });
-      await journal.evaluate((lines, line) => lines.push(line), `    ${parts.join(" | ")}`);
-    };
-    await noteParts();
     // Entre deux chiffres, plus que l'attente avant l'écriture de l'adresse : chaque étape de l'année y passerait.
     const delay = 400;
-    if (testInfo.project.name.endsWith("webkit")) {
-      // Le WebKit de Playwright hors macOS n'accepte aucune date au clavier, même sur une page vide : le
-      // champ reçoit une à une les valeurs que donne la frappe de l'année.
+    if (hasTouch || browserName === "webkit") {
+      // Aucune date au clavier, même sur une page vide, pour le WebKit de Playwright hors macOS ni pour le
+      // Chromium tactile de la CI ; un téléphone, lui, ouvre son calendrier. Le champ reçoit donc une à une
+      // les valeurs que donne la frappe de l'année.
       for (const year of ["0002", "0020", "0202", "2027"]) {
         await to.fill(`${year}-02-02`);
         await page.waitForTimeout(delay);
       }
     } else {
       // Le 2 février se tape pareil quel que soit l'ordre jour et mois, celui de la langue du navigateur.
-      for (const digit of "02022027") {
-        await page.keyboard.press(digit, { delay });
-        await noteParts();
-      }
+      await page.keyboard.type("02022027", { delay });
     }
-    const typed = (await journal.jsonValue()).join("\n");
-    await expect(to, `Frappe :\n${typed}`).toHaveValue("2027-02-02");
+    await expect(to).toHaveValue("2027-02-02");
     await expect(page.getByLabel("Date de vente minimum")).toHaveValue("2027-01-05");
     await expect(page).toHaveURL(/minSaleDate=2027-01-05&maxSaleDate=2027-02-02/);
   });
