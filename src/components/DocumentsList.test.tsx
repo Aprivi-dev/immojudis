@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { getExampleSaleRecords } from "@/lib/example-sale";
 import { DocumentsList } from "./DocumentsList";
 
 afterEach(cleanup);
@@ -72,4 +73,14 @@ it("nomme les pièces sans leur fichier, numérote les noms répétés et n'écr
   expect(links[1].getAttribute("href")).toBe(`${url}?v=2`);
   expect(within(links[1]).queryByText("PV descriptif")).toBeNull();
   expect(within(links[2]).getByText("PV descriptif")).toBeTruthy();
+});
+
+it("montre les pièces fictives de l'exemple sans lien, sans renvoyer à un original", () => {
+  render(<DocumentsList documents={getExampleSaleRecords().bordeaux.sale.documents_rich} />);
+  const pieces = screen.getAllByRole("listitem");
+  expect(pieces).toHaveLength(3);
+  expect(pieces[1].textContent).toContain("PV descriptif - exemple fictif");
+  for (const piece of pieces)
+    expect(piece.textContent).toContain("Pièce fictive, sans fichier à ouvrir.");
+  expect(screen.queryByRole("link")).toBeNull();
 });

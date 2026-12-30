@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { summarizeWorksBreakdown, type WorksBreakdownItem } from "@/lib/works-breakdown";
@@ -266,6 +268,38 @@ describe("useCeilingChoices with defaults", () => {
     );
     const { result } = renderHook(() => useCeilingChoices("guest-demo", "sale-1", defaults));
     expect(result.current.choices.works).toEqual({ key: "aucun", amount: 0, months: null });
+  });
+});
+
+describe("useCeilingChoices sur une page rendue par le serveur", () => {
+  const key = ceilingStorageKey("guest-demo", "sale-1");
+  const defaults: CeilingUserChoices = { project: "habiter" };
+  function Project() {
+    return <p>{useCeilingChoices("guest-demo", "sale-1", defaults).choices.project}</p>;
+  }
+
+  it("s'hydrate sans erreur, puis montre le choix enregistré, intact", async () => {
+    const stored = JSON.stringify({ project: "louer" });
+    window.localStorage.setItem(key, stored);
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<Project />);
+    expect(container.textContent).toBe("habiter");
+
+    const errors: unknown[] = [];
+    const root = await act(async () =>
+      hydrateRoot(container, <Project />, { onRecoverableError: (error) => errors.push(error) }),
+    );
+    expect(errors).toEqual([]);
+    expect(container.textContent).toBe("louer");
+    expect(window.localStorage.getItem(key)).toBe(stored);
+    act(() => root.unmount());
+  });
+
+  it("lit le choix enregistré dès le premier rendu d'une fiche affichée par le navigateur", () => {
+    window.localStorage.setItem(key, JSON.stringify({ project: "louer" }));
+    const seen: unknown[] = [];
+    renderHook(() => seen.push(useCeilingChoices("guest-demo", "sale-1").choices.project));
+    expect(seen[0]).toBe("louer");
   });
 });
 

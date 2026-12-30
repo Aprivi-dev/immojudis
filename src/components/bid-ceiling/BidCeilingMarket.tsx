@@ -128,12 +128,17 @@ function AddressHistory({ estimate }: { estimate: DvfMarketEstimate | null }) {
             >
               <span className="tabular-nums text-ink-soft">{formatDate(sale.date)}</span>
               <span className="tabular-nums">
-                {fmt(sale.totalPrice)}
+                <span className="whitespace-nowrap">{fmt(sale.totalPrice)}</span>
                 {sale.surface ? (
-                  <span className="text-ink-soft"> · {formatSurface(sale.surface)}</span>
+                  <>
+                    {" "}
+                    <span className="whitespace-nowrap text-ink-soft">
+                      · {formatSurface(sale.surface)}
+                    </span>
+                  </>
                 ) : null}
               </span>
-              <span className="tabular-nums text-ink-soft">
+              <span className="whitespace-nowrap tabular-nums text-ink-soft">
                 {sale.pricePerM2 ? ppm2(sale.pricePerM2) : "—"}
               </span>
             </li>

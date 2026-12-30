@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
+import { isExamplePieceUrl } from "@/lib/example-sale-identity";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import {
   getListingPublicInformation,
@@ -173,7 +174,7 @@ function SourceDialog({ fact, onOpenChange, returnFocusRef }: SourceDialogProps)
 
                     <div className={styles.sourceDetails}>
                       {capturedAt ? <span>Consultée le {capturedAt}</span> : null}
-                      {href ? (
+                      {href && !isExamplePieceUrl(href) ? (
                         <a
                           className={styles.sourceLink}
                           href={href}

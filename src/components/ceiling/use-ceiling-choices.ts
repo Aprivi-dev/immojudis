@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { CEILING_LIMITS, type CeilingWorksKey } from "@/lib/bid-ceiling-engine";
 import {
@@ -153,6 +153,9 @@ export function choicesWithWorksBreakdown(
  * at a sale must not freeze the profile into it, so a profile edited later still reaches the sales
  * the visitor only looked at. The profile may arrive after the first render (it is read from the
  * account): while the visitor has touched nothing, it is applied as soon as it is there.
+ *
+ * The server cannot read the stored choices: a page it renders shows the starting hypotheses until
+ * hydration, then the stored ones. A sale rendered in the browser reads them on its first render.
  */
 export function useCeilingChoices(
   ownerId: string,
@@ -162,15 +165,28 @@ export function useCeilingChoices(
 ) {
   const key = ceilingStorageKey(ownerId, saleId);
   const profileSignature = JSON.stringify(profile);
-  const initialState = (): ChoicesState => ({
-    key,
-    profileSignature,
-    profile,
-    touched: false,
-    choices: { ...profile, ...defaults, ...readChoices(key) },
-  });
+  const storageReadable = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+  const initialState = (): ChoicesState => {
+    const start = { ...profile, ...defaults };
+    return {
+      key,
+      storageReadable,
+      profileSignature,
+      start,
+      touched: false,
+      choices: storageReadable ? { ...start, ...readChoices(key) } : start,
+    };
+  };
   const [state, setState] = useState<ChoicesState>(initialState);
-  if (state.key !== key || (state.profileSignature !== profileSignature && !state.touched)) {
+  if (
+    state.key !== key ||
+    state.storageReadable !== storageReadable ||
+    (state.profileSignature !== profileSignature && !state.touched)
+  ) {
     setState(initialState());
   }
 
@@ -193,29 +209,35 @@ export function useCeilingChoices(
       setState((current) => ({
         ...current,
         touched: true,
-        // Le budget travaux et son détail sont des saisies de l'utilisateur, pas des hypothèses ; le
-        // profil, lui, est l'hypothèse de départ : « réinitialiser » y revient.
-        choices: {
-          ...current.profile,
-          works: current.choices.works,
-          ...(current.choices.worksBreakdown
-            ? {
-                worksBreakdown: current.choices.worksBreakdown,
-                replacedWorks: current.choices.replacedWorks,
-              }
-            : {}),
-        },
+        choices: choicesAfterReset(current),
       })),
     [],
   );
-  return { choices: state.choices, update, reset };
+  const resetChoices = useMemo(() => choicesAfterReset(state), [state]);
+  return { choices: state.choices, resetChoices, update, reset };
+}
+
+/**
+ * Les hypothèses de départ, avec les travaux actuels : le budget et son détail sont des saisies de
+ * l'utilisateur, que « réinitialiser » n'efface pas.
+ */
+function choicesAfterReset({ start, choices }: ChoicesState): CeilingUserChoices {
+  return {
+    ...start,
+    works: choices.works,
+    ...(choices.worksBreakdown
+      ? { worksBreakdown: choices.worksBreakdown, replacedWorks: choices.replacedWorks }
+      : {}),
+  };
 }
 
 type ChoicesState = {
   key: string;
+  /** Faux pour le serveur et l'hydratation : les choix enregistrés ne sont pas encore lus. */
+  storageReadable: boolean;
   profileSignature: string;
-  /** Le profil à l'origine de ces choix : « réinitialiser » y revient. */
-  profile: CeilingUserChoices;
+  /** Le profil et les choix de départ de la page : « réinitialiser » y revient. */
+  start: CeilingUserChoices;
   /** Vrai dès que le visiteur a changé quelque chose sur cette vente : seul cas où l'on écrit. */
   touched: boolean;
   choices: CeilingUserChoices;
@@ -223,8 +245,9 @@ type ChoicesState = {
 
 const NO_DEFAULTS: CeilingUserChoices = {};
 
+const subscribeToNothing = () => () => undefined;
+
 function readChoices(key: string): CeilingUserChoices {
-  if (typeof window === "undefined") return {};
   try {
     return parseCeilingChoices(JSON.parse(window.localStorage.getItem(key) ?? "null"));
   } catch {

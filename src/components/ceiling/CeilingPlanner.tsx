@@ -55,6 +55,7 @@ export function CeilingPlanner({
   hypotheses,
   plan,
   choices,
+  customised,
   onChoicesChange,
   onReset,
   onEditWorks,
@@ -68,6 +69,8 @@ export function CeilingPlanner({
   hypotheses: CeilingHypotheses;
   plan: CeilingPlan;
   choices: CeilingUserChoices;
+  /** Une hypothèse autre que les travaux diffère du point de départ : `onReset` y revient. */
+  customised: boolean;
   onChoicesChange: ChoicesUpdate;
   onReset: () => void;
   onEditWorks?: () => void;
@@ -93,9 +96,10 @@ export function CeilingPlanner({
     clearHypothesesDrafts();
     onChoicesChange(change);
   };
-  const customised = Object.values(choices).some((choice) => choice != null);
+  const worksKept = hypotheses.works.amount > 0 || Boolean(choices.worksBreakdown?.length);
   useCeilingViewEvent(plan.available);
   const hypothesesPanelId = useId();
+  const worksKeptId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const confidence = ceilingConfidence(hypotheses);
   // Textes du régime de frais de la vente (ceux du tribunal sans régime).
@@ -116,26 +120,37 @@ export function CeilingPlanner({
   const sensitivity = useMemo(() => feeSensitivity(hypotheses, plan), [hypotheses, plan]);
 
   return (
-    <section aria-labelledby="ceiling-planner-title" className="@container grid gap-12">
+    <section
+      aria-labelledby="ceiling-planner-title"
+      className="@container grid gap-12 wrap-break-word"
+    >
       <div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2">
           <h3 id="ceiling-planner-title" ref={titleRef} tabIndex={-1} className="title-row">
             Vos hypothèses
           </h3>
           {customised ? (
-            <button
-              type="button"
-              onClick={() => {
-                clearHypothesesDrafts();
-                onReset();
-                // Le bouton disparaît avec les choix : le focus reste dans le bloc.
-                titleRef.current?.focus();
-              }}
-              className="text-action"
-            >
-              <RotateCcw className="size-4" aria-hidden />
-              Revenir aux hypothèses Immojudis
-            </button>
+            <div>
+              <button
+                type="button"
+                aria-describedby={worksKept ? worksKeptId : undefined}
+                onClick={() => {
+                  clearHypothesesDrafts();
+                  onReset();
+                  // Le bouton disparaît avec les choix : le focus reste dans le bloc.
+                  titleRef.current?.focus();
+                }}
+                className="text-action"
+              >
+                <RotateCcw className="size-4" aria-hidden />
+                Revenir aux hypothèses Immojudis
+              </button>
+              {worksKept ? (
+                <p id={worksKeptId} className="text-note text-ink-soft">
+                  Vos travaux sont gardés.
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -513,6 +528,9 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
   );
 }
 
+/** Colonnes serrées sur téléphone : « Rafraîchissement » et les deux montants y tiennent entiers. */
+const WORKS_AMOUNT_CELL = "whitespace-nowrap pl-2 text-right @sm:pl-4";
+
 function WorksCeilings({
   hypotheses,
   onEditWorks,
@@ -532,8 +550,8 @@ function WorksCeilings({
           <thead>
             <tr className="text-left text-note text-ink-soft">
               <th className="py-2 font-normal">Travaux</th>
-              <th className="py-2 pl-4 text-right font-normal">Budget</th>
-              <th className="py-2 pl-4 text-right font-normal">Plafond</th>
+              <th className={`py-2 ${WORKS_AMOUNT_CELL} font-normal`}>Budget</th>
+              <th className={`py-2 ${WORKS_AMOUNT_CELL} font-normal`}>Plafond</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-rule border-y border-rule">
@@ -551,10 +569,10 @@ function WorksCeilings({
                       </span>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap py-3.5 pl-4 text-right tabular-nums">
+                  <td className={`py-3.5 ${WORKS_AMOUNT_CELL} tabular-nums`}>
                     {row.works > 0 ? formatPrice(row.works) : "—"}
                   </td>
-                  <td className="whitespace-nowrap py-3.5 pl-4 text-right font-semibold tabular-nums">
+                  <td className={`py-3.5 ${WORKS_AMOUNT_CELL} font-semibold tabular-nums`}>
                     {row.plan.reachable ? formatPrice(row.plan.maxBid) : "Aucun"}
                   </td>
                 </tr>
@@ -662,12 +680,12 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
               <dt className="text-ink-soft">
                 {term ? <Terme terme={term}>{label}</Terme> : label}
               </dt>
-              <dd className="tabular-nums">{formatPrice(Math.round(value))}</dd>
+              <dd className="whitespace-nowrap tabular-nums">{formatPrice(Math.round(value))}</dd>
             </div>
           ))}
         <div className="flex justify-between gap-4 py-3 text-lg font-semibold">
           <dt>Coût total de l’opération</dt>
-          <dd className="tabular-nums">{formatPrice(evaluation.totalCost)}</dd>
+          <dd className="whitespace-nowrap tabular-nums">{formatPrice(evaluation.totalCost)}</dd>
         </div>
       </dl>
       {labels.scopeNote ? (
@@ -741,14 +759,14 @@ function CashSummary({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan
         {deadlines.map((deadline) => (
           <div key={deadline.when} className="flex items-baseline justify-between gap-5 py-2.5">
             <dt className="text-ink-soft">{deadline.when}</dt>
-            <dd className="text-right font-semibold tabular-nums">
+            <dd className="whitespace-nowrap text-right font-semibold tabular-nums">
               {formatPrice(deadline.amount)}
             </dd>
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-4 py-3">
           <dt className="font-semibold">Total à réunir</dt>
-          <dd className="figure text-[1.75rem]">{formatPrice(total)}</dd>
+          <dd className="figure whitespace-nowrap text-[1.75rem]">{formatPrice(total)}</dd>
         </div>
       </dl>
       {carrying > 0 ? (
@@ -795,7 +813,7 @@ function CashPlan({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan: C
               </span>
               <span className="block text-ink-soft">{step.detail}</span>
             </span>
-            <span className="font-semibold tabular-nums sm:text-right">
+            <span className="whitespace-nowrap font-semibold tabular-nums sm:text-right">
               {step.amount != null ? formatPrice(step.amount) : ""}
             </span>
           </li>

@@ -63,6 +63,7 @@ export function SaleDetailPriceSection({
   ceilingHypotheses,
   ceilingPlan,
   ceilingChoices,
+  ceilingCustomised,
   onEditWorks,
   surface,
   surfaceEnteredByUser,
@@ -111,6 +112,8 @@ export function SaleDetailPriceSection({
   ceilingHypotheses: CeilingHypotheses;
   ceilingPlan: CeilingPlan;
   ceilingChoices: ReturnType<typeof useCeilingChoices>;
+  /** Une hypothèse autre que les travaux diffère du point de départ. */
+  ceilingCustomised: boolean;
   onEditWorks: () => void;
   surface: number | null;
   surfaceEnteredByUser: boolean;
@@ -144,6 +147,7 @@ export function SaleDetailPriceSection({
         hypotheses={ceilingHypotheses}
         plan={ceilingPlan}
         choices={ceilingChoices.choices}
+        customised={ceilingCustomised}
         onChoicesChange={ceilingChoices.update}
         onReset={ceilingChoices.reset}
         onEditWorks={onEditWorks}

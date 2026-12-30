@@ -20,6 +20,13 @@ export function excludeHomepageExampleSales<TSale extends SaleIdentity>(sales: T
   return sales.filter((sale) => !isHomepageExampleSale(sale));
 }
 
+/** Adresse des pièces fictives de l'annonce exemple : elle les distingue, elle ne s'ouvre pas. */
+export const EXAMPLE_PIECE_URL = "https://immojudis.com/annonce-exemple#";
+
+export function isExamplePieceUrl(url: string): boolean {
+  return url.startsWith(EXAMPLE_PIECE_URL);
+}
+
 /**
  * Une vente enregistrée dans le catalogue (identifiant UUID), et non une vente d'exemple : seule une
  * vente enregistrée a un favori, un dossier ou un espace de travail.

@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { axe } from "vitest-axe";
-import { EXAMPLE_SALE } from "@/lib/example-sale";
+import { EXAMPLE_SALE, getExampleSaleRecords } from "@/lib/example-sale";
 import type { PublicListingInformation } from "@/lib/listing-public-information";
 import type { AuctionSale } from "@/lib/types";
 import { ListingDataCoverage } from "./ListingDataCoverage";
@@ -259,6 +259,13 @@ describe("ListingDataCoverage", () => {
     expect(
       screen.getByText("Cette information reste à confirmer avant de pouvoir être affichée."),
     ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Ouvrir la source/ })).toBeNull();
+  });
+
+  it("montre l'extrait d'une pièce fictive de l'exemple, sans lien pour l'ouvrir", () => {
+    render(<ListingDataCoverage sale={getExampleSaleRecords().bordeaux.sale} />);
+    fireEvent.click(screen.getByRole("button", { name: /: voir la source de Chauffage$/ }));
+    expect(screen.getByText("Chauffage individuel au gaz.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Ouvrir la source/ })).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import { buildCeilingHypotheses, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { computeCeilingPlan } from "@/lib/bid-ceiling-engine";
+import { EXAMPLE_PIECE_URL } from "@/lib/example-sale-identity";
 import { estimateWorksBudget } from "@/lib/profitability";
 import type { AuctionSale } from "@/lib/types";
 
@@ -9,8 +10,6 @@ export type ExampleSaleKey = (typeof EXAMPLE_SALE_KEYS)[number];
 
 // Every figure of the example points to a (fictitious) page of a (fictitious)
 // document, so the page shows a source for each field instead of "Source à préciser".
-const EXAMPLE_EVIDENCE_URL = "https://immojudis.com/annonce-exemple";
-
 type ExampleFeature = {
   field: string;
   value: unknown;
@@ -30,7 +29,7 @@ function exampleSourceFeatures(features: ExampleFeature[]) {
         kind: "document",
         source_name: `${document} (exemple fictif)`,
         document_label: `${document} (exemple fictif)`,
-        url: `${EXAMPLE_EVIDENCE_URL}#${field}`,
+        url: `${EXAMPLE_PIECE_URL}${field}`,
         page,
         excerpt,
       },
@@ -212,7 +211,7 @@ function exampleFeatures(
     },
     {
       field: "heating_mode",
-      value: "individual_gas",
+      value: "Individuel au gaz",
       document: "Diagnostics techniques",
       page: 1,
       excerpt: "Chauffage individuel au gaz.",
@@ -479,19 +478,19 @@ export const EXAMPLE_SALE = {
   quality_flags: [],
   documents: [
     {
-      url: `${EXAMPLE_EVIDENCE_URL}#cahier-des-conditions`,
+      url: `${EXAMPLE_PIECE_URL}cahier-des-conditions`,
       name: "Cahier des conditions de vente - exemple fictif",
       type: "cahier_conditions_vente",
     },
     {
-      url: `${EXAMPLE_EVIDENCE_URL}#pv-descriptif`,
+      url: `${EXAMPLE_PIECE_URL}pv-descriptif`,
       name: "PV descriptif - exemple fictif",
       type: "pv_descriptif",
     },
   ],
   documents_rich: [
     {
-      url: `${EXAMPLE_EVIDENCE_URL}#cahier-des-conditions`,
+      url: `${EXAMPLE_PIECE_URL}cahier-des-conditions`,
       label: "Cahier des conditions de vente - exemple fictif",
       type: "cahier_conditions_vente",
       document_type: "cahier_conditions_vente",
@@ -501,7 +500,7 @@ export const EXAMPLE_SALE = {
       text_chars: 18_420,
     },
     {
-      url: `${EXAMPLE_EVIDENCE_URL}#pv-descriptif`,
+      url: `${EXAMPLE_PIECE_URL}pv-descriptif`,
       label: "PV descriptif - exemple fictif",
       type: "pv_descriptif",
       document_type: "pv_descriptif",
@@ -511,7 +510,7 @@ export const EXAMPLE_SALE = {
       text_chars: 9_860,
     },
     {
-      url: `${EXAMPLE_EVIDENCE_URL}#diagnostics-techniques`,
+      url: `${EXAMPLE_PIECE_URL}diagnostics-techniques`,
       label: "Diagnostics techniques - exemple fictif",
       type: "diagnostics_techniques",
       document_type: "diagnostics_techniques",

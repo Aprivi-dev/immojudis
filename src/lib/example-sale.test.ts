@@ -156,6 +156,11 @@ describe("example photo hosted by the site", () => {
   });
 });
 
+it.each(EXAMPLE_SALE_KEYS)("écrit le chauffage en français (%s)", (key) => {
+  const { items } = getListingPublicInformation(getExampleSaleRecords()[key].sale);
+  expect(items.find((fact) => fact.id === "heating_mode")?.value).toBe("Individuel au gaz");
+});
+
 describe("example aligned with the home page", () => {
   const bordeaux = () => getListingPublicInformation(getExampleSaleRecords().bordeaux.sale);
 

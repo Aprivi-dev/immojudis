@@ -133,3 +133,17 @@ test("un prix au m² ou un loyer à 0 compte pour « non saisi »", async ({ pag
     ),
   ).toHaveCount(0);
 });
+
+test("un choix enregistré revient au rechargement, sans erreur de page", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const calculation = await openCalculation(page);
+  const rent = calculation.getByRole("radio", { name: /Louer/, checked: true });
+  await clickUntilVisible(calculation.getByRole("radio", { name: /Louer/ }), rent);
+
+  await page.reload();
+  await expect(rent).toBeVisible();
+  const back = calculation.getByRole("button", { name: "Revenir aux hypothèses Immojudis" });
+  await expect(back).toBeVisible();
+  expect(errors).toEqual([]);
+});
