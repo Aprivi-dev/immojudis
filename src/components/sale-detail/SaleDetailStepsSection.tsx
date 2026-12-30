@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
 import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
-import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
+import { DetailPart, Fold, Folds } from "@/components/sale-detail/SaleDetailLayout";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { VisitChecklist } from "@/components/sale-detail/VisitChecklist";
@@ -56,10 +56,10 @@ if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => und
 const REPORT_TITLE = "Conserver votre analyse";
 
 /**
- * Section « Démarches » de la fiche, seule section de l'étape 04 : la liste des étapes de la vente,
- * informations pratiques, « Ma liste pour la visite », calendrier de libération, tenue de la vente
- * et frais préalables (ventes au tribunal), « Mon dossier » (compte connecté), avocat, conditions de
- * la vente et rapport.
+ * Partie « Les démarches » de la fiche : les étapes de la vente, les rendez-vous, « Mon dossier » (compte
+ * connecté), puis, repliés, la liste pour la visite, le calendrier de libération, la tenue de la vente
+ * et les frais préalables (tribunal), les questions pour l'avocat et les conditions ; enfin l'avocat et
+ * le rapport.
  */
 export function SaleDetailStepsSection({
   saleId,
@@ -75,8 +75,6 @@ export function SaleDetailStepsSection({
   aiReviewStatus,
   ceiling,
   fileCard,
-  participationOpen,
-  onParticipationToggle,
   reportAvailable,
   surfaceEnteredByUser,
   reportSimulation,
@@ -99,8 +97,6 @@ export function SaleDetailStepsSection({
   ceiling: { href: string; term: string } | null;
   /** « Mon dossier », à l'ancre `#mon-dossier`, pour un compte connecté ; `null` sinon. */
   fileCard: ReactNode;
-  participationOpen: boolean;
-  onParticipationToggle: () => void;
   /**
    * « Conserver votre analyse » : offre Analyse ou vente débloquée, plafond ouvert et sans conflit de
    * valorisation.
@@ -123,76 +119,65 @@ export function SaleDetailStepsSection({
     onWorksPostAdd,
   };
   return (
-    <DetailSection
-      id="demarches"
-      opening={
-        // La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre.
-        fileCard != null ? (
-          <SalePreparationStepsForAccount
-            saleId={saleId}
-            sale={displaySale}
-            ceiling={ceiling}
-            dateBlocked={dateBlocked}
-          />
-        ) : (
-          <SalePreparationSteps sale={displaySale} ceiling={ceiling} dateBlocked={dateBlocked} />
-        )
-      }
-    >
+    <DetailPart id="demarches" title="Les démarches">
+      {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
+      {fileCard != null ? (
+        <SalePreparationStepsForAccount
+          saleId={saleId}
+          sale={displaySale}
+          ceiling={ceiling}
+          dateBlocked={dateBlocked}
+        />
+      ) : (
+        <SalePreparationSteps sale={displaySale} ceiling={ceiling} dateBlocked={dateBlocked} />
+      )}
       <ListingPracticalDetails
         sale={displaySale}
         aiReviewProjections={aiReviewProjections}
         aiReviewStatus={aiReviewStatus}
       />
-      {/* Les réponses « Vu » / « Pas pu voir » vont sur le favori du compte : seulement quand la fiche
-          montre « Mon dossier ». Un visiteur lit la fiche en accès `analysis` : le droit se lit donc
-          ici, avec le compte. */}
-      {fileCard != null ? (
-        <VisitChecklistForAccount
-          saleId={saleId}
-          entitled={visitChecksEntitled(access, unlockStatus)}
-          {...visitChecklistProps}
-        />
-      ) : (
-        <VisitChecklist {...visitChecklistProps} />
-      )}
-      {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <BlockLoadBoundary
-          titles={[
-            "Le calendrier de libération",
-            "La vente aura-t-elle vraiment lieu ?",
-            "Les frais préalables",
-          ]}
-        >
-          <TribunalSaleSignedInBlocks
-            saleId={saleId}
-            occupancyStatus={displaySale.occupancy_status}
-            saleDate={dateBlocked ? null : displaySale.sale_date}
-            legalFramework={legalFramework}
-            access={access}
-            userId={userId}
-          />
-        </BlockLoadBoundary>
-      ) : null}
       {fileCard}
+      <Folds>
+        {/* Les réponses « Vu » / « Pas pu voir » vont sur le favori du compte : seulement quand la fiche
+            montre « Mon dossier ». Un visiteur lit la fiche en accès `analysis` : le droit se lit donc
+            ici, avec le compte. */}
+        {fileCard != null ? (
+          <VisitChecklistForAccount
+            saleId={saleId}
+            entitled={visitChecksEntitled(access, unlockStatus)}
+            {...visitChecklistProps}
+          />
+        ) : (
+          <VisitChecklist {...visitChecklistProps} />
+        )}
+        {isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
+          <BlockLoadBoundary
+            titles={[
+              "Le calendrier de libération",
+              "La vente aura-t-elle vraiment lieu ?",
+              "Les frais préalables",
+            ]}
+          >
+            <TribunalSaleSignedInBlocks
+              saleId={saleId}
+              occupancyStatus={displaySale.occupancy_status}
+              saleDate={dateBlocked ? null : displaySale.sale_date}
+              legalFramework={legalFramework}
+              access={access}
+              userId={userId}
+            />
+          </BlockLoadBoundary>
+        ) : null}
+        {fullData && isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
+          <BlockLoadBoundary titles={["Mes questions pour l’avocat"]}>
+            <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
+          </BlockLoadBoundary>
+        ) : null}
+        <Fold title="Les conditions de la vente" summary="Participation, garantie, paiement">
+          <SaleProcedurePanel sale={displaySale} />
+        </Fold>
+      </Folds>
       <LawyerSection sale={displaySale} />
-      {fullData && isTribunalSale && userId && !publicDemo && !listingSaleStatus(displaySale) ? (
-        <BlockLoadBoundary titles={["Mes questions pour l’avocat"]}>
-          <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
-        </BlockLoadBoundary>
-      ) : null}
-      <details className="border-b border-rule" open={participationOpen}>
-        <summary
-          className="ruled-link"
-          onClick={(event) => {
-            event.preventDefault();
-            onParticipationToggle();
-          }}
-        >
-          Voir toutes les conditions de la vente
-        </summary>
-        <SaleProcedurePanel sale={displaySale} />
-      </details>
       {reportAvailable ? (
         <section
           id="rapport"
@@ -217,6 +202,6 @@ export function SaleDetailStepsSection({
           </BlockLoadBoundary>
         </section>
       ) : null}
-    </DetailSection>
+    </DetailPart>
   );
 }

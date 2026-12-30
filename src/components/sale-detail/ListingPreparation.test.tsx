@@ -38,38 +38,6 @@ function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {
   };
 }
 
-describe("signalement depuis la fiche complète", () => {
-  const SALE_ID = "4655881c-249d-4eab-beba-f2624d8a1af0";
-
-  it("propose de signaler une erreur sur la fiche et sur le plafond, avec l'identifiant de la vente", () => {
-    render(<ListingChecks sale={sale()} points={[]} saleId={SALE_ID} />);
-
-    const fiche = screen.getByRole("link", { name: "Signaler une erreur sur cette fiche" });
-    expect(fiche.getAttribute("href")).toBe(
-      `/contact?sujet=erreur&vente=${SALE_ID}&rubrique=fiche`,
-    );
-    const plafond = screen.getByRole("link", { name: "Signaler une erreur sur le plafond" });
-    expect(plafond.getAttribute("href")).toBe(
-      `/contact?sujet=erreur&vente=${SALE_ID}&rubrique=plafond`,
-    );
-  });
-
-  it("ne propose rien sans identifiant de vente", () => {
-    render(<ListingChecks sale={sale()} points={[]} />);
-    expect(screen.queryByRole("link", { name: /Signaler/ })).toBeNull();
-  });
-});
-
-describe("nombre de pièces du dossier", () => {
-  it("n'est pas dit quand le compte ne reçoit pas les pièces ; le lien reste", () => {
-    const { rerender } = render(<ListingChecks sale={sale()} points={[]} />);
-    expect(screen.getByText(/Aucune pièce attachée/)).toBeTruthy();
-    rerender(<ListingChecks sale={sale()} points={[]} showDocumentCount={false} />);
-    const link = screen.getByRole("link", { name: "Consulter les pièces du dossier" });
-    expect(link.parentElement?.textContent).toBe("Consulter les pièces du dossier");
-  });
-});
-
 describe("ListingPreparation", () => {
   it("exposes the real missing-field checklist without changing sale data", () => {
     const item = sale({
@@ -194,7 +162,6 @@ describe("ListingPreparation", () => {
         sale={item}
         points={[{ key: "occupancy", label: "Occupation du bien à vérifier" }]}
         showRisks
-        preparation={{ href: "#calculation", label: "Préparer mon enchère" }}
       />,
     );
 
@@ -204,9 +171,6 @@ describe("ListingPreparation", () => {
     expect(screen.getAllByText("Occupation à confirmer").length).toBeGreaterThan(0);
     expect(screen.queryByText("Occupation du bien à vérifier")).toBeNull();
     expect(screen.getByText(/Ces points sont ceux que l’annonce laisse ouverts/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Préparer mon enchère" }).getAttribute("href")).toBe(
-      "#calculation",
-    );
   });
 
   it("gathers the missing information on one line", () => {

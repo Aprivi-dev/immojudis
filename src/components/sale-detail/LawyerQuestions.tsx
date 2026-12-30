@@ -3,8 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { printList, printListStyle, releasePrintList } from "@/components/sale-detail/print-list";
+import { Fold } from "@/components/sale-detail/SaleDetailLayout";
 import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
-import { Button, Card } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api-core";
 import { lawyerQuestionsText, type LawyerQuestionsResponse } from "@/lib/lawyer-questions-text";
 import * as queryKeys from "@/lib/query-keys";
@@ -60,52 +61,56 @@ export function LawyerQuestions({
   }
 
   return (
-    <Card
-      // La liste arrive après la navigation, au-dessus des conditions de la vente
-      // (`#participation`).
-      ref={keepAnchorAfterLateContent}
-      as="section"
-      id={LIST_ID}
-      aria-labelledby="lawyer-questions-title"
-      className="mt-4"
-    >
-      <style>{printListStyle(LIST_ID)}</style>
-      <h3 id="lawyer-questions-title" className="font-display text-xl text-brand-navy">
-        {HEADING}
-      </h3>
-      <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-        Les points que la fiche laisse ouverts, à poser à votre avocat avant d’enchérir. Rien n’est
-        envoyé : la liste reste sur cet écran.
-      </p>
-      {questions.length ? (
-        <>
-          <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm leading-relaxed">
-            {questions.map((entry) => (
-              <li key={entry.key}>
-                <span className="font-semibold">{entry.label} : </span>
-                {entry.question}
-                <span className="block text-xs text-ink-soft">Dans la fiche : {entry.reason}</span>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-3 flex flex-wrap items-center gap-2 print:hidden">
-            <Button variant="secondary" size="sm" onClick={() => void copy()}>
-              Copier la liste
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => printList(LIST_ID)}>
-              Imprimer
-            </Button>
-            <span role="status" className="text-xs font-semibold text-ink-soft">
-              {status}
-            </span>
-          </div>
-        </>
-      ) : (
-        <p className="mt-3 text-sm leading-relaxed">
-          Aucune question détectée automatiquement. Relisez tout de même le cahier des conditions de
-          vente avec votre avocat.
-        </p>
-      )}
-    </Card>
+    // La liste arrive après la navigation, au-dessus des conditions de la vente (`#participation`).
+    <div ref={keepAnchorAfterLateContent}>
+      <Fold
+        id={LIST_ID}
+        title={HEADING}
+        summary={
+          questions.length
+            ? `${questions.length} question${questions.length > 1 ? "s" : ""} à poser avant d’enchérir`
+            : "Aucune question détectée automatiquement"
+        }
+      >
+        <style>{printListStyle(LIST_ID)}</style>
+        <div>
+          <p className="max-w-[78ch] leading-relaxed text-ink-soft">
+            Les points que la fiche laisse ouverts, à poser à votre avocat avant d’enchérir. Rien
+            n’est envoyé : la liste reste sur cet écran.
+          </p>
+          {questions.length ? (
+            <>
+              <ol className="mt-3 list-decimal space-y-3 pl-5 leading-relaxed">
+                {questions.map((entry) => (
+                  <li key={entry.key}>
+                    <span className="font-semibold">{entry.label} : </span>
+                    {entry.question}
+                    <span className="block text-note text-ink-soft">
+                      Dans la fiche : {entry.reason}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-3 flex flex-wrap items-center gap-2 print:hidden">
+                <Button variant="secondary" size="sm" onClick={() => void copy()}>
+                  Copier la liste
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => printList(LIST_ID)}>
+                  Imprimer
+                </Button>
+                <span role="status" className="text-note font-semibold text-ink-soft">
+                  {status}
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className="mt-3 leading-relaxed">
+              Aucune question détectée automatiquement. Relisez tout de même le cahier des
+              conditions de vente avec votre avocat.
+            </p>
+          )}
+        </div>
+      </Fold>
+    </div>
   );
 }

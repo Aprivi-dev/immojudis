@@ -1,184 +1,149 @@
 /*
- * Fiche débloquée : la barre collante des étapes et les sections, chacune un aplat à fond perdu
- * (docs/design/fondations.md). Le haut de la fiche vient de `SalePageFrame.module.css`.
+ * La fiche d'un compte (docs/design/fondations.md) : l'identité du bien et le dossier à gauche, le
+ * panneau de décision à droite, collant.
  */
 
-/* ---------- Barre d'étapes ---------- */
-/* `screen` : la barre commune se retire à l'impression. */
-@media screen {
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-  }
+.columns {
+  display: grid;
+  padding-bottom: 72px;
 }
 
-.bar nav {
+.identity,
+.dossier {
   min-width: 0;
 }
 
-/* Ce que le lecteur garde sous les yeux : le plafond, ou les montants de son projet. */
-.barAside {
+/* La photo passe en tête sous 1024 px (`order` du visuel). */
+.identity {
+  display: flex;
+  flex-direction: column;
+}
+
+.identityText {
+  padding: 14px var(--page-gutter) 28px;
+}
+
+.offer {
+  padding: 0 var(--page-gutter) 28px;
+}
+
+.offer:empty {
+  display: none;
+}
+
+.dossier {
+  padding-inline: var(--page-gutter);
+}
+
+@media (min-width: 1024px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 400px);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(32px, 4vw, 64px);
+    padding: 96px var(--page-gutter) 104px;
+  }
+
+  .identity,
+  .dossier {
+    grid-column: 1;
+  }
+
+  .identityText,
+  .offer,
+  .dossier {
+    padding: 0;
+  }
+
+  .decision {
+    position: sticky;
+    top: 16px;
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: start;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* ---------- Sommaire ---------- */
+
+.toc {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 40px calc(var(--page-gutter) * -1) 0;
+  border-block: 1px solid var(--rule);
+  background: var(--background);
+}
+
+/* Une partie ou un repli atteint par une ancre glisse son filet du haut sous celui du sommaire. */
+.part,
+.fold {
+  scroll-margin-top: -8px;
+}
+
+.toc ol {
+  display: flex;
+  gap: 24px;
+  overflow-x: auto;
+  padding: 6px var(--page-gutter);
+  scrollbar-width: none;
+}
+
+.toc ol::-webkit-scrollbar {
   display: none;
 }
 
 @media (min-width: 1024px) {
-  .barAside {
-    display: flex;
-    min-width: 0;
-    align-items: center;
+  .toc {
+    margin-inline: 0;
+  }
+
+  .toc ol {
     gap: 28px;
-    padding-right: var(--page-gutter);
-    font-size: 15px;
-  }
-
-  .barAside b {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+    padding-inline: 0;
   }
 }
 
-/* Une étape à la fois sur téléphone : les quatre libellés tiennent sur la largeur. */
-@media (max-width: 639.98px) {
-  .bar nav {
-    flex: 1;
-  }
+/* ---------- Parties ---------- */
 
-  .bar ol {
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .bar :global(.point-tab) {
-    gap: 6px;
-    font-size: 14px;
-  }
-}
-
-/* ---------- Étapes ---------- */
-/* `screen` : à l'impression, toutes les étapes sortent. */
-@media screen and (max-width: 1023.98px) {
-  .step:not([data-active]) {
-    display: none;
-  }
-}
-
-/* ---------- Sections ---------- */
-.section {
-  padding: 56px var(--page-gutter);
-}
-
-/* Une section sur deux sur ivoire. */
-.section[data-surface] {
-  background: var(--surface);
-}
-
-/* La question de la section en grand ; son nom, que la barre et les lecteurs d'écran donnent, à côté. */
-.head {
-  display: grid;
-  gap: 12px 72px;
-  margin-bottom: 40px;
-}
-
-.label {
-  color: var(--ink-soft);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-size-adjust: none;
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1.5;
-  order: 1;
-}
-
-.question {
-  max-width: 18ch;
-}
-
-.sectionContent {
-  /* Conteneur de requêtes : les blocs d'une section se règlent sur sa largeur réelle. */
+/* Conteneur de requêtes : les blocs se règlent sur la largeur de la colonne, pas sur l'écran. */
+.part {
   container-type: inline-size;
   display: grid;
-  gap: 56px;
+  gap: 40px;
+  min-width: 0;
+  padding-top: 64px;
+}
+
+.part > * {
   min-width: 0;
 }
 
-/* Des blocs d'une section enveloppés ensemble (chargés à la demande) : même écart entre eux qu'entre
-   les blocs de la section. */
-.sectionGroup {
-  gap: inherit;
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 32px;
+  margin-bottom: -16px;
 }
 
-.sectionContent > *,
-.sectionGroup > * {
-  min-width: 0;
-}
-
-/* L'ouverture des démarches : la salle d'audience d'un côté, ce qu'il reste à faire de l'autre. */
-.opening {
-  display: grid;
-  background: var(--ink-black);
-}
-
-.painting {
-  position: relative;
-  min-height: 200px;
-  overflow: hidden;
-}
-
-.painting img {
-  object-fit: cover;
-  object-position: 50% 42%;
-}
-
-.openingText {
-  padding: 40px var(--page-gutter) 44px;
+.head h2:focus {
+  outline: none;
 }
 
 @media (min-width: 1024px) {
-  .section {
-    padding-block: 104px;
+  .part {
+    gap: 48px;
+    padding-top: 80px;
   }
-
-  .head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: last baseline;
-    margin-bottom: 64px;
-  }
-
-  .question {
-    max-width: 20ch;
-  }
-
-  .sectionContent {
-    gap: 88px;
-  }
-
-  .opening {
-    grid-template-columns: 40% minmax(0, 1fr);
-  }
-
-  /* La salle reste à l'écran pendant que la liste défile. */
-  .painting {
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    align-self: start;
-  }
-
-  .openingText {
-    padding: 92px var(--page-gutter) 92px 72px;
-  }
-}
-
-.stack {
-  display: grid;
-  gap: inherit;
-  min-width: 0;
 }
 
 /* ---------- Blocs repliés ---------- */
+
 .folds {
   border-bottom: 1px solid var(--rule);
 }
@@ -195,10 +160,18 @@
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 400;
+  text-wrap: pretty;
 }
 
-.fold > :not(summary) {
-  padding-bottom: 28px;
+.foldContent {
+  display: grid;
+  gap: 40px;
+  min-width: 0;
+  padding-block: 12px 40px;
+}
+
+.foldContent > * {
+  min-width: 0;
 }
 
 .deferred {
@@ -215,4 +188,24 @@
   color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.55;
+}
+
+/* Sur papier : ni sommaire ni panneau collant, et les blocs repliés sortent ouverts. Un bloc jamais
+   ouvert, donc jamais chargé, garde son titre et sa ligne de résumé. */
+@media print {
+  .toc,
+  .deferred {
+    display: none;
+  }
+
+  .decision {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .fold:not(:has(.deferred))::details-content {
+    display: block;
+    content-visibility: visible;
+  }
 }

@@ -11,10 +11,9 @@ const MOBILE_BAR_MEDIA = "(max-width: 1023.98px)";
 
 /**
  * Sous 1024 px (téléphone et tablette), le plafond, le prix de départ et l'action principale restent
- * à portée, sur tous les onglets, une fois les boutons de la synthèse (`[data-hero-actions]`)
- * passés au-dessus de l'écran ; pas avant de les avoir atteints (repasse design n° 43). Au-delà, le
- * panneau de droite garde les montants en vue quand la fenêtre est assez haute pour qu'il colle.
- * Sans action (section du calcul), la barre garde les deux montants : on ajuste les hypothèses sans
+ * à portée une fois les boutons du panneau de décision (`[data-hero-actions]`) passés au-dessus de
+ * l'écran ; pas avant de les avoir atteints (repasse design n° 43). Au-delà, ce panneau, collant,
+ * garde les montants en vue. Sans action (partie du prix), la barre garde les deux montants : on ajuste les hypothèses sans
  * perdre le plafond de vue. Sa feuille de style publie sa hauteur, que `src/styles.css` réserve au
  * défilement : un élément pris au clavier ne passe pas dessous (WCAG 2.4.11).
  */
@@ -50,7 +49,7 @@ export function MobileActionBar({
       update(!entry.isIntersecting && entry.boundingClientRect.top < 0),
     );
     observer.observe(target);
-    // Un saut instantané (changement d'étape de la fiche) peut faire passer les boutons de sous
+    // Un saut instantané (lien vers une ancre) peut faire passer les boutons de sous
     // l'écran à au-dessus sans image intermédiaire : l'observateur, qui ne les voit jamais à
     // l'écran, ne signale rien. Le défilement recalcule donc aussi, seulement là où la barre peut
     // s'afficher (sans `matchMedia`, partout).

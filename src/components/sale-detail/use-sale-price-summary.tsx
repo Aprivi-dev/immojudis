@@ -1,11 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMarketGapPosition } from "@/components/sale-detail/MarketReference";
-import type {
-  PriceSummaryCeiling,
-  PriceSummaryValue,
-} from "@/components/sale-detail/PriceSummaryCard";
 import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import { VisitorCeilingSignupAction } from "@/components/sale-detail/VisitorCeilingSignupAction";
 import {
@@ -26,11 +23,42 @@ import type { SaleOverNotice } from "@/lib/sale-over-notice";
 import type { AuctionSale } from "@/lib/types";
 import { buildValuePreview, type ValuePreview } from "@/lib/value-preview";
 
+export type PriceSummaryValue =
+  | {
+      kind: "amount";
+      amount: number;
+      note: string;
+      /** Fourchette de l'estimation détaillée, quand elle existe. */
+      range: { low: number; high: number } | null;
+    }
+  | { kind: "range"; low: number; high: number }
+  /** Compte gratuit, vente non débloquée : le niveau d'écart seul, sans montant. */
+  | { kind: "band"; band: PublicMarketGapBand }
+  | { kind: "signup"; href: string }
+  | { kind: "pending" };
+
+export type PriceSummaryCeiling =
+  | {
+      kind: "amount";
+      amount: number;
+      reliability: string;
+      /** Ce que l'état de la vente change au plafond (vente reportée) ; `null` : rien. */
+      reminder: string | null;
+      /** Plafond moins prix de départ (`startingPriceGap` du moteur), quand les deux existent. */
+      startGap: number | null;
+      /** Le prix de départ, sans article (« mise à prix », « première offre possible »). */
+      startTerm?: string;
+    }
+  | { kind: "note"; note: string }
+  | { kind: "locked"; action: ReactNode };
+
+/** Pourquoi la valeur, tirée de ventes de biens libres, n'est pas « estimée » pour ce bien. */
+export type FreeValueReason = "occupied" | "occupancy_unknown";
+
 /**
  * Ce que la fiche dit du prix face à la valeur et au plafond, pour ce lecteur : l'aperçu de valeur
- * ou le seul niveau d'écart (repère marché), puis la case « Le prix » (valeur et plafond), la valeur
- * comparée à la mise à prix (réglette, tête « Votre analyse ») et la fourchette de l'estimation
- * détaillée.
+ * ou le seul niveau d'écart (repère marché), la valeur et le plafond du panneau de décision, la valeur
+ * comparée à la mise à prix (réglette) et la fourchette de l'estimation détaillée.
  */
 export function useSalePriceSummary({
   saleId,
@@ -86,7 +114,7 @@ export function useSalePriceSummary({
   /** Vente reportée, annulée ou passée ; `null` : à venir. */
   overNotice: SaleOverNotice | null;
 }) {
-  // Repère marché et carte « Le prix » : la fourchette de valeur du même aperçu que le panneau de
+  // Repère marché et panneau de décision : la fourchette de valeur du même aperçu que le panneau de
   // prix (clé de requête partagée), ou son seul niveau d'écart pour une vente que le compte gratuit
   // n'a pas débloquée. Un visiteur n'y a pas droit ; l'annonce exemple la calcule sur son
   // estimation fictive. Rien tant que la valeur ou le prix sont en cours de vérification.
@@ -127,7 +155,7 @@ export function useSalePriceSummary({
           startingPricePerM2: null,
         }
       : rawValuePreview;
-  // Fourchette de l'estimation détaillée (offre Analyse) : case « Valeur estimée » et réglette.
+  // Fourchette de l'estimation détaillée : panneau de décision et réglette.
   const marketRange =
     detailedMarketEstimate?.actionable &&
     (detailedMarketEstimate.estimatedValueLowEur ?? 0) > 0 &&
@@ -156,7 +184,7 @@ export function useSalePriceSummary({
               ? { kind: "pending" }
               : null;
   // Valeur d'un bien libre : jamais placée face à la mise à prix d'un bien occupé ou d'occupation
-  // inconnue (réglette, tête « Votre analyse ») ; la case « Le prix » la libelle comme telle.
+  // inconnue (réglette) ; le panneau la libelle comme telle.
   const comparedValue =
     !occupancyGapWithheld && priceSummaryValue?.kind === "amount" ? priceSummaryValue.amount : null;
   const ceilingNote = overNotice?.ceilingNote;
@@ -171,7 +199,7 @@ export function useSalePriceSummary({
             ? {
                 kind: "amount",
                 amount: heroCeiling,
-                note: `selon vos hypothèses${ceilingNote ? `, ${ceilingNote}` : ""}`,
+                reminder: ceilingNote ?? null,
                 reliability: ceilingConfidence(ceilingHypotheses).label,
                 startGap: startingPrice != null ? ceilingPlan.startingPriceGap : null,
                 startTerm: feeRegime?.labels.referencePriceTerm,

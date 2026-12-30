@@ -77,10 +77,19 @@ const RENT_WARNING =
 /** 44 px de haut : la classe Tailwind, ou `text-action` (hauteur gardée par `design-system.test.ts`). */
 const TOUCH_TARGET = /\b(?:min-h-11|text-action)\b/;
 
-describe("CeilingPlanner titre", () => {
-  it("dit que le montant est une simulation, avec le profil choisi", () => {
-    renderPlanner();
-    expect(screen.getByText(/^Enchère plafond \(simulation\) · /)).toBeTruthy();
+describe("CeilingPlanner : un calcul à vos hypothèses", () => {
+  it.each([
+    ["tribunal", TRIBUNAL_FEE_REGIME],
+    ["vente à la bougie", NOTARY_AUCTION_FEE_REGIME],
+    ["vente par offres", NOTARY_ONLINE_FEE_REGIME],
+  ])("dit que le plafond est une aide calculée, avec le profil choisi (%s)", (_name, regime) => {
+    const { container } = renderPlanner({ tweak: (built) => ({ ...built, regime }) });
+    expect(container.textContent).toContain(
+      "Aide à la décision calculée avec vos hypothèses : elle ne remplace ni la lecture",
+    );
+    expect(container.textContent).toMatch(/Aucun prix (?:d’adjudication )?n’est garanti\./);
+    const profiles = within(screen.getByRole("radiogroup", { name: "Niveau de prudence" }));
+    expect(profiles.getByRole("radio", { checked: true }).textContent).toMatch(/^Équilibré/);
   });
 });
 
@@ -107,7 +116,7 @@ describe("CeilingPlanner droit partiel sans prix saisi", () => {
     expect(screen.getByText(`Non calculé : ${PARTIAL_RIGHTS_MENTION}`)).toBeTruthy();
     expect(
       screen.getByText(
-        "Saisissez votre prix au m² dans les hypothèses ci-dessous pour calculer un plafond.",
+        "Saisissez votre prix au m² dans les hypothèses ci-dessus pour calculer un plafond.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/compléter|Complétez/i)).toBeNull();
@@ -163,8 +172,7 @@ describe("CeilingPlanner textes du régime de frais", () => {
   it("garde les textes du tribunal sans régime, et avec le régime tribunal", () => {
     for (const regime of [undefined, TRIBUNAL_FEE_REGIME]) {
       renderPlanner({ tweak: (built) => ({ ...built, regime }) });
-      expect(screen.getByRole("heading", { name: "Votre enchère plafond" })).toBeTruthy();
-      expect(screen.getByText(/^Le montant à ne pas dépasser à l’audience/)).toBeTruthy();
+      expect(screen.getByText(/votre enchère plafond est de/)).toBeTruthy();
       expect(screen.getByText("Prix d’adjudication")).toBeTruthy();
       expect(screen.getByText("Émoluments de l’avocat poursuivant")).toBeTruthy();
       expect(screen.getByText("À vérifier avant l’audience")).toBeTruthy();
@@ -177,20 +185,20 @@ describe("CeilingPlanner textes du régime de frais", () => {
       ...TRIBUNAL_FEE_REGIME,
       labels: {
         ...TRIBUNAL_FEE_REGIME.labels,
+        ceilingTerm: "offre plafond",
         planner: {
           ...TRIBUNAL_FEE_REGIME.labels.planner,
-          title: "Votre offre plafond",
-          resultEyebrow: "Offre plafond (simulation)",
+          checklistTitle: "À vérifier avant la séance",
           priceLabel: "Prix d’adjudication notariale",
         },
       },
     };
     renderPlanner({ tweak: (built) => ({ ...built, regime }) });
 
-    expect(screen.getByRole("heading", { name: "Votre offre plafond" })).toBeTruthy();
-    expect(screen.getByText(/^Offre plafond \(simulation\) · /)).toBeTruthy();
+    expect(screen.getByText(/votre offre plafond est de/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "À vérifier avant la séance" })).toBeTruthy();
     expect(screen.getByText("Prix d’adjudication notariale")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Votre enchère plafond" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/votre enchère plafond/);
   });
 });
 
@@ -462,7 +470,7 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
     renderPlanner({ choices: { project: "louer" } });
     const checklist = screen
       .getByRole("heading", { name: "À vérifier avant l’audience" })
-      .closest("section")!;
+      .closest("details")!;
     expect(
       within(checklist).getByRole("button", { name: "Définition : droit de préemption" }),
     ).toBeTruthy();
@@ -490,7 +498,7 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
     });
     const checklist = screen
       .getByRole("heading", { name: "À vérifier avant l’audience" })
-      .closest("section")!;
+      .closest("details")!;
     expect(checklist.textContent).toContain(
       "Vérifiez l’occupation dans le procès-verbal descriptif.",
     );
@@ -598,8 +606,7 @@ describe("CeilingPlanner : ventes notariales", () => {
   it("écrit « offre plafond », la première offre possible et la mention du vendeur pour la vente interactive", () => {
     renderNotarial(onlineSale, NOTARY_ONLINE_FEE_REGIME);
 
-    expect(screen.getByRole("heading", { name: "Votre offre plafond" })).toBeTruthy();
-    expect(screen.getByText(/^Offre plafond \(simulation\) · /)).toBeTruthy();
+    expect(screen.getByText(/votre offre plafond est de/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Si votre offre est retenue à…" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "À vérifier avant votre offre" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Première offre possible · / })).toBeTruthy();
@@ -628,7 +635,7 @@ describe("CeilingPlanner : ventes notariales", () => {
   it("garde « enchère plafond » et la garantie pour la vente à la bougie, sans avocat ni frais préalables", () => {
     renderNotarial(auctionSale, NOTARY_AUCTION_FEE_REGIME);
 
-    expect(screen.getByRole("heading", { name: "Votre enchère plafond" })).toBeTruthy();
+    expect(screen.getByText(/votre enchère plafond est de/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "À vérifier avant la vente" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Mise à prix · / })).toBeTruthy();
     const cash = within(
@@ -800,7 +807,7 @@ describe("CeilingPlanner accessibilité", () => {
     expect(calls.at(-1)?.customMarginPct).toBeNull();
   });
 
-  it("place « Modifier les hypothèses » juste sous le résultat, avant le simulateur", () => {
+  it("place « Modifier les hypothèses » sous les choix du projet et de la prudence, avant le simulateur", () => {
     renderWithChoices();
     const toggle = screen.getByRole("button", { name: "Modifier les hypothèses" });
     const profiles = screen.getByRole("radiogroup", { name: "Niveau de prudence" });

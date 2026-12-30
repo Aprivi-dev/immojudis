@@ -41,7 +41,7 @@ describe("ListingWorks", () => {
       <ListingWorks reading={NO_READING} sale={EXAMPLE_SALE} estimatedBudget={12_500} />,
     );
 
-    expect(screen.getByRole("heading", { name: "Travaux et état du bien" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Travaux et état du bien" })).toBeTruthy();
     expect(screen.getByText("État et énergie")).toBeTruthy();
     expect(screen.getByText("Budget travaux retenu")).toBeTruthy();
     expect(screen.getByText("Rafraîchissement à prévoir")).toBeTruthy();

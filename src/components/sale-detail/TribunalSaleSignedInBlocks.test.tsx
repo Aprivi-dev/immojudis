@@ -27,6 +27,11 @@ function renderWithQuery(element: ReactElement) {
   return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
 }
 
+/** Un bloc replié de la fiche, par son titre. */
+const fold = (name: string) => screen.getByRole("heading", { name }).closest("details")!;
+const findFold = async (name: string) =>
+  (await screen.findByRole("heading", { name })).closest("details")!;
+
 // Le module chargé à la demande par la section « Démarches » : il rend les blocs qu'elle rendait.
 describe("TribunalSaleSignedInBlocks", () => {
   it("une saisie : calendrier daté, puis tenue de la vente et frais préalables de cette vente", async () => {
@@ -40,13 +45,11 @@ describe("TribunalSaleSignedInBlocks", () => {
         userId="user-1"
       />,
     );
-    const calendar = screen.getByRole("region", { name: "Le calendrier de libération" });
+    const calendar = fold("Le calendrier de libération");
     expect(calendar.textContent).toContain("24 mai 2027");
-    const outlook = await screen.findByRole("region", {
-      name: "La vente aura-t-elle vraiment lieu ?",
-    });
+    const outlook = await findFold("La vente aura-t-elle vraiment lieu ?");
     expect(outlook.textContent).toContain("Aucun signal relevé");
-    expect(screen.getByRole("region", { name: "Les frais préalables" })).toBeTruthy();
+    expect(fold("Les frais préalables")).toBeTruthy();
     expect(mocks.outlook).toHaveBeenCalledWith("sale-1");
     // Le calendrier précède la tenue de la vente, comme dans la section.
     expect(
@@ -65,10 +68,10 @@ describe("TribunalSaleSignedInBlocks", () => {
         userId="user-1"
       />,
     );
-    const calendar = screen.getByRole("region", { name: "Le calendrier de libération" });
+    const calendar = fold("Le calendrier de libération");
     expect(calendar.textContent).toContain("aucune date ne peut être calculée");
     expect(calendar.textContent).not.toContain("2027");
-    await screen.findByRole("region", { name: "La vente aura-t-elle vraiment lieu ?" });
+    await findFold("La vente aura-t-elle vraiment lieu ?");
     expect(mocks.outlook).toHaveBeenCalledWith("sale-2");
   });
 
@@ -82,8 +85,8 @@ describe("TribunalSaleSignedInBlocks", () => {
 
     /**
      * La page et ses ancres d'abord, et la fiche arrivée sur l'ancre de l'adresse
-     * (`revealAnchor`) ; les blocs arrivent ensuite, entre la frise et « Mon dossier ». La place de
-     * « Mon dossier » dans la page suit ce qui est réellement affiché au-dessus de lui (jsdom ne
+     * (`revealAnchor`) ; les blocs arrivent ensuite, entre les étapes et l'avocat. La place de
+     * l'avocat dans la page suit ce qui est réellement affiché au-dessus de lui (jsdom ne
      * calcule aucune mise en page).
      */
     function renderThenLoadBlocks({
@@ -110,17 +113,17 @@ describe("TribunalSaleSignedInBlocks", () => {
               userId="user-1"
             />
           ) : null}
-          <div id="mon-dossier" />
+          <div id="lawyer" />
         </QueryClientProvider>
       );
       const view = render(page(false));
       const before = vi.fn();
       const after = vi.fn();
       document.getElementById("sale-timeline")!.scrollIntoView = before;
-      const fileCard = document.getElementById("mon-dossier")!;
-      fileCard.scrollIntoView = after;
-      fileCard.getBoundingClientRect = () => {
-        const inserted = document.querySelectorAll("#sale-timeline ~ div section").length;
+      const lawyer = document.getElementById("lawyer")!;
+      lawyer.scrollIntoView = after;
+      lawyer.getBoundingClientRect = () => {
+        const inserted = document.querySelectorAll("#sale-timeline ~ div details").length;
         return { top: 400 + inserted * 300 } as DOMRect;
       };
       revealAnchor(anchor, "summary");
@@ -131,8 +134,8 @@ describe("TribunalSaleSignedInBlocks", () => {
       return { before, after };
     }
 
-    it("une ancre plus bas (« Mon dossier »), repoussée par les blocs : on y revient", () => {
-      const { after } = renderThenLoadBlocks({ anchor: "mon-dossier" });
+    it("une ancre plus bas (l'avocat), repoussée par les blocs : on y revient", () => {
+      const { after } = renderThenLoadBlocks({ anchor: "lawyer" });
       expect(after).toHaveBeenCalledWith({ block: "start" });
     });
 
@@ -144,17 +147,17 @@ describe("TribunalSaleSignedInBlocks", () => {
 
     it("bien libre, tenue de la vente pas encore reçue : rien n'est inséré, rien ne bouge", () => {
       mocks.outlook.mockReturnValue(new Promise(() => {}));
-      const { after } = renderThenLoadBlocks({ anchor: "mon-dossier", occupancyStatus: "free" });
-      expect(screen.queryByRole("region")).toBeNull();
+      const { after } = renderThenLoadBlocks({ anchor: "lawyer", occupancyStatus: "free" });
+      expect(document.querySelector("details, section")).toBeNull();
       expect(after).not.toHaveBeenCalled();
     });
 
     it("le lecteur a bougé avant l'arrivée des blocs : on ne lui reprend pas le défilement", () => {
       const { after } = renderThenLoadBlocks({
-        anchor: "mon-dossier",
+        anchor: "lawyer",
         beforeBlocks: () => fireEvent.wheel(window),
       });
-      expect(screen.getByRole("region", { name: "Le calendrier de libération" })).toBeTruthy();
+      expect(fold("Le calendrier de libération")).toBeTruthy();
       expect(after).not.toHaveBeenCalled();
     });
 
@@ -175,18 +178,18 @@ describe("TribunalSaleSignedInBlocks", () => {
         );
       });
 
-      it("elle repousse « Mon dossier » : on y revient", async () => {
-        const { after } = renderThenLoadBlocks({ anchor: "mon-dossier", occupancyStatus: "free" });
+      it("elle repousse l'avocat : on y revient", async () => {
+        const { after } = renderThenLoadBlocks({ anchor: "lawyer", occupancyStatus: "free" });
         expect(after).not.toHaveBeenCalled();
-        await screen.findByRole("region", { name: "La vente aura-t-elle vraiment lieu ?" });
+        await findFold("La vente aura-t-elle vraiment lieu ?");
         act(() => resized.forEach((callback) => callback()));
         expect(after).toHaveBeenCalledWith({ block: "start" });
       });
 
       it("le lecteur a fait défiler la page entre-temps : rien ne bouge", async () => {
-        const { after } = renderThenLoadBlocks({ anchor: "mon-dossier", occupancyStatus: "free" });
+        const { after } = renderThenLoadBlocks({ anchor: "lawyer", occupancyStatus: "free" });
         fireEvent.keyDown(window, { key: "PageDown" });
-        await screen.findByRole("region", { name: "La vente aura-t-elle vraiment lieu ?" });
+        await findFold("La vente aura-t-elle vraiment lieu ?");
         act(() => resized.forEach((callback) => callback()));
         expect(after).not.toHaveBeenCalled();
       });

@@ -289,7 +289,6 @@ export function SaleFileCard({
                 </div>
                 <Button
                   type="submit"
-                  variant="primary"
                   aria-disabled={save.isPending || undefined}
                   className="aria-disabled:cursor-wait aria-disabled:opacity-60"
                 >

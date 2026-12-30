@@ -21,26 +21,17 @@ const closedSale = {
   document_count: 3,
 } as AuctionSale;
 
-function renderDocuments(open: boolean) {
-  return render(
-    <ClosedForSaleProvider value={{ linked: true }}>
-      <SaleDocumentsSection sale={closedSale} open={open} onOpenChange={() => undefined} locked />
-    </ClosedForSaleProvider>,
-  );
-}
-
 describe("SaleDocumentsSection, pièces fermées pour cette vente", () => {
-  it("le dit dans le titre du bloc replié", () => {
-    renderDocuments(false);
-    const summary = document.querySelector("summary")!;
-    expect(summary.textContent).toContain("Fermé pour cette vente.");
-  });
-
-  it("ne le dit qu'une fois une fois le bloc déplié, avec le lien vers la carte", () => {
-    renderDocuments(true);
+  // Le bloc replié qui porte la liste le dit aussi : `SaleDetailPiecesSection.test.tsx`.
+  it("le dit une fois, avec le lien vers la carte, sans dire leur nombre", () => {
+    render(
+      <ClosedForSaleProvider value={{ linked: true }}>
+        <SaleDocumentsSection sale={closedSale} locked />
+      </ClosedForSaleProvider>,
+    );
     const region = screen.getByRole("region", { name: "Liste des pièces" });
     expect(region.textContent?.match(/Fermé pour cette vente\./g)).toHaveLength(1);
-    expect(document.querySelector("summary")!.textContent).not.toContain("Fermé");
+    expect(region.textContent).not.toMatch(/\d/);
     expect(screen.getByRole("link", { name: "Voir comment l’ouvrir" }).getAttribute("href")).toBe(
       "#debloquer",
     );

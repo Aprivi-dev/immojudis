@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// La garantie pour enchérir d'une vente : le même montant et la même origine sur la fiche (tête,
-// panneau, étapes), dans le rapport (`findConsignation`, dossier de financement) et dans le plafond.
+// La garantie pour enchérir d'une vente : le même montant et la même origine sur la fiche (panneau de
+// décision, organisation de la vente, étapes), dans le rapport (`findConsignation`, dossier de
+// financement) et dans le plafond.
 // Tout part de la vente d'exemple, sans simulacre : chaque lecteur reçoit la vente telle quelle.
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,7 +23,7 @@ import { saleForAiReviewDisplay } from "@/lib/ai-review-display";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { ListingCharacteristics } from "./ListingCharacteristics";
-import { ListingOverview } from "./SaleListing";
+import { SaleDecisionPanel } from "./SaleDecisionPanel";
 import { SalePreparationSteps } from "./SalePreparationSteps";
 
 afterEach(cleanup);
@@ -78,10 +79,10 @@ const PRICE_UNDER_REVIEW: AiReviewProjectionReadModel = {
 const priceUnderReview = (item: AuctionSale) =>
   saleForAiReviewDisplay(item, [PRICE_UNDER_REVIEW], "ready");
 
-/** Tête de fiche : la valeur et la note du fait « Garantie pour enchérir » ; `null` sans ce fait. */
+/** Panneau de décision : la valeur et la note de la ligne « Garantie pour enchérir » ; `null` sans elle. */
 function hero(item: AuctionSale, priceBlocked = false): string | null {
   const { container } = render(
-    <ListingOverview
+    <SaleDecisionPanel
       sale={priceBlocked ? priceUnderReview(item) : item}
       aiReviewProjections={priceBlocked ? [PRICE_UNDER_REVIEW] : undefined}
     />,
@@ -89,7 +90,8 @@ function hero(item: AuctionSale, priceBlocked = false): string | null {
   const term = [...container.querySelectorAll("dt")].find(
     (dt) => dt.textContent === "Garantie pour enchérir",
   );
-  const text = plain(term?.nextElementSibling?.textContent);
+  const values = [...(term?.parentElement?.querySelectorAll("dd") ?? [])];
+  const text = values.length ? plain(values.map((dd) => dd.textContent).join("")) : null;
   cleanup();
   return text;
 }
@@ -220,7 +222,7 @@ describe("garantie publiée par l'annonce", () => {
     expect(saleGuarantee(item)).toMatchObject({ amountEur: amount, origin: "published" });
 
     expect(hero(item)).toBe(
-      `${euros(amount)}montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
+      `${euros(amount)}Montant indiqué dans l’annonce : à confirmer dans le cahier`,
     );
     // Pas de taux de repli à côté d'un montant publié.
     expect(panel(item)).toEqual({
@@ -244,7 +246,7 @@ describe("garantie publiée par l'annonce", () => {
     );
   });
 
-  it("montre dans les Caractéristiques le montant de la tête de fiche, sans mention d'écart", () => {
+  it("montre dans les Caractéristiques le montant du panneau de décision, sans mention d'écart", () => {
     const [, item, amount] = cases[2];
     expect(characteristics(item)).toEqual([{ value: euros(amount), note: null }]);
   });
@@ -269,7 +271,7 @@ describe("garantie calculée ou inconnue au tribunal", () => {
     expect(saleGuarantee(item)).toMatchObject({ amountEur: MINIMUM, origin: "calculated" });
 
     expect(hero(item)).toBe(
-      `${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
+      `${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum : à confirmer dans le cahier`,
     );
     expect(panel(item)).toEqual({
       value: `${euros(MINIMUM)} · 10 % de la mise à prix, 3 000 € minimum`,
@@ -362,7 +364,7 @@ describe("montant publié inférieur à la règle légale", () => {
     });
 
     expect(hero(item)).toBe(
-      `${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
+      `${euros(MINIMUM)}10 % de la mise à prix, 3 000 € minimum ; l’annonce indique ${euros(low)} : écart à vérifier dans le cahier`,
     );
     expect(panel(item)).toEqual({
       value: `${euros(MINIMUM)} · 10 % de la mise à prix, 3 000 € minimum`,
@@ -479,7 +481,7 @@ describe("montant publié inférieur à la règle légale", () => {
     expect(characteristics(item)).toEqual(facts);
   });
 
-  // Les Caractéristiques recopient le montant de l'annonce : sous la tête de fiche à 9 500 €, le
+  // Les Caractéristiques recopient le montant de l'annonce : sous le panneau de décision à 9 500 €, le
   // minimum publié porte la note d'écart, seulement quand il est lu comme le montant publié.
   it.each([
     [
@@ -668,7 +670,7 @@ describe("montant publié inférieur à la règle légale", () => {
 
     // Ni forme, ni avocat, ni article tant que la procédure n'est pas confirmée.
     expect(hero(item)).toBe(
-      `${euros(4_000)}montant indiqué dans l’annonce : modalités à confirmer`,
+      `${euros(4_000)}Montant indiqué dans l’annonce : modalités à confirmer`,
     );
     expect(panel(item)).toEqual({
       value: euros(4_000),
@@ -743,7 +745,7 @@ describe("mise à prix en cours de vérification", () => {
 
     expect(saleGuarantee(shown)).toMatchObject({ amountEur: amount, origin: "published" });
     expect(hero(item, true)).toBe(
-      `${euros(amount)}montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat`,
+      `${euros(amount)}Montant indiqué dans l’annonce : à confirmer dans le cahier`,
     );
     expect(panel(shown)).toEqual({
       value: euros(amount),
@@ -768,7 +770,7 @@ describe("mise à prix en cours de vérification", () => {
     },
   );
 
-  it("un montant calculé ne s'affiche ni en tête de fiche ni dans les étapes", () => {
+  it("un montant calculé ne s'affiche ni dans le panneau de décision ni dans les étapes", () => {
     const item = sale();
     expect(hero(item, true)).toBeNull();
     expect(steps(item, true)).not.toMatch(/\d/);

@@ -11,13 +11,16 @@ vi.mock("@/lib/client-api", () => ({ fetchSalePassages: mocks.fetchSalePassages 
 
 afterEach(cleanup);
 
-/** La section affiche d'abord son chargement : on attend l'historique lui-même. */
+/** Le bloc de l'historique : replié, ou une ligne quand la vente est fermée pour ce compte. */
+const block = () =>
+  screen.getByRole("heading", { name: "Historique de la vente" }).closest("details, section")!;
+/** Ce qui se lit sans ouvrir le bloc. */
+const conclusion = () => block().querySelector("summary")?.textContent;
+
+/** Le bloc affiche d'abord son chargement : on attend l'historique lui-même. */
 async function loadedSection() {
-  await screen.findByRole("region", { name: "Historique de la vente" });
-  await waitFor(() =>
-    expect(screen.getByRole("region").textContent).not.toContain("Chargement de l’historique"),
-  );
-  return screen.getByRole("region");
+  await waitFor(() => expect(block().textContent).not.toContain("Chargement"));
+  return block();
 }
 
 function renderSection(enabled = true) {
@@ -56,8 +59,9 @@ describe("SalePassagesSection", () => {
     });
     renderSection();
     const section = await loadedSection();
-    expect(section.textContent).toContain("Ce bien est déjà passé aux enchères.");
-    expect(section.textContent).toContain("La mise à prix a baissé de 6 %.");
+    // Les faits qui comptent se lisent sans ouvrir le bloc ; le détail est dedans.
+    expect(conclusion()).toContain("Ce bien est déjà passé aux enchères.");
+    expect(conclusion()).toContain("La mise à prix a baissé de 6 %.");
     expect(section.textContent).toContain("Audience du 16 septembre 2026");
     expect(section.textContent).toContain("Mise à prix baissée");
   });
@@ -130,9 +134,8 @@ describe("SalePassagesSection", () => {
   it("reserves the place and says that the history is loading", () => {
     mocks.fetchSalePassages.mockReturnValue(new Promise(() => {}));
     renderSection();
-    const section = screen.getByRole("region", { name: "Historique de la vente" });
-    expect(section.getAttribute("aria-busy")).toBe("true");
-    expect(section.className).toContain("placeholder");
+    expect(block().id).toBe("historique");
+    expect(conclusion()).toBe("Historique de la venteChargement…");
     expect(screen.getByRole("status").textContent).toBe("Chargement de l’historique…");
   });
 
@@ -143,6 +146,7 @@ describe("SalePassagesSection", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "L’historique de la vente n’a pas pu être chargé.",
     );
+    expect(conclusion()).toContain("Chargement impossible");
     mocks.fetchSalePassages.mockResolvedValueOnce({
       access: "full",
       timeline: [],
@@ -150,9 +154,7 @@ describe("SalePassagesSection", () => {
       summary: { previousPassageCount: 0, postponementCount: 0, priceDropped: false },
     });
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
-    await waitFor(() =>
-      expect(screen.getByRole("region").textContent).toContain("Aucun passage précédent"),
-    );
+    await waitFor(() => expect(conclusion()).toContain("Aucun passage précédent"));
     expect(mocks.fetchSalePassages).toHaveBeenCalledTimes(2);
   });
 });

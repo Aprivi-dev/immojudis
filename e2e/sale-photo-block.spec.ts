@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Visuel de tête de la fiche (photos, vue aérienne 360°) : sur ordinateur il garde une hauteur
- * fixe (640 px) au lieu de suivre la colonne du texte, et la carte Mapbox suit son
+ * fixe (420 px) au lieu de suivre la colonne du texte, et la carte Mapbox suit son
  * conteneur après un changement d'onglet ou un redimensionnement de la fenêtre.
  *
  * Page d'exemple : elle ne dépend d'aucun compte ni d'aucun appel Supabase. Elle est en
@@ -10,7 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
  * contrôles du canevas valent donc quand il existe (fiche d'une vente, build avec un jeton Mapbox).
  */
 
-const DESKTOP_HEIGHT = 640;
+const DESKTOP_HEIGHT = 420;
 
 type Box = { w: number; h: number };
 type Sizes = {

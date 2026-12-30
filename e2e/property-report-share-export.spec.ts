@@ -233,7 +233,7 @@ async function setup(page: Page, { exportStatus = 200 }: { exportStatus?: number
   return calls;
 }
 
-/** Ouvre l'étape « Démarches » et attend les boutons du rapport, actifs une fois le scénario prêt. */
+/** Va à la partie « Démarches » et attend les boutons du rapport, actifs une fois le scénario prêt. */
 async function openReportActions(page: Page) {
   await page.goto(`/sales/${SALE_ID}`);
   await page

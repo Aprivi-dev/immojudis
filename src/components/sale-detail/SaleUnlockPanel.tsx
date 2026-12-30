@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
@@ -160,20 +160,7 @@ export function SaleUnlockPanel({
   );
 
   if (unlocked) {
-    // What stays on Analyse, and the decision-aid reserve: always shown, under the result.
-    const reserved =
-      "Le partage d’un rapport par lien, l’export CSV et l’espace de travail restent réservés à l’offre Analyse.";
-    const reserve = (
-      <p className="mt-2 text-note leading-relaxed text-ink-soft">
-        Ces éléments sont une aide à la décision : ils ne constituent ni un conseil juridique ni un
-        conseil financier
-        {ceilingLabel
-          ? `, et ${ceilingLabel} est une simulation fondée sur des hypothèses modifiables`
-          : ""}
-        .
-      </p>
-    );
-    // The result first when the sale has a ceiling: what this unlock was for, then the way to it.
+    // The amount itself is in the decision panel, next to this block: only the title names it.
     // Both terms (« enchère plafond », « offre plafond ») are feminine; « plafond » alone is not.
     // Un plafond qui reste à compléter n'est pas annoncé comme débloqué : la vente l'est.
     const title =
@@ -185,59 +172,52 @@ export function SaleUnlockPanel({
     return (
       <>
         {liveRegion}
-        <UnlockField
+        <section
           id={UNLOCK_PANEL_ID}
-          eyebrow="Vente débloquée"
-          title={title}
-          headingRef={headingRef}
-          open
+          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
+          className="mt-8 max-w-[78ch] text-note leading-relaxed text-ink-soft"
         >
-          {ceilingLabel ? (
-            <>
-              {gap ? (
-                <p data-testid="unlock-ceiling-gap" className="mt-2 font-medium leading-relaxed">
-                  {gap.refused
-                    ? `Plafond non calculé : ${gap.reason}. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.`
-                    : `${opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à compléter : ${gap.reason}.`}
-                  {gap.surface
-                    ? " Saisissez dans « Mon dossier » la surface lue dans les pièces pour la calculer."
-                    : ""}
-                </p>
-              ) : null}
-              {gap?.surface ? (
-                <a
-                  href="#mon-dossier"
-                  className={buttonClasses({ variant: "primary", className: "mt-4" })}
-                >
-                  Saisir la surface lue dans les pièces
-                </a>
-              ) : gap ? null : (
-                // L'ancre est dans le calcul de la fiche : le lien de section de la fiche ouvre l'onglet.
-                <a
-                  href="#calculation"
-                  className={buttonClasses({ variant: "primary", className: "mt-4" })}
-                >
-                  {opens.ceilingTerm ? `Voir mon ${opens.ceilingTerm}` : "Voir mon plafond"}
-                </a>
-              )}
-              <p className="mt-3 leading-relaxed text-ink-soft">
-                Ouvert pour cette vente, tant qu’elle est en ligne (24 mois au plus).
-              </p>
-              <p className="mt-2 leading-relaxed text-ink-soft">
-                Ce déblocage ouvre {items}. {reserved}
-              </p>
-              {reserve}
-            </>
-          ) : (
-            <>
-              <p className="mt-2 leading-relaxed text-ink-soft">
-                Pour cette vente seulement : {items}. Elle reste accessible tant qu’elle est en
-                ligne sur Immojudis, dans la limite de 24 mois. {reserved}
-              </p>
-              {reserve}
-            </>
-          )}
-        </UnlockField>
+          <h2
+            id={UNLOCK_PANEL_TITLE_ID}
+            ref={headingRef}
+            tabIndex={-1}
+            className="flex items-center gap-2 text-base font-semibold tracking-normal text-foreground [font-family:inherit] [font-size-adjust:none] focus:outline-none"
+          >
+            <LockKeyholeOpen className="size-4 shrink-0" aria-hidden />
+            {title}
+          </h2>
+          {gap ? (
+            <p
+              data-testid="unlock-ceiling-gap"
+              className="mt-2 text-base font-medium leading-relaxed text-foreground"
+            >
+              {gap.refused
+                ? `Plafond non calculé : ${gap.reason}. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.`
+                : `${opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à compléter : ${gap.reason}.`}
+              {gap.surface
+                ? " Saisissez dans « Mon dossier » la surface lue dans les pièces pour la calculer."
+                : ""}
+            </p>
+          ) : null}
+          {gap?.surface ? (
+            <a href="#mon-dossier" className={buttonClasses({ className: "my-2" })}>
+              Saisir la surface lue dans les pièces
+            </a>
+          ) : null}
+          <p className="mt-1">
+            Ouvert pour cette vente, tant qu’elle est en ligne (24 mois au plus) : {items}. Le
+            partage d’un rapport par lien, l’export CSV et l’espace de travail restent réservés à
+            l’offre Analyse.
+          </p>
+          <p className="mt-1">
+            Ces éléments sont une aide à la décision : ils ne constituent ni un conseil juridique ni
+            un conseil financier
+            {ceilingLabel
+              ? `, et ${ceilingLabel} est une simulation fondée sur des hypothèses modifiables`
+              : ""}
+            .
+          </p>
+        </section>
       </>
     );
   }
@@ -453,41 +433,30 @@ export function SaleUnlockPanel({
   );
 }
 
-/** L'aplat du déblocage, à fond perdu : son titre d'un côté, ce qu'il ouvre et comment de l'autre. */
+/** La carte du déblocage : son titre, ce qu'il ouvre et comment. */
 function UnlockField({
   id,
   eyebrow,
   title,
-  headingRef,
-  open = false,
   children,
 }: {
   /** L'ancre des liens « Voir comment l'ouvrir », quand il y a de quoi ouvrir la vente. */
   id?: string;
   eyebrow: string;
   title: string;
-  headingRef?: Ref<HTMLHeadingElement>;
-  /** Vente débloquée. */
-  open?: boolean;
   children: ReactNode;
 }) {
-  const Icon = open ? LockKeyholeOpen : LockKeyhole;
   return (
     <section
       id={id}
       aria-labelledby={UNLOCK_PANEL_TITLE_ID}
-      className="grid scroll-mt-2 gap-x-18 gap-y-5 border-t border-rule bg-surface px-(--page-gutter) py-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:py-16"
+      className="mt-10 grid scroll-mt-2 gap-5 bg-surface p-6 sm:p-8"
     >
       <div>
         <p className="flex items-center gap-2 font-semibold text-gold-text">
-          <Icon className="size-4" aria-hidden /> {eyebrow}
+          <LockKeyhole className="size-4" aria-hidden /> {eyebrow}
         </p>
-        <h2
-          id={UNLOCK_PANEL_TITLE_ID}
-          ref={headingRef}
-          tabIndex={-1}
-          className="title-section mt-3 focus:outline-none"
-        >
+        <h2 id={UNLOCK_PANEL_TITLE_ID} tabIndex={-1} className="title-row mt-2 focus:outline-none">
           {title}
         </h2>
       </div>

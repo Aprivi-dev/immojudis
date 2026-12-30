@@ -49,7 +49,7 @@ export function WorksScenarioSelector({
       </p>
 
       <div
-        className="mt-5 grid border-b border-rule @md:grid-cols-2 @2xl:grid-cols-4"
+        className="mt-5 grid border-b border-rule @md:grid-cols-2 @5xl:grid-cols-4"
         role="radiogroup"
         aria-label="Étendue estimée des travaux"
       >

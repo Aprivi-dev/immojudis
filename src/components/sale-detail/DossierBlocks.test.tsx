@@ -40,6 +40,13 @@ const httpError = (status: number, message: string) =>
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
+/** Un bloc replié de la fiche, par son titre. */
+const fold = (name: string) => screen.getByRole("heading", { name }).closest("details")!;
+const findFold = async (name: string) =>
+  (await screen.findByRole("heading", { name })).closest("details")!;
+/** Ce qui se lit sans ouvrir le bloc : son titre et sa conclusion. */
+const closedLine = (block: HTMLElement) => block.querySelector("summary")?.textContent;
+
 function renderWithQuery(element: ReactElement) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -358,14 +365,12 @@ describe("AudienceOutlookSection", () => {
       />,
     );
 
-    const outlook = await screen.findByRole("region", {
-      name: "La vente aura-t-elle vraiment lieu ?",
-    });
+    const outlook = await findFold("La vente aura-t-elle vraiment lieu ?");
     expect(outlook.textContent).toContain("Date d’audience modifiée 2 fois");
     expect(outlook.textContent).toContain("force majeure");
     expect(outlook.textContent).toContain("nous ne donnons pas de probabilité");
     expect(outlook.textContent).not.toMatch(/\d\s?%/);
-    const fees = screen.getByRole("region", { name: "Les frais préalables" });
+    const fees = fold("Les frais préalables");
     expect(fees.textContent).toMatch(/Montant publié pour cette vente8\s405\s€/);
     expect(fees.textContent).toContain("R. 322-58");
   });
@@ -380,9 +385,7 @@ describe("AudienceOutlookSection", () => {
         access="analysis"
       />,
     );
-    const outlook = await screen.findByRole("region", {
-      name: "La vente aura-t-elle vraiment lieu ?",
-    });
+    const outlook = await findFold("La vente aura-t-elle vraiment lieu ?");
     expect(outlook.textContent).toContain("Aucun signal relevé");
     expect(outlook.textContent).toContain("1er octobre 2026");
     expect(outlook.textContent).toContain("reste en ligne sur les 2 sources vérifiées");
@@ -417,7 +420,7 @@ describe("AudienceOutlookSection", () => {
         access="analysis"
       />,
     );
-    const fees = await screen.findByRole("region", { name: "Les frais préalables" });
+    const fees = await findFold("Les frais préalables");
     expect(fees.textContent).toContain("« Ces frais seront connus une semaine avant la vente »");
     expect(fees.textContent).toMatch(/5\s286\s€ à 10\s460\s€/);
     expect(fees.textContent).toContain("sur 12 ventes");
@@ -435,9 +438,7 @@ describe("AudienceOutlookSection", () => {
         access="analysis"
       />,
     );
-    const outlook = await screen.findByRole("region", {
-      name: "La vente aura-t-elle vraiment lieu ?",
-    });
+    const outlook = await findFold("La vente aura-t-elle vraiment lieu ?");
     expect(outlook.textContent).toContain("Aucun signal relevé");
     expect(outlook.textContent).not.toContain("reste en ligne");
   });
@@ -455,7 +456,7 @@ describe("AudienceOutlookSection", () => {
         access="analysis"
       />,
     );
-    const fees = await screen.findByRole("region", { name: "Les frais préalables" });
+    const fees = await findFold("Les frais préalables");
     expect(fees.textContent).toContain("n’a pas su isoler");
     expect(fees.textContent).not.toContain("pas encore publié");
   });
@@ -470,7 +471,7 @@ describe("AudienceOutlookSection", () => {
         access="analysis"
       />,
     );
-    const fees = await screen.findByRole("region", { name: "Les frais préalables" });
+    const fees = await findFold("Les frais préalables");
     expect(fees.textContent).toContain("Trop peu de montants publiés");
     expect(fees.textContent).not.toContain("€");
   });
@@ -485,7 +486,8 @@ describe("AudienceOutlookSection", () => {
     });
     expect(outlook.textContent).toBe("La vente aura-t-elle vraiment lieu ?Fermé pour cette vente.");
     expect(outlook.textContent).not.toMatch(/\d|signa/);
-    expect(screen.queryByRole("region", { name: "Les frais préalables" })).toBeNull();
+    expect(screen.queryByText("Les frais préalables")).toBeNull();
+    expect(document.querySelector("details")).toBeNull();
     expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 });
@@ -512,7 +514,7 @@ describe("ReleaseCalendarSection", () => {
         access="unlocked"
       />,
     );
-    const section = screen.getByRole("region", { name: "Le calendrier de libération" });
+    const section = fold("Le calendrier de libération");
     expect(section.textContent).toContain("24 mai 2027");
     expect(section.textContent).toContain("5 mois après l’audience");
     expect(section.textContent).toContain(
@@ -544,7 +546,7 @@ describe("ReleaseCalendarSection", () => {
         access="unlocked"
       />,
     );
-    const section = screen.getByRole("region", { name: "Le calendrier de libération" });
+    const section = fold("Le calendrier de libération");
     expect(section.textContent).not.toContain("textes en vigueur au");
     expect(section.textContent).toContain(
       "Calcul indicatif à partir de la date d’audience et de l’occupation annoncée, d’après notre lecture des textes, à confirmer avec votre avocat, pour un prix payé à l’échéance.",
@@ -559,7 +561,7 @@ describe("ReleaseCalendarSection", () => {
     render(
       <ReleaseCalendarSection occupancyStatus="rented" saleDate={null} seizure access="analysis" />,
     );
-    const section = screen.getByRole("region", { name: "Le calendrier de libération" });
+    const section = fold("Le calendrier de libération");
     expect(section.textContent).toContain("en principe, le bail se poursuit avec vous");
     expect(section.textContent).not.toMatch(/Au plus t[ôa][tr]d? le/);
     expect(screen.queryByLabelText(/Votre coût mensuel/)).toBeNull();
@@ -574,7 +576,7 @@ describe("ReleaseCalendarSection", () => {
         access="analysis"
       />,
     );
-    const section = screen.getByRole("region", { name: "Le calendrier de libération" });
+    const section = fold("Le calendrier de libération");
     expect(section.textContent).toContain("ne vaut pas titre d’expulsion");
     expect(section.textContent).not.toMatch(/(Le|Au plus tôt le|Au plus tard le) \d/i);
     expect(section.textContent).not.toContain("2027");
@@ -597,25 +599,17 @@ describe("ReleaseCalendarSection", () => {
   });
 });
 
-describe("Règles de la loi sur téléphone", () => {
-  /** Un téléphone : la requête du repli est vérifiée, les autres non. */
-  function onPhone() {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "screen and (max-width: 767px)",
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-  }
-  afterEach(() => vi.unstubAllGlobals());
-
+describe("Blocs de l'audience, repliés", () => {
   type Framework = "judicial_seizure" | "judicial_partition" | "insolvency" | null;
-  async function outlook(legalFramework: Framework) {
+  const FEES = { published: 6480, pendingNote: null, unread: false, observed: null };
+  async function outlook(legalFramework: Framework, answer: Record<string, unknown> = {}) {
     mocks.outlook.mockResolvedValue({
       access: "full",
       firstSeenAt: null,
       signals: [],
       sourcesOnline: 1,
-      fees: { published: 6480, pendingNote: null, unread: false, observed: null },
+      fees: FEES,
+      ...answer,
     });
     renderWithQuery(
       <AudienceOutlookSection
@@ -625,33 +619,100 @@ describe("Règles de la loi sur téléphone", () => {
         access="analysis"
       />,
     );
-    await screen.findByRole("region", { name: "Les frais préalables" });
+    return {
+      hold: await findFold("La vente aura-t-elle vraiment lieu ?"),
+      fees: fold("Les frais préalables"),
+    };
   }
 
-  const folds = () => [...document.querySelectorAll("details")];
-  /** Ce qui se lit sans rien ouvrir : tout, sauf le contenu des blocs repliés (hors leur titre). */
-  function readWithoutOpening() {
-    const page = document.body.cloneNode(true) as HTMLElement;
-    for (const hidden of page.querySelectorAll("details:not([open]) > :not(summary)")) {
-      hidden.remove();
-    }
-    return page.textContent ?? "";
-  }
+  // Un bloc replié dit sa conclusion : le lecteur qui ne l'ouvre pas ne manque ni un signal, ni un coût,
+  // ni une date.
+  it("la tenue de la vente : les signaux relevés, ou leur absence sans rien promettre", async () => {
+    const signal = (kind: string, title: string) => ({
+      kind,
+      title,
+      detail: "Relevé en novembre.",
+    });
+    const withSignals = await outlook("judicial_seizure", {
+      signals: [
+        signal("postponed", "Vente annoncée comme reportée"),
+        signal("date_moved", "Date d’audience modifiée 2 fois"),
+      ],
+    });
+    expect(withSignals.hold.open).toBe(false);
+    expect(closedLine(withSignals.hold)).toContain(
+      "Vente annoncée comme reportée · Date d’audience modifiée 2 fois",
+    );
+    cleanup();
 
-  it("replie les causes de report d'une saisie, sans les retirer de la page", async () => {
-    onPhone();
-    await outlook("judicial_seizure");
-    expect(folds()).toHaveLength(1);
-    expect(readWithoutOpening()).not.toContain("force majeure");
-    expect(document.body.textContent).toContain("force majeure");
+    const calm = await outlook("judicial_seizure");
+    expect(closedLine(calm.hold)).toContain("Aucun signal relevé, sans garantie");
   });
 
+  it("les frais préalables : le montant, la fourchette observée ou son absence", async () => {
+    const published = await outlook("judicial_seizure");
+    expect(published.fees.open).toBe(false);
+    expect(closedLine(published.fees)).toMatch(/6\s480\s€, à faire confirmer avant l’audience/);
+    cleanup();
+
+    const observed = await outlook("judicial_seizure", {
+      fees: {
+        ...FEES,
+        published: null,
+        observed: {
+          count: 12,
+          low: 5286,
+          median: 8405,
+          high: 10460,
+          min: 3945,
+          max: 13169,
+          scope: "national",
+        },
+      },
+    });
+    expect(closedLine(observed.fees)).toMatch(/Pas encore publiés ; 5\s286\s€ à 10\s460\s€/);
+    cleanup();
+
+    const unknown = await outlook("judicial_seizure", { fees: { ...FEES, published: null } });
+    expect(closedLine(unknown.fees)).toContain("Montant pas encore publié");
+  });
+
+  it.each([
+    [
+      "occupé, saisie",
+      "owner_occupied",
+      true,
+      "Première date possible d’une expulsion forcée : 24 mai 2027",
+    ],
+    ["occupé, hors saisie", "owner_occupied", false, "Aucune date calculable"],
+    ["occupé sans droit ni titre", "squatted", true, "Aucune date calculable"],
+    // Un acheteur qui n'ouvre pas le bloc doit savoir que le locataire reste.
+    ["loué", "rented", true, "le bail se poursuit avec vous"],
+  ])("le calendrier de libération : sa conclusion (%s)", (_, occupancyStatus, seizure, line) => {
+    render(
+      <ReleaseCalendarSection
+        occupancyStatus={occupancyStatus}
+        saleDate="2027-01-14"
+        seizure={seizure}
+        access="unlocked"
+      />,
+    );
+    const calendar = fold("Le calendrier de libération");
+    expect(calendar.open).toBe(false);
+    expect(closedLine(calendar)).toContain(line);
+  });
+
+  // Les textes de loi restent entiers dans la page : un geste les ouvre, et l'impression les sort
+  // (`sale-detail-container-layout.test.ts`).
   it.each<[Framework, string[]]>([
     [
       "judicial_seizure",
       [
+        "force majeure",
+        "le juge peut reporter la vente à la demande du créancier poursuivant",
         "D’autres événements peuvent aussi arrêter la vente",
         "Si personne ne la demande, le juge constate la caducité de la saisie et la vente n’a pas lieu.",
+        "le créancier poursuivant est déclaré adjudicataire au montant de la mise à prix",
         "les droits de mutation et les honoraires de votre avocat s’y ajoutent",
         "dans les deux mois de l’adjudication définitive. Passé ce délai",
       ],
@@ -667,11 +728,10 @@ describe("Règles de la loi sur téléphone", () => {
     ],
     ["insolvency", ["Demandez à l’avocat poursuivant ce qui peut encore modifier la date."]],
     [null, ["les causes de report ne sont pas les mêmes. Demandez-le à l’avocat poursuivant."]],
-  ])("laisse lisibles les délais, les coûts et les risques (cadre %s)", async (framework, kept) => {
-    onPhone();
-    await outlook(framework);
-    const visible = readWithoutOpening();
-    for (const text of kept) expect(visible).toContain(text);
+  ])("gardent entiers les délais, les coûts et les risques (cadre %s)", async (framework, kept) => {
+    const { hold, fees } = await outlook(framework);
+    const text = `${hold.textContent} ${fees.textContent}`;
+    for (const rule of kept) expect(text).toContain(rule);
   });
 
   it.each([
@@ -703,8 +763,7 @@ describe("Règles de la loi sur téléphone", () => {
         "24 heures, ou de",
       ],
     ],
-  ])("laisse tout le calendrier lisible (%s)", (_, occupancyStatus, seizure, kept) => {
-    onPhone();
+  ])("garde tout le calendrier dans la page (%s)", (_, occupancyStatus, seizure, kept) => {
     render(
       <ReleaseCalendarSection
         occupancyStatus={occupancyStatus}
@@ -713,25 +772,7 @@ describe("Règles de la loi sur téléphone", () => {
         access="unlocked"
       />,
     );
-    const visible = readWithoutOpening();
-    for (const text of kept) expect(visible).toContain(text);
-  });
-
-  it("ne replie rien sur ordinateur", async () => {
-    await outlook("judicial_seizure");
-    expect(folds()).toEqual([]);
-  });
-
-  it.each([false, true])("imprime tout, puis rend le bloc tel quel (ouvert : %s)", async (open) => {
-    onPhone();
-    await outlook("judicial_seizure");
-    if (open) {
-      folds()[0].open = true;
-      fireEvent(folds()[0], new Event("toggle"));
-    }
-    fireEvent(window, new Event("beforeprint"));
-    expect(readWithoutOpening()).toContain("force majeure");
-    fireEvent(window, new Event("afterprint"));
-    expect(folds().map((fold) => fold.open)).toEqual([open]);
+    const text = fold("Le calendrier de libération").textContent;
+    for (const rule of kept) expect(text).toContain(rule);
   });
 });

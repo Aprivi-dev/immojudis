@@ -104,7 +104,11 @@ function renderList({
   );
 }
 
-const region = () => screen.getByRole("region", { name: "Ma liste pour la visite" });
+/** La liste, un bloc replié de la fiche. */
+const region = () =>
+  screen
+    .getByRole("heading", { name: "Ma liste pour la visite", level: 3 })
+    .closest<HTMLDetailsElement>("details")!;
 /** Les groupes de réponses (les rubriques `<details>` sont aussi des groupes, sans nom). */
 const answerGroups = () =>
   within(region())
@@ -138,10 +142,9 @@ const status = () => {
 };
 /** Le texte posé entre la date de visite et les rubriques : ce que le compte peut faire. */
 const noticeText = () => {
-  const children = [...region().children];
-  const date = children.findIndex((element) =>
-    element.textContent?.startsWith("Prochaine visite publiée"),
-  );
+  const visit = within(region()).getByRole("link", { name: /^Prochaine visite publiée/ });
+  const children = [...visit.closest("p")!.parentElement!.children];
+  const date = children.findIndex((element) => element.contains(visit));
   const rubrics = children.findIndex((element) => element.querySelector("details"));
   return children
     .slice(date + 1, rubrics)
@@ -473,16 +476,16 @@ describe("VisitChecklistForAccount : sans boutons", () => {
     expect(shownAnswer(ELECTRICITY)).not.toBeNull();
   });
 
-  it("effacement confirmé : le focus va au titre de la liste", async () => {
+  it("effacement confirmé : le focus va à la ligne de la liste, son titre", async () => {
     mocks.fetchDossier.mockResolvedValue(followed({ electricite: "vu" }));
     let done: (value: unknown) => void = () => undefined;
     mocks.saveDossier.mockImplementation(() => new Promise((resolve) => (done = resolve)));
     renderList({ entitled: false });
     fireEvent.click(await within(region()).findByRole("button", { name: "Effacer mes réponses" }));
     fireEvent.click(within(region()).getByRole("button", { name: "Confirmer l’effacement" }));
-    const title = within(region()).getByRole("heading", { name: "Ma liste pour la visite" });
+    const title = region().querySelector("summary");
+    expect(title?.textContent).toContain("Ma liste pour la visite");
     expect(document.activeElement).toBe(title);
-    expect(title.tabIndex).toBe(-1);
     await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledTimes(1));
     done(followed());
     await waitFor(() => expect(status().textContent).toBe("Vos réponses sont effacées."));

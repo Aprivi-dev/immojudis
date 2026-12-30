@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { downloadBlob } from "@/lib/download-blob";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
+import { buttonClasses } from "@/components/ui/primitives";
 
 export function PropertyReportActions({
   saleId,
@@ -226,7 +227,7 @@ function PropertyReportWorkspace({
           if (requireUser()) exportMutation.mutate();
         }}
         disabled={exporting}
-        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink-black px-6 font-semibold text-surface transition-colors hover:bg-brand-navy-soft disabled:opacity-50"
+        className={buttonClasses()}
       >
         <Download className="h-4 w-4" />
         {exportMutation.isPending ? "Préparation…" : "Télécharger le PDF"}

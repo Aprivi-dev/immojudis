@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
 import { PriceScale, priceScaleBounds } from "./PriceScale";
-import { ceilingStartGapLabel } from "./PriceSummaryCard";
+import { ceilingStartGapLabel } from "./SaleDecisionPanel";
 import { SaveCeilingButton } from "./SaveCeilingButton";
 
 const mocks = vi.hoisted(() => ({

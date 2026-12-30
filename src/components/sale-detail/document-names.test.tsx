@@ -226,13 +226,13 @@ it.each([
     expect(dialogs).toContain("Page 0");
 
     if (View !== AnalysisSaleDetailView) return;
-    fireEvent.click(
-      await screen.findByRole(
-        "button",
-        { name: "Ouvrir le dossier de travail", hidden: true },
-        LOADED,
-      ),
+    // Le même bouton est dans le panneau de décision et dans « Mon dossier ».
+    const [openWorkspace] = await screen.findAllByRole(
+      "button",
+      { name: "Ouvrir le dossier de travail", hidden: true },
+      LOADED,
     );
+    fireEvent.click(openWorkspace);
     await screen.findByText(/pièces? liées? à/, {}, LOADED);
     expect(
       document.querySelectorAll('[role="dialog"] a[href*="MARTINEAU"]').length,

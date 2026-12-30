@@ -75,8 +75,8 @@ describe("ClosedForSale, the line of a closed block", () => {
   it("tells which block each repeated link opens, through the title of its block", () => {
     render(
       <ClosedForSaleProvider value={{ linked: true }}>
-        <ClosedForSaleBlock title="Travaux et état du bien" />
-        <ClosedForSaleBlock title="Les statistiques du tribunal" />
+        <ClosedForSaleBlock id="bloc" title="Travaux et état du bien" />
+        <ClosedForSaleBlock id="bloc" title="Les statistiques du tribunal" />
         <h3 id="titre-bloc">Historique de la vente</h3>
         <p>
           <ClosedForSale describedBy="titre-bloc" />
@@ -121,7 +121,7 @@ describe("ClosedForSale, the line of a closed block", () => {
   it("gives a whole closed block its title, then the same single line", () => {
     render(
       <ClosedForSaleProvider value={{ linked: true }}>
-        <ClosedForSaleBlock title="Travaux et état du bien" />
+        <ClosedForSaleBlock id="bloc" title="Travaux et état du bien" />
       </ClosedForSaleProvider>,
     );
     const block = screen.getByRole("region", { name: "Travaux et état du bien" });
@@ -141,7 +141,7 @@ describe("ClosedForSale, the line of a closed block", () => {
   it("keeps a whole closed block without link while the card offers no way to open the sale", () => {
     render(
       <ClosedForSaleProvider value={{ linked: false }}>
-        <ClosedForSaleBlock title="Les statistiques du tribunal" />
+        <ClosedForSaleBlock id="bloc" title="Les statistiques du tribunal" />
       </ClosedForSaleProvider>,
     );
     expect(screen.getByRole("region", { name: "Les statistiques du tribunal" }).textContent).toBe(

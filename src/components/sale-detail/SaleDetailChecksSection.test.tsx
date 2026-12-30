@@ -3,10 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewFieldKey, AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
-import type { SaleAccessMode } from "@/lib/query-keys";
 
-// Le bilan « Mes points à écarter » affiche ce qu'il reçoit de la section. Les blocs qui lisent le
-// réseau sont remplacés par du vide.
+// Le bilan « Mes points à écarter » affiche ce qu'il reçoit de la partie.
 vi.mock("@/components/sale-detail/ExcludedPointsReviewLazy", () => ({
   ExcludedPointsReviewLazy: ({
     dateBlocked,
@@ -16,15 +14,9 @@ vi.mock("@/components/sale-detail/ExcludedPointsReviewLazy", () => ({
     occupancyBlocked: boolean;
   }) => <p>{`date bloquée : ${dateBlocked} ; occupation bloquée : ${occupancyBlocked}`}</p>,
 }));
-vi.mock("@/components/sale-detail/SaleListing", () => ({
-  ListingDescription: () => null,
-  ListingLocation: () => null,
-}));
-vi.mock("@/components/sale-detail/DocumentReadingSection", () => ({
-  DocumentReadingHighlights: () => null,
-}));
 
-import { SaleDetailPropertySection } from "./SaleDetailPropertySection";
+import { SALE_DATA_RELIABILITY_NOTE } from "@/lib/sale-data-reliability";
+import { SaleDetailChecksSection } from "./SaleDetailChecksSection";
 
 /** Une valeur de la vente que la relecture n'a pas pu confirmer. */
 function blockedProjection(fieldKey: AiReviewFieldKey): AiReviewProjectionReadModel {
@@ -39,19 +31,14 @@ function blockedProjection(fieldKey: AiReviewFieldKey): AiReviewProjectionReadMo
   };
 }
 
-function renderSection(blocked: AiReviewFieldKey[], access: SaleAccessMode = "analysis") {
+function renderSection(blocked: AiReviewFieldKey[] = []) {
   render(
-    <SaleDetailPropertySection
+    <SaleDetailChecksSection
       saleId={EXAMPLE_SALE.id}
       displaySale={EXAMPLE_SALE}
-      access={access}
+      access="analysis"
       publicDemo={false}
       userId="user-1"
-      authLoading={false}
-      pepite={null}
-      signupHref={null}
-      heroCeiling={null}
-      preparation={{ href: "#calcul", label: "Calculer mon plafond" }}
       factReliabilities={null}
       aiReviewProjections={blocked.map(blockedProjection)}
       aiReviewStatus="ready"
@@ -61,7 +48,7 @@ function renderSection(blocked: AiReviewFieldKey[], access: SaleAccessMode = "an
 
 afterEach(cleanup);
 
-describe("SaleDetailPropertySection : valeurs non confirmées transmises au bilan", () => {
+describe("SaleDetailChecksSection : valeurs non confirmées transmises au bilan", () => {
   it("transmet une date de vente non confirmée comme date bloquée, et elle seule", () => {
     renderSection(["sale.sale_date"]);
     expect(screen.getByText("date bloquée : true ; occupation bloquée : false")).toBeTruthy();
@@ -73,14 +60,21 @@ describe("SaleDetailPropertySection : valeurs non confirmées transmises au bila
   });
 });
 
-describe("SaleDetailPropertySection : nombre de pièces", () => {
-  it.each([
-    ["analysis", true],
-    ["unlocked", true],
-    // La base ne donne pas les pièces à ce compte : un nombre serait faux.
-    ["discovery", false],
-  ] as const)("accès %s : dit %s", (access, shown) => {
-    renderSection([], access);
-    expect(screen.queryByText(/consultable|Aucune pièce attachée/) !== null).toBe(shown);
+describe("SaleDetailChecksSection : ce que valent les données", () => {
+  it("dit qu'elles restent à confirmer dans les pièces officielles", () => {
+    renderSection();
+    expect(screen.getByText(SALE_DATA_RELIABILITY_NOTE)).toBeTruthy();
+  });
+
+  it("propose de signaler une erreur sur la fiche et sur le plafond, avec l'identifiant de la vente", () => {
+    renderSection();
+    for (const [name, rubrique] of [
+      ["Signaler une erreur sur cette fiche", "fiche"],
+      ["Signaler une erreur sur le plafond", "plafond"],
+    ]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        `/contact?sujet=erreur&vente=${EXAMPLE_SALE.id}&rubrique=${rubrique}`,
+      );
+    }
   });
 });

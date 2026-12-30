@@ -277,7 +277,7 @@ export function VisitChecklistForAccount({
   entitled: boolean | null;
 } & Omit<ComponentProps<typeof VisitChecklist>, "account">) {
   const { dossier, save } = useSaleDossier(saleId);
-  const title = useRef<HTMLHeadingElement>(null);
+  const title = useRef<HTMLElement>(null);
   const [saved, setSaved] = useState<VisitChecksSaved | null>(null);
   const [clicked, setClicked] = useState<Answer | null>(null);
   const [eraseFailed, setEraseFailed] = useState(false);

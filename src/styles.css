@@ -322,7 +322,7 @@
 
 /*
  * Barres collantes : l'en-tête flottant (24 px + 58 px) recouvre le haut de la page. Sur la fiche, il
- * défile avec elle et laisse la place à la barre d'étapes (57 px). `scroll-padding-top` de `html` garde
+ * défile avec elle et laisse la place au sommaire (58 px). `scroll-padding-top` de `html` garde
  * l'élément focalisé (Shift+Tab) ou atteint par une ancre sous ces barres (WCAG 2.4.11) ; les cibles
  * d'ancre n'ajoutent que `scroll-mt-2` : les deux valeurs s'additionnent.
  */

@@ -1,10 +1,9 @@
 "use client";
 
-// Le dossier du panneau « Votre analyse » (statut, plafond enregistré, rappels, agenda, changements) :
+// Le dossier du panneau de décision (statut, plafond enregistré, rappels, agenda, changements) :
 // chargé à la demande, comme la carte « Mon dossier », hors du JavaScript de la fiche.
 import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import {
   consentOffered,
@@ -20,12 +19,11 @@ import { formatDate, formatPrice } from "@/lib/format";
 import * as queryKeys from "@/lib/query-keys";
 import {
   MAX_DISPLAYED_SALE_CHANGES,
-  RECENT_SALE_CHANGE_DAYS,
   recentSaleChanges,
   saleChangeDetectedOn,
 } from "@/lib/sale-change-display";
 import { useSaleDossier } from "./use-sale-dossier";
-import styles from "./SalePriceBand.module.css";
+import styles from "./SaleDecisionPanel.module.css";
 
 /**
  * Le dossier de la vente dans le panneau : statut (liste), plafond enregistré, porte du dossier de
@@ -70,7 +68,7 @@ export function DossierActions({
       ) : dossier ? (
         <>
           <div className={styles.status}>
-            <label htmlFor={statusId}>Statut de mon dossier</label>
+            <label htmlFor={statusId}>Mon statut</label>
             <select
               id={statusId}
               value={dossier.personalStatus ?? ""}
@@ -114,8 +112,7 @@ export function DossierActions({
       ) : null}
       {onOpenWorkspace ? (
         <button type="button" className={styles.primary} onClick={onOpenWorkspace}>
-          Ouvrir Mon dossier
-          <ArrowRight className="size-4" aria-hidden />
+          Ouvrir le dossier de travail
         </button>
       ) : null}
       <div className={styles.links}>
@@ -138,7 +135,7 @@ export function DossierActions({
             className="text-action text-sm"
             title="Ajouter la vente à mon agenda"
           >
-            Calendrier
+            Agenda
           </a>
         ) : null}
         {reportHref ? (
@@ -153,8 +150,8 @@ export function DossierActions({
 
 /**
  * « Changements de cette vente » : ce que le suivi des changements des favoris (offre Analyse) a
- * détecté sur la vente ces 30 derniers jours (date, mise à prix, statut, pièces). Un refus ou une
- * panne n'affiche rien : le suivi reste lisible dans « Mes favoris ».
+ * détecté sur la vente ces 30 derniers jours (date, mise à prix, statut, pièces). Sans changement,
+ * en cas de refus ou de panne, rien : le suivi reste lisible dans « Mes favoris ».
  */
 export function SaleFollowChanges({
   saleId,
@@ -185,32 +182,26 @@ export function SaleFollowChanges({
         : [],
     [hiddenTopics, postponedDay, query.data, saleId],
   );
-  if (!query.data) return null;
+  if (!changes.length) return null;
   return (
     <section className={styles.changes} aria-labelledby="sale-follow-changes-title">
       <h2 id="sale-follow-changes-title" className="title-row">
         Changements de cette vente
       </h2>
-      {changes.length ? (
-        <ul>
-          {changes.map(({ event, label, detail }) => {
-            const on = saleChangeDetectedOn(event.detectedAt);
-            return (
-              <li key={event.id}>
-                <span>
-                  {label}
-                  {detail ? <span className={styles.changeDetail}> : {detail}</span> : null}
-                </span>
-                {on ? <time dateTime={event.detectedAt}>{on}</time> : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className={styles.note}>
-          Aucun changement détecté ces {RECENT_SALE_CHANGE_DAYS} derniers jours.
-        </p>
-      )}
+      <ul>
+        {changes.map(({ event, label, detail }) => {
+          const on = saleChangeDetectedOn(event.detectedAt);
+          return (
+            <li key={event.id}>
+              <span>
+                {label}
+                {detail ? <span className={styles.changeDetail}> : {detail}</span> : null}
+              </span>
+              {on ? <time dateTime={event.detectedAt}>{on}</time> : null}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

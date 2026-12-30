@@ -47,6 +47,7 @@ Les pages se construisent avec ces composants, un par type de page :
 | Page                          | Composant                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
 | Espace personnel, formulaires | `PageShell` : l'en-tête (`PageHeader`), puis le contenu dans les marges                           |
+| Fiche lue par un compte       | `SaleDetailColumns` : le dossier en cinq parties, le panneau de décision collant à droite         |
 | Texte à lire                  | `PageHeader`, puis `ReadingLayout` et ses `ReadingSection` : sommaire à gauche, texte à 68 signes |
 | Document juridique            | `LegalDocument`, autour du fichier de `src/routes/`                                               |
 | Connexion, mot de passe       | `AuthPage` et `AuthAside` : un champ bordeaux à gauche, le formulaire à droite                    |

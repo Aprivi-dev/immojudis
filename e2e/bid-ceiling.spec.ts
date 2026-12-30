@@ -13,8 +13,13 @@ import { clickUntilVisible, holdScripts } from "./support/hydration";
 async function openCalculation(page: Page) {
   await page.goto("/annonce-exemple#calculation");
   const calculation = page.locator("#calculation");
-  await expect(page.getByRole("heading", { name: "Votre enchère plafond" })).toBeVisible();
-  await expect(calculation).toContainText(/Enchère plafond \(simulation\) · Équilibré/);
+  await expect(
+    page.getByRole("heading", { name: "D’où vient votre enchère plafond" }),
+  ).toBeVisible();
+  // Le plafond et ses hypothèses sont dans le panneau de décision, à côté du calcul.
+  await expect(page.getByRole("region", { name: "Synthèse de la vente" })).toContainText(
+    /Enchère plafond \(simulation\).*€.*Équilibré/,
+  );
   return calculation;
 }
 

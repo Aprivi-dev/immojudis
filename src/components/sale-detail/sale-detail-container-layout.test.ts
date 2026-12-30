@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-/** Corps d'une règle CSS de premier niveau (`.stack { … }`). */
+/** Corps d'une règle CSS de premier niveau (`.part { … }`). */
 function rule(css: string, selector: string): string {
   const start = css.indexOf(`\n${selector} {`);
   expect(start, selector).toBeGreaterThanOrEqual(0);
@@ -22,26 +22,27 @@ const CONTAINER_BLOCKS = [
 ];
 
 describe("fiche vente : grilles pilotées par la largeur de leur bloc", () => {
-  it("met travaux et financement l'un sous l'autre, en pleine largeur", () => {
+  it("met les blocs d'une partie, travaux et financement compris, l'un sous l'autre", () => {
     const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
-    expect(layout).not.toMatch(/\.pair\b/);
-    expect(rule(layout, ".stack")).not.toContain("grid-template-columns");
+    for (const stack of [".part", ".foldContent"]) {
+      expect(rule(layout, stack)).toContain("display: grid");
+      expect(rule(layout, stack)).not.toContain("grid-template-columns");
+    }
     const section = read("src/components/sale-detail/SaleDetailWorksFinancingSection.tsx");
-    expect(section).toContain('<DetailSection id="travaux-financement">');
-    expect(section).toContain("layoutStyles.stack");
     expect(section.indexOf("<ListingWorks")).toBeLessThan(section.indexOf("<FinancingSimulator"));
   });
 
-  it("imprime toutes les étapes, même sur la largeur d'un téléphone", () => {
+  it("imprime les blocs repliés ouverts, sans panneau collant", () => {
     const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
-    expect(layout).toMatch(
-      /@media screen and \(max-width: 1023\.98px\) \{\s*\.step:not\(\[data-active\]\) \{\s*display: none;/,
-    );
+    const print = layout.slice(layout.indexOf("@media print"));
+    expect(print).toMatch(/\.fold:not\(:has\(\.deferred\)\)::details-content \{\s*display: block;/);
+    expect(print).toMatch(/\.deferred \{\s*display: none;/);
+    expect(print).toMatch(/\.decision \{\s*position: static;/);
   });
 
-  it("fait de chaque section un conteneur de requêtes", () => {
+  it("fait de chaque partie un conteneur de requêtes", () => {
     const layout = read("src/components/sale-detail/SaleDetailLayout.module.css");
-    expect(rule(layout, ".sectionContent")).toContain("container-type: inline-size");
+    expect(rule(layout, ".part")).toContain("container-type: inline-size");
   });
 
   it.each(CONTAINER_BLOCKS)("%s : requêtes de conteneur, aucune largeur d'écran", (path) => {
@@ -78,7 +79,7 @@ describe("fiche vente : grilles pilotées par la largeur de leur bloc", () => {
   it("règle les scénarios de travaux, la procédure et l'avocat sur leur conteneur", () => {
     const scenarios = read("src/components/bid-ceiling/BidCeilingWorks.tsx");
     expect(scenarios).toContain("@container");
-    expect(scenarios).toContain("@md:grid-cols-2 @2xl:grid-cols-4");
+    expect(scenarios).toContain("@md:grid-cols-2 @5xl:grid-cols-4");
     expect(scenarios).not.toMatch(/\blg:grid-cols-4\b/);
     expect(scenarios).not.toMatch(/text-\[1[01]px\]/);
 

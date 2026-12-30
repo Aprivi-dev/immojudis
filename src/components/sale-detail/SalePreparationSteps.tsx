@@ -318,7 +318,7 @@ export function preparationSteps({
 }
 
 /**
- * La liste des étapes de l'étape « Démarches », chacune menant au bloc de la fiche qui l'aide. Au
+ * La liste des étapes de la partie « Démarches », chacune menant au bloc de la fiche qui l'aide. Au
  * tribunal : visite, pièces, enchère plafond, avocat, garantie, audience, délai de surenchère et
  * paiement. Ailleurs : visites, pièces et organisateur. Rien pour une vente passée, reportée ou
  * annulée (le cadre de `#rendez-vous` le dit) ; une vente aux enchères en cours garde sa liste.
@@ -342,14 +342,9 @@ export function SalePreparationSteps({
 
   return (
     <section id="sale-timeline" className={styles.card} aria-labelledby="sale-timeline-title">
-      <div className={styles.cardHead}>
-        <h3 id="sale-timeline-title" className="title-row">
-          {preparationStepsTitle(procedure.venueType)}
-        </h3>
-        <a href="#rendez-vous" className="text-action">
-          Toutes les démarches
-        </a>
-      </div>
+      <h3 id="sale-timeline-title" className="title-row">
+        {preparationStepsTitle(procedure.venueType)}
+      </h3>
       <ol className={styles.timeline}>
         {steps.map((step) => {
           const check = checks && checkable(step.id) ? step.id : null;

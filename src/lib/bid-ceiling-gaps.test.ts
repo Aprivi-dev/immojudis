@@ -50,9 +50,9 @@ describe("droit partiel mentionné par l'annonce", () => {
   });
 
   it("ne demande jamais de compléter", () => {
-    expect(ceilingGapText(refused)).toBe(`Non calculé : ${PARTIAL_RIGHTS_MENTION}`);
+    expect(ceilingGapText(refused)).toBe(`Non calculé\u00a0: ${PARTIAL_RIGHTS_MENTION}`);
     expect(ceilingGapText({ kind: "incomplete", reason: "surface manquante" })).toBe(
-      "À compléter : surface manquante",
+      "À compléter\u00a0: surface manquante",
     );
   });
 });

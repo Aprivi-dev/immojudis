@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { buildStructuredDescription } from "@/lib/sale-description";
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
@@ -9,11 +10,12 @@ import {
   ListingActions,
   ListingDescription,
   ListingLocation,
-  ListingOverview,
   ListingPracticalDetails,
   SaleDetailHeading,
 } from "./SaleListing";
 import { ListingBudget } from "./ListingBudget";
+import { DecisionRow, SaleDecisionPanel } from "./SaleDecisionPanel";
+import { SaleDetailChecksSection } from "./SaleDetailChecksSection";
 import { SALE_DATA_RELIABILITY_NOTE } from "@/lib/sale-data-reliability";
 
 vi.mock("@/components/FavoriteButton", () => ({
@@ -23,6 +25,7 @@ vi.mock("@/components/MapboxPreviewButton", () => ({
   MapboxPreviewButton: ({ label }: { label: string }) => <button>{label}</button>,
 }));
 vi.mock("@/components/MapThumbnail", () => ({ MapThumbnail: () => <div>Carte</div> }));
+vi.mock("./ExcludedPointsReviewLazy", () => ({ ExcludedPointsReviewLazy: () => null }));
 vi.mock("@/components/StreetViewDialog", () => ({ StreetViewDialog: () => null }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -42,6 +45,13 @@ const notary = () =>
     tribunal_name: "Stale court data",
     lawyer_name: "Étude du Centre",
   });
+
+/** La ligne du panneau de décision dont le libellé commence ainsi. */
+const factRow = (label: RegExp, container: HTMLElement = document.body) =>
+  [...container.querySelectorAll("dt")].find((dt) => label.test(dt.textContent ?? ""))
+    ?.parentElement ?? null;
+/** La ligne de la date : « Audience », « Date » ou « Échéance annoncée ». */
+const dateRow = (container?: HTMLElement) => factRow(/annoncée/, container);
 
 describe("readable listing sections", () => {
   it("does not promote a stale generated description over current dossier facts", () => {
@@ -146,8 +156,8 @@ describe("readable listing sections", () => {
       sale_procedure: { sale_window: { opens_at, closes_at: "2099-06-20T08:00:00Z" } },
     };
     const lead = (sale: AuctionSale, props = {}) => {
-      const { container, unmount } = render(<ListingOverview sale={sale} {...props} />);
-      const text = container.querySelector("dl > div")!.textContent;
+      const { container, unmount } = render(<SaleDecisionPanel sale={sale} {...props} />);
+      const text = dateRow(container)!.textContent;
       unmount();
       return text;
     };
@@ -169,8 +179,8 @@ describe("readable listing sections", () => {
     const closing = (closes_at: string, sale_venue_type: "notary" | "state" = "notary") => {
       const sale_procedure = { sale_window: { opens_at, closes_at } };
       const sale = { ...notary(), sale_venue_type, sale_date: opens_at, sale_procedure };
-      const lead = render(<ListingOverview sale={sale} />);
-      const text = lead.container.querySelector("dl > div")!.textContent;
+      const lead = render(<SaleDecisionPanel sale={sale} />);
+      const text = dateRow(lead.container)!.textContent;
       lead.unmount();
       const details = render(<ListingPracticalDetails sale={sale} />);
       const row = details.getByText("Clôture").parentElement!.textContent;
@@ -196,8 +206,8 @@ describe("readable listing sections", () => {
       sale_date: "2099-06-17T12:00:00Z",
       sale_procedure: { sale_window },
     };
-    const { container } = render(<ListingOverview sale={sale} />);
-    expect(container.querySelector("dl > div")!.textContent).toMatch(/17 juin 2099 à 14\sh\s00/);
+    render(<SaleDecisionPanel sale={sale} />);
+    expect(dateRow()!.textContent).toMatch(/17 juin 2099 à 14\sh\s00/);
   });
 
   it("shows both boundaries of a multi-day bidding window in Paris time", () => {
@@ -238,7 +248,7 @@ describe("readable listing sections", () => {
 
   it("leads with the starting price and four essential facts", () => {
     // Une audience à venir : la garantie n'est pas rappelée pour une vente passée.
-    render(<ListingOverview sale={item({ sale_date: "2099-06-15T09:30:00+02:00" })} />);
+    render(<SaleDecisionPanel sale={item({ sale_date: "2099-06-15T09:30:00+02:00" })} />);
     expect(screen.getByRole("region", { name: "Synthèse de la vente" })).toBeTruthy();
     const terms = screen.getAllByRole("term").map((term) => term.textContent);
     expect(terms).toEqual(
@@ -255,48 +265,42 @@ describe("readable listing sections", () => {
     expect(screen.getByRole("link", { name: /rendez-vous/i }).getAttribute("href")).toBe(
       "#rendez-vous",
     );
-    // Ligne fixe sous les données clés (juridique-rgpd du 14/11/2026), comme sur la fiche publique.
-    expect(screen.getByRole("region", { name: "Synthèse de la vente" }).textContent).toContain(
-      "Les données de cette fiche viennent de l’annonce, des pièces ou de réponses de professionnels. Comme toute donnée de la fiche, elles sont à confirmer dans le cahier des conditions de vente (ou le cahier des charges d’une vente notariale) et les pièces officielles, qui seuls font foi.",
-    );
   });
   it("presents the guarantee computed by the court rule as to be confirmed", () => {
     // Rien de publié : le minimum légal calculé sur la mise à prix de l'exemple.
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           sale_date: "2099-06-15T09:30:00+02:00",
           source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: undefined },
         })}
       />,
     );
-    const guarantee = screen.getByText("9 500 €").closest("dd");
+    const guarantee = factRow(/^Garantie pour enchérir/);
 
     expect(guarantee?.textContent).toMatch(
-      /10\s%\sde la mise à prix, 3\s000\s€ minimum : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat/,
+      /9\s500\s€10\s%\sde la mise à prix, 3\s000\s€ minimum : à confirmer dans le cahier$/,
     );
-    expect(guarantee?.textContent).not.toContain("montant indiqué pour cette vente");
+    expect(guarantee?.textContent).not.toMatch(/montant indiqué pour cette vente/i);
   });
   it("presents the amount published by the listing, not the computed minimum", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           sale_date: "2099-06-15T09:30:00+02:00",
           source_blocks: { ...EXAMPLE_SALE.source_blocks, consignation: 12_000 },
         })}
       />,
     );
-    const guarantee = screen.getByText("12 000 €").closest("dd");
-
-    expect(guarantee?.textContent).toContain(
-      "montant indiqué dans l’annonce : à confirmer dans le cahier, chèque de banque ou caution bancaire irrévocable remis à votre avocat",
+    expect(factRow(/^Garantie pour enchérir/)?.textContent).toMatch(
+      /12\s000\s€Montant indiqué dans l’annonce : à confirmer dans le cahier$/,
     );
     expect(screen.queryByText("9 500 €")).toBeNull();
   });
   it("presents a guarantee read for this sale as indicated for it", () => {
     const procedure = EXAMPLE_SALE.source_blocks.sale_procedure;
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           sale_date: "2099-06-15T09:30:00+02:00",
           sale_procedure: {
@@ -316,12 +320,12 @@ describe("readable listing sections", () => {
       />,
     );
 
-    expect(screen.getByText("12 000 €").closest("dd")?.textContent).toContain(
-      "montant indiqué pour cette vente, chèque de banque ou caution bancaire irrévocable remis à votre avocat",
+    expect(factRow(/^Garantie pour enchérir/)?.textContent).toMatch(
+      /12\s000\s€Montant indiqué pour cette vente$/,
     );
   });
-  it("keeps the bid ceiling, the price scenario and the surface out of the hero", () => {
-    const { container } = render(<ListingOverview sale={item()} />);
+  it("keeps the bid ceiling, the price scenario and the surface out of the panel until a ceiling is given", () => {
+    const { container } = render(<SaleDecisionPanel sale={item()} />);
 
     expect(container.textContent).not.toMatch(/plafond/i);
     expect(screen.queryByText("Voir le scénario de prix")).toBeNull();
@@ -329,14 +333,15 @@ describe("readable listing sections", () => {
     expect(screen.queryByText("Surface Carrez")).toBeNull();
   });
   it("shows the venue instead of the guarantee outside the court", () => {
-    render(<ListingOverview sale={notary()} />);
+    render(<SaleDecisionPanel sale={notary()} />);
 
     const terms = screen.getAllByRole("term").map((term) => term.textContent);
     expect(terms).not.toContain("Garantie pour enchérir");
+    expect(factRow(/^Vente notariale$/)?.textContent).toContain("Étude du Centre");
   });
   it("shows a source icon beside each key value without upgrading an unverified value", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           occupancy_status: "vacant",
           source_checks: { canonical: { checked_at: "2026-09-12T10:00:00Z" } },
@@ -370,7 +375,7 @@ describe("readable listing sections", () => {
     };
 
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({ occupancy_status: "occupied" })}
         aiReviewProjections={[projection]}
       />,
@@ -391,7 +396,7 @@ describe("readable listing sections", () => {
       source_url: "https://avoventes.fr/vente/1",
     };
 
-    render(<ListingOverview sale={item()} aiReviewProjections={[projection]} />);
+    render(<SaleDecisionPanel sale={item()} aiReviewProjections={[projection]} />);
 
     expect(screen.getByText("À confirmer")).toBeTruthy();
     expect(screen.queryByRole("note", { name: /Mise à prix :/ })).toBeNull();
@@ -400,7 +405,7 @@ describe("readable listing sections", () => {
   });
   it("writes « première offre possible » for a sale by offers", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({ starting_price_eur: 100_000 })}
         ceilingWording={{ label: "Offre plafond (simulation)", byOffers: true }}
       />,
@@ -411,12 +416,12 @@ describe("readable listing sections", () => {
     expect(screen.getByText("Plus bas montant que l’on peut proposer, hors frais")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/enchérir jusqu/);
   });
-  it("places the market reference after the price and leads to the preparation", () => {
+  it("places the amounts after the price and leads to the preparation", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item()}
         preparation={{ href: "/login?reason=fiche", label: "Créer un compte gratuit" }}
-        marketReference={<p>Repère marché fourni</p>}
+        amounts={<DecisionRow label="Repère marché">Repère marché fourni</DecisionRow>}
       />,
     );
 
@@ -430,19 +435,18 @@ describe("readable listing sections", () => {
       "/login?reason=fiche",
     );
   });
-  it("gives the key facts, their source and their note before the price and its actions", () => {
+  it("gives the price, then the key facts, then the actions", () => {
     const { container } = render(
-      <ListingOverview
-        sale={item({ source_name: "Avoventes", source_url: "https://avoventes.fr/vente/1" })}
+      <SaleDecisionPanel
+        sale={item()}
         preparation={{ href: "#calculation", label: "Préparer mon enchère" }}
       />,
     );
+    const price = screen.getByText("Prix de départ des enchères, hors frais");
     const facts = screen.getAllByRole("term")[0].closest("dl")!;
-    const note = screen.getByText(SALE_DATA_RELIABILITY_NOTE);
     const actions = container.querySelector<HTMLElement>("[data-hero-actions]")!;
     expect(within(actions).getByRole("link", { name: "Préparer mon enchère" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Source originale/ })).toBeTruthy();
-    const order = [facts, note, actions];
+    const order = [price, facts, actions];
     for (let index = 1; index < order.length; index += 1) {
       expect(
         order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -451,7 +455,7 @@ describe("readable listing sections", () => {
   });
   it("does not show zero or invalid amounts as known property facts", () => {
     const { container } = render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           app_surface_m2: null,
           carrez_surface_m2: null,
@@ -462,7 +466,7 @@ describe("readable listing sections", () => {
         })}
       />,
     );
-    // Le prix et l'occupation : les deux faits que garde le haut de page.
+    // Le prix et l'occupation : les deux faits que garde toujours le panneau.
     expect(screen.getByText("Non renseigné")).toBeTruthy();
     expect(screen.getByText("Non renseignée")).toBeTruthy();
     expect(container.textContent).not.toContain("0 €");
@@ -471,7 +475,7 @@ describe("readable listing sections", () => {
   it("labels absent listing facts without presenting them as pending review", () => {
     const procedure = EXAMPLE_SALE.source_blocks.sale_procedure;
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           title: "Lot",
           property_type: "commercial",
@@ -500,17 +504,11 @@ describe("readable listing sections", () => {
     expect(screen.getByText("Non renseignée")).toBeTruthy();
     expect(screen.getByText("Non renseigné")).toBeTruthy();
     expect(screen.getByText("Date non renseignée")).toBeTruthy();
-    // La ligne fixe sous les données clés (« à confirmer dans le cahier ») vaut pour toute la fiche : ce n'est
-    // pas une valeur présentée comme en cours de relecture.
-    expect(
-      screen
-        .queryAllByText(/en cours de vérification|à confirmer/i)
-        .filter((element) => element.textContent !== SALE_DATA_RELIABILITY_NOTE),
-    ).toEqual([]);
+    expect(screen.queryAllByText(/en cours de vérification|à confirmer/i)).toEqual([]);
   });
   it("offers the preparation first, then the appointments, from the summary", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item()}
         preparation={{ href: "#calculation", label: "Préparer mon enchère" }}
       />,
@@ -556,13 +554,13 @@ describe("readable listing sections", () => {
     const { container } = render(
       <>
         <SaleDetailHeading sale={sale} />
-        <ListingOverview sale={sale} />
+        <SaleDecisionPanel sale={sale} />
       </>,
     );
     const heading = container.querySelector("header")!;
     expect(heading.textContent).toContain(status);
     expect(heading.textContent).not.toContain("audience le");
-    // La case de la date ne répète pas la nouvelle date qu'elle montre déjà.
+    // La ligne de la date ne répète pas la nouvelle date qu'elle montre déjà.
     const fact = screen.getByRole("status").closest("div")!.textContent;
     expect(screen.getByRole("status").textContent).toBe(
       status === "Vente reportée au 12 mars 2099" ? "Vente reportée" : status,
@@ -584,7 +582,7 @@ describe("readable listing sections", () => {
       });
       const { container } = render(
         <>
-          <ListingOverview sale={sale} />
+          <SaleDecisionPanel sale={sale} />
           <ListingPracticalDetails sale={sale} />
         </>,
       );
@@ -598,7 +596,7 @@ describe("readable listing sections", () => {
     const { container } = render(
       <>
         <SaleDetailHeading sale={sale} />
-        <ListingOverview sale={sale} />
+        <SaleDecisionPanel sale={sale} />
       </>,
     );
     const heading = container.querySelector("header")!.textContent;
@@ -609,13 +607,12 @@ describe("readable listing sections", () => {
 
   it("says under the occupation that a tenant or a lease is cited, with the source", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({ occupancy_status: "vacant" })}
         leaseSources={["l’annonce", "la pièce « Procès-verbal descriptif », page 3"]}
       />,
     );
-    const occupation = screen.getByText("Occupation").closest("div")!;
-    expect(occupation.textContent).toContain(
+    expect(factRow(/^Occupation/)!.textContent).toContain(
       "Un locataire ou un bail est pourtant cité dans l’annonce et dans la pièce « Procès-verbal descriptif », page 3.",
     );
   });
@@ -667,7 +664,7 @@ describe("readable listing sections", () => {
   });
   it("prioritizes the domanial procedure when no price is published", () => {
     const { container } = render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           sale_venue_type: "state",
           sale_procedure: null,
@@ -677,9 +674,11 @@ describe("readable listing sections", () => {
         })}
       />,
     );
-    expect(screen.getByText(/^Vente de l’État · /)).toBeTruthy();
-    expect(screen.getByText(/Prix non publié/)).toBeTruthy();
-    expect(container.textContent).not.toContain("Prix de départ, hors frais");
+    expect(factRow(/^Vente de l’État$/)).toBeTruthy();
+    expect(screen.getByText("Prix publié")).toBeTruthy();
+    expect(screen.getByText("Non publié")).toBeTruthy();
+    expect(screen.getByText("Consultez les conditions de cession")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Prix de départ|Mise à prix/);
     expect(screen.getByRole("link", { name: /procédure de cession/ }).getAttribute("href")).toBe(
       "#participation",
     );
@@ -779,6 +778,54 @@ describe("readable listing sections", () => {
     view.unmount();
     render(<ListingLocation sale={{ ...flagged, latitude: NaN }} />);
     expect(screen.queryByTestId("location-position-note")).toBeNull();
+  });
+});
+
+describe("SaleDetailChecksSection : ce que valent les données, et l'annonce d'origine", () => {
+  const checks = (
+    values: Partial<AuctionSale> = {},
+    access: "discovery" | "analysis" = "discovery",
+  ) =>
+    render(
+      <SaleDetailChecksSection
+        saleId="sale-1"
+        displaySale={item(values)}
+        access={access}
+        publicDemo={false}
+        userId={undefined}
+        factReliabilities={null}
+        aiReviewProjections={null}
+        aiReviewStatus="ready"
+      />,
+    );
+
+  // Ligne fixe des données de la fiche (juridique-rgpd du 14/11/2026), comme sur la fiche publique.
+  it.each(["discovery", "analysis"] as const)(
+    "écrit la ligne fixe sur les données (%s)",
+    (access) => {
+      checks({}, access);
+      expect(screen.getByText(SALE_DATA_RELIABILITY_NOTE)).toBeTruthy();
+      expect(SALE_DATA_RELIABILITY_NOTE).toBe(
+        "Les données de cette fiche viennent de l’annonce, des pièces ou de réponses de professionnels. Comme toute donnée de la fiche, elles sont à confirmer dans le cahier des conditions de vente (ou le cahier des charges d’une vente notariale) et les pièces officielles, qui seuls font foi.",
+      );
+    },
+  );
+
+  it("mène à l'annonce d'origine, dans un nouvel onglet annoncé", () => {
+    checks({ source_name: "Avoventes", source_url: "https://avoventes.fr/vente/1" });
+    const source = screen.getByRole("link", { name: /^Source originale · .*\(nouvel onglet\)$/ });
+    expect(source.getAttribute("href")).toBe("https://avoventes.fr/vente/1");
+    expect(source.getAttribute("target")).toBe("_blank");
+  });
+
+  it("propose de signaler une erreur sur la fiche et sur le plafond", () => {
+    checks();
+    for (const name of [
+      "Signaler une erreur sur cette fiche",
+      "Signaler une erreur sur le plafond",
+    ]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toContain("sale-1");
+    }
   });
 });
 
@@ -960,7 +1007,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
 
   it("dit la source sous la mise à prix et l'occupation, et borne la date au jour", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           sale_date: future,
           lawyer_fact_sources: [
@@ -971,11 +1018,11 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
         })}
       />,
     );
-    // La date, l'occupation, puis la mise à prix.
-    expect(mentions()).toEqual([DAY, MENTION, MENTION]);
-    const occupancy = screen.getByText("Occupation").closest("div");
-    expect(within(occupancy!).getByTestId("lawyer-fact-source")).toBeTruthy();
-    // « Où consulter le cahier » mène à la section 05 « Pièces du dossier ».
+    // La mise à prix, la date, puis l'occupation.
+    expect(mentions()).toEqual([MENTION, DAY, MENTION]);
+    expect(within(dateRow()!).getByTestId("lawyer-fact-source").textContent).toBe(DAY);
+    expect(within(factRow(/^Occupation/)!).getByTestId("lawyer-fact-source")).toBeTruthy();
+    // « Où consulter le cahier » mène au bloc « Les pièces » du dossier.
     for (const link of screen.getAllByRole("link", { name: "Où consulter le cahier" })) {
       expect(link.getAttribute("href")).toBe("#pieces");
     }
@@ -986,7 +1033,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
 
   it("ne dit rien à côté d'une mise à prix en cours de vérification", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({ sale_date: future, lawyer_fact_sources: [manual("starting_price_eur")] })}
         aiReviewProjections={[blockedPrice]}
       />,
@@ -996,7 +1043,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
 
   it("ne couvre pas une date tirée des modalités de vente", () => {
     render(
-      <ListingOverview
+      <SaleDecisionPanel
         sale={item({
           sale_date: future,
           sale_procedure: {
@@ -1009,37 +1056,31 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
     expect(mentions()).toEqual([]);
   });
 
-  it.each([
-    [{}, "de la mise à prix"],
+  it.each<[Partial<AuctionSale>, RegExp, Partial<ComponentProps<typeof SaleDecisionPanel>>]>([
+    [{}, /^Mise à prix/, {}],
     [
+      {},
+      /^Première offre possible/,
       { ceilingWording: { label: "Offre plafond", byOffers: true } },
-      "de la première offre possible",
     ],
-  ])("nomme le montant quand le panneau d'analyse le remplace (%#)", (props, label) => {
-    render(
-      <ListingOverview
-        sale={item({ lawyer_fact_sources: [manual("starting_price_eur")] })}
-        lead={<div>Votre analyse</div>}
-        {...props}
-      />,
-    );
-    expect(mentions()[0]).toBe(`Source ${label} : ${TAIL}`);
-  });
-
-  it("nomme le prix publié d'une cession de l'État dans le panneau d'analyse", () => {
-    render(
-      <ListingOverview
-        sale={item({
-          sale_venue_type: "state",
-          sale_procedure: null,
-          source_blocks: null,
-          lawyer_fact_sources: [manual("starting_price_eur")],
-        })}
-        lead={<div>Votre analyse</div>}
-      />,
-    );
-    expect(mentions()[0]).toMatch(/^Source du prix publié : avocat poursuivant/);
-  });
+    // Une cession de l'État : son prix publié.
+    [{ sale_venue_type: "state", sale_procedure: null, source_blocks: null }, /^Prix publié/, {}],
+  ])(
+    "la dit dans la ligne du prix quand le plafond est en tête du panneau (%#)",
+    (values, label, props) => {
+      render(
+        <SaleDecisionPanel
+          sale={item({ ...values, lawyer_fact_sources: [manual("starting_price_eur")] })}
+          lead={<div>Votre analyse</div>}
+          {...props}
+        />,
+      );
+      expect(mentions()).toHaveLength(1);
+      expect(within(factRow(label)!).getByTestId("lawyer-fact-source").textContent).toMatch(
+        /^Source : avocat poursuivant, message du 12\/11\/2026\. À confirmer dans /,
+      );
+    },
+  );
 
   it("dit sous le titre l'origine du type de bien et de la surface qu'il montre", () => {
     render(
@@ -1056,7 +1097,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
     );
     expect(mentions()).toEqual([]);
     demo.unmount();
-    render(<ListingOverview sale={item({ sale_date: future })} />);
+    render(<SaleDecisionPanel sale={item({ sale_date: future })} />);
     expect(mentions()).toEqual([]);
   });
 });

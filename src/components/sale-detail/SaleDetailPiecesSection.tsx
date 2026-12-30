@@ -1,27 +1,26 @@
 "use client";
 
-import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
+import { Fold, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import { DocumentReadingSection } from "@/components/sale-detail/DocumentReadingSection";
 import { DossierQuestionSection } from "@/components/sale-detail/DossierQuestionSection";
 import { ListingGapsSection } from "@/components/sale-detail/ListingGapsSection";
 import { SaleDocumentsSection } from "@/components/sale-detail/SaleDetailSections";
+import { CLOSED_FOR_SALE_TEXT } from "@/components/sale-detail/UnlockCallToAction";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import { collectSaleDocuments } from "@/lib/sale-documents";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { cahierConsultationLine } from "@/lib/sale-procedure-labels";
 import type { AuctionSale } from "@/lib/types";
-import layoutStyles from "./SaleDetailLayout.module.css";
 
 /**
- * Section 03 de la fiche, « Pièces du dossier » : où consulter le cahier (cible du lien « Où consulter le cahier »
- * des mentions de l'avocat poursuivant, même ligne que la fiche publique), les pièces transmises par l'avocat
+ * « Les pièces » du dossier, repliées : où consulter le cahier (cible du lien « Où consulter le cahier » des
+ * mentions de l'avocat poursuivant, même ligne que la fiche publique), les pièces transmises par l'avocat
  * poursuivant (mentionnées sans fichier, `sale.lawyer_pieces`), la liste des pièces, leur lecture, les écarts
  * avec l'annonce et les questions libres au dossier.
  */
 export function SaleDetailPiecesSection({
   saleId,
   sale,
-  documentsOpen,
-  onDocumentsOpenChange,
   locked,
   force,
   readingEnabled,
@@ -30,8 +29,6 @@ export function SaleDetailPiecesSection({
 }: {
   saleId: string;
   sale: AuctionSale;
-  documentsOpen: boolean;
-  onDocumentsOpenChange: (open: boolean) => void;
   locked: boolean;
   /** Une ancre a demandé la section : ses blocs lourds montent sans attendre le défilement. */
   force: boolean;
@@ -40,8 +37,19 @@ export function SaleDetailPiecesSection({
   userKey: string | undefined;
 }) {
   const cahier = cahierConsultationLine(getSaleProcedure(sale));
+  const documentCount = collectSaleDocuments(sale).length;
   return (
-    <DetailSection id="pieces">
+    <Fold
+      id="pieces"
+      title="Les pièces"
+      summary={
+        documentCount > 0
+          ? `${documentCount} pièce${documentCount > 1 ? "s" : ""}, leur lecture et les écarts avec l’annonce`
+          : locked && (sale.document_count ?? 0) > 0
+            ? CLOSED_FOR_SALE_TEXT
+            : "Aucune pièce attachée à cette annonce"
+      }
+    >
       {cahier ? (
         <p className="max-w-[78ch] leading-relaxed text-ink-soft">
           <b className="font-semibold text-brand-navy">Cahier des conditions de vente</b> : {cahier}
@@ -62,34 +70,27 @@ export function SaleDetailPiecesSection({
           </p>
         </div>
       ) : null}
-      <SaleDocumentsSection
-        sale={sale}
-        open={documentsOpen}
-        onOpenChange={onDocumentsOpenChange}
-        locked={locked}
-      />
-      <div className={`grid ${layoutStyles.sectionGroup}`}>
-        <WhenNear force={force} placeholder="Lecture des pièces du dossier…">
-          <DocumentReadingSection
-            saleId={saleId}
-            enabled={readingEnabled}
-            access={access}
-            userKey={userKey}
-          />
-          <ListingGapsSection
-            saleId={saleId}
-            enabled={readingEnabled}
-            access={access}
-            userKey={userKey}
-          />
-          <DossierQuestionSection
-            saleId={saleId}
-            enabled={readingEnabled}
-            access={access}
-            userKey={userKey}
-          />
-        </WhenNear>
-      </div>
-    </DetailSection>
+      <SaleDocumentsSection sale={sale} locked={locked} />
+      <WhenNear force={force} placeholder="Lecture des pièces du dossier…">
+        <DocumentReadingSection
+          saleId={saleId}
+          enabled={readingEnabled}
+          access={access}
+          userKey={userKey}
+        />
+        <ListingGapsSection
+          saleId={saleId}
+          enabled={readingEnabled}
+          access={access}
+          userKey={userKey}
+        />
+        <DossierQuestionSection
+          saleId={saleId}
+          enabled={readingEnabled}
+          access={access}
+          userKey={userKey}
+        />
+      </WhenNear>
+    </Fold>
   );
 }
