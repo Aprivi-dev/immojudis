@@ -14,7 +14,7 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
  * 20261103100000).
  */
 export const ANALYSIS_TRIAL_DAYS = 7 as const;
-/** Approved local commercial contract: 18 EUR TTC billed every month. */
+/** Approved local commercial contract, TTC, billed every month. */
 export const ANALYSIS_RECURRING_PRICE_CENTS = 1_800 as const;
 export const ANALYSIS_RECURRING_CURRENCY = "eur" as const;
 export const ANALYSIS_RECURRING_INTERVAL = "month" as const;
@@ -27,18 +27,17 @@ export const ANALYSIS_TRIAL_OFFER_CODE = "analyse_subscription_trial_7_days" as 
 export const ANALYSIS_SUBSCRIPTION_OFFER_CODE = "analyse_subscription_recurring" as const;
 export const ANALYSIS_SUBSCRIPTION_BILLING_MODEL = "subscription_recurring" as const;
 
-export const DEFAULT_ANALYSIS_OFFER_LABEL = "18 € TTC / mois";
+export const DEFAULT_ANALYSIS_OFFER_LABEL = `${ANALYSIS_RECURRING_PRICE_CENTS / 100} € TTC / mois`;
 
 /**
- * Achat du déblocage d'une vente à l'unité (lot 3) : 9 € TTC, paiement
- * unique, un seul prix et sans pack. Source unique du montant : le Price Stripe est contrôlé contre
+ * Achat du déblocage d'une vente à l'unité (lot 3) : paiement unique, un seul prix et sans pack. Source unique du montant : le Price Stripe est contrôlé contre
  * lui (`resolveConfiguredSaleUnlockPrice`), le webhook n'accorde rien pour un autre montant et les
  * textes affichent `SALE_UNLOCK_PRICE_LABEL`. La base fixe la même valeur
  * (`app_private.sale_unlock_purchase_amount_cents()`, comparée par un test).
  */
 export const SALE_UNLOCK_PRICE_CENTS = 900 as const;
 export const SALE_UNLOCK_CURRENCY = "eur" as const;
-export const SALE_UNLOCK_PRICE_LABEL = "9 € TTC";
+export const SALE_UNLOCK_PRICE_LABEL = `${SALE_UNLOCK_PRICE_CENTS / 100} € TTC`;
 /** Code d'offre enregistré avec l'acceptation commerciale de l'achat à l'unité. */
 export const SALE_UNLOCK_OFFER_CODE = "sale_unlock_unit" as const;
 

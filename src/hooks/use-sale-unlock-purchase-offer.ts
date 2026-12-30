@@ -14,7 +14,7 @@ export type SaleUnlockPurchaseOfferState =
       status: "ready";
       /** L'abonnement Analyse se souscrit vraiment. */
       analysisOpen: boolean;
-      /** Libellé public de l'abonnement, « 18 € TTC / mois ». */
+      /** Libellé public de l'abonnement. */
       analysisLabel: string;
       /** Prix mensuel lu dans ce libellé, en centimes ; `null` s'il ne s'y lit pas. */
       analysisCents: number | null;

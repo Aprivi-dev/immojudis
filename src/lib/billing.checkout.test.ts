@@ -432,7 +432,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
         plan: "analyse",
         consent,
       }),
-    ).rejects.toThrow(/18 € \/ mois/);
+    ).rejects.toThrow(/18 € TTC \/ mois/);
     await expect(
       createPlanCheckoutSession({
         auth: buildAuthContext(),

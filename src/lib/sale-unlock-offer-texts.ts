@@ -3,7 +3,7 @@
  * l'achat (`sale-unlock-purchase-texts.ts`, bloc d'achat de la fiche) : /offres ne charge que ceux-ci.
  */
 
-/** Un montant en centimes, écrit comme un prix : « 9 € », « 40,50 € ». */
+/** Un montant en centimes, écrit comme un prix : « 40 € », « 40,50 € ». */
 export function formatEuroCents(cents: number): string {
   return new Intl.NumberFormat("fr-FR", {
     style: "currency",
@@ -15,7 +15,7 @@ export function formatEuroCents(cents: number): string {
 
 /**
  * Le plus petit nombre de ventes à l'unité dont le total dépasse le prix d'un mois d'abonnement
- * (9 € et 18 € : 3, car 2 × 9 € = 18 €). `null` quand un montant manque ou n'est pas un prix positif : aucune comparaison n'est dite.
+ * (12 € et 24 € : 3, car deux ventes coûtent autant que le mois). `null` quand un montant manque ou n'est pas un prix positif : aucune comparaison n'est dite.
  */
 export function subscriptionCheaperFrom({
   unitCents,

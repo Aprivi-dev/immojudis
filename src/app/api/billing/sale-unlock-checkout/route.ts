@@ -17,7 +17,7 @@ const bodySchema = z.object({
 });
 
 /**
- * Ouvre la session Stripe Checkout de l'achat du déblocage d'une vente (9 € TTC). Réponses :
+ * Ouvre la session Stripe Checkout de l'achat du déblocage d'une vente. Réponses :
  * `{ url }` ; 409 `{ error, code }` quand la base refuse l'achat (`code` : voir
  * `SALE_UNLOCK_PURCHASE_REFUSAL_CODES`) ; 503 quand l'achat n'est pas ouvert. Le déblocage n'est
  * accordé que par le webhook Stripe.

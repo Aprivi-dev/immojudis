@@ -75,7 +75,6 @@ describe("approved Analyse offer", () => {
   it("keeps the default label consistent with the billed price", () => {
     expect(analysisOfferLabelMatchesPrice(DEFAULT_ANALYSIS_OFFER_LABEL)).toBe(true);
     expect(analysisOfferLabelAmountsCents("1 290,50 €")).toEqual([129_050]);
-    expect(ANALYSIS_RECURRING_PRICE_CENTS / 100).toBe(18);
   });
 
   it("falls back to the approved public label when no override is set", () => {

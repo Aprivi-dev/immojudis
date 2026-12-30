@@ -84,7 +84,7 @@ type WithdrawnPurchase = { paidAt: string; amountCents: number };
  * Contrat visé par une rétractation, tel que la page « Renoncer au contrat » l'affiche et que l'accusé de
  * réception le reprend. Chaque donnée est nulle quand elle est inconnue (demande déposée avant qu'elle soit
  * inscrite, ou valeur illisible) : le contrat est alors désigné sans elle, jamais avec une valeur fausse.
- * - abonnement : date de souscription et prix mensuel affiché (« 18 € TTC / mois ») ;
+ * - abonnement : date de souscription et prix mensuel affiché ;
  * - achat : date de paiement et prix payé, et la ligne de la vente (type de bien, ville, audience).
  */
 export type WithdrawalTarget =

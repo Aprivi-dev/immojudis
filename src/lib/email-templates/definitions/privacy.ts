@@ -57,7 +57,8 @@ const acknowledgement: EmailTemplateDefinition = {
   async sample() {
     const { buildPrivacyRequestAcknowledgementMessage } =
       await import("@/lib/privacy-request-emails");
-    const { SALE_UNLOCK_PRICE_CENTS } = await import("@/lib/analysis-offer");
+    const { DEFAULT_ANALYSIS_OFFER_LABEL, SALE_UNLOCK_PRICE_CENTS } =
+      await import("@/lib/analysis-offer");
     const envelope = { from: SAMPLE_FROM, to: SAMPLE_RECIPIENT, appUrl: SAMPLE_APP_URL };
     return [
       variantFromMessage(
@@ -74,7 +75,7 @@ const acknowledgement: EmailTemplateDefinition = {
             withdrawal: {
               kind: "subscription",
               subscribedAt: "2026-11-14T10:20:00Z",
-              priceLabel: "18 € TTC / mois",
+              priceLabel: DEFAULT_ANALYSIS_OFFER_LABEL,
             },
             message: "Je me rétracte de l’abonnement souscrit le 14 novembre.\nMerci.",
           },
