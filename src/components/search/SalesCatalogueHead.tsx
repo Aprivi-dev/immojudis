@@ -1,20 +1,33 @@
 import type { ReactNode } from "react";
+import { departmentRegionName } from "@/lib/department-geography";
 import { departmentFromCode } from "@/lib/department-pages";
+import { resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 
+/** Un lieu saisi, tel que la recherche le lit : « dans le département Gironde (33) », pas « à 33 ». */
+function writtenPlacePhrase(text: string): string {
+  const scope = resolveFrenchGeoSearch(text);
+  if (scope.kind === "empty") return "";
+  if (scope.kind === "postal_code") return ` au code postal ${scope.postalCode}`;
+  if (scope.kind === "text") return ` à ${scope.text}`;
+  const departments = scope.departments.flatMap((code) => departmentFromCode(code) ?? []);
+  // Une région d'outre-mer n'a qu'un département, du même nom.
+  if (departments.length === 1) {
+    return ` dans le département ${departments[0].name} (${departments[0].code})`;
+  }
+  return scope.kind === "region"
+    ? ` dans la région ${departmentRegionName(scope.departments[0])}`
+    : ` dans les départements ${departments.map(({ code }) => code).join(", ")}`;
+}
+
 /**
- * Complément du titre selon la zone cherchée : la ville, le département par son nom (« dans le
- * département Gironde (33) », pas « 33 »), la saisie libre, et la zone de la carte quand elle borne la
- * recherche ; vide pour la France entière.
+ * Complément du titre selon la zone cherchée : la ville, sinon le département, la région ou le code
+ * postal, et la zone de la carte quand elle borne la recherche ; vide pour la France entière.
  */
 export function cataloguePlacePhrase(search: SalesSearchParams): string {
-  const department = search.city ? null : departmentFromCode(search.department);
-  const location = search.city || search.department || search.query;
-  const place = department
-    ? ` dans le département ${department.name} (${department.code})`
-    : location
-      ? ` à ${location}`
-      : "";
+  const place = search.city
+    ? ` à ${search.city}`
+    : writtenPlacePhrase(search.department || search.query || "");
   return search.viewport ? `${place} dans la zone de la carte` : place;
 }
 

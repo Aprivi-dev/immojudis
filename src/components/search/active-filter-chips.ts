@@ -1,3 +1,4 @@
+import { validCalendarDay } from "@/lib/calendar-day";
 import { formatNumericDate, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { compactPrice } from "@/lib/format/compact-price";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
@@ -5,6 +6,7 @@ import { saleTypeFilterLabel } from "@/lib/sale-types";
 import { cityDepartmentConflict } from "@/lib/search/search-filters";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import { YIELD_CRITERIA_SCOPE_SHORT, yieldOccupancyConflict } from "@/lib/yield-criteria";
+import type { SearchDraft } from "./search-page-state";
 
 /** Un critère actif de la recherche, avec de quoi le retirer seul. */
 export type ActiveFilterChip = {
@@ -98,6 +100,16 @@ function range<T extends string | number>(
 /** « 01/03/2027 à 31/03/2027 », « dès 01/03/2027 »… ; `null` sans date choisie. */
 export function saleDateRangeLabel(min: string | undefined, max: string | undefined) {
   return range(min || undefined, max || undefined, formatNumericDate);
+}
+
+/** Le même texte pour les dates en cours de saisie : une année incomplète n'y figure pas. */
+export function draftDatesLabel({
+  minSaleDate,
+  maxSaleDate,
+}: Pick<SearchDraft, "minSaleDate" | "maxSaleDate">): string | null {
+  const min = validCalendarDay(minSaleDate);
+  const max = validCalendarDay(maxSaleDate);
+  return min && max && min > max ? "Dates à corriger" : saleDateRangeLabel(min, max);
 }
 
 /**

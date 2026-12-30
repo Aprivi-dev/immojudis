@@ -7,9 +7,9 @@ import {
   draftToSearch,
   emptySearchDraft,
   historyModeForDraftChange,
-  priceRangeError,
+  draftRangeError,
   searchToDraft,
-  surfaceRangeError,
+  saleDatesError,
   typeDraftNumber,
   type DraftNumberField,
   type SearchDraft,
@@ -92,8 +92,9 @@ describe("saisie des nombres", () => {
   });
 });
 
-describe("priceRangeError", () => {
-  const range = (minPrice: string, maxPrice: string) => priceRangeError({ minPrice, maxPrice });
+describe("draftRangeError : mise à prix", () => {
+  const range = (minPrice: string, maxPrice: string) =>
+    draftRangeError({ ...emptySearchDraft(), minPrice, maxPrice }, "maxPrice");
 
   it("dit que la mise à prix minimum dépasse le maximum", () => {
     expect(range("300000", "100000")).toBe("La mise à prix minimum dépasse le maximum");
@@ -112,8 +113,9 @@ describe("priceRangeError", () => {
   });
 });
 
-describe("surfaceRangeError", () => {
-  const range = (minSqft: string, maxSqft: string) => surfaceRangeError({ minSqft, maxSqft });
+describe("draftRangeError : surface", () => {
+  const range = (minSqft: string, maxSqft: string) =>
+    draftRangeError({ ...emptySearchDraft(), minSqft, maxSqft }, "minSqft");
 
   it("dit que la surface minimum dépasse le maximum", () => {
     expect(range("120", "60")).toBe("La surface minimum dépasse le maximum");
@@ -125,6 +127,33 @@ describe("surfaceRangeError", () => {
     expect(range("60", "")).toBeNull();
     expect(range("", "60")).toBeNull();
     expect(range("abc", "60")).toBeNull();
+  });
+});
+
+describe("bornes inversées", () => {
+  it("garde la dernière fourchette cohérente : la frappe de « 300000 » passe par « 3 », « 30 »…", () => {
+    const applied = { minPrice: 50_000, maxPrice: 200_000, minSqft: 40, maxSqft: 90 };
+    const draft = { ...searchToDraft(applied), maxPrice: "30", minSqft: "120" };
+    expect(draftToSearch(draft, applied)).toMatchObject(applied);
+    expect(draftToSearch({ ...draft, maxPrice: "300000" }, applied).maxPrice).toBe(300_000);
+  });
+
+  it("garde aussi les dates appliquées, et le dit", () => {
+    const applied = { minSaleDate: "2027-01-05" };
+    const draft = { ...searchToDraft(applied), maxSaleDate: "2026-12-31" };
+    expect(draftToSearch(draft, applied)).toMatchObject(applied);
+    expect(draftToSearch(draft, applied).maxSaleDate).toBeUndefined();
+    expect(saleDatesError(draft)).toBe("La date de début dépasse la date de fin");
+  });
+});
+
+describe("année en cours de frappe", () => {
+  it.each(["0002-02-28", "0020-02-28", "0202-02-28"])("%s n'est pas une date", (maxSaleDate) => {
+    const draft = { ...emptySearchDraft(), minSaleDate: "2027-01-05", maxSaleDate };
+    const search = draftToSearch(draft, {});
+    expect(search.minSaleDate).toBe("2027-01-05");
+    expect(search.maxSaleDate).toBeUndefined();
+    expect(saleDatesError(draft)).toBe("Écrivez les quatre chiffres de l’année");
   });
 });
 

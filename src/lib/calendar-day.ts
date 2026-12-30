@@ -5,7 +5,8 @@
  */
 
 const DAY_MS = 86_400_000;
-const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** Une année qui commence par zéro est une année en cours de frappe (« 0202 » avant « 2027 »). */
+const DATE_KEY = /^([1-9]\d{3})-(\d{2})-(\d{2})$/;
 
 /** Minuit UTC du jour « AAAA-MM-JJ », ou `null` si ce n'est pas un jour du calendrier. */
 function dateKeyUtc(day: string): number | null {

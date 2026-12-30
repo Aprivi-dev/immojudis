@@ -65,7 +65,7 @@ export function MobileMapToggle({
         onClick={onOpenMap}
         onPointerDown={onPreloadMap}
         onTouchStart={onPreloadMap}
-        className={`pointer-events-auto ${scrolled ? "inline-flex" : "hidden"} h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-navy px-5 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-brand-navy-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft`}
+        className={`pointer-events-auto ${scrolled ? "inline-flex" : "hidden"} h-12 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/60 bg-brand-navy px-5 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-brand-navy-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft`}
       >
         <Map className="h-[18px] w-[18px]" aria-hidden />
         Voir sur la carte

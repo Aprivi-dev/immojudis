@@ -18,6 +18,19 @@ describe("cataloguePlacePhrase", () => {
     expect(cataloguePlacePhrase({ city: "Marseille", department: "13" })).toBe(" à Marseille");
   });
 
+  it.each([
+    ["Gironde", " dans le département Gironde (33)"],
+    ["33", " dans le département Gironde (33)"],
+    ["Île-de-France", " dans la région Île-de-France"],
+    ["paca", " dans la région Provence-Alpes-Côte d'Azur"],
+    ["La Réunion", " dans le département La Réunion (974)"],
+    ["Gers et Landes", " dans les départements 32, 40"],
+    ["33000", " au code postal 33000"],
+    ["Vieux Lyon", " à Vieux Lyon"],
+  ])("nomme le lieu saisi « %s »", (query, phrase) => {
+    expect(cataloguePlacePhrase({ query })).toBe(phrase);
+  });
+
   it("dit que la carte borne la recherche", () => {
     expect(cataloguePlacePhrase({ viewport: { north: 1, south: 0, east: 1, west: 0 } })).toContain(
       "dans la zone de la carte",

@@ -60,6 +60,13 @@ describe("MobileMapToggle", () => {
     window.scrollY = 0;
   });
 
+  it("se détache du pied de page, de la même couleur, par un filet clair", () => {
+    renderBar();
+    expect(screen.getByRole("button", { name: "Voir sur la carte" }).className).toContain(
+      "border-white/60",
+    );
+  });
+
   it("ne précharge rien pour la pastille du comparateur", () => {
     const onPreloadMap = vi.fn();
     renderBar({ onPreloadMap, comparedCount: 2, onOpenComparison: vi.fn() });
