@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AdminLawyerReferralLawyerOption,
@@ -89,15 +89,18 @@ const sentReferral = (status: Delivery["status"], detail: string | null = null) 
     emailDelivery: delivery(status, detail),
   });
 
+let client: QueryClient;
+/** « Actualiser » de l'en-tête de la vue : relit les listes affichées. */
+const refreshView = () => act(() => client.refetchQueries({ type: "active" }));
+
 async function open(
   request: AdminLawyerReferralSummary,
   lawyers: AdminLawyerReferralLawyerOption[] = [LAWYER, OTHER_LAWYER],
 ) {
   mocks.list.mockResolvedValue({ requests: [request], lawyers });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <AdminLawyerReferralRequestsPanel />
     </QueryClientProvider>,
   );
@@ -134,17 +137,17 @@ describe("AdminLawyerReferralRequestsPanel", () => {
 
   it("nomme le bouton d'après son effet : « Envoyer à l'avocat » seulement si un email part", async () => {
     await open(referral());
-    expect(screen.getByRole("button", { name: "Sauvegarder" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeTruthy();
     choose("Statut", "sent_to_lawyer");
     expect(screen.getByRole("button", { name: "Envoyer à l'avocat" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sauvegarder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enregistrer" })).toBeNull();
     choose("Statut", "closed");
-    expect(screen.getByRole("button", { name: "Sauvegarder" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeTruthy();
   });
 
   it("après un envoi réussi, seule une autre assignation renvoie un email", async () => {
     await open(sentReferral("sent"));
-    expect(screen.getByRole("button", { name: "Sauvegarder" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     choose("Avocat référencé", OTHER_LAWYER.id);
     expect(screen.getByRole("button", { name: "Envoyer à l'avocat" })).toBeTruthy();
@@ -164,7 +167,8 @@ describe("AdminLawyerReferralRequestsPanel", () => {
       expect(alert.textContent).toContain(`Motif : ${detail}`);
       expect(alert.className).toContain("text-danger");
       expect(screen.getByText("Email non confirmé").className).toContain("text-danger");
-      expect(document.body.textContent).toContain("Envoyée : —");
+      // Aucune date de transmission tant que l'envoi n'est pas confirmé.
+      expect(document.body.textContent).not.toContain("Transmise :");
 
       mocks.update.mockResolvedValue({
         request: sentReferral("sent"),
@@ -198,7 +202,7 @@ describe("AdminLawyerReferralRequestsPanel", () => {
       request: { ...sentReferral("failed"), status: "closed" },
       emailDelivery: null,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Sauvegarder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Demande avocat mise à jour."));
     expect(mocks.error).not.toHaveBeenCalled();
   });
@@ -302,10 +306,10 @@ describe("AdminLawyerReferralRequestsPanel", () => {
       // Un second clic part de la version à jour : il n'envoie plus l'email.
       await waitFor(() =>
         expect(
-          (screen.getByRole("button", { name: "Sauvegarder" }) as HTMLButtonElement).disabled,
+          (screen.getByRole("button", { name: "Enregistrer" }) as HTMLButtonElement).disabled,
         ).toBe(false),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Sauvegarder" }));
+      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
       await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
       expect(mocks.update.mock.calls[1][0].data).toEqual({
         id: cancelled.id,
@@ -319,11 +323,11 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     it("garde la note non enregistrée d'une version à l'autre et après un échec, jusqu'à un enregistrement réussi", async () => {
       const lostNote = () => screen.queryByText("Votre note non enregistrée : Dossier complet");
       const saveButton = () =>
-        screen.getByRole("button", { name: "Sauvegarder" }) as HTMLButtonElement;
+        screen.getByRole("button", { name: "Enregistrer" }) as HTMLButtonElement;
       await open(referral());
       fireEvent.change(noteField(), { target: { value: "Dossier complet" } });
       mocks.list.mockResolvedValue({ requests: [cancelled], lawyers: [LAWYER] });
-      fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+      await refreshView();
       await waitFor(() => expect(lostNote()).toBeTruthy());
 
       // Une seconde version écarte un autre choix, sans nouvelle note.
@@ -334,7 +338,7 @@ describe("AdminLawyerReferralRequestsPanel", () => {
         updatedAt: "2026-07-06T09:30:00.123456+00:00",
       };
       mocks.list.mockResolvedValue({ requests: [third], lawyers: [LAWYER] });
-      fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+      await refreshView();
       await waitFor(() => expect(noteField().value).toBe("Troisième version"));
       expect(lostNote()).toBeTruthy();
 
@@ -357,7 +361,7 @@ describe("AdminLawyerReferralRequestsPanel", () => {
       let finish = (_: unknown) => {};
       mocks.update.mockReturnValue(new Promise((resolve) => (finish = resolve)));
       expect(noteField().matches(":disabled")).toBe(false);
-      fireEvent.click(screen.getByRole("button", { name: "Sauvegarder" }));
+      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
       await waitFor(() => expect(noteField().matches(":disabled")).toBe(true));
       finish({ request: referral(), emailDelivery: null });
       await waitFor(() => expect(noteField().matches(":disabled")).toBe(false));
@@ -367,16 +371,16 @@ describe("AdminLawyerReferralRequestsPanel", () => {
       await open(referral());
       choose("Statut", "sent_to_lawyer");
       mocks.list.mockResolvedValue({ requests: [cancelled], lawyers: [LAWYER] });
-      fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+      await refreshView();
       expect(await screen.findByText(CHANGED)).toBeTruthy();
       expect(screen.queryByText(/^Votre note non enregistrée/)).toBeNull();
-      expect(screen.getByRole("button", { name: "Sauvegarder" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Enregistrer" })).toBeTruthy();
     });
 
     it("sans saisie en cours, la version à jour s'affiche sans avertissement", async () => {
       await open(referral());
       mocks.list.mockResolvedValue({ requests: [cancelled], lawyers: [LAWYER] });
-      fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+      await refreshView();
       await waitFor(() => expect(noteField().value).toBe("Ne pas transmettre"));
       expect(screen.queryByText(CHANGED)).toBeNull();
     });
@@ -404,10 +408,24 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     });
   });
 
+  it("ne dit pas qu'il n'y a aucune demande quand la lecture échoue", async () => {
+    mocks.list.mockRejectedValue(new Error("Lecture impossible"));
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AdminLawyerReferralRequestsPanel />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Lecture impossible");
+    expect(screen.queryByText(/Aucune demande de mise en relation/)).toBeNull();
+    expect(screen.queryByText(/demande ouverte/)).toBeNull();
+  });
+
   it("garde l'affichage d'une demande antérieure aux traces d'envoi", async () => {
     await open(referral({ status: "sent_to_lawyer", sentAt: "2026-07-06T10:00:00.000Z" }));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("button", { name: "Sauvegarder" })).toBeTruthy();
-    expect(document.body.textContent).not.toContain("Envoyée : —");
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeTruthy();
+    expect(document.body.textContent).toContain("Transmise : ");
   });
 });

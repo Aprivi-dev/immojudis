@@ -1,3 +1,4 @@
+import { SettingToggle } from "@/components/SettingToggle";
 import { useNotificationPreferenceToggle } from "@/hooks/use-notification-preference-toggle";
 import {
   consentOffered,
@@ -22,51 +23,44 @@ export function SaleResultsToggle({ userId, className }: { userId: string; class
   const preferencesQuery = useNotificationPreferencesQuery(userId);
   const mutation = useNotificationPreferenceToggle(userId, {
     saved: (update) =>
-      update.saleResultsEnabled ? "Alertes de résultat activées" : "Alertes de résultat retirées",
+      update.saleResultsEnabled
+        ? "Alertes de résultat activées"
+        : "Alertes de résultat désactivées",
     failed: "Alertes de résultat : enregistrement impossible",
   });
 
   const data = preferencesQuery.data;
   const enabled = data?.preferences.saleResultsEnabled ?? false;
-  if (!data || !consentOffered(data.saleResultsAvailable, enabled)) return null;
+  const available = data?.saleResultsAvailable;
 
   return (
-    <label className={className}>
-      <span>
-        <span className="block font-semibold">
-          Me prévenir du résultat ou de la remise en vente
-        </span>
-        <span className="block">
-          Quand une vente que je suis a eu lieu, est retirée ou est remise en vente
-        </span>
-        <span className="mt-1 block">
-          Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
-        </span>
-        <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
-          {enabled
-            ? data.saleResultsAvailable
-              ? "Alertes de résultat activées. "
-              : "Alertes de résultat activées ; les envois sont suspendus pour le moment. "
-            : "Pour vos favoris et vos ventes débloquées. L’email ne donne aucun prix : il renvoie vers la fiche ou vers « Mes favoris ». "}
-          Les envois dépendent des informations publiées par les sources ; aucun envoi n’est
-          garanti. Statut à vérifier auprès de l’avocat poursuivant.
-        </span>
+    <SettingToggle
+      className={className}
+      name="Alertes de résultat"
+      preferences={preferencesQuery}
+      offered={consentOffered(available, enabled)}
+      checked={enabled}
+      busy={mutation.isPending}
+      onChange={(checked) =>
+        mutation.mutate({ saleResultsEnabled: checked, consentSource: "settings" })
+      }
+    >
+      <span className="block font-semibold">Me prévenir du résultat ou de la remise en vente</span>
+      <span className="block">
+        Quand une vente que je suis a eu lieu, est retirée ou est remise en vente
       </span>
-      <input
-        type="checkbox"
-        checked={enabled}
-        // `aria-busy` plutôt que `disabled` : la case garde le focus pendant l'enregistrement ; le clic
-        // est ignoré tant qu'il dure.
-        aria-busy={mutation.isPending}
-        onChange={(event) => {
-          if (mutation.isPending) return;
-          mutation.mutate({
-            saleResultsEnabled: event.target.checked,
-            consentSource: "settings",
-          });
-        }}
-        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-      />
-    </label>
+      <span className="mt-1 block">
+        Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
+      </span>
+      <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
+        {enabled
+          ? available
+            ? "Alertes de résultat activées. "
+            : "Alertes de résultat activées ; les envois sont suspendus pour le moment. "
+          : "Pour vos favoris et vos ventes débloquées. L’email ne donne aucun prix : il renvoie vers la fiche ou vers « Mes favoris ». "}
+        Les envois dépendent des informations publiées par les sources ; aucun envoi n’est garanti.
+        Statut à vérifier auprès de l’avocat poursuivant.
+      </span>
+    </SettingToggle>
   );
 }

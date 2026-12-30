@@ -118,7 +118,7 @@ describe("interrupteur de la barre de la liste", () => {
       />,
     );
     const toggle = screen.getByRole("switch", {
-      name: "Masquer les ventes contraires à mes points à écarter",
+      name: "Masquer les ventes qui ont un de mes points à écarter",
     }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     // Zone annoncée déjà montée, vide : le compte de l'activation y sera annoncé.

@@ -1,17 +1,9 @@
 import Link from "next/link";
 import { SplitSection } from "@/components/SplitSection";
-import { topCities, type DepartmentRef, type DepartmentSale } from "@/lib/department-pages";
-import { formatNumber } from "@/lib/format";
+import type { DepartmentRef } from "@/lib/department-pages";
 import { LAWYER_RANKING_HREF, LAWYER_RANKING_LINK_LABEL } from "@/lib/lawyer-placement-label";
 import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
-import {
-  atTribunalPhrase,
-  showsTribunalBiddingGuide,
-  tribunalNameInSentence,
-} from "@/lib/tribunal-pages";
-
-/** Communes nommées au plus ; les autres sont comptées (« et 3 autres communes »). */
-const CITIES_SHOWN = 5;
+import { showsTribunalBiddingGuide, tribunalNameInSentence } from "@/lib/tribunal-pages";
 
 const GUARANTEE_ARTICLE_HREF = "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres";
 
@@ -23,56 +15,21 @@ const NARROW_NBSP = "\u202f";
 export type TribunalLawyersLink = { href: string; scope: "bar" | "department" | "all" };
 
 /**
- * Communes des ventes listées, de la plus présente à la moins présente ; le nombre de ventes n'est
- * écrit que pour une commune qui en a plusieurs. `null` sans vente, ou quand une vente listée n'a
- * pas de commune connue : la phrase parle de toutes les ventes listées.
- */
-function upcomingCitiesSentence(sales: readonly DepartmentSale[], partial: boolean): string | null {
-  const cities = topCities(sales, sales.length);
-  const located = cities.reduce((sum, { count }) => sum + count, 0);
-  const [first] = cities;
-  if (!first || located < sales.length) return null;
-  if (sales.length === 1) {
-    return `Commune de la prochaine vente dans le catalogue Immojudis : ${first.city}.`;
-  }
-  const which = partial
-    ? `des ${formatNumber(sales.length)} prochaines ventes`
-    : "des prochaines ventes";
-  if (cities.length === 1) return `Commune ${which} dans le catalogue Immojudis : ${first.city}.`;
-  const named = cities
-    .slice(0, CITIES_SHOWN)
-    .map(({ city, count }) => (count > 1 ? `${city} (${formatNumber(count)})` : city))
-    .join(", ");
-  const others = cities.length - CITIES_SHOWN;
-  const rest =
-    others > 0
-      ? ` et ${formatNumber(others)} ${others > 1 ? "autres communes" : "autre commune"}`
-      : "";
-  return `Communes ${which} dans le catalogue Immojudis : ${named}${rest}.`;
-}
-
-/**
  * Bloc « Enchérir devant ce tribunal » de la page d'un tribunal : repères généraux (l'avocat, la
- * garantie, l'audience) nommant le tribunal, et les communes de ses prochaines ventes. Texte relu
- * juridiquement : il se modifie avec la même relecture. Rien n'est affiché quand ces repères ne
+ * garantie, l'audience) nommant le tribunal ; leurs réserves sont en bas de page (`BiddingReserves`). Texte
+ * relu juridiquement : il se modifie avec la même relecture. Rien n'est affiché quand ces repères ne
  * décrivent pas le tribunal (`showsTribunalBiddingGuide`).
  */
 export function TribunalBidding({
   tribunal,
   lawyers,
   department,
-  sales,
-  partial,
 }: {
   tribunal: Pick<PublicTribunalActivity, "code" | "name" | "searchName" | "department">;
   lawyers: TribunalLawyersLink;
   department: DepartmentRef | null;
-  sales: readonly DepartmentSale[];
-  /** Vrai quand la liste ne contient qu'une partie des ventes à venir. */
-  partial: boolean;
 }) {
   if (!showsTribunalBiddingGuide(tribunal)) return null;
-  const cities = upcomingCitiesSentence(sales, partial);
   const lawyersLabel =
     lawyers.scope === "bar"
       ? "Trouver un avocat de ce barreau dans l’annuaire"
@@ -82,12 +39,7 @@ export function TribunalBidding({
 
   return (
     <SplitSection id="encherir" title="Enchérir devant ce tribunal" className="[&_p]:max-w-[45rem]">
-      <p className="text-ink-soft">
-        Repères généraux pour une vente {atTribunalPhrase(tribunal)}. Les conditions propres à
-        chaque vente figurent dans son cahier des conditions de vente, à lire avec votre avocat.
-      </p>
-
-      <h3 className="title-row mt-10">Un avocat enchérit pour vous</h3>
+      <h3 className="title-row">Un avocat enchérit pour vous</h3>
       <p className="mt-3">
         Vous ne portez pas les enchères vous-même : un avocat inscrit au barreau{" "}
         {lawyers.scope === "bar" ? `du ${tribunalNameInSentence(tribunal)}` : "de ce tribunal"} le
@@ -109,7 +61,7 @@ export function TribunalBidding({
         </Link>
       </p>
 
-      <h3 className="title-row mt-10">La garantie à remettre avant les enchères</h3>
+      <h3 className="title-row mt-8">La garantie à remettre avant les enchères</h3>
       <p className="mt-3">
         Avant de porter vos enchères, votre avocat se fait remettre une garantie : 10{NBSP}% de la
         mise à prix (le prix de départ des enchères), jamais moins de 3{NARROW_NBSP}000{NBSP}€. Elle
@@ -125,7 +77,7 @@ export function TribunalBidding({
         </Link>
       </p>
 
-      <h3 className="title-row mt-10">L’audience et le greffe</h3>
+      <h3 className="title-row mt-8">L’audience et le greffe</h3>
       <p className="mt-3">
         Les enchères ont lieu à l’audience du juge. Elle est publique : vous pouvez assister à une
         audience de vente avant d’enchérir. La date, l’heure et le lieu figurent dans l’avis de
@@ -136,19 +88,27 @@ export function TribunalBidding({
         qui poursuit la vente ; l’avis de vente indique où (en saisie immobilière : art.{NBSP}R.
         322-11).
       </p>
-
-      {cities ? <p className="mt-5">{cities}</p> : null}
-
-      <p className="mt-5 text-sm text-ink-soft">
-        Ces repères reprennent les règles de la saisie immobilière (Code des procédures civiles
-        d’exécution). Pour une licitation ou une liquidation judiciaire vendue à l’audience, une
-        partie de ces règles s’applique par renvoi, dont celles sur l’avocat et la garantie (art.
-        {NBSP}1278 du Code de procédure civile ; art.{NBSP}L. 642-18 et R. 642-29-2 du Code de
-        commerce), mais pas toutes. En licitation, le document de la vente s’appelle le cahier des
-        charges. Les montants, la forme de la garantie et les modalités de chaque vente se vérifient
-        dans son cahier, avec votre avocat. Ces repères généraux ne remplacent pas l’avis d’un
-        avocat sur une vente donnée.
-      </p>
     </SplitSection>
+  );
+}
+
+/** Les réserves du bloc « Enchérir devant ce tribunal », pour le bas de la page. */
+export function BiddingReserves({
+  tribunal,
+}: {
+  tribunal: Pick<PublicTribunalActivity, "code" | "name" | "searchName" | "department">;
+}) {
+  if (!showsTribunalBiddingGuide(tribunal)) return null;
+  return (
+    <p>
+      Les repères « Enchérir devant ce tribunal » reprennent les règles de la saisie immobilière
+      (Code des procédures civiles d’exécution). Pour une licitation ou une liquidation judiciaire
+      vendue à l’audience, une partie de ces règles s’applique par renvoi, dont celles sur l’avocat
+      et la garantie (art.{NBSP}1278 du Code de procédure civile ; art.{NBSP}L. 642-18 et R.
+      642-29-2 du Code de commerce), mais pas toutes. En licitation, le document de la vente
+      s’appelle le cahier des charges. Les montants, la forme de la garantie et les modalités de
+      chaque vente se vérifient dans son cahier, avec votre avocat. Ces repères généraux ne
+      remplacent pas l’avis d’un avocat sur une vente donnée.
+    </p>
   );
 }

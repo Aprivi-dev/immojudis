@@ -18,39 +18,29 @@ import { SplitSection } from "@/components/SplitSection";
 import { Notice, buttonClasses } from "@/components/ui/primitives";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
+import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
 import { useSaleUnlocksOverview } from "@/hooks/use-sale-unlocks";
 import { formatDate } from "@/lib/format/dates";
-import { accountLinksFor, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
+import { ACCOUNT_PAGE_LINK, accountLinksFor, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, signupTrialStatusText } from "@/lib/launch-offer";
 import {
   billingPortalActions,
   hasLiveStripeSubscription,
   type PlanEntitlements,
 } from "@/lib/plans";
+import { ACCOUNT_REMOVAL_REQUEST_HREF } from "@/lib/privacy-request-types";
 import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 import { unlockCreditsLine, unlockUsageLine } from "@/lib/sale-unlocks";
 
 const TOGGLE_CLASS = "flex items-start justify-between gap-8 border-t border-rule py-5";
-
-/** Ce que l'on retrouve derrière chaque entrée de « Mon espace ». */
-const SPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  "/favoris": "Les ventes que vous suivez, sur tous vos appareils.",
-  "/alertes": "Vos recherches enregistrées et les nouvelles ventes qui y correspondent.",
-  "/compte/ventes-debloquees": "Les ventes que vous avez ouvertes en détail.",
-  "/comparaisons": "Vos ventes mises côte à côte.",
-};
-
-/** Un compte gratuit retrouve aussi dans « Mes ventes » celles qu'il a débloquées une à une. */
-const FREE_ACCOUNT_SPACE_DESCRIPTIONS: typeof SPACE_DESCRIPTIONS = {
-  ...SPACE_DESCRIPTIONS,
-  "/favoris": "Vos ventes suivies et débloquées, sur tous vos appareils.",
-};
 
 export function AccountPage() {
   const { user } = useAuth();
   // Section suivante : reçoit le focus quand « Mes liens de partage » disparaît avec son dernier lien.
   const notificationsHeading = useRef<HTMLHeadingElement>(null);
   const planQuery = useAccessPlanQuery(user?.id);
+  // Les cinq réglages lisent la même réponse : son échec se dit une fois pour tous.
+  const preferencesQuery = useNotificationPreferencesQuery(user?.id);
   const plan = planQuery.data?.plan;
   // Le déblocage du compte gratuit : seul un compte qui n'a pas déjà toutes les ventes le consomme.
   const unlocksQuery = useSaleUnlocksOverview(
@@ -60,10 +50,8 @@ export function AccountPage() {
   const unlockStatus = unlocksQuery.data?.status;
   // « Mon espace » : les mêmes entrées que le menu « Mon compte », sans cette page elle-même.
   const spaceLinks = accountLinksFor(plan?.hasAnalysisAccess).filter(
-    (link) => link.href in SPACE_DESCRIPTIONS,
+    (link) => link.href !== ACCOUNT_PAGE_LINK.href,
   );
-  const spaceDescriptions =
-    plan && !plan.hasAnalysisAccess ? FREE_ACCOUNT_SPACE_DESCRIPTIONS : SPACE_DESCRIPTIONS;
   const periodEnd = plan?.currentPeriodEnd ? formatDate(plan.currentPeriodEnd) : null;
   const renewal = plan?.hasAnalysisAccess ? plan.billing?.renewal : undefined;
   const cancelled = renewal?.kind === "ends";
@@ -77,10 +65,7 @@ export function AccountPage() {
   const subscriptionNotice = plan ? subscriptionProblem(plan, portal) : null;
 
   return (
-    <PageShell
-      title="Mon compte"
-      description="Gérez votre abonnement, votre moyen de paiement et vos données personnelles."
-    >
+    <PageShell title="Mon compte">
       <SplitSection id="acc-id" title="Connexion" compact>
         <p className="text-ink-soft">
           Adresse email : <strong className="text-brand-navy">{user?.email ?? "—"}</strong>
@@ -89,25 +74,10 @@ export function AccountPage() {
 
       <SplitSection id="acc-space" title="Mon espace" compact>
         <ul className="border-b border-rule">
-          {spaceLinks.map((link, index) => (
+          {spaceLinks.map((link) => (
             <li key={link.href}>
-              <Link
-                href={link.href}
-                aria-labelledby={`space-label-${index}`}
-                aria-describedby={`space-description-${index}`}
-                className="ruled-link py-4"
-              >
-                <span>
-                  <span id={`space-label-${index}`} className="title-row block">
-                    {link.label}
-                  </span>
-                  <span
-                    id={`space-description-${index}`}
-                    className="mt-1 block font-normal text-ink-soft"
-                  >
-                    {spaceDescriptions[link.href]}
-                  </span>
-                </span>
+              <Link href={link.href} className="ruled-link">
+                {link.label}
               </Link>
             </li>
           ))}
@@ -122,12 +92,14 @@ export function AccountPage() {
         headingRef={notificationsHeading}
         compact
       >
-        <p className="text-ink-soft">
-          Les nouvelles ventes de vos alertes s’affichent dans la cloche de l’en-tête. L’email
-          récapitulatif n’est envoyé que si vous l’activez ici ou depuis la cloche.
-        </p>
-        {user ? (
-          <div className="mt-7 border-b border-rule">
+        {preferencesQuery.isLoadingError ? (
+          <LoadErrorNotice
+            title="Vos réglages de notification n’ont pas pu être chargés."
+            onRetry={() => void preferencesQuery.refetch()}
+            retrying={preferencesQuery.isFetching}
+          />
+        ) : user ? (
+          <div className="border-b border-rule">
             <AlertEmailRecapToggle userId={user.id} className={TOGGLE_CLASS} />
             <SaleRemindersToggle userId={user.id} className={TOGGLE_CLASS} />
             <SaleResultsToggle userId={user.id} className={TOGGLE_CLASS} />
@@ -139,14 +111,13 @@ export function AccountPage() {
 
       <SplitSection id="acc-investor" title="Mon profil d’investisseur" compact>
         <p className="text-ink-soft">
-          Facultatif. Ces hypothèses préremplissent le calcul de l’enchère plafond de chaque vente ;
-          vous les modifiez ensuite vente par vente. Ce sont des simulations : elles ne garantissent
-          aucun prix d’adjudication.
+          Facultatif. Ces hypothèses préremplissent le calcul de l’enchère plafond, une simulation
+          sans garantie de prix ; vous les modifiez ensuite vente par vente.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">
           Donnée financière personnelle : elle n’est visible que de vous, jamais envoyée par email
-          ni communiquée à des tiers (seul notre hébergeur, Supabase, la stocke). Elle est effacée
-          avec votre compte, ou dès que vous cliquez sur « Effacer mon profil ». Voir la{" "}
+          ni communiquée à des tiers (seul notre hébergeur la stocke). Elle est effacée avec votre
+          compte, ou dès que vous cliquez sur « Effacer mon profil ». Voir la{" "}
           <Link
             href="/privacy"
             className="font-semibold text-brand-navy underline underline-offset-4"
@@ -237,7 +208,7 @@ export function AccountPage() {
             téléchargez vos factures.
             {!portal.cancel
               ? null
-              : " « Résilier mon abonnement » ouvre directement le formulaire de résiliation, à tout moment. La résiliation prend effet à la fin de la période mensuelle en cours."}
+              : " « Résilier mon abonnement » ouvre directement le formulaire de résiliation, à tout moment."}
           </p>
         ) : portal.pastInvoices ? (
           <p className="mt-4 text-sm leading-relaxed text-ink-soft">
@@ -280,10 +251,8 @@ export function AccountPage() {
 
       <SplitSection id="acc-data" title="Mes données" compact>
         <p className="text-ink-soft">
-          Demandez l’accès, la rectification ou l’effacement de vos données.
-        </p>
-        <p className="mt-2 text-ink-soft">
-          Ce que nous faisons de vos données, dont votre profil d’investisseur, est expliqué dans la{" "}
+          Demandez l’accès, la rectification ou l’effacement de vos données. Leur usage est expliqué
+          dans la{" "}
           <Link
             href="/privacy"
             className="font-semibold text-brand-navy underline underline-offset-4"
@@ -296,7 +265,10 @@ export function AccountPage() {
           <Link href="/mes-droits" className={buttonClasses()}>
             Exercer mes droits
           </Link>
-          <Link href="/mes-droits" className={buttonClasses({ variant: "danger" })}>
+          <Link
+            href={ACCOUNT_REMOVAL_REQUEST_HREF}
+            className={buttonClasses({ variant: "danger" })}
+          >
             Demander la suppression de mon compte
           </Link>
         </div>

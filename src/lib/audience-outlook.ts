@@ -68,10 +68,7 @@ export type OutlookSignal = {
 
 /** Ce que la loi prévoit pour le cadre de la vente, et sa source. */
 export type OutlookRule = {
-  /** Début de la règle, replié sur téléphone : le manquer ne coûte ni délai, ni argent, ni risque. */
-  foldable?: string;
-  /** Le reste de la règle, toujours affiché. */
-  text?: string;
+  text: string;
   source: OutlookSource | null;
 };
 
@@ -320,14 +317,11 @@ export function outlookRules(framework: SaleLegalFramework | null | undefined): 
   if (framework === "judicial_seizure") {
     return [
       {
-        foldable:
-          "Une fois la vente forcée ordonnée, le code ne prévoit son report que pour un cas de force majeure ou à la demande de la commission de surendettement, ou en cas d’appel non jugé (ci-dessous). En cas de report, une nouvelle publicité est faite.",
-        text: "D’autres événements peuvent aussi arrêter la vente : faites le point avec l’avocat poursuivant.",
+        text: "Une fois la vente forcée ordonnée, le code ne prévoit son report que pour un cas de force majeure ou à la demande de la commission de surendettement, ou en cas d’appel non jugé (ci-dessous). En cas de report, une nouvelle publicité est faite. D’autres événements peuvent aussi arrêter la vente : faites le point avec l’avocat poursuivant.",
         source: OUTLOOK_SOURCES.report,
       },
       {
-        foldable:
-          "Si le jugement qui ordonne la vente est frappé d’appel et que la cour n’a pas statué un mois avant l’audience, le juge peut reporter la vente à la demande du créancier poursuivant.",
+        text: "Si le jugement qui ordonne la vente est frappé d’appel et que la cour n’a pas statué un mois avant l’audience, le juge peut reporter la vente à la demande du créancier poursuivant.",
         source: OUTLOOK_SOURCES.appel,
       },
       {
@@ -335,8 +329,7 @@ export function outlookRules(framework: SaleLegalFramework | null | undefined): 
         source: OUTLOOK_SOURCES.report,
       },
       {
-        foldable:
-          "Faute d’enchère, le créancier poursuivant est déclaré adjudicataire au montant de la mise à prix.",
+        text: "Faute d’enchère, le créancier poursuivant est déclaré adjudicataire au montant de la mise à prix.",
         source: OUTLOOK_SOURCES.sansEnchere,
       },
     ];

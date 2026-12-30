@@ -219,7 +219,7 @@ describe("/audiences-a-venir : contenu", () => {
     expect(day.textContent).toContain("à 10\u00a0h\u00a000");
     expect(day.textContent).toContain("Mise à prix");
 
-    const later = screen.getByRole("region", { name: /Du 8e au 30e jour/ });
+    const later = screen.getByRole("region", { name: /Ensuite, jusqu’à 30 jours/ });
     expect(later.textContent).toContain("1 audience");
     expect(within(later).getByRole("heading", { level: 4 }).textContent).toBe(
       "Tribunal judiciaire de Paris",
@@ -277,7 +277,7 @@ describe("/audiences-a-venir : contenu", () => {
     const header = container.querySelector("header") as HTMLElement;
     const intro = header.querySelector("details")?.previousElementSibling as HTMLElement;
     expect(intro.textContent).toBe(
-      "Les audiences d’adjudication des 7 puis des 30 prochains jours, avec la mise à prix de chaque bien, jour par jour et tribunal par tribunal.",
+      "Les audiences d’adjudication des 30 prochains jours, avec la mise à prix de chaque bien.",
     );
     expect(within(intro).getByRole("button", { name: "Définition : adjudication" })).toBeTruthy();
     expect(within(intro).getByRole("button", { name: "Définition : mise à prix" })).toBeTruthy();
@@ -394,9 +394,9 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
     const options = Array.from(select.options).map((option) => option.textContent);
     expect(options).toEqual([
       "Tous les départements",
-      "Gironde (33) · 1 audience",
-      "Pyrénées-Atlantiques (64) · 1 audience",
-      "Seine-Saint-Denis (93) · 2 audiences",
+      "Gironde (33), 1 audience",
+      "Pyrénées-Atlantiques (64), 1 audience",
+      "Seine-Saint-Denis (93), 2 audiences",
     ]);
   });
 
@@ -408,16 +408,14 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
     expect(week.textContent).toContain("2 audiences");
     expect(week.textContent).toContain("Bobigny (93)");
     expect(week.textContent).not.toContain("Bordeaux");
-    expect(screen.queryByRole("region", { name: /Du 8e au 30e jour/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Ensuite, jusqu’à 30 jours/ })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain(
       "2 audiences dans le département Seine-Saint-Denis (93)",
     );
     // Alerte du département (chargée à la demande) : un visiteur passe par la connexion et retrouve ses critères.
-    expect(
-      (
-        await screen.findByRole("link", { name: "Recevoir les nouvelles ventes de ce secteur" })
-      ).getAttribute("href"),
-    ).toBe("/login?redirect=%2Falertes%2Fcreer%3Fdepartment%3D93&mode=investor&reason=alerte");
+    expect((await screen.findByRole("link", { name: "Créer l’alerte" })).getAttribute("href")).toBe(
+      "/login?redirect=%2Falertes%2Fcreer%3Fdepartment%3D93&mode=investor&reason=alerte",
+    );
     // La liste filtrée est courte : tous les jours sont dépliés.
     for (const details of document.querySelectorAll("details[open]")) {
       expect(details).toBeTruthy();
@@ -432,9 +430,7 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
       expect(
         screen.getByRole("region", { name: /Dans les 7 prochains jours/ }).textContent,
       ).toContain("3 audiences");
-      expect(
-        screen.queryByRole("link", { name: "Recevoir les nouvelles ventes de ce secteur" }),
-      ).toBeNull();
+      expect(screen.queryByRole("link", { name: "Créer l’alerte" })).toBeNull();
       unmount();
     }
   });
@@ -444,7 +440,7 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
     mocks.query = "departement=64";
     render(await Page());
     expect(screen.queryByRole("region", { name: /Dans les 7 prochains jours/ })).toBeNull();
-    expect(screen.getByRole("region", { name: /Du 8e au 30e jour/ }).textContent).toContain(
+    expect(screen.getByRole("region", { name: /Ensuite, jusqu’à 30 jours/ }).textContent).toContain(
       "Pau (64)",
     );
   });
@@ -481,7 +477,7 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
     );
     for (const city of ["Bobigny", "Pantin", "Bordeaux", "Pau"]) expect(fallback).toContain(city);
     expect(fallback).toMatch(/<select[^>]*disabled/);
-    expect(fallback).not.toContain("Recevoir les nouvelles ventes de ce secteur");
+    expect(fallback).not.toContain("Créer l’alerte");
   });
 
   it("replie les jours : seuls les deux premiers de la semaine sont ouverts sans filtre", async () => {

@@ -59,10 +59,6 @@ const NOTARY_AUCTION_FEE_REGIME_LABELS: FeeRegimeLabels = {
   marginWhy:
     "l’écart qui justifie d’acheter aux enchères plutôt qu’en agence, et qui absorbe une estimation trop optimiste",
   planner: {
-    title: "Votre enchère plafond",
-    intro:
-      "Le montant à ne pas dépasser à la vente à la bougie, une fois comptés la valeur du bien, votre marge, les travaux, la libération, le portage et les frais de la vente.",
-    resultEyebrow: "Enchère plafond (simulation)",
     checklistTitle: "À vérifier avant la vente",
     ceilingBeforeSaleAdvice:
       "Fixez votre plafond avant la vente et tenez-vous-y pendant les enchères.",
@@ -119,10 +115,6 @@ const NOTARY_ONLINE_FEE_REGIME_LABELS: FeeRegimeLabels = {
   marginWhy:
     "l’écart qui justifie d’acheter par offre plutôt qu’en agence, et qui absorbe une estimation trop optimiste",
   planner: {
-    title: "Votre offre plafond",
-    intro:
-      "Le montant maximum à ne pas dépasser dans une vente par offres, une fois comptés la valeur du bien, votre marge, les travaux, la libération, le portage et les frais.",
-    resultEyebrow: "Offre plafond (simulation)",
     checklistTitle: "À vérifier avant votre offre",
     ceilingBeforeSaleAdvice:
       "Fixez votre offre plafond avant de déposer une offre et tenez-vous-y.",

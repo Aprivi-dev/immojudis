@@ -1,4 +1,4 @@
-import { PointStrip } from "@/components/PointStrip";
+import ChevronRight from "lucide-react/dist/esm/icons/chevron-right.js";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
 import { Badge } from "@/components/ui/primitives";
 import {
@@ -14,12 +14,7 @@ import {
   type DepartmentSale,
 } from "@/lib/department-pages";
 import { formatStartingPrice, propertyTypeLabel, unbrokenTime } from "@/lib/format";
-import { pointLegend, pointValueFor, type PointGrid } from "@/lib/point-grid";
 import { saleDisplayTime, seoSurface } from "@/lib/seo";
-
-/** Le prix d'une ligne : 50 colonnes de 5 points au plus. */
-const PRICE_GRID: PointGrid = { rows: 5, size: 4, gap: 2 };
-const PRICE_POINTS = 250;
 
 /**
  * Une vente à venir d'une liste publique. `department` n'est porté que par une liste qui couvre
@@ -29,7 +24,7 @@ const PRICE_POINTS = 250;
 type ListedSale = DepartmentSale & { department?: string | null };
 
 /**
- * Une ligne de « Les prochaines ventes » : date, commune, détails, type de vente, prix en points et en euros. Le
+ * Une ligne de « Les prochaines ventes » : date, commune, détails, type de vente et prix. Le
  * lien garde la page d'origine de la fiche (« Retour aux ventes du département »), ajoutée dans le
  * navigateur seulement et seulement pour une origine reconnue (`safeSalesReturnTo`) : le HTML reste
  * `/sales/<id>`.
@@ -40,13 +35,10 @@ function SaleRow({
   now,
   returnTo,
   showDepartment,
-  pointValue,
 }: {
   sale: ListedSale;
   identical: { rank: number; of: number } | undefined;
   now: Date;
-  /** Ce que vaut un point du prix : la même valeur pour toute la liste. */
-  pointValue: number;
   returnTo: string;
   showDepartment: boolean;
 }) {
@@ -70,16 +62,16 @@ function SaleRow({
       <SaleDetailLink
         saleId={sale.id.toLowerCase()}
         returnTo={returnTo}
-        className="-mx-3 grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-4 transition-colors hover:bg-surface sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:gap-x-6 lg:grid-cols-[6rem_minmax(0,1.2fr)_minmax(0,0.7fr)_18.5rem_12.5rem]"
+        className="-mx-3 grid grid-cols-[3.25rem_minmax(0,1fr)_auto_1rem] items-center gap-x-3 px-3 py-4 transition-colors hover:bg-surface sm:grid-cols-[5rem_minmax(0,1fr)_auto_1rem] sm:gap-x-6 lg:grid-cols-[6rem_minmax(0,1.6fr)_minmax(0,1fr)_12.5rem_1rem]"
       >
         <span className="flex flex-wrap items-baseline gap-x-1.5 leading-none">
           {block ? (
             <>
-              <span className="figure text-[2.5rem]">{block.day}</span>
+              <span className="figure text-4xl">{block.day}</span>
               <span className="text-sm text-ink-soft">{block.month}</span>
             </>
           ) : (
-            <span aria-hidden className="figure text-[2.5rem] text-ink-soft">
+            <span aria-hidden className="figure text-4xl text-ink-soft">
               –
             </span>
           )}
@@ -88,7 +80,7 @@ function SaleRow({
           <span className="title-row block">
             {departmentCode ? `${place} (${departmentCode})` : place}
           </span>
-          <span className="mt-1 block text-note text-ink-soft">{details.join(" · ")}</span>
+          <span className="mt-1 block text-note text-ink-soft">{details.join(", ")}</span>
           {today ? (
             <Badge tone="danger" className="mt-2">
               Aujourd’hui
@@ -97,11 +89,6 @@ function SaleRow({
           {venue ? <span className="mt-0.5 block text-note lg:hidden">{venue}</span> : null}
         </span>
         <span className="hidden text-note lg:block">{venue}</span>
-        <span className="hidden overflow-hidden lg:block">
-          {price ? (
-            <PointStrip segments={[{ points: price / pointValue }]} grid={PRICE_GRID} />
-          ) : null}
-        </span>
         <span className="text-right">
           <span className="block text-caption text-ink-soft">{departmentPriceLabel(sale)}</span>
           {price ? (
@@ -112,6 +99,7 @@ function SaleRow({
             <span className="block text-sm font-semibold text-ink-soft">Non communiqué</span>
           )}
         </span>
+        <ChevronRight aria-hidden className="size-4 text-ink-soft" />
       </SaleDetailLink>
     </li>
   );
@@ -139,15 +127,10 @@ export function UpcomingSaleWeeks({
   showDepartment?: boolean;
 }) {
   const identicalSales = identicalSaleRanks(sales);
-  const prices = sales.map((sale) => sale.startingPriceEur).filter(positivePrice);
-  const pointValue = pointValueFor(Math.max(0, ...prices), PRICE_POINTS);
   return (
     <>
-      {prices.length > 0 ? (
-        <p className="mt-3 hidden text-caption text-ink-soft lg:block">{pointLegend(pointValue)}</p>
-      ) : null}
       {groupDepartmentSalesByWeek(sales, now).map((week) => (
-        <div key={week.key} className="mt-9">
+        <div key={week.key} className="mt-8">
           <h3 className="mb-3 font-sans text-base font-semibold tracking-normal">{week.label}</h3>
           <ul className="border-b border-rule">
             {week.sales.map((sale) => (
@@ -158,7 +141,6 @@ export function UpcomingSaleWeeks({
                 now={now}
                 returnTo={returnTo}
                 showDepartment={showDepartment}
-                pointValue={pointValue}
               />
             ))}
           </ul>

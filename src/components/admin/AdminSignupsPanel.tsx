@@ -1,18 +1,12 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
-import Clock from "lucide-react/dist/esm/icons/clock.js";
-import MailCheck from "lucide-react/dist/esm/icons/mail-check.js";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles.js";
-import UserPlus from "lucide-react/dist/esm/icons/user-plus.js";
-import Users from "lucide-react/dist/esm/icons/users.js";
 import { useEffect, useState } from "react";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { AdminPanel, AdminSectionHeading } from "@/components/admin/AdminShell";
 import { formatInteger, queryErrorMessage } from "@/components/admin/admin-format";
 import { formatShortDate, formatShortDateTime } from "@/lib/format/dates";
-import { AdminQueryErrorNotice, OverviewMetric } from "@/components/admin/admin-ui";
+import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
 import { AdminPill } from "@/components/admin/admin-pill";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { extendAdminSignupTrials, fetchAdminSignups } from "@/lib/client-api/admin-signups";
@@ -127,73 +121,24 @@ export function AdminSignupsPanel() {
   }
 
   const summary = data?.summary;
-  const inTrial = summary ? summary.byAccess.trial + summary.byAccess.trial_extended : null;
-  const analysis = summary
-    ? summary.byAccess.analyse_paid + summary.byAccess.analyse_manual + summary.byAccess.premium
-    : null;
 
   return (
     // Colonne `minmax(0, 1fr)` : sans elle, la piste de la grille prend la largeur minimale du tableau
     // (64rem) et toute la page défile en largeur sur téléphone ; le tableau défile dans son cadre.
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <AdminPanel>
-          <OverviewMetric
-            icon={<Users />}
-            value={summary ? formatInteger(summary.total) : "—"}
-            label="Comptes inscrits (hors administrateurs)"
-          />
-        </AdminPanel>
-        <AdminPanel>
-          <OverviewMetric
-            icon={<MailCheck />}
-            tone="green"
-            value={summary ? formatInteger(summary.confirmed) : "—"}
-            label="Adresses email confirmées"
-          />
-        </AdminPanel>
-        <AdminPanel>
-          <OverviewMetric
-            icon={<UserPlus />}
-            value={
-              summary
-                ? `${formatInteger(summary.last7Days)} · ${formatInteger(summary.last30Days)}`
-                : "—"
-            }
-            label="Nouveaux sur 7 jours · sur 30 jours"
-          />
-        </AdminPanel>
-        <AdminPanel>
-          <OverviewMetric
-            icon={<Clock />}
-            tone="copper"
-            value={inTrial == null ? "—" : formatInteger(inTrial)}
-            label={`En essai (${ANALYSIS_TRIAL_DAYS} jours ou prolongé)`}
-          />
-        </AdminPanel>
-        <AdminPanel>
-          <OverviewMetric
-            icon={<Sparkles />}
-            tone="green"
-            value={analysis == null ? "—" : formatInteger(analysis)}
-            label="Accès Analyse ou premium"
-          />
-        </AdminPanel>
-        <AdminPanel>
-          <OverviewMetric
-            icon={<Users />}
-            value={summary ? formatInteger(summary.byAccess.decouverte) : "—"}
-            label="En Découverte (gratuit)"
-          />
-        </AdminPanel>
-      </div>
-
       <AdminPanel className="p-5">
         <AdminSectionHeading
           title="Comptes inscrits"
-          description="Du plus récent au plus ancien. Cochez des comptes pour prolonger leur essai gratuit."
+          description={
+            summary
+              ? `${formatInteger(summary.total)} comptes hors administrateurs, dont ${formatInteger(summary.confirmed)} à l’adresse confirmée. Nouveaux : ${formatInteger(summary.last7Days)} en 7 jours, ${formatInteger(summary.last30Days)} en 30 jours.`
+              : undefined
+          }
         />
 
+        <p className="mt-3 text-sm text-ink-soft">
+          Cochez des comptes pour prolonger leur essai gratuit.
+        </p>
         {data && !data.launchOfferActive ? (
           <p className="mt-4 rounded-lg border border-warning/25 bg-warning-tint p-3 text-sm text-warning">
             L’essai gratuit à l’inscription est coupé : les comptes qui confirment leur adresse
@@ -218,7 +163,7 @@ export function AdminSignupsPanel() {
                 setOffset(0);
               }}
               placeholder="prenom@exemple.fr"
-              className="rounded-lg border border-brand-navy/55 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+              className="admin-template-input"
             />
           </label>
           <label className="grid gap-1.5 text-sm font-medium text-brand-navy/80">
@@ -229,7 +174,7 @@ export function AdminSignupsPanel() {
                 setAccess(event.target.value as AccessFilter);
                 setOffset(0);
               }}
-              className="rounded-lg border border-brand-navy/55 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+              className="admin-template-input"
             >
               <option value="all">Tous{summary ? ` (${summary.total})` : ""}</option>
               {ADMIN_SIGNUP_ACCESS.map((value) => (
@@ -248,7 +193,7 @@ export function AdminSignupsPanel() {
                 setActivity(event.target.value as ActivityFilter);
                 setOffset(0);
               }}
-              className="rounded-lg border border-brand-navy/55 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+              className="admin-template-input"
             >
               <option value="all">Toutes</option>
               <option value="trial_ended_idle">
@@ -260,14 +205,13 @@ export function AdminSignupsPanel() {
         </div>
         {data && !data.usageAvailable ? (
           <p className="mt-3 text-xs text-brand-navy/70">
-            Usage par compte non mesuré (migration non appliquée ou lecture impossible) : le filtre
-            « essai fini sans activité » ne rend rien.
+            Usage par compte indisponible : le filtre « essai fini sans activité » ne rend rien.
           </p>
         ) : null}
 
         {selected.size > 0 ? (
           <form
-            className="mt-4 grid gap-3 rounded-lg border border-gold/40 bg-gold/[0.06] p-4"
+            className="mt-4 grid gap-3 rounded-lg bg-surface-muted p-4"
             aria-label="Prolonger l’essai des comptes sélectionnés"
             onSubmit={(event) => {
               event.preventDefault();
@@ -295,7 +239,7 @@ export function AdminSignupsPanel() {
                   required
                   value={endsAt}
                   onChange={(event) => setEndsAt(event.target.value)}
-                  className="rounded-lg border border-brand-navy/55 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+                  className="admin-template-input"
                 />
               </label>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Raccourcis de durée">
@@ -320,15 +264,14 @@ export function AdminSignupsPanel() {
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   placeholder="Ex. : demande reçue par email, retour d’expérience promis"
-                  className="rounded-lg border border-brand-navy/55 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+                  className="admin-template-input"
                 />
               </label>
               <button
                 type="submit"
                 disabled={extension.isPending || selected.size > TRIAL_EXTENSION_MAX_ACCOUNTS}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-gold-soft px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-gold-text disabled:cursor-not-allowed disabled:opacity-60"
+                className="admin-button-primary"
               >
-                <CalendarPlus className="size-4" />
                 {extension.isPending ? "Prolongation…" : "Prolonger l’essai"}
               </button>
             </div>
@@ -372,7 +315,7 @@ export function AdminSignupsPanel() {
           <table className="w-full min-w-[64rem] text-left text-sm">
             <caption className="sr-only">Comptes inscrits sur Immojudis</caption>
             <thead>
-              <tr className="border-b border-brand-navy/12 text-xs uppercase text-brand-navy/70">
+              <tr className="border-b border-brand-navy/12 text-xs text-ink-soft">
                 <th scope="col" className="w-10 px-2 py-2">
                   <input
                     type="checkbox"
@@ -430,7 +373,7 @@ export function AdminSignupsPanel() {
               ) : (
                 <tr>
                   <td colSpan={10} className="px-2 py-6 text-center text-ink-soft">
-                    Aucun compte ne correspond.
+                    {query.isError ? "Comptes indisponibles." : "Aucun compte ne correspond."}
                   </td>
                 </tr>
               )}

@@ -24,8 +24,6 @@ import { cn } from "@/lib/utils";
 
 const count = new Intl.NumberFormat("fr-FR");
 
-const TEXT_LINK = "font-semibold text-gold-text underline";
-
 /** Une section du guide d'une page (titre de niveau 2 et texte). */
 export function SaleLandingSection({
   id,
@@ -45,14 +43,14 @@ export function SaleLandingSection({
 
 /**
  * Page d'atterrissage par type de bien ou de vente (`sale-landing-pages.ts`), rendue côté serveur :
- * fil d'Ariane, titre-phrase et carte de France des ventes, prochaines ventes groupées par semaine (comme une page de département),
+ * fil d'Ariane, titre-phrase et carte de France des ventes, prochaines ventes groupées par semaine (comme une page de
+ * département),
  * guide propre à la page (`children`), puis les liens vers les autres pages et les articles.
  * `data` vaut `null` quand la base n'a pas pu être lue pendant le build.
  */
 export function SaleLandingView({
   page,
   data,
-  eyebrow,
   heading,
   intro,
   articleSlugs,
@@ -60,8 +58,6 @@ export function SaleLandingView({
 }: {
   page: SaleLandingPage;
   data: SaleLandingData | null;
-  /** Ce que montre la carte (« Ventes aux enchères · Maisons »). */
-  eyebrow: string;
   /** Contenu du h1, accordé au nombre de ventes. */
   heading: ReactNode;
   intro: string;
@@ -93,77 +89,55 @@ export function SaleLandingView({
         />
       ) : null}
       <main id="contenu">
-        <header className="grid items-center gap-x-10 gap-y-10 px-(--page-gutter) pb-16 lg:min-h-[42rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.82fr)] lg:pb-20">
-          <div className="min-w-0 self-stretch">
+        <header className="grid gap-x-10 px-(--page-gutter) pb-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]">
+          <div className="min-w-0">
             <Breadcrumb current={page.label} />
             <h1 className="title-page mt-6 lg:mt-8">{heading}</h1>
-            <p className="mt-6 max-w-[41rem] text-lg text-ink-soft">
-              {intro}
-              {updated ? ` D’après le catalogue public au ${updated}.` : ""}
-            </p>
+            <p className="mt-4 max-w-[41rem] text-lg text-ink-soft">{intro}</p>
             {data == null ? (
               <p role="status" className="mt-4 text-ink-soft">
                 La liste des ventes est momentanément indisponible ; la recherche reste accessible.
               </p>
             ) : null}
             <Link
-              href={searchHref}
+              href={data && total === 0 ? "/sales" : searchHref}
               className={cn(buttonClasses({ variant: "primary", size: "lg" }), "mt-8")}
             >
               {total > 1
-                ? `Voir les ${count.format(total)} ventes dans la recherche`
+                ? "Voir les ventes sur la carte"
                 : total === 1
-                  ? "Voir la vente dans la recherche"
-                  : "Ouvrir la recherche"}
+                  ? "Voir la vente sur la carte"
+                  : "Voir les ventes"}
             </Link>
           </div>
-          <figure className="grid justify-items-center gap-6 max-lg:px-6">
+          <figure className="grid justify-items-center max-lg:hidden">
             <PointMap
               shape={FRANCE_SHAPE}
               sales={data?.positions}
-              className="text-brand-navy/30 [--map-height:24rem] lg:[--map-height:38rem]"
+              className="text-brand-navy/30 [--map-height:18rem]"
             />
-            <figcaption className="text-sm text-ink-soft">{eyebrow}</figcaption>
           </figure>
         </header>
 
         <div className="px-(--page-gutter)">
-          <section aria-labelledby="ventes" className="border-t border-rule py-14 lg:py-20">
-            <h2 id="ventes" className="title-section">
-              Les prochaines ventes
-            </h2>
-            {sales.length > 0 ? (
-              <>
-                {/* « Retour » de la fiche mène à la recherche filtrée de la page : ces pages ne
-                      sont pas une origine reconnue de `safeSalesReturnTo`, `/sales?…` l'est. */}
-                <UpcomingSaleWeeks sales={sales} now={now} returnTo={searchHref} showDepartment />
-                {sales.length < total ? (
-                  <p className="mt-6 text-note text-ink-soft">
-                    Les {count.format(sales.length)} prochaines ventes sont listées ici ; les autres
-                    sont dans{" "}
-                    <Link href={searchHref} className={TEXT_LINK}>
-                      la recherche
-                    </Link>
-                    .
-                  </p>
-                ) : null}
-              </>
-            ) : (
-              <div className="mt-6 max-w-[45rem]">
-                <p className="text-lg text-ink-soft">
-                  {data
-                    ? "Aucune vente à venir n’est référencée pour le moment. Le catalogue est mis à jour régulièrement."
-                    : "Les ventes n’ont pas pu être lues."}
-                </p>
+          {sales.length > 0 ? (
+            <section aria-labelledby="ventes" className="border-t border-rule py-10 lg:py-14">
+              <h2 id="ventes" className="title-section">
+                Les prochaines ventes
+              </h2>
+              {/* « Retour » de la fiche mène à la recherche filtrée de la page : ces pages ne
+                    sont pas une origine reconnue de `safeSalesReturnTo`, `/sales?…` l'est. */}
+              <UpcomingSaleWeeks sales={sales} now={now} returnTo={searchHref} showDepartment />
+              {sales.length < total ? (
                 <Link
                   href={searchHref}
-                  className={cn(buttonClasses({ variant: "secondary", size: "lg" }), "mt-6")}
+                  className={cn(buttonClasses({ variant: "secondary", size: "lg" }), "mt-8")}
                 >
-                  Ouvrir la recherche
+                  Voir les {count.format(total)} ventes
                 </Link>
-              </div>
-            )}
-          </section>
+              ) : null}
+            </section>
+          ) : null}
 
           {children}
 
@@ -178,7 +152,7 @@ export function SaleLandingView({
               {[
                 ...others.map((other) => ({ href: other.path, label: other.label })),
                 { href: DEPARTMENT_PAGES_PATH, label: "Ventes par département" },
-                { href: "/tribunaux", label: "Tribunaux et leur activité" },
+                { href: "/tribunaux", label: "Ventes par tribunal" },
               ].map(({ href, label }) => (
                 <li key={href}>
                   <Link href={href} className="ruled-link">
@@ -187,11 +161,11 @@ export function SaleLandingView({
                 </li>
               ))}
             </ul>
-            <p className="mt-10 max-w-[45rem] text-sm text-ink-soft">
-              Ventes lues dans le catalogue public{updated ? ` au ${updated}` : ""} ; la liste peut
-              évoluer et ne couvre que les sources référencées par Immojudis. Seuls le cahier des
-              conditions de vente, le cahier des charges et les pièces officielles font foi. Ces
-              informations ne constituent pas un conseil juridique.
+            <p className="mt-8 max-w-[45rem] text-sm text-ink-soft">
+              Ventes relevées{updated ? ` au ${updated}` : ""} ; la liste peut évoluer et ne couvre
+              que les sources référencées par Immojudis. Seuls le cahier des conditions de vente, le
+              cahier des charges et les pièces officielles font foi. Ces informations ne constituent
+              pas un conseil juridique.
             </p>
           </SplitSection>
         </div>

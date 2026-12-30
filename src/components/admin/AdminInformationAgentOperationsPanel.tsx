@@ -38,7 +38,7 @@ export function AdminInformationAgentOperationsPanel() {
   const view = query.data;
 
   return (
-    <section className="rounded-xl border bg-white p-5" aria-labelledby="agent-operations-title">
+    <section className="admin-panel p-5" aria-labelledby="agent-operations-title">
       <h2 id="agent-operations-title" className="font-semibold">
         Suivi des envois et de la réception
       </h2>
@@ -73,7 +73,7 @@ export function AdminInformationAgentOperationsPanel() {
               disabled={attest.isPending}
               onClick={() => attest.mutate()}
             >
-              J’ai vérifié l’aller-retour réel
+              J’ai vérifié qu’une réponse arrive bien
             </button>
           </div>
         </>

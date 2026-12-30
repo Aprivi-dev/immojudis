@@ -26,12 +26,13 @@ export function CreateAlertPage() {
   const hasCriteria = countActiveSearchFilters(publicAlertCriteria(criteria)) > 0;
 
   return (
-    <PageShell
-      title="Créer une alerte"
-      description="Une alerte vous prévient quand une nouvelle vente correspond à ces critères."
-    >
+    <PageShell title="Créer une alerte">
       {hasCriteria ? (
-        <SectorAlertForm criteria={criteria} className="border-t border-rule pt-10 lg:pt-14" />
+        <SectorAlertForm
+          criteria={criteria}
+          title="Vos critères"
+          className="border-t border-rule pt-10 lg:pt-14"
+        />
       ) : (
         <div className="grid gap-7 border-t border-rule pt-8">
           <p className="max-w-xl text-lg">

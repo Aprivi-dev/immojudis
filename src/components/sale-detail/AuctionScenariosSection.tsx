@@ -113,7 +113,7 @@ export function AuctionScenariosSection({
         <h3 id="auction-scenarios-title">Scénarios d’enchères</h3>
         <div role="alert">
           <p className={blocks.lead}>Les statistiques du tribunal n’ont pas pu être chargées.</p>
-          <Button className="mt-3" onClick={() => void query.refetch()}>
+          <Button className="mt-3" disabled={query.isFetching} onClick={() => void query.refetch()}>
             Réessayer
           </Button>
         </div>

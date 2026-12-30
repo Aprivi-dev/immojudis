@@ -1,6 +1,5 @@
 import { counted } from "@/lib/format/counted";
-import { saleCityName } from "@/lib/search/city-name";
-import { seoPropertyLabel, seoSurface } from "@/lib/seo";
+import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 /** Property types whose land surface describes the property itself (not a co-ownership parcel). */
@@ -43,44 +42,4 @@ export function saleAmenities(sale: AuctionSale): string[] {
     amenities.push(counted(parking, "place") + " de stationnement");
   }
   return amenities;
-}
-
-/**
- * A factual, generated description of the property for the signed-out page,
- * built only from structured facts (never the source listing text). Amenities
- * are listed only when the listing says so: a missing mention is not an absence.
- */
-export function publicSaleDescription(sale: AuctionSale): {
-  sentence: string;
-  amenities: string[];
-} {
-  const surface = seoSurface(sale.app_surface_m2);
-  const rooms = roomsPhrase(sale);
-  const land = landSurface(sale);
-
-  let sentence = seoPropertyLabel(sale.property_type);
-  if (surface) sentence += ` de ${surface}`;
-  if (rooms) sentence += `, ${rooms}`;
-  if (land) sentence += `, sur un terrain de ${land}`;
-  const place = [saleCityName(sale.city), sale.department ? `(${sale.department})` : null]
-    .filter(Boolean)
-    .join(" ");
-  if (place) sentence += `, à ${place}`;
-  sentence += ".";
-  return { sentence, amenities: saleAmenities(sale) };
-}
-
-/** What the free account reveals on this sale, counted without exposing it. */
-export function publicDossierContents(sale: AuctionSale): string[] {
-  const photos = sale.photo_count ?? 0;
-  const documents = sale.document_count ?? 0;
-  return [
-    photos > 1 ? `${photos} photos du bien` : null,
-    sale.has_visit_dates ? "Les dates et le lieu des visites" : null,
-    "L’adresse et la carte du quartier",
-    "L’occupation du bien et le contact de l’avocat ou de l’étude",
-    documents > 0
-      ? `${counted(documents, "pièce")} au dossier (cahier des conditions, diagnostics…), lisibles avec l’offre Analyse`
-      : null,
-  ].filter((item): item is string => item !== null);
 }

@@ -11,7 +11,6 @@ import { buttonClasses } from "@/components/ui/primitives";
 export function SaleNotFoundComponent() {
   return (
     <StatusPage
-      note="Erreur 404"
       title="Annonce introuvable"
       description="Cette vente n’existe plus ou a été retirée. Elle peut avoir été adjugée ou supprimée par la source. Cherchez une autre vente par ville, département ou région."
       actions={

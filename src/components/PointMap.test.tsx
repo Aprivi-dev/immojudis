@@ -52,6 +52,21 @@ describe("DepartmentPointMap", () => {
     expect(screen.getByRole("link", { name: "Tribunal : Libourne" })).toBeTruthy();
   });
 
+  it("tait le nom d'un tribunal qui couvrirait une vente", () => {
+    const { container } = render(
+      <DepartmentPointMap
+        shape={GIRONDE}
+        sales={[
+          [44.92, -0.24],
+          [44.84, -0.69],
+        ]}
+        tribunals={[court("Bordeaux")]}
+      />,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(container.querySelectorAll(".size-4")).toHaveLength(1);
+  });
+
   it("garde le repère mais tait le nom d'un tribunal qui en couvrirait un autre", () => {
     const { container } = render(
       <DepartmentPointMap shape={GIRONDE} tribunals={[court("Bordeaux"), court("Bordeaux")]} />,
@@ -65,7 +80,6 @@ describe("PointCounts", () => {
   it("donne à chaque ligne son libellé, son nombre et l'unité lue", () => {
     render(
       <PointCounts
-        ranked
         width={300}
         unit={(value) => (value > 1 ? "ventes" : "vente")}
         items={[
@@ -75,8 +89,8 @@ describe("PointCounts", () => {
       />,
     );
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "1Maisons12 ventes",
-      "2Terrains1 vente",
+      "Maisons12 ventes",
+      "Terrains1 vente",
     ]);
   });
 

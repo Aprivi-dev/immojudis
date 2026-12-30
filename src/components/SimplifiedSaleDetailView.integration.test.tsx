@@ -12,7 +12,7 @@ import { computeAcquisitionCosts, estimateWorksBudget } from "@/lib/profitabilit
 import { ceilingStorageKey } from "@/components/ceiling/use-ceiling-choices";
 import { AnalysisSaleDetailView, FreeSaleDetailView } from "./SimplifiedSaleDetailView";
 import type { AuctionSale } from "@/lib/types";
-import { type SaleDetailSection, stepForSection } from "./sale-detail/sale-detail-anchors";
+import type { SaleDetailSection } from "./sale-detail/sale-detail-anchors";
 
 const auth = vi.hoisted(() => ({
   user: { id: "account-a" } as { id: string } | null,
@@ -151,40 +151,31 @@ function renderDetail(
   };
 }
 
-/** Les anciens onglets et la section de la fiche sur une seule page qui reprend leur contenu. */
-const SECTION_FOR_TAB: Record<string, SaleDetailSection> = {
-  Aperçu: "bien",
-  "Prix et plafond": "prix",
-  Travaux: "travaux-financement",
-  Financement: "travaux-financement",
-};
-
-/**
- * Va à la section qui reprend l'ancien onglet : par la barre d'étapes quand elle ouvre une étape,
- * sinon par son ancre dans l'adresse. Son étape devient l'étape courante.
- */
-async function openTab(name: string) {
-  const section = SECTION_FOR_TAB[name];
-  const step = stepForSection(section);
-  const sommaire = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-  const link = sommaire.querySelector<HTMLAnchorElement>(`a[href="#${step}"]`)!;
-  if (step === section) {
-    fireEvent.click(link);
-  } else {
-    act(() => {
-      window.history.pushState(null, "", `#${section}`);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
-  }
-  await waitFor(() => expect(link.getAttribute("aria-current")).toBe("step"));
+/** Va à cette section par son ancre, comme un lien de la fiche : son repli s'ouvre et son bloc monte. */
+function openSection(section: SaleDetailSection) {
+  act(() => {
+    window.history.pushState(null, "", `#${section}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
 }
 
-// Ouvre « Détail de vos travaux » (l'unique détail de l'onglet Travaux) et y saisit un poste.
+/** « Ma liste pour la visite », dépliée dans « Démarches ». */
+function visitList(): HTMLElement {
+  openSection("demarches");
+  const list = screen
+    .getByRole("heading", { name: "Ma liste pour la visite", hidden: true })
+    .closest("details")!;
+  list.open = true;
+  return list;
+}
+
+// Ouvre « Détail de vos travaux » et y saisit un poste.
 async function addWorksPoste(poste: { kind: string; quantity: string; unitCost: string }) {
-  await openTab("Travaux");
+  openSection("works");
   // Le bloc des travaux se charge à la demande quand la section est suivie depuis le sommaire.
-  await screen.findByRole("heading", { name: "Travaux et état du bien" }, { timeout: 5_000 });
-  fireEvent.click(screen.getByRole("button", { name: "Détailler les travaux" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Détailler les travaux" }, { timeout: 5_000 }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste" }));
   fireEvent.change(screen.getByRole("combobox", { name: "Type, poste 1" }), {
     target: { value: poste.kind },
@@ -228,13 +219,13 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
 
   it("keeps the works editor closed on a locked sale, with the single closed line", async () => {
     renderDetail("discovery");
-    await openTab("Travaux");
+    openSection("works");
     const works = screen.getByRole("region", { name: "Travaux et état du bien" });
     expect(works.textContent).toBe("Travaux et état du bienFermé pour cette vente.");
     expect(screen.queryByRole("button", { name: "Détailler les travaux" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Type, poste 1" })).toBeNull();
     expect(
-      within(document.getElementById("travaux-financement")!).queryByRole("link", {
+      within(document.getElementById("works")!).queryByRole("link", {
         name: "Découvrir l’offre Analyse",
       }),
     ).toBeNull();
@@ -258,7 +249,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       ...buildCeilingHypotheses(sale, null).fees,
     }).totalCost;
 
-    await openTab("Financement");
+    openSection("financing");
     await waitFor(() => {
       const projectPrice = screen.getByLabelText(/Prix du projet/) as HTMLInputElement;
       expect(parseNumericInput(projectPrice.value)).toBeCloseTo(expectedProjectCost, 1);
@@ -266,7 +257,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       expect(screen.getByText("Coût complet retenu")).toBeTruthy();
     });
 
-    await openTab("Prix et plafond");
+    openSection("prix");
     await waitFor(() => {
       // « Votre montant » est aussi une pilule des hypothèses : la ligne du tableau des travaux.
       const row = screen
@@ -290,8 +281,8 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     const reopen = async () => {
       cleanup();
       renderDetail("analysis", notarySale);
-      await openTab("Travaux");
-      await screen.findByRole("heading", { name: "Travaux et état du bien" }, { timeout: 5_000 });
+      openSection("works");
+      await screen.findByRole("button", { name: "Détailler les travaux" }, { timeout: 5_000 });
     };
     renderDetail("analysis", notarySale);
     await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: "8000" });
@@ -368,11 +359,8 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
 
   it("feeds the budget travaux from « Détail de vos travaux », keeps it in the browser and restores it", async () => {
     const view = renderDetail();
-    await openTab("Travaux");
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "Travaux et état du bien" })).toBeTruthy(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Détailler les travaux" }));
+    openSection("works");
+    fireEvent.click(await screen.findByRole("button", { name: "Détailler les travaux" }));
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Type, poste 1" }), {
       target: { value: "toiture" },
@@ -385,7 +373,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     });
 
     // The total of the postes is the budget travaux of the bid ceiling.
-    await openTab("Prix et plafond");
+    openSection("prix");
     await waitFor(() => {
       // « Votre montant » est aussi une pilule des hypothèses : la ligne du tableau des travaux.
       const row = screen
@@ -411,7 +399,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     // A reload restores the panel, open, with the same postes.
     view.unmount();
     renderDetail();
-    await openTab("Travaux");
+    openSection("works");
     await waitFor(() =>
       expect(screen.getByRole("group", { name: "Détail de vos travaux" })).toBeTruthy(),
     );
@@ -431,11 +419,11 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       screen.getByRole("status", { name: "Total de vos postes" }).textContent?.replace(/\s/g, "");
     const stored = () =>
       JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
-    const ceiling = screen.getByRole("region", { name: "Le prix" }).textContent;
+    const ceiling = screen.getByRole("region", { name: "Synthèse de la vente" }).textContent;
     expect(total()).toBe("2200€");
     expect(stored().works.amount).toBe(2_200);
 
-    const checklist = screen.getByRole("region", { name: "Ma liste pour la visite" });
+    const checklist = visitList();
     fireEvent.click(
       within(checklist).getByRole("button", {
         name: "Ajouter au détail des travaux : Électricité",
@@ -452,7 +440,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       (screen.getByRole("textbox", { name: /^Quantité, poste 2/ }) as HTMLInputElement).value,
     ).toBe("");
     expect(total()).toBe("2200€");
-    expect(screen.getByRole("region", { name: "Le prix" }).textContent).toBe(ceiling);
+    expect(screen.getByRole("region", { name: "Synthèse de la vente" }).textContent).toBe(ceiling);
     await waitFor(() => expect(stored().worksBreakdown).toHaveLength(2));
     expect(stored().worksBreakdown[1]).toMatchObject({
       kind: "electricite",
@@ -485,17 +473,17 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     expect(stored().works.amount).toBe(2_200);
 
     // Another scenario, chosen in « Prix et plafond » after the détail was typed.
-    await openTab("Prix et plafond");
+    openSection("prix");
     const pills = await waitFor(() =>
       within(screen.getByRole("radiogroup", { name: "Travaux" })).getAllByRole("radio"),
     );
     fireEvent.click(pills[0]);
     await waitFor(() => expect(stored().works.amount).not.toBe(2_200));
     const chosen = stored().works;
-    const ceiling = screen.getByRole("region", { name: "Le prix" }).textContent;
+    const ceiling = screen.getByRole("region", { name: "Synthèse de la vente" }).textContent;
 
     fireEvent.click(
-      within(screen.getByRole("region", { name: "Ma liste pour la visite" })).getByRole("button", {
+      within(visitList()).getByRole("button", {
         name: "Ajouter au détail des travaux : Électricité",
       }),
     );
@@ -503,7 +491,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     await waitFor(() => expect(stored().worksBreakdown).toHaveLength(2));
     expect(stored().works).toEqual(chosen);
     expect(pills[0].getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("region", { name: "Le prix" }).textContent).toBe(ceiling);
+    expect(screen.getByRole("region", { name: "Synthèse de la vente" }).textContent).toBe(ceiling);
   });
 
   it("carries the total to the budget when a cost is typed in a poste added by the list", async () => {
@@ -515,14 +503,14 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     const stored = () =>
       JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
     fireEvent.click(
-      within(screen.getByRole("region", { name: "Ma liste pour la visite" })).getByRole("button", {
+      within(visitList()).getByRole("button", {
         name: "Ajouter au détail des travaux : Électricité",
       }),
     );
     await waitFor(() => expect(stored().worksBreakdown).toHaveLength(1));
 
-    await openTab("Travaux");
-    await screen.findByRole("heading", { name: "Travaux et état du bien" }, { timeout: 5_000 });
+    openSection("works");
+    await screen.findByRole("button", { name: "Détailler les travaux" }, { timeout: 5_000 });
     // Mounted after the add: the panel opens on its poste.
     expect(
       (screen.getByRole("combobox", { name: /^Type, poste 1/ }) as HTMLSelectElement).value,
@@ -553,7 +541,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("group", { name: "Détail de vos travaux" })).toBeNull();
 
-    const checklist = screen.getByRole("region", { name: "Ma liste pour la visite" });
+    const checklist = visitList();
     fireEvent.click(
       within(checklist).getByRole("button", { name: "Ajouter au détail des travaux : Sols" }),
     );
@@ -569,7 +557,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
 
   it("does not offer « Détailler les travaux » without the Analyse offer", async () => {
     renderDetail("discovery");
-    await openTab("Travaux");
+    openSection("works");
 
     expect(screen.queryByRole("button", { name: "Détailler les travaux" })).toBeNull();
   });
@@ -578,7 +566,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     renderDetail();
     await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: "900" });
 
-    await openTab("Financement");
+    openSection("financing");
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Simulateur de financement" })).toBeTruthy(),
     );
@@ -592,8 +580,8 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       target: { value: "5" },
     });
 
-    await openTab("Aperçu");
-    await openTab("Travaux");
+    openSection("bien");
+    openSection("works");
     await waitFor(() => {
       expect(
         (screen.getByRole("combobox", { name: /^Type, poste 1/ }) as HTMLSelectElement).value,
@@ -604,7 +592,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       ).toBe("900");
     });
 
-    await openTab("Financement");
+    openSection("financing");
     await waitFor(() => {
       expect((screen.getByLabelText(/Apport personnel/) as HTMLInputElement).value).toBe("60000");
       expect((screen.getByLabelText(/Loyer mensuel hors charges/) as HTMLInputElement).value).toBe(
@@ -618,7 +606,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     const view = renderDetail();
     await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: "4321" });
 
-    await openTab("Financement");
+    openSection("financing");
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Simulateur de financement" })).toBeTruthy(),
     );
@@ -635,7 +623,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     auth.user = { id: "account-b" };
     view.rerenderDetail();
     // Nouveau compte : la fiche est remontée ; on revient à la section du financement.
-    await openTab("Financement");
+    openSection("financing");
 
     await waitFor(() => {
       expect((screen.getByLabelText(/Apport personnel/) as HTMLInputElement).value).not.toBe(
@@ -647,7 +635,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       expect((screen.getByLabelText(/Vacance locative/) as HTMLInputElement).value).toBe("");
     });
 
-    await openTab("Travaux");
+    openSection("works");
     await waitFor(() => expect(screen.queryByDisplayValue("4321")).toBeNull());
   });
 
@@ -671,7 +659,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       await import("@/components/sale-detail/FinancingSimulator");
       renderDetail();
 
-      await openTab("Financement");
+      openSection("financing");
       await new Promise((resolve) => setTimeout(resolve, 800));
       // Le profil n'est pas encore là : le simulateur n'est pas monté (il ne lit son brouillon
       // de départ qu'au montage).
@@ -697,7 +685,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     it("chiffre les travaux au m² du profil sur la surface publiée de la vente", async () => {
       vi.mocked(fetchInvestorProfile).mockResolvedValue({ profile: worksProfile });
       renderDetail("analysis", { ...studio, app_surface_m2: 30 });
-      await openTab("Prix et plafond");
+      openSection("prix");
       await waitFor(() => {
         const row = screen.getByText("Travaux (votre montant)").parentElement!.parentElement!;
         expect(row.textContent?.replace(/\s/g, "")).toContain("30000€");
@@ -707,7 +695,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     it("ne chiffre jamais les travaux du profil sur la surface estimée d'un studio sans surface publiée", async () => {
       vi.mocked(fetchInvestorProfile).mockResolvedValue({ profile: worksProfile });
       renderDetail("analysis", studio);
-      await openTab("Prix et plafond");
+      openSection("prix");
       await waitFor(() => expect(fetchInvestorProfile).toHaveBeenCalled());
       await waitFor(() => expect(screen.getByText("Aucun budget travaux retenu.")).toBeTruthy());
       // Laisse au profil le temps d'être appliqué : aucun montant de travaux ne doit apparaître.

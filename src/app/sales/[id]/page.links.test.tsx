@@ -145,8 +145,8 @@ describe("liens de la fiche publique", () => {
 
   it("mène à l'adresse lisible du tribunal, jamais à l'ancienne adresse par code", async () => {
     const html = await renderSale();
-    // Le bandeau de l'audience, la ligne « Lieu » et le bas de la fiche.
-    expect(count(html, READABLE)).toBe(3);
+    // La ligne « Lieu » et le bas de la fiche.
+    expect(count(html, READABLE)).toBe(2);
     expect(html).not.toContain("justice-tj");
     expect(html).toContain("Ventes au tribunal de Thonon-les-Bains");
   });
@@ -154,7 +154,7 @@ describe("liens de la fiche publique", () => {
   it("trouve dans le référentiel l'adresse d'un tribunal sans vente listée", async () => {
     mocks.activity.mockResolvedValue({ status: "ok", items: [] });
     const html = await renderSale();
-    expect(count(html, READABLE)).toBe(3);
+    expect(count(html, READABLE)).toBe(2);
     expect(html).not.toContain("justice-tj");
   });
 
@@ -164,7 +164,7 @@ describe("liens de la fiche publique", () => {
       items: [court(CODE), court("justice_tj_1_902")],
     });
     const html = await renderSale();
-    expect(count(html, BY_CODE)).toBe(3);
+    expect(count(html, BY_CODE)).toBe(2);
     expect(html).not.toContain(READABLE);
   });
 
@@ -175,7 +175,7 @@ describe("liens de la fiche publique", () => {
     fail();
     const html = await renderSale();
     expect(html).toContain('id="public-sale-title"');
-    expect(count(html, BY_CODE)).toBe(2);
+    expect(count(html, BY_CODE)).toBe(1);
     expect(html).not.toContain("Ventes au tribunal de");
   });
 
@@ -185,7 +185,7 @@ describe("liens de la fiche publique", () => {
       mocks.activity.mockReturnValue(new Promise(() => undefined));
       const rendering = renderSale();
       await vi.advanceTimersByTimeAsync(1_500);
-      expect(count(await rendering, BY_CODE)).toBe(2);
+      expect(count(await rendering, BY_CODE)).toBe(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

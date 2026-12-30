@@ -16,14 +16,13 @@ describe("FavoriteDossierLine", () => {
     expect(container.textContent).toMatch(/185\s000\s€/);
   });
 
-  it("affiche l'absence de valeur comme une absence", () => {
+  it("n'affiche aucune valeur absente, seulement de quoi la noter", () => {
     const { container } = render(
       <FavoriteDossierLine
         favorite={{ saleId: "sale-1", personalStatus: null, bidCeilingEur: null }}
       />,
     );
-    expect(container.textContent).toContain("aucun enregistré");
-    expect(container.textContent).toContain("Mon statut : aucun");
+    expect(container.textContent).toBe("Noter mon statut sur la fiche");
   });
 
   it("n'affiche jamais « 0 € » : un plafond nul compte comme absent", () => {
@@ -33,13 +32,13 @@ describe("FavoriteDossierLine", () => {
       />,
     );
     expect(container.textContent).not.toMatch(/(^|\s)0\s€/);
-    expect(container.textContent).toContain("aucun enregistré");
+    expect(container.textContent).not.toContain("Mon plafond");
   });
 
   it("renvoie vers la fiche avec « Retour à mes ventes » dès que le lien est approché", () => {
     render(
       <FavoriteDossierLine
-        favorite={{ saleId: "sale-1", personalStatus: null, bidCeilingEur: null }}
+        favorite={{ saleId: "sale-1", personalStatus: null, bidCeilingEur: 185_000 }}
       />,
     );
     const link = screen.getByRole("link", { name: "Modifier sur la fiche" });

@@ -1,0 +1,233 @@
+/*
+ * Le panneau de décision de la fiche, bordeaux (docs/design/fondations.md) : le plafond ou la mise à
+ * prix en grand, les montants et les dates qui décident, l'action principale. À fond perdu sous la
+ * photo ; à droite du dossier à partir de 1024 px.
+ */
+.panel {
+  container-type: inline-size;
+  display: grid;
+  gap: 20px;
+  background: var(--brand-navy-soft);
+  padding: 28px var(--page-gutter) 32px;
+}
+
+.lead {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.label {
+  font-weight: 600;
+}
+
+/* L'icône de la source suit le libellé, sur la même ligne. */
+.label,
+.row dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+
+/* `--length` : nombre de caractères du montant, pour qu'il tienne sur une ligne. */
+.amount {
+  margin: 4px 0 6px -0.03em;
+  font-family: var(--font-display);
+  font-size: min(calc(100cqi / var(--length) * 1.9), 84px);
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.amountText {
+  margin: 4px 0;
+}
+
+.note {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.note a,
+.link {
+  color: var(--gold-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ── Montants et dates ────────────────────────────────────────────────── */
+
+/* Le libellé cède la place : un montant ne se coupe pas avant son « € ». */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(min-content, 1fr);
+  align-items: baseline;
+  gap: 2px 8px;
+  border-top: 1px solid var(--rule);
+  padding: 8px 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.row:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.row dt {
+  max-width: 26ch;
+  color: var(--ink-soft);
+}
+
+.row dd:not(.note) {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  text-align: right;
+}
+
+.row dd:empty {
+  display: none;
+}
+
+.row .note {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.warning {
+  color: var(--gold-text);
+  font-weight: 600;
+}
+
+/* ── Actions ──────────────────────────────────────────────────────────── */
+
+.actions {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.primary {
+  display: inline-flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  background: var(--surface);
+  padding: 0 26px;
+  color: var(--ink-black);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.primary:hover {
+  background: var(--sand);
+}
+
+/* « Mon dossier » de l'offre Analyse : statut, plafond enregistré, rappels, calendrier, rapport. */
+.dossier {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 20px;
+  font-size: 15px;
+}
+
+.status select {
+  min-height: 44px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  font-weight: 600;
+}
+
+.status option {
+  color: var(--ink-black);
+}
+
+.statusMessage:empty {
+  display: none;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+@media (min-width: 1024px) {
+  .panel {
+    padding: 28px 24px 0;
+  }
+
+  /* Dans une fenêtre basse, les lignes défilent entre le plafond et l'action, toujours visible. */
+  .actions {
+    position: sticky;
+    z-index: 20; /* au-dessus des « ? » des lignes, sous leur définition ouverte (`Terme`) */
+    bottom: 0;
+    margin-top: -20px;
+    background: var(--brand-navy-soft);
+    padding-block: 20px;
+  }
+}
+
+/* ── Changements de la vente ──────────────────────────────────────────── */
+
+.changes {
+  display: grid;
+  gap: 8px;
+  margin-top: 40px;
+}
+
+.changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--rule);
+  padding: 12px 0;
+}
+
+.changes time,
+.changeDetail {
+  color: var(--ink-soft);
+}
+
+.changes time {
+  white-space: nowrap;
+}
+
+/* Sans les fonds, le texte clair du panneau ne se lit pas sur papier. */
+@media print {
+  .panel {
+    --brand-navy: var(--ink-black);
+    --ink-soft: var(--ink-black);
+    --gold-text: var(--ink-black);
+    background: none;
+    color: var(--ink-black);
+  }
+
+  .actions {
+    display: none;
+  }
+}

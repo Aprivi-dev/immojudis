@@ -31,7 +31,7 @@ const SEGMENT_PHRASES: Record<RentSegment, string> = {
 /** Où l'estimation a été calculée : la phrase ne dit « dans la commune » que pour une estimation communale. */
 const PLACE_PHRASES: Record<Exclude<RentReferenceSource, "department_estimate">, string> = {
   anil_commune: "Dans la commune",
-  anil_maille: "Pour la commune et ses voisines (loyer de maille)",
+  anil_maille: "Pour la commune et ses voisines",
   anil_epci: "Dans l’intercommunalité",
   anil_arrondissements_median: "Dans la ville, tous arrondissements",
   anil_department_median: "Dans le département",
@@ -124,7 +124,7 @@ export function SalePublicRentalMarket({
               <span className={styles.fine}>
                 Calculé sur la mise à prix, avec les frais d’acquisition estimés du type de vente.
                 Si la vente se conclut au-dessus de la mise à prix, le rendement est plus faible.
-                Estimation, pas une promesse de gain.
+                Estimation, sans garantie de gain.
               </span>
             </p>
           ) : null}

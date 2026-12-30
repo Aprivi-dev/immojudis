@@ -861,7 +861,7 @@ export function ceilingsByWorks(h: CeilingHypotheses): WorksCeiling[] {
   });
 }
 
-export type CeilingConfidence = {
+type CeilingConfidence = {
   score: number;
   label: "Solide" | "À consolider" | "Indicatif";
   gaps: string[];

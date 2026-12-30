@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { upcomingSalesPhrase } from "@/components/departments/sales-phrase";
-import { PointStrip } from "@/components/PointStrip";
 import { cn } from "@/lib/utils";
 import { searchableText as searchable } from "@/lib/searchable-text";
 
@@ -26,42 +25,20 @@ const SORT_LABELS: Record<SortMode, string> = {
 
 const numbers = new Intl.NumberFormat("fr-FR");
 
-/** Points d'une ligne : un par vente, sur deux rangées au plus. */
-const ROW_COLUMNS = 45;
-
-function DepartmentRow({ row, maxCount }: { row: DepartmentDirectoryRow; maxCount: number }) {
+function DepartmentRow({ row }: { row: DepartmentDirectoryRow }) {
   const empty = row.count === 0;
   return (
     <li>
-      <Link
-        href={row.path}
-        className="group grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-rule py-2.5"
-      >
-        <span
-          className={cn(
-            "min-w-0 underline-offset-4 group-hover:underline",
-            empty ? "text-ink-soft" : "font-semibold",
-          )}
-        >
+      <Link href={row.path} className="ruled-link min-h-11 py-2 font-normal">
+        <span className={cn("min-w-0 flex-1", empty ? "text-ink-soft" : "font-semibold")}>
           {row.name} <span className="font-normal text-ink-soft">({row.code})</span>
         </span>
-        {row.count == null ? null : empty ? (
-          <span className="text-caption text-ink-soft">Aucune vente à venir</span>
-        ) : (
-          <span className="font-semibold tabular-nums">
+        {row.count == null ? null : (
+          <span className={cn("tabular-nums", empty ? "text-ink-soft" : "font-semibold")}>
             {numbers.format(row.count)}
             <span className="sr-only"> {row.count > 1 ? "ventes" : "vente"} à venir</span>
           </span>
         )}
-        {row.count ? (
-          <span className="col-span-2 text-gold">
-            <PointStrip
-              segments={[{ points: row.count }]}
-              grid={{ rows: Math.ceil(maxCount / ROW_COLUMNS), size: 5, gap: 2 }}
-              longest={maxCount}
-            />
-          </span>
-        ) : null}
       </Link>
     </li>
   );
@@ -80,7 +57,6 @@ export function DepartmentDirectory({
   regions,
   intro,
   map,
-  ranking,
   action,
   searchIcon,
 }: {
@@ -91,8 +67,6 @@ export function DepartmentDirectory({
   intro: ReactNode;
   /** La carte, à droite de l'en-tête, rendue par le serveur. */
   map?: ReactNode;
-  /** Le classement, entre l'en-tête et la liste, rendu par le serveur. */
-  ranking?: ReactNode;
   /** Sous le champ (le lien vers la carte de toutes les ventes), rendu par le serveur. */
   action?: ReactNode;
   /** Icône du champ, rendue par le serveur (rien de plus à envoyer au navigateur). */
@@ -101,7 +75,6 @@ export function DepartmentDirectory({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("region");
   const withCounts = rows.some((row) => row.count != null);
-  const maxCount = Math.max(1, ...rows.map((row) => row.count ?? 0));
 
   const needle = searchable(query);
   const visible = needle
@@ -122,13 +95,13 @@ export function DepartmentDirectory({
 
   return (
     <>
-      <header className="grid gap-x-12 gap-y-12 px-(--page-gutter) pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:pb-24">
+      <header className="grid gap-x-12 gap-y-8 px-(--page-gutter) pb-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:pb-14">
         <div className="min-w-0">
           {intro}
           <form
             role="search"
             aria-label="Trouver un département"
-            className="mt-10 max-w-[34rem]"
+            className="mt-8 max-w-[34rem]"
             onSubmit={(event) => event.preventDefault()}
           >
             <label htmlFor="recherche-departement" className="relative block">
@@ -150,11 +123,9 @@ export function DepartmentDirectory({
         {map}
       </header>
 
-      {ranking}
-
       <section
         aria-labelledby="tous-les-departements"
-        className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
+        className="border-t border-rule px-(--page-gutter) py-10 lg:py-14"
       >
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3 pb-8">
           <h2 id="tous-les-departements" className="title-section">
@@ -188,7 +159,7 @@ export function DepartmentDirectory({
         ) : sorted ? (
           <ul className={cn(GRID, "lg:grid-cols-3")}>
             {sorted.map((row) => (
-              <DepartmentRow key={row.code} row={row} maxCount={maxCount} />
+              <DepartmentRow key={row.code} row={row} />
             ))}
           </ul>
         ) : (
@@ -209,7 +180,7 @@ export function DepartmentDirectory({
                 </h3>
                 <ul className={GRID}>
                   {inRegion.map((row) => (
-                    <DepartmentRow key={row.code} row={row} maxCount={maxCount} />
+                    <DepartmentRow key={row.code} row={row} />
                   ))}
                 </ul>
               </div>

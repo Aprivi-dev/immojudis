@@ -53,7 +53,7 @@ describe("AdminInformationAgentOperationsPanel", () => {
     renderPanel();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "J’ai vérifié l’aller-retour réel" }),
+      await screen.findByRole("button", { name: "J’ai vérifié qu’une réponse arrive bien" }),
     );
 
     await waitFor(() => expect(mocks.attest).toHaveBeenCalledTimes(1));

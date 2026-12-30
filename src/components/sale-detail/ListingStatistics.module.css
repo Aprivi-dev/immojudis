@@ -45,7 +45,6 @@
 .cardNote,
 .methodHint,
 .nationalNote,
-.lockedCard p,
 .noLocalPriceCard p,
 .statusCard p,
 .demoNotice,
@@ -302,7 +301,6 @@
   margin-top: 28px;
 }
 
-.lockedCard,
 .noLocalPriceCard,
 .statusCard {
   margin-top: 24px;
@@ -310,7 +308,6 @@
   padding: 20px 0;
 }
 
-.lockedCard p + .cardTitle,
 .scopePeriod {
   margin-top: 6px;
 }
@@ -345,6 +342,11 @@
   display: grid;
   gap: 12px;
   padding-bottom: 24px;
+}
+
+.retryButton:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .retryButton,

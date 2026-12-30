@@ -4,7 +4,7 @@ import type { SaleVenueType } from "@/lib/types";
 export const SALE_TYPE_OPTIONS = [
   { value: "tribunal", label: "Au tribunal" },
   { value: "notary", label: "Chez le notaire" },
-  { value: "state", label: "Domaniales" },
+  { value: "state", label: "De l’État" },
   { value: "unknown", label: "À préciser" },
 ] as const;
 
@@ -46,13 +46,13 @@ export const SALE_FAMILIES = [
   },
   {
     type: "state",
-    title: "Ventes domaniales",
-    subtitle: "Les ventes de biens de l’État",
+    title: "Ventes de l’État",
+    subtitle: "Les ventes domaniales",
     description:
       "L’État cède des biens selon différentes procédures : enchères, appel d’offres ou vente amiable.",
     participation: "Ce ne sont pas nécessairement des ventes judiciaires ni des enchères.",
     nextStep: "Consultez la procédure et les conditions publiées par l’organisme vendeur.",
-    linkLabel: "Voir les ventes domaniales référencées",
+    linkLabel: "Voir les ventes de l’État",
   },
 ] as const;
 

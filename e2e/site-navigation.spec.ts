@@ -129,7 +129,9 @@ test.describe("à 1024 px : l'en-tête tient sur une ligne", () => {
           }),
         ).toBeHidden();
       } else {
-        await expect(page.getByRole("link", { name: "Créer un compte" })).toBeVisible();
+        await expect(
+          page.getByRole("banner").getByRole("link", { name: "Créer un compte" }),
+        ).toBeVisible();
       }
       expect(await wrappedPillLabels(page)).toEqual([]);
       const pill = await page.locator("header[data-site-header] > div").boundingBox();

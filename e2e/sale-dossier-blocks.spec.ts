@@ -244,28 +244,22 @@ async function setup(page: Page, access: Access, { gapsOutage = false } = {}) {
 
 const section = (page: Page, id: string) => page.locator(`#${id}`);
 
-/**
- * Ouvre une étape de la fiche par sa barre : sous 1024 px (projets mobiles), seule l'étape choisie
- * est affichée. Les blocs des pièces ne se montent qu'à l'approche de leur section, ou quand un
- * lien y mène.
- */
-async function openStep(page: Page, step: "pieces" | "demarches") {
-  await page
-    .getByRole("navigation", { name: "Sommaire de la fiche" })
-    .locator(`a[href="#${step}"]`)
-    .click();
+/** Déplie un bloc de la fiche : replié, il n'affiche que son titre et son résumé. */
+async function openFold(
+  page: Page,
+  id: "pieces" | "calendrier-liberation" | "tenue-de-la-vente" | "frais-prealables",
+) {
+  await section(page, id).locator("> summary").click();
 }
 
 test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs sources", async ({
   page,
-  isMobile,
 }) => {
   await setup(page, "analyse");
   await page.goto(`/sales/${SALE_ID}`);
 
-  await openStep(page, "demarches");
   const calendar = section(page, "calendrier-liberation");
-  await calendar.scrollIntoViewIfNeeded();
+  await openFold(page, "calendrier-liberation");
   await expect(
     calendar.getByRole("heading", { name: "Le calendrier de libération" }),
   ).toBeVisible();
@@ -278,24 +272,24 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
   await expect(calendar.getByText(/€/).first()).toBeVisible();
 
   const outlook = section(page, "tenue-de-la-vente");
+  await openFold(page, "tenue-de-la-vente");
   await expect(
     outlook.getByRole("heading", { name: "La vente aura-t-elle vraiment lieu ?" }),
   ).toBeVisible();
-  await expect(outlook.getByText("La date de l’audience a changé une fois")).toBeVisible();
-  // Sur téléphone seulement, le texte général des règles de report est replié sous son titre.
-  const lawFold = outlook.locator("details > summary");
-  await expect(lawFold).toHaveCount(isMobile ? 1 : 0);
-  if (isMobile) await lawFold.click();
+  await expect(outlook.getByRole("article")).toContainText(
+    "La date de l’audience a changé une fois",
+  );
   await expect(outlook.getByRole("link", { name: /art\. R\. 322-27/ }).first()).toHaveAttribute(
     "href",
     /legifrance\.gouv\.fr/,
   );
 
   const fees = section(page, "frais-prealables");
+  await openFold(page, "frais-prealables");
   await expect(fees.getByRole("heading", { name: "Les frais préalables" })).toBeVisible();
   await expect(fees.getByText(/6\s480\s€/).first()).toBeVisible();
 
-  await openStep(page, "pieces");
+  await openFold(page, "pieces");
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expect(gaps.getByText("Annoncé libre, un bail est cité")).toBeVisible();
@@ -311,7 +305,7 @@ test("offre Analyse : une question reçoit une réponse citée, une panne se dit
   const { questions } = await setup(page, "analyse");
   await page.goto(`/sales/${SALE_ID}`);
 
-  await openStep(page, "pieces");
+  await openFold(page, "pieces");
   const block = section(page, "questions-dossier");
   await block.scrollIntoViewIfNeeded();
   await expect(block.getByText(/Posez une question sur les 2 pièces/)).toBeVisible();
@@ -345,7 +339,7 @@ test("offre Analyse : une panne de la comparaison se dit, « Réessayer » la re
   const { gapsCalls } = await setup(page, "analyse", { gapsOutage: true });
   await page.goto(`/sales/${SALE_ID}`);
 
-  await openStep(page, "pieces");
+  await openFold(page, "pieces");
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expect(gaps.getByRole("alert")).toHaveText(
@@ -378,7 +372,6 @@ test("compte Découverte sans déblocage : chaque bloc se dit fermé pour cette 
     await expect(block).not.toContainText(/\d/);
   }
 
-  await openStep(page, "demarches");
   const calendar = section(page, "calendrier-liberation");
   await calendar.scrollIntoViewIfNeeded();
   await expectClosed(calendar, "Le calendrier de libération");
@@ -389,7 +382,7 @@ test("compte Découverte sans déblocage : chaque bloc se dit fermé pour cette 
   await expect(outlook.getByText("La date de l’audience a changé une fois")).toHaveCount(0);
   await expect(page.getByText(/6\s480\s€/)).toHaveCount(0);
 
-  await openStep(page, "pieces");
+  await openFold(page, "pieces");
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expectClosed(gaps, "Ce que l’annonce ne dit pas");

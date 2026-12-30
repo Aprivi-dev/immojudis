@@ -4,7 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AdminPanel, AdminSectionHeading, AdminShell } from "@/components/admin/AdminShell";
 import { formatInteger, queryErrorMessage } from "@/components/admin/admin-format";
-import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui";
+import {
+  AdminPanelLoading,
+  AdminQueryErrorNotice,
+  useAdminRefresh,
+} from "@/components/admin/admin-ui";
 import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } from "@/lib/format";
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
@@ -307,28 +311,17 @@ export function AdminPilotagePage() {
   });
 
   return (
-    <AdminShell
-      title="Pilotage"
-      description="Chiffres exacts des 7 et 30 derniers jours. Aucune liste de personnes, sauf, à la demande, celles qui ont accepté un entretien."
-      onRefresh={() => void refresh()}
-      isRefreshing={isRefreshing}
-    >
+    <AdminShell title="Pilotage" onRefresh={() => void refresh()} isRefreshing={isRefreshing}>
       <div className="max-w-5xl">
         {query.isPending ? <AdminPanelLoading label="des chiffres de pilotage" /> : null}
         {query.isError ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
-          >
-            {queryErrorMessage(query.error, "Pilotage indisponible")}
-            <button
-              type="button"
-              className="admin-button-secondary mt-3 block"
-              onClick={() => void query.refetch()}
-            >
-              Réessayer
-            </button>
-          </div>
+          <AdminQueryErrorNotice
+            error={query.error}
+            fallback="Pilotage indisponible"
+            hasData={Boolean(query.data)}
+            isRetrying={query.isFetching}
+            onRetry={() => void query.refetch()}
+          />
         ) : null}
         {query.data ? <PilotageTables data={query.data} /> : null}
       </div>
@@ -1177,7 +1170,7 @@ function OfferOpeningInterviewees() {
         <p className="mt-2 text-sm text-brand-navy/70">Chargement de la liste…</p>
       ) : null}
       {shown && query.isError ? (
-        <p role="alert" className="mt-2 text-sm text-red-800">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {queryErrorMessage(query.error, "La liste n’a pas pu être chargée.")}
         </p>
       ) : null}

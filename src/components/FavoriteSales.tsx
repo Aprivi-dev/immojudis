@@ -30,7 +30,6 @@ import { FavoriteSaleChanges } from "./FavoriteSaleChanges";
 import { FavoritePlanning } from "./FavoritePlanning";
 import { MonDemarrage } from "./MonDemarrage";
 import { WithdrawnSaleCard } from "./WithdrawnSaleCard";
-import { PLAN_LIMITS } from "@/lib/plan-limits";
 import * as queryKeys from "@/lib/query-keys";
 
 const NOOP = () => undefined;
@@ -38,10 +37,10 @@ const NOOP = () => undefined;
 /** L'onglet « Mes ventes » : cette page, et les autres pages de l'espace qui suivent des ventes. */
 const MY_SALES_TAB = personalTab("investor");
 
-function NothingYet({ title }: { title: string }) {
+function NothingYet() {
   return (
     <div className="py-6">
-      <p className="title-section">{title}</p>
+      <p className="title-section">Aucun favori pour le moment</p>
       <p className="mt-5 max-w-md text-lg text-ink-soft">
         Touchez le cœur sur une annonce du catalogue pour la retrouver ici.
       </p>
@@ -187,7 +186,7 @@ export function FavoriteSales() {
       if (isFavorite) return;
       // La suppression a emporté « Mon dossier » : « Annuler » le rétablit avec le favori.
       const restored = describeDossierContent(removed);
-      toast("Favori supprimé", {
+      toast("Vente retirée des favoris", {
         // Une description à lire avant de choisir « Annuler » : le toast reste plus longtemps.
         duration: restored ? 10_000 : 5000,
         description: restored ? `« Annuler » rétablit aussi ${restored}.` : undefined,
@@ -218,15 +217,9 @@ export function FavoriteSales() {
   const unlocksFailed = unlocksSales && unlocksQuery.isLoadingError;
   const waiting = query.isPending || loading || (followed === 0 && unlocksPending);
   const empty = Boolean(data) && followed === 0 && !unlocksPending && !unlocksFailed;
+  const savedCount = data ? data.favorites.length + (data.unavailableSaleIds?.length ?? 0) : 0;
   const quota =
-    data && limit != null ? (
-      <>
-        {" "}
-        <strong className="font-semibold whitespace-nowrap text-brand-navy">
-          {data.favorites.length + (data.unavailableSaleIds?.length ?? 0)} sur {limit}
-        </strong>
-      </>
-    ) : null;
+    data && limit != null ? `${savedCount} favori${savedCount > 1 ? "s" : ""} sur ${limit}` : null;
   const seeAlso = accountLinksFor(data ? isAnalysis : undefined).filter(
     ({ href }) => href !== MY_SALES_TAB.href && MY_SALES_TAB.paths.includes(href),
   );
@@ -240,12 +233,7 @@ export function FavoriteSales() {
         className="on-dark bg-brand-navy-soft pt-27 lg:h-(--my-sales-header) lg:pt-29"
       >
         <div className="px-(--page-gutter) lg:w-[56%] lg:pr-10">
-          <div className="flex flex-wrap items-baseline gap-x-7 gap-y-2">
-            <PageTitle className="title-section leading-none">{MY_SALES_TAB.label}</PageTitle>
-            <p className="text-ink-soft">
-              {unlocksSales ? "Vos ventes suivies et débloquées." : "Vos ventes suivies."}
-            </p>
-          </div>
+          <PageTitle className="title-section leading-none">{MY_SALES_TAB.label}</PageTitle>
           <div className="mt-5 flex flex-wrap items-center gap-x-7 pb-3 lg:mt-4">
             {data && followed > 0 ? (
               <div role="tablist" aria-label="Affichage de vos ventes" className="flex gap-7">
@@ -283,7 +271,7 @@ export function FavoriteSales() {
 
       {waiting || query.isError || empty || unlocksFailed || (followed > 0 && !shownPanel) ? (
         <div className="px-(--page-gutter) pt-14 lg:pt-20">
-          {waiting ? (
+          {waiting || (followed > 0 && shownPanel === null) ? (
             <p role="status" className="text-lg text-ink-soft">
               Chargement de vos ventes…
             </p>
@@ -298,8 +286,8 @@ export function FavoriteSales() {
           ) : null}
           {empty ? (
             <>
-              <MonDemarrage className="mb-10" />
-              <NothingYet title="Aucune vente suivie pour le moment" />
+              <NothingYet />
+              <MonDemarrage className="mt-10" />
             </>
           ) : null}
           {unlocksFailed ? (
@@ -308,11 +296,6 @@ export function FavoriteSales() {
               title="Vos ventes débloquées n’ont pas pu être chargées."
               onRetry={() => void unlocksQuery.refetch()}
             />
-          ) : null}
-          {followed > 0 && shownPanel === null ? (
-            <p role="status" className="text-lg text-ink-soft">
-              Vérification des dates en cours…
-            </p>
           ) : null}
         </div>
       ) : null}
@@ -328,16 +311,11 @@ export function FavoriteSales() {
           className="pt-14 [--lot-end:var(--page-gutter)] [--lot-start:var(--page-gutter)] lg:pt-20"
         >
           <div className="px-(--page-gutter)">
-            <h2 className="title-section">Mes favoris</h2>
-            <p className="mt-4 max-w-2xl text-ink-soft">
-              Retrouvez ici les ventes que vous avez ajoutées aux favoris, sur tous vos appareils.
-              L’offre Découverte permet {PLAN_LIMITS.decouverte.favoriteSales} favoris ; l’offre
-              Analyse n’a pas de limite.
-              {quota}
-            </p>
+            <h2 className="sr-only">Mes favoris</h2>
+            {quota ? <p className="font-semibold">{quota}</p> : null}
             {data.favorites.length + postponed.length === 0 ? (
               <div className="mt-10 border-t border-rule pt-8">
-                <NothingYet title="Aucun favori pour le moment" />
+                <NothingYet />
               </div>
             ) : null}
           </div>
@@ -389,7 +367,6 @@ export function FavoriteSales() {
             <Link
               href="/sales"
               className={buttonClasses({
-                variant: "primary",
                 size: "lg",
                 className: "justify-self-start sm:hidden",
               })}
@@ -418,8 +395,8 @@ export function FavoriteSales() {
             className="pb-0 lg:pb-0"
           >
             <p className="text-ink-soft">
-              Ces ventes ne sont plus publiées. Retirez-les pour libérer une place de favori.
-              {quota}
+              Ces ventes ne sont plus publiées.
+              {quota ? ` Retirez-les pour libérer une place : ${quota}.` : null}
             </p>
             <ul className="mt-7 divide-y divide-rule border-y border-rule">
               {data.unavailableSaleIds.map((saleId) => (
@@ -452,16 +429,6 @@ export function FavoriteSales() {
             </ul>
           </nav>
         )}
-        <p className="text-ink-soft">
-          Pour être prévenu de nouvelles ventes, créez une{" "}
-          <Link
-            href="/alertes"
-            className="font-semibold text-brand-navy underline underline-offset-4"
-          >
-            alerte
-          </Link>
-          .
-        </p>
       </div>
     </main>
   );

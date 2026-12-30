@@ -189,8 +189,7 @@ export const RESOURCE_ARTICLES: ResourceArticle[] = [
 
 export const EXISTING_GUIDE: ResourceSummary = {
   slug: "ventes-immobilieres-judiciaires",
-  title:
-    "Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant d’enchérir",
+  title: "Ventes aux enchères judiciaires immobilières : le guide",
   category: "Les fondamentaux",
   description:
     "De la première annonce à l’audience : les procédures, les documents à lire, les frais et les risques à comprendre pour préparer votre achat.",

@@ -35,11 +35,9 @@ import {
 } from "./SimplifiedSaleDetailView";
 import { PepiteBlock } from "./sale-detail/PepiteBlock";
 import {
-  hiddenStepOf,
-  retargetPendingAnchor,
+  SALE_DETAIL_PARTS,
+  type SaleDetailPart,
   type SaleDetailSection,
-  stepForSection,
-  stepOf,
 } from "./sale-detail/sale-detail-anchors";
 import { UrbanismeSection } from "./sale-detail/UrbanismeSection";
 import {
@@ -158,7 +156,7 @@ vi.mock("@/components/LawyerReferralButton", () => ({
   LawyerReferralButton: () => <button>Contacter un avocat</button>,
 }));
 vi.mock("@/hooks/use-outcome-graph-forecast", () => ({
-  useOutcomeGraphForecast: (id: string, enabled: boolean) => mocks.forecast(id, enabled) ?? {},
+  useOutcomeGraphForecast: (id: string) => mocks.forecast(id) ?? {},
 }));
 // Comme Next : `useSearchParams` donne l'adresse de la fiche affichée (son `?from=`).
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -189,9 +187,7 @@ vi.mock("next/dynamic", () => ({
       sale?: AuctionSale;
       marketEstimateOverride?: unknown;
       forecastQuery?: unknown;
-      premium?: boolean;
       showUpcomingListings?: boolean;
-      propertyTypeVerified?: boolean;
       onOpenWorkspace?: () => void;
       title?: string;
       saleTitle?: string;
@@ -207,9 +203,7 @@ vi.mock("next/dynamic", () => ({
         sale,
         marketEstimateOverride,
         forecastQuery,
-        premium,
         showUpcomingListings,
-        propertyTypeVerified,
         onOpenWorkspace,
         title,
         saleTitle,
@@ -272,15 +266,13 @@ vi.mock("next/dynamic", () => ({
           </section>
         );
       }
-      if (sale && marketEstimateOverride === undefined && premium !== undefined) {
+      if (sale && marketEstimateOverride === undefined && showUpcomingListings !== undefined) {
         return (
           <section
             id="stats-overview"
             data-sale-id={sale.id}
             data-court-code={sale.tribunal_code}
-            data-premium={premium ? "true" : "false"}
             data-upcoming-listings={showUpcomingListings === false ? "false" : "true"}
-            data-property-type-verified={propertyTypeVerified ? "true" : "false"}
           >
             Statistiques du tribunal
           </section>
@@ -320,7 +312,6 @@ afterEach(() => {
   mocks.offerReads = [];
   mocks.favoriteDossier = null;
   window.history.replaceState(null, "", "/");
-  document.head.querySelectorAll("[data-phone-layout]").forEach((style) => style.remove());
 });
 
 /**
@@ -328,17 +319,6 @@ afterEach(() => {
  * la fiche à jour avant le démontage. Une lecture encore en cours n'est pas attendue.
  */
 const settleReads = () => act(async () => {});
-
-/**
- * La règle de `SaleDetailLayout.module.css` sous 1024 px, que jsdom ne charge pas : seule l'étape
- * active est affichée. Sans elle, toutes le sont (bureau).
- */
-function phoneLayout() {
-  const style = document.createElement("style");
-  style.dataset.phoneLayout = "";
-  style.textContent = "[data-sale-step]:not([data-active]) { display: none; }";
-  document.head.append(style);
-}
 
 function renderDetail(
   access: "analysis" | "discovery",
@@ -369,68 +349,24 @@ function renderDetail(
   );
 }
 
-/** Les anciens onglets et la section de la fiche sur une seule page qui reprend leur contenu. */
-const SECTION_FOR_TAB: Record<string, string> = {
-  Aperçu: "bien",
-  apercu: "bien",
-  "Prix et plafond": "prix",
-  estimation: "prix",
-  Statistiques: "marche",
-  statistiques: "marche",
-  Quartier: "marche",
-  quartier: "marche",
-  Travaux: "travaux-financement",
-  travaux: "travaux-financement",
-  Financement: "travaux-financement",
-  financement: "travaux-financement",
-  Démarches: "demarches",
-  demarches: "demarches",
-};
-
-/** La section qui reprend l'ancien onglet. */
-function sectionOf(tab: string): SaleDetailSection {
-  return (SECTION_FOR_TAB[tab] ?? tab) as SaleDetailSection;
+/** Va à un bloc de la fiche par son ancre, comme un lien d'une autre page. */
+function openSection(section: SaleDetailSection) {
+  act(() => {
+    window.history.pushState(null, "", `#${section}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
 }
 
-/** Le lien de la barre d'étapes vers l'étape de la section qui reprend l'ancien onglet. */
-function tocLink(tab: string): HTMLAnchorElement {
-  const link = document.querySelector<HTMLAnchorElement>(
-    `nav[aria-label="Sommaire de la fiche"] a[href="#${stepForSection(sectionOf(tab))}"]`,
-  );
-  expect(link).not.toBeNull();
-  return link!;
+/** Le bloc est dans la page et rien ne le replie. */
+function expectShown(section: SaleDetailSection): HTMLElement {
+  const block = document.getElementById(section);
+  expect(block, section).not.toBeNull();
+  expect(block!.closest("details:not([open])"), section).toBeNull();
+  return block!;
 }
 
-/**
- * Va à la section qui reprend l'ancien onglet : par la barre d'étapes quand elle ouvre une étape,
- * sinon par son ancre dans l'adresse.
- */
-function selectTab(label: string) {
-  const section = sectionOf(label);
-  if (stepForSection(section) === section) {
-    fireEvent.click(tocLink(label));
-  } else {
-    act(() => {
-      window.history.pushState(null, "", `#${section}`);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
-  }
-  // L'ancien onglet Quartier s'étend sur deux sections : l'urbanisme et les risques ont la leur.
-  if (label.toLowerCase() === "quartier") selectTab("urbanisme-risques");
-}
-
-/** « true » quand la barre d'étapes met en avant l'étape de la section de l'ancien onglet. */
-function sectionCurrent(tab: string): string {
-  return tocLink(tab).getAttribute("aria-current") === "step" ? "true" : "false";
-}
-
-function expectActivePanel(container: HTMLElement, tab: string): HTMLElement {
-  const id = sectionOf(tab);
-  const section = container.querySelector<HTMLElement>(`section#${id}`);
-  expect(section).not.toBeNull();
-  expect(sectionCurrent(tab)).toBe("true");
-  return section!;
-}
+/** Le panneau de décision, à côté du dossier. */
+const decisionPanel = () => screen.getByRole("region", { name: "Synthèse de la vente" });
 
 const PEPITE_CRITERIA = pepiteCriteriaViews(
   ["pass:regime_open", "pass:sale_upcoming", "pass:test_b_chance", "pass:test_c_cost"],
@@ -709,8 +645,6 @@ describe("après la vente : prix d'adjudication et plafond estimé", () => {
 describe("vente reportée, annulée ou passée : ce qu'il reste à préparer", () => {
   const NEW_DATE = "2099-03-12T09:00:00Z";
   const planner = (container: HTMLElement) => container.querySelector("#calculation")!;
-  const amounts = () =>
-    screen.getByRole("heading", { name: "Le prix" }).closest("section")!.textContent;
 
   function renderSale(values: Partial<AuctionSale>) {
     mocks.authUser = { id: "user-1" };
@@ -726,56 +660,49 @@ describe("vente reportée, annulée ou passée : ce qu'il reste à préparer", (
     [
       "annulée",
       { status: "cancelled" },
-      "Vente annulée",
+      "Vente annulée. ",
       "Il n’y a rien à préparer pour cette vente.",
-      "Rien à préparer : vente annulée",
     ],
     [
       "passée",
       { sale_date: "2020-01-15T10:00:00Z" },
-      "Date de vente passée · résultat à confirmer",
+      "Date de vente passée · résultat à confirmer. ",
       "Il n’y a plus rien à préparer pour cette vente.",
-      "Rien à préparer : date de vente passée",
     ],
-  ])("%s : le dit à la place du plafond, et replie le calcul", (_, values, status, text, note) => {
+  ])("%s : le dit à la place du plafond, et replie le calcul", (_, values, status, text) => {
     const { container } = renderSale(values);
-    expect(screen.queryByTestId("sale-verdict")).toBeNull();
-    const notices = screen.getAllByTestId("sale-over-notice");
-    expect(notices.map((notice) => notice.textContent)).toEqual([
-      `${status}${text}`,
-      `${status}${text}`,
-    ]);
-    expect(amounts()).toContain(note);
+    // Une seule fois, sous le titre de la vente.
+    expect(screen.getByTestId("sale-over-notice").textContent).toBe(`${status}${text}`);
+    expect(decisionPanel().textContent).not.toContain("Enchère plafond");
     expect(screen.queryByRole("link", { name: "Préparer mon enchère" })).toBeNull();
     const calculation = planner(container).querySelector("details")!;
     expect(calculation.open).toBe(false);
     expect(within(calculation).getByText("Voir le calcul du plafond")).toBeTruthy();
-    expect(within(calculation).getByText("Votre enchère plafond")).toBeTruthy();
+    expect(within(calculation).getByText("Le calcul, étape par étape")).toBeTruthy();
   });
 
   it.each([
     [
       "sans nouvelle date",
       { postponed_new_date: null },
-      "Vente reportée · nouvelle date à confirmer",
+      "Vente reportée · nouvelle date à confirmer. ",
       "L’ancienne date ne vaut plus. Faites confirmer la nouvelle par l’organisateur. Le calcul du plafond reste utile d’ici là.",
-      true,
+      "nouvelle date à confirmer",
     ],
     [
       "nouvelle date connue",
       { sale_date: NEW_DATE, postponed_new_date: NEW_DATE },
-      "Vente reportée au 12 mars 2099",
+      "Vente reportée au 12 mars 2099. ",
       "Faites confirmer la nouvelle date par l’organisateur. Le calcul du plafond reste utile pour cette date.",
-      false,
+      "12 mars 2099",
     ],
-  ])("reportée, %s : garde le plafond et son calcul", (_, values, status, text, pending) => {
+  ])("reportée, %s : garde le plafond et son calcul", (_, values, status, text, date) => {
     const { container } = renderSale({ status: "postponed", ...values });
-    expect(screen.queryByTestId("sale-verdict")).toBeNull();
-    expect(screen.getAllByTestId("sale-over-notice")[0].textContent).toBe(`${status}${text}`);
-    expect(amounts()).toMatch(/selon vos hypothèses/);
-    expect(amounts()?.includes("date de vente à confirmer")).toBe(pending);
+    expect(screen.getByTestId("sale-over-notice").textContent).toBe(`${status}${text}`);
+    expect(decisionPanel().textContent).toContain(date);
+    expect(within(decisionPanel()).getByText("Enchère plafond (simulation)")).toBeTruthy();
     expect(
-      within(planner(container) as HTMLElement).getByText("Votre enchère plafond"),
+      within(planner(container) as HTMLElement).getByText("Le calcul, étape par étape"),
     ).toBeTruthy();
     expect(screen.queryByText("Voir le calcul du plafond")).toBeNull();
   });
@@ -807,13 +734,12 @@ describe("vente reportée, annulée ou passée : ce qu'il reste à préparer", (
     expect(screen.getByTestId("follow-changes").textContent).toBe("clôture le 20 mars 2099");
   });
 
-  it("vente à venir : aucun avis, la phrase de tête reste", () => {
+  it("vente à venir : aucun avis", () => {
     renderSale({});
     expect(screen.queryByTestId("sale-over-notice")).toBeNull();
-    expect(screen.getByTestId("sale-verdict")).toBeTruthy();
   });
 
-  it("bien annoncé libre, bail cité dans l'annonce : le dit en tête et au plafond, sans changer le calcul", () => {
+  it("bien annoncé libre, bail cité dans l'annonce : le dit au panneau et au plafond, sans changer le calcul", () => {
     const plain = renderSale({ occupancy_status: "vacant" });
     const ceiling = plain.container.querySelector("#mon-dossier")?.getAttribute("data-ceiling");
     plain.unmount();
@@ -822,8 +748,8 @@ describe("vente reportée, annulée ou passée : ce qu'il reste à préparer", (
       occupancy_status: "vacant",
       source_description: "Appartement loué suivant bail d'habitation.",
     });
-    expect(screen.getByTestId("sale-verdict").textContent).toContain(
-      "Bien annoncé libre, mais un locataire ou un bail est cité",
+    expect(decisionPanel().textContent).toContain(
+      "Un locataire ou un bail est pourtant cité dans l’annonce.",
     );
     expect(planner(container).textContent).toContain(
       "Un locataire ou un bail est pourtant cité dans l’annonce.",
@@ -890,8 +816,8 @@ describe("estimation de marché à compléter", () => {
     expect(screen.queryByText("Estimation de marché à compléter")).toBeNull();
     expect(document.body.textContent).toContain(PARTIAL_RIGHTS_MENTION);
     expect(document.body.textContent).not.toMatch(/bientôt affichées|pleine propriété vérifiée/);
-    expect(document.body.textContent).toContain(`Non calculé : ${PARTIAL_RIGHTS_MENTION}`);
-    expect(document.body.textContent).not.toContain(`À compléter : ${PARTIAL_RIGHTS_MENTION}`);
+    expect(document.body.textContent).toContain(`Non calculé\u00a0: ${PARTIAL_RIGHTS_MENTION}`);
+    expect(document.body.textContent).not.toContain(`À compléter\u00a0: ${PARTIAL_RIGHTS_MENTION}`);
   });
 
   it.each([
@@ -971,10 +897,8 @@ describe("example page ceiling", () => {
         />
       </QueryClientProvider>,
     );
-    // Le plafond de l'accueil (travaux de l'exemple compris) est celui de la carte « Le prix ».
-    const summary = screen.getByRole("region", { name: "Le prix" });
-    expect(summary.textContent).toContain(formatPrice(exampleHeadlineFigures().ceiling));
-    expect(summary.textContent).toContain("selon vos hypothèses");
+    // Le plafond de l'accueil (travaux de l'exemple compris) est celui du panneau de décision.
+    expect(decisionPanel().textContent).toContain(formatPrice(exampleHeadlineFigures().ceiling));
   });
 });
 
@@ -1095,80 +1019,65 @@ describe("integrated listing", () => {
   it("ne promet pas d'informations complémentaires tant que l'agent d'information est coupé", () => {
     renderDetail("analysis", undefined, true, true);
 
-    for (const tab of ["Aperçu", "Prix et plafond", "Statistiques", "Travaux", "Démarches"]) {
-      selectTab(tab);
+    for (const section of ["bien", "prix", "statistiques", "works", "demarches"] as const) {
+      openSection(section);
       expect(document.body.textContent).not.toContain("Informations complémentaires");
       expect(document.body.textContent).not.toContain("seront ajoutées à cette annonce");
     }
   });
 
-  it("ranges the seven sections in four steps, shows the first one, and the one chosen in the step bar", () => {
+  it("ranges the page in five parts, in the order of its contents list, without any tab", () => {
     const { container } = renderDetail("analysis", undefined, true, true);
 
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
     expect(nav.closest("[data-sale-tabs]")).not.toBeNull();
-    // Vente au tribunal : la dernière étape est « L’audience ».
+    // Vente au tribunal : la dernière partie est « L’audience ».
     expect(
       within(nav)
         .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual(["Le bien", "Le prix", "Les pièces", "L’audience"]);
-    for (const name of ["Le bien", "Le prix", "Les pièces", "L’audience"]) {
-      expect(within(nav).getByRole("link", { name })).toBeTruthy();
-    }
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["#bien", "#prix", "#pieces", "#demarches"]);
-
-    // Les étapes et leurs sections, dans cet ordre.
-    const steps = [...container.querySelectorAll<HTMLElement>("[data-sale-step]")];
-    expect(
-      steps.map((step) => [
-        step.dataset.saleStep,
-        [...step.querySelectorAll(":scope > section")].map((section) => section.id),
-      ]),
+        .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
-      ["bien", ["bien", "urbanisme-risques"]],
-      ["prix", ["prix", "marche", "travaux-financement"]],
-      ["pieces", ["pieces"]],
-      ["demarches", ["demarches"]],
+      ["À vérifier", "#points-a-verifier"],
+      ["Le prix", "#prix"],
+      ["Le bien", "#bien"],
+      ["Le dossier", "#dossier"],
+      ["L’audience", "#demarches"],
     ]);
-    expect(container.querySelector("section#prix h2")?.getAttribute("tabindex")).toBe("-1");
+    expect(within(nav).getByRole("link", { name: "À vérifier" }).getAttribute("aria-current")).toBe(
+      "location",
+    );
     expect(container.querySelector('[role="tab"], [role="tabpanel"]')).toBeNull();
 
-    // Première étape affichée d'emblée ; le texte des quatre étapes reste dans la page.
-    expect(steps.map((step) => step.hasAttribute("data-active"))).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
-    expect(container.querySelector("section#demarches")?.textContent).toContain(
-      "Préparer mon audience",
-    );
+    // Les parties sont toutes affichées, dans cet ordre, chacune sous un titre qui prend le focus.
+    const parts = SALE_DETAIL_PARTS.map(({ id }) => expectShown(id));
+    parts.slice(1).forEach((part, index) => {
+      expect(
+        parts[index].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+    for (const part of parts) {
+      expect(part.querySelector("h2")?.getAttribute("tabindex")).toBe("-1");
+    }
+  });
 
-    expect(sectionCurrent("Aperçu")).toBe("true");
-    selectTab("Prix et plafond");
-    expect(sectionCurrent("Prix et plafond")).toBe("true");
-    expect(sectionCurrent("Aperçu")).toBe("false");
-    expect(steps.map((step) => step.hasAttribute("data-active"))).toEqual([
-      false,
-      true,
-      false,
-      false,
-    ]);
-    selectTab("Démarches");
-    expectActivePanel(container, "demarches");
+  it("folds the blocks of « Le dossier », each with its conclusion", () => {
+    renderDetail("analysis", undefined, true, true);
+    const folds = [...document.querySelectorAll<HTMLDetailsElement>("#dossier details[id]")];
+    for (const id of ["pieces", "marche", "statistiques", "urbanism", "works", "financing"]) {
+      expect(
+        folds.map((fold) => fold.id),
+        id,
+      ).toContain(id);
+    }
+    expect(folds.every((fold) => !fold.open)).toBe(true);
   });
 
   it.each([
     ["tribunal", "L’audience"],
     ["notary", "La séance"],
     ["state", "L’échéance"],
-    ["online", "Démarches"],
-    ["unknown", "Démarches"],
+    ["online", "Les démarches"],
+    ["unknown", "Les démarches"],
   ] as const)("names the last step after the appointment of a %s sale", (venue, name) => {
     renderDetail("analysis", {
       ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
@@ -1178,24 +1087,23 @@ describe("integrated listing", () => {
     } as AuctionSale);
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
     expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe("#demarches");
+    // La partie s'intitule comme dans le sommaire.
+    expect(document.getElementById("demarches-title")?.textContent).toBe(name);
   });
 
-  it("gives the focus to the title of the step after a click in the step bar", async () => {
-    phoneLayout();
+  it("gives the focus to the title of the part after a click in the contents list", async () => {
     renderDetail("analysis");
-    fireEvent.click(tocLink("pieces"));
-    expect(sectionCurrent("pieces")).toBe("true");
-    expect(window.location.hash).toBe("#pieces");
+    const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
+    fireEvent.click(within(nav).getByRole("link", { name: "Le dossier" }));
     await waitFor(() =>
-      expect(document.activeElement).toBe(document.getElementById("pieces-title")),
+      expect(document.activeElement).toBe(document.getElementById("dossier-title")),
     );
   });
 
-  it("opens the « Démarches » step with the single list of steps, no longer above the step bar", () => {
+  it("opens the last part with the single list of steps", () => {
     renderDetail("analysis");
     const list = screen.getByRole("region", { name: "Préparer mon audience" });
-    expect(stepOf(list)).toBe("demarches");
-    // Premier bloc de la section, avant les rendez-vous ; aucune autre liste d'étapes.
+    // Premier bloc de la partie, avant les rendez-vous ; aucune autre liste d'étapes.
     expect(document.getElementById("demarches")!.querySelector("h3")!.closest("section")).toBe(
       list,
     );
@@ -1203,66 +1111,32 @@ describe("integrated listing", () => {
       list.compareDocumentPosition(document.getElementById("rendez-vous")!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-    expect(nav.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const gone of [
-      "Première vente aux enchères ?",
-      "Le déroulé de la vente",
-      "Vos prochaines étapes",
-      "Réafficher le guide de première vente",
-    ]) {
-      expect(screen.queryByText(gone)).toBeNull();
-    }
-    // Un titre de bloc sous le titre de la section.
+    // Un titre de bloc sous le titre de la partie.
     expect(screen.getByRole("heading", { name: "Préparer mon audience", level: 3 }).id).toBe(
       "sale-timeline-title",
     );
   });
 
-  it("opens the price step from the « Fixer votre enchère plafond » link of the list (phone)", () => {
-    phoneLayout();
+  it("leads each step of the list to its block, and opens the documents of the file", () => {
     renderDetail("analysis");
-    fireEvent.click(tocLink("Démarches"));
-    const list = screen.getByRole("region", { name: "Préparer mon audience" });
-    expect(hiddenStepOf(list)).toBeNull();
-    const link = within(list).getByRole("link", { name: "Fixer votre enchère plafond" });
-    expect(link.getAttribute("href")).toBe("#calculation");
+    const list = within(screen.getByRole("region", { name: "Préparer mon audience" }));
+    for (const [name, anchor] of [
+      ["Fixer votre enchère plafond", "calculation"],
+      ["Mandater un avocat", "lawyer"],
+    ]) {
+      const link = list.getByRole("link", { name });
+      expect(link.getAttribute("href")).toBe(`#${anchor}`);
+      expect(document.getElementById(anchor)!.closest("details:not([open])")).toBeNull();
+    }
 
-    expect(fireEvent.click(link)).toBe(false);
-    expect(window.location.hash).toBe("#calculation");
-    expect(sectionCurrent("Prix et plafond")).toBe("true");
-    expect(hiddenStepOf(document.getElementById("calculation")!)).toBeNull();
-    expect(hiddenStepOf(list)).toBe("demarches");
-  });
-
-  it("keeps « Mandater un avocat » of the list in the « Démarches » step, on #lawyer (phone)", () => {
-    phoneLayout();
-    renderDetail("analysis");
-    fireEvent.click(tocLink("Démarches"));
-    const list = screen.getByRole("region", { name: "Préparer mon audience" });
-    const link = within(list).getByRole("link", { name: "Mandater un avocat" });
-    expect(link.getAttribute("href")).toBe("#lawyer");
-    expect(stepOf(document.getElementById("lawyer")!)).toBe("demarches");
-    fireEvent.click(link);
-    expect(sectionCurrent("Démarches")).toBe("true");
-    expect(hiddenStepOf(list)).toBeNull();
-  });
-
-  it("opens the documents step from the « Consulter les conditions… » link of the list (phone)", () => {
-    phoneLayout();
-    renderDetail("analysis");
-    fireEvent.click(tocLink("Démarches"));
-    const list = screen.getByRole("region", { name: "Préparer mon audience" });
-    const link = within(list).getByRole("link", {
+    const documents = list.getByRole("link", {
       name: "Consulter les conditions et les pièces officielles",
     });
-    expect(link.getAttribute("href")).toBe("#pieces");
-
-    expect(fireEvent.click(link)).toBe(false);
+    expect(documents.getAttribute("href")).toBe("#pieces");
+    // Les pièces sont repliées : la fiche les ouvre et y va elle-même.
+    expect(fireEvent.click(documents)).toBe(false);
     expect(window.location.hash).toBe("#pieces");
-    expect(sectionCurrent("pieces")).toBe("true");
-    expect(hiddenStepOf(document.getElementById("pieces")!)).toBeNull();
-    expect(hiddenStepOf(list)).toBe("demarches");
+    expect((document.getElementById("pieces") as HTMLDetailsElement).open).toBe(true);
   });
 
   it("leads the ceiling step of the list to the price panel for a sale the account has not unlocked", () => {
@@ -1274,14 +1148,11 @@ describe("integrated listing", () => {
     ).toBe("#summary");
   });
 
-  it("opens the « Démarches » step on the list from /sales/<id>#sale-timeline", () => {
-    window.history.replaceState(null, "", "#sale-timeline");
-    const { container } = renderDetail("analysis");
-    expect(sectionCurrent("Démarches")).toBe("true");
-    expectActivePanel(container, "demarches");
-    const list = document.getElementById("sale-timeline")!;
-    expect(list).toBe(screen.getByRole("region", { name: "Préparer mon audience" }));
-    expect(stepOf(list)).toBe("demarches");
+  it("keeps the list of steps at /sales/<id>#sale-timeline", () => {
+    renderDetail("analysis");
+    expect(document.getElementById("sale-timeline")).toBe(
+      screen.getByRole("region", { name: "Préparer mon audience" }),
+    );
   });
 
   it("shows no list of steps once the sale is over", () => {
@@ -1294,64 +1165,27 @@ describe("integrated listing", () => {
     expect(screen.queryByText("Vos prochaines étapes")).toBeNull();
   });
 
-  it("goes back to the first step when the address loses its anchor (back to the arrival)", () => {
-    renderDetail("analysis");
-    fireEvent.click(tocLink("Démarches"));
-    expect(sectionCurrent("Démarches")).toBe("true");
-
-    act(() => {
-      window.history.replaceState(null, "", "/");
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
-    expect(sectionCurrent("Aperçu")).toBe("true");
-    expect(sectionCurrent("Démarches")).toBe("false");
-  });
-
-  it("opens the hidden step of a link target in the page, and leaves visible targets to the browser", () => {
-    phoneLayout();
+  it("follows itself a link to a folded block, and leaves a visible target to the browser", () => {
     const { container } = renderDetail("analysis");
-    expect(document.getElementById("rendez-vous")?.closest("[data-sale-step]")).toBe(
-      container.querySelector('[data-sale-step="demarches"]'),
-    );
-    const hiddenTarget = document.createElement("a");
-    hiddenTarget.href = "#rendez-vous";
-    container.querySelector("section#bien")!.append(hiddenTarget);
-    expect(hiddenStepOf(document.getElementById("rendez-vous")!)).toBe("demarches");
-
-    // Dans une étape masquée : la fiche ouvre l'étape et y va elle-même.
-    expect(fireEvent.click(hiddenTarget)).toBe(false);
-    expect(sectionCurrent("Démarches")).toBe("true");
-    expect(window.location.hash).toBe("#rendez-vous");
-    expect(hiddenStepOf(document.getElementById("rendez-vous")!)).toBeNull();
-    // L'étape du lien est masquée à son tour : la cible prend le focus.
-    expect(document.activeElement).toBe(document.getElementById("rendez-vous"));
-
-    // Dans l'étape affichée : le navigateur suit le lien.
-    const visibleTarget = document.createElement("a");
-    visibleTarget.href = "#demarches";
-    container.querySelector("section#demarches")!.append(visibleTarget);
-    expect(fireEvent.click(visibleTarget)).toBe(true);
-  });
-
-  it("leaves to the browser a link to a step that is displayed without being active (desktop)", () => {
-    const { container } = renderDetail("analysis");
-    const link = document.createElement("a");
-    link.href = "#rendez-vous";
-    container.querySelector("section#bien")!.append(link);
-    expect(
-      container.querySelector('[data-sale-step="demarches"]')!.hasAttribute("data-active"),
-    ).toBe(false);
-
-    expect(fireEvent.click(link)).toBe(true);
+    const link = (href: string) => {
+      const element = document.createElement("a");
+      element.href = href;
+      return container.querySelector("section#bien")!.appendChild(element);
+    };
+    expect(fireEvent.click(link("#rendez-vous"))).toBe(true);
     expect(window.location.hash).toBe("");
-    expect(document.activeElement).toBe(document.body);
+
+    const folded = link("#participation");
+    expect(document.getElementById("participation")!.closest("details")!.open).toBe(false);
+    expect(fireEvent.click(folded)).toBe(false);
+    expect(window.location.hash).toBe("#participation");
+    expect(document.getElementById("participation")!.closest("details")!.open).toBe(true);
   });
 
   it("leaves to the browser a link opened in another tab or window", () => {
-    phoneLayout();
     const { container } = renderDetail("analysis");
     const link = document.createElement("a");
-    link.href = "#rendez-vous";
+    link.href = "#pieces";
     container.querySelector("section#bien")!.append(link);
 
     for (const options of [
@@ -1362,42 +1196,9 @@ describe("integrated listing", () => {
       { button: 1 },
     ]) {
       expect(fireEvent.click(link, options), JSON.stringify(options)).toBe(true);
-      expect(sectionCurrent("Aperçu")).toBe("true");
+      expect((document.getElementById("pieces") as HTMLDetailsElement).open).toBe(false);
       expect(window.location.hash).toBe("");
     }
-  });
-
-  it("leaves the focus alone when the link does not hide its own step", () => {
-    phoneLayout();
-    const { container } = renderDetail("analysis");
-    // Le lien est hors des étapes : il reste affiché.
-    const link = document.createElement("a");
-    link.href = "#rendez-vous";
-    container.querySelector("nav[aria-label='Sommaire de la fiche']")!.after(link);
-    link.focus();
-
-    expect(fireEvent.click(link)).toBe(false);
-    expect(sectionCurrent("Démarches")).toBe("true");
-    expect(document.activeElement).toBe(link);
-  });
-
-  it("opens the step of a target that arrives after the anchor visit", () => {
-    phoneLayout();
-    window.history.replaceState(null, "", "#bloc-tardif");
-    const { container } = renderDetail("analysis");
-    // L'ancre n'appartient à aucune section : l'étape ne change pas tant que sa cible n'existe pas.
-    expect(sectionCurrent("Aperçu")).toBe("true");
-
-    const late = document.createElement("div");
-    late.id = "bloc-tardif";
-    late.scrollIntoView = vi.fn();
-    act(() => {
-      container.querySelector("section#demarches")!.append(late);
-      retargetPendingAnchor("summary", true);
-    });
-    expect(sectionCurrent("Démarches")).toBe("true");
-    // L'étape affichée, la fiche revient à la cible.
-    expect(late.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
   it("mounts the heavy blocks of a section only when it is reached", () => {
@@ -1405,70 +1206,58 @@ describe("integrated listing", () => {
 
     expect(container.querySelector("#stats-overview")).toBeNull();
     expect(screen.getByText("Chargement des statistiques du tribunal…")).toBeTruthy();
-    selectTab("Statistiques");
+    openSection("statistiques");
     expect(screen.getByText("Statistiques du tribunal")).toBeTruthy();
   });
 
-  it("maps legacy deep links to the corresponding compact panel", () => {
-    window.history.replaceState(null, "", "#works");
-    const { container } = renderDetail("analysis");
-
-    expect(sectionCurrent("Travaux")).toBe("true");
-    expectActivePanel(container, "travaux");
-
-    window.history.pushState(null, "", "#market");
-    fireEvent(window, new Event("hashchange"));
-    expect(sectionCurrent("Quartier")).toBe("true");
-    expectActivePanel(container, "quartier");
-  });
-
-  it("defers tribunal forecast loading until its disclosure opens", () => {
-    const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
-    renderDetail("analysis", sale, false);
-    selectTab("Prix et plafond");
-
-    expect(mocks.forecast).toHaveBeenLastCalledWith(sale.id, false);
-    const summary = screen.getByText("Perspective d’adjudication");
-    const details = summary.closest("details");
-    expect(details?.open).toBe(false);
-
-    fireEvent.click(summary);
-    expect(details?.open).toBe(true);
-    expect(mocks.forecast).toHaveBeenLastCalledWith(sale.id, true);
-
-    fireEvent.click(summary);
-    fireEvent.click(summary);
-    expect(details?.open).toBe(true);
-    expect(mocks.forecast).toHaveBeenLastCalledWith(sale.id, true);
-  });
-
   it.each([
-    { anchor: "works", tab: "Travaux", panel: "travaux" },
-    { anchor: "financing", tab: "Financement", panel: "financement" },
-  ])("selects and scrolls to the lazy $anchor section", ({ anchor, tab, panel }) => {
-    window.history.replaceState(null, "", `#${anchor}`);
+    ["works", "works"],
+    ["travaux", "works"],
+    ["travaux-financement", "works"],
+    ["financing", "financing"],
+    ["financement", "financing"],
+    ["market", "marche"],
+    ["quartier", "marche"],
+    ["urbanisme-risques", "urbanism"],
+    ["documents", "pieces"],
+    ["estimation", "prix"],
+    ["apercu", "bien"],
+  ] as const)("opens the block of the address #%s, old addresses included", (anchor, section) => {
+    const block = document.createElement("div");
     const scrollIntoView = vi.fn();
-    const prototype = HTMLElement.prototype as HTMLElement & {
-      scrollIntoView: typeof scrollIntoView;
+    const prototype = Object.getPrototypeOf(Object.getPrototypeOf(block)) as {
+      scrollIntoView?: typeof scrollIntoView;
     };
-    const previousScrollIntoView = prototype.scrollIntoView;
+    const previous = prototype.scrollIntoView;
     prototype.scrollIntoView = scrollIntoView;
-
+    window.history.replaceState(null, "", `#${anchor}`);
     try {
-      const { container } = renderDetail("analysis");
-
-      expect(sectionCurrent(tab)).toBe("true");
-      expectActivePanel(container, panel);
+      renderDetail("analysis");
+      const shown = expectShown(section);
+      if (shown instanceof HTMLDetailsElement) expect(shown.open).toBe(true);
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     } finally {
-      prototype.scrollIntoView = previousScrollIntoView;
+      prototype.scrollIntoView = previous;
     }
+  });
+
+  it("defers tribunal forecast loading until its fold is reached", () => {
+    const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
+    renderDetail("analysis", sale, false);
+    expect((document.getElementById("statistiques") as HTMLDetailsElement).open).toBe(false);
+    expect(mocks.forecast).not.toHaveBeenCalled();
+
+    act(() => {
+      window.history.pushState(null, "", "#tribunal-perspective");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect((document.getElementById("statistiques") as HTMLDetailsElement).open).toBe(true);
+    expect(mocks.forecast).toHaveBeenCalledWith(sale.id);
   });
 
   it.each([
     {
       anchor: "budget",
-      tab: "estimation",
       target: "budget",
       summary: "Frais et hypothèses",
       sale: {
@@ -1478,46 +1267,32 @@ describe("integrated listing", () => {
         source_blocks: null,
       } as AuctionSale,
     },
-    { anchor: "budget-analysis", tab: "estimation" },
     {
       anchor: "participation",
-      tab: "demarches",
       target: "participation",
-      summary: "Voir toutes les conditions de la vente",
+      summary: "Les conditions de la vente",
     },
     {
       anchor: "tribunal-perspective",
-      tab: "estimation",
       target: "tribunal-perspective",
       summary: "Perspective d’adjudication",
       publicDemo: false,
     },
-  ] as const)(
-    "routes #%s to the expected panel and opens its detail when the target exists",
-    (expectation) => {
-      window.history.replaceState(null, "", `#${expectation.anchor}`);
-      const { container } = renderDetail(
-        "analysis",
-        expectation.sale,
-        expectation.publicDemo ?? false,
-      );
+  ] as const)("opens the detail of #$anchor", (expectation) => {
+    window.history.replaceState(null, "", `#${expectation.anchor}`);
+    const { container } = renderDetail(
+      "analysis",
+      expectation.sale,
+      expectation.publicDemo ?? false,
+    );
 
-      expect(sectionCurrent(expectation.tab)).toBe("true");
-      expectActivePanel(container, expectation.tab);
-
-      const target = expectation.target ? container.querySelector(`#${expectation.target}`) : null;
-      if (!expectation.target) {
-        expect(target).toBeNull();
-        return;
-      }
-
-      expect(target).not.toBeNull();
-      const details = screen.getByText(expectation.summary).closest("details");
-      expect(details).not.toBeNull();
-      expect(details?.contains(target)).toBe(true);
-      expect(details?.open).toBe(true);
-    },
-  );
+    const target = container.querySelector(`#${expectation.target}`);
+    expect(target).not.toBeNull();
+    const details = screen.getByText(expectation.summary).closest("details");
+    expect(details).not.toBeNull();
+    expect(details?.contains(target)).toBe(true);
+    expect(details?.open).toBe(true);
+  });
 
   it.each(["calculation", "why-this-ceiling"])(
     "lands #%s on the bid ceiling planner, with its detail opened",
@@ -1525,28 +1300,12 @@ describe("integrated listing", () => {
       window.history.replaceState(null, "", `#${anchor}`);
       const { container } = renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
 
-      expect(sectionCurrent("Prix et plafond")).toBe("true");
       const target = container.querySelector(`#${anchor}`);
       expect(target).not.toBeNull();
-      // « Le calcul, étape par étape » est replié par défaut : l'ancre l'ouvre.
       expect(target?.closest("details:not([open])")).toBeNull();
-      expect(screen.getByRole("heading", { name: "Votre enchère plafond" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Le calcul, étape par étape" })).toBeTruthy();
     },
   );
-
-  it("opens the documents disclosure when #documents targets « Pièces du dossier »", () => {
-    window.history.replaceState(null, "", "#documents");
-    const { container } = renderDetail("analysis");
-
-    expect(sectionCurrent("pieces")).toBe("true");
-    expectActivePanel(container, "pieces");
-
-    const documents = container.querySelector<HTMLElement>("#documents");
-    expect(documents).not.toBeNull();
-    const details = documents?.querySelector("details");
-    expect(details).not.toBeNull();
-    expect(details?.open).toBe(true);
-  });
 
   it("opens the budget detail for #budget-analysis when a tribunal valuation conflicts", () => {
     const conflictingSale: AuctionSale = {
@@ -1560,9 +1319,6 @@ describe("integrated listing", () => {
     window.history.replaceState(null, "", "#budget-analysis");
     const { container } = renderDetail("analysis", conflictingSale, false);
 
-    expect(sectionCurrent("Prix et plafond")).toBe("true");
-    expectActivePanel(container, "estimation");
-
     const budget = container.querySelector<HTMLElement>("#budget");
     expect(budget).not.toBeNull();
     const details = budget?.closest("details");
@@ -1570,36 +1326,6 @@ describe("integrated listing", () => {
     expect(details?.open).toBe(true);
     expect(screen.queryByText("Ajuster les hypothèses")).toBeNull();
     expect(screen.queryByText("Simulateur d’enchère plafond chargé")).toBeNull();
-  });
-
-  it("resets to Aperçu when navigating to another same-type sale without a hash", () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const view = render(
-      <QueryClientProvider client={client}>
-        <AnalysisSaleDetailView
-          sale={EXAMPLE_SALE_RECORDS.bordeaux.sale}
-          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
-          publicDemo
-        />
-      </QueryClientProvider>,
-    );
-
-    selectTab("Prix et plafond");
-    expectActivePanel(view.container, "estimation");
-    window.history.replaceState(null, "", "/");
-
-    view.rerender(
-      <QueryClientProvider client={client}>
-        <AnalysisSaleDetailView
-          sale={EXAMPLE_SALE_RECORDS.nantes.sale}
-          marketEstimateOverride={EXAMPLE_SALE_RECORDS.nantes.marketEstimate}
-          publicDemo
-        />
-      </QueryClientProvider>,
-    );
-
-    expect(sectionCurrent("Aperçu")).toBe("true");
-    expectActivePanel(view.container, "apercu");
   });
 
   it("loads a cadastral candidate only for an authenticated analysis", async () => {
@@ -1627,16 +1353,18 @@ describe("integrated listing", () => {
 
     const live = renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
     // L'urbanisme et le cadastre sont dans l'onglet Quartier.
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
     expect(await screen.findByText("Section AB n° 123")).toBeTruthy();
     expect(screen.getByText("Référence cadastrale à recouper")).toBeTruthy();
-    expect(screen.getByText("Point géocodé · à recouper")).toBeTruthy();
+    expect(screen.getAllByText("Parcelle probable").length).toBeGreaterThan(0);
     expect(mocks.fetchUrbanism).toHaveBeenCalledWith(EXAMPLE_SALE_RECORDS.bordeaux.sale.id);
     live.unmount();
 
     mocks.fetchUrbanism.mockClear();
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, true);
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
     expect(mocks.fetchUrbanism).not.toHaveBeenCalled();
   });
 
@@ -1693,7 +1421,8 @@ describe("integrated listing", () => {
     const line = screen.getByText(/localisation à confirmer/);
     expect(line.textContent).not.toContain("Bordeaux");
     expect(line.textContent).not.toContain("Gironde");
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
     const map = await screen.findByTestId("cadastral-map");
     expect(map.getAttribute("data-lat")).toBe(String(EXAMPLE_SALE_RECORDS.bordeaux.sale.latitude));
     expect(map.getAttribute("data-lng")).toBe(String(EXAMPLE_SALE_RECORDS.bordeaux.sale.longitude));
@@ -1741,7 +1470,7 @@ describe("integrated listing", () => {
         />
       </QueryClientProvider>,
     );
-    selectTab("Démarches");
+    openSection("demarches");
 
     expect(screen.queryByText(/2 octobre 2026/)).toBeNull();
     expect(screen.getByText("Dates de visite non renseignées")).toBeTruthy();
@@ -1762,12 +1491,11 @@ describe("integrated listing", () => {
       false,
       estimate,
     );
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
 
-    // Les références de marché sont montrées directement dans « Marché et comparables ».
     const market = container.querySelector("#market")!;
-    expect(container.querySelector("section#marche")?.contains(market)).toBe(true);
-    expect(market.closest("details")).toBeNull();
+    expect(expectShown("marche").contains(market)).toBe(true);
     expect(market.textContent).toContain("1 vente à cette adresse");
     expect(market.textContent).toContain("Historique des ventes à cette adresse");
     expect(market.textContent).toContain("lots différents");
@@ -1801,7 +1529,8 @@ describe("integrated listing", () => {
       false,
       estimate,
     );
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
 
     const market = container.querySelector("#market")!;
     expect(market.textContent).toContain("12 ventes de référence");
@@ -1811,9 +1540,6 @@ describe("integrated listing", () => {
     expect(market.textContent).not.toContain("Période de recherche");
     expect(market.textContent).toContain("Pas de fourchette : trop peu de ventes comparables");
     expect(market.textContent).not.toContain("À compléter");
-    const snapshot = container.querySelector('[aria-label="Repères de marché"]')!;
-    expect(snapshot.textContent).toContain("Pas de fourchette : trop peu de ventes comparables");
-    expect(snapshot.textContent).not.toContain("Références à compléter");
     expect(market.querySelector('[aria-label="Comparables de marché"]')).toBeNull();
     const text = (market.textContent ?? "").replace(/[\u00a0\u202f]/g, " ");
     expect(text).toMatch(
@@ -1822,9 +1548,9 @@ describe("integrated listing", () => {
     expect(text).not.toMatch(/€ – |zone retenue|la moitié des ventes/);
   });
 
-  it("puts the date, venue and contact in Démarches", () => {
+  it("puts the date, venue and contact in Démarches, without any fold", () => {
     const { container } = renderDetail("analysis");
-    selectTab("Démarches");
+    openSection("demarches");
 
     const practical = container.querySelector("#rendez-vous")!;
     expect(practical.textContent).toContain("Tribunal judiciaire de Bordeaux");
@@ -1840,12 +1566,13 @@ describe("integrated listing", () => {
       .replace(/^1 /, "1er ");
     expect(practical.textContent).toContain(hearingDay);
     expect(practical.textContent).toContain("Visites");
+    expectShown("demarches");
   });
 
   it("exposes report export only in a real analysis Démarches panel", () => {
     const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
     const live = renderDetail("analysis", sale, false);
-    selectTab("Démarches");
+    openSection("demarches");
     expect(screen.getByRole("button", { name: "Export PDF" }).getAttribute("data-sale-id")).toBe(
       sale.id,
     );
@@ -1853,7 +1580,7 @@ describe("integrated listing", () => {
 
     window.history.replaceState(null, "", "/");
     renderDetail("analysis", sale, true);
-    selectTab("Démarches");
+    openSection("demarches");
     expect(screen.queryByRole("button", { name: "Export PDF" })).toBeNull();
   });
 
@@ -1862,7 +1589,7 @@ describe("integrated listing", () => {
     const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
 
     const open = renderDetail("analysis", sale, false, true);
-    selectTab("Prix et plafond");
+    openSection("prix");
     const section = screen.getByRole("region", { name: "Mon plafond face au tribunal" });
     expect(Number(section.getAttribute("data-ceiling"))).toBeGreaterThan(0);
     expect(section.closest("#calculation")).not.toBeNull();
@@ -1871,13 +1598,13 @@ describe("integrated listing", () => {
     // Statistiques fermées (drapeau), démonstration publique ou visiteur : aucune requête, aucun bloc.
     window.history.replaceState(null, "", "/");
     const closed = renderDetail("analysis", sale, false, false);
-    selectTab("Prix et plafond");
+    openSection("prix");
     expect(screen.queryByRole("region", { name: "Mon plafond face au tribunal" })).toBeNull();
     closed.unmount();
 
     window.history.replaceState(null, "", "/");
     renderDetail("analysis", sale, true, true);
-    selectTab("Prix et plafond");
+    openSection("prix");
     expect(screen.queryByRole("region", { name: "Mon plafond face au tribunal" })).toBeNull();
   });
 
@@ -1886,56 +1613,52 @@ describe("integrated listing", () => {
     const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
 
     const live = renderDetail("analysis", sale, false);
-    selectTab("Démarches");
+    openSection("demarches");
     expect(screen.getByRole("region", { name: "Mes questions pour l’avocat" })).toBeTruthy();
     live.unmount();
 
     window.history.replaceState(null, "", "/");
     renderDetail("analysis", sale, true);
-    selectTab("Démarches");
+    openSection("demarches");
     expect(screen.queryByRole("region", { name: "Mes questions pour l’avocat" })).toBeNull();
   });
 
-  it("lays out « Prix et plafond » : the three amounts, the scale, the visible hypotheses and the calculation", () => {
+  it("lays out the price: the amounts in the panel, then the scale, the hypotheses and the calculation", () => {
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
-    selectTab("Prix et plafond");
-    const section = within(document.getElementById("prix")!);
+    const panel = decisionPanel();
+    expect(panel.textContent).toMatch(
+      /Enchère plafond.*Mise à prix.*Valeur d’un bien libre.*Coût total au plafond.*Garantie/,
+    );
+    expect(
+      within(panel).getByRole("link", { name: "Modifier les hypothèses" }).getAttribute("href"),
+    ).toBe("#calculation");
+    expect(panel.textContent).toMatch(/au-dessus de la mise à prix|sous la mise à prix/);
 
-    const trio = section.getByRole("region", { name: "Le prix" });
-    expect(trio.textContent).toMatch(/Mise à prix.*Enchère plafond.*Valeur d’un bien libre/);
+    const section = within(expectShown("prix"));
     expect(section.getByTestId("price-scale")).toBeTruthy();
     // Les hypothèses sont visibles d'emblée, sans ouvrir de panneau.
     for (const name of ["Votre projet", "Niveau de prudence", "Travaux"]) {
       expect(section.getByRole("radiogroup", { name })).toBeTruthy();
     }
     expect(section.getByRole("heading", { name: "Le calcul, étape par étape" })).toBeTruthy();
-    expect(section.getByRole("heading", { name: "Votre plafond selon les travaux" })).toBeTruthy();
-    // Le panneau de décision des ventes débloquées laisse place au trio et à la réglette.
-    expect(section.queryByRole("link", { name: "Ajuster mes hypothèses" })).toBeNull();
+    expect(section.getByText("Votre plafond selon les travaux")).toBeTruthy();
   });
 
-  it("turns the sticky summary into « Votre analyse » for Analyse, and keeps the locked one for Découverte", () => {
-    const analysis = renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
-    const summary = screen.getByRole("region", { name: "Synthèse de la vente" });
-    expect(within(summary).getByText(/^Votre analyse/)).toBeTruthy();
-    expect(within(summary).getByRole("link", { name: "Modifier les hypothèses" })).toBeTruthy();
-    expect(summary.textContent).toMatch(/par rapport à la mise à prix|sous la mise à prix/);
-    analysis.unmount();
-
-    window.history.replaceState(null, "", "/");
+  it("opens the panel on the starting price for Découverte, the ceiling said closed", () => {
     renderDetail("discovery");
-    const locked = screen.getByRole("region", { name: "Synthèse de la vente" });
-    expect(within(locked).queryByText(/^Votre analyse/)).toBeNull();
+    const panel = decisionPanel();
+    expect(within(panel).queryByRole("link", { name: "Modifier les hypothèses" })).toBeNull();
+    expect(panel.textContent).toMatch(/^Mise à prix/);
+    expect(panel.textContent).not.toContain("Coût total au plafond");
   });
 
-  it("recalculates the ceiling from the works pills of « Prix et plafond »", () => {
+  it("recalculates the ceiling of the panel from the works pills of the price", () => {
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
-    const trio = screen.getByRole("region", { name: "Le prix" });
-    const before = trio.textContent;
+    const before = decisionPanel().textContent;
     const works = within(screen.getByRole("radiogroup", { name: "Travaux" })).getAllByRole("radio");
     fireEvent.click(works[works.length - 1]);
     expect(works[works.length - 1].getAttribute("aria-checked")).toBe("true");
-    expect(trio.textContent).not.toBe(before);
+    expect(decisionPanel().textContent).not.toBe(before);
   });
 
   it("keeps the photo gallery action functional in the Aperçu panel", () => {
@@ -1956,11 +1679,12 @@ describe("integrated listing", () => {
     window.history.replaceState(null, "", "/");
     const analysis = renderDetail("analysis");
     expect(screen.getAllByTestId("risk-proof").length).toBeGreaterThan(0);
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
     expect(analysis.container.querySelector("#market")).not.toBeNull();
-    // La valeur estimée mise en phrase, chiffres surlignés, en tête de « Marché et comparables ».
-    expect(screen.getByTestId("market-sentence").textContent).toMatch(
-      /^Valeur estimée à .+, d’après \d+ ventes? comparables? à moins de \d+ m/,
+    // Repliées, les ventes comparables disent leur nombre.
+    expect(document.querySelector("#marche summary")?.textContent).toMatch(
+      /\d+ ventes comparables$/,
     );
   });
 
@@ -2153,32 +1877,29 @@ describe("integrated listing", () => {
     (occupancy, reason) => {
       const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, occupancy_status: occupancy };
       renderDetail("analysis", sale, false);
-      selectTab("Prix et plafond");
-      const trio = screen.getByRole("region", { name: "Le prix" });
-      expect(trio.textContent).toContain("Valeur d’un bien libre comparable");
-      expect(trio.textContent).toContain(
+      openSection("prix");
+      const panel = decisionPanel();
+      expect(panel.textContent).toContain("Valeur d’un bien libre comparable");
+      expect(panel.textContent).toContain(
         `${reason} : cette valeur s’appuie sur des ventes de biens libres.`,
       );
-      expect(trio.textContent).not.toContain("Valeur estimée");
+      expect(panel.textContent).not.toContain("Valeur estimée");
       // La réglette garde la mise à prix et le plafond, sans la valeur ni sa fourchette.
       const scale = screen.getByTestId("price-scale");
       expect(scale.textContent).not.toMatch(/Valeur|Fourchette/);
       expect(within(scale).getByRole("img").getAttribute("aria-label")).not.toMatch(
         /valeur|fourchette/,
       );
-      const summary = screen.getByRole("region", { name: "Synthèse de la vente" });
-      // La tête « Votre analyse » ne met plus « · valeur estimée » à côté de la mise à prix.
-      expect(summary.textContent).not.toMatch(/Mise à prix [^·]+· valeur estimée/);
     },
   );
 
   it("keeps « Valeur estimée » and its marker for a vacant property", () => {
     const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, occupancy_status: "vacant" };
     renderDetail("analysis", sale, false);
-    selectTab("Prix et plafond");
-    const trio = screen.getByRole("region", { name: "Le prix" });
-    expect(trio.textContent).toContain("Valeur estimée");
-    expect(trio.textContent).toContain("d’après 12 ventes comparables");
+    openSection("prix");
+    const panel = decisionPanel();
+    expect(panel.textContent).toContain("Valeur estimée");
+    expect(panel.textContent).toContain("d’après 12 ventes comparables");
     expect(within(screen.getByTestId("price-scale")).getByText("Valeur")).toBeTruthy();
   });
 
@@ -2190,13 +1911,11 @@ describe("integrated listing", () => {
     };
     const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, occupancy_status: "vacant" };
     renderDetail("analysis", sale, true, false, thin);
-    selectTab("Prix et plafond");
-    const trio = screen.getByRole("region", { name: "Le prix" });
-    expect(trio.textContent).toMatch(/215.000.€.–.247.000.€/);
-    expect(trio.textContent).not.toContain("d’après");
+    openSection("prix");
+    const panel = decisionPanel();
+    expect(panel.textContent).toMatch(/215.000.€.–.247.000.€/);
+    expect(panel.textContent).not.toContain("d’après");
     expect(within(screen.getByTestId("price-scale")).queryByText("Valeur")).toBeNull();
-    selectTab("Quartier");
-    expect(screen.queryByTestId("market-sentence")).toBeNull();
   });
 
   it("says « des ventes comparables et un modèle statistique » for a hybrid estimate", () => {
@@ -2206,14 +1925,10 @@ describe("integrated listing", () => {
     };
     const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, occupancy_status: "vacant" };
     renderDetail("analysis", sale, true, false, hybrid);
-    selectTab("Prix et plafond");
-    const trio = screen.getByRole("region", { name: "Le prix" });
-    expect(trio.textContent).toContain("d’après des ventes comparables et un modèle statistique");
-    expect(trio.textContent).not.toMatch(/d’après \d+ ventes/);
-    selectTab("Quartier");
-    expect(screen.getByTestId("market-sentence").textContent).toMatch(
-      /^Valeur estimée à .+, d’après des ventes comparables et un modèle statistique\.$/,
-    );
+    openSection("prix");
+    const panel = decisionPanel();
+    expect(panel.textContent).toContain("d’après des ventes comparables et un modèle statistique");
+    expect(panel.textContent).not.toMatch(/d’après \d+ ventes/);
   });
 
   it("shows a free account the level of the gap only, never the range, a percentage nor a count", async () => {
@@ -2231,10 +1946,10 @@ describe("integrated listing", () => {
     expect(reference.textContent).toContain(
       "Mise à prix inférieure à la fourchette des ventes comparables",
     );
-    selectTab("Prix et plafond");
-    const trio = screen.getByRole("region", { name: "Le prix" });
-    expect(trio.textContent).toContain("Repère marché");
-    expect(trio.textContent).not.toContain("Valeur estimée");
+    openSection("prix");
+    const panel = decisionPanel();
+    expect(panel.textContent).toContain("Repère marché");
+    expect(panel.textContent).not.toContain("Valeur estimée");
     // Their number is not said before the sale is opened.
     expect(screen.queryByTestId("comparables-teaser")).toBeNull();
     expect(container.textContent).not.toContain("12 ventes comparables");
@@ -2250,12 +1965,12 @@ describe("integrated listing", () => {
     expect(screen.queryByTestId("market-gap-plausibility")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Les comparables et les travaux/ })).toBeNull();
 
-    selectTab("Travaux");
+    openSection("works");
     expect(screen.getByRole("region", { name: "Travaux et état du bien" }).textContent).toContain(
       "Fermé pour cette vente.",
     );
     expect(screen.queryByText("Simulateur d’enchère plafond chargé")).toBeNull();
-    selectTab("Statistiques");
+    openSection("statistiques");
     expect(
       screen.getByRole("region", { name: "Les statistiques du tribunal" }).textContent,
     ).toContain("Fermé pour cette vente.");
@@ -2265,12 +1980,44 @@ describe("integrated listing", () => {
     expect(mocks.fetchFactReliabilities).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["au tribunal", "tribunal", true],
+    ["de l’État, sans plafond ouvert", "state", false],
+  ])(
+    "annonce le calcul du plafond seulement s'il existe pour une vente %s",
+    async (_, venue, said) => {
+      mocks.authUser = { id: "free-account" };
+      mocks.fetchValuePreview.mockResolvedValue({
+        access: "teaser",
+        band: "under",
+        comparables: null,
+      });
+      const { container } = renderDetail(
+        "discovery",
+        {
+          ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+          occupancy_status: "vacant",
+          sale_venue_type: venue,
+          sale_procedure: null,
+          source_blocks: null,
+        } as AuctionSale,
+        true,
+        true,
+      );
+
+      await screen.findByTestId("market-reference");
+      expect(container.textContent?.includes("Reste à savoir jusqu’où aller")).toBe(said);
+    },
+  );
+
   it("shows no comparables line to a free account when their count is unknown", async () => {
     mocks.authUser = { id: "free-account" };
     mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
     renderDetail("discovery");
-    selectTab("Prix et plafond");
-    expect(await screen.findByText("Pas encore d’estimation")).toBeTruthy();
+    openSection("prix");
+    await waitFor(() =>
+      expect(decisionPanel().textContent).not.toMatch(/Valeur|Repère marché|Calcul…/),
+    );
     expect(screen.queryByTestId("comparables-teaser")).toBeNull();
     expect(screen.queryByTestId("market-reference")).toBeNull();
   });
@@ -2286,7 +2033,7 @@ describe("integrated listing", () => {
       } as AuctionSale;
       const { container } = renderDetail("analysis", sale, false);
       expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
-      selectTab("Prix et plafond");
+      openSection("prix");
 
       expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();
       expect(screen.queryByRole("link", { name: "Ajuster mes hypothèses" })).toBeNull();
@@ -2307,14 +2054,10 @@ describe("integrated listing", () => {
     const fold = () => document.getElementById("statistiques") as HTMLDetailsElement | null;
     const initial = renderDetail("analysis", undefined, true, true);
     expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
-    // Les statistiques sont repliées sous leur titre, sans phrase de résumé.
     expect(fold()?.open).toBe(false);
-    expect(fold()?.querySelector("summary")?.textContent).toBe("Les statistiques du tribunal");
     initial.unmount();
     window.history.replaceState(null, "", `#${anchor}`);
-    const { container } = renderDetail("analysis", undefined, true, true);
-    expectActivePanel(container, "statistiques");
-    expect(sectionCurrent("Statistiques")).toBe("true");
+    renderDetail("analysis", undefined, true, true);
     expect(screen.getByText("Statistiques du tribunal")).toBeTruthy();
     // L'ancre ouvre le pli (`revealAnchor`).
     expect(fold()?.open).toBe(true);
@@ -2337,12 +2080,12 @@ describe("integrated listing", () => {
   );
 
   it.each(["analysis", "discovery"] as const)(
-    "falls back to Aperçu for a statistics deep link while the flag is closed (%s)",
+    "falls back to « Le dossier » for a statistics deep link while the flag is closed (%s)",
     (access) => {
       window.history.replaceState(null, "", "#stats-adjudications");
       const { container } = renderDetail(access);
 
-      expectActivePanel(container, "apercu");
+      expectShown("dossier");
       expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
       expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
       expect(container.textContent).not.toContain(
@@ -2352,16 +2095,16 @@ describe("integrated listing", () => {
   );
 
   it.each(["notary", "state", "online", "unknown"] as const)(
-    "falls back to Aperçu for a statistics deep link on a %s sale",
+    "falls back to « Le dossier » for a statistics deep link on a %s sale",
     (venue) => {
       window.history.replaceState(null, "", "#statistiques");
-      const { container } = renderDetail("analysis", {
+      renderDetail("analysis", {
         ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
         sale_venue_type: venue,
         sale_procedure: null,
         source_blocks: null,
       } as AuctionSale);
-      expectActivePanel(container, "apercu");
+      expectShown("dossier");
       expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
       expect(screen.queryByText("Statistiques du tribunal")).toBeNull();
     },
@@ -2370,11 +2113,10 @@ describe("integrated listing", () => {
   it("keeps the announcement’s tribunal on a relocated sale and preserves price access", () => {
     const sale = { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, city: "Paris" };
     const { container } = renderDetail("analysis", sale, false, true);
-    selectTab("Statistiques");
+    openSection("statistiques");
     const statistics = container.querySelector("#stats-overview");
     expect(statistics?.getAttribute("data-sale-id")).toBe(sale.id);
     expect(statistics?.getAttribute("data-court-code")).toBe("tj-bordeaux");
-    expect(statistics?.getAttribute("data-premium")).toBe("true");
   });
 
   it("preserves the no-photo and no-location states", () => {
@@ -2579,21 +2321,19 @@ describe("the free unlock on the sale page", () => {
     ).toBeNull();
   });
 
-  it("opens the calculation tab once the unlock succeeded, and keeps the confirmation", async () => {
+  it("goes to the calculation once the unlock succeeded, and keeps the confirmation", async () => {
     const saleId = EXAMPLE_SALE_RECORDS.bordeaux.sale.id;
     mocks.unlockSale.mockResolvedValue(unlockStatus({ unlocked: true, used: 1, remaining: 0 }));
     window.history.replaceState(null, "", "/");
     renderFree(unlockStatus());
-    expect(sectionCurrent("Aperçu")).toBe("true");
 
     fireEvent.click(
       screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirmer le déblocage" }));
 
-    await waitFor(() => expect(sectionCurrent("Prix et plafond")).toBe("true"));
+    await waitFor(() => expect(window.location.hash).toBe("#calculation"));
     expect(mocks.unlockSale).toHaveBeenCalledWith(saleId);
-    expect(window.location.hash).toBe("#calculation");
     // The confirmation of the unlock stays on the page.
     expect(
       screen.getAllByRole("status").some((node) => node.textContent === "Vente débloquée."),
@@ -2626,13 +2366,12 @@ describe("the free unlock on the sale page", () => {
   it("promises no ceiling on an unlocked notarial sale whose mode stays unknown, and names the exact term once known", async () => {
     const unknown = renderUnlocked(notarialSale({}));
     expect(screen.getByText("Cette vente est débloquée")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Voir mon/ })).toBeNull();
     expect(document.body.textContent).not.toContain("l’offre plafond");
     expect(document.body.textContent).not.toContain("simulation fondée sur des hypothèses");
     unknown.unmount();
 
     renderUnlocked(notarialSale({ procedure: "online_tender" }));
-    expect(screen.getByRole("link", { name: "Voir mon offre plafond" })).toBeTruthy();
+    expect(screen.getByText("Votre offre plafond est débloquée")).toBeTruthy();
   });
 
   it("shows nothing about unlocking before the status is known, or to a visitor", () => {
@@ -2680,14 +2419,13 @@ describe("the free unlock on the sale page", () => {
       saleId: EXAMPLE_SALE_RECORDS.bordeaux.sale.id,
     });
 
-    selectTab("Prix et plafond");
+    openSection("prix");
     expect(await screen.findByRole("heading", { name: "Le calcul, étape par étape" })).toBeTruthy();
     expect(container.querySelector("#calculation")).not.toBeNull();
 
-    selectTab("Statistiques");
+    openSection("statistiques");
     const statistics = container.querySelector("#stats-overview");
     expect(statistics?.getAttribute("data-sale-id")).toBe(EXAMPLE_SALE_RECORDS.bordeaux.sale.id);
-    expect(statistics?.getAttribute("data-premium")).toBe("true");
     // The list of the other upcoming sales of the tribunal is not sent to an unlocked account.
     expect(statistics?.getAttribute("data-upcoming-listings")).toBe("false");
   });
@@ -2696,11 +2434,8 @@ describe("the free unlock on the sale page", () => {
     renderUnlocked();
 
     expect(mocks.fetchFactReliabilities).not.toHaveBeenCalled();
-    selectTab("Prix et plafond");
-    const summary = screen.getByText("Perspective d’adjudication");
-    expect(mocks.forecast).toHaveBeenLastCalledWith(EXAMPLE_SALE_RECORDS.bordeaux.sale.id, false);
-    fireEvent.click(summary);
-    expect(mocks.forecast).toHaveBeenLastCalledWith(EXAMPLE_SALE_RECORDS.bordeaux.sale.id, true);
+    openSection("statistiques");
+    expect(mocks.forecast).toHaveBeenCalledWith(EXAMPLE_SALE_RECORDS.bordeaux.sale.id);
   });
 
   it("says a whole number of sales on an unlocked sale, never the effective sample (D4)", async () => {
@@ -2710,9 +2445,9 @@ describe("the free unlock on the sale page", () => {
       sampleSize: 9,
       effectiveSampleSize: 5.3,
     });
-    selectTab("Prix et plafond");
-    const trio = await screen.findByRole("region", { name: "Le prix" });
-    await waitFor(() => expect(trio.textContent).toContain("d’après 9 ventes comparables"));
+    await waitFor(() =>
+      expect(decisionPanel().textContent).toContain("d’après 9 ventes comparables"),
+    );
     expect(document.body.textContent).not.toMatch(/5[.,]3 ventes/);
   });
 
@@ -2726,32 +2461,32 @@ describe("the free unlock on the sale page", () => {
       screen.getByText(/Les points relevés dans les pièces ne figurent pas dans cette liste\./),
     ).toBeTruthy();
     // Prix: the range of the value and the scale of the subscriber.
-    selectTab("Prix et plafond");
+    openSection("prix");
     await waitFor(() => expect(screen.getByTestId("price-scale")).toBeTruthy());
     expect(screen.queryByRole("link", { name: "Ajuster mes hypothèses" })).toBeNull();
     // Marché et comparables: the detailed estimate, its comparables, urbanism and the land file.
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
     await waitFor(() => expect(container.querySelector("#market")).not.toBeNull());
-    expect(screen.getByTestId("market-sentence")).toBeTruthy();
     const urbanism = screen.getByTestId("urbanism");
     expect(urbanism.getAttribute("data-structured")).toBe("true");
     // Forcing a new read of the official sources stays with the subscription.
     expect(urbanism.getAttribute("data-land-refresh")).toBe("false");
     // Travaux: the works of the listing instead of the preview of the offer.
-    selectTab("Travaux");
+    openSection("works");
     expect(
       screen.queryByRole("heading", {
         name: "Estimez vos travaux avec un déblocage ou l’offre Analyse",
       }),
     ).toBeNull();
     // Démarches: the report of this sale; the work file stays with the subscription.
-    selectTab("Démarches");
+    openSection("demarches");
     expect(screen.getByText("Conserver votre analyse")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Export PDF" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ouvrir le dossier de travail" })).toBeNull();
     // The reliability of the facts and the tribunal's other upcoming sales stay closed.
     expect(mocks.fetchFactReliabilities).not.toHaveBeenCalled();
-    selectTab("Statistiques");
+    openSection("statistiques");
     expect(container.querySelector("#stats-overview")?.getAttribute("data-upcoming-listings")).toBe(
       "false",
     );
@@ -2760,7 +2495,8 @@ describe("the free unlock on the sale page", () => {
   it("keeps the land refresh and the workspace for the subscriber", () => {
     mocks.authUser = { id: "analysis-account" };
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
-    selectTab("Quartier");
+    openSection("marche");
+    openSection("urbanism");
     expect(screen.getByTestId("urbanism").getAttribute("data-land-refresh")).toBe("true");
   });
 
@@ -2861,8 +2597,7 @@ describe("the free unlock on the sale page", () => {
     renderUnlocked();
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
-    // In « Démarches », no longer at the top of the main column.
-    expect(stepOf(card)).toBe("demarches");
+    expect(expectShown("demarches").contains(card)).toBe(true);
     // The unlocked sale opens the calculator: its result (once the estimate is in) is what the account can save.
     await waitFor(() =>
       expect(
@@ -2877,7 +2612,6 @@ describe("the free unlock on the sale page", () => {
     renderDetail("analysis", sale, false, false, marketEstimate);
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
-    expect(stepOf(card)).toBe("demarches");
     const onPage = Number(card.getAttribute("data-ceiling"));
     const shared = computeSaleCeiling({
       sale,
@@ -2915,7 +2649,7 @@ describe("the free unlock on the sale page", () => {
           />
         </QueryClientProvider>,
       );
-      selectTab("Prix et plafond");
+      openSection("prix");
 
       expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();
       expect(container.querySelector("#calculation")).toBeNull();
@@ -2923,8 +2657,8 @@ describe("the free unlock on the sale page", () => {
   );
 
   it.each([
-    ["notarial_auction", "Prix et enchère plafond", "Enchère plafond"],
-    ["online_tender", "Prix et offre plafond", "Offre plafond"],
+    ["notarial_auction", "D’où vient votre enchère plafond", "Enchère plafond"],
+    ["online_tender", "D’où vient votre offre plafond", "Offre plafond"],
   ] as const)(
     "opens the ceiling of a notarial sale whose procedure is %s, with its own wording",
     (procedure, heading, term) => {
@@ -2951,7 +2685,7 @@ describe("the free unlock on the sale page", () => {
           />
         </QueryClientProvider>,
       );
-      selectTab("Prix et plafond");
+      openSection("prix");
 
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
       expect(container.querySelector("#calculation")).not.toBeNull();
@@ -2986,7 +2720,7 @@ describe("the free unlock on the sale page", () => {
         />
       </QueryClientProvider>,
     );
-    selectTab("Prix et plafond");
+    openSection("prix");
 
     expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();
     expect(container.querySelector("#calculation")).toBeNull();
@@ -2997,8 +2731,8 @@ describe("the free unlock on the sale page", () => {
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
     expect(card.getAttribute("data-ceiling")).toBe("null");
-    // In « Démarches », below the step bar, like for every signed-in account.
-    expect(stepOf(card)).toBe("demarches");
+    // In « Démarches », like for every signed-in account.
+    expect(expectShown("demarches").contains(card)).toBe(true);
     expect(screen.getAllByRole("region", { name: "Mon dossier", hidden: true })).toHaveLength(1);
   });
 
@@ -3007,7 +2741,6 @@ describe("the free unlock on the sale page", () => {
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
-    expect(stepOf(card)).toBe("demarches");
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Ouvrir le dossier de travail" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
@@ -3016,7 +2749,7 @@ describe("the free unlock on the sale page", () => {
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: /Close|Fermer/ }),
     );
-    selectTab("Démarches");
+    openSection("demarches");
     expect(screen.queryByText("Préparer le dossier de travail")).toBeNull();
   });
 
@@ -3025,23 +2758,13 @@ describe("the free unlock on the sale page", () => {
     renderDetail("discovery", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
 
     const card = await screen.findByRole("region", { name: "Mon dossier" });
-    expect(stepOf(card)).toBe("demarches");
     expect(within(card).queryByRole("button", { name: "Ouvrir le dossier de travail" })).toBeNull();
   });
 
-  it("opens the « Démarches » step of a free account that arrives on #mon-dossier (« Mon démarrage », phone)", async () => {
-    phoneLayout();
+  it("reaches « Mon dossier » once the card is there, for an account that arrives on #mon-dossier", async () => {
     window.history.replaceState(null, "", `${saleDetailPath("sale-1")}#mon-dossier`);
-    renderFree(unlockStatus());
-
-    const card = await screen.findByRole("region", { name: "Mon dossier" });
-    expect(sectionCurrent("Démarches")).toBe("true");
-    expect(hiddenStepOf(card)).toBeNull();
-  });
-
-  it("opens the « Démarches » step on #mon-dossier before the card is there, then reaches it (phone)", async () => {
-    phoneLayout();
-    window.history.replaceState(null, "", `${saleDetailPath("sale-1")}#mon-dossier`);
+    const scrollIntoView = vi.fn();
+    Object.assign(HTMLElement.prototype, { scrollIntoView });
     // La session n'est pas encore lue à l'arrivée : la carte n'existe pas.
     mocks.authLoading = true;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -3055,63 +2778,24 @@ describe("the free unlock on the sale page", () => {
         />
       </QueryClientProvider>
     );
-    const { rerender } = render(view());
-    expect(screen.queryByRole("region", { name: "Mon dossier", hidden: true })).toBeNull();
-    expect(sectionCurrent("Démarches")).toBe("true");
+    try {
+      const { rerender } = render(view());
+      expect(screen.queryByRole("region", { name: "Mon dossier" })).toBeNull();
 
-    mocks.authUser = { id: "free-account" };
-    mocks.authLoading = false;
-    mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
-    rerender(view());
-    const card = await screen.findByRole("region", { name: "Mon dossier" });
-    expect(sectionCurrent("Démarches")).toBe("true");
-    expect(hiddenStepOf(card)).toBeNull();
+      mocks.authUser = { id: "free-account" };
+      mocks.authLoading = false;
+      mocks.fetchValuePreview.mockResolvedValue({
+        access: "teaser",
+        band: null,
+        comparables: null,
+      });
+      rerender(view());
+      const card = await screen.findByRole("region", { name: "Mon dossier" });
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(card);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
   });
-
-  it.each([
-    [
-      "the unlock card (« Saisir la surface lue dans les pièces »)",
-      "free",
-      () => screen.getByRole("heading", { name: "Débloquer cette vente" }).parentElement!,
-    ],
-    [
-      "the ceiling calculator (surface to enter)",
-      "free",
-      () => {
-        selectTab("Prix et plafond");
-        return document.querySelector<HTMLElement>("section#prix")!;
-      },
-    ],
-    [
-      "the « Votre analyse » panel (reminders)",
-      "analysis",
-      () => screen.getByRole("region", { name: "Synthèse de la vente" }),
-    ],
-  ] as const)(
-    "opens the « Démarches » step from a #mon-dossier link of %s (phone)",
-    async (_, account, origin) => {
-      phoneLayout();
-      if (account === "free") {
-        renderFree(unlockStatus());
-      } else {
-        mocks.authUser = { id: "user-1" };
-        renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
-      }
-      const card = await screen.findByRole("region", { name: "Mon dossier", hidden: true });
-      expect(hiddenStepOf(card)).toBe("demarches");
-      const link = document.createElement("a");
-      link.href = "#mon-dossier";
-      link.textContent = "Mon dossier";
-      origin().append(link);
-
-      expect(fireEvent.click(link)).toBe(false);
-      expect(window.location.hash).toBe("#mon-dossier");
-      expect(sectionCurrent("Démarches")).toBe("true");
-      expect(hiddenStepOf(card)).toBeNull();
-      // Lien d'une étape désormais masquée : la carte prend le focus.
-      if (stepOf(link)) expect(document.activeElement).toBe(card);
-    },
-  );
 
   it("does not show « Mon dossier » to a visitor", () => {
     renderDetail("discovery");
@@ -3135,7 +2819,7 @@ describe("the free unlock on the sale page", () => {
     } as AuctionSale);
     expect(mocks.fetchMarket).toHaveBeenCalled();
     expect(screen.queryByText("Chargement des statistiques du tribunal…")).toBeNull();
-    selectTab("Prix et plafond");
+    openSection("prix");
     expect(container.querySelector("#calculation")).toBeNull();
     expect(screen.getByRole("heading", { name: "Prix et marché" })).toBeTruthy();
   });
@@ -3205,7 +2889,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     return bar ? within(bar).queryByRole("link", { name: "Ouvrir cette vente" }) : null;
   }
 
-  it("puts the card at the top, before the photos and the sections, as the only offer of the page", () => {
+  it("puts the card at the top, before the decision panel and the file, as the only offer of the page", () => {
     mocks.checkoutOpen = true;
     mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     const { container } = renderSpent(spent());
@@ -3320,22 +3004,13 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     }
   });
 
-  it("leads « Voir comment l’ouvrir » to the card without changing the step nor the address", () => {
+  it("leads « Voir comment l’ouvrir » to the card without changing the address", () => {
     mocks.checkoutOpen = true;
     mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
-    phoneLayout();
     const { container } = renderSpent(spent());
-    const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-    const currentStep = () => nav.querySelector('[aria-current="step"]')?.getAttribute("href");
+    const [line] = screen.getAllByRole("link", { name: "Voir comment l’ouvrir", hidden: true });
+    expect(fireEvent.click(line)).toBe(false);
 
-    // Une ligne fermée d'une étape masquée (sous 1024 px) : la carte est au-dessus des étapes.
-    const line = screen
-      .getAllByRole("link", { name: "Voir comment l’ouvrir", hidden: true })
-      .find((link) => hiddenStepOf(link));
-    expect(line).toBeTruthy();
-    expect(fireEvent.click(line!)).toBe(false);
-
-    expect(currentStep()).toBe("#bien");
     expect(window.location.hash).toBe("");
     expect(document.activeElement).toBe(container.querySelector("#debloquer #sale-unlock-title"));
   });
@@ -3428,7 +3103,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     expect(screen.getAllByText(/Fermé pour cette vente\./).length).toBeGreaterThan(0);
   });
 
-  it("keeps the card of an unlocked sale at the start of the sections, the verdict at the top", () => {
+  it("keeps the card of an unlocked sale at the start of the file, after the decision panel", () => {
     mocks.authUser = { id: "free-account" };
     mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
     mocks.fetchFactReliabilities.mockResolvedValue({ facts: {}, source: "legacy" });
@@ -3453,23 +3128,37 @@ describe("barre du bas pendant les démarches : la première étape non faite de
   const NOTHING_DONE = { visite: false, pieces: false, avocat: false, garantie: false };
   const EVERYTHING_DONE = { visite: true, pieces: true, avocat: true, garantie: true };
 
-  /** La barre du bas ne s'affiche qu'une fois la synthèse passée au-dessus de l'écran. */
+  const reports = new Set<() => void>();
+  /** La barre du bas ne s'affiche qu'une fois le panneau de décision passé au-dessus de l'écran. */
   class PassedObserver {
     constructor(private readonly callback: IntersectionObserverCallback) {}
     observe(target: Element) {
-      this.callback(
-        [
-          {
-            target,
-            isIntersecting: false,
-            boundingClientRect: { top: -10 } as DOMRectReadOnly,
-          } as IntersectionObserverEntry,
-        ],
-        this as unknown as IntersectionObserver,
-      );
+      const report = () =>
+        this.callback(
+          [
+            {
+              target,
+              isIntersecting: false,
+              boundingClientRect: { top: -10 } as DOMRectReadOnly,
+            } as IntersectionObserverEntry,
+          ],
+          this as unknown as IntersectionObserver,
+        );
+      reports.add(report);
+      report();
     }
     unobserve() {}
     disconnect() {}
+  }
+
+  /** Le lecteur arrive sur cette partie : les précédentes sont au-dessus, les suivantes en dessous. */
+  function readPart(read: SaleDetailPart) {
+    const order = SALE_DETAIL_PARTS.map(({ id }) => id);
+    order.forEach((id, index) => {
+      document.getElementById(id)!.getBoundingClientRect = () =>
+        ({ top: (index - order.indexOf(read)) * 2000 }) as DOMRect;
+    });
+    act(() => reports.forEach((report) => report()));
   }
 
   function followed(overrides: Partial<FavoriteDossier> = {}) {
@@ -3521,20 +3210,19 @@ describe("barre du bas pendant les démarches : la première étape non faite de
   }
 
   /** L'action de la barre une fois le dossier lu (les cases de la liste en sont le signe). */
-  async function actionOnStep(step: "bien" | "Démarches") {
-    // Une fiche tout juste débloquée (tests précédents) s'ouvre sur le prix : l'étape est choisie.
-    selectTab(step === "bien" ? "Aperçu" : "Démarches");
+  async function actionOnPart(part: SaleDetailPart) {
+    readPart(part);
     const link = await waitFor(() => barLink() ?? Promise.reject(new Error("no action")));
     return [link.textContent, link.getAttribute("href")];
   }
 
   function withPhoneBar(run: () => Promise<void>) {
     return async () => {
-      phoneLayout();
       vi.stubGlobal("IntersectionObserver", PassedObserver);
       try {
         await run();
       } finally {
+        reports.clear();
         vi.stubGlobal("IntersectionObserver", NeverIntersectingObserver);
       }
     };
@@ -3546,13 +3234,13 @@ describe("barre du bas pendant les démarches : la première étape non faite de
       mocks.favoriteDossier = followed({ preparationSteps: { ...NOTHING_DONE, visite: true } });
       renderUnlockedSale();
       await screen.findAllByRole("checkbox", { hidden: true });
-      const hero = await actionOnStep("bien");
+      const hero = await actionOnPart("bien");
       expect(hero[0]).not.toBe("Consulter les pièces");
 
       // Le titre court de la ligne, qui tient dans la barre.
-      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      expect(await actionOnPart("demarches")).toEqual(["Consulter les pièces", "#pieces"]);
       // Hors des démarches, la barre reprend son action.
-      expect(await actionOnStep("bien")).toEqual(hero);
+      expect(await actionOnPart("bien")).toEqual(hero);
     }),
   );
 
@@ -3567,8 +3255,8 @@ describe("barre du bas pendant les démarches : la première étape non faite de
       );
       renderUnlockedSale();
       await screen.findAllByRole("checkbox", { hidden: true });
-      const hero = await actionOnStep("bien");
-      expect(await actionOnStep("Démarches")).toEqual(hero);
+      const hero = await actionOnPart("bien");
+      expect(await actionOnPart("demarches")).toEqual(hero);
 
       fireEvent.click(
         screen.getByRole("checkbox", {
@@ -3597,7 +3285,7 @@ describe("barre du bas pendant les démarches : la première étape non faite de
       mocks.saveFavoriteDossier.mockReturnValue(new Promise(() => undefined));
       const slow = renderUnlockedSale();
       await screen.findAllByRole("checkbox", { hidden: true });
-      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      expect(await actionOnPart("demarches")).toEqual(["Consulter les pièces", "#pieces"]);
       fireEvent.click(pieces());
       // Le client de test n'a pas de fraîcheur : une relecture peut être en cours, que
       // l'enregistrement interrompt d'abord (quelques microtâches d'attente).
@@ -3611,7 +3299,7 @@ describe("barre du bas pendant les démarches : la première étape non faite de
       mocks.saveFavoriteDossier.mockReturnValue(new Promise((_, reject) => (fail = reject)));
       renderUnlockedSale();
       await screen.findAllByRole("checkbox", { hidden: true });
-      expect(await actionOnStep("Démarches")).toEqual(["Consulter les pièces", "#pieces"]);
+      expect(await actionOnPart("demarches")).toEqual(["Consulter les pièces", "#pieces"]);
       fireEvent.click(pieces());
       await waitFor(() => expect(pieces().checked).toBe(true));
       expect(barLink()?.textContent).toBe("Mandater un avocat");
@@ -3641,8 +3329,8 @@ describe("barre du bas pendant les démarches : la première étape non faite de
         mocks.favoriteDossier = dossier;
         const view = renderUnlockedSale();
         await screen.findByRole("region", { name: "Préparer mon audience", hidden: true });
-        const hero = await actionOnStep("bien");
-        expect(await actionOnStep("Démarches"), label).toEqual(hero);
+        const hero = await actionOnPart("bien");
+        expect(await actionOnPart("demarches"), label).toEqual(hero);
         view.unmount();
         window.history.replaceState(null, "", "/");
       }
@@ -3679,7 +3367,7 @@ describe("barre du bas pendant les démarches : la première étape non faite de
         </QueryClientProvider>,
       );
       await screen.findAllByRole("checkbox", { hidden: true });
-      expect(await actionOnStep("Démarches")).toEqual([
+      expect(await actionOnPart("demarches")).toEqual([
         "Débloquer l’enchère plafond",
         "#debloquer",
       ]);
@@ -3693,7 +3381,7 @@ describe("barre du bas pendant les démarches : la première étape non faite de
       mocks.authUser = { id: "user-1" };
       renderDetail("analysis", sale, false, false, marketEstimate);
       await screen.findAllByRole("checkbox", { hidden: true });
-      selectTab("Démarches");
+      readPart("demarches");
       const bar = await screen.findByTestId("mobile-action-bar");
       await waitFor(() =>
         expect(within(bar).getByRole("button", { name: "Mon dossier" })).toBeTruthy(),

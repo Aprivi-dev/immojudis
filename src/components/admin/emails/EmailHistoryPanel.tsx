@@ -40,6 +40,7 @@ export function EmailHistoryPanel() {
           <button
             key={value}
             type="button"
+            aria-pressed={box === value}
             className={toggle(box === value)}
             onClick={() => (setBox(value), setOpenId(null))}
           >
@@ -74,7 +75,6 @@ export function EmailHistoryPanel() {
         ) : null}
       </AdminPanel>
       {note ? <p className="text-sm text-warning">{note}</p> : null}
-      {openId ? <EmailMessageView id={openId} onClose={() => setOpenId(null)} /> : null}
       {queryProblem(query, "Chargement de l’historique…") ?? (
         <AdminPanel className="p-2">
           {rows.length === 0 ? <p className="p-4 text-sm">Aucun email.</p> : null}
@@ -84,8 +84,8 @@ export function EmailHistoryPanel() {
                 <button
                   type="button"
                   className="grid w-full gap-1 p-3 text-left hover:bg-surface-muted"
-                  aria-pressed={openId === row.id}
-                  onClick={() => setOpenId(row.id)}
+                  aria-expanded={openId === row.id}
+                  onClick={() => setOpenId(openId === row.id ? null : row.id)}
                 >
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-ink-soft">{row.at}</span>
@@ -98,6 +98,9 @@ export function EmailHistoryPanel() {
                   <span>{row.subject}</span>
                   <span className="text-xs text-ink-soft">{row.tag}</span>
                 </button>
+                {openId === row.id ? (
+                  <EmailMessageView id={row.id} onClose={() => setOpenId(null)} />
+                ) : null}
               </li>
             ))}
           </ul>

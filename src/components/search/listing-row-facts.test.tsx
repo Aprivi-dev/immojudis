@@ -101,7 +101,7 @@ describe("listingRowFacts : les faits d'une ligne", () => {
       ready,
     );
     expect(bare).toMatchObject({
-      surfaceText: "Surface n.c.",
+      surfaceText: "Surface non précisée",
       city: null,
       place: "Localisation à préciser",
       departmentLine: null,

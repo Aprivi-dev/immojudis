@@ -262,19 +262,20 @@ describe("ResultsSummary (barre de liste)", () => {
     totalPages: 35,
   };
 
-  it("dit « N annonces · page X sur Y » et n'annonce que le compteur aux lecteurs d'écran", () => {
+  it("montre « Page X sur Y » et garde le total, déjà dans le titre, pour les lecteurs d'écran", () => {
     const { container } = render(<ResultsSummary {...props} />);
     const live = container.querySelectorAll("[aria-live]");
     expect(live).toHaveLength(1);
-    expect(live[0].textContent).toBe("833 annonces");
-    expect(container.textContent).toBe("833 annonces · page 1 sur 35");
+    expect(live[0].textContent).toBe("833 ventes");
+    expect(live[0].className).toBe("sr-only");
+    expect(container.textContent).toBe("833 ventesPage 1 sur 35");
   });
 
   it("ne parle pas de pages tant que le total n'est pas connu, ni pour une seule page", () => {
     const { container, rerender } = render(<ResultsSummary {...props} totalPages={0} />);
-    expect(container.textContent).toBe("833 annonces");
+    expect(container.textContent).toBe("833 ventes");
     rerender(<ResultsSummary {...props} displayCount={3} totalPages={1} />);
-    expect(container.textContent).toBe("3 annonces");
+    expect(container.textContent).toBe("3 ventes");
     rerender(<ResultsSummary {...props} isLoading />);
     expect(container.textContent).toBe("Recherche en cours…");
   });
@@ -483,7 +484,7 @@ describe("CsvExportButton", () => {
   it("reste cliquable pour un visiteur afin de le rediriger vers la connexion", () => {
     const onClick = vi.fn();
     render(<CsvExportButton exporting={false} locked onClick={onClick} />);
-    fireEvent.click(screen.getByRole("button", { name: "Exporter en CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Exporter en CSV (offre Analyse)" }));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

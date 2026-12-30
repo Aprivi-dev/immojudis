@@ -40,8 +40,6 @@ export const notificationPreferences = (userId: string) =>
 export const privacyRequests = () => ["privacy-requests"] as const;
 /** Contrats proposés sur « Renoncer au contrat » : propres au compte, d'où le compte dans la clé. */
 export const withdrawableContracts = (userKey: Id) => ["withdrawable-contracts", userKey] as const;
-/** Offre Analyse publique ; l'essai proposé dépend du compte, d'où le compte dans la clé. */
-export const billingOffer = (userKey: Id) => ["billing-offer", userKey] as const;
 
 // Favorites
 export const favorites = (userId: Id) => ["favorites", userId] as const;
@@ -185,7 +183,6 @@ export const adjudicationPriceStatisticsDirectory = (userId: Id) =>
   ["adjudication-price-statistics-directory", userId] as const;
 
 // Publication requests
-export const publicationRequests = (userId: Id) => ["publication-requests", userId] as const;
 /** Prefix of every publication-requests key (all users and workspaces). */
 export const publicationRequestsAll = () => ["publication-requests"] as const;
 export const publicationRequestsWorkspace = (userId: Id) =>

@@ -127,7 +127,7 @@ describe("notifyPrivacyRequestReceived (E1, E2)", () => {
         to: "client@example.test",
         from: "Immojudis <compte@immojudis.test>",
         // Hors rétractation : l'accusé commun, sans contrat visé.
-        subject: "Nous avons bien reçu votre demande : Effacement / compte",
+        subject: "Nous avons bien reçu votre demande : Supprimer mon compte et mes données",
       },
     });
     const ackUpdate = state.updates.find((update) => "acknowledged_at" in update);

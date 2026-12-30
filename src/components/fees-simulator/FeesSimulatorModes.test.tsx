@@ -62,9 +62,9 @@ describe("sélecteur de mode", () => {
     expect(radios.map((radio) => radio.checked)).toEqual([true, false, false]);
     expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
     expect(radios[0].name).not.toBe("");
-    expect(within(group).getByRole("radio", { name: /Prix vers coût total/ })).toBeTruthy();
-    expect(within(group).getByRole("radio", { name: /Budget vers prix maximal/ })).toBeTruthy();
-    expect(within(group).getByRole("radio", { name: /Surenchère du dixième/ })).toBeTruthy();
+    expect(within(group).getByRole("radio", { name: /Coût total à partir du prix/ })).toBeTruthy();
+    expect(within(group).getByRole("radio", { name: /Prix maximal pour mon budget/ })).toBeTruthy();
+    expect(within(group).getByRole("radio", { name: /Montant d’une surenchère/ })).toBeTruthy();
   });
 
   it("n'affiche que le calcul choisi, avec une seule zone annoncée par les lecteurs d'écran", () => {
@@ -72,12 +72,12 @@ describe("sélecteur de mode", () => {
     expect(container.querySelectorAll("[aria-live='polite']")).toHaveLength(1);
     expect(screen.getByRole("region", { name: "Détail du coût" })).toBeTruthy();
 
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     expect(screen.queryByRole("region", { name: "Détail du coût" })).toBeNull();
     expect(screen.getByRole("region", { name: "Jusqu’où enchérir" })).toBeTruthy();
     expect(container.querySelectorAll("[aria-live='polite']")).toHaveLength(1);
 
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     expect(screen.queryByRole("region", { name: "Jusqu’où enchérir" })).toBeNull();
     expect(screen.getByRole("region", { name: "Surenchère du dixième" })).toBeTruthy();
     expect(container.querySelectorAll("[aria-live='polite']")).toHaveLength(1);
@@ -86,7 +86,7 @@ describe("sélecteur de mode", () => {
   it("change de calcul au clavier : un radio coché reçoit le focus de ses voisins", () => {
     render(<FeesSimulator />);
     const budget = screen.getByRole("radio", {
-      name: /Budget vers prix maximal/,
+      name: /Prix maximal pour mon budget/,
     }) as HTMLInputElement;
     budget.focus();
     expect(document.activeElement).toBe(budget);
@@ -95,10 +95,10 @@ describe("sélecteur de mode", () => {
   });
 });
 
-describe("mode inverse : budget vers prix maximal", () => {
+describe("mode inverse : prix maximal pour un budget", () => {
   it("donne le prix maximal du budget par défaut avec le moteur de frais", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     expect(amount("Budget total")).toBe(String(DEFAULT_SIMULATOR_BUDGET));
 
     const expected = maxPriceForBudget(DEFAULT_SIMULATOR_BUDGET, {
@@ -113,7 +113,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("recalcule en direct quand le budget change, sans jamais dépasser le budget", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     let previous = 0;
     for (const budget of [60_000, 120_000, 250_000, 400_000]) {
       fireEvent.change(field("Budget total"), { target: { value: String(budget) } });
@@ -128,7 +128,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("affiche le détail des frais du moteur au prix maximal", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     fireEvent.change(field("Budget total"), { target: { value: "300000" } });
     fireEvent.change(screen.getByLabelText("Département du bien"), { target: { value: "75" } });
     fireEvent.change(field("Travaux"), { target: { value: "30000" } });
@@ -158,22 +158,22 @@ describe("mode inverse : budget vers prix maximal", () => {
     fireEvent.change(field("Honoraires de l’avocat enchérisseur"), { target: { value: "2500" } });
     fireEvent.change(screen.getByLabelText("Département du bien"), { target: { value: "36" } });
 
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     expect(amount("Travaux")).toBe("30000");
     expect(amount("Honoraires de l’avocat enchérisseur")).toBe("2500");
     expect((screen.getByLabelText("Département du bien") as HTMLSelectElement).value).toBe("36");
 
-    choose(/Prix vers coût total/);
+    choose(/Coût total à partir du prix/);
     expect(amount("Travaux")).toBe("30000");
   });
 
   it("ferme la boucle avec le calcul direct : le coût du prix maximal tient dans le budget", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     fireEvent.change(field("Budget total"), { target: { value: "180000" } });
     const maxPrice = Number(live()!.replace(/[^\d]/g, ""));
 
-    choose(/Prix vers coût total/);
+    choose(/Coût total à partir du prix/);
     fireEvent.change(field("Prix d’adjudication"), { target: { value: String(maxPrice) } });
     const totalText = screen.getByText(/€/, { selector: "[aria-live='polite']" }).textContent;
     const total = Number(totalText!.replace(/[^\d,]/g, "").replace(",", "."));
@@ -186,7 +186,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("dit qu'un budget trop faible ne couvre même pas les frais fixes", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     fireEvent.change(field("Budget total"), { target: { value: "2000" } });
     expect(live()).toBe("Budget insuffisant");
     const minimum = computeAcquisitionCosts({
@@ -203,7 +203,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("invite à saisir un budget quand le champ est vidé, sans réinjecter de valeur", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     fireEvent.change(field("Budget total"), { target: { value: "" } });
     expect(field("Budget total").value).toBe("");
     expect(live()).toBe("Saisissez un budget");
@@ -211,7 +211,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("refuse un budget démesuré : le calcul reste celui du dernier budget valable", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     const before = live();
     for (const value of OVERSIZED) {
       fireEvent.change(field("Budget total"), { target: { value } });
@@ -226,7 +226,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("rappelle la garantie du moteur, et la chiffre quand la mise à prix est saisie", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     const box = screen.getByText("Garantie à prévoir avant l’audience").parentElement!;
     expect(box.textContent).toContain("10 % de la mise à prix");
     expect(box.textContent).toContain(euroWhole.format(TRIBUNAL_CONSIGNATION_RULE.minimum));
@@ -244,12 +244,12 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("reprend les avertissements du simulateur et renvoie vers les ventes", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     const result = screen.getByRole("region", { name: "Jusqu’où enchérir" });
     expect(result.textContent).toContain("Estimation indicative");
     expect(result.textContent).toContain("ni un conseil juridique ni un conseil financier");
     expect(result.textContent).toContain("cahier des conditions de vente");
-    const link = within(result).getByRole("link", { name: "Chiffrer une vente précise" });
+    const link = within(result).getByRole("link", { name: "Voir les ventes" });
     expect(link.getAttribute("href")).toBe("/sales");
     // Le lien est en fin de résultat.
     const links = within(result).getAllByRole("link");
@@ -258,11 +258,11 @@ describe("mode inverse : budget vers prix maximal", () => {
 
   it("mesure l'usage une seule fois, tous modes confondus", () => {
     render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
+    choose(/Prix maximal pour mon budget/);
     expect(mocks.track).not.toHaveBeenCalled();
     fireEvent.change(field("Budget total"), { target: { value: "200000" } });
     fireEvent.change(field("Travaux"), { target: { value: "1000" } });
-    choose(/Prix vers coût total/);
+    choose(/Coût total à partir du prix/);
     fireEvent.change(field("Prix d’adjudication"), { target: { value: "90000" } });
     expect(mocks.track).toHaveBeenCalledTimes(1);
     expect(mocks.track).toHaveBeenCalledWith("fees_simulator_used");
@@ -272,7 +272,7 @@ describe("mode inverse : budget vers prix maximal", () => {
 describe("surenchère du dixième", () => {
   it("donne le prix minimal d'une surenchère : prix + 10 %", () => {
     render(<FeesSimulator />);
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     expect(amount("Prix d’adjudication")).toBe("100000");
     expect(live()).toBe(euro.format(110_000));
 
@@ -284,14 +284,14 @@ describe("surenchère du dixième", () => {
 
   it("invite à saisir un prix quand le champ est vidé", () => {
     render(<FeesSimulator />);
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     fireEvent.change(field("Prix d’adjudication"), { target: { value: "" } });
     expect(live()).toBe("Saisissez un prix");
   });
 
   it("refuse un prix démesuré : le calcul reste celui du dernier prix valable", () => {
     render(<FeesSimulator />);
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     const before = live();
     for (const value of OVERSIZED) {
       fireEvent.change(field("Prix d’adjudication"), { target: { value } });
@@ -306,7 +306,7 @@ describe("surenchère du dixième", () => {
   it("rappelle le délai tel que l'article le formule, avec un lien vers l'article", () => {
     const reminder = getSurenchereReminder();
     render(<FeesSimulator surenchereReminder={reminder} />);
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     const result = screen.getByRole("region", { name: "Surenchère du dixième" });
     expect(result.textContent).toContain(reminder!.delay);
     expect(result.textContent).toContain("Pendant dix jours");
@@ -319,7 +319,7 @@ describe("surenchère du dixième", () => {
 
   it("n'invente aucun délai quand l'article n'est pas fourni", () => {
     render(<FeesSimulator />);
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     const result = screen.getByRole("region", { name: "Surenchère du dixième" });
     expect(result.textContent).not.toMatch(/dix jours|jours/);
     expect(result.textContent).toContain("ni un conseil juridique ni un conseil financier");
@@ -327,10 +327,10 @@ describe("surenchère du dixième", () => {
 
   it("termine sur le lien vers les ventes", () => {
     render(<FeesSimulator surenchereReminder={getSurenchereReminder()} />);
-    choose(/Surenchère du dixième/);
+    choose(/Montant d’une surenchère/);
     const result = screen.getByRole("region", { name: "Surenchère du dixième" });
     const links = within(result).getAllByRole("link");
-    expect(links.at(-1)?.textContent).toBe("Chiffrer une vente précise");
+    expect(links.at(-1)?.textContent).toBe("Voir les ventes");
     expect(links.at(-1)?.getAttribute("href")).toBe("/sales");
   });
 });

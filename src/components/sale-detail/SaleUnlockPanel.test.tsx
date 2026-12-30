@@ -619,7 +619,9 @@ describe("SaleUnlockPanel", () => {
 
     expect(screen.getByRole("heading", { name: "Cette vente est débloquée" })).toBeTruthy();
     expect(
-      screen.getByText(/tant qu’elle est en ligne sur Immojudis, dans la limite de 24 mois/),
+      screen.getByText(
+        /^Ouvert pour cette vente, tant qu’elle est en ligne \(24 mois au plus\) : l’analyse complète de la vente \(l’estimation détaillée/,
+      ),
     ).toBeTruthy();
     expect(
       screen.getByText(
@@ -636,7 +638,7 @@ describe("SaleUnlockPanel", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("puts the ready ceiling first, then its button, then the duration, and keeps the rest under it", () => {
+  it("names the open ceiling, then what is open and for how long, then the reserve", () => {
     const { container } = render(
       <SaleUnlockPanel
         saleId={saleId}
@@ -648,26 +650,24 @@ describe("SaleUnlockPanel", () => {
     );
 
     const heading = screen.getByRole("heading", { name: "Votre enchère plafond est débloquée" });
-    const button = screen.getByRole("link", { name: "Voir mon enchère plafond" });
-    const duration = screen.getByText(
-      "Ouvert pour cette vente, tant qu’elle est en ligne (24 mois au plus).",
-    );
-    const reserved = screen.getByText(
-      /Le partage d’un rapport par lien, l’export CSV et l’espace de travail restent réservés à l’offre Analyse\./,
+    const open = screen.getByText(
+      /^Ouvert pour cette vente, tant qu’elle est en ligne \(24 mois au plus\) : l’analyse complète de la vente \(l’enchère plafond, l’estimation détaillée/,
     );
     const reserve = screen.getByText(
       "Ces éléments sont une aide à la décision : ils ne constituent ni un conseil juridique ni un conseil financier, et l’enchère plafond est une simulation fondée sur des hypothèses modifiables.",
     );
-    // Document order: heading, button, duration, what stays reserved, the decision-aid reserve.
-    const order = [heading, button, duration, reserved, reserve];
+    expect(open.textContent).toMatch(
+      /Le partage d’un rapport par lien, l’export CSV et l’espace de travail restent réservés à l’offre Analyse\.$/,
+    );
+    // Document order: heading, what is open and until when, the decision-aid reserve.
+    const order = [heading, open, reserve];
     for (let index = 1; index < order.length; index += 1) {
       expect(
         order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
-    expect(reserved.textContent).toContain(
-      "Ce déblocage ouvre l’analyse complète de la vente (l’enchère plafond, l’estimation détaillée",
-    );
+    // Le montant et le lien vers le calcul sont dans le panneau de décision, à côté.
+    expect(screen.queryByRole("link")).toBeNull();
     expect(container.textContent).not.toMatch(/Il vous reste|ce mois-ci/);
     expect(container.textContent).not.toContain("Cette vente est débloquée");
   });
@@ -702,27 +702,8 @@ describe("SaleUnlockPanel", () => {
     expect(screen.getByRole("heading", { name: "Votre plafond est débloqué" })).toBeTruthy();
   });
 
-  it("links an unlocked sale to its bid ceiling with the term of its regime, and never promises one elsewhere", () => {
+  it("never promises a ceiling for a sale that has none, nor the term of another regime", () => {
     const unlockedStatus = status({ unlocked: true, used: 1, remaining: 0 });
-    const tribunal = {
-      ceiling: "l’enchère plafond",
-      ceilingTerm: "enchère plafond",
-      statistics: false,
-    };
-    const view = render(
-      <SaleUnlockPanel
-        saleId={saleId}
-        status={unlockedStatus}
-        unlocked
-        opens={tribunal}
-        onUnlocked={vi.fn()}
-      />,
-    );
-    expect(
-      screen.getByRole("link", { name: "Voir mon enchère plafond" }).getAttribute("href"),
-    ).toBe("#calculation");
-    view.unmount();
-
     const online = render(
       <SaleUnlockPanel
         saleId={saleId}
@@ -732,30 +713,11 @@ describe("SaleUnlockPanel", () => {
         onUnlocked={vi.fn()}
       />,
     );
-    expect(screen.getByRole("link", { name: "Voir mon offre plafond" }).getAttribute("href")).toBe(
-      "#calculation",
-    );
-    expect(screen.queryByRole("link", { name: "Voir mon enchère plafond" })).toBeNull();
+    expect(online.container.textContent).toContain("et l’offre plafond est une simulation");
+    expect(online.container.textContent).not.toMatch(/enchère plafond/i);
     online.unmount();
 
-    // The mode of a notarial sale is unknown before the unlock reads its conditions: both terms.
-    const either = render(
-      <SaleUnlockPanel
-        saleId={saleId}
-        status={unlockedStatus}
-        unlocked
-        opens={{
-          ceiling: "l’enchère plafond ou l’offre plafond",
-          ceilingTerm: null,
-          statistics: false,
-        }}
-        onUnlocked={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("link", { name: "Voir mon plafond" })).toBeTruthy();
-    either.unmount();
-
-    render(
+    const none = render(
       <SaleUnlockPanel
         saleId={saleId}
         status={unlockedStatus}
@@ -764,7 +726,7 @@ describe("SaleUnlockPanel", () => {
         onUnlocked={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("link", { name: "Voir mon enchère plafond" })).toBeNull();
+    expect(none.container.textContent).not.toMatch(/plafond/i);
   });
 
   it("renders nothing before the status is known and for an Analyse account", () => {
@@ -916,7 +878,7 @@ describe("SaleUnlockPanel", () => {
           .getByRole("link", { name: "Saisir la surface lue dans les pièces" })
           .getAttribute("href"),
       ).toBe("#mon-dossier");
-      expect(screen.queryByRole("link", { name: "Voir mon enchère plafond" })).toBeNull();
+      expect(screen.getAllByRole("link")).toHaveLength(1);
     });
 
     it("offers no link to a calculation that a valuation conflict suspends", () => {
@@ -933,7 +895,7 @@ describe("SaleUnlockPanel", () => {
         />,
       );
       expect(screen.getByRole("heading", { name: "Cette vente est débloquée" })).toBeTruthy();
-      expect(screen.queryByRole("link", { name: /Voir mon|Saisir la surface/ })).toBeNull();
+      expect(screen.queryByRole("link")).toBeNull();
     });
   });
 });

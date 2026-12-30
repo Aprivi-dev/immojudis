@@ -5,28 +5,37 @@ import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { publicLegalPublisher } from "@/lib/legal-documents";
-import { SITE_INFO_LINKS, SITE_SECTIONS, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
+import {
+  OFFERS_SECTION,
+  SITE_INFO_LINKS,
+  SITE_LEGAL_LINKS,
+  SITE_SECTIONS,
+  WITHDRAWAL_PAGE_LINK,
+  type SiteLink,
+} from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 
-/**
- * Groupe « Transparence » : qui nous sommes, le contact, la couverture des données et le journal
- * des nouveautés. Le guide, le simulateur, l'observatoire et les méthodes sont rangés dans leur
- * rubrique (`SITE_SECTIONS`).
- */
-const TRANSPARENCY_LINKS = [
-  ...SITE_INFO_LINKS,
-  { href: "/couverture", label: "Couverture des données" },
-  { href: "/nouveautes", label: "Nouveautés" },
-] as const;
+/** Les offres et les pages sur le site lui-même : la dernière colonne, après les rubriques. */
+const SITE_PAGES: {
+  readonly id: string;
+  readonly label: string;
+  readonly links: readonly SiteLink[];
+} = {
+  id: "immojudis",
+  label: "Immojudis",
+  links: [
+    ...OFFERS_SECTION.links,
+    ...SITE_INFO_LINKS,
+    { href: "/couverture", label: "Couverture des données" },
+    { href: "/nouveautes", label: "Nouveautés" },
+  ],
+};
 
-/** `prominent` : la fonction de rétractation, en tête de ligne, soulignée et à l'encre pleine. */
-const LEGAL_LINKS: ReadonlyArray<{ href: string; label: string; prominent?: true }> = [
-  { ...WITHDRAWAL_PAGE_LINK, prominent: true },
-  { href: "/legal", label: "Mentions légales" },
-  { href: "/conditions-generales", label: "Conditions générales" },
-  { href: "/privacy", label: "Confidentialité" },
+const FOOTER_COLUMNS = [...SITE_SECTIONS.filter(({ id }) => id !== OFFERS_SECTION.id), SITE_PAGES];
+
+const LEGAL_LINKS: readonly SiteLink[] = [
+  ...SITE_LEGAL_LINKS,
   { href: "/privacy#cookies", label: "Gérer les cookies" },
-  { href: "/classement-des-annonces", label: "Classement des annonces" },
-  { href: "/mes-droits", label: "Mes droits" },
   { href: "/accessibilite", label: "Accessibilité : non évalué" },
 ];
 
@@ -55,41 +64,37 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
       className={`site-footer text-sm text-muted-foreground ${onFrieze ? "site-footer-frieze" : "mt-16"}`}
     >
       {onFrieze ? frieze : <div className="site-footer-moulding" aria-hidden />}
-      <div className="mx-auto flex max-w-[90rem] flex-col gap-6 px-(--page-gutter) py-14">
+      <div className="mx-auto flex max-w-[90rem] flex-col gap-6 px-(--page-gutter) py-10 lg:py-12">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <Link
-              href="/"
-              prefetch={false}
-              className="inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-foreground"
-            >
-              <span aria-hidden className="inline-flex">
-                <BrandMark className="size-7" />
-              </span>
-              <span>
-                Immo<span className="text-gold-text">judis</span>
-              </span>
-            </Link>
-            <p className="mt-1">Les enchères immobilières, en toute clarté.</p>
-          </div>
-          {/* Les rubriques de l'en-tête, avec toutes leurs pages. */}
+          <Link
+            href="/"
+            prefetch={false}
+            className="inline-flex min-h-11 items-center gap-2 font-display text-xl font-semibold text-foreground lg:min-h-0"
+          >
+            <span aria-hidden className="inline-flex">
+              <BrandMark className="size-7" />
+            </span>
+            <span>
+              Immo<span className="text-gold-text">judis</span>
+            </span>
+          </Link>
           <nav
             aria-label="Navigation pied de page"
-            className="grid grid-cols-1 gap-x-8 gap-y-4 min-[480px]:grid-cols-2 md:grid-cols-4"
+            className="grid grid-cols-1 gap-x-12 gap-y-4 min-[480px]:grid-cols-2 md:grid-cols-4"
           >
-            {SITE_SECTIONS.map((section) => (
-              <div key={section.id}>
+            {FOOTER_COLUMNS.map((column) => (
+              <div key={column.id}>
                 {/* Le titre nomme la liste : un lecteur d'écran annonce la rubrique de ses liens. */}
-                <p id={`site-footer-${section.id}`} className="font-semibold text-foreground">
-                  {section.label}
+                <p id={`site-footer-${column.id}`} className="font-semibold text-foreground">
+                  {column.label}
                 </p>
-                <ul aria-labelledby={`site-footer-${section.id}`}>
-                  {section.links.map((link) => (
+                <ul aria-labelledby={`site-footer-${column.id}`}>
+                  {column.links.map((link) => (
                     <li key={link.href}>
                       <Link
                         href={link.href}
                         prefetch={false}
-                        className="inline-flex min-h-11 items-center hover:text-foreground hover:underline"
+                        className="inline-flex min-h-11 items-center hover:text-foreground hover:underline lg:min-h-8"
                       >
                         {link.label}
                       </Link>
@@ -101,26 +106,7 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
           </nav>
         </div>
         {saleTypes}
-        <nav aria-label="Transparence" className="border-t border-border pt-5">
-          <p className="mb-2 font-semibold text-foreground">Transparence</p>
-          <ul className="flex flex-wrap gap-x-5">
-            {TRANSPARENCY_LINKS.map((link) => (
-              <li key={link.href}>
-                <Link
-                  href={link.href}
-                  prefetch={false}
-                  className="inline-flex min-h-11 items-center hover:text-foreground hover:underline"
-                >
-                  {link.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-          <span>
-            © {new Date().getFullYear()} {entityName}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-border pt-5">
           <nav aria-label="Informations légales">
             <ul className="flex flex-wrap gap-x-5">
               {LEGAL_LINKS.map((link) => (
@@ -128,11 +114,13 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
                   <Link
                     href={link.href}
                     prefetch={false}
-                    className={
-                      link.prominent
-                        ? "inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4"
-                        : "inline-flex min-h-11 items-center hover:text-foreground hover:underline"
-                    }
+                    className={cn(
+                      "inline-flex min-h-11 items-center lg:min-h-8",
+                      // La fonction de rétractation reste repérable parmi les autres liens.
+                      link.href === WITHDRAWAL_PAGE_LINK.href
+                        ? "font-semibold text-foreground underline underline-offset-4"
+                        : "hover:text-foreground hover:underline",
+                    )}
                   >
                     {link.label}
                   </Link>
@@ -140,6 +128,9 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
               ))}
             </ul>
           </nav>
+          <span>
+            © {new Date().getFullYear()} {entityName}
+          </span>
         </div>
       </div>
     </footer>

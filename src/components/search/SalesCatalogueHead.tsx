@@ -2,29 +2,20 @@ import type { ReactNode } from "react";
 import { departmentFromCode } from "@/lib/department-pages";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 
-const FRANCE = "France entière";
-
 /**
- * Zone de la recherche, telle que le fil et le titre la nomment : la ville, le département par
- * son nom (« Bouches-du-Rhône (13) », pas « 13 »), la saisie libre, sinon la France entière.
+ * Complément du titre selon la zone cherchée : la ville, le département par son nom (« dans le
+ * département Gironde (33) », pas « 33 »), la saisie libre, et la zone de la carte quand elle borne la
+ * recherche ; vide pour la France entière.
  */
-export function catalogueZone(search: SalesSearchParams): {
-  /** Fil au-dessus du titre : « Catalogue / <label> ». */
-  label: string;
-  /** Complément du titre (« à Pau », « dans le département Gironde (33) »), vide pour la France. */
-  phrase: string;
-} {
+export function cataloguePlacePhrase(search: SalesSearchParams): string {
   const department = search.city ? null : departmentFromCode(search.department);
-  const departmentName = department ? `${department.name} (${department.code})` : null;
-  const location = search.city || departmentName || search.department || search.query || FRANCE;
-  const phrase =
-    location === FRANCE
-      ? ""
-      : departmentName
-        ? ` dans le département ${departmentName}`
-        : ` à ${location}`;
-  // La carte borne la recherche : le fil le dit, le titre garde le lieu choisi.
-  return { label: search.viewport ? "Zone choisie sur la carte" : location, phrase };
+  const location = search.city || search.department || search.query;
+  const place = department
+    ? ` dans le département ${department.name} (${department.code})`
+    : location
+      ? ` à ${location}`
+      : "";
+  return search.viewport ? `${place} dans la zone de la carte` : place;
 }
 
 function Figure({ children }: { children: ReactNode }) {
@@ -49,7 +40,7 @@ function CatalogueTitle({
   total: number | null;
   week: number | null;
 }) {
-  const { phrase } = catalogueZone(search);
+  const phrase = cataloguePlacePhrase(search);
   if (total == null) {
     return <>Ventes immobilières aux enchères{phrase}</>;
   }
@@ -82,47 +73,33 @@ function CatalogueTitle({
 }
 
 /**
- * En-tête du catalogue : le fil de la zone, le titre en phrase, et à droite (dessous sur mobile) le
- * chapô court pour qui n'a pas l'offre Analyse, puis les actions de la recherche (alerte, export CSV),
- * avec leurs droits inchangés. Le bandeau « Votre suivi » d'un abonné vient sous le titre.
+ * En-tête du catalogue, court pour laisser la place aux ventes : le titre en phrase, à droite (dessous
+ * sur mobile) les actions de la recherche (alerte, export CSV), et le suivi d'un abonné sous le titre.
  */
 export function SalesCatalogueHead({
   search,
   total,
   week,
-  lede = false,
   followed,
   actions,
 }: {
   search: SalesSearchParams;
   total: number | null;
   week: number | null;
-  /** Chapô court (visiteur et offre Découverte). */
-  lede?: boolean;
-  /** Bandeau « Votre suivi » (offre Analyse). */
+  /** « Votre suivi » (offre Analyse). */
   followed?: ReactNode;
   actions?: ReactNode;
 }) {
-  const { label } = catalogueZone(search);
   return (
-    <div className="grid items-end gap-x-14 gap-y-5 px-(--page-gutter) pb-5 pt-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:pb-10 lg:pt-8">
+    <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-3 px-(--page-gutter) pb-3 pt-2 lg:flex-nowrap lg:pt-4">
       <div className="min-w-0">
-        <p className="text-sm text-ink-soft">
-          Catalogue <span className="mx-1.5 opacity-60">/</span> {label}
-        </p>
-        <h1 className="title-page mt-4 text-brand-navy lg:mt-7">
+        <h1 className="title-item text-brand-navy">
           <CatalogueTitle search={search} total={total} week={week} />
         </h1>
         {followed}
       </div>
-      {lede || actions ? (
-        <div className="grid justify-items-start gap-3">
-          {lede ? (
-            <p className="hidden text-ink-soft sm:block">
-              Au tribunal, chez le notaire et ventes de l’État, réunies au même endroit, avec leur
-              position sur la carte.
-            </p>
-          ) : null}
+      {actions ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 max-sm:w-full">
           {actions}
         </div>
       ) : null}

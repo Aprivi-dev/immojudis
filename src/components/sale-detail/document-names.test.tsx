@@ -226,19 +226,19 @@ it.each([
     expect(dialogs).toContain("Page 0");
 
     if (View !== AnalysisSaleDetailView) return;
-    fireEvent.click(
-      await screen.findByRole(
-        "button",
-        { name: "Ouvrir le dossier de travail", hidden: true },
-        LOADED,
-      ),
+    // Le même bouton est dans le panneau de décision et dans « Mon dossier ».
+    const [openWorkspace] = await screen.findAllByRole(
+      "button",
+      { name: "Ouvrir le dossier de travail", hidden: true },
+      LOADED,
     );
+    fireEvent.click(openWorkspace);
     await screen.findByText(/pièces? liées? à/, {}, LOADED);
     expect(
       document.querySelectorAll('[role="dialog"] a[href*="MARTINEAU"]').length,
     ).toBeGreaterThan(FILES.length);
     expect(shown()).not.toContain("MARTINEAU");
-    fireEvent.click(screen.getByRole("button", { name: /^Exporter/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le dossier" }));
     const packet = await (mocks.downloadBlob.mock.calls[0][0] as Blob).text();
     expect(packet).toContain("- Pièce jointe — À relire (https://");
     expect(packet.replace(/https:\S+/g, "")).not.toContain("MARTINEAU");

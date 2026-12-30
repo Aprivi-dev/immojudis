@@ -1,7 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import Save from "lucide-react/dist/esm/icons/save.js";
-import Send from "lucide-react/dist/esm/icons/send.js";
 import { useState } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { toast } from "@/lib/toast";
@@ -31,16 +28,16 @@ import {
   formatStartingPrice,
 } from "@/lib/format";
 import { AdminPagination } from "@/components/admin/AdminPagination";
-import { adminOfTotal } from "@/lib/admin-pagination";
 import { LAWYER_REFERRAL_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { AdminPill } from "@/components/admin/admin-pill";
+import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
 
 type ReferralStatus = AdminLawyerReferralSummary["status"];
 
 const STATUS_OPTIONS: Array<[ReferralStatus, string]> = [
   ["new", "Nouvelle"],
-  ["manual_review", "Revue manuelle"],
-  ["sent_to_lawyer", "Envoyée avocat"],
+  ["manual_review", "À traiter"],
+  ["sent_to_lawyer", "Transmise à l'avocat"],
   ["responded", "Réponse reçue"],
   ["closed", "Clôturée"],
   ["cancelled", "Annulée"],
@@ -115,55 +112,30 @@ export function AdminLawyerReferralRequestsPanel() {
   });
 
   return (
-    <section className="admin-panel mt-6 rounded-lg p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold-text">
-            <Send className="h-4 w-4" />
-            Demandes avocat
-          </div>
-          <h2 className="mt-3 font-display text-2xl">Suivi des mises en relation</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            File de traitement des demandes issues des annonces. Les assignations utilisent
-            uniquement les avocats référencés Immojudis, pas les contacts source collectés.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-brand-navy/10 bg-brand-navy/[0.03] px-3 py-1 text-xs text-muted-foreground">
-            {openCount} ouverte{openCount > 1 ? "s" : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => void requestsQuery.refetch()}
-            className="admin-panel inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text transition hover:border-gold"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${requestsQuery.isFetching ? "animate-spin" : ""}`}
-            />
-            Actualiser
-          </button>
-        </div>
-      </div>
-
-      {requestsQuery.error ? (
-        <div className="mt-4 rounded-lg border border-red-300/20 bg-danger-tint p-3 text-sm text-danger">
-          {queryErrorMessage(requestsQuery.error, "Chargement impossible")}
-        </div>
-      ) : null}
+    <section className="admin-panel p-5">
+      <h2 className="text-lg font-semibold text-brand-navy">Suivi des mises en relation</h2>
       {requestsQuery.data ? (
-        <p className="mt-4 text-xs text-muted-foreground">
-          {requests.length} demande{requests.length > 1 ? "s" : ""} récente
-          {requests.length > 1 ? "s" : ""} affichée{requests.length > 1 ? "s" : ""}
-          {adminOfTotal(requestsQuery.data.total)}. Le compteur des demandes ouvertes couvre toute
-          la file.
+        <p className="mt-1 text-sm text-ink-soft">
+          {openCount} demande{openCount > 1 ? "s" : ""} ouverte{openCount > 1 ? "s" : ""}
         </p>
       ) : null}
 
-      <div className="mt-5 grid gap-3">
+      {requestsQuery.error ? (
+        <AdminQueryErrorNotice
+          className="mt-4"
+          error={requestsQuery.error}
+          fallback="Chargement impossible"
+          hasData={Boolean(requestsQuery.data)}
+          isRetrying={requestsQuery.isFetching}
+          onRetry={() => void requestsQuery.refetch()}
+        />
+      ) : null}
+
+      <div className="mt-4 divide-y divide-brand-navy/10 border-t border-brand-navy/10">
         {requestsQuery.isLoading ? (
-          <div className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4 text-sm text-muted-foreground">
-            Chargement des demandes avocat
-          </div>
+          <p role="status" className="py-4 text-sm text-ink-soft">
+            Chargement des demandes…
+          </p>
         ) : requests.length ? (
           requests.map((request) => (
             <LawyerReferralRequestCard
@@ -175,11 +147,11 @@ export function AdminLawyerReferralRequestsPanel() {
               onSave={(input, onSaved) => updateMutation.mutate(input, { onSuccess: onSaved })}
             />
           ))
-        ) : (
-          <div className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4 text-sm text-muted-foreground">
+        ) : requestsQuery.data ? (
+          <p className="py-4 text-sm text-ink-soft">
             Aucune demande de mise en relation pour le moment
-          </div>
-        )}
+          </p>
+        ) : null}
       </div>
       {requestsQuery.data ? (
         <AdminPagination
@@ -266,13 +238,21 @@ function LawyerReferralRequestCard({
   const barWarning =
     chosenLawyer && barMatters ? lawyerBarWarning(chosenLawyer, request.sale) : null;
   const outstanding = lawyerEmailOutstanding(deliveryState(request));
+  // Seules les étapes franchies sont datées ; un envoi non confirmé n'en est pas une.
+  const steps = (
+    [
+      ["Assignée", request.assignedAt],
+      ["Transmise", outstanding ? null : request.sentAt],
+      ["Réponse", request.respondedAt],
+    ] as const
+  ).flatMap(([label, at]) => (at ? [`${label} : ${formatShortDateTime(at)}`] : []));
   const sendsEmail = sendsLawyerReferralEmail(deliveryState(request), {
     status,
     lawyerId: requestedLawyerId || null,
   });
 
   return (
-    <article className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4">
+    <article className="py-5">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -284,7 +264,7 @@ function LawyerReferralRequestCard({
             <span className="text-xs text-muted-foreground">
               {formatShortDateTime(request.createdAt)}
             </span>
-            <span className="rounded-full border border-brand-navy/10 px-2.5 py-1 text-xs text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {MATCHING_STATUS_LABELS[request.matchingStatus]}
             </span>
           </div>
@@ -319,15 +299,13 @@ function LawyerReferralRequestCard({
             />
           </div>
           {request.message ? (
-            <p className="mt-3 rounded-lg border border-brand-navy/10 bg-white p-3 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-3 whitespace-pre-wrap rounded-lg bg-surface-muted p-3 text-sm leading-relaxed text-brand-navy">
               {request.message}
             </p>
           ) : null}
-          <div className="mt-3 text-xs text-muted-foreground">
-            Assignée : {request.assignedAt ? formatShortDateTime(request.assignedAt) : "—"} ·
-            Envoyée : {request.sentAt && !outstanding ? formatShortDateTime(request.sentAt) : "—"} ·
-            Réponse : {request.respondedAt ? formatShortDateTime(request.respondedAt) : "—"}
-          </div>
+          {steps.length ? (
+            <p className="mt-3 text-xs text-muted-foreground">{steps.join(" · ")}</p>
+          ) : null}
           {outstanding ? (
             <div
               role="alert"
@@ -351,7 +329,7 @@ function LawyerReferralRequestCard({
         </div>
 
         <form
-          className="grid min-w-0 gap-3 rounded-lg border border-brand-navy/10 bg-white p-3"
+          className="grid min-w-0 content-start gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             onSave(
@@ -384,12 +362,12 @@ function LawyerReferralRequestCard({
           ) : null}
 
           <fieldset disabled={saving} className="contents">
-            <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <label className="grid min-w-0 gap-2 text-sm font-medium text-brand-navy">
               Statut
               <select
                 value={status}
                 onChange={(event) => change({ status: event.target.value as ReferralStatus })}
-                className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+                className="admin-template-input min-w-0"
               >
                 {STATUS_OPTIONS.map(([optionValue, label]) => (
                   <option key={optionValue} value={optionValue}>
@@ -399,12 +377,12 @@ function LawyerReferralRequestCard({
               </select>
             </label>
 
-            <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <label className="grid min-w-0 gap-2 text-sm font-medium text-brand-navy">
               Avocat référencé
               <select
                 value={requestedLawyerId}
                 onChange={(event) => change({ requestedLawyerId: event.target.value })}
-                className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+                className="admin-template-input min-w-0"
               >
                 <option value="">Aucun avocat assigné</option>
                 {lawyerChoices.map((lawyer) => (
@@ -423,13 +401,13 @@ function LawyerReferralRequestCard({
               </p>
             ) : null}
 
-            <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <label className="grid min-w-0 gap-2 text-sm font-medium text-brand-navy">
               Note interne (non transmise à l'avocat)
               <textarea
                 value={adminNotes}
                 onChange={(event) => change({ adminNotes: event.target.value })}
                 rows={4}
-                className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+                className="admin-template-input min-w-0"
               />
             </label>
           </fieldset>
@@ -437,10 +415,9 @@ function LawyerReferralRequestCard({
           <button
             type="submit"
             disabled={disabled}
-            className="bg-gold-soft text-white shadow-sm hover:bg-gold-text inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] disabled:cursor-not-allowed disabled:opacity-60"
+            className={sendsEmail ? "admin-button-primary" : "admin-button-secondary"}
           >
-            {sendsEmail ? <Send className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-            {sendsEmail ? "Envoyer à l'avocat" : "Sauvegarder"}
+            {sendsEmail ? "Envoyer à l'avocat" : "Enregistrer"}
           </button>
         </form>
       </div>
@@ -461,9 +438,7 @@ function ReferralStatusPill({ status }: { status: ReferralStatus }) {
 function InfoLine({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </span>
+      <span className="block text-xs text-muted-foreground">{label}</span>
       <span className="mt-1 block truncate text-foreground">{value}</span>
     </div>
   );

@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import CreditCard from "lucide-react/dist/esm/icons/credit-card.js";
-import Save from "lucide-react/dist/esm/icons/save.js";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { fetchAdminSubscriptions, grantAdminSubscription } from "@/lib/client-api";
 import { dateTimeLocalToUtcIso, formatDateTimeLocalInput } from "@/lib/admin-subscription-datetime";
+import { formatNumericDateTime } from "@/lib/format/dates";
 import type {
   AdminSubscriptionGrantInput,
   AdminSubscriptionSummary,
@@ -13,10 +12,19 @@ import { PLAN_LABELS, type PlanCode, type PlanStatus } from "@/lib/plans";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { formatCompactDateTime, queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
-import { TextField } from "@/components/admin/AdminFormFields";
-import { SelectField } from "@/components/admin/AdminFormFields";
+import { SelectField, TextField } from "@/components/admin/AdminFormFields";
 import { AdminPill } from "@/components/admin/admin-pill";
+import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { DASHBOARD_QUERY_KEY, SUBSCRIPTIONS_QUERY_KEY } from "@/lib/admin-query-keys";
+
+const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
+  active: "Actif",
+  trialing: "Essai",
+  past_due: "Paiement en retard",
+  paused: "Pause",
+  cancelled: "Résilié",
+  expired: "Expiré",
+};
 
 type SubscriptionFormState = {
   target: string;
@@ -36,6 +44,7 @@ export function AdminSubscriptionsPanel() {
     staleTime: 30_000,
   });
 
+  const [confirm, confirmDialog] = useAdminConfirm();
   const subscriptions = subscriptionsQuery.data?.subscriptions ?? [];
 
   const grantMutation = useMutation({
@@ -56,18 +65,11 @@ export function AdminSubscriptionsPanel() {
   });
 
   return (
-    <section className="admin-panel mt-6 rounded-lg p-5">
-      <div>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold-text">
-          <CreditCard className="h-4 w-4" />
-          Accès payants
-        </div>
-        <h2 className="mt-3 font-display text-2xl">Attribution manuelle des plans</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Active un accès Analyse pour 30 jours ou replace un compte en Découverte, utile pour les
-          ventes assistées et les essais commerciaux.
-        </p>
-      </div>
+    <section className="admin-panel p-5">
+      <h2 className="text-lg font-semibold text-brand-navy">Attribution manuelle des plans</h2>
+      <p className="mt-1 text-sm text-ink-soft">
+        Ouvre un accès Analyse jusqu’à la date choisie, ou replace un compte en Découverte.
+      </p>
 
       {subscriptionsQuery.error ? (
         <AdminQueryErrorNotice
@@ -79,24 +81,25 @@ export function AdminSubscriptionsPanel() {
           onRetry={() => void subscriptionsQuery.refetch()}
         />
       ) : null}
-      {subscriptionsQuery.data ? (
-        <p className="mt-4 text-xs text-muted-foreground">
-          {subscriptions.length} accès affiché{subscriptions.length > 1 ? "s" : ""} sur{" "}
-          {subscriptionsQuery.data.total}. Les plus récents sont chargés en priorité.
-        </p>
-      ) : null}
-
       <div className="mt-5 grid gap-4 xl:grid-cols-[0.82fr_1.18fr]">
         <form
-          className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4"
           onSubmit={(event) => {
             event.preventDefault();
-            grantMutation.mutate();
+            confirm({
+              title: `Attribuer le plan ${PLAN_LABELS[form.planCode]} ?`,
+              description: `Compte : ${form.target.trim()}. Statut : ${PLAN_STATUS_LABELS[form.status]}${
+                form.currentPeriodEnd
+                  ? `, jusqu’au ${formatNumericDateTime(dateTimeLocalToUtcIso(form.currentPeriodEnd), "—")}`
+                  : ", sans date de fin"
+              }. L’accès change tout de suite.`,
+              confirmLabel: "Attribuer",
+              onConfirm: () => grantMutation.mutate(),
+            });
           }}
         >
           <div className="grid gap-3 md:grid-cols-2">
             <TextField
-              label="Email ou UUID utilisateur"
+              label="Email ou identifiant du compte"
               value={form.target}
               required
               onChange={(target) => setForm((current) => ({ ...current, target }))}
@@ -115,14 +118,7 @@ export function AdminSubscriptionsPanel() {
             <SelectField
               label="Statut"
               value={form.status}
-              options={[
-                ["active", "Actif"],
-                ["trialing", "Essai"],
-                ["past_due", "Paiement en retard"],
-                ["paused", "Pause"],
-                ["cancelled", "Résilié"],
-                ["expired", "Expiré"],
-              ]}
+              options={Object.entries(PLAN_STATUS_LABELS)}
               onChange={(status) =>
                 setForm((current) => ({ ...current, status: status as PlanStatus }))
               }
@@ -137,36 +133,35 @@ export function AdminSubscriptionsPanel() {
             />
           </div>
 
-          <label className="mt-3 grid gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <label className="mt-3 grid gap-2 text-sm font-medium text-brand-navy">
             Note interne
             <textarea
               value={form.note}
               onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))}
               rows={3}
-              className="rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+              className="admin-template-input"
             />
           </label>
 
           <button
             type="submit"
             disabled={grantMutation.isPending}
-            className="bg-gold-soft text-white shadow-sm hover:bg-gold-text mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] disabled:cursor-not-allowed disabled:opacity-60"
+            className="admin-button-primary mt-4"
           >
-            <Save className="h-3.5 w-3.5" />
-            {grantMutation.isPending ? "Attribution" : "Attribuer le plan"}
+            {grantMutation.isPending ? "Attribution…" : "Attribuer le plan"}
           </button>
         </form>
 
         <div className="overflow-hidden rounded-lg border border-brand-navy/10">
-          <div className="grid grid-cols-[1.1fr_0.75fr_0.7fr_0.8fr] gap-3 bg-brand-navy/[0.03] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <div className="grid grid-cols-[1.1fr_0.75fr_0.7fr_0.8fr] gap-3 bg-surface-muted px-3 py-2 text-xs font-semibold text-ink-soft">
             <span>Compte</span>
             <span>Plan</span>
             <span>Statut</span>
-            <span>Maj</span>
+            <span>Modifié</span>
           </div>
           <div className="divide-y divide-brand-navy/10">
             {subscriptionsQuery.isLoading ? (
-              <div className="p-4 text-sm text-muted-foreground">Chargement</div>
+              <div className="p-4 text-sm text-muted-foreground">Chargement des accès…</div>
             ) : subscriptions.length ? (
               subscriptions.map((subscription) => (
                 <SubscriptionLine key={subscription.userId} subscription={subscription} />
@@ -190,6 +185,7 @@ export function AdminSubscriptionsPanel() {
           onOffsetChange={setOffset}
         />
       ) : null}
+      {confirmDialog}
     </section>
   );
 }
@@ -201,9 +197,11 @@ function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSum
         <div className="truncate font-semibold text-foreground">
           {subscription.email ?? "Email inconnu"}
         </div>
-        <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-          {subscription.userId}
-        </div>
+        {subscription.email ? null : (
+          <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
+            {subscription.userId}
+          </div>
+        )}
       </div>
       <span className="truncate text-xs text-muted-foreground">
         {PLAN_LABELS[subscription.planCode]}
@@ -218,7 +216,7 @@ function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSum
 
 function StatusPill({ status }: { status: PlanStatus }) {
   const active = status === "active" || status === "trialing";
-  return <AdminPill tone={active ? "success" : "warning"}>{status}</AdminPill>;
+  return <AdminPill tone={active ? "success" : "warning"}>{PLAN_STATUS_LABELS[status]}</AdminPill>;
 }
 
 function emptySubscriptionForm(): SubscriptionFormState {

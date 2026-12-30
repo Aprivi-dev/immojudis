@@ -1,7 +1,7 @@
 import {
   ceilingTermText,
   ceilingTermWithScopeText,
-  ceilingVenueScopeText,
+  ceilingVenuesShortText,
 } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import {
@@ -72,8 +72,8 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
   return [
     {
       id: "unlocks",
-      label: `Déblocage d’une vente : l’analyse complète de la vente (${CEILING_TERM}, estimation détaillée et ventes comparables, pièces, historique, urbanisme, rapport PDF)`,
-      hint: "Ouvre tout ce que l’offre Analyse donne sur la vente débloquée, tant qu’elle est en ligne (24 mois au plus) ; les autres ventes, l’export CSV, les alertes avancées et le partage d’un rapport restent avec Analyse",
+      label: "Déblocage : l’analyse complète d’une vente",
+      hint: "Tant que la vente est en ligne, 24 mois au plus",
       features: ["sales.filters"],
       custom: {
         decouverte: UNLOCK_CELL_TEXT,
@@ -88,7 +88,7 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
       label: `${CEILING_TERM_CAPITALIZED} chiffrée`,
       // Le montant plafond n'existe que pour les ventes dont un régime de frais est ouvert (voir
       // unlockedItemsText).
-      hint: `Pour toutes les ventes concernées avec Analyse : ${CEILING_WITH_SCOPE} ; pour la vente débloquée`,
+      hint: `Selon la vente : ${CEILING_WITH_SCOPE}`,
       features: ["property.bidCeiling"],
     },
     {
@@ -130,7 +130,7 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
     {
       id: "estimate",
       label: "Estimation détaillée et ventes comparables",
-      hint: "Fourchette de valeur, écart chiffré avec la mise à prix et ventes comparables : pour toutes les ventes avec Analyse, pour la vente débloquée",
+      hint: "Fourchette de valeur et écart chiffré avec la mise à prix",
       features: ["property.valueEstimate", "property.soldComparables"],
     },
     {
@@ -172,12 +172,12 @@ function specs(open?: readonly FeeRegimeKey[]): RowSpec[] {
       // plafond garde ses droits (ligne « Enchère plafond chiffrée »).
       id: "dossier",
       label: `Statut et ${CEILING_TERM} enregistrés`,
-      hint: `Sur chaque vente suivie, dans « Mon dossier » ; le calcul du plafond reste soumis à ses droits`,
+      hint: "Sur chaque vente suivie, dans « Mon dossier »",
       features: ["sales.favorites"],
     },
     {
       id: "visit-checks",
-      label: "Réponses « Vu » ou « Pas pu voir » enregistrées dans « Ma liste pour la visite »",
+      label: "Liste pour la visite, avec vos réponses enregistrées",
       features: ["workspace.visitChecks"],
     },
     { id: "directory", label: "Annuaire des avocats par barreau", features: ["lawyers.directory"] },
@@ -222,7 +222,7 @@ function salePurchaseRow(label: string): OfferRow {
   return {
     id: "unit-sale",
     label: "Vente supplémentaire à l’unité",
-    hint: "Paiement unique, une fois le déblocage du compte gratuit utilisé : l’analyse complète de la vente, tant qu’elle est en ligne (24 mois au plus)",
+    hint: "Paiement unique, une fois le déblocage du compte gratuit utilisé",
     decouverte: { included: false, limited: true, text: label },
     analyse: { included: true, text: "Inutile : toutes les ventes sont ouvertes" },
   };
@@ -294,7 +294,5 @@ export function splitOfferComparisonRows(rows: readonly OfferRow[]): {
 export function analysisOfferDescription(open?: readonly FeeRegimeKey[]): string {
   // Une carte se lit en un coup d'œil : « au tribunal ou chez le notaire » plutôt que la liste des
   // trois régimes, qui reste détaillée dans le comparatif.
-  const tribunalOnly = ceilingVenueScopeText(open) === ceilingVenueScopeText(["tribunal"]);
-  const venues = tribunalOnly ? "au tribunal" : "au tribunal ou chez le notaire";
-  return `Le plafond des ventes ${venues}, avant de choisir celles qui méritent une visite.`;
+  return `Le plafond des ventes ${ceilingVenuesShortText(open)}, avant de choisir celles qui méritent une visite.`;
 }

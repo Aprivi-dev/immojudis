@@ -125,7 +125,7 @@ test("inscription → recherche → paiement", async ({ page }) => {
   await page.getByRole("button", { name: "Continuer", exact: true }).click();
   await page.getByLabel("Mise à prix maximale (€)").fill("150000");
   await page.getByRole("button", { name: "Continuer", exact: true }).click();
-  await page.getByRole("button", { name: "Voir les biens" }).click();
+  await page.getByRole("button", { name: "Voir les ventes" }).click();
   await expect(page).toHaveURL(/\/sales/);
   await expect(page).toHaveURL(/query=Bordeaux/);
   await expect(page).toHaveURL(/maxPrice=150000/);
@@ -140,11 +140,9 @@ test("inscription → recherche → paiement", async ({ page }) => {
   await page.goto("/offres");
   // Le déblocage d'une vente est annoncé avec l'offre gratuite, et le comparatif ne dit pas
   // « Non inclus » pour ce qu'un déblocage ouvre.
-  // Les régimes de frais sont tous ouverts par défaut : le déblocage ouvre « l’enchère plafond ou
-  // l’offre plafond » (ventes notariales interactives).
   await expect(
     page.getByText(
-      /^Le déblocage de la première fiche que vous ouvrez une fois connecté : l[’']analyse complète de la vente \(l[’']enchère plafond ou l[’']offre plafond/,
+      "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
     ),
   ).toBeVisible();
   // Tableau au-delà de 640 px, liste en dessous : seule la forme visible est trouvée.
@@ -185,11 +183,11 @@ test("inscription → recherche → paiement", async ({ page }) => {
   );
   await page.goto("/favoris");
   await expect(page.getByRole("heading", { name: "Mes ventes", exact: true })).toBeVisible();
-  await expect(page.getByText("Aucune vente suivie pour le moment")).toBeVisible();
+  await expect(page.getByText("Aucun favori pour le moment")).toBeVisible();
   await page.goto("/alertes");
   await expect(page.getByRole("heading", { name: "Mes alertes", exact: true })).toBeVisible();
   await expect(page.getByText("Aucune alerte enregistrée.")).toBeVisible();
-  await expect(page.getByText("Aucune zone enregistrée.")).toBeVisible();
+  await expect(page.getByText("Zones surveillées")).toHaveCount(0);
 });
 
 function fakeJwt(payload: Record<string, unknown>) {

@@ -24,7 +24,7 @@ export function SimulatorForm({
   return (
     <section
       aria-labelledby={id}
-      className="min-w-0 px-(--page-gutter) pt-10 pb-12 lg:pt-14 lg:pr-[5vw] lg:pb-20"
+      className="min-w-0 px-(--page-gutter) pt-8 pb-12 lg:pt-10 lg:pr-[5vw] lg:pb-16"
     >
       <h2 id={id} className="title-row">
         {title}
@@ -68,7 +68,7 @@ export function SimulatorResult({
           // Un chiffre de Cormorant occupe 0,42 em : le montant tient toujours sur une ligne.
           style={
             isAmount
-              ? { fontSize: `min(9.75rem, ${Math.floor(100 / (result.length * 0.42))}cqw)` }
+              ? { fontSize: `min(7rem, ${Math.floor(100 / (result.length * 0.42))}cqw)` }
               : undefined
           }
         >
@@ -100,10 +100,14 @@ export function ResultRule({ title, children }: { title: string; children: React
   );
 }
 
-export function PriceASaleLink() {
+/** L’action de fin de résultat, la même pour les trois calculs. */
+export function SalesLink() {
   return (
-    <Link href="/sales" className={buttonClasses({ size: "lg", className: "mt-7" })}>
-      Chiffrer une vente précise
+    <Link
+      href="/sales"
+      className={buttonClasses({ variant: "primary", size: "lg", className: "mt-7" })}
+    >
+      Voir les ventes
     </Link>
   );
 }

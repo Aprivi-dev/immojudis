@@ -31,7 +31,7 @@ export function AdminInformationAgentSummary({
 }) {
   const mode = summary.pilotMode.value;
   return (
-    <section aria-label="Synthèse de l’agent" className="rounded-xl border bg-white p-3 sm:p-4">
+    <section aria-label="Synthèse de l’agent" className="admin-panel p-3 sm:p-4">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <Item label="Pilote automatique">
           {summary.pilotAutoStopped ? (

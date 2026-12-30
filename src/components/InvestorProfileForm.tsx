@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { InvestorProfileLoadError } from "@/components/InvestorProfileLoadError";
+import { FieldError } from "@/components/ui/field-error";
 import { Button } from "@/components/ui/primitives";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { deleteInvestorProfile, saveInvestorProfile } from "@/lib/client-api";
@@ -23,6 +24,9 @@ import { parseProfileNumber } from "@/lib/investor-profile-number";
 import * as queryKeys from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
+
+/** Le champ que l’erreur concerne ; `null` : la saisie entière. */
+type ProfileField = "down" | "margin" | "works" | null;
 
 const NUMBER_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 
@@ -64,12 +68,11 @@ export function InvestorProfileForm({ userId }: { userId: string }) {
 function ProfileFields({ userId, profile }: { userId: string; profile: InvestorProfile | null }) {
   const queryClient = useQueryClient();
   const ids = { strategy: useId(), down: useId(), margin: useId(), works: useId() };
-  const errorId = useId();
   const [strategy, setStrategy] = useState<InvestorStrategy | "">(profile?.strategy ?? "");
   const [down, setDown] = useState(fieldText(profile?.downPaymentEur));
   const [margin, setMargin] = useState(fieldText(profile?.targetMarginPct));
   const [works, setWorks] = useState(fieldText(profile?.worksPerM2Eur));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field: ProfileField; message: string } | null>(null);
   const key = queryKeys.investorProfile(userId);
 
   const save = useMutation({
@@ -93,6 +96,8 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
   });
   const busy = save.isPending || remove.isPending;
 
+  const errorAt = (field: ProfileField) => (error?.field === field ? error.message : null);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -111,9 +116,14 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
       label: "Travaux au m²",
       decimals: false,
     });
-    for (const result of [downPayment, targetMargin, worksPerM2]) {
+    for (const [field, result] of [
+      ["down", downPayment],
+      ["margin", targetMargin],
+      ["works", worksPerM2],
+    ] as const) {
       if (!result.ok) {
-        setError(result.message);
+        setError({ field, message: result.message });
+        document.getElementById(ids[field])?.focus();
         return;
       }
     }
@@ -124,7 +134,7 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
       strategy: strategy || null,
     };
     if (!hasInvestorHypothesis(input)) {
-      setError(HYPOTHESIS_REQUIRED_MESSAGE);
+      setError({ field: null, message: HYPOTHESIS_REQUIRED_MESSAGE });
       return;
     }
     setError(null);
@@ -163,7 +173,7 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
         placeholder="Ex. 40 000"
         value={down}
         onChange={setDown}
-        describedBy={error ? errorId : undefined}
+        error={errorAt("down")}
       />
       <NumberField
         id={ids.margin}
@@ -172,7 +182,7 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
         placeholder="Ex. 15"
         value={margin}
         onChange={setMargin}
-        describedBy={error ? errorId : undefined}
+        error={errorAt("margin")}
       />
       <NumberField
         id={ids.works}
@@ -181,15 +191,15 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
         placeholder="Ex. 800"
         value={works}
         onChange={setWorks}
-        describedBy={error ? errorId : undefined}
+        error={errorAt("works")}
       />
-      {error ? (
-        <p id={errorId} role="alert" className="text-sm font-semibold text-danger sm:col-span-2">
-          {error}
+      {error && !error.field ? (
+        <p role="alert" className="text-sm font-semibold text-danger sm:col-span-2">
+          {error.message}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {save.isPending ? "Enregistrement…" : "Enregistrer mon profil"}
         </Button>
         {!investorProfileIsEmpty(profile) ? (
@@ -222,7 +232,7 @@ function NumberField({
   placeholder,
   value,
   onChange,
-  describedBy,
+  error,
 }: {
   id: string;
   label: string;
@@ -230,8 +240,10 @@ function NumberField({
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  describedBy?: string;
+  /** Ce qui empêche de retenir la saisie, dit sous le champ. */
+  error: string | null;
 }) {
+  const errorId = `${id}-error`;
   return (
     <div>
       <label htmlFor={id} className="text-sm font-semibold">
@@ -246,13 +258,15 @@ function NumberField({
           placeholder={placeholder}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          aria-describedby={describedBy}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           className="field-line figure min-h-14 text-[1.625rem]! lg:text-[1.75rem]! leading-tight"
         />
         <span aria-hidden className="shrink-0 text-ink-soft">
           {unit}
         </span>
       </div>
+      <FieldError id={errorId} message={error} />
     </div>
   );
 }

@@ -2,13 +2,7 @@
 
 import { useId, useState } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SaleComparisonTable } from "./SaleComparisonTable";
 import { SavedSaleComparisons } from "./SavedSaleComparisons";
 import { formatDate } from "@/lib/format";
@@ -50,6 +44,7 @@ export default function SaleComparisonDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        aria-describedby={undefined}
         // Écran très bas (zoom à 200 %) : la fenêtre entière défile, sinon il ne resterait rien au tableau.
         className="grid max-h-[90svh] w-[calc(100%-1.5rem)] max-w-5xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 text-brand-navy [@media(max-height:30rem)]:block [@media(max-height:30rem)]:overflow-y-auto [&>button]:right-0.5 [&>button]:top-0.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
         onCloseAutoFocus={(event) => {
@@ -58,12 +53,7 @@ export default function SaleComparisonDialog({
         }}
       >
         <DialogHeader className="space-y-0 px-4 pb-3 pr-14 pt-4 text-left sm:px-6">
-          <DialogTitle className="title-row text-[clamp(26px,2.4vw,34px)]">
-            Comparer les biens
-          </DialogTitle>
-          <DialogDescription className="sr-only sm:not-sr-only sm:pt-1 sm:text-base sm:text-ink-soft">
-            Les faits publiés, côte à côte. À vous de les peser.
-          </DialogDescription>
+          <DialogTitle className="title-item">Comparer les biens</DialogTitle>
           {unlockOffered ? <p className="text-sm text-ink-soft">{ACCOUNT_ACCESS_LINE}</p> : null}
           {items.length < 2 ? (
             <p className="text-sm text-ink-soft">
@@ -91,7 +81,7 @@ export default function SaleComparisonDialog({
             onClick={() => setFooterToggled((value) => !value)}
             className="flex min-h-11 w-full items-center justify-between gap-2 px-4 text-left text-sm font-semibold text-brand-navy sm:px-6"
           >
-            Enregistrer, partager et mentions
+            Enregistrer ou partager
             <ChevronDown
               aria-hidden="true"
               className={`h-4 w-4 transition-transform ${footerOpen ? "rotate-180" : ""}`}

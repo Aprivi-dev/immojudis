@@ -44,10 +44,6 @@ export type FeeRegimeLabels = FeeRegimeTerms & {
   /** Ce que la marge de sécurité justifie, pour un projet « habiter » (suite de « 10 % sous la valeur : »). */
   marginWhy: string;
   planner: {
-    title: string;
-    intro: string;
-    /** Étiquette du montant dans l'encadré du résultat. */
-    resultEyebrow: string;
     checklistTitle: string;
     ceilingBeforeSaleAdvice: string;
     /** Intitulé du prix dans le simulateur « Si vous l’emportez à… ». */
@@ -124,10 +120,6 @@ const TRIBUNAL_FEE_REGIME_LABELS: FeeRegimeLabels = {
   marginWhy:
     "l’écart qui justifie d’acheter aux enchères plutôt qu’en agence, et qui absorbe une estimation trop optimiste",
   planner: {
-    title: "Votre enchère plafond",
-    intro:
-      "Le montant à ne pas dépasser à l’audience, une fois comptés la valeur du bien, votre marge, les travaux, la libération, le portage et tous les frais de la vente.",
-    resultEyebrow: "Enchère plafond (simulation)",
     checklistTitle: "À vérifier avant l’audience",
     ceilingBeforeSaleAdvice:
       "Fixez votre plafond avant l’audience et donnez-le à votre avocat : les enchères vont vite.",

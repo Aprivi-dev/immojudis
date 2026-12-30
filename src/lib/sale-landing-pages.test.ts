@@ -30,7 +30,7 @@ describe("pages par type de bien ou de vente : définitions", () => {
     expect(saleLandingSearchPath(SALE_LANDING_PAGES.house)).toBe("/sales?homeTypes=house");
     expect(saleLandingSearchPath(SALE_LANDING_PAGES.apartment)).toBe("/sales?homeTypes=apartment");
     expect(saleLandingSearchPath(SALE_LANDING_PAGES.notary)).toBe("/sales?saleType=notary");
-    // Le filtre « Domaniales » : ventes de l'État, quelle qu'en soit la procédure.
+    // Le filtre « De l’État » : ventes de l'État, quelle qu'en soit la procédure.
     expect(saleLandingSearchPath(SALE_LANDING_PAGES.state)).toBe("/sales?saleType=state");
   });
 

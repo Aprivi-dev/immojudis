@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { SaleLandingSection, SaleLandingView } from "@/components/sale-landing/SaleLandingView";
 import { BuyingSteps } from "@/components/sale-landing/BuyingSteps";
 import { SALE_LANDING_PAGES, saleLandingMetadata } from "@/lib/sale-landing-pages";
@@ -35,14 +34,14 @@ export async function generateMetadata(): Promise<Metadata> {
 function Heading({ total }: { total: number | null }) {
   if (total == null) return <>Maisons en vente aux enchères ou sur offres</>;
   if (total === 0) {
-    return <>Aucune maison en vente aux enchères ou sur offres à venir pour le moment.</>;
+    return <>Aucune maison en vente aux enchères ou sur offres pour le moment</>;
   }
   return (
     <>
       {count.format(total)}{" "}
       {total > 1
-        ? "maisons en vente aux enchères ou sur offres, à venir."
-        : "maison en vente aux enchères ou sur offres, à venir."}
+        ? "maisons en vente aux enchères ou sur offres"
+        : "maison en vente aux enchères ou sur offres"}
     </>
   );
 }
@@ -53,9 +52,8 @@ export default async function Page() {
     <SaleLandingView
       page={PAGE}
       data={data}
-      eyebrow="Ventes aux enchères · Maisons"
       heading={<Heading total={data?.upcomingCount ?? null} />}
-      intro="Les maisons mises en vente au tribunal, chez le notaire ou par l’État, et référencées par Immojudis. La plupart sont vendues aux enchères ; certaines le sont sur offres (ventes notariales interactives, appels d’offres de l’État) : chaque fiche indique le type de vente."
+      intro="Au tribunal, chez le notaire ou par l’État. La plupart sont vendues aux enchères ; certaines le sont sur offres (ventes notariales interactives, appels d’offres de l’État) : chaque fiche indique le type de vente."
       articleSlugs={[
         "acheter-maison-aux-encheres-etapes-frais-risques",
         "adjudication-immobiliere-vente-par-adjudication",
@@ -82,16 +80,6 @@ export default async function Page() {
             (dont le DPE) et travaux à prévoir : ils pèsent sur le budget autant que le prix.
           </li>
         </ul>
-        <p>
-          Vous cherchez plutôt un appartement ?{" "}
-          <Link
-            href={SALE_LANDING_PAGES.apartment.path}
-            className="font-semibold text-gold-text underline"
-          >
-            Voir les appartements aux enchères
-          </Link>
-          .
-        </p>
       </SaleLandingSection>
     </SaleLandingView>
   );

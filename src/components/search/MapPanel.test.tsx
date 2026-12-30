@@ -272,7 +272,7 @@ describe("public map resilience", () => {
     const html = mocks.setHtml.mock.calls.at(-1)?.[0];
     expect(html).toContain("Appartement de 60 m² à Bordeaux");
     expect(html).toContain("Position approximative");
-    expect(html).toContain("Indice Immojudis : ");
+    expect(html).toContain("Score d’investissement : ");
     expect(html).toContain("Risques : ");
     expect(html).toContain("Offre Analyse");
     expect(html).toContain("<svg");
@@ -301,7 +301,7 @@ describe("public map resilience", () => {
     expect(html).toContain("<span>—</span>");
   });
 
-  it("sends « Voir le détail » to the sale with the current search and map=true", async () => {
+  it("sends « Voir la fiche » to the sale with the current search and map=true", async () => {
     window.history.pushState({}, "", "/sales?city=Lyon&page=2#sale-card-x");
     const sale = {
       id: "popup-from",
@@ -318,7 +318,7 @@ describe("public map resilience", () => {
     const hrefs = [...html.matchAll(/href="([^"]+)"/g)]
       .map((match) => match[1])
       .filter((href) => href.startsWith("/sales/"));
-    // Le titre et « Voir le détail » ; le lien d'aide de l'indice va ailleurs.
+    // Le titre et « Voir la fiche » ; le lien d'aide de l'indice va ailleurs.
     expect(hrefs).toHaveLength(2);
     for (const href of hrefs) {
       const url = new URL(href.replaceAll("&amp;", "&"), "http://localhost");
@@ -361,10 +361,10 @@ describe("public map resilience", () => {
     await showMap({ sales: [sale], preview: false, showDpeLegend: true, selectedSaleId: sale.id });
     act(() => mocks.handlers.get("load")?.());
     const html = mocks.setHtml.mock.calls.at(-1)?.[0] as string;
-    expect(html).toContain("Indice Immojudis : non calculé");
+    expect(html).toContain("Score d’investissement : non calculé");
     // L'indice a son lien d'aide, nommé, vers l'explication du classement.
     expect(html).toContain('href="/classement-des-annonces"');
-    expect(html).toContain("Comment est calculé l’indice Immojudis");
+    expect(html).toContain("Comment est calculé le score d’investissement");
     expect(html).not.toContain("Score :");
     expect(html).toContain("Risques : à vérifier dans les pièces");
     expect(html).not.toContain("Offre Analyse");
@@ -856,9 +856,9 @@ describe("public map resilience", () => {
     expect(toggle.className).toContain("leading-tight");
     expect(toggle.className).not.toContain("whitespace-nowrap");
   });
-  it("names the map region « Carte des annonces »", async () => {
+  it("names the map region « Carte des ventes »", async () => {
     await showMap();
-    expect(screen.getByRole("region", { name: "Carte des annonces" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Carte des ventes" })).toBeTruthy();
   });
   it("says how many points are shown when the display cap hides some", async () => {
     const sale = {
@@ -872,7 +872,7 @@ describe("public map resilience", () => {
     await showMap({ sales: [sale], mappablePointsTotal: 1200 });
     expect(
       screen.getByText(
-        /1 biens affichés sur 1\s?200 : précisez vos filtres ou activez « Rechercher en déplaçant la carte »/,
+        /1 ventes affichées sur 1\s?200 : précisez vos filtres ou activez « Rechercher en déplaçant la carte »/,
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/zoomez pour affiner/)).toBeNull();
@@ -1540,7 +1540,7 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
     expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
   });
 
-  it("« Cadrer les biens » : la métropole d'abord, sinon l'outre-mer, sinon la France", async () => {
+  it("« Centrer sur les ventes » : la métropole d'abord, sinon l'outre-mer, sinon la France", async () => {
     const saleAt = (id: string, latitude: number, longitude: number) =>
       ({ ...sale, id, latitude, longitude }) as AuctionSale;
     const saintDenis = saleAt("saint-denis", -20.88, 55.45);
@@ -1548,7 +1548,7 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
     const frameSales = async (sales: AuctionSale[]) => {
       cleanup();
       await showInteractiveMap({ sales });
-      fireEvent.click(screen.getByRole("button", { name: "Cadrer les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Centrer sur les ventes" }));
     };
 
     await frameSales([saintDenis, saintPierre]);
@@ -1575,7 +1575,7 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
   });
 
   it("chaque bouton qui déplace la carte compte comme un geste et propose la recherche", async () => {
-    for (const label of ["Zoomer", "Dézoomer", "Cadrer les biens", "Voir la France"]) {
+    for (const label of ["Zoomer", "Dézoomer", "Centrer sur les ventes", "France entière"]) {
       await showInteractiveMap();
       fireEvent.click(screen.getByRole("button", { name: label }));
       expect(screen.queryByTestId("search-map-viewport"), label).toBeTruthy();
@@ -1746,7 +1746,7 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     expect(stackList()).toBeNull();
     expect(onSelect).toHaveBeenCalledWith("pile-b");
     expect(onDeselect).not.toHaveBeenCalled();
-    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir le détail");
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir la fiche");
   });
 
   it("des disques voisins qui se chevauchent ouvrent la liste « autour de ce point »", async () => {
@@ -1943,7 +1943,7 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     expect(stackList()).not.toBeNull();
     rerender({ selectedSaleId: "pile-a" });
     expect(stackList()).toBeNull();
-    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir le détail");
+    expect(mocks.setHtml.mock.calls.at(-1)?.[0]).toContain("Voir la fiche");
   });
 
   it("ajoute à la légende « Plusieurs ventes au même endroit » quand un point en cache plusieurs", async () => {
@@ -2003,9 +2003,9 @@ describe("la croix de la fenêtre reste atteignable sur téléphone", () => {
     const popupClasses = String(mocks.popupOptions.at(-1)?.className);
     expect(popupClasses.split(" ")).toContain("immo-mapbox-popup");
 
-    const map = screen.getByRole("region", { name: "Carte des annonces" });
+    const map = screen.getByRole("region", { name: "Carte des ventes" });
     const floating = [...map.parentElement!.children].filter((child) => child !== map);
-    // Commandes de zoom, « Cadrer les biens » / « Voir la France », coin haut gauche, légende.
+    // Commandes de zoom, « Centrer sur les ventes » / « Voir la France », coin haut gauche, légende.
     expect(floating.length).toBeGreaterThanOrEqual(4);
     const popupLayer = layer(popupClasses);
     for (const element of floating) expect(popupLayer).toBeGreaterThan(layer(element.className));

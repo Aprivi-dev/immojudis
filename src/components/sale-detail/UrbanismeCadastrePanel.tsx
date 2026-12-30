@@ -26,7 +26,7 @@ import {
 } from "@/lib/urban-planning-analysis";
 import { readableDocumentLabel } from "@/lib/document-file-name";
 import { safeExternalHttpUrl } from "@/lib/external-url";
-import { formatShareAsPercent, formatSurface } from "@/lib/format/numbers";
+import { formatSurface } from "@/lib/format/numbers";
 import { CadastralPlanDisclosure } from "./CadastralPlanDisclosure";
 import { listingPluZone } from "@/lib/land-report-coherence";
 import { parcelOutlines } from "@/lib/land-parcel-outline";
@@ -45,7 +45,6 @@ export type UrbanismeCadastrePanelProps = {
   officialLandEnabled?: boolean;
   /** « Actualiser les sources » du dossier PLU et risques : nouvelle consultation forcée. */
   officialLandRefresh?: boolean;
-  className?: string;
 };
 
 type Coordinates = CadastralNeighborhoodPoint;
@@ -78,7 +77,6 @@ export function UrbanismeCadastrePanel({
   urbanPlanningSignals = [],
   officialLandEnabled = false,
   officialLandRefresh = true,
-  className,
 }: UrbanismeCadastrePanelProps) {
   const cadastral = useMemo(
     () => buildCadastralAnalysis(sale, cadastralParcels),
@@ -106,13 +104,12 @@ export function UrbanismeCadastrePanel({
     [landReport],
   );
 
-  const rootClassName = [styles.panel, className].filter(Boolean).join(" ");
   const addressSummary = locationSummary(sale);
   const primaryAction = firstNextAction(cadastral, urbanPlanning);
 
   return (
     // Sans titre propre : celui du bloc replié qui le contient (« Urbanisme et cadastre ») le nomme.
-    <section className={rootClassName} aria-label="Urbanisme et cadastre">
+    <section className={styles.panel} aria-label="Urbanisme et cadastre">
       {/* Once the official report is read, its summary says where the parcel comes from. */}
       {landReport ? null : (
         <div className={styles.compactSummary}>
@@ -210,8 +207,8 @@ export function UrbanismeCadastrePanel({
                 )}
                 {cadastral.structuredParcels.length > 0 ? (
                   <div className={styles.subsection}>
-                    <h5 className={styles.subheading}>Résultats API Carto</h5>
-                    <ul aria-label="Parcelles API Carto">
+                    <h5 className={styles.subheading}>Parcelles trouvées au cadastre</h5>
+                    <ul aria-label="Parcelles trouvées au cadastre">
                       {cadastral.structuredParcels.map((parcel, index) => (
                         <li
                           key={`${parcel.parcelKey ?? parcel.parcelId ?? "parcel"}-${index}`}
@@ -219,12 +216,9 @@ export function UrbanismeCadastrePanel({
                         >
                           <div className={styles.referenceTop}>
                             <p className={styles.referenceTitle}>{parcelTitle(parcel)}</p>
-                            {isPointIntersectionMatch(parcel.matchKind) ? (
-                              <StatusBadge tone="watch">Point géocodé · à recouper</StatusBadge>
-                            ) : parcel.confidence != null ? (
-                              <StatusBadge tone={parcel.confidence >= 0.8 ? "good" : "watch"}>
-                                Confiance {formatShareAsPercent(parcel.confidence)}
-                              </StatusBadge>
+                            {isPointIntersectionMatch(parcel.matchKind) ||
+                            (parcel.confidence != null && parcel.confidence < 0.8) ? (
+                              <StatusBadge tone="watch">Parcelle probable</StatusBadge>
                             ) : null}
                           </div>
                           <p className={styles.referenceSource}>
@@ -247,7 +241,7 @@ export function UrbanismeCadastrePanel({
                 <DocumentsBlock documents={cadastral.documents} />
               </div>
             </div>
-            <ActionList heading="À vérifier" actions={cadastral.nextActions} />
+            <ActionList actions={cadastral.nextActions} />
           </section>
 
           <section className={styles.section} aria-labelledby="urbanisme-cadastre-plu">
@@ -276,7 +270,7 @@ export function UrbanismeCadastrePanel({
               </EmptyState>
             )}
             {urbanPlanning.missingChecks.length > 0 ? (
-              <ActionList heading="Contrôles manquants" actions={urbanPlanning.missingChecks} />
+              <ActionList actions={urbanPlanning.missingChecks} />
             ) : null}
           </section>
 
@@ -330,12 +324,19 @@ export function UrbanismeCadastrePanel({
           </section>
 
           <p className={styles.footnote}>
-            Une mention, un rattachement géographique ou une pièce repérée ne vaut pas validation
-            juridique. Confirmez le zonage et les autorisations auprès de la mairie (certificat
-            d’urbanisme). En saisie immobilière, le cahier des conditions de vente doit notamment
-            désigner l’immeuble et indiquer ses servitudes et ses baux (art. R. 322-10 du Code des
-            procédures civiles d’exécution) : le zonage d’urbanisme ne figure pas dans cette liste.
-            Pour les autres ventes, lisez le cahier des charges, avec votre avocat.
+            {landReport ? (
+              "Une mention, un rattachement géographique ou une pièce repérée ne vaut pas validation juridique."
+            ) : (
+              <>
+                Une mention, un rattachement géographique ou une pièce repérée ne vaut pas
+                validation juridique. Confirmez le zonage et les autorisations auprès de la mairie
+                (certificat d’urbanisme). En saisie immobilière, le cahier des conditions de vente
+                doit notamment désigner l’immeuble et indiquer ses servitudes et ses baux (art. R.
+                322-10 du Code des procédures civiles d’exécution) : le zonage d’urbanisme ne figure
+                pas dans cette liste. Pour les autres ventes, lisez le cahier des charges, avec
+                votre avocat.
+              </>
+            )}
           </p>
         </div>
       </details>
@@ -379,11 +380,9 @@ function compactStatusLabel(sale: AuctionSale, analysis: CadastralAnalysis): str
     return "Référence cadastrale à recouper";
   }
   if (!hasAddress(sale)) {
-    return displayText(sale.city)
-      ? "Commune connue · parcelle à rattacher"
-      : "Localisation à confirmer";
+    return displayText(sale.city) ? "Parcelle non identifiée" : "Localisation à confirmer";
   }
-  return "Adresse fournie · parcelle à rattacher";
+  return "Parcelle non identifiée";
 }
 
 function locationSummary(
@@ -414,12 +413,12 @@ function firstNextAction(
     return "Confirmer la section et le numéro dans le plan cadastral officiel.";
   }
   if (cadastral.documents.length > 0) {
-    return "Extraire la section et le numéro depuis la pièce cadastrale.";
+    return "Relever la section et le numéro dans la pièce cadastrale.";
   }
   if (cadastral.landSurfaceM2 != null) {
-    return "Rattacher la surface terrain à une parcelle officielle.";
+    return "Demander la référence cadastrale : la surface du terrain ne suffit pas à identifier la parcelle.";
   }
-  return urbanPlanning.nextActions[0] ?? "Rattacher l’adresse à une parcelle, puis la recouper.";
+  return urbanPlanning.nextActions[0] ?? "Demander la référence cadastrale du bien.";
 }
 
 function displayText(value: string | null | undefined): string | null {
@@ -486,9 +485,6 @@ function LocationNote({ coordinates }: { coordinates: Coordinates | null }) {
             {coordinates.source}. Ce point sert uniquement au repérage et ne délimite pas une
             parcelle.
           </p>
-          <p className={styles.coordinates}>
-            {coordinates.lat.toFixed(6)}, {coordinates.lng.toFixed(6)}
-          </p>
         </>
       ) : (
         <p className={styles.locationText}>
@@ -540,14 +536,13 @@ function DocumentsBlock({ documents }: { documents: CadastralAnalysis["documents
   );
 }
 
-function ActionList({ heading, actions }: { heading: string; actions: string[] }) {
+function ActionList({ actions }: { actions: string[] }) {
   const uniqueActions = uniqueStrings(actions);
   if (uniqueActions.length === 0) return null;
   return (
     <div>
       <h5 className={styles.subheading}>
-        <SearchCheck size={17} aria-hidden="true" />
-        {heading}
+        <SearchCheck size={17} aria-hidden="true" />À vérifier
       </h5>
       <ul>
         {uniqueActions.map((action) => (
@@ -699,11 +694,11 @@ function referenceConfidenceLabel(
   source = "",
 ): string {
   if (source.toLowerCase().includes("intersection du point géocodé")) {
-    return "Point géocodé";
+    return "Parcelle probable";
   }
-  if (confidence === "structured") return "Structurée";
-  if (confidence === "direct") return "Source directe";
-  return "Déduite";
+  if (confidence === "structured") return "Cadastre officiel";
+  if (confidence === "direct") return "Citée dans l’annonce";
+  return "Déduite du texte";
 }
 
 function priorityClass(priority: UrbanPlanningItem["priority"]): string {

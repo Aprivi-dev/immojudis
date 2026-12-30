@@ -49,9 +49,9 @@ vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }
 // Le bouton d'alerte réduit à son clic : la fenêtre de fréquence n'est pas l'objet de ces tests.
 vi.mock("./SearchHeader", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./SearchHeader")>()),
-  SaveSearchButton: ({ label, onClick }: { label?: string; onClick: () => void }) => (
+  SaveSearchButton: ({ onClick }: { onClick: () => void }) => (
     <button type="button" onClick={() => onClick()}>
-      {label ?? "Créer une alerte"}
+      Créer une alerte
     </button>
   ),
 }));
@@ -84,7 +84,7 @@ import { SearchPage } from "./SearchPage";
 
 const FILTER_KEY = "immojudis.excluded-points-filter";
 const TRAIL_KEY = "immojudis.search-trail";
-const SWITCH = { name: "Masquer les ventes contraires à mes points à écarter" };
+const SWITCH = { name: "Masquer les ventes qui ont un de mes points à écarter" };
 const EXPORT_NOTE =
   "L’export et les « Repères » portent sur toute la recherche : ils ne tiennent pas compte de vos points à écarter.";
 
@@ -265,7 +265,7 @@ describe("/sales, compte Analyse avec des points à écarter", () => {
     expect(pushState).not.toHaveBeenCalled();
     expect(replaceState).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Créer une alerte sur cette recherche" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Créer une alerte" })[0]);
     await waitFor(() => expect(state.createAlertFromSearch).toHaveBeenCalledOnce());
     expect(state.createAlertFromSearch.mock.calls[0][0]).toStrictEqual(search);
 

@@ -50,8 +50,7 @@ export function AdminSaleFeedbackPanel({
     <AdminPanel className="p-5">
       <AdminSectionHeading title={title} />
       <p className="mt-1 text-sm text-brand-navy/70">
-        Retours « Pas pertinent » des comptes connectés sur les {query.data?.windowDays ?? 90}{" "}
-        derniers jours, par vente. Un nombre par ligne : aucun compte n’est affiché.
+        Sur les {query.data?.windowDays ?? 90} derniers jours.
       </p>
       {query.isPending ? (
         <p className="mt-3 text-sm text-brand-navy/70">Chargement des retours par vente…</p>
@@ -62,7 +61,7 @@ export function AdminSaleFeedbackPanel({
         </p>
       ) : null}
       {query.data && !query.data.measured ? (
-        <p className="mt-3 text-sm text-brand-navy/70">non mesuré (migration non appliquée)</p>
+        <p className="mt-3 text-sm text-brand-navy/70">Mesure indisponible.</p>
       ) : null}
       {query.data?.measured && rows.length === 0 ? (
         <p className="mt-3 text-sm text-brand-navy/70">Aucun retour négatif sur la période.</p>
@@ -72,7 +71,7 @@ export function AdminSaleFeedbackPanel({
           <table className="w-full min-w-[40rem] text-left text-sm">
             <caption className="sr-only">{title}</caption>
             <thead>
-              <tr className="border-b border-brand-navy/12 text-xs uppercase text-brand-navy/70">
+              <tr className="border-b border-brand-navy/12 text-xs text-ink-soft">
                 <th scope="col" className="px-2 py-2 font-semibold">
                   Vente
                 </th>

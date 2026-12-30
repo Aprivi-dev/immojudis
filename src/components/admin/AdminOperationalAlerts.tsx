@@ -25,12 +25,12 @@ export function AdminOperationalAlerts() {
     <AdminPanel className="p-5">
       <AdminSectionHeading title="Alertes ouvertes" />
       {query.isError && query.data ? (
-        <p className="mt-3 text-sm text-amber-800" role="status">
+        <p className="mt-3 text-sm text-warning" role="status">
           Actualisation impossible : la liste date du dernier chargement réussi.
         </p>
       ) : null}
       {digestFailedAt ? (
-        <p className="mt-3 text-sm text-amber-800" role="status">
+        <p className="mt-3 text-sm text-warning" role="status">
           Le résumé du matin n’est pas parti à toutes les adresses. Dernière tentative le{" "}
           {formatCompactDateTime(digestFailedAt)}.
         </p>
@@ -40,7 +40,7 @@ export function AdminOperationalAlerts() {
           Chargement des alertes…
         </p>
       ) : count === null ? (
-        <div className="mt-3 text-sm text-red-700" role="alert">
+        <div className="mt-3 text-sm text-danger" role="alert">
           <p>Alertes indisponibles pour le moment.</p>
           <button
             type="button"

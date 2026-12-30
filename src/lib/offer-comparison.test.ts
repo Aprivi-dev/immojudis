@@ -91,9 +91,7 @@ describe("offerComparisonRows", () => {
   });
 
   it("annonce les réponses de la liste de visite avec Analyse, et sur la vente débloquée", () => {
-    expect(row("visit-checks").label).toBe(
-      "Réponses « Vu » ou « Pas pu voir » enregistrées dans « Ma liste pour la visite »",
-    );
+    expect(row("visit-checks").label).toBe("Liste pour la visite, avec vos réponses enregistrées");
     expect(row("visit-checks").hint).toBeUndefined();
     expect(row("visit-checks").analyse).toEqual({ included: true, text: "Inclus" });
     expect(row("visit-checks").decouverte).toEqual({
@@ -142,9 +140,7 @@ describe("offerComparisonRows", () => {
         text: "1 vente débloquée",
       });
     }
-    expect(row("estimate").hint).toBe(
-      "Fourchette de valeur, écart chiffré avec la mise à prix et ventes comparables : pour toutes les ventes avec Analyse, pour la vente débloquée",
-    );
+    expect(row("estimate").hint).toBe("Fourchette de valeur et écart chiffré avec la mise à prix");
   });
 
   it("garde « Non inclus » pour ce qu'un déblocage n'ouvre jamais", () => {
@@ -154,12 +150,8 @@ describe("offerComparisonRows", () => {
   });
 
   it("annonce l'analyse complète de la vente dans la ligne du déblocage", () => {
-    expect(row("unlocks").label).toBe(
-      "Déblocage d’une vente : l’analyse complète de la vente (enchère plafond ou offre plafond, estimation détaillée et ventes comparables, pièces, historique, urbanisme, rapport PDF)",
-    );
-    expect(row("unlocks").hint).toBe(
-      "Ouvre tout ce que l’offre Analyse donne sur la vente débloquée, tant qu’elle est en ligne (24 mois au plus) ; les autres ventes, l’export CSV, les alertes avancées et le partage d’un rapport restent avec Analyse",
-    );
+    expect(row("unlocks").label).toBe("Déblocage : l’analyse complète d’une vente");
+    expect(row("unlocks").hint).toBe("Tant que la vente est en ligne, 24 mois au plus");
     // Décision du propriétaire du 09/12/2026 : le compte gratuit débloque la première fiche ouverte,
     // jamais une vente choisie.
     for (const offer of offerComparisonRows()) {

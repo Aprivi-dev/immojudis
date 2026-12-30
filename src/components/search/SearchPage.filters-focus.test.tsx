@@ -87,7 +87,7 @@ async function closeWithEscapeFrom(trigger: HTMLElement) {
   fireEvent.click(trigger);
   // La vraie fenêtre (et non celle du chargement) : elle porte le bouton « Fermer ».
   await screen.findByRole("button", { name: "Fermer" });
-  expect(screen.getByRole("dialog", { name: "Filtres avancés" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Tous les filtres" })).toBeTruthy();
   expect(document.activeElement).not.toBe(trigger);
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

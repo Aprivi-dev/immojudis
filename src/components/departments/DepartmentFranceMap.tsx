@@ -103,7 +103,7 @@ export function DepartmentFranceMap({
           style={{ ...at(parisMark.x, parisMark.y), width: mapUnits(28), height: mapUnits(24) }}
         />
         {dots.map((dot) => {
-          const label = `${dot.name} (${dot.code}) · ${upcomingSalesPhrase(dot.count)}`;
+          const label = `${dot.name} (${dot.code}) : ${upcomingSalesPhrase(dot.count)}`;
           const size = dot.radius ? mapUnits(2 * dot.radius) : emptySize;
           // Zone cliquable d'au moins 24 px de côté, centrée sur le carré (WCAG 2.5.8).
           const target = `max(${MIN_TARGET}, ${size})`;

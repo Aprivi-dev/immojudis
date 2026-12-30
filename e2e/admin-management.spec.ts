@@ -38,10 +38,15 @@ test.describe("admin management", () => {
     await expect(
       page.getByRole("tab", { name: "Clients & abonnements", selected: true }),
     ).toBeVisible();
-    await page.getByLabel("Email ou UUID utilisateur").fill("client.e2e@example.test");
+    await page.getByLabel("Email ou identifiant du compte").fill("client.e2e@example.test");
     await page.getByLabel("Plan").selectOption("analyse");
     await page.getByLabel("Statut").selectOption("active");
     await page.getByRole("button", { name: "Attribuer le plan" }).click();
+    expect(state.subscriptionPayloads).toHaveLength(0);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Attribuer/ })
+      .click();
 
     await expect.poll(() => state.subscriptionPayloads.length).toBe(1);
     expect(state.subscriptionPayloads[0]).toMatchObject({
@@ -76,7 +81,7 @@ test.describe("admin management", () => {
     await expect(page.getByRole("tab", { name: "Réseau référencé" })).toHaveCount(0);
     await page.getByRole("button", { name: "Référencer un avocat" }).click();
     await expect(page.getByRole("tab", { name: "Réseau référencé", selected: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Mise en relation avocat" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Avocats référencés" })).toBeVisible();
     await page.getByLabel("Nom affiché", { exact: true }).fill("Me E2E Référencé");
     await page.getByRole("combobox", { name: "Statut fiche", exact: true }).selectOption("active");
     await page
@@ -122,6 +127,8 @@ test.describe("admin management", () => {
     await page.goto("/admin/publications");
     await expect(page.getByRole("heading", { name: "File de validation" })).toBeVisible();
     await page.getByRole("button", { name: "Valider" }).click();
+    expect(state.publicationPayloads).toHaveLength(0);
+    await page.getByRole("dialog").getByRole("button", { name: "Créer la vente" }).click();
 
     await expect.poll(() => state.publicationPayloads.length).toBe(1);
     expect(state.publicationPayloads[0]).toEqual({

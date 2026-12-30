@@ -7,7 +7,6 @@ import {
   paymentDeadlineLabel,
   preparationStepsTitle,
   saleEventKind,
-  saleEventLabel,
   saleVenueLabel,
 } from "./sale-procedure-labels";
 import type { AuctionSale } from "./types";
@@ -25,11 +24,6 @@ describe("sale family vocabulary", () => {
       "online",
     );
     expect(SALE_FAMILIES.map((family) => family.type)).toEqual(["tribunal", "notary", "state"]);
-  });
-  it("reserves audience vocabulary for the tribunal", () => {
-    expect(saleEventLabel("tribunal")).toBe("Audience");
-    expect(saleEventLabel("notary")).toBe("Vente");
-    expect(saleEventLabel("state")).toBe("Vente");
   });
   it("names the appointment of the sale after its venue", () => {
     expect(saleEventKind("tribunal")).toBe("audience");

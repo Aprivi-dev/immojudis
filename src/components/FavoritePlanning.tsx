@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
 import { Button } from "@/components/ui/primitives";
@@ -12,7 +13,6 @@ import {
 import { KeptSaleCard } from "@/components/KeptSaleCard";
 import { PointStrip } from "@/components/PointStrip";
 import { SaleCalendarButton } from "@/components/SaleCalendarButton";
-import { SaleDetailLink } from "@/components/SaleDetailLink";
 import { SaleIllustration, SaleVisual } from "@/components/SaleVisual";
 import { SplitSection } from "@/components/SplitSection";
 import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
@@ -27,6 +27,8 @@ import {
 } from "@/lib/favorite-planning";
 import { formatDueDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
+import { saleDetailPath } from "@/lib/navigation";
+import { openRowLink } from "@/lib/open-row-link";
 import { pointLegend, pointValueFor, type PointGrid } from "@/lib/point-grid";
 import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
 import { listingVisits } from "@/lib/sale-listing";
@@ -107,9 +109,10 @@ export function FavoritePlanning({
       <div className="px-(--page-gutter)">
         <div className="flex flex-wrap items-end justify-between gap-x-16 gap-y-7 pt-14 pb-10 lg:pt-20">
           <div>
-            <h2 className="title-section">Mon planning</h2>
-            <p className="mt-4 text-ink-soft">
-              Les dates viennent des annonces : à vérifier auprès de l’avocat poursuivant.
+            <h2 className="sr-only">Mon planning</h2>
+            <p className="max-w-2xl text-ink-soft">
+              Dates issues des annonces, à vérifier auprès de l’avocat poursuivant. Un fichier
+              d’agenda ne se met pas à jour si une date change.
             </p>
             {highest > 0 ? (
               <p className="mt-1 text-sm text-ink-soft">{pointLegend(pointValue)}.</p>
@@ -136,21 +139,15 @@ export function FavoritePlanning({
 
         {planning.undated.length + postponed.length > 0 ? (
           <SplitSection id="planning-undated" title="Sans date" className="mt-14 lg:mt-20">
-            <p className="text-ink-soft">
-              Ces ventes n’ont pas de date annoncée, sont reportées sans nouvelle date connue, ou
-              leur date est écartée : elles ne figurent ni dans le planning ni dans le fichier
-              d’agenda.
-            </p>
+            <p className="text-ink-soft">Date non annoncée, reportée ou à confirmer.</p>
             <ul className="mt-7 divide-y divide-rule border-y border-rule">
               {planning.undated.map((planned) => (
-                <li key={planned.saleId} className="py-5">
-                  <SaleDetailLink
-                    saleId={planned.saleId}
-                    returnTo="/favoris"
-                    className="font-semibold underline underline-offset-4 hover:decoration-2"
-                  >
-                    {saleHeading(planned.sale, saleBlockedFields(reviewOf(planned.saleId))).text}
-                  </SaleDetailLink>
+                <li key={planned.saleId} onClick={openRowLink} className="cursor-pointer py-5">
+                  <p className="font-semibold">
+                    <PlannedSaleLink saleId={planned.saleId}>
+                      {saleHeading(planned.sale, saleBlockedFields(reviewOf(planned.saleId))).text}
+                    </PlannedSaleLink>
+                  </p>
                   {planned.sale.status === "postponed" ? (
                     <p className="mt-1 text-sm text-ink-soft">{POSTPONED_SALE_LABEL}</p>
                   ) : null}
@@ -222,12 +219,8 @@ function PlannedSaleNote({
         <FavoriteDossierLine favorite={favorite} ceiling={ceiling} className="mt-1.5" />
       ) : (
         <div className="mt-2 max-w-[34rem] text-sm text-ink-soft">
-          <p className="font-semibold text-brand-navy">Débloquée, pas dans vos favoris</p>
-          <p className="mt-1">
-            Ajoutez-la à vos favoris pour noter votre statut et, si la vente s’y prête, votre
-            enchère plafond.
-          </p>
-          <FavoriteButton saleId={saleId} listed={false} className="mt-2" />
+          <p className="font-semibold text-brand-navy">Débloquée</p>
+          <FavoriteButton saleId={saleId} listed={false} />
         </div>
       )}
     </div>
@@ -243,15 +236,16 @@ function PlannedSaleVisual({ entry, title }: { entry: PlanningEntry; title: stri
   );
 }
 
+/** Le lien de la ligne : souligné, il annonce que toute la ligne s'ouvre (`openRowLink`). */
 function PlannedSaleLink({ saleId, children }: { saleId: string; children: ReactNode }) {
   return (
-    <SaleDetailLink
-      saleId={saleId}
-      returnTo="/favoris"
-      className="underline-offset-6 hover:underline hover:decoration-1"
+    <Link
+      href={saleDetailPath(saleId, "/favoris")}
+      data-row-link
+      className="underline decoration-1 underline-offset-6 hover:decoration-2"
     >
       {children}
-    </SaleDetailLink>
+    </Link>
   );
 }
 
@@ -281,7 +275,7 @@ function Gauge({
   grid: PointGrid;
   ceilingClass: string;
 }) {
-  if (!priceShown && !favorite) return null;
+  if (!priceShown && !ceilingEur) return null;
   const margin = priceEur && ceilingEur ? Math.max(ceilingEur - priceEur, 0) : 0;
   return (
     <div>
@@ -297,10 +291,10 @@ function Gauge({
             <span className="font-semibold tabular-nums">{formatStartingPrice(priceEur)}</span>
           </span>
         ) : null}
-        {favorite ? (
+        {favorite && ceilingEur ? (
           <span>
             {margin > 0 ? <LegendPoint className={ceilingClass} /> : null}
-            <BidCeilingText favorite={favorite} />
+            <BidCeilingText ceilingEur={ceilingEur} />
           </span>
         ) : null}
       </p>
@@ -334,23 +328,14 @@ function NextSale({
 }) {
   const days = planningDaysLabel(entry.daysUntil);
   return (
-    <article className="on-dark relative bg-brand-navy-soft">
+    <article onClick={openRowLink} className="on-dark relative cursor-pointer bg-brand-navy-soft">
       {/* Sur un grand écran, la photo monte jusqu'en haut de la page, à droite de l'en-tête. */}
       <div className="h-60 [--visual-label-top:1rem] lg:absolute lg:top-[calc(-1*var(--my-sales-header))] lg:right-0 lg:bottom-0 lg:h-auto lg:w-[44%] lg:[--visual-label-top:7rem]">
         <PlannedSaleVisual entry={entry} title={description.title} />
       </div>
       <div className="px-(--page-gutter) pt-9 pb-12 lg:w-[56%] lg:pr-14 lg:pb-16">
         <div className="grid items-end gap-x-12 gap-y-6 xl:grid-cols-[auto_minmax(0,1fr)]">
-          <p
-            className={cn(
-              "figure tracking-[-0.04em]",
-              entry.daysUntil > 0
-                ? "text-[clamp(112px,14.5vw,216px)] leading-[0.84]"
-                : "text-[clamp(64px,7vw,104px)]",
-            )}
-          >
-            {days}
-          </p>
+          <p className="figure text-[clamp(64px,7vw,104px)] tracking-[-0.04em]">{days}</p>
           <div className="xl:pb-3">
             <p className="font-semibold">{description.when}</p>
             <h2 className="title-section mt-2.5">
@@ -388,7 +373,10 @@ function PlanningRow({
   pointValue: number;
 }) {
   return (
-    <article className="grid gap-x-7 gap-y-4 py-6 md:grid-cols-[8.5rem_minmax(0,1fr)] xl:grid-cols-[8.5rem_9.25rem_minmax(0,1fr)_20.25rem]">
+    <article
+      onClick={openRowLink}
+      className="grid cursor-pointer gap-x-7 gap-y-4 py-6 md:grid-cols-[8.5rem_minmax(0,1fr)] xl:grid-cols-[8.5rem_9.25rem_minmax(0,1fr)_20.25rem]"
+    >
       <p
         className={cn(
           "figure",
@@ -426,7 +414,7 @@ function PlanningRow({
 /** Une audience au tribunal est la seule que le site exporte vers un agenda. */
 function PlannedSaleCalendar({ entry }: { entry: PlanningEntry }) {
   return entry.exportable && !entry.due.closing ? (
-    <SaleCalendarButton saleId={entry.saleId} />
+    <SaleCalendarButton saleId={entry.saleId} notice={false} />
   ) : null;
 }
 
@@ -468,19 +456,12 @@ function FollowedCalendarExport({
 
   return (
     <div className="max-w-md">
-      <Button
-        variant="primary"
-        size="lg"
-        onClick={() => void download()}
-        disabled={pending}
-        aria-busy={pending}
-      >
+      <Button size="lg" onClick={() => void download()} disabled={pending} aria-busy={pending}>
         <CalendarPlus className="size-4" aria-hidden />
-        {pending ? "Préparation…" : "Exporter mes audiences (.ics)"}
+        {pending ? "Préparation…" : "Tout ajouter à mon agenda"}
       </Button>
       <p className="mt-3 text-sm text-ink-soft">
-        Un seul fichier pour votre agenda, avec les créneaux de visite datés de l’annonce. Dates
-        issues de l’annonce, à vérifier ; le fichier ne se met pas à jour si une date change.
+        Un seul fichier (.ics), avec les créneaux de visite datés.
         {truncated
           ? ` Seules les ${PLANNING_CALENDAR_MAX_SALES} prochaines audiences sont exportées.`
           : ""}

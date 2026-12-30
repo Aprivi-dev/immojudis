@@ -1,28 +1,27 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { catalogueZone, SalesCatalogueHead } from "./SalesCatalogueHead";
+import { cataloguePlacePhrase, SalesCatalogueHead } from "./SalesCatalogueHead";
 
 afterEach(cleanup);
 
 const heading = () => screen.getByRole("heading", { level: 1 });
 
-describe("catalogueZone", () => {
-  it("nomme la France entière, une ville, ou un département par son nom", () => {
-    expect(catalogueZone({})).toEqual({ label: "France entière", phrase: "" });
-    expect(catalogueZone({ city: "Pau" })).toEqual({ label: "Pau", phrase: " à Pau" });
-    expect(catalogueZone({ department: "13" })).toEqual({
-      label: "Bouches-du-Rhône (13)",
-      phrase: " dans le département Bouches-du-Rhône (13)",
-    });
+describe("cataloguePlacePhrase", () => {
+  it("nomme une ville, ou un département par son nom, et rien pour la France entière", () => {
+    expect(cataloguePlacePhrase({})).toBe("");
+    expect(cataloguePlacePhrase({ city: "Pau" })).toBe(" à Pau");
+    expect(cataloguePlacePhrase({ department: "13" })).toBe(
+      " dans le département Bouches-du-Rhône (13)",
+    );
     // La ville l'emporte sur le département donné avec elle.
-    expect(catalogueZone({ city: "Marseille", department: "13" }).label).toBe("Marseille");
+    expect(cataloguePlacePhrase({ city: "Marseille", department: "13" })).toBe(" à Marseille");
   });
 
-  it("dit que la carte borne la recherche dans le fil", () => {
-    expect(
-      catalogueZone({ city: "Pau", viewport: { north: 1, south: 0, east: 1, west: 0 } }).label,
-    ).toBe("Zone choisie sur la carte");
+  it("dit que la carte borne la recherche", () => {
+    expect(cataloguePlacePhrase({ viewport: { north: 1, south: 0, east: 1, west: 0 } })).toContain(
+      "dans la zone de la carte",
+    );
   });
 });
 
@@ -32,7 +31,6 @@ describe("SalesCatalogueHead", () => {
     expect(heading().textContent).toBe(
       "833 ventes immobilières aux enchères à venir, dont 41 cette semaine.",
     );
-    expect(heading().previousElementSibling?.textContent).toBe("Catalogue / France entière");
   });
 
   it("garde la zone choisie dans le titre", () => {
@@ -40,7 +38,6 @@ describe("SalesCatalogueHead", () => {
     expect(heading().textContent).toBe(
       "28 ventes immobilières aux enchères à venir dans le département Bouches-du-Rhône (13), dont 3 cette semaine.",
     );
-    expect(heading().previousElementSibling?.textContent).toBe("Catalogue / Bouches-du-Rhône (13)");
     cleanup();
     render(<SalesCatalogueHead search={{ city: "Pau" }} total={1} week={null} />);
     expect(heading().textContent).toBe("1 vente immobilière aux enchères à venir à Pau.");
@@ -65,27 +62,18 @@ describe("SalesCatalogueHead", () => {
     expect(heading().textContent).toBe("Aucune vente immobilière aux enchères à venir à Pau.");
   });
 
-  it("montre le chapô au visiteur, le suivi à l'abonné, et les actions", () => {
-    const { rerender } = render(
-      <SalesCatalogueHead
-        search={{}}
-        total={10}
-        week={null}
-        lede
-        actions={<button type="button">Exporter en CSV</button>}
-      />,
-    );
-    expect(screen.getByText(/Au tribunal, chez le notaire et ventes de l’État/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Exporter en CSV" })).toBeTruthy();
-    rerender(
+  it("montre le suivi de l'abonné et les actions, sans texte d'accroche", () => {
+    const { container } = render(
       <SalesCatalogueHead
         search={{}}
         total={10}
         week={null}
         followed={<nav aria-label="Votre suivi" />}
+        actions={<button type="button">Exporter en CSV</button>}
       />,
     );
-    expect(screen.queryByText(/Au tribunal, chez le notaire/)).toBeNull();
     expect(screen.getByRole("navigation", { name: "Votre suivi" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Exporter en CSV" })).toBeTruthy();
+    expect(container.querySelector("p")).toBeNull();
   });
 });

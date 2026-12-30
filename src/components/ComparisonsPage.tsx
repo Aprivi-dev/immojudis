@@ -23,6 +23,7 @@ import {
   summaryDueDate,
 } from "@/lib/format";
 import { counted } from "@/lib/format/counted";
+import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
 import type {
   SaleAnalysisItem,
@@ -44,7 +45,6 @@ function AccountComparisons({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.saleAnalysisSets(userId);
   const [shareLinks, setShareLinks] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey,
@@ -57,25 +57,25 @@ function AccountComparisons({ userId }: { userId: string }) {
     mutationFn: (setId: string) => enableSaleComparisonShare({ setId }),
     onSuccess: async (response, setId) => {
       if (!response.url) {
-        setNotice("Le lien de partage n’a pas pu être généré.");
+        toast.error("Le lien de partage n’a pas pu être généré.");
         return;
       }
       setShareLinks((current) => ({ ...current, [setId]: response.url! }));
       const copied = await copyToClipboard(response.url);
-      setNotice(copied ? "Lien créé et copié dans le presse-papiers." : "Lien créé.");
+      toast.success(copied ? "Lien créé et copié." : "Lien créé.");
       await queryClient.invalidateQueries({ queryKey });
     },
-    onError: (error) => setNotice(errorMessage(error, "Partage impossible.")),
+    onError: (error) => toast.error(userMessage(error, "Partage impossible.")),
   });
 
   const unshareMutation = useMutation({
     mutationFn: (setId: string) => disableSaleComparisonShare({ setId }),
     onSuccess: async (response, setId) => {
       applyShareResponse(setShareLinks, setId, response);
-      setNotice("Lien de partage désactivé.");
+      toast.success("Lien de partage désactivé.");
       await queryClient.invalidateQueries({ queryKey });
     },
-    onError: (error) => setNotice(errorMessage(error, "Désactivation impossible.")),
+    onError: (error) => toast.error(userMessage(error, "Désactivation impossible.")),
   });
 
   const deleteMutation = useMutation({
@@ -86,10 +86,10 @@ function AccountComparisons({ userId }: { userId: string }) {
         delete next[setId];
         return next;
       });
-      setNotice("Comparaison supprimée.");
+      toast.success("Comparaison supprimée.");
       await queryClient.invalidateQueries({ queryKey });
     },
-    onError: (error) => setNotice(errorMessage(error, "Suppression impossible.")),
+    onError: (error) => toast.error(userMessage(error, "Suppression impossible.")),
   });
 
   const comparisons = query.data?.sets.filter((set) => set.analysis_kind === "comparison") ?? [];
@@ -98,19 +98,12 @@ function AccountComparisons({ userId }: { userId: string }) {
   return (
     <PageShell
       title="Mes comparaisons"
-      description="Retrouvez les biens que vous avez rapprochés dans le catalogue, consultez le détail de chaque annonce et partagez une comparaison avec un proche, votre avocat ou votre notaire."
       actions={
         <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
-          Comparer d’autres biens
+          Voir les ventes
         </Link>
       }
     >
-      {notice ? (
-        <Notice tone="neutral" role="status" className="mb-10">
-          {notice}
-        </Notice>
-      ) : null}
-
       {query.isPending ? (
         <p role="status" className="text-ink-soft">
           Chargement de vos comparaisons…
@@ -120,7 +113,7 @@ function AccountComparisons({ userId }: { userId: string }) {
       {query.isError ? (
         <LoadErrorNotice
           title="Comparaisons indisponibles"
-          detail={errorMessage(query.error, "Impossible de charger vos comparaisons.")}
+          detail={userMessage(query.error, "Impossible de charger vos comparaisons.")}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
         />
@@ -131,20 +124,19 @@ function AccountComparisons({ userId }: { userId: string }) {
           <h2 className="title-section">Aucune comparaison enregistrée</h2>
           <p className="mt-4 max-w-xl text-lg leading-relaxed">
             Sélectionnez deux ou trois biens dans le catalogue, puis choisissez « Enregistrer » dans
-            le comparateur pour les retrouver ici.
+            le comparateur. Vous pourrez ensuite partager la comparaison par un lien.
           </p>
-          <Link href="/sales" className="text-action mt-4">
-            Ouvrir le catalogue
-          </Link>
         </section>
       ) : null}
 
       {query.data && comparisons.length > 0 ? (
-        <section aria-label="Comparaisons enregistrées">
-          <div className="mb-10 flex flex-wrap items-baseline justify-between gap-x-10 gap-y-3">
-            <h2 className="title-section">Vos dossiers de comparaison</h2>
-            <p className="text-ink-soft">{comparisonCountLabel(comparisons.length, query.data)}</p>
-          </div>
+        <section aria-labelledby="saved-comparisons-title">
+          <h2 id="saved-comparisons-title" className="sr-only">
+            Comparaisons enregistrées
+          </h2>
+          <p className="mb-10 text-ink-soft">
+            {comparisonCountLabel(comparisons.length, query.data)}
+          </p>
           <div>
             {comparisons.map((set) => (
               <ComparisonFile
@@ -163,11 +155,9 @@ function AccountComparisons({ userId }: { userId: string }) {
                   const url = shareLinks[set.id];
                   if (!url) return;
                   const copied = await copyToClipboard(url);
-                  setNotice(
-                    copied
-                      ? "Lien copié dans le presse-papiers."
-                      : "Copie automatique indisponible.",
-                  );
+                  if (copied) toast.success("Lien copié.");
+                  else
+                    toast.error("Copie impossible. Ouvrez la page partagée et copiez son adresse.");
                 }}
               />
             ))}
@@ -217,57 +207,29 @@ function ComparisonFile({
 
   return (
     <article aria-labelledby={titleId} className="border-t-2 border-brand-navy pt-7 pb-16 lg:pb-24">
-      <div className="grid gap-x-16 gap-y-7 lg:grid-cols-[1fr_1.25fr]">
-        <header>
-          <h3 id={titleId} className="title-item">
-            {set.name}
-          </h3>
-          <p className="mt-3 text-ink-soft">
-            Mise à jour le {formatDate(set.updated_at)} · {counted(summary.itemCount, "bien")}
+      <header>
+        <h3 id={titleId} className="title-item">
+          {set.name}
+        </h3>
+        <p className="mt-3 text-ink-soft">
+          Mise à jour le {formatDate(set.updated_at)} · {counted(summary.itemCount, "bien")}
+        </p>
+        {summary.cities.length ? (
+          <p className="mt-1 text-ink-soft">Communes : {summary.cities.join(", ")}</p>
+        ) : null}
+        {summary.earliestDue ? (
+          <p className="mt-1 text-ink-soft">
+            Première échéance :{" "}
+            {formatDate(summary.earliestDue.date, "Date à confirmer", summary.earliestDue.timeZone)}
           </p>
-          {summary.cities.length ? (
-            <p className="mt-1 text-ink-soft">Communes : {summary.cities.join(", ")}</p>
-          ) : null}
-          {set.sharing.enabled ? (
-            <p className="mt-3 font-semibold">
-              <span aria-hidden className="mr-2.5 inline-block size-2.5 bg-gold" />
-              Lien actif jusqu’au {formatDate(set.sharing.expiresAt)}
-            </p>
-          ) : null}
-        </header>
-
-        <dl className="grid grid-cols-2 content-start gap-x-8 gap-y-6 xl:grid-cols-4">
-          <Metric
-            label="Mises à prix"
-            value={formatStartingPrice(summary.totalStartingPriceEur)}
-            note={partialTotalNote(set)}
-          />
-          {summary.totalUserMaxBidEur == null ? null : (
-            <Metric
-              label="Plafonds saisis"
-              value={formatPrice(summary.totalUserMaxBidEur)}
-              note={coverageNote(summary.userMaxBidCount)}
-            />
-          )}
-          {summary.averageInvestmentScore == null ? null : (
-            <Metric
-              label="Score moyen"
-              value={`${summary.averageInvestmentScore}/100`}
-              note={coverageNote(summary.scoredItemCount)}
-            />
-          )}
-          {summary.earliestDue ? (
-            <Metric
-              label="Première échéance"
-              value={formatDate(
-                summary.earliestDue.date,
-                "Date à confirmer",
-                summary.earliestDue.timeZone,
-              )}
-            />
-          ) : null}
-        </dl>
-      </div>
+        ) : null}
+        {set.sharing.enabled ? (
+          <p className="mt-3 font-semibold">
+            <span aria-hidden className="mr-2.5 inline-block size-2.5 bg-gold" />
+            Lien actif jusqu’au {formatDate(set.sharing.expiresAt)}
+          </p>
+        ) : null}
+      </header>
 
       <ul
         className="mt-10 grid border-y border-rule max-lg:divide-y max-lg:divide-rule lg:auto-cols-fr lg:grid-flow-col lg:grid-rows-[auto_auto] lg:divide-x lg:divide-rule"
@@ -287,7 +249,7 @@ function ComparisonFile({
       ) : null}
 
       <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3">
-        <Button variant="primary" onClick={onShare} disabled={busy}>
+        <Button onClick={onShare} disabled={busy}>
           {set.sharing.enabled ? "Générer un nouveau lien" : "Créer un lien de partage"}
         </Button>
         {set.sharing.enabled ? (
@@ -302,15 +264,15 @@ function ComparisonFile({
 
       {shareUrl ? (
         <Notice tone="success" className="mt-6">
-          <p className="font-semibold">Lien public prêt à être ouvert</p>
+          <p className="font-semibold">Toute personne qui reçoit ce lien voit la comparaison.</p>
           <div className="mt-3 flex flex-wrap gap-3">
             <a
               href={shareUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={buttonClasses({ variant: "primary" })}
+              className={buttonClasses()}
             >
-              Ouvrir le partage
+              Voir la page partagée
             </a>
             <Button onClick={onCopy}>Copier le lien</Button>
           </div>
@@ -348,7 +310,7 @@ function ComparisonItem({
           <SaleDetailLink
             saleId={sale.id}
             returnTo="/comparaisons"
-            className="title-row underline-offset-[5px] hover:underline"
+            className="title-row underline decoration-1 underline-offset-[5px] hover:decoration-2"
           >
             {saleLabel}
           </SaleDetailLink>
@@ -393,47 +355,10 @@ function ComparisonItem({
   );
 }
 
-/**
- * Un total de mises à prix qui n'additionne pas tous les biens le dit : il ne passe pas pour complet. La
- * raison est donnée quand les annonces retirées sont les seules à manquer.
- */
-function partialTotalNote({ summary, items }: SaleAnalysisSet): string | null {
-  if (summary.totalStartingPriceEur == null || summary.pricedItemCount >= summary.itemCount) {
-    return null;
-  }
-  const priced = summary.pricedItemCount;
-  const withdrawn = items.filter(({ sale }) => sale?.withdrawn).length;
-  if (withdrawn === summary.itemCount - priced) {
-    return withdrawn > 1
-      ? `Sans les ${withdrawn} annonces retirées du catalogue`
-      : "Sans l’annonce retirée du catalogue";
-  }
-  return `Total partiel : ${priced} bien${priced > 1 ? "s" : ""} sur ${summary.itemCount}`;
-}
-
-/** Nombre de biens sur lesquels porte un chiffre ; rien sans aucun bien. */
-function coverageNote(count: number): string | null {
-  return count > 0 ? `Sur ${count} bien${count > 1 ? "s" : ""}` : null;
-}
-
-function Metric({ label, value, note }: { label: string; value: string; note?: string | null }) {
-  return (
-    <div>
-      <dt className="text-sm font-semibold">{label}</dt>
-      <dd className="figure mt-1.5 text-[1.75rem] leading-tight">{value}</dd>
-      {note ? <dd className="mt-1 text-sm text-ink-soft">{note}</dd> : null}
-    </div>
-  );
-}
-
 function comparisonCountLabel(count: number, data: SaleAnalysisSetListResponse) {
   const countText = `${count} comparaison${count > 1 ? "s" : ""}`;
   if (data.limit == null) return `${countText} enregistrée${count > 1 ? "s" : ""}`;
   return `${countText} sur ${data.limit} disponible${data.limit > 1 ? "s" : ""}`;
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  return userMessage(error, fallback);
 }
 
 function applyShareResponse(

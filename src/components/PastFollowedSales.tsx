@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
 import { Terme } from "@/components/ceiling/Terme";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { SplitSection } from "@/components/SplitSection";
 import { Button } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
@@ -68,20 +69,22 @@ export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] 
   const remove = useMutation({
     mutationFn: (id: string) => deleteFollowedSaleSnapshot({ id }),
     onSuccess: () => {
-      toast.success("Vente retirée de votre espace.");
+      toast.success("Résumé supprimé.");
       return queryClient.invalidateQueries({ queryKey: key });
     },
     onError: (error: unknown) =>
-      toast.error(userMessage(error, "Impossible de retirer cette vente.")),
+      toast.error(userMessage(error, "Impossible de supprimer ce résumé.")),
   });
 
   if (!userId || loading || query.isPending) return null;
   if (query.isError) {
     return (
       <SplitSection id="past-sales-title" title="Ventes passées" className="pb-0 lg:pb-0">
-        <p role="alert" className="text-ink-soft">
-          {userMessage(query.error, "Vos ventes passées sont momentanément indisponibles.")}
-        </p>
+        <LoadErrorNotice
+          title="Vos ventes passées n’ont pas pu être chargées."
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
       </SplitSection>
     );
   }
@@ -91,10 +94,7 @@ export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] 
   return (
     <SplitSection id="past-sales-title" title="Ventes passées" className="pb-0 lg:pb-0">
       <p className="text-ink-soft">
-        Les ventes que vous suiviez, dont la date est passée. Immojudis en affiche ici un résumé 6
-        mois au plus après la suppression de la fiche, puis l’efface. La fiche est supprimée à la
-        date de la vente ou, si cette date ou la fin de la vente est incertaine, jusqu’à 30 jours
-        après la dernière date connue. Vous pouvez retirer une vente à tout moment.
+        Immojudis garde un résumé 6 mois au plus après la suppression de la fiche, puis l’efface.
       </p>
       <BalanceSummary snapshots={snapshots} />
       <ul className="mt-8 divide-y divide-rule border-y border-rule">
@@ -110,11 +110,7 @@ export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] 
               busy={remove.isPending && remove.variables === snapshot.id}
               onRemove={() => {
                 // Le résumé est supprimé pour de bon : on demande confirmation avant.
-                if (
-                  window.confirm(
-                    "Retirer cette vente de votre espace ? Le résumé conservé sera supprimé et ne pourra pas être rétabli.",
-                  )
-                ) {
+                if (window.confirm("Supprimer ce résumé ? Il ne pourra pas être rétabli.")) {
                   remove.mutate(snapshot.id);
                 }
               }}
@@ -159,11 +155,11 @@ function SnapshotCard({
         <span>Gardé jusqu’au {formatDate(snapshot.expiresAt)}</span>
         <button
           type="button"
-          className="text-action text-brand-navy disabled:cursor-not-allowed disabled:opacity-60"
+          className="text-action text-danger disabled:cursor-not-allowed disabled:opacity-60"
           disabled={busy}
           onClick={onRemove}
         >
-          Retirer de mon espace
+          Supprimer ce résumé
         </button>
       </div>
     </FollowedSaleSummary>
@@ -286,9 +282,7 @@ function BalanceSummary({ snapshots }: { snapshots: readonly FollowedSaleSnapsho
         {line("Ventes non remportées", balance.lost)}
       </ul>
       <p className="mt-3 text-sm text-ink-soft">
-        Calculé à partir de ce que vous avez noté (statut, enchère plafond, prix final) sur vos
-        ventes passées encore conservées. Ce n’est pas une prévision et cela ne dit rien du prix à
-        proposer pour une autre vente.
+        Calculé d’après ce que vous avez noté. Ce n’est pas une prévision.
       </p>
     </div>
   );
@@ -390,7 +384,7 @@ function PersonalResult({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
                 €
               </span>
             </div>
-            <Button type="submit" variant="primary" disabled={save.isPending}>
+            <Button type="submit" disabled={save.isPending}>
               Enregistrer
             </Button>
             {snapshot.finalPriceEur != null ? (
@@ -410,19 +404,14 @@ function PersonalResult({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
             </p>
           ) : null}
           <p className="mt-2 text-sm text-ink-soft">
-            Noté pour vous seul, sur votre compte : il n’est jamais envoyé par email ni partagé. Il
-            est effacé avec cette vente.
+            Visible de vous seul, effacé avec cette vente.
           </p>
         </form>
       ) : null}
 
-      {withPrice ? (
+      {withPrice && gap ? (
         <p className="mt-2" data-testid="snapshot-gap">
-          {gap
-            ? `Écart avec mon plafond : prix final ${gapText(gap)}.`
-            : snapshot.finalPriceEur != null
-              ? "Écart avec mon plafond : aucun plafond n’était enregistré sur cette vente."
-              : "Écart avec mon plafond : notez le prix final pour le voir."}
+          Écart avec mon plafond : prix final {gapText(gap)}.
         </p>
       ) : null}
     </div>
@@ -477,7 +466,7 @@ function DeadlinesBlock({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
             onClick={() => void download()}
           >
             <CalendarPlus className="size-4" aria-hidden />
-            {pending ? "Préparation…" : "Ajouter l’échéancier à mon agenda (.ics)"}
+            {pending ? "Préparation…" : "Ajouter l’échéancier à mon agenda"}
           </Button>
         </>
       ) : (

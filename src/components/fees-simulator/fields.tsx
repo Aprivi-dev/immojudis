@@ -183,8 +183,8 @@ export function CostLines({ costs }: { costs: AcquisitionCostResult }) {
     <dl className="mt-4">
       <Line label="Prix d’adjudication" value={costs.price} point="bg-current" />
       <Line
-        label="Émoluments proportionnels de vente, TTC (avocat poursuivant : 3/4 ; avocat de l’adjudicataire : 1/4)"
-        detail={`HT : ${formatPriceWithCents(costs.emolumentsHT)}`}
+        label="Émoluments des avocats (TTC)"
+        detail={`${formatPriceWithCents(costs.emolumentsHT)} HT : 3/4 pour l’avocat poursuivant, 1/4 pour le vôtre`}
         value={costs.emolumentsTTC}
         point={other}
       />

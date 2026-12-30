@@ -84,8 +84,9 @@ function renderPage(search: SalesSearchParams) {
   return { ...view, show: (next: SalesSearchParams) => view.rerender(page(next)) };
 }
 
-const findAlertButton = () =>
-  screen.findByRole("button", { name: "Créer une alerte sur cette recherche" });
+/** Le bouton de l'en-tête ; un second, du même nom, suit une liste courte. */
+const findAlertButton = async () =>
+  (await screen.findAllByRole("button", { name: "Créer une alerte" }))[0];
 
 beforeEach(() => {
   state.auth = { user: null, loading: false };
@@ -240,9 +241,9 @@ describe("/sales : localisation d'une adresse", () => {
   it("ne dit plus « localisation en cours » quand l'adresse est effacée avant la réponse", async () => {
     state.geocode.mockReturnValue(new Promise(() => {}));
     const { show } = renderPage({ aroundAddress: "Bellecour" });
-    expect((await screen.findAllByText(/localisation en cours/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/localisation en cours/i)).length).toBeGreaterThan(0);
 
     show({ city: "Lyon" });
-    await waitFor(() => expect(screen.queryByText(/localisation en cours/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/localisation en cours/i)).toBeNull());
   });
 });

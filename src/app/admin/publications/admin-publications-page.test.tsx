@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminPublicationsPage } from "./admin-publications-page";
 
-const mocks = vi.hoisted(() => ({ publicationResult: vi.fn() }));
+const mocks = vi.hoisted(() => ({ publicationResult: vi.fn(), review: vi.fn() }));
 
 // Les machines de CI chargées (build en parallèle) dépassent parfois le délai par défaut d’une seconde.
 const SLOW = { timeout: 5_000 };
@@ -24,7 +24,7 @@ vi.mock("@/components/admin/AdminShell", () => ({
 
 vi.mock("@/lib/client-api", () => ({
   fetchAdminPublicationRequests: mocks.publicationResult,
-  reviewAdminPublicationRequest: vi.fn(),
+  reviewAdminPublicationRequest: mocks.review,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -44,6 +44,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
 });
 
@@ -113,6 +114,49 @@ describe("AdminPublicationsPage", () => {
     renderPublications();
     expect((await screen.findByText("Validée", {}, SLOW)).className).toContain("text-success");
     expect(screen.getByText("Refusée").className).toContain("text-danger");
+    // Seule la demande refusée se reprend : validée, elle est déjà liée à une vente.
+    expect(screen.getAllByRole("button", { name: /^(Valider|Refuser)$/ })).toHaveLength(1);
+    expect(
+      within(screen.getAllByRole("article")[1]).getByRole("button", { name: "Valider" }),
+    ).toBeTruthy();
+  });
+
+  it("asks before creating a sale or refusing, and opens every attached file", async () => {
+    const documents = Array.from({ length: 6 }, (_, index) => ({
+      path: `piece-${index}.pdf`,
+      name: `piece-${index}.pdf`,
+    }));
+    mocks.publicationResult.mockResolvedValue({
+      requests: [
+        {
+          id: "demande",
+          title: "Maison à Lyon",
+          status: "pending",
+          created_at: "2026-10-04T12:00:00Z",
+          document_types: [],
+          promotion_options: [],
+          submitted_documents: documents,
+        },
+      ],
+      total: 1,
+      pendingCount: 1,
+      hasMore: false,
+    });
+    mocks.review.mockResolvedValue({ publishedSaleId: "vente" });
+
+    renderPublications();
+    fireEvent.click(await screen.findByRole("button", { name: "Refuser" }, SLOW));
+    await screen.findByRole("dialog", { name: "Refuser cette demande ?" });
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.review).not.toHaveBeenCalled();
+    for (const { name } of documents) expect(screen.getByRole("button", { name })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Valider" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Créer la vente" }));
+    await waitFor(() =>
+      expect(mocks.review).toHaveBeenCalledWith({ id: "demande", status: "approved" }),
+    );
   });
 
   it("only loads the publication requests, nothing from the other views", async () => {

@@ -25,7 +25,7 @@ export function SplitSection({
       aria-labelledby={id}
       className={cn(
         "grid gap-x-20 gap-y-6 border-t border-rule lg:grid-cols-[1fr_1.25fr]",
-        compact ? "py-10 lg:py-14" : "py-14 lg:py-20",
+        compact ? "py-8 lg:py-10" : "py-10 lg:py-14",
         className,
       )}
     >

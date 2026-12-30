@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import {
   Dialog,
@@ -11,13 +10,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ListingDataCoverage } from "@/components/sale-detail/ListingDataCoverage";
+import { DetailPart } from "@/components/sale-detail/SaleDetailLayout";
 import {
   getListingPublicInformation,
   type PublicListingFact,
 } from "@/lib/listing-public-information";
-import { contactReportPath } from "@/lib/contact-message";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import { collectSaleDocuments } from "@/lib/sale-documents";
 import { riskEvidence } from "@/lib/risk-evidence";
 import {
   POINTS_TO_VERIFY_ANCHOR,
@@ -125,24 +123,14 @@ const POINT_INFORMATION_IDS: Record<string, readonly string[]> = {
  */
 export function ListingPreparation({
   publicDemo = false,
-  onNavigate,
   compactSources = false,
   ...props
 }: ListingInformationProps & {
   publicDemo?: boolean;
-  onNavigate?: (href: string) => void;
   /** Sources en icône à côté de chaque valeur, au lieu du nom de la pièce sous la valeur. */
   compactSources?: boolean;
 }) {
   const information = useListingInformation(props);
-
-  const navigateTo = (href: string) => {
-    if (onNavigate) {
-      onNavigate(href);
-      return;
-    }
-    if (typeof window !== "undefined") window.location.hash = href.slice(1);
-  };
 
   return (
     <section
@@ -158,14 +146,7 @@ export function ListingPreparation({
             Les informations de l’annonce et des documents disponibles, avec leur origine.
           </p>
         </div>
-        <a
-          className="text-action"
-          href="#documents"
-          onClick={(event) => {
-            event.preventDefault();
-            navigateTo("#documents");
-          }}
-        >
+        <a className="text-action" href="#documents">
           <FileText className="size-4" aria-hidden="true" /> Documents et sources
         </a>
       </div>
@@ -213,16 +194,6 @@ export function ListingPreparation({
   );
 }
 
-/** Le rappel neutre sur le prix de départ, en tête de « L'essentiel à savoir » (vente aux enchères). */
-export type StartingPriceSignal = { title: string; text: string; todo: string };
-
-/**
- * « L'essentiel à savoir » : un seul bloc pour ce qui reste ouvert, cible de l'ancre
- * `#points-a-verifier` de la pastille de la liste. Il réunit le rappel sur le prix de départ, les
- * points relevés dans le dossier (offre Analyse), les points de la pastille et les informations
- * prioritaires à confirmer, sans doublon. Celles qui manquent tiennent en une ligne. La liste
- * complète et une note personnelle sont dans une fenêtre.
- */
 type RiskProof = ReturnType<typeof riskEvidence>["proofs"][number];
 
 /** Une preuve d'un point à vérifier : la pièce (en lien quand elle est servie), sa page, l'extrait. */
@@ -242,33 +213,33 @@ function riskProof(proof: RiskProof, index: number) {
   );
 }
 
+/**
+ * La partie « À vérifier avant d'enchérir », cible de l'ancre `#points-a-verifier` de la pastille de
+ * la liste. Elle réunit, sans doublon, les points relevés dans le dossier (offre Analyse), les points
+ * de la pastille et les informations prioritaires à confirmer ; celles qui manquent tiennent en une
+ * ligne. La liste complète et une note personnelle sont dans une fenêtre.
+ */
 export function ListingChecks({
   points,
   showRisks = false,
-  showDocumentCount = true,
   saleId,
   ownerId = "guest-demo",
-  preparation = null,
-  startingPriceSignal = null,
+  children,
   ...props
 }: ListingInformationProps & {
-  /** Rappel sur le prix de départ (vente aux enchères avec une mise à prix lisible). */
-  startingPriceSignal?: StartingPriceSignal | null;
   points: readonly PointToVerify[];
   /** Points relevés dans les pièces (`sale.risks`) : réservés à l'offre Analyse ; sinon, le bloc le dit. */
   showRisks?: boolean;
-  /** Faux quand le compte ne reçoit pas les pièces de la vente : leur nombre serait toujours zéro. */
-  showDocumentCount?: boolean;
   /** Avec un identifiant, un compte connecté peut dire si la liste lui est utile. */
   saleId?: string;
   ownerId?: string;
-  preparation?: { href: string; label: string } | null;
+  /** Les autres blocs de la partie, après la liste. */
+  children?: ReactNode;
 }) {
   const { sale } = props;
   const information = useListingInformation(props);
   const procedure = useMemo(() => getSaleProcedure(sale), [sale]);
   const risks = showRisks ? (sale.risks ?? []) : [];
-  const documentCount = collectSaleDocuments(sale).length;
   // Le seul compte du bloc : celui de la liste que le bouton ouvre.
   const unresolvedCount = information.priorityItems.length;
   // Un point relevé dans les pièces sur l'occupation dit déjà ce que la pastille et la grille disent.
@@ -292,12 +263,7 @@ export function ListingChecks({
   const [noteStatus, setNoteStatus] = useState<"idle" | "saved" | "error">("idle");
   const checklistTriggerRef = useRef<HTMLButtonElement>(null);
   const storageOwner = ownerId.trim() || "guest-demo";
-  const titleId = `${POINTS_TO_VERIFY_ANCHOR}-title`;
-  const empty =
-    risks.length === 0 &&
-    shownPoints.length === 0 &&
-    priorities.length === 0 &&
-    !startingPriceSignal;
+  const listed = risks.length + shownPoints.length + openPriorities.length > 0;
 
   useEffect(() => {
     setPersonalNote("");
@@ -324,18 +290,14 @@ export function ListingChecks({
   };
 
   return (
-    <section id={POINTS_TO_VERIFY_ANCHOR} aria-labelledby={titleId}>
-      <div className={styles.header}>
-        <div>
-          <h3 id={titleId} className="title-row" tabIndex={-1}>
-            L’essentiel à savoir
-          </h3>
-          <p className={styles.summaryIntro}>
-            {procedure.venueType === "state"
-              ? "Ce qu’il faut vérifier avant de vous positionner."
-              : "Ce qu’il faut vérifier avant d’enchérir."}
-          </p>
-        </div>
+    <DetailPart
+      id={POINTS_TO_VERIFY_ANCHOR}
+      title={
+        procedure.venueType === "state"
+          ? "À vérifier avant de vous positionner"
+          : "À vérifier avant d’enchérir"
+      }
+      action={
         <button
           ref={checklistTriggerRef}
           type="button"
@@ -348,128 +310,90 @@ export function ListingChecks({
               ? "Voir l’information à compléter ou confirmer"
               : "Mes notes"}
         </button>
-      </div>
-
-      {empty ? (
-        <p className={styles.checksEmpty}>
-          Aucun point particulier n’est relevé dans les éléments disponibles. Vérifiez le dossier
-          officiel avant de décider.
-        </p>
-      ) : (
-        <ul id="risks" className={styles.checkList}>
-          {startingPriceSignal ? (
-            <li key="starting-price" className={styles.infoRow}>
-              <div>
-                <strong>{startingPriceSignal.title}</strong>
-                <span>{startingPriceSignal.text}</span>
-                <span className={styles.todo}>
-                  <span>Que faire : </span>
-                  {startingPriceSignal.todo}
-                </span>
-              </div>
-              <span className={styles.state} data-tone="info">
-                Repère
-              </span>
-            </li>
-          ) : null}
-          {risks.map((risk) => {
-            const evidence = riskEvidence(risk);
-            return (
-              <li key={`risk-${risk.risk_type}-${risk.risk_label}`}>
-                <div>
-                  <strong>{risk.risk_label}</strong>
-                  {/* Le constat et sa première preuve d'abord (pièce, page, extrait), puis ce qu'il reste
+      }
+    >
+      <div>
+        {listed ? (
+          <ul id="risks" className={styles.checkList}>
+            {risks.map((risk) => {
+              const evidence = riskEvidence(risk);
+              return (
+                <li key={`risk-${risk.risk_type}-${risk.risk_label}`}>
+                  <div>
+                    <strong>{risk.risk_label}</strong>
+                    {/* Le constat et sa première preuve d'abord (pièce, page, extrait), puis ce qu'il reste
                       à faire. Un risque relevé dans des dizaines de pages (amiante d'un dossier de
                       diagnostics) garde ses autres extraits repliés : la liste reste lisible. */}
-                  {evidence.proofs.slice(0, 1).map(riskProof)}
-                  {evidence.proofs.length > 1 ? (
-                    <details className={styles.moreProofs}>
-                      <summary>
-                        {evidence.proofs.length === 2
-                          ? "Voir l’autre extrait"
-                          : `Voir les ${evidence.proofs.length - 1} autres extraits`}
-                      </summary>
-                      {evidence.proofs.slice(1).map(riskProof)}
-                    </details>
+                    {evidence.proofs.slice(0, 1).map(riskProof)}
+                    {evidence.proofs.length > 1 ? (
+                      <details className={styles.moreProofs}>
+                        <summary>
+                          {evidence.proofs.length === 2
+                            ? "Voir l’autre extrait"
+                            : `Voir les ${evidence.proofs.length - 1} autres extraits`}
+                        </summary>
+                        {evidence.proofs.slice(1).map(riskProof)}
+                      </details>
+                    ) : null}
+                    <span className={styles.todo}>
+                      <span>Que faire : </span>
+                      {evidence.action}
+                    </span>
+                  </div>
+                  {risk.severity != null && risk.severity >= 4 ? (
+                    <span className={styles.state}>Prioritaire</span>
                   ) : null}
-                  <span className={styles.todo}>
-                    <span>Que faire : </span>
-                    {evidence.action}
-                  </span>
-                </div>
-                <span className={styles.state}>
-                  {risk.severity != null && risk.severity >= 4 ? "Prioritaire" : "À vérifier"}
-                </span>
-              </li>
-            );
-          })}
-          {shownPoints.map((point) => (
-            <li key={`point-${point.key}`}>
-              <div>
-                <strong>{point.label}</strong>
-              </div>
-              <span className={styles.state}>À vérifier</span>
-            </li>
-          ))}
-          {openPriorities.map((item) => {
-            const status = statusTone(item);
-            return (
-              <li key={`info-${item.id}`}>
+                </li>
+              );
+            })}
+            {shownPoints.map((point) => (
+              <li key={`point-${point.key}`}>
                 <div>
-                  <strong>{item.label}</strong>
-                  <span>{item.explanation || statusLabel(item)}</span>
+                  <strong>{point.label}</strong>
                 </div>
-                <span className={styles.state} data-tone={status.tone}>
-                  {status.label}
-                </span>
               </li>
-            );
-          })}
-        </ul>
-      )}
+            ))}
+            {openPriorities.map((item) => {
+              const status = statusTone(item);
+              return (
+                <li key={`info-${item.id}`}>
+                  <div>
+                    <strong>{item.label}</strong>
+                    <span>{item.explanation || statusLabel(item)}</span>
+                  </div>
+                  <span className={styles.state} data-tone={status.tone}>
+                    {status.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : missingPriorities.length ? null : (
+          <p className={styles.checksEmpty}>
+            Aucun point particulier n’est relevé dans les éléments disponibles. Vérifiez le dossier
+            officiel avant de décider.
+          </p>
+        )}
 
-      {missingPriorities.length ? (
-        <p className={styles.missingLine}>
-          <b className="font-semibold">Absent du dossier</b>{" "}
-          {missingPriorities.map((item) => item.label).join(" · ")}
-          {information.missingCount > missingPriorities.length ? ", entre autres" : ""}. À demander
-          à l’interlocuteur du dossier.
-        </p>
-      ) : null}
-
-      <p className={styles.checksNote}>
-        {POINTS_TO_VERIFY_NOTE}
-        {showRisks ? null : " Les points relevés dans les pièces ne figurent pas dans cette liste."}
-      </p>
-
-      <p className={styles.checksDocuments}>
-        {!showDocumentCount
-          ? null
-          : documentCount > 1
-            ? `${documentCount} pièces consultables`
-            : documentCount === 1
-              ? "1 pièce consultable"
-              : "Aucune pièce attachée"}
-        {showDocumentCount ? " · " : null}
-        <a href="#documents">Consulter les pièces du dossier</a>
-        {saleId ? (
-          <>
-            {" · "}
-            <Link href={contactReportPath(saleId)}>Signaler une erreur sur cette fiche</Link>
-            {" · "}
-            <Link href={contactReportPath(saleId, "plafond")}>
-              Signaler une erreur sur le plafond
-            </Link>
-          </>
+        {missingPriorities.length ? (
+          <p className={styles.missingLine}>
+            <b className="font-semibold">Absent du dossier</b>{" "}
+            {missingPriorities.map((item) => item.label).join(" · ")}
+            {information.missingCount > missingPriorities.length ? ", entre autres" : ""}. À
+            demander à l’interlocuteur du dossier.
+          </p>
         ) : null}
-      </p>
 
-      {preparation ? (
-        <a className="text-action mt-3" href={preparation.href}>
-          {preparation.label}
-        </a>
-      ) : null}
-      {saleId ? <SaleSignalFeedback saleId={saleId} signal="points_to_verify" /> : null}
+        <p className={styles.checksNote}>
+          {POINTS_TO_VERIFY_NOTE}
+          {showRisks
+            ? null
+            : " Les points relevés dans les pièces ne figurent pas dans cette liste."}
+        </p>
+
+        {saleId ? <SaleSignalFeedback saleId={saleId} signal="points_to_verify" /> : null}
+      </div>
+      {children}
 
       <Dialog open={checklistOpen} onOpenChange={setChecklistOpen}>
         <DialogContent
@@ -528,6 +452,6 @@ export function ListingChecks({
           </div>
         </DialogContent>
       </Dialog>
-    </section>
+    </DetailPart>
   );
 }

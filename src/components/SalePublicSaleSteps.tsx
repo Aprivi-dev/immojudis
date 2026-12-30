@@ -1,11 +1,6 @@
 "use client";
 
-import ChartNoAxesCombined from "lucide-react/dist/esm/icons/chart-no-axes-combined.js";
-import Eye from "lucide-react/dist/esm/icons/eye.js";
-import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
 import { Terme } from "@/components/ceiling/Terme";
-import type { ceilingTermsFor } from "@/lib/fee-regime-labels";
-import { unlockedItemsText } from "@/lib/sale-unlocks";
 import type { SaleProcedurePresentation } from "@/lib/sale-procedure";
 import styles from "./SalePublicPreview.module.css";
 
@@ -62,16 +57,14 @@ function withTerm(text: string, word: string, terme: "adjudication" | "surencher
 
 /**
  * Section « La vente » de la fiche publique : la frise en trois étapes (avant, jour de la vente mis
- * en avant, après), puis le dépliant « Cette vente en clair » (déroulement et ce que chaque accès
- * ouvre). Chargée à part (`SalePublicPreview`), rendue par le serveur.
+ * en avant, après), puis le déroulement propre au type de vente. Chargée à part (`SalePublicPreview`),
+ * rendue par le serveur.
  */
 export function SalePublicSaleSteps({
   procedure,
   hearingLabel,
   venueSentence,
   explanation,
-  ceilingTerms,
-  adjudicationStatisticsEnabled,
 }: {
   procedure: SaleStepsProcedure;
   /** Date et heure de la vente, ou « Date à confirmer ». */
@@ -80,12 +73,13 @@ export function SalePublicSaleSteps({
   venueSentence: string;
   /** Le déroulement propre au type de vente (`publicSaleVenueCopy`). */
   explanation: string;
-  ceilingTerms: ReturnType<typeof ceilingTermsFor>;
-  adjudicationStatisticsEnabled: boolean;
 }) {
   const steps = timelineSteps(procedure);
   return (
     <>
+      <p className={styles.procedureText}>
+        {withTerm(explanation, "adjudication", "adjudication")}
+      </p>
       <ol className={styles.steps} aria-label="Déroulement de la vente">
         <li>
           <small>Avant la vente</small>
@@ -100,72 +94,6 @@ export function SalePublicSaleSteps({
           <p>{withTerm(steps.after, "surenchère", "surenchere")}</p>
         </li>
       </ol>
-
-      {/* Repliée : le détail est redondant avec la fiche de vente et l'analyse. Les mises en
-        garde « indicatif » (écart au marché, simulations) sont ailleurs, jamais repliées. */}
-      <details className={styles.fold}>
-        <summary className="ruled-link">
-          {/* Dans un <summary> : des <span> (contenu de phrase), ni <div> ni titre <h2>. */}
-          <span>
-            <span className={styles.foldTitle}>Cette vente en clair</span>
-            <span className={styles.foldHint}>
-              Le déroulement de la vente et ce que chaque accès ouvre
-            </span>
-          </span>
-        </summary>
-        <div className={styles.foldBody}>
-          <p className={styles.procedureText}>
-            {withTerm(explanation, "adjudication", "adjudication")}
-          </p>
-          <ol className={styles.tiers} aria-label="Ce que vous voyez, selon votre accès">
-            <li className={styles.tier}>
-              <h3 className={styles.tierTitle}>
-                <Eye aria-hidden />
-                Visible maintenant
-              </h3>
-              <p>
-                {procedure.venueType === "state"
-                  ? "Le bien et ses équipements, la commune, la date de la vente, le prix s'il est publié et le niveau de vérification."
-                  : "Le bien et ses équipements, la commune, la date de la vente, la mise à prix et le niveau de vérification."}
-              </p>
-            </li>
-            <li className={styles.tier} data-tier="free">
-              <h3 className={styles.tierTitle}>
-                <LockKeyholeOpen aria-hidden />
-                Découverte · gratuit
-              </h3>
-              <p>
-                Adresse, photos, description, occupation, dates de visite et contact du dossier,
-                niveau d’écart avec le marché, Street View, météo et risques de la commune. Et le
-                déblocage d’une vente, qui ouvre pour cette vente{" "}
-                {unlockedItemsText({
-                  ceiling: ceilingTerms?.ceilingTermWithArticle ?? null,
-                  statistics: procedure.venueType === "tribunal" && adjudicationStatisticsEnabled,
-                })}
-                .
-              </p>
-            </li>
-            <li className={styles.tier} data-tier="analysis">
-              <h3 className={styles.tierTitle}>
-                <ChartNoAxesCombined aria-hidden />
-                Offre Analyse
-              </h3>
-              <p>
-                {ceilingTerms
-                  ? procedure.venueType === "tribunal"
-                    ? `Pièces du dossier, ventes comparables, travaux, statistiques du tribunal et calcul de votre ${ceilingTerms.ceilingTerm}.`
-                    : `Pièces du dossier, ventes comparables, travaux et calcul de votre ${ceilingTerms.ceilingTerm}.`
-                  : "Pièces du dossier, ventes comparables et risques repérés lorsque les données le permettent."}
-              </p>
-            </li>
-          </ol>
-          <p className={styles.catalogueNote}>
-            <strong>Un seul catalogue, plusieurs procédures</strong>
-            Immojudis référence les ventes immobilières au tribunal, chez le notaire et les ventes
-            domaniales. Les règles affichées s’adaptent au type de chaque vente.
-          </p>
-        </div>
-      </details>
     </>
   );
 }

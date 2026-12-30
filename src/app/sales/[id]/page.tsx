@@ -230,16 +230,7 @@ export default async function Page({ params }: PageProps) {
         startingPriceFees={startingPriceFees}
         tribunalPath={tribunalPage?.path}
         furtherLinks={furtherLinks}
-        hearingNav={
-          hearing ? (
-            <SaleHearingNav
-              hearing={hearing}
-              tribunalPath={
-                hearing.tribunalCode === sale?.tribunal_code ? tribunalPage?.path : undefined
-              }
-            />
-          ) : null
-        }
+        hearingNav={hearing ? <SaleHearingNav hearing={hearing} /> : null}
         nextSalePrices={publicNextSalePricesText()}
       />
     </>

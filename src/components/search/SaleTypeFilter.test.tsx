@@ -22,14 +22,14 @@ describe("sale type search controls", () => {
   it("offers the notarial and State sales by default", () => {
     render(<FilterHarness />);
     expect(screen.getByRole("button", { name: "Chez le notaire" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Domaniales" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "De l’État" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Au tribunal" })).toBeTruthy();
   });
   it("hides them only when the flag is explicitly set to false", () => {
     vi.stubEnv("NEXT_PUBLIC_NOTARY_STATE_PILOTS_ENABLED", "false");
     render(<FilterHarness />);
     expect(screen.queryByRole("button", { name: "Chez le notaire" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Domaniales" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "De l’État" })).toBeNull();
   });
   it("exposes an accessible selection and a working comparison anchor", () => {
     vi.stubEnv("NEXT_PUBLIC_NOTARY_STATE_PILOTS_ENABLED", "true");
@@ -88,7 +88,7 @@ describe("SaleTypeFilter : rangée de la barre de filtres de /sales", () => {
       "Toutes",
       "Au tribunal",
       "Chez le notaire",
-      "Domaniales",
+      "De l’État",
       "À préciser",
     ]);
     const chosen = screen.getByRole("button", { name: "Au tribunal" });
@@ -98,7 +98,7 @@ describe("SaleTypeFilter : rangée de la barre de filtres de /sales", () => {
     );
     // Sur mobile, la rangée défile au lieu de passer à la ligne.
     expect(group.querySelector("div")?.className).toContain("overflow-x-auto");
-    fireEvent.click(screen.getByRole("button", { name: "Domaniales" }));
+    fireEvent.click(screen.getByRole("button", { name: "De l’État" }));
     expect(onChange).toHaveBeenCalledWith("state");
   });
 

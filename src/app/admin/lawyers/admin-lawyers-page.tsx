@@ -11,6 +11,7 @@ import {
   REFERENCED_LAWYERS_QUERY_KEY,
 } from "@/components/admin/admin-lawyers-query-keys";
 import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui";
+import { useAdminTabParam } from "@/components/admin/use-admin-tab-param";
 import { LAWYER_REFERRAL_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { fetchAdminReferencedLawyers } from "@/lib/client-api";
 
@@ -32,14 +33,13 @@ const AdminLawyerStatementPanel = dynamic(
 );
 
 const TABS = [
-  { id: "referrals", label: "Mises en relation" },
-  { id: "directory", label: "Réseau référencé" },
-  { id: "statement", label: "Relevé mensuel" },
+  { id: "mises-en-relation", label: "Mises en relation" },
+  { id: "reseau", label: "Réseau référencé" },
+  { id: "releve", label: "Relevé mensuel" },
 ] as const;
-type LawyerTab = (typeof TABS)[number]["id"];
 
 export function AdminLawyersPage() {
-  const [lawyerTab, setLawyerTab] = useState<LawyerTab>("referrals");
+  const [lawyerTab, setLawyerTab] = useAdminTabParam(TABS, "mises-en-relation");
   const { isRefreshing, refresh } = useAdminRefresh([
     LAWYER_REFERRAL_REQUESTS_QUERY_KEY[0],
     REFERENCED_LAWYERS_QUERY_KEY[0],
@@ -53,18 +53,18 @@ export function AdminLawyersPage() {
     staleTime: 30_000,
   });
   // Onglets montrés dès qu'un avocat est référencé, ou si la liste est illisible (rien n'est caché
-  // sur une erreur). « Référencer un avocat » les ouvre pour saisir le premier.
+  // sur une erreur), ou si l'adresse demande l'un d'eux. « Référencer un avocat » les ouvre pour
+  // saisir le premier.
   const [revealed, setRevealed] = useState(false);
   const lawyers = lawyersQuery.data?.lawyers;
-  const showTabs = revealed || lawyersQuery.isError || (lawyers?.length ?? 0) > 0;
+  const showTabs =
+    revealed ||
+    lawyersQuery.isError ||
+    (lawyers?.length ?? 0) > 0 ||
+    (lawyerTab !== null && lawyerTab !== "mises-en-relation");
 
   return (
-    <AdminShell
-      title="Avocats"
-      description="Pilotez le réseau référencé et les mises en relation."
-      onRefresh={() => void refresh()}
-      isRefreshing={isRefreshing}
-    >
+    <AdminShell title="Avocats" onRefresh={() => void refresh()} isRefreshing={isRefreshing}>
       <div className="space-y-4">
         {showTabs ? (
           <AdminTabs
@@ -81,7 +81,7 @@ export function AdminLawyersPage() {
               className="font-semibold text-gold-text underline"
               onClick={() => {
                 setRevealed(true);
-                setLawyerTab("directory");
+                setLawyerTab("reseau");
               }}
             >
               Référencer un avocat
@@ -95,13 +95,9 @@ export function AdminLawyersPage() {
           id={showTabs ? `panel-${lawyerTab}` : undefined}
           aria-labelledby={showTabs ? `tab-${lawyerTab}` : undefined}
         >
-          {lawyerTab === "referrals" ? (
-            <AdminLawyerReferralRequestsPanel />
-          ) : lawyerTab === "directory" ? (
-            <AdminReferencedLawyersPanel />
-          ) : (
-            <AdminLawyerStatementPanel />
-          )}
+          {lawyerTab === "mises-en-relation" ? <AdminLawyerReferralRequestsPanel /> : null}
+          {lawyerTab === "reseau" ? <AdminReferencedLawyersPanel /> : null}
+          {lawyerTab === "releve" ? <AdminLawyerStatementPanel /> : null}
         </div>
       </div>
     </AdminShell>

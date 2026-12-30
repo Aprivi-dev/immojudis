@@ -35,7 +35,6 @@ import {
   parseNumericInput,
 } from "@/lib/parse-numeric-input";
 import { userMessage } from "@/lib/user-messages";
-import { cn } from "@/lib/utils";
 import { FieldError } from "@/components/ui/field-error";
 import { PageShell } from "@/components/PageShell";
 import { SplitSection } from "@/components/SplitSection";
@@ -61,7 +60,7 @@ type AlertAction =
       patch: AlertPatch;
     };
 
-type AlertPatch = Pick<UserAlert, "name" | "alert_frequency" | "max_price_eur" | "min_surface_m2">;
+type AlertPatch = Pick<UserAlert, "name" | "max_price_eur" | "min_surface_m2">;
 
 /** Le nom enregistré : celui que la personne vient de taper, sinon un nom composé par le site suit le budget. */
 function editedAlertName(alert: UserAlert, patch: AlertPatch): string {
@@ -223,11 +222,17 @@ function AccountAlerts({ userId }: { userId: string }) {
       title="Mes alertes"
       description={
         <>
-          Une alerte vous prévient quand une nouvelle vente correspond à vos critères. L’offre
-          Découverte permet une alerte et une zone actives, avec un email récapitulatif par semaine
-          ; l’offre Analyse jusqu’à 25, avec un email quotidien et des critères avancés. L’email
-          n’est envoyé que si vous l’avez activé, en créant une alerte ou depuis la cloche des
-          notifications.
+          <p>Une alerte vous prévient quand une nouvelle vente correspond à vos critères.</p>
+          <p className="mt-3 text-base text-ink-soft">
+            Les emails s’activent dans{" "}
+            <Link
+              href="/compte#acc-notifications"
+              className="font-semibold text-brand-navy underline underline-offset-4"
+            >
+              Mon compte
+            </Link>
+            .
+          </p>
         </>
       }
       actions={
@@ -252,23 +257,19 @@ function AccountAlerts({ userId }: { userId: string }) {
         />
       )}
       {alerts.data && (
-        <section aria-label="Alertes enregistrées">
-          <h2 className="title-section">Alertes enregistrées</h2>
+        <section aria-labelledby="saved-alerts-title">
+          <h2 id="saved-alerts-title" className="sr-only">
+            Alertes enregistrées
+          </h2>
           {alertList.length === 0 && (
-            <div className="mt-9 border-t border-rule pt-7">
+            <div className="border-t border-rule pt-7">
               <p className="title-row">Aucune alerte enregistrée.</p>
               <p className="mt-2 max-w-md text-ink-soft">
                 Réglez vos filtres dans le catalogue, puis choisissez « Créer une alerte ».
               </p>
-              <Link
-                href="/sales"
-                className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
-              >
-                Voir les ventes
-              </Link>
             </div>
           )}
-          <ul className="mt-9 divide-y divide-rule border-y border-rule empty:hidden">
+          <ul className="divide-y divide-rule border-y border-rule empty:hidden">
             {alertList.map((alert) => (
               <li key={alert.id}>
                 <AlertRow
@@ -283,6 +284,14 @@ function AccountAlerts({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
+          {/* Seuls ces deux critères comptent la surface présumée d'une vente (`alertMatchesSale`). */}
+          {alertList.some(
+            (alert) => alert.min_surface_m2 != null || activeMinYield(alert.min_yield_pct) != null,
+          ) ? (
+            <p className="mt-5 text-sm leading-relaxed text-ink-soft">
+              {PRESUMED_SURFACE_CRITERIA_NOTE}
+            </p>
+          ) : null}
           {alertList.some((a) => a.is_active) && (
             <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3">
               <Button size="lg" disabled={evaluation.isPending} onClick={() => evaluation.mutate()}>
@@ -295,45 +304,39 @@ function AccountAlerts({ userId }: { userId: string }) {
           )}
         </section>
       )}
-      {zones.data && (
+      {zones.data && zones.data.zones.length > 0 && (
         <SplitSection
           id="watched-zones"
           title="Zones surveillées"
           className="mt-16 pb-0 lg:mt-24 lg:pb-0"
         >
-          {zones.data.zones.length === 0 ? (
-            <p className="text-ink-soft">Aucune zone enregistrée.</p>
-          ) : (
-            <ul className="divide-y divide-rule border-y border-rule">
-              {zones.data.zones.map((zone) => (
-                <li
-                  key={zone.id}
-                  className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5"
+          <p className="text-ink-soft">
+            Supprimer une zone met en pause les alertes qui lui sont liées.
+          </p>
+          <ul className="mt-6 divide-y divide-rule border-y border-rule">
+            {zones.data.zones.map((zone) => (
+              <li
+                key={zone.id}
+                className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5"
+              >
+                <h3 className="title-row">{zone.name}</h3>
+                <button
+                  type="button"
+                  className={DELETE_ACTION}
+                  disabled={mutation.isPending}
+                  onClick={() =>
+                    mutation.mutate({
+                      kind: "zone",
+                      zone,
+                      linkedAlerts: alertList.filter((a) => a.watched_zone_id === zone.id),
+                    })
+                  }
                 >
-                  <div>
-                    <h3 className="title-row">{zone.name}</h3>
-                    <p className="mt-1.5 text-ink-soft">
-                      Supprimer la zone met en pause les alertes qui lui sont liées.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className={DELETE_ACTION}
-                    disabled={mutation.isPending}
-                    onClick={() =>
-                      mutation.mutate({
-                        kind: "zone",
-                        zone,
-                        linkedAlerts: alertList.filter((a) => a.watched_zone_id === zone.id),
-                      })
-                    }
-                  >
-                    Supprimer la zone
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                  Supprimer la zone
+                </button>
+              </li>
+            ))}
+          </ul>
         </SplitSection>
       )}
     </PageShell>
@@ -380,19 +383,15 @@ function AlertRow({
     >
       <div>
         <h3 className="title-item">{alert.name}</h3>
-        <p className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
-          <span className="font-semibold">
+        {alert.is_active ? null : (
+          <p className="mt-4 font-semibold">
             <span
               aria-hidden
-              className={cn(
-                "mr-2.5 inline-block size-2.5 border-[1.5px] border-current",
-                alert.is_active && "border-gold bg-gold",
-              )}
+              className="mr-2.5 inline-block size-2.5 border-[1.5px] border-current"
             />
-            {alert.is_active ? "Active" : "En pause"}
-          </span>
-          <span className="text-ink-soft">{ALERT_FREQUENCY_LABELS[frequency]}</span>
-        </p>
+            En pause
+          </p>
+        )}
         <label className="mt-6 block max-w-80 text-sm font-semibold">
           Fréquence
           <select
@@ -432,15 +431,9 @@ function AlertRow({
         )}
         {yieldConflict ? <p className="mt-4 font-semibold">{yieldConflict}</p> : null}
         {queryNote ? <p className="mt-4 break-words text-ink-soft">{queryNote}</p> : null}
-        {/* Seuls ces deux critères comptent la surface présumée d'une vente (`alertMatchesSale`). */}
-        {alert.min_surface_m2 != null || activeMinYield(alert.min_yield_pct) != null ? (
-          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
-            {PRESUMED_SURFACE_CRITERIA_NOTE}
-          </p>
-        ) : null}
         {alert.last_evaluated_at ? (
           <p className="mt-4 text-ink-soft">
-            Dernière recherche : {formatDate(alert.last_evaluated_at)} ·{" "}
+            Dernière recherche le {formatDate(alert.last_evaluated_at)} :{" "}
             {alert.last_match_count === 0
               ? "aucune vente trouvée"
               : `${alert.last_match_count} vente${alert.last_match_count > 1 ? "s" : ""} trouvée${alert.last_match_count > 1 ? "s" : ""}`}
@@ -451,13 +444,12 @@ function AlertRow({
           <AlertEditForm
             alert={alert}
             busy={busy}
-            hasAnalysisAccess={hasAnalysisAccess}
             onCancel={onCancelEdit}
             onSubmit={(patch) => onAction({ kind: "edit", alert, patch })}
           />
         ) : (
           <div className="mt-7 flex flex-wrap items-center gap-x-7 gap-y-2">
-            <Link href={alertSalesPath(alert)} className={buttonClasses({ variant: "primary" })}>
+            <Link href={alertSalesPath(alert)} className={buttonClasses()}>
               Voir les ventes de cette alerte
               <span className="sr-only"> : {alert.name}</span>
             </Link>
@@ -490,20 +482,15 @@ function AlertRow({
 function AlertEditForm({
   alert,
   busy,
-  hasAnalysisAccess,
   onCancel,
   onSubmit,
 }: {
   alert: UserAlert;
   busy: boolean;
-  hasAnalysisAccess: boolean | undefined;
   onCancel: () => void;
   onSubmit: (patch: AlertPatch) => void;
 }) {
   const [name, setName] = useState(alert.name);
-  const [frequency, setFrequency] = useState<AlertFrequency>(
-    normalizeAlertFrequency(alert.alert_frequency),
-  );
   const [maxPrice, setMaxPrice] = useState(formatNumericInput(alert.max_price_eur));
   const [minSurface, setMinSurface] = useState(formatNumericInput(alert.min_surface_m2));
   const errorId = useId();
@@ -520,7 +507,6 @@ function AlertEditForm({
     if (priceError || surfaceError) return;
     onSubmit({
       name: name.trim() || alert.name,
-      alert_frequency: frequency,
       max_price_eur: priceUnchanged ? alert.max_price_eur : parseNumericInput(maxPrice),
       min_surface_m2: parseNumericInput(minSurface, "surface"),
     });
@@ -536,7 +522,7 @@ function AlertEditForm({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <div className="grid gap-x-8 gap-y-6 sm:grid-cols-3">
+      <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
         <div className="grid content-start gap-1">
           <label className="grid gap-1 text-sm font-semibold">
             Mise à prix maximale (€)
@@ -569,19 +555,6 @@ function AlertEditForm({
           </label>
           <FieldError id={`${errorId}-surface`} message={shownSurfaceError} />
         </div>
-        <label className="grid gap-1 text-sm font-semibold">
-          Fréquence
-          <select
-            className="field-line font-normal"
-            value={frequency}
-            onChange={(event) => setFrequency(event.target.value as AlertFrequency)}
-          >
-            <option value="daily" disabled={!hasAnalysisAccess && frequency !== "daily"}>
-              {ALERT_FREQUENCY_LABELS.daily}
-            </option>
-            <option value="weekly">{ALERT_FREQUENCY_LABELS.weekly}</option>
-          </select>
-        </label>
       </div>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="primary" disabled={busy}>

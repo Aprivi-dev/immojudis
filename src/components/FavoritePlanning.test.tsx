@@ -105,6 +105,9 @@ function renderPage() {
   );
 }
 
+/** Sous un favori sans rien d'enregistré : le lien vers « Mon dossier ». */
+const NOTE_LINK = "Noter mon statut sur la fiche";
+
 async function touchHeart() {
   renderPage();
   const heart = await screen.findByRole<HTMLButtonElement>("button", {
@@ -120,10 +123,10 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
     serveAdd();
     await touchHeart();
 
-    expect(await screen.findByText("Mon statut :")).toBeTruthy();
+    expect(await screen.findByText(NOTE_LINK)).toBeTruthy();
     expect(mocks.add).toHaveBeenCalledWith({ data: { saleId: "sale-1" } });
     expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(screen.queryByText("Débloquée, pas dans vos favoris")).toBeNull();
+    expect(screen.queryByText("Débloquée")).toBeNull();
     expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Mon planning");
   });
 
@@ -131,7 +134,7 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
     serveAdd();
     await touchHeart();
 
-    const status = await screen.findByText("Mon statut :");
+    const status = await screen.findByText(NOTE_LINK);
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement?.contains(status)).toBe(true);
     expect(screen.getByRole("article").contains(document.activeElement)).toBe(true);
@@ -153,7 +156,7 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
     fireEvent.click(heart);
     await act(async () => answer(list([FAVORITE])));
 
-    expect(await screen.findByText("Mon statut :")).toBeTruthy();
+    expect(await screen.findByText(NOTE_LINK)).toBeTruthy();
     expect(mocks.add).toHaveBeenCalledTimes(1);
     expect(mocks.track.mock.calls).toEqual([["favorite_added"]]);
   });
@@ -182,13 +185,13 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
       return { ok: true, removed: true, dossier: null };
     });
     await touchHeart();
-    await screen.findByText("Mon statut :");
+    await screen.findByText(NOTE_LINK);
     fireEvent.click(screen.getByRole("tab", { name: "Mes favoris" }));
     fireEvent.click(await screen.findByRole("button", { name: "Retirer des favoris" }));
     await screen.findByText("Aucun favori pour le moment");
     fireEvent.click(screen.getByRole("tab", { name: "Mon planning" }));
 
-    expect(await screen.findByText("Débloquée, pas dans vos favoris")).toBeTruthy();
+    expect(await screen.findByText("Débloquée")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ajouter aux favoris" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Retirer des favoris" })).toBeNull();
   });
@@ -217,6 +220,6 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
     await touchHeart();
 
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(refusal));
-    expect(screen.getByText("Débloquée, pas dans vos favoris")).toBeTruthy();
+    expect(screen.getByText("Débloquée")).toBeTruthy();
   });
 });

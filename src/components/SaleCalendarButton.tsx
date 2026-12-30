@@ -30,7 +30,14 @@ async function reportExport(saleId: string): Promise<void> {
  * enough to be exported; a refusal is shown here in words, not as a broken download. A signed-in
  * account also reports the download, so that it is measured per account (`reportExport`).
  */
-export function SaleCalendarButton({ saleId }: { saleId: string }) {
+export function SaleCalendarButton({
+  saleId,
+  notice = true,
+}: {
+  saleId: string;
+  /** Faux dans une liste qui donne déjà l'avertissement une fois pour toutes ses lignes. */
+  notice?: boolean;
+}) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -64,10 +71,12 @@ export function SaleCalendarButton({ saleId }: { saleId: string }) {
         <CalendarPlus className="size-4" aria-hidden />
         {pending ? "Préparation…" : "Ajouter à mon agenda"}
       </button>
-      <p className="mt-1 text-xs text-ink-soft">
-        Date issue de l’annonce, à vérifier auprès de l’avocat poursuivant. Le fichier ne se met pas
-        à jour si la date change.
-      </p>
+      {notice ? (
+        <p className="mt-1 text-xs text-ink-soft">
+          Date issue de l’annonce, à vérifier auprès de l’avocat poursuivant. Le fichier ne se met
+          pas à jour si la date change.
+        </p>
+      ) : null}
       {message ? (
         <p role="alert" className="mt-1 text-xs text-danger">
           {message}

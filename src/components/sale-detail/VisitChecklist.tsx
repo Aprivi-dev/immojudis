@@ -12,6 +12,7 @@ import {
   SALE_DETAIL_PIECES_HREF,
   VISIT_CHECKLIST_ID,
 } from "@/components/sale-detail/sale-detail-anchors";
+import { Fold } from "@/components/sale-detail/SaleDetailLayout";
 import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
 import { requestWorksBreakdownOpen } from "@/components/sale-detail/works-breakdown-open";
 import { trackProductEvent } from "@/lib/product-events";
@@ -61,7 +62,7 @@ const answerLineId = (key: VisitCheckKey) => `liste-visite-${key}`;
 type WorksFeedback = { line: string; outcome: WorksBreakdownAddition["outcome"]; click: number };
 
 /**
- * « Ma liste pour la visite » (étape « Démarches ») : rubriques repliées (`<details>` natifs) et
+ * « Ma liste pour la visite », repliée dans la partie « Démarches » : rubriques repliées (`<details>` natifs) et
  * bouton d'impression. Ouverte à quiconque voit la fiche complète (compte connecté, annonce
  * exemple) ; rien pour une vente passée, reportée ou annulée. Quand le détail des travaux existe,
  * les lignes du bien qui portent un poste l'y ajoutent, vide : le total et le budget ne changent pas.
@@ -97,8 +98,8 @@ export function VisitChecklist({
      * absent : aucune réponse par ligne.
      */
     lineAnswers?: (check: VisitCheckKey, textId: string) => ReactNode;
-    /** Le titre de la liste : il reçoit le focus quand ce qui l'avait disparaît. */
-    titleRef: Ref<HTMLHeadingElement>;
+    /** La ligne de la liste : elle reçoit le focus quand ce qui l'avait disparaît. */
+    titleRef: Ref<HTMLElement>;
   } | null;
 }) {
   // La liste démontée ne laisse pas sa désignation d'impression sur la page.
@@ -132,117 +133,117 @@ export function VisitChecklist({
   };
 
   return (
-    <section
+    <Fold
       id={VISIT_CHECKLIST_ID}
-      className={styles.card}
-      aria-labelledby="visit-checklist-title"
+      title={VISIT_CHECKLIST_TITLE}
+      summary={checklist.rubrics.map((rubric) => rubric.title).join(" · ")}
+      summaryRef={account?.titleRef}
     >
       <style>{printListStyle(VISIT_CHECKLIST_ID)}</style>
-      <div className={styles.cardHead}>
-        {/* Focalisable par le script seulement (`account.titleRef`). */}
-        <h3 id="visit-checklist-title" className="title-row" ref={account?.titleRef} tabIndex={-1}>
-          {VISIT_CHECKLIST_TITLE}
-        </h3>
+      <div className={styles.card}>
         <button
           type="button"
-          className="text-action print:hidden"
+          className="text-action justify-self-start print:hidden"
           onClick={() => printList(VISIT_CHECKLIST_ID)}
         >
           Imprimer la liste
         </button>
-      </div>
-      <p className={styles.muted}>{VISIT_CHECKLIST_INTRO}</p>
-      <p className={styles.checklistDate}>
-        <ChecklistLine line={checklist.date} hrefs={hrefs} />
-      </p>
-      {account?.notice}
-      <div className={styles.checklistRubrics}>
-        {checklist.rubrics.map((rubric) => (
-          <details
-            key={rubric.id}
-            className={styles.checklistRubric}
-            onToggle={(event) => {
-              // Les rubriques ouvertes par « Imprimer la liste » ne sont pas une ouverture.
-              if (event.currentTarget.open && !isPrintingList(VISIT_CHECKLIST_ID)) {
-                reportVisitChecklistOpened(sale.id);
-              }
-            }}
-          >
-            <summary className="ruled-link">{rubric.title}</summary>
-            <ul>
-              {rubric.lines.map((line) => {
-                const works = worksPanel ? line.works : undefined;
-                const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
-                const worksAction = works ? (
-                  <button
-                    type="button"
-                    className={styles.checklistAction}
-                    aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
-                    onClick={() => addWorksPost(line.text, works)}
-                  >
-                    {VISIT_WORKS_ADD_LABEL}
-                  </button>
-                ) : null;
-                return (
-                  <li key={line.text}>
-                    {line.check ? (
-                      // La même structure avec ou sans réponses : l'arrivée du dossier ne démonte pas
-                      // « Ajouter au détail des travaux ». Sans réponses, le texte et le bouton restent
-                      // sur la même ligne.
-                      <div className={lineAnswers ? styles.checklistAnswerLine : undefined}>
-                        <span
-                          id={answerLineId(line.check)}
-                          className={lineAnswers ? styles.checklistAnswerText : undefined}
-                        >
+        <p className={styles.muted}>{VISIT_CHECKLIST_INTRO}</p>
+        <p className={styles.checklistDate}>
+          <ChecklistLine line={checklist.date} hrefs={hrefs} />
+        </p>
+        {account?.notice}
+        <div className={styles.checklistRubrics}>
+          {checklist.rubrics.map((rubric) => (
+            <details
+              key={rubric.id}
+              className={styles.checklistRubric}
+              onToggle={(event) => {
+                // Les rubriques ouvertes par « Imprimer la liste » ne sont pas une ouverture.
+                if (event.currentTarget.open && !isPrintingList(VISIT_CHECKLIST_ID)) {
+                  reportVisitChecklistOpened(sale.id);
+                }
+              }}
+            >
+              <summary className="ruled-link">{rubric.title}</summary>
+              <ul>
+                {rubric.lines.map((line) => {
+                  const works = worksPanel ? line.works : undefined;
+                  const feedback = worksFeedback?.line === line.text ? worksFeedback : null;
+                  const worksAction = works ? (
+                    <button
+                      type="button"
+                      className={styles.checklistAction}
+                      aria-label={`${VISIT_WORKS_ADD_LABEL} : ${visitWorksPostName(works)}`}
+                      onClick={() => addWorksPost(line.text, works)}
+                    >
+                      {VISIT_WORKS_ADD_LABEL}
+                    </button>
+                  ) : null;
+                  return (
+                    <li key={line.text}>
+                      {line.check ? (
+                        // La même structure avec ou sans réponses : l'arrivée du dossier ne démonte pas
+                        // « Ajouter au détail des travaux ». Sans réponses, le texte et le bouton restent
+                        // sur la même ligne.
+                        <div className={lineAnswers ? styles.checklistAnswerLine : undefined}>
+                          <span
+                            id={answerLineId(line.check)}
+                            className={lineAnswers ? styles.checklistAnswerText : undefined}
+                          >
+                            <ChecklistLine line={line} hrefs={hrefs} />
+                          </span>
+                          {lineAnswers?.(line.check, answerLineId(line.check))}
+                          {worksAction}
+                        </div>
+                      ) : (
+                        <>
                           <ChecklistLine line={line} hrefs={hrefs} />
-                        </span>
-                        {lineAnswers?.(line.check, answerLineId(line.check))}
-                        {worksAction}
-                      </div>
-                    ) : (
-                      <>
-                        <ChecklistLine line={line} hrefs={hrefs} />
-                        {worksAction}
-                      </>
-                    )}
-                    {works ? (
-                      <>
-                        {/* Présente et vide avant le clic : seul le retour de la ligne cliquée s'y
+                          {worksAction}
+                        </>
+                      )}
+                      {works ? (
+                        <>
+                          {/* Présente et vide avant le clic : seul le retour de la ligne cliquée s'y
                             écrit. Chaque clic le réécrit (`key`) : un même retour est réannoncé. */}
-                        <p role="status" className={`${styles.muted} pb-2 empty:pb-0 print:hidden`}>
-                          {feedback ? (
-                            <span key={feedback.click}>
-                              {visitWorksMessage(feedback.outcome, works)}
-                              {feedback.outcome === "added" ? (
-                                <>
-                                  {" "}
-                                  <a
-                                    href={hrefs.works}
-                                    className={styles.checklistLink}
-                                    onClick={requestWorksBreakdownOpen}
-                                  >
-                                    {VISIT_WORKS_OPEN_LABEL}
-                                  </a>
-                                </>
-                              ) : null}
-                            </span>
-                          ) : null}
-                        </p>
-                      </>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </details>
-        ))}
+                          <p
+                            role="status"
+                            className={`${styles.muted} pb-2 empty:pb-0 print:hidden`}
+                          >
+                            {feedback ? (
+                              <span key={feedback.click}>
+                                {visitWorksMessage(feedback.outcome, works)}
+                                {feedback.outcome === "added" ? (
+                                  <>
+                                    {" "}
+                                    <a
+                                      href={hrefs.works}
+                                      className={styles.checklistLink}
+                                      onClick={requestWorksBreakdownOpen}
+                                    >
+                                      {VISIT_WORKS_OPEN_LABEL}
+                                    </a>
+                                  </>
+                                ) : null}
+                              </span>
+                            ) : null}
+                          </p>
+                        </>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ))}
+        </div>
+        <p className={styles.muted}>{checklist.footer}</p>
+        <p className={styles.muted}>
+          <Link href={VISIT_GUIDE.href} className={styles.checklistLink}>
+            {VISIT_GUIDE.label}
+          </Link>
+        </p>
       </div>
-      <p className={styles.muted}>{checklist.footer}</p>
-      <p className={styles.muted}>
-        <Link href={VISIT_GUIDE.href} className={styles.checklistLink}>
-          {VISIT_GUIDE.label}
-        </Link>
-      </p>
-    </section>
+    </Fold>
   );
 }

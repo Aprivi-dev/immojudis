@@ -95,6 +95,11 @@ function range<T extends string | number>(
   return null;
 }
 
+/** « 01/03/2027 à 31/03/2027 », « dès 01/03/2027 »… ; `null` sans date choisie. */
+export function saleDateRangeLabel(min: string | undefined, max: string | undefined) {
+  return range(min || undefined, max || undefined, formatNumericDate);
+}
+
 /**
  * Les critères actifs sous forme de puces retirables, pour l'état « aucun résultat » : la
  * personne voit ce qui l'empêche de trouver une vente et le retire en un geste. Le tri, la
@@ -146,7 +151,7 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
       minBaths: undefined,
     },
   );
-  const dates = range(search.minSaleDate, search.maxSaleDate, formatNumericDate);
+  const dates = saleDateRangeLabel(search.minSaleDate, search.maxSaleDate);
   add("saleDate", dates && `Vente ${dates}`, { minSaleDate: undefined, maxSaleDate: undefined });
   add("occupancy", search.occupancy && `Occupation : ${occupancyLabel(search.occupancy)}`, {
     occupancy: undefined,
@@ -155,9 +160,13 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   add("dpe", search.dpeClasses?.length ? `DPE ${search.dpeClasses.join("/")}` : null, {
     dpeClasses: undefined,
   });
-  add("minScore", search.minScore != null ? `Score ≥ ${plain(search.minScore)}` : null, {
-    minScore: undefined,
-  });
+  add(
+    "minScore",
+    search.minScore != null ? `Score d’investissement ≥ ${plain(search.minScore)}` : null,
+    {
+      minScore: undefined,
+    },
+  );
   add(
     "maxPricePerM2",
     search.maxPricePerM2 != null ? `≤ ${plain(search.maxPricePerM2)}\u00a0€/m²` : null,

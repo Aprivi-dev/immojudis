@@ -152,7 +152,7 @@ function VisitorActions() {
   return (
     <>
       <Link href="/login" prefetch={false} className={headerButtonClasses("quiet")}>
-        Connexion
+        Se connecter
       </Link>
       <Link href="/login?mode=investor" prefetch={false} className={headerButtonClasses("primary")}>
         Créer un compte

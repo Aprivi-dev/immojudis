@@ -278,20 +278,14 @@ describe("useful public discovery", () => {
         />
       </QueryClientProvider>,
     );
-    // Titre court de la fiche ; la surface y figure, la ligne dessous dit le département et les
-    // chambres, et la fiche technique la date, le type de vente (avec l'échéance) et les pièces.
+    // Titre court de la fiche ; la surface y figure, la ligne dessous dit le département, le type de
+    // vente, les pièces et les chambres, et la fiche technique la date avec son échéance.
     expect(screen.getByRole("heading", { name: "Appartement de 60 m² à Bordeaux" })).toBeTruthy();
-    expect(screen.getByText(/Gironde \(33\) · 2 chambres/)).toBeTruthy();
+    expect(screen.getByText(/Gironde \(33\) · Au tribunal · 3 pièces · 2 chambres/)).toBeTruthy();
     const facts = container.querySelector("dl")!;
-    expect([...facts.querySelectorAll("dt")].map((term) => term.textContent)).toEqual([
-      "Vente le",
-      "Au tribunal",
-      "Pièces",
-    ]);
+    expect([...facts.querySelectorAll("dt")].map((term) => term.textContent)).toEqual(["Vente le"]);
     const values = [...facts.querySelectorAll("dd")].map((value) => value.textContent);
-    expect(values[0]).toBe("1 oct. 991er octobre 2099");
-    expect(values[1]).toMatch(/jours · heure à confirmer$/);
-    expect(values[2]).toBe("3");
+    expect(values[0]).toMatch(/^1 oct\. 991er octobre 2099.*jours · heure à confirmer$/);
     expect(screen.getByRole("button", { name: "Définition : mise à prix" })).toBeTruthy();
     expect(screen.getByText("mise à prix").className).not.toContain("text-xs");
     expect(screen.getAllByText(/oct/i).length).toBeGreaterThan(0);
@@ -306,11 +300,8 @@ describe("useful public discovery", () => {
       expect(container.textContent).not.toContain(text);
     }
     expect(container.querySelector('[class*="blur-"]')).toBeNull();
-    expect(
-      screen.getByText(
-        "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
-      ),
-    ).toBeTruthy();
+    // Ce que donne le compte gratuit est dit une fois, au-dessus de la liste.
+    expect(container.textContent).not.toMatch(/gratuit/i);
   });
 
   it("titles the card with the sale page's short heading, with a clean fallback", () => {
@@ -358,32 +349,6 @@ describe("useful public discovery", () => {
     expect(screen.getByText("Localisation à préciser").parentElement?.textContent).toMatch(
       /^Localisation à préciser · /,
     );
-  });
-
-  it("keeps the old reassurance on a locked sale that cannot be unlocked (no fee regime: domanial)", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ListingCard
-          sale={
-            {
-              id: "sale-state",
-              city: "Lyon",
-              property_type: "apartment",
-              sale_venue_type: "state",
-              media: [],
-            } as unknown as AuctionSale
-          }
-          returnTo="/sales"
-          locked
-          analysisLocked={false}
-          active={false}
-          onHover={vi.fn()}
-          onSelect={vi.fn()}
-        />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByText("Fiche complète avec un compte gratuit")).toBeTruthy();
-    expect(screen.queryByText(/première fiche que vous ouvrez|une vente à débloquer/)).toBeNull();
   });
 
   it("montre « Annonce bien renseignée » sur la carte, liste publique comprise", async () => {
@@ -454,24 +419,20 @@ describe("useful public discovery", () => {
         sale_venue_type: "notary",
         sale_verification_status: "verified",
       });
-      expect(screen.getByText(/surface non communiquée/)).toBeTruthy();
+      expect(screen.getByText(/Chez le notaire · surface non précisée/i)).toBeTruthy();
       expect(screen.queryByRole("button", { name: /à vérifier/ })).toBeNull();
-      expect(facts(container)["Chez le notaire"]).toMatch(/^J-\d+$/);
-      expect(facts(container).Surface).toBe("n.c.");
+      expect(screen.getByTestId("card-countdown").textContent).toMatch(/^J-\d+$/);
+      expect(facts(container).Occupation).toBe("Non précisée");
     });
 
     it("dit les pièces au visiteur et l'occupation à l'abonné ; la surface seulement si le titre ne la dit pas", () => {
       let view = renderCard({ rooms_count: 4 }, { locked: true, analysisLocked: false });
-      expect(facts(view.container)).toMatchObject({
-        "Vente le": "20 janv. 9920 janvier 2099",
-        Pièces: "4",
-      });
-      expect(facts(view.container)).not.toHaveProperty("Surface");
+      expect(facts(view.container)["Vente le"]).toMatch(/^20 janv\. 9920 janvier 2099/);
+      expect(Object.keys(facts(view.container))).toEqual(["Vente le"]);
+      expect(view.container.textContent).toContain("· 4 pièces");
       cleanup();
       view = renderCard({ rooms_count: 4 }, { locked: false, analysisLocked: true });
-      expect(Object.keys(facts(view.container))).toEqual(
-        expect.arrayContaining(["Vente le", "Pièces"]),
-      );
+      expect(Object.keys(facts(view.container))).toEqual(["Vente le"]);
       cleanup();
       view = renderCard({ rooms_count: 4, occupancy_status: "libre" });
       expect(facts(view.container)).toMatchObject({ Occupation: "Libre" });
@@ -499,9 +460,9 @@ describe("useful public discovery", () => {
       },
     );
 
-    it("dessine la mise à prix en points, à l'échelle de la liste, sauf si elle est en vérification", () => {
-      const strip = (projections?: AiReviewProjectionReadModel[]) => {
-        const { container } = render(
+    it("n'explique la mise à prix que sur la carte qui en porte l'aide", () => {
+      const help = (explainPrice?: boolean) => {
+        render(
           <QueryClientProvider client={new QueryClient()}>
             <ListingCard
               sale={cardSale({ starting_price_eur: 60_000 })}
@@ -509,32 +470,17 @@ describe("useful public discovery", () => {
               locked={false}
               analysisLocked={false}
               active={false}
-              pointValue={1_000}
+              explainPrice={explainPrice}
               onHover={vi.fn()}
               onSelect={vi.fn()}
-              aiReviewProjections={projections}
             />
           </QueryClientProvider>,
         );
-        const width = container.querySelector("svg[shape-rendering]")?.getAttribute("width");
+        const found = screen.queryByRole("button", { name: "Définition : mise à prix" }) !== null;
         cleanup();
-        return width;
+        return found;
       };
-      // 60 points en colonnes de 10 : 6 colonnes de 4 px, séparées de 2 px.
-      expect(strip()).toBe("34");
-      expect(
-        strip([
-          {
-            auction_sale_id: "card",
-            field_key: "sale.starting_price_eur",
-            review_state: "unresolved",
-            citation_status: "not_required",
-            is_publishable: false,
-            source_name: "Source",
-            source_url: "https://a.fr/1",
-          } as unknown as AiReviewProjectionReadModel,
-        ]),
-      ).toBeUndefined();
+      expect([help(), help(true), help(false)]).toEqual([true, true, false]);
     });
 
     it("montre le prix au m² de la mise à prix quand la surface est publiée, et seulement alors", () => {
@@ -761,40 +707,11 @@ describe("useful public discovery", () => {
     });
   });
 
-  it("offers a working example instead of fabricated statistics", () => {
-    const { container } = render(
-      <SearchStatisticsPanel
-        statistics={buildSearchStatistics([])}
-        locked
-        dpeLocked
-        loading={false}
-        dpeExplorerLoading={false}
-        dpeExplorerError={null}
-        dpeExplorerRequested={false}
-        onLoadDpeExplorer={vi.fn()}
-      />,
-    );
-    expect(
-      screen
-        .getByRole("link", { name: "Essayer une analyse complète sans compte" })
-        .getAttribute("href"),
-    ).toBe("/annonce-exemple");
-    // Formule du compte gratuit pour un visiteur (décision du propriétaire du 09/12/2026).
-    expect(container.textContent).toContain(
-      "et le détail de la première fiche que vous ouvrez une fois connecté. Analyse ouvre toutes les ventes",
-    );
-    expect(container.textContent).not.toContain("que vous débloquez");
-    expect(container.textContent).not.toContain("148 000");
-    expect(container.textContent).not.toContain("76/100");
-    expect(container.querySelector('[class*="blur-"]')).toBeNull();
-  });
-
   it("requests the DPE explorer only when the user activates it", () => {
     const onLoadDpeExplorer = vi.fn();
     render(
       <SearchStatisticsPanel
         statistics={buildSearchStatistics([])}
-        locked={false}
         dpeLocked={false}
         loading={false}
         dpeExplorerLoading={false}
@@ -804,7 +721,7 @@ describe("useful public discovery", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Explorer DPE" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voir les ventes avec DPE" }));
     expect(onLoadDpeExplorer).toHaveBeenCalledOnce();
   });
 
@@ -1102,7 +1019,7 @@ describe("result cards off screen", () => {
     expect(cards).toHaveLength(2);
     for (const card of cards) {
       expect(card.className).toContain("[content-visibility:auto]");
-      expect(card.className).toContain("[contain-intrinsic-size:none_auto_26rem]");
+      expect(card.className).toContain("[contain-intrinsic-size:none_auto_22rem]");
     }
     expect(document.getElementById("sale-card-sale-a")).toBeTruthy();
     expect(cards[0].contains(document.getElementById("sale-card-sale-a"))).toBe(true);
@@ -1111,7 +1028,7 @@ describe("result cards off screen", () => {
 });
 
 describe("the free unlock on the cards of a Découverte account", () => {
-  const ACCOUNT_LINE = "Gratuit, sans carte bancaire · une vente à débloquer";
+  const ACCOUNT_LINE = "Votre compte gratuit comprend une vente à débloquer.";
   const renderForDiscoveryAccount = (
     sales: AuctionSale[],
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -1151,29 +1068,29 @@ describe("the free unlock on the cards of a Découverte account", () => {
     expect(await screen.findAllByText("Débloquée")).toHaveLength(1);
     const cards = screen.getAllByRole("article");
     expect(cards[1].textContent).toContain("Débloquée");
-    // La carte entière mène à la fiche : « Voir le détail » ne s'écrit plus en bas de carte.
-    expect(cards[1].textContent).not.toContain("Voir le détail");
     expect(cards[0].textContent).not.toContain("Débloquée");
-    expect(cards[0].textContent).toContain(ACCOUNT_LINE);
+    // La promesse se dit une fois, au-dessus de la liste.
+    expect(screen.getAllByText(ACCOUNT_LINE)).toHaveLength(1);
+    expect(cards[0].textContent).not.toContain("débloquer");
     expect(document.body.textContent).not.toContain("Analyse détaillée avec l’offre Analyse");
   });
 
-  it("sells the unlocks on the sales that have a fee regime (court, notary), not on a domanial sale", async () => {
+  it("offers the unlock when a sale of the page has a fee regime (court, notary), not for domanial sales alone", async () => {
     setAuthenticatedUser("user-a");
     testState.favoriteQuery.in.mockResolvedValue({ data: [], error: null });
     testState.unlocksOverview.mockResolvedValue({ status: { remaining: 1 }, sales: [] });
 
-    renderForDiscoveryAccount([
-      tribunalSale("sale-a"),
-      { ...sale("sale-b"), sale_venue_type: "notary" } as unknown as AuctionSale,
-      { ...sale("sale-c"), sale_venue_type: "state" } as unknown as AuctionSale,
-    ]);
+    const venue = (id: string, sale_venue_type: string) =>
+      ({ ...sale(id), sale_venue_type }) as unknown as AuctionSale;
 
-    expect(await screen.findAllByText(ACCOUNT_LINE)).toHaveLength(2);
-    const cards = screen.getAllByRole("article");
-    expect(cards[0].textContent).toContain(ACCOUNT_LINE);
-    expect(cards[1].textContent).toContain(ACCOUNT_LINE);
-    expect(cards[2].textContent).not.toContain("une vente à débloquer");
+    renderForDiscoveryAccount([venue("sale-b", "notary"), venue("sale-c", "state")]);
+    expect(await screen.findAllByText(ACCOUNT_LINE)).toHaveLength(1);
+    cleanup();
+
+    testState.unlocksOverview.mockClear();
+    renderForDiscoveryAccount([venue("sale-c", "state")]);
+    await waitFor(() => expect(testState.unlocksOverview).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(ACCOUNT_LINE)).toBeNull());
   });
 
   it("does not ask for the unlocks of a visitor or of an Analyse account", async () => {
@@ -1198,7 +1115,7 @@ describe("the free unlock on the cards of a Découverte account", () => {
 
     // La pastille prouve que la réponse est affichée.
     await screen.findByText("Débloquée");
-    expect(document.body.textContent).not.toMatch(/Gratuit|à débloquer|Voir le détail/);
+    expect(document.body.textContent).not.toMatch(/gratuit|à débloquer/i);
   });
 
   it("promises nothing until the unlocks are read, then only what they say", async () => {
@@ -1210,7 +1127,7 @@ describe("the free unlock on the cards of a Découverte account", () => {
     renderForDiscoveryAccount([tribunalSale("sale-a")]);
 
     await waitFor(() => expect(testState.unlocksOverview).toHaveBeenCalled());
-    expect(screen.getByRole("article").textContent).not.toContain("Gratuit");
+    expect(document.body.textContent).not.toMatch(/gratuit/i);
     answer({ status: { remaining: 1 }, sales: [] });
     expect(await screen.findByText(ACCOUNT_LINE)).toBeTruthy();
   });

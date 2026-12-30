@@ -16,7 +16,6 @@ import { Badge } from "@/components/ui/primitives";
 import { getDisplaySurface } from "@/lib/surface";
 import { SaleVisual } from "@/components/SaleVisual";
 import { ListingPhoto } from "@/components/ListingPhoto";
-import { PointStrip } from "@/components/PointStrip";
 import { isPhotoMirrorUrl, photoMirrorForCard } from "@/lib/photo-mirror";
 import { propertyImages, shouldRejectRenderedPropertyImage } from "@/lib/sale-media";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,13 +38,13 @@ import {
   FAVORITE_REMOVE_LABEL,
 } from "@/components/favorite-feedback";
 import { formatPrice, formatPricePerM2, occupancyLabel } from "@/lib/format";
+import { counted } from "@/lib/format/counted";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import { saleHeading } from "@/lib/sale-heading";
 import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import {
-  LISTING_DETAIL_LINE,
   listingAccessLine,
   listingDate,
   listingDepartmentLine,
@@ -132,7 +131,6 @@ export const ListingCard = memo(function ListingCard({
   returnTo,
   eagerImage = false,
   locked,
-  verifying = false,
   analysisLocked,
   active,
   onHover,
@@ -151,7 +149,7 @@ export const ListingCard = memo(function ListingCard({
   dossier = null,
   lastChange = null,
   excludedNote,
-  pointValue,
+  explainPrice = true,
   onFavoriteChange,
 }: {
   sale: AuctionSale;
@@ -163,11 +161,9 @@ export const ListingCard = memo(function ListingCard({
   lastChange?: DescribedSaleChange | null;
   /** Ligne sous le titre (/sales : « Contraire à vos choix : … » des points à écarter du compte). */
   excludedNote?: React.ReactNode;
-  /** Valeur d'un point de la mise à prix dessinée (en euros), la même pour toute la liste ; absente, pas de dessin. */
-  pointValue?: number;
+  /** L'aide « mise à prix » à côté du prix : une liste longue ne la garde que sur une carte. */
+  explainPrice?: boolean;
   locked: boolean;
-  /** Compte reconnu, liste publique gardée le temps de la vérification : ligne d'accès neutre. */
-  verifying?: boolean;
   analysisLocked: boolean;
   active: boolean;
   onHover: (saleId: string | null) => void;
@@ -182,7 +178,7 @@ export const ListingCard = memo(function ListingCard({
   initialFavorite?: boolean;
   /** Le compte a débloqué cette vente (déblocage du compte gratuit) : pastille « Débloquée ». */
   unlocked?: boolean;
-  /** Le déblocage gratuit du compte est lu et n'a pas servi : la ligne d'accès peut le promettre. */
+  /** Le déblocage gratuit du compte est lu et n'a pas servi : la carte le dit (`listingAccessLine`). */
   freeUnlockAvailable?: boolean;
   /** La vente est une pépite publiable : pastille « Pépite » sur la photo, mot ajouté au nom du lien. */
   pepite?: boolean;
@@ -201,7 +197,7 @@ export const ListingCard = memo(function ListingCard({
   const detailLink = useSaleDetailLink(sale.id, returnTo);
   const openFeeRegimes = useFeeRegimes()?.open;
   // L'occupation n'est montrée qu'à qui y a droit (offre Analyse, vente débloquée comprise via la
-  // liste connectée) : sinon la case du milieu dit les pièces.
+  // liste connectée).
   const premiumLocked = locked || analysisLocked;
   const viewed = !locked && isViewed(sale.id);
   const listingReview = { aiReviewProjections, aiReviewStatus };
@@ -240,18 +236,6 @@ export const ListingCard = memo(function ListingCard({
   );
   const headingHasSurface = !surfaceReviewField && seoSurface(sale.app_surface_m2) != null;
   const departmentLine = listingDepartmentLine(sale, listingReview);
-  const roomsCount = roomsReview.blocked ? null : sale.rooms_count;
-  const roomSummary =
-    roomsCount != null
-      ? `${roomsCount} pièce${roomsCount === 1 ? "" : "s"}`
-      : !roomsReview.blocked && sale.bedrooms_count != null
-        ? `${sale.bedrooms_count} ch.`
-        : null;
-  // Visiteur et offre Découverte : la case du milieu dit les pièces, la ligne du lieu les chambres.
-  const bedroomSummary =
-    roomsReview.blocked || sale.bedrooms_count == null
-      ? null
-      : `${sale.bedrooms_count} chambre${sale.bedrooms_count === 1 ? "" : "s"}`;
   const occupancyText = sale.occupancy_status ? occupancyLabel(sale.occupancy_status) : null;
   const occupancyTone =
     occupancyText === "Libre"
@@ -266,30 +250,33 @@ export const ListingCard = memo(function ListingCard({
     sourceUrl: sale.source_url,
     showSourceLink: false,
   } as const;
-  const surfaceFact = surfaceReviewField ? (
-    <AiReviewField fieldKey={surfaceReviewField} fallback="À confirmer" {...review}>
-      {displaySurface.value != null ? keepUnitsTogether(displaySurface.label) : "n.c."}
+  // Le titre dit la surface quand elle est publiée ; sinon la ligne du lieu dit ce qu'on en sait.
+  const surfaceFact = headingHasSurface ? null : surfaceReviewField ? (
+    <AiReviewField fieldKey={surfaceReviewField} fallback="Surface à confirmer" {...review}>
+      {keepUnitsTogether(displaySurface.label)}
     </AiReviewField>
   ) : displaySurface.value != null ? (
     keepUnitsTogether(displaySurface.label)
   ) : (
-    "n.c."
+    "surface non précisée"
   );
   const roomsFact = roomsReview.blocked ? (
-    <AiReviewField fieldKey="property.rooms_count" fallback="À confirmer" {...review}>
-      {sale.rooms_count != null ? String(sale.rooms_count) : "n.c."}
+    <AiReviewField fieldKey="property.rooms_count" fallback="Pièces à confirmer" {...review}>
+      {null}
     </AiReviewField>
   ) : sale.rooms_count != null ? (
-    String(sale.rooms_count)
-  ) : (
-    "n.c."
-  );
+    counted(sale.rooms_count, "pièce")
+  ) : null;
+  const bedroomsFact =
+    roomsReview.blocked || sale.bedrooms_count == null
+      ? null
+      : counted(sale.bedrooms_count, "chambre");
   const occupancyFact = occupancyText ? (
     <AiReviewField fieldKey="property.occupancy_status" {...review}>
       {occupancyText}
     </AiReviewField>
   ) : (
-    "n.c."
+    "Non précisée"
   );
   const date = listingDate(sale);
   const dateFact = (
@@ -297,18 +284,15 @@ export const ListingCard = memo(function ListingCard({
       {stateListing ? stateListing.label : (date.shortDay ?? date.text)}
     </AiReviewField>
   );
-  const dateLead = !stateListing && date.closing && !blocked.date ? "Clôture le" : "Vente le";
-  // La ligne d'accès n'apparaît que lorsqu'elle dit quelque chose de propre à la vente :
-  // « Voir le détail » répète le lien.
+  // Sans jour à montrer, le texte se suffit (« Vente passée », « Procédure à venir ») : pas de « Vente le ».
+  const dayShown = !stateListing && date.narrowDay != null;
+  const dateLead = blocked.date || !dayShown ? "Vente" : date.closing ? "Clôture le" : "Vente le";
   const accessLine = listingAccessLine(sale, {
-    locked,
     analysisLocked,
     unlocked,
     freeUnlockAvailable,
-    verifying,
     openFeeRegimes,
   });
-  const showAccessLine = accessLine !== LISTING_DETAIL_LINE;
 
   return (
     <article
@@ -318,7 +302,7 @@ export const ListingCard = memo(function ListingCard({
       onBlurCapture={() => onHover(null)}
       // Une ligne entre deux filets ; survolée (ou survolée sur la carte), son fond passe à l'ivoire.
       data-active={active || undefined}
-      className={`${styles.lot} group [contain-intrinsic-size:none_auto_26rem] lg:[contain-intrinsic-size:none_auto_14rem] [content-visibility:auto]`}
+      className={`${styles.lot} group [contain-intrinsic-size:none_auto_22rem] lg:[contain-intrinsic-size:none_auto_10.5rem] [content-visibility:auto]`}
     >
       <div className={styles.frame}>
         <Link
@@ -374,17 +358,17 @@ export const ListingCard = memo(function ListingCard({
                   <span>Localisation à préciser</span>
                 ) : null,
                 departmentLine,
-                headingHasSurface || displaySurface.value != null || surfaceReviewField
-                  ? null
-                  : "surface non communiquée",
-                premiumLocked ? bedroomSummary : roomSummary,
+                saleTypeBadgeLabel(sale),
+                surfaceFact,
+                roomsFact,
+                bedroomsFact,
               ])}
             </p>
             <dl className={styles.terms} data-testid="card-facts">
               <div>
-                <dt>{dateLead}</dt>
+                <dt className={dayShown || blocked.date ? undefined : "sr-only"}>{dateLead}</dt>
                 <dd>
-                  {!stateListing && date.narrowDay ? (
+                  {dayShown ? (
                     <AiReviewField fieldKey="sale.sale_date" {...review}>
                       <span aria-hidden>{date.narrowDay}</span>
                       <span className="sr-only">{date.text}</span>
@@ -392,33 +376,21 @@ export const ListingCard = memo(function ListingCard({
                   ) : (
                     dateFact
                   )}
+                  {/* Le compte à rebours ne s'écrit qu'après l'hydratation (il lit l'heure du navigateur) :
+                    sa place est réservée, il ne déplace rien en arrivant (CLS). */}
+                  <span
+                    className={`${styles.countdown} ${locked ? styles.countdownLong : ""}`}
+                    data-testid="card-countdown"
+                  >
+                    <SaleCountdown
+                      sale={reviewed}
+                      precisionUnknown={locked}
+                      omitPast={!stateListing && date.past}
+                    />
+                  </span>
                 </dd>
               </div>
-              {/* Le compte à rebours ne s'écrit qu'après l'hydratation (il lit l'heure du navigateur) : la
-                feuille de style réserve sa ligne, rien ne descend à son arrivée (CLS). */}
-              <div>
-                <dt>{saleTypeBadgeLabel(sale)}</dt>
-                <dd data-testid="card-countdown">
-                  <SaleCountdown
-                    sale={reviewed}
-                    precisionUnknown={locked}
-                    omitPast={!stateListing && date.past}
-                  />
-                </dd>
-              </div>
-              {/* La surface est dans le titre ; elle n'a sa case que lorsqu'il ne la dit pas. */}
-              {headingHasSurface ? null : (
-                <div>
-                  <dt>Surface</dt>
-                  <dd>{surfaceFact}</dd>
-                </div>
-              )}
-              {premiumLocked ? (
-                <div>
-                  <dt>Pièces</dt>
-                  <dd>{roomsFact}</dd>
-                </div>
-              ) : (
+              {premiumLocked ? null : (
                 <div>
                   <dt>Occupation</dt>
                   <dd className={occupancyTone}>{occupancyFact}</dd>
@@ -434,28 +406,21 @@ export const ListingCard = memo(function ListingCard({
             </p>
             <p className="mt-1 text-caption text-ink-soft tabular-nums">
               {withSeparators([
-                stateSaleWithoutPrice(sale) ? null : (
+                stateSaleWithoutPrice(sale) ? null : explainPrice ? (
                   <Terme terme="mise-a-prix" placement="top">
                     mise à prix
                   </Terme>
+                ) : (
+                  "mise à prix"
                 ),
                 startingPricePerM2 != null
                   ? keepUnitsTogether(formatPricePerM2(startingPricePerM2))
                   : null,
               ])}
             </p>
-            {pointValue != null && reviewed.starting_price_eur ? (
-              <PointStrip
-                segments={[{ points: reviewed.starting_price_eur / pointValue }]}
-                className="mt-3 max-w-full"
-              />
-            ) : null}
           </div>
           <div className={styles.more}>
-            {/* Repère « Annonce bien renseignée » (palier haut du classement par complétude) : sa réserve
-              et le lien vers /classement-des-annonces s'ouvrent avec le bouton « i ». */}
-            <WellInformedBadge sale={sale} />
-            {showAccessLine ? <p className="text-caption text-ink-soft">{accessLine}</p> : null}
+            {accessLine ? <p className="text-caption text-ink-soft">{accessLine}</p> : null}
             {lastChange ? (
               <p
                 className="flex items-start gap-1.5 text-caption font-semibold text-warning"
@@ -517,6 +482,11 @@ export const ListingCard = memo(function ListingCard({
                   initialFavorite={initialFavorite}
                   onChange={onFavoriteChange}
                 />
+              </span>
+              {/* Repère « Annonce bien renseignée » (palier haut du classement par complétude) : sa réserve
+                et le lien vers /classement-des-annonces s'ouvrent avec le bouton « i ». */}
+              <span className={styles.badge}>
+                <WellInformedBadge sale={sale} />
               </span>
             </div>
           </div>

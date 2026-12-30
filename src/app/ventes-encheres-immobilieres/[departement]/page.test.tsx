@@ -58,6 +58,11 @@ function params(slug: string) {
 }
 
 const THREE = [sale("a"), sale("b", { propertyType: "house" }), sale("c", { city: "Mérignac" })];
+/** Plus de ventes que la liste n'en montre : les répartitions par type et par commune s'affichent. */
+const withMore = (first: DepartmentSaleInput[], more = first[0]) => [
+  ...first,
+  ...Array.from({ length: 30 }, (_, index) => ({ ...more, id: `x${index}` })),
+];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -185,10 +190,9 @@ describe("page d'un département : indexation", () => {
     expect(metadata.robots).toBeUndefined();
     expect(String(metadata.description)).toContain("Aucune vente");
     const { container } = render(await Page(params("martinique")));
-    expect(container.textContent).toContain("Aucune vente à venir n’est référencée");
-    expect(
-      screen.getByRole("region", { name: "Les adjudications en Martinique depuis 2014" }),
-    ).toBeTruthy();
+    expect(container.querySelector("h1")?.textContent).toMatch(/^Aucune vente immobilière/);
+    expect(screen.queryByRole("region", { name: "Les prochaines ventes" })).toBeNull();
+    expect(screen.getByText("Adjudications en Martinique depuis 2014")).toBeTruthy();
   });
 
   it("passe en noindex, follow sans vente ni historique, et reste servie", async () => {
@@ -197,8 +201,9 @@ describe("page d'un département : indexation", () => {
     expect(metadata.robots).toEqual({ index: false, follow: true });
     expect(metadata.alternates?.canonical).toBe("/ventes-encheres-immobilieres/moselle");
     const { container } = render(await Page(params("moselle")));
-    expect(container.textContent).toContain("Aucune vente à venir n’est référencée");
-    expect(screen.queryByRole("region", { name: /Les adjudications/ })).toBeNull();
+    expect(container.querySelector("h1")?.textContent).toMatch(/^Aucune vente immobilière/);
+    expect(screen.queryByRole("region", { name: "Les prochaines ventes" })).toBeNull();
+    expect(screen.queryByText(/^Adjudications .* depuis 2014$/)).toBeNull();
   });
 });
 
@@ -208,34 +213,28 @@ describe("page d'un département : contenu", () => {
     const { container } = render(await Page(params("gironde")));
 
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
-      "3 ventes immobilières aux enchères à venir en Gironde (33).",
+      "3 ventes immobilières aux enchères en Gironde (33)",
     ]);
     // Le département en points : une vente placée, un point allumé ; son tribunal, un repère noir.
     const map = container.querySelector("header figure")!;
-    expect(map.textContent).toContain("Ventes aux enchères · Nouvelle-Aquitaine");
     expect(map.textContent).toContain("Bordeaux");
     expect(container.textContent).toContain(
-      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 3 ventes immobilières à venir en Gironde, au tribunal. La prochaine date annoncée est le 10 novembre 2026, avec plusieurs ventes ce jour-là. Seuls le cahier des conditions de vente et les pièces officielles font foi.",
+      "Au tribunal, d’après les annonces relevées au 15 octobre 2026.",
     );
-    const courts = screen.getByRole("region", { name: "Tribunaux et ventes" });
+    const courts = screen.getByRole("region", { name: "Tribunaux" });
     expect(
       within(courts)
-        .getByRole("link", { name: "Ventes au tribunal de Bordeaux" })
+        .getByRole("link", { name: /^Ventes au tribunal de Bordeaux/ })
         .getAttribute("href"),
     ).toBe("/tribunaux/tribunal-judiciaire-bordeaux");
 
     const figures = screen.getByRole("region", { name: "Les chiffres du département" });
-    expect(figures.textContent).toContain("Ventes à venir3");
-    expect(figures.textContent).toContain("au 15 octobre 2026");
     expect(figures.textContent).toContain("10 novembre 2026");
     expect(figures.textContent).toMatch(/80\s000\s€/);
 
-    const types = screen.getByRole("region", { name: "Types de bien" });
-    expect(
-      within(types)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(["Appartement2 ventes", "Maison1 vente"]);
+    // La liste montre les trois ventes : ni types ni communes à recompter.
+    expect(screen.queryByRole("region", { name: "Types de bien" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Communes les plus présentes" })).toBeNull();
 
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
     const links = within(list)
@@ -261,7 +260,7 @@ describe("page d'un département : contenu", () => {
     const courts = async () => {
       cleanup();
       render(await Page(params("gironde")));
-      return screen.getByRole("region", { name: "Tribunaux et ventes" });
+      return screen.getByRole("region", { name: "Tribunaux" });
     };
     mocks.directory.mockResolvedValue({
       status: "ok",
@@ -289,7 +288,7 @@ describe("page d'un département : contenu", () => {
     });
     expect(
       within(await courts())
-        .getByRole("link", { name: "Ventes au tribunal de Bordeaux" })
+        .getByRole("link", { name: /^Ventes au tribunal de Bordeaux/ })
         .getAttribute("href"),
     ).toBe("/tribunaux/bordeaux");
 
@@ -348,13 +347,12 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).toContain("Prochaine date de vente");
     expect(figures.textContent).not.toContain("Prochaine audience");
     // Aucune vente au tribunal : pas de médiane inventée à partir des prix publiés.
-    expect(figures.textContent).toContain("Non communiquée");
-    expect(figures.textContent).toContain("aucune vente au tribunal chiffrée");
+    expect(figures.textContent).not.toContain("médiane");
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
     const text = list.textContent ?? "";
     expect(text).toContain("séance à 11\u00a0h\u00a000");
     expect(text).toContain("échéance à 11\u00a0h\u00a000");
-    expect(text).toContain("vente, heure à confirmer");
+    expect(text).toContain("heure à confirmer");
     expect(text).toContain("Chez le notaire");
     expect(text).toContain("Vente de l’État");
     expect(text).not.toContain("audience");
@@ -414,18 +412,18 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).toContain("aujourd’hui, à 12\u00a0h\u00a000");
   });
 
-  it("écrit les trois chiffres du département dans la taille commune", async () => {
+  it("écrit les chiffres du département dans la taille commune", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("gironde")));
     const figures = screen.getByRole("region", { name: "Les chiffres du département" });
     const values = [...figures.querySelectorAll("dl dd.figure")];
-    expect(values).toHaveLength(3);
+    expect(values).toHaveLength(2);
   });
 
-  it("propose à un visiteur « Recevoir les nouvelles ventes de ce secteur » via la connexion", async () => {
+  it("propose à un visiteur « Créer l’alerte » via la connexion", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("gironde")));
-    const cta = screen.getByRole("link", { name: "Recevoir les nouvelles ventes de ce secteur" });
+    const cta = screen.getByRole("link", { name: "Créer l’alerte" });
     // Motif « alerte », puis retour sur la confirmation avec le département choisi.
     expect(cta.getAttribute("href")).toBe(
       "/login?redirect=%2Falertes%2Fcreer%3Fdepartment%3D33&mode=investor&reason=alerte",
@@ -435,11 +433,7 @@ describe("page d'un département : contenu", () => {
       name: "Être prévenu des nouvelles ventes en Gironde",
     });
     expect(panel.closest("#alerte")?.className).toContain("bg-brand-navy-soft");
-    // La cadence réelle (collecte au plus toutes les 12 heures, alertes évaluées chaque jour), pas
-    // une promesse d'immédiateté.
-    expect(panel.textContent).toContain(
-      "Les sources sont relues au plus deux fois par jour selon la source et vos alertes sont comparées au catalogue chaque jour",
-    );
+    // Aucune promesse d'immédiateté.
     expect(panel.textContent).not.toContain("dès qu’elles sont publiées");
     // Sur la page d'un département, la ligne d'une vente ne répète pas le numéro du département.
     expect(screen.getByRole("region", { name: "Les prochaines ventes" }).textContent).not.toContain(
@@ -456,21 +450,20 @@ describe("page d'un département : contenu", () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("gironde")));
     expect(
-      screen.getByRole("link", { name: "Voir les 3 ventes sur la carte" }).getAttribute("href"),
+      screen.getByRole("link", { name: "Voir les ventes sur la carte" }).getAttribute("href"),
     ).toBe("/sales?department=33");
-    expect(
-      screen.getByRole("link", { name: /Voir les 3 ventes en Gironde/ }).getAttribute("href"),
-    ).toBe("/sales?department=33");
+    // La liste est complète : pas de second bouton vers les mêmes ventes.
+    expect(screen.queryByRole("link", { name: /Voir les 3 ventes en Gironde/ })).toBeNull();
 
-    const tribunals = screen.getByRole("region", { name: "Tribunaux et ventes" });
+    const tribunals = screen.getByRole("region", { name: "Tribunaux" });
     expect(tribunals.textContent).toContain("9 ventes");
     const hrefs = within(tribunals)
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
-    expect(hrefs).toContain("/sales?tribunal=TJ+Bordeaux");
+    expect(hrefs).toContain("/tribunaux/tribunal-judiciaire-bordeaux");
     expect(hrefs).toContain("/tribunaux");
     // Le tribunal de Paris n'appartient pas à la Gironde.
-    expect(hrefs).not.toContain("/sales?tribunal=TJ+Paris");
+    expect(hrefs).not.toContain("/tribunaux/tribunal-judiciaire-paris");
   });
 
   it("ajoute « Pour comprendre » (le guide et trois articles) et les départements limitrophes, dessinés", async () => {
@@ -499,17 +492,17 @@ describe("page d'un département : contenu", () => {
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
     ).toEqual([
-      "/ventes-encheres-immobilieres",
       "/ventes-encheres-immobilieres/charente-maritime",
       "/ventes-encheres-immobilieres/dordogne",
       "/ventes-encheres-immobilieres/landes",
       "/ventes-encheres-immobilieres/lot-et-garonne",
+      "/ventes-encheres-immobilieres",
     ]);
     expect(within(nearby).getByRole("link", { name: /^Landes/ }).textContent).toBe(
-      "Landes2 ventes à venir",
+      "Landes2 ventes",
     );
     expect(within(nearby).getByRole("link", { name: /^Dordogne/ }).textContent).toBe(
-      "Dordogne0 vente à venir",
+      "Dordogne0 vente",
     );
   });
 
@@ -539,16 +532,15 @@ describe("page d'un département : contenu", () => {
   it("donne les adjudications enregistrées depuis 2014, avec leur source et leurs limites", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("martinique")));
-    const history = screen.getByRole("region", {
-      name: "Les adjudications en Martinique depuis 2014",
-    });
+    const history = screen.getByText("Adjudications en Martinique depuis 2014").closest("details")!;
+    expect(history.open).toBe(false);
     expect(history.textContent).toContain("171 adjudications immobilières");
-    const years = within(history).getAllByRole("listitem");
+    const years = [...history.querySelectorAll("dl > div")];
     expect(years).toHaveLength(11);
-    expect(years[0].textContent).toBe("201414 adjudications");
-    expect(years[10].textContent).toBe("2024 (provisoire)4 adjudications");
+    expect(years[0].textContent).toBe("201414");
+    expect(years[10].textContent).toBe("2024 (provisoire)4");
     expect(history.textContent).toContain("quelques dossiers suffisent à faire varier");
-    expect(within(history).getByRole("link").getAttribute("href")).toBe(
+    expect(within(history).getByRole("link", { hidden: true }).getAttribute("href")).toBe(
       "/observatoire-encheres-immobilieres",
     );
   });
@@ -558,7 +550,7 @@ describe("page d'un département : contenu", () => {
     const history = async (slug: string) => {
       cleanup();
       render(await Page(params(slug)));
-      return screen.getByRole("region", { name: /depuis 2014$/ }).textContent!;
+      return screen.getByText(/^Adjudications .* depuis 2014$/).closest("details")!.textContent!;
     };
     expect(await history("martinique")).not.toContain("intervalle à 95");
     const nord = await history("nord");
@@ -581,14 +573,13 @@ describe("page d'un département : contenu", () => {
     expect(screen.queryByRole("region", { name: "Départements limitrophes" })).toBeNull();
     const others = screen.getByRole("region", { name: "Autres départements" });
     expect(within(others).getByRole("link", { name: "Tous les départements" })).toBeTruthy();
-    expect(document.body.textContent).toContain("Ventes aux enchères · Outre-mer");
   });
 
   it("garde la page quand l'activité des tribunaux est indisponible", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     mocks.tribunals.mockResolvedValue({ status: "error" });
     render(await Page(params("gironde")));
-    const tribunals = screen.getByRole("region", { name: "Tribunaux et ventes" });
+    const tribunals = screen.getByRole("region", { name: "Tribunaux" });
     expect(within(tribunals).getByRole("link", { name: /tous les tribunaux/ })).toBeTruthy();
   });
 
@@ -600,44 +591,49 @@ describe("page d'un département : contenu", () => {
     render(await Page(params("gironde")));
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(30);
-    expect(list.textContent).toContain("Les 30 prochaines ventes sont listées ici");
     expect(
-      within(list).getByRole("link", { name: "la recherche du département" }).getAttribute("href"),
+      within(list)
+        .getByRole("link", { name: "Voir les 45 ventes en Gironde" })
+        .getAttribute("href"),
     ).toBe("/sales?department=33");
-    expect(within(list).getByRole("link", { name: "Voir les 45 ventes en Gironde" })).toBeTruthy();
   });
 
-  it("ordonne la page : fil d'Ariane, titre, boutons, chiffres, ventes, repères, puis l'alerte", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+  it("ordonne la page : fil d'Ariane, titre, chiffres, boutons, ventes, repères, puis l'alerte", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(withMore(THREE), NOW));
     const { container } = render(await Page(params("gironde")));
     const position = (node: Element) => Array.from(container.querySelectorAll("*")).indexOf(node);
     const ordered = [
       screen.getByRole("navigation", { name: "Fil d’Ariane" }),
       screen.getByRole("heading", { level: 1 }),
-      screen.getByRole("link", { name: "Voir les 3 ventes sur la carte" }),
       screen.getByRole("region", { name: "Les chiffres du département" }),
+      screen.getByRole("link", { name: "Voir les ventes sur la carte" }),
       screen.getByRole("region", { name: "Les prochaines ventes" }),
-      screen.getByRole("link", { name: /Voir les 3 ventes en Gironde/ }),
-      screen.getByRole("region", { name: "Tribunaux et ventes" }),
+      screen.getByRole("region", { name: "Tribunaux" }),
       screen.getByRole("region", { name: "Types de bien" }),
       screen.getByRole("region", { name: "Communes les plus présentes" }),
       screen.getByRole("region", { name: "Départements limitrophes" }),
       screen.getByRole("region", { name: "Pour comprendre" }),
-      screen.getByRole("link", { name: "Recevoir les nouvelles ventes de ce secteur" }),
+      screen.getByRole("link", { name: "Créer l’alerte" }),
     ].map(position);
     expect(ordered).toEqual([...ordered].sort((a, b) => a - b));
     expect(new Set(ordered).size).toBe(ordered.length);
   });
 
-  it("génère « Communes les plus présentes » à partir des ventes, avec un lien vers la recherche", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+  it("compte les types et les communes quand la liste ne montre pas tout, avec un lien vers la recherche", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(withMore(THREE), NOW));
     render(await Page(params("gironde")));
     const block = screen.getByRole("region", { name: "Communes les plus présentes" });
     expect(
       within(block)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Bordeaux2 ventes", "Mérignac1 vente"]);
+    ).toEqual(["Bordeaux32 ventes", "Mérignac1 vente"]);
+    const types = screen.getByRole("region", { name: "Types de bien" });
+    expect(
+      within(types)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Appartement32 ventes", "Maison1 vente"]);
     expect(within(block).getByRole("link", { name: "Mérignac" }).getAttribute("href")).toBe(
       "/sales?department=33&city=M%C3%A9rignac",
     );
@@ -649,12 +645,12 @@ describe("page d'un département : contenu", () => {
   it("compte une seule fois un arrondissement écrit de deux façons", async () => {
     mocks.catalogue.mockResolvedValue(
       aggregateDepartments(
-        [
+        withMore([
           sale("p1", { department: "75", city: "Paris 13ème" }),
           sale("p2", { department: "75", city: "Paris 13e Arrondissement" }),
           sale("p3", { department: "75", city: "PARIS 13E" }),
           sale("p4", { department: "75", city: "Paris 15e Arrondissement" }),
-        ],
+        ]),
         NOW,
       ),
     );
@@ -664,7 +660,7 @@ describe("page d'un département : contenu", () => {
       within(block)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Paris 13e3 ventes", "Paris 15e1 vente"]);
+    ).toEqual(["Paris 13e33 ventes", "Paris 15e1 vente"]);
     expect(within(block).getByRole("link", { name: "Paris 13e" }).getAttribute("href")).toBe(
       "/sales?department=75&city=Paris+13e",
     );
@@ -673,7 +669,7 @@ describe("page d'un département : contenu", () => {
   });
 
   it("n'affiche pas ce bloc quand une seule commune est concernée", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments([sale("a"), sale("b")], NOW));
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(withMore([sale("a"), sale("b")]), NOW));
     render(await Page(params("gironde")));
     expect(screen.queryByRole("region", { name: "Communes les plus présentes" })).toBeNull();
   });
@@ -682,9 +678,9 @@ describe("page d'un département : contenu", () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     const { container } = render(await Page(params("gironde")));
     const intro = container.querySelector("header")?.textContent ?? "";
-    expect(intro).toContain("catalogue public au 15 octobre 2026");
-    expect(intro).toContain("pièces officielles font foi");
+    expect(intro).toContain("annonces relevées au 15 octobre 2026");
     expect(intro).not.toMatch(/investir|rentab|opportunit/i);
+    expect(container.textContent).toContain("les pièces officielles font foi");
     expect(container.textContent).toContain("ne constituent pas un conseil juridique");
   });
 });

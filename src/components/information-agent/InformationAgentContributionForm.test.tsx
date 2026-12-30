@@ -548,9 +548,9 @@ describe("InformationAgentContributionForm", () => {
       renderContribution();
       await screen.findByText("CASE-1234");
 
-      // One link in the information notice above the button, one in the footer.
+      // The information notice above the button carries the only link.
       const privacyLinks = screen.getAllByRole("link", { name: "Politique de confidentialité" });
-      expect(privacyLinks).toHaveLength(2);
+      expect(privacyLinks).toHaveLength(1);
       for (const privacy of privacyLinks) {
         expect(privacy.getAttribute("href")).toBe("/privacy");
         expect(privacy.getAttribute("rel")).toContain("noopener");
@@ -591,7 +591,7 @@ describe("InformationAgentContributionForm", () => {
       expect(
         screen.queryByRole("button", { name: "Ne plus être contacté par Immojudis" }),
       ).toBeNull();
-      expect(screen.getAllByRole("link", { name: "Politique de confidentialité" })).toHaveLength(2);
+      expect(screen.getAllByRole("link", { name: "Politique de confidentialité" })).toHaveLength(1);
       expect(screen.getByText(/Pour vous opposer ou exercer vos droits/)).toBeTruthy();
     });
 
@@ -776,11 +776,7 @@ describe("InformationAgentContributionForm", () => {
       renderContribution();
       await screen.findByText("CASE-1234");
 
-      expect(
-        screen.getByText(
-          /Utilisez ce formulaire pour envoyer votre réponse et, si besoin, des liens/,
-        ),
-      ).toBeTruthy();
+      expect(screen.getByLabelText("Liens utiles")).toBeTruthy();
       const warning = screen.getByText(/Inutile de joindre des pièces/);
       expect(warning.textContent).toContain(
         "N’envoyez ni procès-verbal descriptif, ni bail, ni document qui nomme les occupants ou le débiteur.",

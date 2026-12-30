@@ -1,18 +1,21 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { formatDate } from "@/lib/format/dates";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { toast } from "@/lib/toast";
 import Link from "next/link";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { PageShell } from "@/components/PageShell";
-import { Button, Notice, StatusPoint } from "@/components/ui/primitives";
+import { Button, StatusPoint } from "@/components/ui/primitives";
 import { createPrivacyRequestClient, fetchPrivacyRequests } from "@/lib/client-api";
 import {
   PRIVACY_REQUEST_TYPE_OPTIONS as requestOptions,
   privacyRequestTypeLabel as requestTypeLabel,
   privacyResolutionText,
+  RIGHTS_REQUEST_TYPE_PARAM,
   WITHDRAWAL_RECEIPT_LABELS,
   withdrawalSentAt,
   type RightsFormRequestType,
@@ -20,13 +23,20 @@ import {
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 
+/** La nature demandée par l'adresse (« Demander la suppression de mon compte »), sinon l'accès. */
+function requestedType(params: URLSearchParams): RightsFormRequestType {
+  const asked = params.get(RIGHTS_REQUEST_TYPE_PARAM);
+  return requestOptions.find((option) => option.value === asked)?.value ?? "access";
+}
+
 const LINK = "font-semibold underline underline-offset-4";
 
 export function RightsPage() {
   const queryClient = useQueryClient();
-  const [requestType, setRequestType] = useState<RightsFormRequestType>("access");
+  const searchParams = useSearchParams();
+  const [requestType, setRequestType] = useState(() => requestedType(searchParams));
   const [message, setMessage] = useState("");
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: queryKeys.privacyRequests(),
     queryFn: fetchPrivacyRequests,
   });
@@ -47,9 +57,9 @@ export function RightsPage() {
       title="Mes droits"
       description={
         <p>
-          Déposez une demande sur vos données personnelles. L’authentification établit votre
-          identité de compte ; aucune pièce d’identité n’est demandée sauf doute raisonnable. Une
-          réponse ou une information sur la suite est fournie dans un délai maximal d’un mois.
+          Déposez une demande sur vos données personnelles. Une réponse ou une information sur la
+          suite vous est donnée dans un délai maximal d’un mois ; aucune pièce d’identité n’est
+          demandée sauf doute raisonnable.
         </p>
       }
     >
@@ -59,9 +69,6 @@ export function RightsPage() {
           <Link href={WITHDRAWAL_PAGE_LINK.href} className={LINK}>
             {WITHDRAWAL_PAGE_LINK.label}
           </Link>
-        </p>
-        <p className="mt-1 text-base text-ink-soft">
-          Les rétractations envoyées restent visibles ci-dessous, dans le suivi des demandes.
         </p>
       </div>
       <div className="grid gap-x-24 gap-y-16 pt-12 lg:grid-cols-2 lg:pt-18">
@@ -107,16 +114,10 @@ export function RightsPage() {
           >
             {mutation.isPending ? "Enregistrement…" : "Envoyer la demande"}
           </Button>
-          <p className="mt-6 leading-relaxed text-ink-soft">
-            Consultez la{" "}
+          <p className="mt-5 text-ink-soft">
             <Link href="/privacy" className={LINK}>
-              politique de confidentialité
-            </Link>{" "}
-            et les{" "}
-            <Link href="/conditions-generales" className={LINK}>
-              conditions générales
+              Politique de confidentialité
             </Link>
-            .
           </p>
         </section>
 
@@ -130,11 +131,14 @@ export function RightsPage() {
             </p>
           ) : null}
           {error ? (
-            <Notice tone="danger" role="alert" className="mt-9">
-              {userMessage(error, "Suivi indisponible")}
-            </Notice>
+            <LoadErrorNotice
+              className="mt-9"
+              title="Vos demandes n’ont pas pu être chargées."
+              onRetry={() => void refetch()}
+              retrying={isFetching}
+            />
           ) : null}
-          {!isLoading && !data?.requests.length ? (
+          {data && !data.requests.length ? (
             <p className="mt-9 text-lg text-ink-soft">Aucune demande enregistrée.</p>
           ) : null}
           {data?.requests.length ? (

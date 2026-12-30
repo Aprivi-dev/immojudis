@@ -161,7 +161,7 @@ export function MobileMenu({
               onClick={onNavigate}
               className={headerButtonClasses("outline", "w-full")}
             >
-              Connexion
+              Se connecter
             </Link>
             <Link
               href="/login?mode=investor"

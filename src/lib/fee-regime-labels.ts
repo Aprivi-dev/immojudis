@@ -139,20 +139,18 @@ export function ceilingTermsFor(
   };
 }
 
-/** « une enchère plafond ou une offre plafond » : le terme avec l'article indéfini, pour un titre. */
-export function ceilingTermIndefiniteText(open?: readonly FeeRegimeKey[]): string {
-  return joinWith(
-    termsOf(undefined, open).map((terms) => `une ${terms.ceilingTerm}`),
-    "ou",
-  );
-}
-
 /** « ventes au tribunal » : les ventes dont le calcul est ouvert, pour les phrases d'offre. */
 export function ceilingVenueScopeText(open?: readonly FeeRegimeKey[]): string {
   return joinWith(
     termsOf(undefined, open).map((terms) => terms.venueScope),
     "et",
   );
+}
+
+/** « au tribunal ou chez le notaire » : les mêmes ventes, sans le détail des ventes notariales. */
+export function ceilingVenuesShortText(open?: readonly FeeRegimeKey[]): string {
+  const tribunalOnly = ceilingVenueScopeText(open) === ceilingVenueScopeText(["tribunal"]);
+  return tribunalOnly ? "au tribunal" : "au tribunal ou chez le notaire";
 }
 
 /**
@@ -181,5 +179,5 @@ export function ceilingTermWithScopeText(open?: readonly FeeRegimeKey[]): string
  * qui lit l'interrupteur passe ce texte à la place (`FeeRegimesProvider`).
  */
 export function ceilingScopeNoteText(open?: readonly FeeRegimeKey[]): string {
-  return `Le plafond (${ceilingTermText(open)}) n’existe que pour les ${ceilingVenueScopeText(open)} ; le statut vaut pour toute vente suivie.`;
+  return `Le plafond (${ceilingTermText(open)}) n’existe que pour les ${ceilingVenueScopeText(open)} ; le statut vaut pour tous vos favoris.`;
 }

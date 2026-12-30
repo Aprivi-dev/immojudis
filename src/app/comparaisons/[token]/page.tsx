@@ -30,8 +30,8 @@ export default async function SharedSaleComparisonPage({
       description={<p className="font-semibold">Comparaison partagée Immojudis</p>}
       meta={
         <>
-          Instantané mis à jour le {formatDate(comparison.updatedAt)} · lien valable jusqu’au{" "}
-          {formatDate(comparison.expiresAt)}
+          Mise à jour le {formatDate(comparison.updatedAt)}. Lien valable jusqu’au{" "}
+          {formatDate(comparison.expiresAt)}.
         </>
       }
     >
@@ -57,25 +57,15 @@ export default async function SharedSaleComparisonPage({
       </div>
 
       <div className="mt-14 grid gap-x-20 gap-y-8 lg:mt-20 lg:grid-cols-[1.25fr_1fr]">
-        <div className="grid max-w-[78ch] gap-4 leading-relaxed text-ink-soft">
-          <p>
-            Cet instantané contient seulement des informations publiques du catalogue. Il n’inclut
-            ni score d’investissement, ni adresse détaillée, ni donnée personnelle.
-          </p>
-          <p>
-            Mise à prix, date de vente, occupation et caractéristiques viennent de l’instantané ;
-            repère du marché, pépites, visites annoncées et documents publiés sont lus à
-            l’ouverture.
-          </p>
-          <p>Vérifiez les pièces officielles et la disponibilité des biens avant toute décision.</p>
-        </div>
+        <p className="max-w-[78ch] leading-relaxed text-ink-soft">
+          Vérifiez les pièces officielles et la disponibilité des biens avant toute décision.
+        </p>
         <div>
           <a href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
-            Explorer le catalogue
+            Voir les ventes
           </a>
-          <p className="mt-8">Cette comparaison a été préparée avec Immojudis.</p>
-          <Link href="/annonce-exemple" className="text-action">
-            Voir une analyse exemple
+          <Link href="/annonce-exemple" className="text-action mt-4 flex w-fit">
+            Voir une fiche exemple
           </Link>
         </div>
       </div>

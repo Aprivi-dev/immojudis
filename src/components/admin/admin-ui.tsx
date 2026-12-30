@@ -1,7 +1,6 @@
 "use client";
 
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import type * as React from "react";
 import { AdminPanel } from "@/components/admin/AdminShell";
 import { queryErrorMessage, runStatusLabel } from "@/components/admin/admin-format";
 import { AdminPill } from "@/components/admin/admin-pill";
@@ -31,7 +30,7 @@ export function AdminQueryErrorNotice({
 }) {
   return (
     <div
-      className={`rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 ${className}`}
+      className={`rounded-lg border border-danger/30 bg-danger-tint p-4 text-sm text-danger ${className}`}
       role="alert"
     >
       <div>
@@ -50,32 +49,6 @@ export function AdminQueryErrorNotice({
     </div>
   );
 }
-export function OverviewMetric({
-  icon,
-  value,
-  label,
-  tone = "blue",
-}: {
-  icon: React.ReactElement;
-  value: string;
-  label: string;
-  tone?: "blue" | "green" | "copper";
-}) {
-  const iconTone =
-    tone === "green" ? "text-emerald-700" : tone === "copper" ? "text-gold-text" : "text-info";
-  return (
-    <div className="flex min-h-24 items-center gap-4 px-5 py-4">
-      <span className={`${iconTone} [&>svg]:size-7`}>{icon}</span>
-      <span>
-        <strong className="block text-2xl font-semibold tabular-nums text-brand-navy">
-          {value}
-        </strong>
-        <span className="mt-0.5 block text-sm text-ink-soft">{label}</span>
-      </span>
-    </div>
-  );
-}
-
 /** Statut d'une exécution du pipeline. */
 export function StatusPill({ status }: { status: string }) {
   const tone =
@@ -87,10 +60,6 @@ export function StatusPill({ status }: { status: string }) {
           ? "info"
           : "warning";
   return <AdminPill tone={tone}>{runStatusLabel(status)}</AdminPill>;
-}
-
-export function EmptyState({ label }: { label: string }) {
-  return <p className="text-sm text-muted-foreground">{label}</p>;
 }
 
 /**

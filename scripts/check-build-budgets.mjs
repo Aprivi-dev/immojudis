@@ -459,7 +459,7 @@ const htmlScriptBudgets = [
 
 await checkSourceLineLimits();
 
-const requiredHtml = [[".next/server/app/index.html", "en toute"]];
+const requiredHtml = [[".next/server/app/index.html", "enchérir"]];
 
 for (const [path, expectedText] of requiredHtml) {
   const html = await readFile(path, "utf8");

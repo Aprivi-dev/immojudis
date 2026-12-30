@@ -97,7 +97,7 @@ describe("AdminSaleFeedbackPanel", () => {
     renderPanel(Response.json({ generatedAt: null, windowDays: 90, rows: [], measured: false }), [
       "pepite",
     ]);
-    expect(await screen.findByText(/non mesuré/)).toBeTruthy();
+    expect(await screen.findByText("Mesure indisponible.")).toBeTruthy();
   });
 
   it("dit qu'il n'y a aucun retour négatif, sans tableau", async () => {

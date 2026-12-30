@@ -95,10 +95,6 @@ const ALLOWED: Record<string, { why: string; reads: string[] }> = {
       "`saleHeading` à partir du type et de la commune de l'instantané.",
     reads: ["snapshot.title"],
   },
-  "src/app/publish/publish-page.tsx": {
-    why: "Sûr : demande de publication d'un avocat, titre qu'il a saisi lui-même et que lui seul voit.",
-    reads: ["request.title"],
-  },
   "src/app/espace-pro/professional-workspace-page.tsx": {
     why: "Sûr : demandes de publication de l'avocat connecté, titres qu'il a saisis lui-même.",
     reads: ["request.title", "request.title"],

@@ -132,14 +132,12 @@ describe("tableau de /sales", () => {
           returnTo="/sales"
           locked={false}
           analysisLocked={false}
-          verifying={false}
           isLoading={false}
           selectedSaleId={null}
           hoveredSaleId={null}
           onHover={vi.fn()}
           onSelect={vi.fn()}
           unlockedIds={new Set()}
-          freeUnlockAvailable={false}
           favoriteIds={new Set()}
           favoriteScope={null}
           FavoriteButton={() => null}

@@ -165,7 +165,7 @@ export function CeilingHypothesesPanel({
                 ? "Montant lu dans l’annonce."
                 : h.feesSource.fpt === "saisie"
                   ? "Montant que vous avez saisi."
-                  : "Valeur prudente par défaut : frais préalables à lire dans le cahier des conditions de vente. Saisissez le montant lu dans le cahier : il remplace la valeur par défaut et le poste n’est plus signalé comme estimé."
+                  : "Valeur prudente par défaut, à remplacer par le montant du cahier des conditions de vente."
             }
             {...choice("fpt")}
           />
@@ -190,7 +190,7 @@ export function CeilingHypothesesPanel({
                   : "Montant lu dans l’annonce."
                 : h.feesSource.consignation === "saisie"
                   ? "Montant que vous avez saisi."
-                  : "Valeur par défaut (20 % de la mise à prix) : montant à lire dans les conditions de la vente. Saisissez le montant lu : il remplace la valeur par défaut et le poste n’est plus signalé comme estimé."
+                  : "Valeur par défaut (20 % de la mise à prix), à remplacer par le montant des conditions de la vente."
             }
             {...choice("consignation")}
           />
@@ -209,8 +209,8 @@ export function CeilingHypothesesPanel({
                   : h.feesSource.negotiation === "saisie"
                     ? "Taux que vous avez saisi."
                     : (h.fees.negotiationFeeRate ?? 0) > 0
-                      ? "Taux lu dans l’annonce, mais le redevable n’est pas indiqué : par prudence, l’acquéreur est supposé payer. À confirmer dans les conditions de la vente. Saisissez le taux lu : il remplace cette valeur et le poste n’est plus signalé comme estimé."
-                      : "Taux non indiqué dans l’annonce : aucun honoraire n’est compté. À confirmer dans les conditions de la vente. Saisissez le taux lu : il remplace cette valeur et le poste n’est plus signalé comme estimé."
+                      ? "Taux lu dans l’annonce, mais le redevable n’est pas indiqué : par prudence, l’acquéreur est supposé payer. À confirmer dans les conditions de la vente."
+                      : "Taux non indiqué dans l’annonce : aucun honoraire n’est compté. À confirmer dans les conditions de la vente."
               }
               {...choice("negotiationFeeRatePct")}
             />

@@ -17,7 +17,7 @@ const AUTO_PUBLICATION_QUERY_KEY = ["admin-information-agent-auto-publication"] 
 /**
  * Publication automatique des informations reçues (onglet Réglages) : arrêt, simulation ou automatique (étape 6,
  * décision du propriétaire du 27/11/2026). Le passage en automatique demande une confirmation explicite. Arrêt
- * d'urgence en un geste. Tout arrive mis en forme par le serveur ; chaque changement est tracé en base (qui,
+ * en un geste (`emergency_stop`). Tout arrive mis en forme par le serveur ; chaque changement est tracé en base (qui,
  * quand, ancien et nouveau mode).
  */
 export function AdminInformationAgentAutoPublicationPanel() {
@@ -42,22 +42,22 @@ export function AdminInformationAgentAutoPublicationPanel() {
   const view = query.data;
 
   return (
-    <section className="rounded-xl border bg-white p-5" aria-labelledby="auto-publication-title">
+    <section className="admin-panel p-5" aria-labelledby="auto-publication-title">
       <h2 id="auto-publication-title" className="font-semibold">
         Publication automatique des informations reçues
       </h2>
       {/* Toujours affiché, même si la lecture du réglage échoue : l'arrêt ne dépend que du serveur. */}
       <button
         type="button"
-        className="admin-button-primary mt-3"
+        className="admin-button-danger mt-3"
         disabled={run.isPending || view?.mode === "off"}
         onClick={() => run.mutate({ action: "emergency_stop" })}
       >
-        Arrêt d’urgence
+        Arrêter la publication automatique
       </button>
       {query.error ? (
         <p role="alert" className="mt-2 text-sm text-danger">
-          Réglage indisponible. L’arrêt d’urgence reste possible.
+          Réglage indisponible. L’arrêt reste possible.
         </p>
       ) : null}
       {view ? (
@@ -66,22 +66,11 @@ export function AdminInformationAgentAutoPublicationPanel() {
             Mode : <strong>{view.modeLabel}</strong>
           </p>
           <p className="text-brand-navy/70">
-            Chaque information reçue passe les contrôles de sécurité (réponse authentifiée de
-            l’avocat poursuivant, aucune opposition ni contradiction), puis l’IA (Claude Haiku)
-            confirme ou non la valeur. En simulation, l’onglet Réponses indique « aurait été publié
-            » ou « à relire », avec les raisons, et rien n’est publié. En automatique, une
-            information confirmée est publiée sur la fiche sans relecture humaine ; elle se retire
-            depuis les observations de la vente.
+            Une information n’est retenue que si la réponse vient bien de l’avocat poursuivant, sans
+            opposition ni contradiction, et si l’IA confirme la valeur. En simulation, l’onglet
+            Réponses dit ce qui aurait été publié, et rien ne l’est.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="admin-button-secondary"
-              disabled={run.isPending || view.mode === "off"}
-              onClick={() => run.mutate({ action: "set_mode", mode: "off" })}
-            >
-              Arrêt
-            </button>
             <button
               type="button"
               className="admin-button-secondary"

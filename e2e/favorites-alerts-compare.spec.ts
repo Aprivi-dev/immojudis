@@ -219,7 +219,7 @@ test.describe("visiteur sans compte", () => {
     await expect(dialog.getByRole("rowheader", { name: "Occupation" })).toBeVisible();
     await expect(dialog.getByRole("rowheader", { name: "Surface" })).toBeVisible();
 
-    const footerToggle = dialog.getByRole("button", { name: "Enregistrer, partager et mentions" });
+    const footerToggle = dialog.getByRole("button", { name: "Enregistrer ou partager" });
     await expect(footerToggle).toHaveAttribute("aria-expanded", "false");
     await footerToggle.click();
     await expect(dialog.getByText("Retrouver cette comparaison plus tard")).toBeVisible();
@@ -343,9 +343,7 @@ test.describe("compte gratuit connecté", () => {
     );
   });
 
-  test("le cœur confirme l'ajout, compte les places et renvoie vers les alertes", async ({
-    page,
-  }) => {
+  test("le cœur confirme l'ajout, compte les places et renvoie vers la liste", async ({ page }) => {
     let added = false;
     await page.route("https://ci.supabase.co/rest/v1/user_favorites**", (route) =>
       route.fulfill({
@@ -382,9 +380,9 @@ test.describe("compte gratuit connecté", () => {
     await page.getByRole("button", { name: "Ajouter aux favoris" }).first().click();
     const toast = toastMessage(page, "Vente ajoutée aux favoris : 2 favoris sur 3.");
     await expect(toast).toBeVisible();
-    await expect(page.getByRole("link", { name: /créer une alerte/ })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Voir mes ventes" })).toHaveAttribute(
       "href",
-      "/alertes",
+      "/favoris",
     );
     await expect(page.getByRole("button", { name: "Retirer des favoris" }).first()).toHaveAttribute(
       "aria-pressed",

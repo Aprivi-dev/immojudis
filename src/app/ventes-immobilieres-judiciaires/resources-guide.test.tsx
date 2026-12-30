@@ -231,39 +231,15 @@ describe("guide des ventes immobilières judiciaires", () => {
     });
   });
 
-  describe("encadrés « À retenir »", () => {
-    it.each(["deroulement", "frais", "risques"])("%s : 3 à 4 lignes en tête de partie", (id) => {
+  describe("délais de paiement", () => {
+    it("dit une fois, après l'adjudication, les deux mois, les intérêts et le justificatif", () => {
       const { container } = render(<ResourcesPage />);
-      const section = container.querySelector(`#${id}`)!;
-      const note = section.querySelector('[role="note"]');
-      expect(note).not.toBeNull();
-      expect(note!.textContent).toContain("À retenir");
-      const lines = note!.querySelectorAll("li");
-      expect(lines.length).toBeGreaterThanOrEqual(3);
-      expect(lines.length).toBeLessThanOrEqual(4);
-      // Placed before any other paragraph of the part, except the first one for « déroulement ».
-      const paragraphs = section.querySelectorAll("p");
-      expect(
-        note!.compareDocumentPosition(paragraphs[paragraphs.length - 1]) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-    });
-
-    it("reprend des règles déjà présentes plus bas dans le guide", () => {
-      const { container } = render(<ResourcesPage />);
-      const note = plain(container.querySelector("#deroulement [role='note']")!.textContent ?? "");
-      const rest = plain(
-        Array.from(container.querySelectorAll("#deroulement > div > :not([role='note'])"))
-          .map((node) => node.textContent ?? "")
-          .join(" "),
-      );
+      const body = plain(container.querySelector("#deroulement")!.textContent ?? "");
       for (const phrase of [
-        "une garantie de 10 % de la mise à prix, avec un minimum de 3 000 €",
-        "une surenchère d’au moins un dixième du prix principal peut être formée dans les 10 jours qui suivent l’adjudication (délai reporté au premier jour ouvrable suivant s’il expire un samedi, un dimanche ou un jour férié) : l’adjudication n’est définitive qu’à l’expiration de ce délai",
-        "acheteur ne porte pas lui-même les enchères",
+        "Le prix doit être versé ou consigné dans les deux mois qui suivent l’adjudication définitive ; au-delà, des intérêts sont dus (art. R. 322-56).",
+        "le justificatif doit être remis au greffe avant l’expiration de deux mois à compter de l’adjudication définitive (art. R. 322-58)",
       ]) {
-        expect(note).toContain(phrase);
-        expect(rest).toContain(phrase);
+        expect(body.split(phrase)).toHaveLength(2);
       }
     });
   });
@@ -288,6 +264,15 @@ describe("guide des ventes immobilières judiciaires", () => {
       }
       expect(new Set(hrefs).size).toBe(hrefs.length);
     });
+
+    it("montre cinq guides et replie les autres sous un libellé qui les compte", () => {
+      const { container } = render(<ResourcesPage />);
+      const section = container.querySelector("#articles-associes")!;
+      const folded = section.querySelector("details")!;
+      const count = folded.querySelectorAll("li").length;
+      expect(section.querySelectorAll("li").length - count).toBe(5);
+      expect(folded.querySelector("summary")!.textContent).toBe(`Voir les ${count} autres guides`);
+    });
   });
 
   describe("définitivité de l'adjudication", () => {
@@ -296,8 +281,7 @@ describe("guide des ventes immobilières judiciaires", () => {
       const text = plain(container.querySelector("#deroulement")!.textContent ?? "");
       expect(text).not.toContain("achat n’est définitif");
       const phrase = "l’adjudication n’est définitive qu’à l’expiration de ce délai";
-      // Once in the « À retenir » box, once in the checklist « Ce qui vous engage ».
-      expect(text.split(phrase)).toHaveLength(3);
+      expect(text.split(phrase)).toHaveLength(2);
     });
   });
 
@@ -366,65 +350,48 @@ describe("guide des ventes immobilières judiciaires", () => {
     });
   });
 
-  describe("parcours : actions, définitions en bref et maillage", () => {
-    it("propose « Voir une vente analysée » et « Explorer les ventes » après l'en-tête, puis après la section Immojudis", () => {
+  describe("parcours et maillage", () => {
+    it("n'a qu'un bouton, « Voir les ventes », en fin de guide", () => {
       const { container } = render(<ResourcesPage />);
-      const blocks = Array.from(container.querySelectorAll("[data-guide-actions]"));
-      expect(blocks.map((block) => block.id)).toEqual(["actions-debut", "actions-immojudis"]);
-      for (const block of blocks) {
-        const links = Array.from(block.querySelectorAll("a")).map((link) => [
-          link.textContent,
-          link.getAttribute("href"),
-        ]);
-        expect(links).toEqual([
-          ["Voir une vente analysée", "/annonce-exemple"],
-          ["Explorer les ventes", "/sales"],
-        ]);
-      }
-      // Le premier suit l'en-tête de la page ; le second est dans la section #immojudis.
-      const header = container.querySelector("article > header")!;
-      expect(
-        header.compareDocumentPosition(blocks[0]) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(container.querySelector("#immojudis")!.contains(blocks[1])).toBe(true);
+      const links = container.querySelectorAll('a[href="/sales"]');
+      expect(links).toHaveLength(1);
+      expect(links[0].textContent).toBe("Voir les ventes");
+      expect(links[0].closest("section")).toBe(
+        container.querySelector("article")!.lastElementChild,
+      );
+      expect(container.querySelector('a[href="/annonce-exemple"]')).toBeNull();
     });
 
-    it("reprend mot pour mot cinq définitions du lexique, chacune avec un lien vers son ancre", () => {
+    it("garde les ancres des parties, visées par d'autres pages", () => {
       const { container } = render(<ResourcesPage />);
-      const brief = container.querySelector("#definitions-en-bref")!.closest("section")!;
-      const terms = Array.from(brief.querySelectorAll("dt"));
-      expect(terms.map((term) => term.textContent)).toEqual([
-        "Adjudication",
-        "Mise à prix",
-        "Surenchère",
-        "Cahier des conditions de vente",
-        "Enchère plafond",
-      ]);
-      for (const term of terms) {
-        const anchor = term.querySelector("a")!.getAttribute("href")!;
-        expect(anchor).toBe(`#${lexiqueAnchor(term.textContent ?? "")}`);
-        // La définition du lexique, à l'identique.
-        const original = container.querySelector(anchor)!;
-        expect(original.tagName).toBe("DT");
-        expect(original.closest("#lexique")).not.toBeNull();
-        expect(term.nextElementSibling!.textContent).toBe(original.nextElementSibling!.textContent);
+      for (const id of [
+        "differences",
+        "definition",
+        "origine",
+        "immojudis",
+        "recherche",
+        "deroulement",
+        "frais",
+        "avantages",
+        "risques",
+        "methode",
+        "articles-associes",
+        "lexique",
+        "faq",
+      ]) {
+        expect(container.querySelector(`#${id}`), id).not.toBeNull();
       }
-      // Les définitions en bref ne créent aucune ancre en double.
-      expect(brief.querySelectorAll("[id^='lexique-']")).toHaveLength(0);
     });
 
     it("renvoie vers le hub des départements, les tribunaux et une sélection de départements", () => {
       const { container } = render(<ResourcesPage />);
-      for (const id of ["recherche", "differences"]) {
-        const section = container.querySelector(`#${id}`)!;
-        const hrefs = Array.from(section.querySelectorAll("a")).map((link) =>
-          link.getAttribute("href"),
-        );
-        expect(hrefs).toContain("/ventes-encheres-immobilieres");
-        expect(hrefs).toContain("/tribunaux");
-        expect(hrefs).toContain("/ventes-encheres-immobilieres/gironde");
-        expect(hrefs).toContain("/ventes-encheres-immobilieres/paris");
-      }
+      const hrefs = Array.from(container.querySelectorAll("#recherche a")).map((link) =>
+        link.getAttribute("href"),
+      );
+      expect(hrefs).toContain("/ventes-encheres-immobilieres");
+      expect(hrefs).toContain("/tribunaux");
+      expect(hrefs).toContain("/ventes-encheres-immobilieres/gironde");
+      expect(hrefs).toContain("/ventes-encheres-immobilieres/paris");
     });
   });
 

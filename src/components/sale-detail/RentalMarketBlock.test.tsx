@@ -96,7 +96,7 @@ describe("bloc « Marché locatif (estimation) »", () => {
     expect(block.textContent).toMatch(
       /\d+,\d %\s*\(de \d+,\d % à \d+,\d % selon la fourchette de loyer\)/,
     );
-    expect(block.textContent).toContain("pas une promesse de gain");
+    expect(block.textContent).toContain("sans garantie de gain");
   });
 
   it("loyer de maille et référence indicative : « loyer de maille », fourchette seule, jamais de chiffre ponctuel", () => {

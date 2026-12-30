@@ -51,14 +51,14 @@ export function AdminInformationAgentPreviewPanel({
         </p>
       ) : null}
       {preview && !current ? (
-        <p role="status" className="mt-2 text-xs text-amber-900">
+        <p role="status" className="mt-2 text-xs text-warning">
           Le message a été modifié depuis cet aperçu : affichez-le de nouveau avant l’envoi.
         </p>
       ) : null}
       {preview?.blockers.length ? (
         <ul
           role="alert"
-          className="mt-2 list-inside list-disc rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+          className="mt-2 list-inside list-disc rounded-lg border border-danger/25 bg-danger-tint p-3 text-xs text-danger"
         >
           {preview.blockers.map((blocker) => (
             <li key={blocker}>{blocker}</li>
@@ -100,7 +100,7 @@ export function AdminInformationAgentPreviewPanel({
               <dd className="inline">{preview.addressOrigin.text}</dd>
             </div>
             {preview.addressOrigin.courtRegistry ? (
-              <div role="note" className="rounded-lg border border-sky-200 bg-sky-50 p-2">
+              <div role="note" className="rounded-lg border border-info/25 bg-info-tint p-2">
                 <dt className="inline font-medium">Greffe : </dt>
                 <dd className="inline">
                   cette demande est adressée au greffe du tribunal (aucun avocat trouvé), pas à un
@@ -109,7 +109,7 @@ export function AdminInformationAgentPreviewPanel({
               </div>
             ) : null}
             {preview.addressOrigin.automated ? (
-              <div role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-2">
+              <div role="note" className="rounded-lg border border-warning/25 bg-warning-tint p-2">
                 <dt className="inline font-medium">Adresse retrouvée automatiquement : </dt>
                 <dd className="inline">
                   l’outil de recherche l’a lue sur une page publique, personne ne l’a encore
@@ -143,13 +143,13 @@ export function AdminInformationAgentPreviewPanel({
             <summary className="cursor-pointer font-medium">
               Version texte (envoyée avec le HTML, lue par certaines messageries)
             </summary>
-            <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-slate-50 p-3 font-sans">
+            <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-surface-muted p-3 font-sans">
               {preview.preview.text}
             </pre>
           </details>
           <p className="mt-2 text-xs text-ink-soft">
-            Le jeton de l’adresse de réponse et le lien privé de dépôt sont attribués au moment de
-            l’envoi ; tout le reste est identique au message qui partira.
+            À l’envoi, l’adresse de réponse et le lien de dépôt propres au dossier remplacent ceux
+            de l’aperçu ; le reste est identique.
           </p>
         </>
       ) : null}

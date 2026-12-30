@@ -92,7 +92,7 @@ test.describe("admin information agent", () => {
     await expect(page.getByRole("button", { name: "Actualiser la source" })).toBeVisible();
 
     await page.getByRole("button", { name: "Actualiser la source" }).click();
-    await expect(page.getByText("terminé, données disponibles", { exact: true })).toBeVisible();
+    await expect(page.getByText("terminée, données disponibles", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Régénérer depuis la source actualisée" }).click();
     await expect(page.getByRole("heading", { name: /Brouillon pour/ })).toBeVisible();
     await expect(page.getByText("Brouillon", { exact: true })).toBeVisible();
@@ -175,7 +175,9 @@ test.describe("admin information agent", () => {
       "Bouton inactif : motif manquant (8 caractères au moins) ; une condition est « À faire ».";
     await expect(goLive.getByText(liveHint, { exact: true })).toBeVisible();
     await expect(live).toHaveAccessibleDescription(liveHint);
-    await expect(panel.getByRole("button", { name: "Simulation", exact: true })).toBeDisabled();
+    await expect(
+      panel.getByRole("button", { name: "Passer en simulation", exact: true }),
+    ).toBeDisabled();
     await expect(
       panel.getByText("Saisissez un motif de 8 caractères au moins", { exact: false }),
     ).toBeVisible();
@@ -225,7 +227,9 @@ test.describe("admin information agent", () => {
     await panel.getByRole("checkbox", { name: /Je confirme : en mode automatique/ }).check();
     await expect(automatic).toBeEnabled();
     // L'arrêt d'urgence est présent ; déjà à l'arrêt, il n'y a rien à arrêter.
-    await expect(panel.getByRole("button", { name: "Arrêt d’urgence" })).toBeDisabled();
+    await expect(
+      panel.getByRole("button", { name: "Arrêter la publication automatique" }),
+    ).toBeDisabled();
     await expect(panel.getByRole("button", { name: "Simulation", exact: true })).toBeEnabled();
     expect(
       state.events.some(
@@ -324,9 +328,9 @@ test.describe("admin information agent", () => {
     await claimsPanel.getByRole("button", { name: "Rejeter", exact: true }).click();
     await expect(claimsPanel.getByText("Motif du rejet", { exact: true })).toBeVisible();
     await claimsPanel
-      .getByLabel("Justification obligatoire")
+      .getByLabel("Justification (8 caractères au moins)")
       .fill("La valeur contredit la pièce source.");
-    await claimsPanel.getByRole("button", { name: "Confirmer", exact: true }).click();
+    await claimsPanel.getByRole("button", { name: "Rejeter ce fait", exact: true }).click();
     await expect(page.getByText("Aucun fait en attente de revue.", { exact: true })).toBeVisible();
 
     const rightsRequest = state.events.find(
@@ -420,27 +424,27 @@ test.describe("admin information agent", () => {
     const state = await prepareAdminInformationAgentPage(page);
 
     await page.goto("/admin/agent-ia?onglet=reglages");
-    await expect(page.getByRole("heading", { name: "Template de prise de contact" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Modèle du premier message" })).toBeVisible();
     const name = page.getByRole("textbox", { name: "Nom interne du modèle" });
     await name.fill("Version E2E contrôlée");
     await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toBeEnabled();
-    await expect(page.getByRole("button", { name: "Publier ce template" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Publier ce modèle" })).toBeDisabled();
 
-    await page.getByRole("button", { name: "Prévisualiser", exact: true }).click();
-    await expect(page.getByTitle("Prévisualisation sécurisée du template d’email")).toBeVisible();
+    await page.getByRole("button", { name: "Afficher l’aperçu", exact: true }).click();
+    await expect(page.getByTitle("Aperçu du modèle d’email")).toBeVisible();
     await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
     await expect(toastMessage(page, "Brouillon enregistré.", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Prévisualiser", exact: true }).click();
-    await expect(page.getByTitle("Prévisualisation sécurisée du template d’email")).toBeVisible();
+    await page.getByRole("button", { name: "Afficher l’aperçu", exact: true }).click();
+    await expect(page.getByTitle("Aperçu du modèle d’email")).toBeVisible();
     await page
       .getByRole("checkbox", {
-        name: "J’ai vérifié l’objet, les blocs dynamiques et l’aperçu de l’email.",
+        name: "J’ai vérifié l’objet, le contenu et l’aperçu du message.",
       })
       .check();
-    await expect(page.getByRole("button", { name: "Publier ce template" })).toBeEnabled();
-    await page.getByRole("button", { name: "Publier ce template" }).click();
+    await expect(page.getByRole("button", { name: "Publier ce modèle" })).toBeEnabled();
+    await page.getByRole("button", { name: "Publier ce modèle" }).click();
     await expect(
-      toastMessage(page, "Le nouveau template est publié.", { exact: true }),
+      toastMessage(page, "Le nouveau modèle est publié.", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Publié · v2", { exact: true })).toBeVisible();
 
@@ -514,7 +518,7 @@ test.describe("admin information agent", () => {
     ).toBeVisible();
 
     await tabs.getByRole("tab", { name: "Réglages" }).click();
-    await expect(page.getByRole("heading", { name: "Template de prise de contact" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Modèle du premier message" })).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Seuil de maturité du catalogue" }),
     ).toBeVisible();
@@ -592,7 +596,7 @@ test.describe("admin information agent", () => {
     ).toBeVisible();
     // La file (première vente : une autre) est chargée sans rien remplacer.
     await expect(page.getByRole("button", { name: "Ouvrir le message" })).toBeVisible();
-    await expect(page.getByText(`annonce ${PILOT_SALE_ID}`, { exact: false })).toBeVisible();
+    await expect(page.locator(`section:has(h3) a[href*="${PILOT_SALE_ID}"]`).first()).toBeVisible();
     // À côté de « Valider et envoyer » : la vente et le rôle du destinataire de CETTE mission.
     await expect(page.getByTestId("send-target")).toHaveText(
       "Vente : Maison à Lyon (Licitor) · Destinataire : Avocat",
@@ -633,7 +637,7 @@ test.describe("admin information agent", () => {
       page.getByRole("heading", { name: `Brouillon pour ${PILOT_EMAIL}` }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: /contact@example\.test/ })).toHaveCount(0);
-    await expect(page.getByText(`annonce ${PILOT_SALE_ID}`, { exact: false })).toBeVisible();
+    await expect(page.locator(`section:has(h3) a[href*="${PILOT_SALE_ID}"]`).first()).toBeVisible();
     // À côté de « Valider et envoyer » : la vente et le rôle du destinataire de CETTE mission.
     await expect(page.getByTestId("send-target")).toHaveText(
       "Vente : Maison à Lyon (Licitor) · Destinataire : Avocat",
@@ -669,7 +673,7 @@ test.describe("admin information agent", () => {
     await page.getByRole("button", { name: "Maison prête à valider" }).click();
     const heading = page.getByRole("heading", { name: `Brouillon pour ${PILOT_EMAIL}` });
     await expect(heading).toBeVisible();
-    await expect(page.getByText("Chargement de la file de maturité…")).toBeVisible();
+    await expect(page.getByText("Chargement des dossiers à reprendre…")).toBeVisible();
     await waitForScrollEnd(page);
 
     releaseQueue();
@@ -747,7 +751,7 @@ test.describe("admin information agent", () => {
         await page.goto(`/admin/agent-ia?onglet=${id}`);
         await expect(page.getByRole("tab", { name: tabName, selected: true })).toBeVisible();
         await expect(page.getByRole("region", { name: "Synthèse de l’agent" })).toContainText(
-          "Arrêté",
+          "Éteint",
         );
         await page.waitForLoadState("networkidle");
         await page.screenshot({ path: `${dir}/${label}-${id}.png`, fullPage: true });

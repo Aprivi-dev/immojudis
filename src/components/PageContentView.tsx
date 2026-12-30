@@ -39,12 +39,12 @@ export function PageContentView({ content }: { content: PageContent }) {
             </>
           }
         />
-        {content.entries ? <Journal intro={content.intro} entries={content.entries} /> : null}
+        {content.entries ? <Journal entries={content.entries} /> : null}
         {contents.items.length > 0 ? (
           <ReadingLayout contents={contents}>
-            {content.entries
-              ? null
-              : content.intro.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {content.intro?.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
             {content.sections?.map((section) => (
               <ReadingSection key={section.id} id={section.id} title={section.title}>
                 {section.paragraphs.map((paragraph) => (
@@ -75,20 +75,9 @@ export function PageContentView({ content }: { content: PageContent }) {
 }
 
 /** Des nouvelles datées, une par ligne : la date, le titre, le texte. */
-function Journal({
-  intro,
-  entries,
-}: {
-  intro: readonly string[];
-  entries: NonNullable<PageContent["entries"]>;
-}) {
+function Journal({ entries }: { entries: NonNullable<PageContent["entries"]> }) {
   return (
-    <div className="px-(--page-gutter) pb-16 lg:pb-26">
-      <div className="mb-12 max-w-[68ch] space-y-4 leading-relaxed text-ink-soft lg:mb-16">
-        {intro.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-      </div>
+    <div className="px-(--page-gutter) pb-16">
       <ol className="divide-y divide-rule border-y border-rule">
         {entries.map((entry) => (
           <li key={`${entry.date} ${entry.title}`}>

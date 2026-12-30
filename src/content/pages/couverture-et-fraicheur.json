@@ -4,7 +4,6 @@
   "title": "Couverture et fraîcheur des données",
   "description": "D’où viennent les ventes affichées sur Immojudis, à quel rythme elles sont vérifiées, ce que le catalogue ne couvre pas et comment signaler une erreur.",
   "intro": [
-    "Immojudis rassemble des annonces de ventes immobilières aux enchères publiées par d’autres : avocats, sites d’annonces, notaires, État. Cette page explique d’où viennent ces annonces, à quel rythme elles sont relues, ce que le catalogue ne contient pas, et comment nous signaler une erreur.",
     "Le catalogue n’est pas exhaustif. Une recherche sans résultat ne prouve pas qu’aucune vente n’est prévue dans un secteur, et l’annonce d’origine, comme les pièces officielles, fait toujours foi."
   ],
   "sections": [
@@ -12,9 +11,9 @@
       "id": "sources",
       "title": "D’où viennent les annonces",
       "paragraphs": [
-        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de cessions immobilières de l’État. S’y ajoutent les ventes déposées directement par un professionnel habilité (avocat, notaire, commissaire de justice ou tribunal), vérifiées par l’équipe avant leur mise en ligne.",
+        "Les annonces proviennent de publications publiques en ligne. Elles sont de trois sortes : les sites d’annonces de ventes aux enchères judiciaires, qui publient les ventes poursuivies par des avocats ; les annonces de ventes aux enchères des notaires ; les annonces de ventes immobilières de l’État. S’y ajoutent les ventes déposées directement par un professionnel habilité (avocat, notaire, commissaire de justice ou tribunal), vérifiées par l’équipe avant leur mise en ligne.",
         "Chaque fiche indique sa source et, quand c’est possible, donne un lien vers l’annonce d’origine. Quand une même vente est publiée à plusieurs endroits, les annonces sont regroupées sur une seule fiche si le rapprochement est possible ; un doublon peut toutefois subsister.",
-        "Les annonces sont collectées automatiquement, dans le respect des règles d’accès publiées par chaque site (fichier robots.txt). Un contenu réservé aux abonnés d’un site n’est pas collecté, et nous ne cherchons pas à contourner un refus d’accès."
+        "Les annonces sont collectées automatiquement, dans le respect des règles d’accès publiées par chaque site. Un contenu réservé aux abonnés d’un site n’est pas collecté."
       ]
     },
     {
@@ -34,8 +33,7 @@
       "id": "tribunaux",
       "title": "Quels tribunaux",
       "paragraphs": [
-        "Le catalogue porte sur la France entière, mais la couverture varie d’un secteur à l’autre : elle dépend de ce que les sources publient pour chaque tribunal. Le tribunal d’une vente est repris de l’annonce quand elle l’indique ; sinon, il est déduit de la commune du bien, quand c’est possible.",
-        "La page « Tribunaux » liste les tribunaux judiciaires et leurs ventes à venir. Le calendrier des prochaines audiences est sur la page « Audiences à venir »."
+        "Le catalogue porte sur la France entière, mais la couverture varie d’un secteur à l’autre : elle dépend de ce que les sources publient pour chaque tribunal. Le tribunal d’une vente est repris de l’annonce quand elle l’indique ; sinon, il est déduit de la commune du bien, quand c’est possible."
       ],
       "links": [
         { "label": "Tribunaux", "href": "/tribunaux" },
@@ -46,12 +44,12 @@
       "id": "frequence",
       "title": "À quel rythme les données sont vérifiées",
       "paragraphs": [
-        "Ces rythmes sont ceux que le système vise. Ils ne sont pas garantis : une source indisponible, qui refuse l’accès ou qui change de présentation peut retarder une mise à jour."
+        "Ces rythmes ne sont pas garantis : une source indisponible, qui refuse l’accès ou qui change de présentation peut retarder une mise à jour."
       ],
       "bullets": [
-        "Recherche de nouvelles annonces : un passage sur chaque source toutes les 12 heures. Une source injoignable plusieurs jours peut être suspendue une semaine ; ses ventes restent affichées.",
-        "Relecture d’une annonce déjà connue : sa page est relue quand la dernière vérification date de plus de 72 heures, et de plus de 6 heures quand l’audience a lieu dans les sept jours. Certaines sources sont relues plus souvent.",
-        "Pièces jointes (PDF) : la vérification d’une pièce est refaite au plus tôt 24 heures après la précédente, et pas forcément chaque jour pour chaque vente ; une pièce remplacée par la source est relue."
+        "Recherche de nouvelles annonces : toutes les 12 heures environ. Une source injoignable plusieurs jours peut être suspendue une semaine ; ses ventes restent affichées.",
+        "Relecture d’une annonce déjà connue : quand la dernière vérification date de plus de 72 heures, ou de plus de 6 heures si l’audience a lieu dans les sept jours.",
+        "Pièces jointes (PDF) : une pièce est vérifiée au plus tôt 24 heures après la vérification précédente ; si la source l’a remplacée, elle est relue."
       ]
     },
     {
@@ -88,8 +86,6 @@
     }
   ],
   "sources": [
-    { "label": "À propos d’Immojudis : d’où viennent les données", "url": "/a-propos" },
-    { "label": "Comment ça marche : couverture et limites", "url": "/comment-ca-marche" },
     { "label": "Méthode : écart avec le marché", "url": "/methode-ecart-marche" },
     {
       "label": "data.gouv.fr — Demandes de valeurs foncières géolocalisées",

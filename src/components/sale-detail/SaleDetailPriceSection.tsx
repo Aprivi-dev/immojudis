@@ -3,37 +3,21 @@
 import { useMemo, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { CeilingPlanner } from "@/components/ceiling/CeilingPlanner";
-import { Terme } from "@/components/ceiling/Terme";
 import type { useCeilingChoices } from "@/components/ceiling/use-ceiling-choices";
-import { AuctionScenariosSection } from "@/components/sale-detail/AuctionScenariosSection";
+import { SaleSignalFeedback } from "@/components/SaleSignalFeedback";
 import { CourtPriceScale } from "@/components/sale-detail/CourtPriceScale";
 import { ListingBudget } from "@/components/sale-detail/ListingBudget";
-import {
-  PriceSummaryCard,
-  type PriceSummaryCeiling,
-  type PriceSummaryValue,
-} from "@/components/sale-detail/PriceSummaryCard";
-import {
-  DiscoveryDecisionPanel,
-  NonJudicialDecisionPanel,
-} from "@/components/sale-detail/SaleDetailDecisionPanels";
-import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
-import { TribunalEstimationEvidence } from "@/components/sale-detail/SaleDetailMarket";
+import { DetailPart } from "@/components/sale-detail/SaleDetailLayout";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
-import type { CeilingWording } from "@/components/sale-detail/SaleListing";
-import { SaleOverNotice } from "@/components/sale-detail/SaleOverNotice";
-import { SalePassagesSection } from "@/components/sale-detail/SalePassagesSection";
 import { adjudicationVersusCeilingLine } from "@/lib/adjudication-vs-ceiling";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { CeilingHypotheses, CeilingPlan } from "@/lib/bid-ceiling-engine";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
-import type { FeeRegime, FeeRegimeKey } from "@/lib/fee-regime";
+import type { FeeRegime } from "@/lib/fee-regime";
 import { formatSurface } from "@/lib/format";
-import type { MarketEstimate } from "@/lib/market.server";
 import { leaseMentionText } from "@/lib/lease-mention";
+import { isMarketGapPosition, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import type { SaleOverNotice as SaleOverNoticeText } from "@/lib/sale-over-notice";
-import { getSaleProcedure } from "@/lib/sale-procedure";
 import { getMarketValuationSurfaces } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
@@ -44,9 +28,9 @@ const CeilingVsCourt = dynamic(
 );
 
 /**
- * Section 02 de la fiche, « Prix et plafond » : estimation à relancer, prix d'adjudication face au
- * plafond, case « Le prix », réglette ou panneau de décision, calcul du plafond, scénarios d'enchères,
- * perspective du tribunal et historique de la vente.
+ * Partie « Le prix » de la fiche : d'où vient le plafond. Estimation à relancer, prix d'adjudication
+ * face au plafond, repère marché et réglette, puis le calcul. Les montants qui décident sont dans le
+ * panneau d'à côté (`SaleDecisionPanel`).
  */
 export function SaleDetailPriceSection({
   saleId,
@@ -55,33 +39,24 @@ export function SaleDetailPriceSection({
   fullData,
   publicDemo,
   userId,
-  authLoading,
   feeRegime,
-  ceilingOpen,
-  openFeeRegimes,
+  nothingToPrepare,
   valuationConflict,
-  criticalAnalysisInputsBlocked,
-  priceBlocked,
-  detailedMarketEstimate,
   marketError,
   partialRights,
   salePast,
   marketRetrying,
   onRetryMarket,
-  marketLoading,
   marketPending,
+  marketReference,
+  marketGapBand,
+  ceilingTermWithArticle,
   marketRange,
   valueReason,
   startingPrice,
   startLabelText,
-  priceSummaryValue,
-  priceSummaryCeiling,
-  overNotice,
   leaseSources,
   comparedValue,
-  occupancyGapWithheld,
-  ceilingWording,
-  ceilingSummaryLabel,
   aiReviewProjections,
   aiReviewStatus,
   heroCeiling,
@@ -94,12 +69,6 @@ export function SaleDetailPriceSection({
   surfaceEntryOpen,
   saveAction,
   statisticsAvailable,
-  hasVerifiedTribunal,
-  force,
-  budgetOpen,
-  onBudgetOpenChange,
-  tribunalPerspectiveOpen,
-  onTribunalPerspectiveOpenChange,
 }: {
   saleId: string;
   displaySale: AuctionSale;
@@ -108,16 +77,11 @@ export function SaleDetailPriceSection({
   fullData: boolean;
   publicDemo: boolean;
   userId: string | undefined;
-  authLoading: boolean;
   /** Régime de frais de la vente quand son calcul est ouvert ; `null` : pas de plafond. */
   feeRegime: FeeRegime | null;
-  /** Le plafond est ouvert : la vente a un régime de frais ouvert (règle de la fiche). */
-  ceilingOpen: boolean;
-  openFeeRegimes?: readonly FeeRegimeKey[];
+  /** Vente annulée ou passée : le calcul est replié, plus rien à préparer. */
+  nothingToPrepare: boolean;
   valuationConflict: string | null;
-  criticalAnalysisInputsBlocked: boolean;
-  priceBlocked: boolean;
-  detailedMarketEstimate: MarketEstimate | null;
   /** Estimation de marché en échec, à relancer ; `null` : rien à signaler. */
   marketError: string | null;
   /** L'annonce mentionne un droit partiel : rien à relancer, la vente n'est pas estimée. */
@@ -126,22 +90,21 @@ export function SaleDetailPriceSection({
   salePast: boolean;
   marketRetrying: boolean;
   onRetryMarket: () => void;
-  marketLoading: boolean;
   marketPending: boolean;
+  /** « Repère marché » (`MarketReference`) ; `null` tant que la valeur ou le prix sont en vérification. */
+  marketReference: ReactNode;
+  /** Le niveau d'écart d'une vente que le compte n'a pas débloquée. */
+  marketGapBand: PublicMarketGapBand | null;
+  /** « l'enchère plafond » de cette vente ; `null` sans plafond ouvert pour elle. */
+  ceilingTermWithArticle: string | null;
+  /** Fourchette de marché de la réglette ; `null` : pas de fourchette comparable à la mise à prix. */
   marketRange: { low: number; high: number } | null;
   valueReason: string;
   startingPrice: number | null;
   startLabelText: string;
-  priceSummaryValue: PriceSummaryValue | null;
-  priceSummaryCeiling: PriceSummaryCeiling | null;
-  /** Vente reportée, annulée ou passée : dit au-dessus du calcul, replié quand il n'y a plus rien à préparer. */
-  overNotice: SaleOverNoticeText | null;
   /** Où un locataire ou un bail est cité pour un bien annoncé libre ; vide : nulle part. */
   leaseSources: readonly string[];
   comparedValue: number | null;
-  occupancyGapWithheld: "occupied" | "occupancy_unknown" | null;
-  ceilingWording: CeilingWording | null;
-  ceilingSummaryLabel: string;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
   heroCeiling: number | null;
@@ -155,18 +118,11 @@ export function SaleDetailPriceSection({
   /** « Enregistrer ce plafond » (offre Analyse), chargé avec « Mon dossier ». */
   saveAction: ReactNode;
   statisticsAvailable: boolean;
-  hasVerifiedTribunal: boolean;
-  /** Une ancre a demandé la section : ses blocs lourds montent sans attendre le défilement. */
-  force: boolean;
-  budgetOpen: boolean;
-  onBudgetOpenChange: (open: boolean) => void;
-  tribunalPerspectiveOpen: boolean;
-  onTribunalPerspectiveOpenChange: (open: boolean) => void;
 }) {
   // Après la vente : le prix d'adjudication connu, placé par rapport au plafond du compte (neutre).
   const adjudicationLine = adjudicationVersusCeilingLine({
     adjudicationEur: displaySale.adjudication_price_eur,
-    ceilingEur: criticalAnalysisInputsBlocked ? null : heroCeiling,
+    ceilingEur: heroCeiling,
     saleDate: displaySale.sale_date,
     ceilingTerm: feeRegime?.labels.ceilingTerm,
     byOffers: feeRegime?.labels.byOffers,
@@ -204,11 +160,15 @@ export function SaleDetailPriceSection({
     </div>
   );
 
+  const calculationShown = fullData && feeRegime != null && !valuationConflict;
+
   return (
-    <DetailSection
+    <DetailPart
       id="prix"
       title={
-        ceilingOpen && feeRegime ? `Prix et ${feeRegime.labels.ceilingTerm}` : "Prix et marché"
+        calculationShown && !nothingToPrepare
+          ? `D’où vient votre ${feeRegime.labels.ceilingTerm}`
+          : "Prix et marché"
       }
     >
       {marketError != null ? (
@@ -231,31 +191,7 @@ export function SaleDetailPriceSection({
           {adjudicationLine}
         </p>
       ) : null}
-      {startingPrice != null || priceSummaryValue || priceSummaryCeiling ? (
-        <PriceSummaryCard
-          startLabel={
-            getSaleProcedure(displaySale).venueType === "state" ? (
-              "Prix publié"
-            ) : ceilingWording?.byOffers ? (
-              <Terme terme="premiere-offre">Première offre possible</Terme>
-            ) : (
-              <Terme terme="mise-a-prix">Mise à prix</Terme>
-            )
-          }
-          startingPrice={startingPrice}
-          value={priceSummaryValue}
-          valueWithheld={occupancyGapWithheld}
-          ceilingLabel={
-            <Terme terme={ceilingWording?.byOffers ? "offre-plafond" : "enchere-plafond"}>
-              {ceilingSummaryLabel}
-            </Terme>
-          }
-          ceiling={priceSummaryCeiling}
-          // Dans la section du prix, le calcul (ou le panneau de prix) suit juste en dessous.
-          detailHref={null}
-        />
-      ) : null}
-      <div id="summary" className="scroll-mt-2">
+      <div id="summary" className="grid gap-6">
         {valuationConflict ? (
           <div role="alert" className={panelStyles.warning}>
             <div>
@@ -268,7 +204,10 @@ export function SaleDetailPriceSection({
               )}
             </div>
           </div>
-        ) : fullData && ceilingOpen ? (
+        ) : (
+          marketReference
+        )}
+        {calculationShown ? (
           <>
             <CourtPriceScale
               saleId={saleId}
@@ -277,9 +216,9 @@ export function SaleDetailPriceSection({
               courtEnabled={statisticsAvailable && Boolean(userId) && !publicDemo}
               startingPrice={startingPrice}
               startLabel={startLabelText}
-              ceiling={criticalAnalysisInputsBlocked || overNotice?.closed ? null : heroCeiling}
+              ceiling={nothingToPrepare ? null : heroCeiling}
               value={comparedValue}
-              range={occupancyGapWithheld ? null : marketRange}
+              range={marketRange}
             />
             {surfaceEnteredByUser ? (
               <p className={panelStyles.surfaceCaution}>
@@ -294,22 +233,31 @@ export function SaleDetailPriceSection({
               </p>
             ) : null}
           </>
-        ) : fullData ? (
-          <NonJudicialDecisionPanel
-            sale={displaySale}
-            marketEstimate={detailedMarketEstimate}
-            marketLoading={marketLoading}
-            partialRights={partialRights}
-            priceBlocked={priceBlocked}
-          />
-        ) : access === "discovery" ? (
-          <DiscoveryDecisionPanel sale={displaySale} openFeeRegimes={openFeeRegimes} />
+        ) : fullData && !valuationConflict ? (
+          <p className="max-w-[78ch] text-ink-soft">
+            Les frais et les modalités dépendent des conditions publiées par l’organisateur.{" "}
+            <a
+              href="#participation"
+              className="font-semibold text-gold-text underline underline-offset-4"
+            >
+              Voir les conditions de la vente
+            </a>
+          </p>
+        ) : null}
+        {!fullData && marketGapBand && isMarketGapPosition(marketGapBand) ? (
+          <div>
+            {ceilingTermWithArticle ? (
+              <p className="max-w-[78ch]">
+                {`Reste à savoir jusqu’où aller une fois les frais, les travaux et la libération du bien comptés : c’est le calcul de ${ceilingTermWithArticle}.`}
+              </p>
+            ) : null}
+            <SaleSignalFeedback saleId={saleId} signal="market_gap_band" />
+          </div>
         ) : null}
       </div>
-      {fullData && ceilingOpen && !valuationConflict ? (
-        <div id="calculation" className="scroll-mt-2">
-          {overNotice ? <SaleOverNotice notice={overNotice} /> : null}
-          {overNotice?.closed ? (
+      {calculationShown ? (
+        <div id="calculation">
+          {nothingToPrepare ? (
             <details className="border-b border-rule">
               <summary className="ruled-link">Voir le calcul du plafond</summary>
               {calculation}
@@ -319,16 +267,8 @@ export function SaleDetailPriceSection({
           )}
         </div>
       ) : fullData ? (
-        <details className="border-b border-rule" open={budgetOpen}>
-          <summary
-            className="ruled-link"
-            onClick={(event) => {
-              event.preventDefault();
-              onBudgetOpenChange(!budgetOpen);
-            }}
-          >
-            Frais et hypothèses
-          </summary>
+        <details className="border-b border-rule">
+          <summary className="ruled-link">Frais et hypothèses</summary>
           <ListingBudget
             sale={displaySale}
             aiReviewProjections={aiReviewProjections}
@@ -336,34 +276,6 @@ export function SaleDetailPriceSection({
           />
         </details>
       ) : null}
-      {statisticsAvailable && fullData ? (
-        <WhenNear force={force} placeholder="Scénarios d’enchères…">
-          <AuctionScenariosSection
-            saleId={saleId}
-            enabled={!publicDemo}
-            access={access}
-            userKey={userId}
-          />
-        </WhenNear>
-      ) : null}
-      {fullData && !publicDemo && hasVerifiedTribunal ? (
-        <TribunalEstimationEvidence
-          sale={displaySale}
-          valuationConflict={Boolean(valuationConflict)}
-          statisticsAvailable={statisticsAvailable}
-          open={tribunalPerspectiveOpen}
-          onOpenChange={onTribunalPerspectiveOpenChange}
-        />
-      ) : null}
-      <WhenNear force={force} placeholder="Historique de la vente…" minHeight={120}>
-        <SalePassagesSection
-          saleId={saleId}
-          startingPrice={startingPrice}
-          enabled={!publicDemo && !authLoading && Boolean(userId)}
-          access={access}
-          userKey={userId}
-        />
-      </WhenNear>
-    </DetailSection>
+    </DetailPart>
   );
 }

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ContactPrefilledForm } from "@/components/ContactPrefilledForm";
 import { PageShell } from "@/components/PageShell";
-import { CONTACT_RESPONSE_DELAY } from "@/lib/contact-message";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -27,11 +26,8 @@ export default function Page() {
 function PageContent() {
   const publisher = publicLegalPublisher();
   return (
-    <PageShell
-      title="Une question sur une vente, un accès ou vos données ?"
-      description={`Écrivez-nous : nous répondons par email, ${CONTACT_RESPONSE_DELAY}. Si votre question concerne une annonce, indiquez son adresse ou son identifiant pour accélérer la réponse.`}
-    >
-      <div className="grid gap-x-24 gap-y-16 border-t border-rule pt-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:pt-16">
+    <PageShell title="Contact">
+      <div className="grid gap-x-24 gap-y-12 border-t border-rule pt-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:pt-10">
         <section aria-labelledby="contact-form-title">
           <h2 id="contact-form-title" className="title-section">
             Envoyer un message
@@ -41,38 +37,38 @@ function PageContent() {
           </div>
         </section>
 
-        <div className="*:border-t *:border-rule *:py-8 *:first:border-0 *:first:pt-0">
-          <section aria-labelledby="contact-direct">
-            <h2 id="contact-direct" className="title-row">
-              Par email ou par téléphone
-            </h2>
-            {publisher.contactEmail ? (
-              <p className="mt-3">
-                <a
-                  className="font-semibold underline underline-offset-4"
-                  href={`mailto:${publisher.contactEmail}?subject=${encodeURIComponent("Question sur Immojudis")}`}
-                >
-                  {publisher.contactEmail}
-                </a>
-              </p>
-            ) : (
-              <p className="mt-3 leading-relaxed">
-                Les coordonnées directes seront publiées ici avant l’ouverture des achats Analyse.
-                Le formulaire reste le moyen le plus simple de nous écrire.
-              </p>
-            )}
-            {publisher.contactPhone ? (
-              <p className="mt-3">
-                Téléphone :{" "}
-                <a
-                  className="font-semibold underline underline-offset-4"
-                  href={`tel:${publisher.contactPhone.replace(/[^+\d]/g, "")}`}
-                >
-                  {publisher.contactPhone}
-                </a>
-              </p>
-            ) : null}
-          </section>
+        <div className="*:border-t *:border-rule *:py-6 *:first:border-0 *:first:pt-0">
+          {publisher.contactEmail || publisher.contactPhone ? (
+            <section aria-labelledby="contact-direct">
+              <h2 id="contact-direct" className="title-row">
+                {[publisher.contactEmail && "Par email", publisher.contactPhone && "Par téléphone"]
+                  .filter(Boolean)
+                  .join(" ou ")
+                  .replace("ou Par", "ou par")}
+              </h2>
+              {publisher.contactEmail ? (
+                <p className="mt-3">
+                  <a
+                    className="font-semibold underline underline-offset-4"
+                    href={`mailto:${publisher.contactEmail}?subject=${encodeURIComponent("Question sur Immojudis")}`}
+                  >
+                    {publisher.contactEmail}
+                  </a>
+                </p>
+              ) : null}
+              {publisher.contactPhone ? (
+                <p className="mt-3">
+                  Téléphone :{" "}
+                  <a
+                    className="font-semibold underline underline-offset-4"
+                    href={`tel:${publisher.contactPhone.replace(/[^+\d]/g, "")}`}
+                  >
+                    {publisher.contactPhone}
+                  </a>
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           <section aria-labelledby="contact-rights">
             <h2 id="contact-rights" className="title-row">
@@ -109,9 +105,6 @@ function PageContent() {
               </Link>
               .
             </p>
-            <Link href="/mes-droits" className="text-action mt-2">
-              Ouvrir Mes droits
-            </Link>
           </section>
 
           <section aria-labelledby="contact-pro">

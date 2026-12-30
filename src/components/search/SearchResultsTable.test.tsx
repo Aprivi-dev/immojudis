@@ -6,11 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { formatStartingPrice } from "@/lib/format";
 import * as queryKeys from "@/lib/query-keys";
-import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
-import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import type { SearchSortKey } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
-import { ListingCard } from "./SearchResults";
 import { SearchResultsList } from "./SearchResultsList";
 
 const testState = vi.hoisted(() => {
@@ -141,7 +138,7 @@ describe("vue « tableau » des résultats", () => {
       "Prix",
       "Occupation",
       "Date de vente",
-      "Statut",
+      "Repères",
       "Mon plafond",
       "Favori",
     ]);
@@ -183,13 +180,13 @@ describe("vue « tableau » des résultats", () => {
     );
     const rows = within(screen.getAllByRole("rowgroup")[1]).getAllByRole("row");
     expect(rows[0].textContent).toContain("Libre");
-    expect(rows[1].textContent).toContain("n.c.");
+    expect(rows[1].textContent).toContain("Non précisée");
     // Le plafond s'écrit pour une vente suivie (cœur plein), un tiret pour les autres.
     await waitFor(() => expect(rows[0].textContent).toMatch(/151\s000\s€/));
     expect(within(rows[1]).getByText("Aucun plafond enregistré").className).toContain("sr-only");
   });
 
-  it("affiche commune, département, type, surface, prix, date et statut de chaque annonce", () => {
+  it("affiche commune, département, type, surface, prix, date et type de vente de chaque annonce", () => {
     renderTable([makeSale("sale-a"), makeSale("sale-b", { city: "Lyon", department: "69" })]);
 
     const rows = within(screen.getAllByRole("rowgroup")[1]).getAllByRole("row");
@@ -201,7 +198,7 @@ describe("vue « tableau » des résultats", () => {
     expect(first.textContent).toMatch(/60\s*m²/);
     expect(first.textContent).toContain(formatStartingPrice(90_000));
     expect(first.textContent).toContain("20 octobre 2099");
-    expect(first.textContent).toContain("Vente au tribunal");
+    expect(first.textContent).toContain("Au tribunal");
     expect(rows[1].textContent).toContain("Lyon");
     expect(rows[1].textContent).toContain("Rhône (69)");
   });
@@ -225,6 +222,9 @@ describe("vue « tableau » des résultats", () => {
     links[1].addEventListener("click", (event) => event.preventDefault());
     fireEvent.click(links[1]);
     expect(onSelect).toHaveBeenCalledWith("sale-b");
+    // Un clic ailleurs sur la ligne ouvre la même adresse : approcher la ligne suffit.
+    fireEvent.pointerEnter(screen.getAllByRole("row")[2]);
+    expect(links[1].getAttribute("href")).toContain("/sales/sale-b?from=");
   });
 
   it("dit « Mise à prix » et « Audience » au tribunal", () => {
@@ -283,7 +283,7 @@ describe("vue « tableau » des résultats", () => {
     ]);
     const row = screen.getAllByRole("row")[1];
     expect(row.textContent).toContain(formatStartingPrice(0));
-    expect(row.textContent).toContain("Surface n.c.");
+    expect(row.textContent).toContain("Surface non précisée");
     // Sans commune, le lieu est son département, nommé comme sur la carte.
     expect(row.textContent).toContain("Gironde (33)");
     expect(row.textContent).not.toContain("Localisation à préciser");
@@ -315,98 +315,43 @@ describe("vue « tableau » des résultats", () => {
     );
   });
 
-  it("applique les règles d'accès de la carte : mêmes lignes pour un visiteur", () => {
-    const tribunal = makeSale("sale-t");
-    // Une vente domaniale n'a pas de régime de frais : pas de déblocage promis. Une vente notariale
-    // a le sien (bougie ou interactive) : le déblocage ouvre son plafond.
-    const notary = makeSale("sale-n", { sale_venue_type: "state" });
-    renderTable([tribunal, notary], { locked: true, analysisLocked: true });
-
-    const [rowT, rowN] = screen.getAllByRole("row").slice(1);
-    expect(rowT.textContent).toContain(FREE_ACCESS_LINE);
-    expect(rowN.textContent).toContain("Fiche complète avec un compte gratuit");
-
-    cleanup();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        {[tribunal, notary].map((sale) => (
-          <ListingCard
-            key={sale.id}
-            sale={sale}
-            returnTo="/sales"
-            locked
-            analysisLocked
-            active={false}
-            onHover={vi.fn()}
-            onSelect={vi.fn()}
-          />
-        ))}
-      </QueryClientProvider>,
-    );
-    const [cardT, cardN] = screen.getAllByRole("article");
-    expect(cardT.textContent).toContain(FREE_ACCESS_LINE);
-    expect(cardN.textContent).toContain("Fiche complète avec un compte gratuit");
-  });
-
-  it("suit l'interrupteur par régime lu par la page serveur : pas de déblocage promis pour une vente notariale fermée", () => {
-    const tribunal = makeSale("sale-t");
-    const notarial = makeSale("sale-b", { sale_venue_type: "notary" });
+  it("dit l'accès une fois au-dessus du tableau, pas à chaque ligne", () => {
     const access = { locked: true, analysisLocked: true };
     const closed = { open: ["tribunal"] as const, scopeNote: "" };
+    const notarial = makeSale("sale-b", { sale_venue_type: "notary" });
 
-    // Sans fournisseur : tous les régimes définis sont ouverts.
-    renderTable([tribunal, notarial], access);
-    expect(screen.getAllByRole("row").slice(1)[1].textContent).toContain(FREE_ACCESS_LINE);
+    renderTable([makeSale("sale-t"), notarial], access);
+    expect(screen.getAllByText(/sans carte bancaire/)).toHaveLength(1);
+    expect(screen.getByText(/sans carte bancaire/).textContent).toContain("déblocage");
+    expect(screen.getByRole("table").textContent).not.toMatch(/gratuit/i);
     cleanup();
 
-    // Tableau, puis cartes, sous un interrupteur qui ne laisse que le tribunal.
-    render(
-      <FeeRegimesProvider value={closed}>
-        <QueryClientProvider client={new QueryClient()}>
-          <SearchResultsList
-            sort="relevance"
-            onSortChange={vi.fn()}
-            sales={[tribunal, notarial]}
-            returnTo="/sales"
-            {...access}
-            isLoading={false}
-            error={null}
-            selectedSaleId={null}
-            hoveredSaleId={null}
-            onHover={vi.fn()}
-            onSelect={vi.fn()}
-            comparedSaleIds={[]}
-            comparisonDisabled={false}
-            onToggleComparison={vi.fn()}
-            view="table"
-          />
-        </QueryClientProvider>
-      </FeeRegimesProvider>,
-    );
-    const [rowT, rowB] = screen.getAllByRole("row").slice(1);
-    expect(rowT.textContent).toContain(FREE_ACCESS_LINE);
-    expect(rowB.textContent).not.toContain(FREE_ACCESS_LINE);
-    expect(rowB.textContent).toContain("Fiche complète avec un compte gratuit");
-    cleanup();
+    // L'interrupteur par régime lu par la page serveur : pas de déblocage promis pour une vente
+    // notariale fermée.
+    render(<FeeRegimesProvider value={closed}>{tableList([notarial], access)}</FeeRegimesProvider>);
+    expect(screen.getByText(/sans carte bancaire/).textContent).not.toContain("déblocage");
+  });
 
-    render(
-      <FeeRegimesProvider value={closed}>
-        <QueryClientProvider client={new QueryClient()}>
-          <ListingCard
-            sale={notarial}
-            returnTo="/sales"
-            locked
-            analysisLocked
-            active={false}
-            onHover={vi.fn()}
-            onSelect={vi.fn()}
-          />
-        </QueryClientProvider>
-      </FeeRegimesProvider>,
-    );
-    const card = screen.getByRole("article");
-    expect(card.textContent).not.toContain(FREE_ACCESS_LINE);
-    expect(card.textContent).toContain("Fiche complète avec un compte gratuit");
+  it("ouvre la vente au clic sur la ligne, sauf sur un bouton ou pendant une sélection de texte", () => {
+    const onSelect = vi.fn();
+    renderTable([makeSale("sale-a")], { onSelect });
+    const row = screen.getAllByRole("row")[1];
+    within(row)
+      .getByRole("link")
+      .addEventListener("click", (event) => event.preventDefault());
+
+    fireEvent.click(within(row).getAllByRole("button")[0]);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    const selection = vi
+      .spyOn(window, "getSelection")
+      .mockReturnValue({ toString: () => "Bordeaux" } as Selection);
+    fireEvent.click(within(row).getByText("Appartement"));
+    expect(onSelect).not.toHaveBeenCalled();
+    selection.mockRestore();
+
+    fireEvent.click(within(row).getByText("Appartement"));
+    expect(onSelect).toHaveBeenCalledWith("sale-a");
   });
 
   it("ne montre ni statut d'occupation ni donnée réservée que la carte cache", () => {
@@ -432,8 +377,10 @@ describe("vue « tableau » des résultats", () => {
     expect(await screen.findAllByText("Débloquée")).toHaveLength(1);
     const [rowA, rowB] = screen.getAllByRole("row").slice(1);
     expect(rowB.textContent).toContain("Débloquée");
-    expect(rowB.textContent).not.toContain(ACCOUNT_ACCESS_LINE);
-    expect(rowA.textContent).toContain(ACCOUNT_ACCESS_LINE);
+    expect(rowA.textContent).not.toContain("Débloquée");
+    expect(
+      screen.getAllByText("Votre compte gratuit comprend une vente à débloquer."),
+    ).toHaveLength(1);
   });
 
   it.each([
@@ -448,7 +395,7 @@ describe("vue « tableau » des résultats", () => {
 
     // La pastille prouve que la réponse est affichée.
     await screen.findByText("Débloquée");
-    expect(screen.getByRole("table").textContent).not.toMatch(/Gratuit|à débloquer|Voir le détail/);
+    expect(document.body.textContent).not.toMatch(/gratuit|à débloquer/i);
   });
 
   it("ne promet rien tant que le déblocage du compte n'est pas lu, ni si sa lecture échoue", async () => {
@@ -461,12 +408,12 @@ describe("vue « tableau » des résultats", () => {
     render(tableList([makeSale("sale-a")], { analysisLocked: true }, client));
 
     await waitFor(() => expect(testState.unlocksOverview).toHaveBeenCalled());
-    expect(screen.queryByText(ACCOUNT_ACCESS_LINE)).toBeNull();
+    expect(screen.queryByText(/à débloquer/)).toBeNull();
     fail(new Error("indisponible"));
     await waitFor(() =>
       expect(client.getQueryState(queryKeys.saleUnlocksOverview("user-a"))?.status).toBe("error"),
     );
-    expect(screen.queryByText(ACCOUNT_ACCESS_LINE)).toBeNull();
+    expect(screen.queryByText(/à débloquer/)).toBeNull();
   });
 
   it("garde les favoris des cartes : une seule lecture, état par ligne, bascule", async () => {
@@ -573,7 +520,7 @@ describe("vue « tableau » des résultats", () => {
 });
 
 describe("vue « tableau » : repère « Pépite »", () => {
-  it("met une icône avec son texte pour lecteur d'écran dans la colonne Statut, sur la ligne d'une pépite seulement", () => {
+  it("met une icône avec son texte pour lecteur d'écran dans la colonne Repères, sur la ligne d'une pépite seulement", () => {
     renderTable([makeSale("sale-a"), makeSale("sale-b", { city: "Lyon" })], {
       pepiteSaleIds: new Set(["sale-b"]),
     });
@@ -632,7 +579,7 @@ describe("vue « tableau » : en-têtes qui trient la recherche", () => {
       renderSorted(sort);
       expect(ariaSorts()).toEqual(expected);
       // Les autres en-têtes ne trient pas : ni bouton ni aria-sort.
-      for (const name of ["Commune", "Type de bien", "Occupation", "Statut", "Mon plafond"]) {
+      for (const name of ["Commune", "Type de bien", "Occupation", "Repères", "Mon plafond"]) {
         expect(within(header(name)).queryByRole("button")).toBeNull();
       }
     },

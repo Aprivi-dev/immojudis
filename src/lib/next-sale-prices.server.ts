@@ -5,7 +5,7 @@ import { saleUnlockCheckoutReadiness } from "@/lib/sale-unlock-checkout-readines
 import { unlockNextSaleText } from "@/lib/sale-unlock-purchase-texts";
 
 /**
- * Les prix de la suite, dits sur la fiche publique d'une vente sous « Créer mon compte gratuit » :
+ * Les prix de la suite, dits sur la fiche publique d'une vente sous « Créer un compte » :
  * la vente à l'unité, et l'abonnement s'il se souscrit vraiment. `null` tant que l'achat à l'unité
  * n'est pas ouvert : rien ne propose ce qui ne s'achète pas. Mêmes gardes d'ouverture que
  * `GET /api/billing/offer`. Composé sur le serveur et passé tel quel à la page : la fiche publique

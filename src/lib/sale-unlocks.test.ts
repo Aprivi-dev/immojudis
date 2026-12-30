@@ -61,11 +61,10 @@ describe("single source of the free unlock", () => {
   });
 
   it("builds the free-access line from the same words", () => {
-    expect(FREE_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${FREE_UNLOCK_TEXT}`);
     expect(FREE_ACCESS_LINE).toBe(
-      "Gratuit, sans carte bancaire · le déblocage de la première fiche que vous ouvrez une fois connecté",
+      "Gratuit et sans carte bancaire. Le compte débloque la première fiche que vous ouvrez une fois connecté.",
     );
-    expect(ACCOUNT_ACCESS_LINE).toBe(`Gratuit, sans carte bancaire · ${ACCOUNT_UNLOCK_TEXT}`);
+    expect(ACCOUNT_ACCESS_LINE).toBe("Votre compte gratuit comprend une vente à débloquer.");
   });
 
   it("says « la première fiche que vous ouvrez une fois connecté » to visitors only, never a chosen sale", () => {

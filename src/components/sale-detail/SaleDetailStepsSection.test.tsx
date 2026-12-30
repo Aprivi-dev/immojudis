@@ -63,6 +63,12 @@ const UPCOMING_SALE: AuctionSale = {
   sale_date: "2099-03-15T09:30:00+01:00",
 } as AuctionSale;
 
+/** « Ma liste pour la visite », un bloc replié des démarches. */
+const visitList = () =>
+  screen.getByRole("heading", { name: "Ma liste pour la visite" }).closest("details")!;
+/** « Les conditions de la vente », le dernier bloc replié : la section est rendue jusqu'au bout. */
+const conditions = () => screen.getByRole("heading", { name: "Les conditions de la vente" });
+
 function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsSection>> = {}) {
   const props: ComponentProps<typeof SaleDetailStepsSection> = {
     saleId: UPCOMING_SALE.id,
@@ -78,8 +84,6 @@ function renderSection(overrides: Partial<ComponentProps<typeof SaleDetailStepsS
     aiReviewStatus: "ready",
     ceiling: { href: "#calculation", term: "enchère plafond" },
     fileCard: null,
-    participationOpen: false,
-    onParticipationToggle: () => undefined,
     reportAvailable: true,
     surfaceEnteredByUser: false,
     reportSimulation: undefined,
@@ -128,7 +132,7 @@ describe("SaleDetailStepsSection : liste des étapes", () => {
     "%s : « Ma liste pour la visite » suit les rendez-vous de la vente",
     (_, overrides) => {
       const { container } = renderSection(overrides);
-      const checklist = screen.getByRole("region", { name: "Ma liste pour la visite" });
+      const checklist = visitList();
       expect(
         container.querySelector("#rendez-vous")!.compareDocumentPosition(checklist) &
           Node.DOCUMENT_POSITION_FOLLOWING,
@@ -179,7 +183,7 @@ describe("SaleDetailStepsSection : liste des étapes", () => {
     renderSection({
       displaySale: { ...UPCOMING_SALE, sale_date: "2020-01-14T08:30:00Z" } as AuctionSale,
     });
-    expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
+    expect(conditions()).toBeTruthy();
     expect(document.getElementById("sale-timeline")).toBeNull();
     expect(document.getElementById("liste-visite")).toBeNull();
     expect(screen.queryByText("Préparer mon audience")).toBeNull();
@@ -221,7 +225,7 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
   ] as const)("%s : aucun bloc n'est chargé", async (_, overrides) => {
     renderSection(overrides);
     // La section est rendue ; les questions pour l'avocat (mêmes conditions) n'y sont pas non plus.
-    expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
+    expect(conditions()).toBeTruthy();
     await screen.findByTestId("report-actions");
     expect(screen.queryByTestId("tribunal-blocks")).toBeNull();
     expect(screen.queryByTestId("lawyer-questions")).toBeNull();
@@ -251,7 +255,7 @@ describe("SaleDetailStepsSection : blocs des comptes connectés", () => {
       // Un seul bouton pour recharger la page, celui du bloc en échec.
       expect(screen.getAllByRole("button", { name: "Recharger la page" })).toHaveLength(1);
       expect(screen.getByRole("heading", { name: "Préparer mon audience" })).toBeTruthy();
-      expect(screen.getByText("Voir toutes les conditions de la vente")).toBeTruthy();
+      expect(conditions()).toBeTruthy();
       for (const other of ["tribunal-blocks", "lawyer-questions", "report-actions"]) {
         if (other !== failing) expect(await screen.findByTestId(other)).toBeTruthy();
       }
@@ -320,7 +324,7 @@ describe("SaleDetailStepsSection : réponses « Vu » / « Pas pu voir »", () =
   // bouton ni lecture du dossier, même en accès `analysis` (celui d'un visiteur).
   it("sans « Mon dossier » (visiteur, démonstration), accès analysis : aucun bouton, rien n'est lu", () => {
     renderSection({ access: "analysis", fileCard: null, userId: undefined });
-    expect(screen.getByRole("region", { name: "Ma liste pour la visite" })).toBeTruthy();
+    expect(visitList()).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Vu" })).toBeNull();
     expect(mocks.fetchDossier).not.toHaveBeenCalled();
   });

@@ -89,9 +89,7 @@ afterEach(() => {
 });
 
 describe("AdminReadinessPanel", () => {
-  it("shows operational incidents with French labels, never their technical key", async () => {
-    mocks.fetchReadiness.mockResolvedValue(READINESS);
-
+  function renderPanel() {
     render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}
@@ -99,15 +97,67 @@ describe("AdminReadinessPanel", () => {
         <AdminReadinessPanel />
       </QueryClientProvider>,
     );
+  }
+
+  it("announces neither a warning nor a result while the check is running", () => {
+    mocks.fetchReadiness.mockReturnValue(new Promise(() => {}));
+    renderPanel();
+    expect(screen.getByText("Vérification des services…")).toBeTruthy();
+    expect(screen.queryByText(/à corriger|Tout est en ordre|À vérifier/)).toBeNull();
+  });
+
+  it("puts what must be fixed first, the late database included", async () => {
+    mocks.fetchReadiness.mockResolvedValue({
+      ...READINESS,
+      items: [
+        {
+          key: "a",
+          group: "x",
+          label: "Emails",
+          status: "ready",
+          detail: "Configuré",
+          action: null,
+        },
+        {
+          key: "b",
+          group: "x",
+          label: "Paiement",
+          status: "blocked",
+          detail: "Fermé",
+          action: "Ouvrir",
+        },
+      ],
+      migrations: {
+        ...READINESS.migrations,
+        status: "blocked",
+        latestAppliedVersion: "20261101000000",
+        detail: "Migration en retard",
+      },
+      operations: { ...READINESS.operations, status: "ready", alerts: [] },
+    });
+    renderPanel();
+    expect(await screen.findByText("2 points à corriger")).toBeTruthy();
+    expect(
+      screen.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent),
+    ).toEqual(["Paiement", "Base de données", "Emails"]);
+    expect(screen.getByText(/20261118100300.*20261101000000/)).toBeTruthy();
+  });
+
+  it("shows operational incidents with French labels, never their technical key", async () => {
+    mocks.fetchReadiness.mockResolvedValue(READINESS);
+
+    renderPanel();
 
     expect(
       await screen.findByText("Fiches abandonnées après toutes les tentatives d’enrichissement"),
     ).toBeTruthy();
-    expect(screen.getAllByText("Avertissement")).toHaveLength(3);
+    expect(screen.getAllByText(/^Avertissement · /)).toHaveLength(2);
     expect(screen.getByText("En attente")).toBeTruthy();
-    // Deux contrôles de la même famille restent distincts ; une alerte refermée le dit.
-    const land = screen.getByText("Qualité du catalogue : Terrains avec un nombre de pièces");
-    expect(land.parentElement?.textContent).toContain("Ouverte");
+    // Une alerte ouverte dont la notification est partie n'est pas répétée ici : elle est dans Opérations.
+    expect(
+      screen.queryByText("Qualité du catalogue : Terrains avec un nombre de pièces"),
+    ).toBeNull();
+    // Une alerte refermée le dit.
     const postal = screen.getByText("Qualité du catalogue : Ventes sans code postal");
     expect(postal.parentElement?.textContent).toContain("Refermée");
     expect(postal.parentElement?.parentElement?.textContent).toContain("En échec");

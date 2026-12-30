@@ -1,4 +1,4 @@
-/* Blocs courts de la fiche débloquée : repère marché du haut de page, étapes de la vente, liste pour
+/* Blocs courts de la fiche : repère marché, étapes de la vente, liste pour
    la visite et barre d'action mobile. */
 
 .muted {
@@ -8,18 +8,14 @@
   line-height: 1.55;
 }
 
-/* Repère marché : la fourchette de valeur en points, la mise à prix en repère plein. */
+/* Repère marché : la fourchette de valeur et ce qu'elle dit de la mise à prix. */
 .marketReference {
   display: grid;
   gap: 8px;
 }
 
-.eyebrow {
-  color: var(--ink-soft);
-  font-size: 15px;
-}
-
 .marketRange {
+  max-width: 78ch;
   font-size: 16px;
   line-height: 1.5;
 }
@@ -30,47 +26,10 @@
   white-space: nowrap;
 }
 
-.lockNote {
-  max-width: 60ch;
-  font-size: 16px;
-  line-height: 1.5;
-}
-
-.lockNote a {
+.marketRange a {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-
-.scale {
-  position: relative;
-  height: 27px;
-  margin: 4px 0;
-}
-
-.scaleLine,
-.scaleRange {
-  position: absolute;
-  inset-block: 0;
-  background: currentColor;
-  mask: var(--point-rows);
-}
-
-.scaleLine {
-  inset-inline: 0;
-  opacity: 0.3;
-}
-
-.scaleRange {
-  background: var(--gold);
-}
-
-.scaleDot {
-  position: absolute;
-  inset-block: -4px;
-  width: 9px;
-  margin-left: -4px;
-  background: var(--brand-navy);
 }
 
 /* Un bloc et sa tête : titre, action. */
@@ -108,11 +67,9 @@
 }
 
 .what strong {
-  font-family: var(--font-display);
-  font-size: 25px;
-  font-size-adjust: 0.386;
-  font-weight: 500;
-  line-height: 1.1;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .what > span {
@@ -121,24 +78,10 @@
   line-height: 1.5;
 }
 
-/* Le jour de la vente : un aplat bordeaux sur toute la largeur du panneau. */
-.timeline > .keyStep {
-  margin-inline: calc(var(--page-gutter) * -1);
-  border-top-color: transparent;
-  padding: 22px var(--page-gutter);
-  background: var(--brand-navy-soft);
-}
-
-.keyStep :is(.when, .what > span) {
-  color: inherit;
-}
-
-.keyStep .what strong {
-  font-size: clamp(30px, 2.6vw, 38px);
-}
-
-.keyStep + li {
-  border-top-color: transparent;
+/* L'étape qui compte le plus : son jour ressort. */
+.keyStep .when {
+  color: var(--gold-text);
+  font-weight: 600;
 }
 
 /* Étape à cocher : la case a sa colonne de 44 px, cible tactile entière. La ligne fait au moins 44 px de
@@ -173,16 +116,8 @@
 
 @media (min-width: 640px) {
   .timeline > li {
-    grid-template-columns: 176px minmax(0, 1fr);
+    grid-template-columns: 152px minmax(0, 1fr);
     align-items: baseline;
-    padding-block: 19px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .timeline > .keyStep {
-    margin-left: -72px;
-    padding-left: 72px;
   }
 }
 
@@ -362,8 +297,7 @@
   }
 }
 
-/* Barre d'action sous 960 px (au-delà, le rappel est dans la barre d'onglets), quand les boutons du
-   haut de page sont sortis de l'écran. */
+/* Barre d'action sous 1024 px, quand les boutons du panneau de décision sont sortis de l'écran. */
 .mobileBar {
   position: fixed;
   right: 0;
@@ -464,9 +398,7 @@
   outline-offset: 2px;
 }
 
-/* À partir de 1024 px, le panneau de droite garde les montants en vue quand la fenêtre est assez
-   haute pour qu'il colle (comme sur la fiche visiteur) ; en dessous, il passe sous la galerie et la
-   barre prend le relais. */
+/* À partir de 1024 px, le panneau de décision, collant, garde les montants en vue. */
 @media (min-width: 1024px) {
   .mobileBar {
     display: none;

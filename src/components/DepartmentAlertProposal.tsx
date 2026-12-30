@@ -17,13 +17,7 @@ export const DEPARTMENT_ALERT_LABEL = "Être prévenu des ventes de mon départe
  * une personne connectée la crée ici même. Rien n'est envoyé par email sans la case dédiée, jamais
  * pré-cochée (`SectorAlertForm`).
  */
-export function DepartmentAlertProposal({
-  className,
-  title = DEPARTMENT_ALERT_LABEL,
-}: {
-  className?: string;
-  title?: string;
-}) {
+export function DepartmentAlertProposal({ className }: { className?: string }) {
   const selectId = useId();
   const hintId = useId();
   const { user, loading } = useAuth();
@@ -35,8 +29,8 @@ export function DepartmentAlertProposal({
       aria-labelledby={`${selectId}-title`}
       className={cn("grid gap-x-20 gap-y-8 lg:grid-cols-[1fr_1.25fr]", className)}
     >
-      <h2 id={`${selectId}-title`} className="title-section text-[clamp(32px,3.2vw,50px)]">
-        {title}
+      <h2 id={`${selectId}-title`} className="title-section">
+        {DEPARTMENT_ALERT_LABEL}
       </h2>
       <div className="min-w-0">
         <label htmlFor={selectId} className="block text-sm font-semibold">
@@ -56,11 +50,8 @@ export function DepartmentAlertProposal({
           ))}
         </select>
         <p className="mt-5 max-w-[78ch] text-note leading-relaxed text-ink-soft">
-          Choisissez votre département : l’alerte vous prévient, dans votre compte, des nouvelles
-          ventes référencées dans ce département. L’email récapitulatif est facultatif : il n’est
-          activé que si vous cochez la case prévue à cet effet (décochée par défaut) ; il est
-          hebdomadaire avec l’offre Découverte, quotidien avec l’offre Analyse. Si vous l’avez déjà
-          activé dans votre compte, il s’applique aussi à cette alerte.
+          Les nouvelles ventes du département arrivent dans votre compte. L’email récapitulatif est
+          facultatif : il n’est envoyé que si vous l’activez.
         </p>
         {loading ? null : (
           <>
@@ -74,20 +65,20 @@ export function DepartmentAlertProposal({
                   }
                   className={buttonClasses({ variant: "primary" })}
                 >
-                  {DEPARTMENT_ALERT_LABEL}
+                  Créer l’alerte
                 </Link>
               ) : (
                 <Button variant="primary" disabled aria-describedby={hintId}>
-                  {DEPARTMENT_ALERT_LABEL}
+                  Créer l’alerte
                 </Button>
               )}
             </div>
-            <p id={hintId} className="mt-3 text-note text-ink-soft">
+            <p id={hintId} className="mt-3 min-h-lh text-note text-ink-soft">
               {!department
                 ? "Choisissez d’abord un département."
                 : connected
-                  ? "Vous confirmez l’alerte sur la page suivante et y choisissez si vous voulez aussi l’email récapitulatif : la case est décochée par défaut."
-                  : "Compte gratuit, sans carte bancaire. Après la connexion, vous confirmez l’alerte et choisissez si vous voulez aussi l’email récapitulatif : la case est décochée par défaut."}
+                  ? null
+                  : "Compte gratuit, sans carte bancaire. Vous confirmez l’alerte après la connexion."}
             </p>
           </>
         )}

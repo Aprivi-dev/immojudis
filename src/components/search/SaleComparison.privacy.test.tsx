@@ -120,7 +120,7 @@ describe("ce que le comparateur envoie et partage", () => {
     expect(await screen.findAllByText(/125\s000\s€/)).toHaveLength(2);
     expect(await screen.findAllByText(VISIT)).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer, partager et mentions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer ou partager" }));
     const save = screen.getByRole("button", { name: "Enregistrer" });
     await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(save);
@@ -188,9 +188,6 @@ describe("ce que le comparateur envoie et partage", () => {
 
     expect(await screen.findAllByText("Annoncée : dates avec un compte gratuit")).toHaveLength(2);
     expect(screen.getAllByText("Libre")).toHaveLength(2);
-    expect(
-      screen.getByText(/viennent de l’instantané ; .* sont lus à l’ouverture\.$/),
-    ).toBeTruthy();
     expect(document.body.innerHTML).not.toMatch(/125|plafond|Privée/i);
     expect(network.api).not.toHaveBeenCalled();
     expect(network.view).not.toHaveBeenCalled();

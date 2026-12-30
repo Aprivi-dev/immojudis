@@ -13,6 +13,13 @@ vi.mock("@/lib/client-api", () => ({
 }));
 vi.mock("@/lib/queries", () => ({ getSales: mocks.sales }));
 vi.mock("@/components/admin/AdminShell", () => ({
+  AdminPanel: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+  AdminSectionHeading: ({ title, action }: { title: string; action?: ReactNode }) => (
+    <div>
+      <h2>{title}</h2>
+      {action}
+    </div>
+  ),
   AdminShell: ({ children, onRefresh }: { children: ReactNode; onRefresh: () => void }) => (
     <main>
       <button onClick={onRefresh}>Actualiser</button>
@@ -106,7 +113,6 @@ describe("AdminQualityPage libellés", () => {
     expect(await screen.findByText("Fonctionnement normal")).toBeTruthy();
     expect(screen.getByText("Avec le modèle appris")).toBeTruthy();
     expect(screen.getByText("Estimations exploitables")).toBeTruthy();
-    expect(screen.getByText(/occupation et score de confiance/)).toBeTruthy();
     const text = document.body.textContent ?? "";
     for (const jargon of ["LightGBM", "Runtime", "Actionnables", "confiance score"]) {
       expect(text).not.toContain(jargon);
@@ -137,7 +143,10 @@ describe("AdminQualityPage error recovery", () => {
       await screen.findByText(/Les dossiers prioritaires n’ont pas pu être vérifiés/),
     ).toBeTruthy();
     expect(await screen.findByText(/Le diagnostic des estimations est indisponible/)).toBeTruthy();
-    expect(screen.queryByText("Aucun dossier faible dans l'échantillon chargé.")).toBeNull();
+    expect(screen.queryByText("Aucun dossier à reprendre.")).toBeNull();
+    // Une donnée absente n'est pas un taux nul.
+    expect(screen.queryByText("0 %")).toBeNull();
+    expect(screen.getByText("Surface exploitable").parentElement?.textContent).toContain("—");
     expect(screen.getByText("Estimations 24 h").parentElement?.textContent).toContain("—");
 
     mocks.quality.mockResolvedValue({ ...emptyReport, prioritySales: [] });
@@ -150,7 +159,7 @@ describe("AdminQualityPage error recovery", () => {
       expect(screen.queryByText(/Le diagnostic des estimations est indisponible/)).toBeNull(),
     );
     expect(screen.getByText("Estimations 24 h").parentElement?.textContent).toContain("12");
-    expect(screen.getByText("Aucun dossier faible dans l'échantillon chargé.")).toBeTruthy();
+    expect(screen.getByText("Aucun dossier à reprendre.")).toBeTruthy();
   });
   it("renders compact priority summaries from the report without a second catalogue scan", async () => {
     mocks.quality.mockResolvedValue({

@@ -50,15 +50,14 @@ describe("MobileFilterChips : noms et liens accessibles", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("dit en mots le compteur « · 1 » de la date de vente", () => {
+  it("montre la date choisie, et dit de quel filtre il s'agit", () => {
     render(<Harness initial={{ minSaleDate: "2026-11-01" }} />);
-    const chip = screen.getByRole("button", { name: /Date de vente/ });
+    const chip = screen.getByRole("button", { name: /^Date de vente : ?dès 01\/11\/2026$/ });
     expect(chip.getAttribute("aria-controls")).toBeNull();
-    expect(chip.textContent).toContain("1 filtre actif");
-    expect(screen.getByRole("button", { name: "Date de vente, 1 filtre actif" })).toBe(chip);
+    expect(chip.querySelector(".sr-only")?.textContent).toBe("Date de vente : ");
   });
 
-  it("n'a pas de compteur sans filtre de date", () => {
+  it("garde son nom sans filtre de date", () => {
     render(<Harness />);
     expect(screen.getByRole("button", { name: "Date de vente" })).toBeTruthy();
   });

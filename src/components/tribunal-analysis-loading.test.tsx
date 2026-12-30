@@ -83,7 +83,7 @@ describe("/tribunaux : fichiers de l'offre Analyse", () => {
     await renderPage();
 
     expect(await screen.findByText("Baromètre affiché")).toBeTruthy();
-    expect(await screen.findByText("Repères du périmètre suivi")).toBeTruthy();
+    expect(await screen.findByText("Comparer les ressorts judiciaires")).toBeTruthy();
     expect([...loaded].sort()).toEqual([PRICES, BAROMETER, DIRECTORY].sort());
   });
 
@@ -97,7 +97,7 @@ describe("/tribunaux : fichiers de l'offre Analyse", () => {
         /résultats d’adjudication sont momentanément indisponibles/,
       );
       // Le reste de la page n'est pas touché.
-      expect(await screen.findByText("Repères du périmètre suivi")).toBeTruthy();
+      expect(await screen.findByText("Comparer les ressorts judiciaires")).toBeTruthy();
 
       vi.doMock(failing, () => modules[failing]);
       fireEvent.click(message.closest("[role=alert]")!.querySelector("button")!);
@@ -113,7 +113,7 @@ describe("/tribunaux : fichiers de l'offre Analyse", () => {
     vi.doMock(DIRECTORY, () => modules[DIRECTORY]);
     fireEvent.click(message.closest("[role=alert]")!.querySelector("button")!);
 
-    expect(await screen.findByText("Repères du périmètre suivi")).toBeTruthy();
+    expect(await screen.findByText("Comparer les ressorts judiciaires")).toBeTruthy();
     await waitFor(() =>
       expect(screen.queryByText("Statistiques temporairement indisponibles")).toBeNull(),
     );

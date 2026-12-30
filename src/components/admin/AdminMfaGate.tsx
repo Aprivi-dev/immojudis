@@ -96,7 +96,7 @@ function MfaChallenge({ factorId, onVerified }: { factorId: string; onVerified: 
           Entrez le code à 6 chiffres de votre application d'authentification pour accéder à
           l'administration.
         </p>
-        <label className="mt-5 block text-xs font-semibold uppercase tracking-[0.16em] text-gold">
+        <label className="mt-5 block text-sm font-semibold text-foreground">
           Code à 6 chiffres
           <input
             className="form-input mt-2 w-full tracking-[0.4em]"
@@ -109,14 +109,14 @@ function MfaChallenge({ factorId, onVerified }: { factorId: string; onVerified: 
           />
         </label>
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-300">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {error}
           </p>
         ) : null}
         <button
           type="submit"
           disabled={busy}
-          className="liquid-button mt-6 inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-xs font-bold uppercase tracking-[0.18em] text-background disabled:opacity-60"
+          className="liquid-button mt-6 inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-sm font-semibold"
         >
           {busy ? "Vérification…" : "Vérifier"}
         </button>

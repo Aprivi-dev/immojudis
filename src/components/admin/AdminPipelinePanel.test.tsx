@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PipelineSourceState, PipelineStatus } from "@/lib/pipeline-status";
 
@@ -58,12 +58,12 @@ function status(sources: PipelineSourceState[]): PipelineStatus {
 const SOURCE_STALE = "pipeline.source.encheres_immobilieres.stale_listings";
 const ENRICHMENT_STALLED = "pipeline.enrichment.stalled";
 
-function renderPanel() {
+function renderPanel(onShowAlerts?: () => void) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}
     >
-      <AdminPipelinePanel />
+      <AdminPipelinePanel onShowAlerts={onShowAlerts} />
     </QueryClientProvider>,
   );
 }
@@ -130,13 +130,35 @@ describe("AdminPipelinePanel", () => {
       ],
     });
 
+    const showAlerts = vi.fn();
+    renderPanel(showAlerts);
+
+    expect(await screen.findByText(/^1 alerte de collecte ouverte\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voir les alertes" }));
+    expect(showAlerts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/pipeline\./)).toBeNull();
+  });
+
+  it("suspends a source only after a confirmation, and activates it at once", async () => {
+    mocks.fetchStatus.mockResolvedValue(
+      status([source({ source_name: "agrasc" }), source({ source_name: "vench", enabled: false })]),
+    );
+    mocks.setEnabled.mockResolvedValue(undefined);
     renderPanel();
 
-    expect(
-      await screen.findByText(
-        "1 alerte de collecte ouverte : détail dans l’onglet Alertes d’Opérations.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(/pipeline\./)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Suspendre AGRASC" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Suspendre la collecte de AGRASC ?",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.setEnabled).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Suspendre AGRASC" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Suspendre la collecte" }));
+    await waitFor(() => expect(mocks.setEnabled).toHaveBeenCalledWith("agrasc", false));
+
+    fireEvent.click(screen.getByRole("button", { name: "Activer Vench" }));
+    await waitFor(() => expect(mocks.setEnabled).toHaveBeenCalledWith("vench", true));
   });
 });

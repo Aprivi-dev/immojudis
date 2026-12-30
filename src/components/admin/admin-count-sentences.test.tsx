@@ -5,8 +5,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// Phrases de comptage des listes Avocats et Conformité : une réponse sans `total` ne dit plus « sur »
-// (même règle que la pagination, `adminKnownTotal`), et jamais « sur undefined ».
+// Compteurs des listes Avocats et Conformité : une réponse sans compteur ni `total` se compte sur les
+// lignes reçues, jamais « undefined ».
 const mocks = vi.hoisted(() => ({ referrals: vi.fn(), privacy: vi.fn() }));
 vi.mock("@/lib/client-api", () => ({
   fetchAdminLawyerReferralRequests: mocks.referrals,
@@ -41,19 +41,19 @@ function renderPanel(panel: ReactElement) {
 }
 
 describe("phrases de comptage sans total", () => {
-  it("Avocats : « 0 demande récente affichée. », sans « sur undefined »", async () => {
+  it("Avocats : « 0 demande ouverte », sans « undefined »", async () => {
     mocks.referrals.mockResolvedValue({ requests: [], lawyers: [] });
     const { container } = renderPanel(<AdminLawyerReferralRequestsPanel />);
 
-    expect(await screen.findByText(/0 demande récente affichée\. /)).toBeTruthy();
-    expect(container.textContent).not.toMatch(/undefined|NaN|affichée sur/);
+    expect(await screen.findByText(/0 demande ouverte/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/undefined|NaN/);
   });
 
-  it("Conformité : « 0 demande récente affichée. », sans « sur undefined »", async () => {
+  it("Conformité : « 0 demande ouverte », sans « undefined »", async () => {
     mocks.privacy.mockResolvedValue({ requests: [] });
     const { container } = renderPanel(<AdminPrivacyRequestsPanel />);
 
-    expect(await screen.findByText(/0 demande récente affichée\. /)).toBeTruthy();
-    expect(container.textContent).not.toMatch(/undefined|NaN|affichée sur/);
+    expect(await screen.findByText(/0 demande ouverte/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/undefined|NaN/);
   });
 });

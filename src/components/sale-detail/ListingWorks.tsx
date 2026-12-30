@@ -64,7 +64,7 @@ function useWorksReading(sale: AuctionSale, args: ReadingQueryArgs) {
   };
 }
 
-export type ListingWorksProps = {
+type ListingWorksProps = {
   sale: AuctionSale;
   /** La lecture des pièces de la vente, telle que ce compte peut la lire. */
   reading: ReadingQueryArgs;
@@ -143,18 +143,10 @@ export function ListingWorks({
     normalizedEstimatedBudget > Math.max(0, maxWorks);
 
   return (
-    <section id="works" aria-labelledby="listing-works-title" className={styles.section}>
-      <header className={styles.header}>
-        <div>
-          <h3 id="listing-works-title" className="title-row">
-            Travaux et état du bien
-          </h3>
-          <p className={styles.subtitle}>
-            Chiffrez votre projet et faites confirmer les postes lors de la visite.
-          </p>
-        </div>
-        <span className={styles.badge}>Hypothèse à confirmer</span>
-      </header>
+    <section aria-label="Travaux et état du bien" className={styles.section}>
+      <p className={styles.subtitle}>
+        Chiffrez votre projet et faites confirmer les postes lors de la visite.
+      </p>
 
       {showScenarioPicker ? (
         <div className="mt-10">

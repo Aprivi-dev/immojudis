@@ -38,38 +38,6 @@ function sale(overrides: Partial<AuctionSale> = {}): AuctionSale {
   };
 }
 
-describe("signalement depuis la fiche complète", () => {
-  const SALE_ID = "4655881c-249d-4eab-beba-f2624d8a1af0";
-
-  it("propose de signaler une erreur sur la fiche et sur le plafond, avec l'identifiant de la vente", () => {
-    render(<ListingChecks sale={sale()} points={[]} saleId={SALE_ID} />);
-
-    const fiche = screen.getByRole("link", { name: "Signaler une erreur sur cette fiche" });
-    expect(fiche.getAttribute("href")).toBe(
-      `/contact?sujet=erreur&vente=${SALE_ID}&rubrique=fiche`,
-    );
-    const plafond = screen.getByRole("link", { name: "Signaler une erreur sur le plafond" });
-    expect(plafond.getAttribute("href")).toBe(
-      `/contact?sujet=erreur&vente=${SALE_ID}&rubrique=plafond`,
-    );
-  });
-
-  it("ne propose rien sans identifiant de vente", () => {
-    render(<ListingChecks sale={sale()} points={[]} />);
-    expect(screen.queryByRole("link", { name: /Signaler/ })).toBeNull();
-  });
-});
-
-describe("nombre de pièces du dossier", () => {
-  it("n'est pas dit quand le compte ne reçoit pas les pièces ; le lien reste", () => {
-    const { rerender } = render(<ListingChecks sale={sale()} points={[]} />);
-    expect(screen.getByText(/Aucune pièce attachée/)).toBeTruthy();
-    rerender(<ListingChecks sale={sale()} points={[]} showDocumentCount={false} />);
-    const link = screen.getByRole("link", { name: "Consulter les pièces du dossier" });
-    expect(link.parentElement?.textContent).toBe("Consulter les pièces du dossier");
-  });
-});
-
 describe("ListingPreparation", () => {
   it("exposes the real missing-field checklist without changing sale data", () => {
     const item = sale({
@@ -93,7 +61,7 @@ describe("ListingPreparation", () => {
     expect(screen.queryByLabelText(/Niveau de détail/)).toBeNull();
     expect(container.textContent).not.toContain("130 critères");
     expect(container.textContent).not.toContain("12 informations essentielles");
-    expect(screen.getByRole("heading", { name: "L’essentiel à savoir" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "À vérifier avant d’enchérir" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Voir les .* informations à compléter/ }));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/Surface.*information manquante/);
@@ -194,38 +162,21 @@ describe("ListingPreparation", () => {
         sale={item}
         points={[{ key: "occupancy", label: "Occupation du bien à vérifier" }]}
         showRisks
-        preparation={{ href: "#calculation", label: "Préparer mon enchère" }}
       />,
     );
 
-    const block = screen.getByRole("region", { name: "L’essentiel à savoir" });
+    const block = screen.getByRole("region", { name: "À vérifier avant d’enchérir" });
     expect(block.id).toBe("points-a-verifier");
     // Le point relevé dans les pièces dit déjà ce que dit la pastille : pas de doublon.
     expect(screen.getAllByText("Occupation à confirmer").length).toBeGreaterThan(0);
     expect(screen.queryByText("Occupation du bien à vérifier")).toBeNull();
     expect(screen.getByText(/Ces points sont ceux que l’annonce laisse ouverts/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Préparer mon enchère" }).getAttribute("href")).toBe(
-      "#calculation",
-    );
   });
 
-  it("leads with the starting price reminder and gathers the missing information on one line", () => {
-    render(
-      <ListingChecks
-        sale={sale({ occupancy_status: "occupied" })}
-        points={[]}
-        startingPriceSignal={{
-          title: "La mise à prix est un prix de départ",
-          text: "Les enchères partent de ce montant : le prix final dépendra des enchères.",
-          todo: "fixez votre plafond avant l’audience.",
-        }}
-      />,
-    );
+  it("gathers the missing information on one line", () => {
+    render(<ListingChecks sale={sale({ occupancy_status: "occupied" })} points={[]} />);
 
-    const block = screen.getByRole("region", { name: "L’essentiel à savoir" });
-    const rows = within(block).getAllByRole("listitem");
-    expect(rows[0].textContent).toContain("La mise à prix est un prix de départ");
-    expect(rows[0].textContent).toContain("Que faire : fixez votre plafond avant l’audience.");
+    const block = screen.getByRole("region", { name: "À vérifier avant d’enchérir" });
     // Aucune ligne « Manquante » : les informations absentes tiennent dans une seule mention.
     expect(within(block).queryByText("Manquante")).toBeNull();
     const missing = within(block).getByText("Absent du dossier").closest("p")?.textContent;

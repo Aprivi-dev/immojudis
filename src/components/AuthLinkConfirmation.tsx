@@ -46,7 +46,7 @@ const COPY: Record<AuthLinkType, { title: string; text: string; button: string }
   magiclink: {
     title: "Connexion à Immojudis",
     text: "Un clic pour vous connecter à votre compte.",
-    button: "Me connecter",
+    button: "Se connecter",
   },
   invite: {
     title: "Invitation à rejoindre Immojudis",
@@ -137,9 +137,6 @@ export function AuthLinkConfirmation() {
         <>
           <h1 className="title-section">{copy.title}</h1>
           <p className="mt-6 text-lg leading-relaxed">{copy.text}</p>
-          <p className="mt-3 text-note text-ink-soft">
-            Pour votre sécurité, rien n’est validé tant que vous n’avez pas cliqué sur le bouton.
-          </p>
           <Button
             variant="primary"
             onClick={() => void confirm()}
@@ -147,7 +144,7 @@ export function AuthLinkConfirmation() {
             size="lg"
             className="mt-8 min-h-14 w-full"
           >
-            {phase === "verifying" ? "Veuillez patienter…" : copy.button}
+            {phase === "verifying" ? "Vérification…" : copy.button}
           </Button>
         </>
       )}
@@ -234,7 +231,7 @@ function ResendConfirmationForm({ link }: { link: FailedAuthLink }) {
         disabled={busy || cooldown.secondsLeft > 0}
       >
         {busy
-          ? "Veuillez patienter…"
+          ? "Envoi…"
           : cooldown.secondsLeft > 0
             ? `Renvoyer l’email (${cooldown.secondsLeft} s)`
             : "Renvoyer l’email"}

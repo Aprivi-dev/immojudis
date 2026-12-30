@@ -44,7 +44,7 @@ export const SALE_LANDING_PAGES: Readonly<Record<SaleLandingKey, SaleLandingPage
     label: "Enchères notariales",
     search: { saleType: "notary" },
   },
-  // Le filtre « Domaniales » de la recherche : les ventes que la collecte classe comme ventes de
+  // Le filtre « De l’État » de la recherche : les ventes que la collecte classe comme ventes de
   // l'État (`sale_venue_type = 'state'`) : le site des cessions immobilières de l'État, et une autre
   // source (l'AGRASC par exemple) quand son annonce désigne une vente de l'État
   // (`services/data-pipeline/src/sale_procedure.py`). La recherche publique ne filtre pas par source.

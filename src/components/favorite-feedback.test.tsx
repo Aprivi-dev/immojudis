@@ -25,14 +25,13 @@ function renderedDescription() {
 }
 
 describe("announceFavoriteAdded", () => {
-  it("propose « Voir mes ventes » après l'ajout, puis l'alerte (repasse n° 27)", async () => {
+  it("propose « Voir mes ventes » après l'ajout (repasse n° 27)", async () => {
     await announceFavoriteAdded(new QueryClient(), "user-1", null);
     expect(mocks.success).toHaveBeenCalledWith("Vente ajoutée aux favoris.", expect.anything());
     renderedDescription();
     const links = screen.getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Voir mes ventes", "/favoris"],
-      ["Être prévenu des nouvelles ventes : créer une alerte", "/alertes"],
     ]);
   });
 

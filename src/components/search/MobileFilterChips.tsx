@@ -16,6 +16,7 @@ import {
 } from "@/lib/search/search-filters";
 import { PepiteIcon } from "@/components/PepiteBadge";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
+import { saleDateRangeLabel } from "./active-filter-chips";
 import { DateRangeFields } from "./DateRangeFields";
 import { FORCED_COLORS_SELECTED } from "./forced-colors";
 import { FieldError } from "@/components/ui/field-error";
@@ -39,7 +40,7 @@ const POPOVER_CLASSES =
  * Les fenêtres des pastilles sont rendues hors de la rangée (portail) : le défilement ne les rogne pas.
  *
  * Deux pastilles à bascule s'y ajoutent : « Sous le marché » et « Sans point à vérifier ». Leur texte
- * complet (ce qu'elles couvrent, ce qu'elles ne couvrent pas) est dans « Filtres avancés » ; ici, le nom
+ * complet (ce qu'elles couvrent, ce qu'elles ne couvrent pas) est dans « Tous les filtres » ; ici, le nom
  * court seulement, et `aria-pressed` dit l'état. Elles ne sont pas enregistrées dans une alerte : la
  * pastille le dit (description accessible) et, une fois active, une ligne sous la rangée.
  * Un visiteur sans compte (`preview`) les voit aussi, grisées « avec un compte gratuit » : un appui
@@ -307,20 +308,14 @@ function SaleDateChip({
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
 }) {
-  const active = Boolean(draft.minSaleDate || draft.maxSaleDate);
+  const dates = saleDateRangeLabel(draft.minSaleDate, draft.maxSaleDate);
   return (
     <PopoverPrimitive.Root>
       <PopoverPrimitive.Trigger asChild>
-        <button type="button" className={chipClass(active)}>
+        <button type="button" className={chipClass(dates !== null)}>
           <CalendarDays className="h-4 w-4" aria-hidden />
-          Date de vente
-          {active ? (
-            <>
-              {/* Le « 1 » compte les filtres de date actifs : dit en mot pour un lecteur d'écran. */}
-              <span aria-hidden> · 1</span>
-              <span className="sr-only">, 1 filtre actif</span>
-            </>
-          ) : null}
+          {dates ? <span className="sr-only">Date de vente : </span> : null}
+          {dates ?? "Date de vente"}
           <ChevronDown className="h-4 w-4" aria-hidden />
         </button>
       </PopoverPrimitive.Trigger>

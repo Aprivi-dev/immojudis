@@ -57,13 +57,22 @@ const upcoming = (values: Partial<AuctionSale> = {}): AuctionSale => ({
 });
 const CEILING = { href: "#calculation", term: "enchère plafond" };
 
-const region = () => screen.getByRole("region", { name: "Ma liste pour la visite" });
+/** La liste : un bloc replié de la fiche, et ses rubriques, repliées à l'intérieur. */
+const region = () =>
+  screen
+    .getByRole("heading", { name: "Ma liste pour la visite", level: 3 })
+    .closest<HTMLDetailsElement>("details")!;
+const rubrics = () => [...region().querySelectorAll("details")];
+/** Le lecteur déplie un bloc : le navigateur le signale. */
+const unfold = (details: HTMLDetailsElement) => {
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+};
 
 describe("VisitChecklist", () => {
   it("se présente comme un bloc des démarches (h3), à l'ancre déclarée dans les démarches", () => {
     render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
     expect(region().id).toBe(VISIT_CHECKLIST_ID);
-    expect(screen.getByRole("heading", { name: "Ma liste pour la visite", level: 3 })).toBeTruthy();
     expect(sectionForAnchor(VISIT_CHECKLIST_ID)).toBe("demarches");
     expect(region().textContent).toContain(
       "Ce qu’il est utile de regarder ou de demander, avant, pendant et après la visite.",
@@ -71,16 +80,21 @@ describe("VisitChecklist", () => {
   });
 
   it("replie chaque rubrique dans un <details> natif, fermé à l'arrivée", () => {
-    const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
-    const rubrics = [...container.querySelectorAll("details")];
-    expect(rubrics.map((details) => details.querySelector("summary")?.textContent)).toEqual([
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    const titles = [
       "Avant d’y aller",
       "Sur place : le bien",
       "Sur place : l’immeuble et les abords",
       "Occupation",
       "Après la visite",
-    ]);
-    expect(rubrics.every((details) => !details.open)).toBe(true);
+    ];
+    expect(rubrics().map((details) => details.querySelector("summary")?.textContent)).toEqual(
+      titles,
+    );
+    expect(rubrics().every((details) => !details.open)).toBe(true);
+    // Repliée elle aussi, la liste dit sur sa ligne ce qu'elle contient.
+    expect(region().open).toBe(false);
+    expect(region().querySelector("summary")?.textContent).toContain(titles.join(" · "));
   });
 
   it("mène chaque ligne liée au bloc de la fiche qui l'aide, et au guide", () => {
@@ -159,11 +173,10 @@ describe("VisitChecklist", () => {
     for (const sale of sales) {
       const { unmount } = render(<VisitChecklist sale={sale} ceiling={CEILING} />);
       // Le texte affiché : sans le style d'impression posé dans la liste.
-      const text = [...region().children]
-        .filter((element) => element.tagName !== "STYLE")
-        .map((element) => element.textContent)
-        .join(" ")
-        // La seule phrase admise avec « conseiller » : le pied d'une vente au tribunal, en entier.
+      const list = region().cloneNode(true) as Element;
+      list.querySelector("style")!.remove();
+      const text = list
+        .textContent! // La seule phrase admise avec « conseiller » : le pied d'une vente au tribunal, en entier.
         .replace(
           "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
           "",
@@ -179,13 +192,14 @@ describe("VisitChecklist", () => {
   it("imprime la liste seule, rubriques ouvertes, avec le titre de la vente", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {
       expect(document.documentElement.dataset.printList).toBe(VISIT_CHECKLIST_ID);
-      expect([...container.querySelectorAll("details")].every((details) => details.open)).toBe(
-        true,
-      );
+      expect(region().open).toBe(true);
+      expect(rubrics().every((details) => details.open)).toBe(true);
     });
     const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
-    // Une rubrique déjà ouverte par le lecteur le reste après l'impression.
-    const [first, ...others] = container.querySelectorAll("details");
+    // Le bouton est dans la liste, que le lecteur a donc ouverte. Une rubrique déjà ouverte par lui le
+    // reste après l'impression.
+    region().open = true;
+    const [first, ...others] = rubrics();
     first.open = true;
 
     const button = screen.getByRole("button", { name: "Imprimer la liste" });
@@ -202,6 +216,7 @@ describe("VisitChecklist", () => {
     // Les rubriques retrouvent leur état d'avant.
     window.dispatchEvent(new Event("afterprint"));
     expect(document.documentElement.dataset.printList).toBeUndefined();
+    expect(region().open).toBe(true);
     expect(first.open).toBe(true);
     expect(others.every((details) => !details.open)).toBe(true);
   });
@@ -253,13 +268,14 @@ describe("VisitChecklist", () => {
 
 describe("visit_checklist_opened", () => {
   it("au premier dépliage d'une rubrique, une fois par vente, sans propriété", () => {
-    const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
-    const [first, second] = container.querySelectorAll("details");
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    const [first, second] = rubrics();
 
-    first.open = true;
-    fireEvent(first, new Event("toggle"));
-    second.open = true;
-    fireEvent(second, new Event("toggle"));
+    // Déplier la liste elle-même n'est pas encore lire une rubrique.
+    unfold(region());
+    expect(mocks.track).not.toHaveBeenCalled();
+    unfold(first);
+    unfold(second);
     first.open = false;
     fireEvent(first, new Event("toggle"));
 
@@ -268,60 +284,49 @@ describe("visit_checklist_opened", () => {
 
   it("au clic sur « Ma liste pour la visite » de la liste des étapes, sans doublon ensuite", () => {
     const sale = upcoming();
-    const { container } = render(
+    render(
       <>
         <SalePreparationSteps sale={sale} ceiling={CEILING} />
         <VisitChecklist sale={sale} ceiling={CEILING} />
       </>,
     );
     fireEvent.click(screen.getByRole("link", { name: "Ma liste pour la visite" }));
-    const details = container.querySelector("details")!;
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
+    unfold(rubrics()[0]);
 
     expect(mocks.track.mock.calls).toEqual([["visit_checklist_opened"]]);
   });
 
   it("les rubriques ouvertes par « Imprimer la liste » ne sont pas une ouverture", () => {
-    const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
     vi.spyOn(window, "print").mockImplementation(() => {
       // Le navigateur signale les rubriques ouvertes pour l'impression.
-      container
-        .querySelectorAll("details")
-        .forEach((details) => fireEvent(details, new Event("toggle")));
+      rubrics().forEach((details) => fireEvent(details, new Event("toggle")));
     });
     fireEvent.click(screen.getByRole("button", { name: "Imprimer la liste" }));
     window.dispatchEvent(new Event("afterprint"));
     expect(mocks.track).not.toHaveBeenCalled();
 
     // Le lecteur déplie ensuite une rubrique : c'est la première ouverture.
-    const details = container.querySelector("details")!;
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
+    unfold(rubrics()[0]);
     expect(mocks.track.mock.calls).toEqual([["visit_checklist_opened"]]);
   });
 
   it("une fois par vente et par chargement de page : une autre vente compte à part", () => {
-    const first = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
-    const open = (container: HTMLElement) => {
-      const details = container.querySelector("details")!;
-      details.open = true;
-      fireEvent(details, new Event("toggle"));
+    const openIn = (sale: AuctionSale) => {
+      const { unmount } = render(<VisitChecklist sale={sale} ceiling={CEILING} />);
+      unfold(rubrics()[0]);
+      unmount();
     };
-    open(first.container);
-    first.unmount();
+    openIn(upcoming());
     // Retour sur la même vente sans recharger la page : rien de plus.
-    open(render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />).container);
-    cleanup();
-    open(
-      render(<VisitChecklist sale={upcoming({ id: "autre-vente" })} ceiling={CEILING} />).container,
-    );
+    openIn(upcoming());
+    openIn(upcoming({ id: "autre-vente" }));
     expect(mocks.track).toHaveBeenCalledTimes(2);
   });
 
   it("un dépliage refermé n'est pas une ouverture", () => {
-    const { container } = render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
-    fireEvent(container.querySelector("details")!, new Event("toggle"));
+    render(<VisitChecklist sale={upcoming()} ceiling={CEILING} />);
+    fireEvent(rubrics()[0], new Event("toggle"));
     expect(mocks.track).not.toHaveBeenCalled();
   });
 });

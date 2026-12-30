@@ -24,13 +24,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderSection(startingPrice: number | null) {
+function renderSection(
+  startingPrice: number | null,
+  overrides: Partial<ComponentProps<typeof SaleDetailWorksFinancingSection>> = {},
+) {
   const props: ComponentProps<typeof SaleDetailWorksFinancingSection> = {
     saleId: EXAMPLE_SALE.id,
     displaySale: { ...EXAMPLE_SALE, starting_price_eur: startingPrice },
     fullData: true,
     reading: { saleId: EXAMPLE_SALE.id, enabled: false, access: "analysis", userKey: null },
-    force: true,
+    forceWorks: true,
+    forceFinancing: true,
     inputsToConfirm: false,
     retainedWorks: 10_000,
     worksBreakdown: undefined,
@@ -50,6 +54,7 @@ function renderSection(startingPrice: number | null) {
     monthlyDebtService: null,
     rentalDraft: null,
     onRentalDraftChange: () => undefined,
+    ...overrides,
   };
   return render(<SaleDetailWorksFinancingSection {...props} />);
 }
@@ -65,5 +70,35 @@ describe("enveloppe travaux de la fiche", () => {
     renderSection(null);
     expect((await screen.findByTestId("max-works")).textContent).toBe("null");
     expect(mocks.maxWorksAtBid).not.toHaveBeenCalled();
+  });
+});
+
+describe("blocs repliés du dossier", () => {
+  /** Ce qui se lit sans ouvrir un bloc : son titre et sa conclusion. */
+  const closedLine = (name: string) => {
+    const title = screen.getByRole("heading", { name, level: 3 });
+    return title.closest("details:not([open]) > summary")?.textContent;
+  };
+  const WORKS = "Travaux et état du bien";
+  const FINANCING = "Financement et location";
+
+  it("disent le budget retenu et la mensualité sans être ouverts", () => {
+    renderSection(120_000, { monthlyDebtService: 812 });
+    expect(closedLine(WORKS)).toMatch(/Budget retenu : 10\s000\s€/);
+    expect(closedLine(FINANCING)).toMatch(/Mensualité estimée : 812\s€/);
+  });
+
+  it("sans budget ni mensualité : ne donnent aucun montant", () => {
+    renderSection(120_000, { retainedWorks: null });
+    expect(closedLine(WORKS)).toContain("Aucun budget travaux retenu");
+    expect(closedLine(FINANCING)).not.toMatch(/\d/);
+  });
+
+  it("vente fermée pour ce compte : les travaux le disent, sans rien charger", () => {
+    renderSection(120_000, { fullData: false });
+    expect(screen.getByRole("region", { name: WORKS }).textContent).toBe(
+      `${WORKS}Fermé pour cette vente.`,
+    );
+    expect(screen.queryByTestId("max-works")).toBeNull();
   });
 });

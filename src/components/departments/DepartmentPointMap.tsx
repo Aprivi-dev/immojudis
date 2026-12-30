@@ -16,22 +16,34 @@ const LABEL_ROWS = 2.2;
 
 /**
  * De quel côté de son repère écrire chaque tribunal : à droite, à gauche si la place manque, `null`
- * quand son nom couvrirait un autre repère ou un autre nom (il reste dans la liste de la page).
+ * quand son nom couvrirait une vente, un autre repère ou un autre nom (il reste dans la liste de la
+ * page).
  */
-function labelSides(shape: PointShape, courts: readonly Court[]): (("right" | "left") | null)[] {
-  const markers = courts.map(({ place }) => {
+function labelSides(
+  shape: PointShape,
+  courts: readonly Court[],
+  sales: readonly LatLng[],
+): (("right" | "left") | null)[] {
+  const markerAt = (place: LatLng) => {
     const { column, row } = shape.locate(place);
     return { from: column - 1, to: column + 1, row };
-  });
+  };
+  const markers = courts.map(({ place }) => markerAt(place));
+  const salePoints = sales.map(markerAt);
   const placed: typeof markers = [];
   return courts.map(({ place, name }, index) => {
     const { column, row } = shape.locate(place);
     const width = labelColumns(name);
+    // Une vente sous le repère lui-même est déjà couverte : elle n'empêche pas d'écrire le nom.
+    const visibleSales = salePoints.filter(
+      (sale) => Math.abs(sale.from + 1 - column) >= 1 || Math.abs(sale.row - row) >= 1,
+    );
     for (const side of ["right", "left"] as const) {
       const from = side === "right" ? column - 1 : column - width;
       const to = from + width + 1;
       if (from < -2 || to > shape.columns + 2) continue;
-      const covers = [...markers.filter((_, other) => other !== index), ...placed].some(
+      const others = markers.filter((_, other) => other !== index);
+      const covers = [...others, ...visibleSales, ...placed].some(
         (label) => Math.abs(label.row - row) < LABEL_ROWS && from < label.to && to > label.from,
       );
       if (covers) continue;
@@ -45,7 +57,7 @@ function labelSides(shape: PointShape, courts: readonly Court[]): (("right" | "l
 /** Le département en points : une vente par point allumé, un repère noir par tribunal. */
 export function DepartmentPointMap({
   shape,
-  sales,
+  sales = [],
   tribunals,
   className,
 }: {
@@ -59,7 +71,7 @@ export function DepartmentPointMap({
     const { searchName, name } = page.activity;
     return place ? [{ page, place, name: tribunalPlaceName(searchName || name) }] : [];
   });
-  const sides = labelSides(shape, courts);
+  const sides = labelSides(shape, courts, sales);
   return (
     <PointMap shape={shape} sales={sales} className={cn("text-brand-navy/30", className)}>
       {courts.map(({ page, place, name }, index) => {

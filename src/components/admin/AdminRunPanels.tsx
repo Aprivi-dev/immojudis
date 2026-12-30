@@ -5,7 +5,7 @@ import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
 import XCircle from "lucide-react/dist/esm/icons/x-circle.js";
 import { useState } from "react";
-import { AdminPanel, AdminPrimaryButton, AdminSectionHeading } from "@/components/admin/AdminShell";
+import { AdminPanel, AdminSectionHeading } from "@/components/admin/AdminShell";
 import {
   errorCount,
   runDuration,
@@ -25,7 +25,7 @@ export const SOURCE_OPTIONS: Array<{ value: AdminScrollSource; label: string }> 
   { value: "licitor", label: "Licitor" },
   { value: "info_encheres", label: "Info Enchères" },
   { value: "encheres_publiques", label: "Enchères-Publiques" },
-  { value: "cessions_etat", label: "Cessions État · Supabase" },
+  { value: "cessions_etat", label: "Cessions de l’État" },
   { value: "agrasc", label: "AGRASC" },
   { value: "encheres_immobilieres", label: "Enchères Immobilières" },
   { value: "notaires", label: "Notaires" },
@@ -34,32 +34,38 @@ export const SOURCE_OPTIONS: Array<{ value: AdminScrollSource; label: string }> 
 export function OperationsRunTable({
   runs,
   isLoading,
+  hasError,
   selectedRunId,
   onSelectRun,
 }: {
   runs: AuctionRun[];
   isLoading: boolean;
+  /** Lecture en échec : « aucune collecte » serait faux tant que rien n'a été reçu. */
+  hasError: boolean;
   selectedRunId: string | null;
   onSelectRun: (id: string) => void;
 }) {
   if (isLoading) {
-    return <div className="p-5 text-sm text-ink-soft">Chargement des exécutions…</div>;
+    return <div className="p-5 text-sm text-ink-soft">Chargement des collectes…</div>;
   }
   if (!runs.length) {
-    return <div className="p-5 text-sm text-ink-soft">Aucune exécution trouvée.</div>;
+    return (
+      <div className="p-5 text-sm text-ink-soft">
+        {hasError ? "Collectes indisponibles." : "Aucune collecte trouvée."}
+      </div>
+    );
   }
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[58rem]">
-        <div className="grid grid-cols-[1fr_1fr_0.85fr_1.25fr_0.8fr_0.75fr_0.75fr_0.45fr] gap-3 border-b border-brand-navy/10 px-5 py-3 text-xs font-semibold text-ink-soft">
-          <span>Collecte</span>
+      <div className="min-w-[50rem]">
+        <div className="grid grid-cols-[1.2fr_0.85fr_1.25fr_0.9fr_0.75fr_0.75fr_0.6fr] gap-3 border-b border-brand-navy/10 px-5 py-3 text-xs font-semibold text-ink-soft">
           <span>Source</span>
           <span>Statut</span>
           <span>Début</span>
           <span>Durée</span>
-          <span>Collectées</span>
-          <span>Intégrées</span>
-          <span>Err.</span>
+          <span className="text-right">Collectées</span>
+          <span className="text-right">Intégrées</span>
+          <span className="text-right">Erreurs</span>
         </div>
         <div className="divide-y divide-brand-navy/10">
           {runs.map((run) => {
@@ -68,15 +74,13 @@ export function OperationsRunTable({
               <button
                 key={run.id}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => onSelectRun(run.id)}
-                className={`grid w-full grid-cols-[1fr_1fr_0.85fr_1.25fr_0.8fr_0.75fr_0.75fr_0.45fr] gap-3 px-5 py-3 text-left text-sm transition hover:bg-brand-navy/[0.025] ${
-                  selected ? "border-l-2 border-gold-soft bg-cream pl-[1.125rem]" : ""
+                className={`grid w-full grid-cols-[1.2fr_0.85fr_1.25fr_0.9fr_0.75fr_0.75fr_0.6fr] gap-3 px-5 py-3 text-left text-sm transition-colors ${
+                  selected ? "bg-surface-tint" : "hover:bg-surface-muted"
                 }`}
               >
-                <span className="font-mono text-xs font-semibold text-brand-navy">
-                  #{shortId(run.id).toUpperCase()}
-                </span>
-                <span className="truncate text-brand-navy/72 first-letter:uppercase">
+                <span className="truncate font-medium text-brand-navy first-letter:uppercase">
                   {runSourceName(run.source)}
                 </span>
                 <StatusPill status={run.status} />
@@ -84,13 +88,15 @@ export function OperationsRunTable({
                   {run.startedAt ? formatShortDateTime(run.startedAt) : "—"}
                 </span>
                 <span className="text-ink-soft">{runDuration(run)}</span>
-                <span className="tabular-nums text-brand-navy">
+                <span className="text-right tabular-nums text-brand-navy">
                   {summaryNumber(run, "collected")}
                 </span>
-                <span className="tabular-nums text-brand-navy">
+                <span className="text-right tabular-nums text-brand-navy">
                   {summaryNumber(run, "upserted")}
                 </span>
-                <span className={errorCount(run.errors) ? "text-red-600" : "text-ink-soft"}>
+                <span
+                  className={`text-right tabular-nums ${errorCount(run.errors) ? "font-semibold text-danger" : "text-ink-soft"}`}
+                >
                   {errorCount(run.errors)}
                 </span>
               </button>
@@ -115,23 +121,20 @@ export function RunDetails({
   if (!run) {
     return (
       <AdminPanel className="flex min-h-96 items-center justify-center p-6 text-sm text-ink-soft">
-        Sélectionnez une exécution pour voir son détail.
+        Sélectionnez une collecte pour voir son détail.
       </AdminPanel>
     );
   }
   const stages = [
-    ["Collecte", summaryNumber(run, "collected")],
-    ["Déduplication", summaryNumber(run, "deduplicated")],
-    ["Écriture Supabase", summaryNumber(run, "upserted")],
+    ["Annonces collectées", summaryNumber(run, "collected")],
+    ["Après suppression des doublons", summaryNumber(run, "deduplicated")],
+    ["Annonces intégrées", summaryNumber(run, "upserted")],
   ] as const;
   const restartRequest = adminRunRestartRequest(run);
   return (
     <AdminPanel className="p-5">
-      <AdminSectionHeading title="Exécution sélectionnée" />
+      <AdminSectionHeading title="Collecte sélectionnée" />
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <strong className="font-mono text-xl text-brand-navy">
-          #{shortId(run.id).toUpperCase()}
-        </strong>
         <StatusPill status={run.status} />
       </div>
       <dl className="mt-5 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-3 text-sm">
@@ -143,19 +146,16 @@ export function RunDetails({
         </dd>
         <dt className="text-ink-soft">Durée</dt>
         <dd className="text-brand-navy">{runDuration(run)}</dd>
+        <dt className="text-ink-soft">Identifiant</dt>
+        <dd className="font-mono text-brand-navy">{shortId(run.id).toUpperCase()}</dd>
       </dl>
-      <div className="mt-5 grid grid-cols-3 divide-x divide-brand-navy/10 border-y border-brand-navy/10 py-4 text-center">
-        <RunSummaryNumber value={summaryNumber(run, "collected")} label="collectées" />
-        <RunSummaryNumber value={summaryNumber(run, "deduplicated")} label="dédupliquées" />
-        <RunSummaryNumber value={summaryNumber(run, "upserted")} label="intégrées" />
-      </div>
       <div className="mt-5 space-y-4">
         {stages.map(([label, value], index) => (
           <div key={label} className="relative flex items-center gap-3 text-sm">
             {index < stages.length - 1 ? (
               <span
                 className={`absolute left-[0.47rem] top-5 h-5 w-px ${
-                  runStageState(run, index) === "complete" ? "bg-emerald-300" : "bg-brand-navy/15"
+                  runStageState(run, index) === "complete" ? "bg-success/50" : "bg-brand-navy/15"
                 }`}
               />
             ) : null}
@@ -167,7 +167,7 @@ export function RunDetails({
           </div>
         ))}
         {errorCount(run.errors) > 0 ? (
-          <div className="flex items-center gap-3 text-sm text-amber-700">
+          <div className="flex items-center gap-3 text-sm text-warning">
             <AlertTriangle className="size-4" />
             {errorCount(run.errors)} avertissement{errorCount(run.errors) > 1 ? "s" : ""}
           </div>
@@ -181,54 +181,52 @@ export function RunDetails({
               key={result.source}
               className="flex flex-wrap justify-between gap-2 border-t border-brand-navy/10 pt-2"
             >
-              <span>
-                {SOURCE_OPTIONS.find((option) => option.value === result.source)?.label.replace(
-                  " · Supabase",
-                  "",
-                ) ?? result.source}
-              </span>
-              <span className={result.failed ? "text-amber-700" : "text-ink-soft"}>
-                {result.transport} · {result.listings ?? "—"} annonce(s) extraite(s)
+              <span>{runSourceName(result.source)}</span>
+              <span className={result.failed ? "text-warning" : "text-ink-soft"}>
+                {result.transport} · {result.listings ?? "—"} annonce
+                {result.listings !== null && result.listings > 1 ? "s" : ""}
                 {result.failed ? " · Erreur signalée" : ""}
               </span>
             </div>
           ))}
         </div>
       ) : null}
-      <div className="mt-6 grid grid-cols-2 gap-3">
+      <div className="mt-6 flex flex-wrap gap-3">
         <button
           type="button"
           onClick={() => setShowLogs((current) => !current)}
           className="admin-button-secondary"
           aria-expanded={showLogs}
         >
-          {showLogs ? "Masquer les détails" : "Afficher les détails"}
+          {showLogs ? "Masquer les données brutes" : "Voir les données brutes"}
         </button>
-        <AdminPrimaryButton
+        <button
+          type="button"
+          className="admin-button-secondary"
           disabled={restartPending || !restartRequest}
           onClick={() => restartRequest && onRestart(restartRequest)}
         >
           {restartPending ? <RefreshCw className="size-4 animate-spin" /> : null}
           Relancer
-        </AdminPrimaryButton>
+        </button>
       </div>
       {!restartRequest ? (
         <p className="mt-3 text-sm text-ink-soft">
           {run.status === "queued" || run.status === "running"
-            ? "Cette exécution est déjà en attente ou en cours."
-            : "Les paramètres d’origine ne permettent pas cette relance. Utilisez les commandes de collecte ou d’enrichissement de cette page."}
+            ? "Cette collecte est déjà en attente ou en cours."
+            : "Cette collecte ne peut pas être relancée telle quelle. Choisissez sa source dans « Lancer une collecte »."}
         </p>
       ) : null}
       {showLogs ? (
-        <div className="mt-4 grid gap-4 rounded-lg border border-brand-navy/10 bg-brand-navy/[0.025] p-4 text-xs">
+        <div className="mt-4 grid gap-4 border-t border-brand-navy/10 pt-4 text-xs">
           <div>
-            <h3 className="font-semibold text-brand-navy">Résumé JSON</h3>
+            <h3 className="font-semibold text-brand-navy">Résumé</h3>
             <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-brand-navy/72">
               {JSON.stringify(run.summary, null, 2)}
             </pre>
           </div>
           <div>
-            <h3 className="font-semibold text-brand-navy">Erreurs JSON</h3>
+            <h3 className="font-semibold text-brand-navy">Erreurs</h3>
             <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-brand-navy/72">
               {JSON.stringify(run.errors, null, 2)}
             </pre>
@@ -278,22 +276,13 @@ function runStageLabel(state: RunStageState): string {
 
 function RunStageIcon({ state }: { state: RunStageState }) {
   if (state === "complete") {
-    return <CheckCircle className="relative z-10 size-4 shrink-0 text-emerald-600" />;
+    return <CheckCircle className="relative z-10 size-4 shrink-0 text-success" />;
   }
   if (state === "failed") {
-    return <XCircle className="relative z-10 size-4 shrink-0 text-red-600" />;
+    return <XCircle className="relative z-10 size-4 shrink-0 text-danger" />;
   }
   if (state === "running") {
-    return <RefreshCw className="relative z-10 size-4 shrink-0 animate-spin text-sky-600" />;
+    return <RefreshCw className="relative z-10 size-4 shrink-0 animate-spin text-info" />;
   }
-  return <AlertTriangle className="relative z-10 size-4 shrink-0 text-amber-600" />;
-}
-
-function RunSummaryNumber({ value, label }: { value: string; label: string }) {
-  return (
-    <span className="px-2">
-      <strong className="block text-xl tabular-nums text-brand-navy">{value}</strong>
-      <span className="mt-1 block text-xs text-ink-soft">{label}</span>
-    </span>
-  );
+  return <AlertTriangle className="relative z-10 size-4 shrink-0 text-ink-soft" />;
 }

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { SaleStepLink } from "@/components/sale-detail/SaleStepLink";
-import { formatStartingPrice, formatWeekdayDate, propertyTypeLabel } from "@/lib/format";
+import { formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import { saleDetailPath } from "@/lib/navigation";
 import type { SaleHearing, SaleHearingEntry } from "@/lib/sale-hearing";
-import { tribunalCodePagePath } from "@/lib/tribunal-code-path";
 
 function entryLabel(entry: SaleHearingEntry): string {
   return `${propertyTypeLabel(entry.propertyType)} · ${entry.city || "Commune à confirmer"}`;
@@ -33,55 +32,21 @@ function StepLink({
 }
 
 /**
- * Bandeau « Audience du … · N ventes » : la position de la vente dans son audience, la vente
- * précédente et la suivante, et la liste des ventes du même tribunal ce jour-là. Rendu par le
- * serveur avec la page de la fiche (aucun état, aucun JavaScript propre dans le navigateur) et posé
- * dans les vues par `SaleHearingSlot`.
+ * Les autres ventes de la même audience (même tribunal, même jour) : la vente précédente, la suivante, et
+ * la liste, repliée. Le tribunal et la date sont ceux de la fiche, dits juste dessous. Rendu par le
+ * serveur avec la page de la fiche (aucun état, aucun JavaScript propre dans le navigateur) et posé dans
+ * les vues par `SaleHearingSlot`.
  */
-export function SaleHearingNav({
-  hearing,
-  tribunalPath,
-}: {
-  hearing: SaleHearing;
-  /** Adresse publiée de la page du tribunal ; absente, l'adresse par code, que la page redirige. */
-  tribunalPath?: string;
-}) {
+export function SaleHearingNav({ hearing }: { hearing: SaleHearing }) {
   const { sales, index } = hearing;
-  const day = formatWeekdayDate(hearing.dayKey);
   return (
     <nav
       aria-label="Ventes de la même audience"
       data-testid="sale-hearing-nav"
-      className="border-t border-rule px-(--page-gutter) py-4"
+      className="flex items-start justify-between gap-6 border-t border-rule py-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 leading-relaxed">
-          <span className="font-semibold text-foreground">Audience du {day}</span>
-          <span className="block text-ink-soft">
-            {hearing.tribunalCode ? (
-              <Link
-                href={tribunalPath ?? tribunalCodePagePath(hearing.tribunalCode)}
-                className="underline underline-offset-4"
-              >
-                {hearing.tribunalLabel}
-              </Link>
-            ) : (
-              hearing.tribunalLabel
-            )}{" "}
-            · {sales.length} ventes
-          </span>
-        </p>
-        <div className="flex items-center gap-2">
-          <StepLink entry={sales[index - 1]} direction="previous" />
-          <span className="text-sm font-semibold tabular-nums text-foreground">
-            {index + 1} / {sales.length}
-          </span>
-          <StepLink entry={sales[index + 1]} direction="next" />
-        </div>
-      </div>
-      {/* Repliée : la liste ne repousse pas le titre de la fiche ; ses liens restent dans la page. */}
-      <details>
-        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-gold-text">
+      <details className="min-w-0 flex-1">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold">
           Les {sales.length} ventes de cette audience
         </summary>
         <ol className="divide-y divide-rule border-y border-rule">
@@ -126,6 +91,13 @@ export function SaleHearingNav({
           })}
         </ol>
       </details>
+      <div className="flex items-center gap-2">
+        <StepLink entry={sales[index - 1]} direction="previous" />
+        <span className="text-sm font-semibold tabular-nums text-foreground">
+          {index + 1} / {sales.length}
+        </span>
+        <StepLink entry={sales[index + 1]} direction="next" />
+      </div>
     </nav>
   );
 }

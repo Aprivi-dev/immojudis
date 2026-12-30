@@ -313,7 +313,7 @@ describe("CeilingHypothesesPanel : aide des frais estimés (tribunal)", () => {
   it("dit comment remplacer les frais préalables par le montant lu dans le cahier des conditions de vente", () => {
     render(<Harness />);
     expect(
-      screen.getByText(/Saisissez le montant lu dans le cahier : il remplace la valeur par défaut/),
+      screen.getByText(/à remplacer par le montant du cahier des conditions de vente/),
     ).toBeTruthy();
     fireEvent.change(input("Frais préalables"), { target: { value: "4200" } });
     expect(screen.getByText("Montant que vous avez saisi.")).toBeTruthy();

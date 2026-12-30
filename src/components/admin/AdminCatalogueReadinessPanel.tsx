@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
-import MailPlus from "lucide-react/dist/esm/icons/mail-plus.js";
 import { useEffect, useState } from "react";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { toast } from "@/lib/toast";
@@ -55,19 +54,23 @@ export function AdminCatalogueReadinessPanel({
     mutationFn: runAdminCatalogueReadinessActionClient,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-      toast.success("Décision de maturité enregistrée.");
+      toast.success("Décision enregistrée.");
     },
     onError: (error) => toast.error(queryErrorMessage(error, "Action impossible")),
   });
 
   if (query.isPending) {
-    return <p role="status">Chargement de la file de maturité…</p>;
+    return (
+      <p role="status" className="text-sm text-ink-soft">
+        Chargement des dossiers à reprendre…
+      </p>
+    );
   }
   if (query.error || !query.data) {
     return (
-      <section className="rounded-xl border bg-white p-5">
-        <p role="alert" className="text-sm text-red-700">
-          {queryErrorMessage(query.error, "La file de maturité est indisponible.")}
+      <section className="admin-panel p-5">
+        <p role="alert" className="text-sm text-danger">
+          {queryErrorMessage(query.error, "La liste des dossiers est indisponible.")}
         </p>
         <button className="admin-button-secondary mt-3" onClick={() => void query.refetch()}>
           Réessayer
@@ -79,7 +82,7 @@ export function AdminCatalogueReadinessPanel({
   const overview = query.data;
   return (
     <div className="space-y-4">
-      <section className="overflow-hidden rounded-xl border bg-white">
+      <section className="admin-panel overflow-hidden">
         <div className="border-b px-5 py-4">
           <h2 className="font-semibold">File d’enrichissement</h2>
           <p className="mt-1 text-sm text-ink-soft">
@@ -119,7 +122,7 @@ export function AdminCatalogueReadinessPanel({
         />
       </section>
       {overview.impossibleItems?.length ? (
-        <details className="overflow-hidden rounded-xl border bg-white">
+        <details className="admin-panel overflow-hidden">
           <summary className="cursor-pointer px-5 py-4 font-semibold">
             Contact impossible ({overview.classCounts?.D ?? overview.impossibleItems.length})
           </summary>
@@ -156,6 +159,7 @@ function QueueLine({
     input:
       | { action: "set_override"; saleId: string; decision: "hold" | "publish"; reason: string }
       | { action: "clear_override"; saleId: string },
+    options?: { onSuccess: () => void },
   ) => void;
   onPrepareInformationRequest?: (selection: InformationRequestSelection) => void;
 }) {
@@ -170,15 +174,15 @@ function QueueLine({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <ReadinessPill status={item.readinessStatus} />
-            <span className="font-mono text-xs text-brand-navy/50">
-              {item.readinessScore == null ? "Non scorée" : `${item.readinessScore}/100`}
+            <span className="text-xs tabular-nums text-ink-soft">
+              {item.readinessScore == null ? "Non notée" : `${item.readinessScore}/100`}
             </span>
             {item.contactClass && item.contactClass !== "D" ? (
               <AdminPill>{CONTACT_CLASS_LABELS[item.contactClass]}</AdminPill>
             ) : null}
             {item.override ? (
               <AdminPill>
-                Dérogation : {item.override === "publish" ? "publier" : "retenir"}
+                {item.override === "publish" ? "Publiée malgré le seuil" : "Publication bloquée"}
               </AdminPill>
             ) : null}
           </div>
@@ -188,16 +192,16 @@ function QueueLine({
               "Source inconnue"}
           </p>
           {item.blockers.length ? (
-            <p className="mt-3 text-sm text-red-700">Blocages : {item.blockers.join(" · ")}</p>
+            <p className="mt-3 text-sm text-danger">Blocages : {item.blockers.join(" · ")}</p>
           ) : null}
           {item.missingFields.length ? (
             <p className="mt-2 text-sm text-ink-soft">Manques : {item.missingFields.join(" · ")}</p>
           ) : null}
-          <p className="mt-2 text-xs text-brand-navy/50">
+          <p className="mt-2 text-xs text-ink-soft">
             Contact : {item.lawyerContact || item.lawyerName || "aucun contact détecté"}
           </p>
           {onPrepareInformationRequest && blockedReason ? (
-            <p id={`information-agent-blocked-${item.id}`} className="mt-1 text-xs text-amber-900">
+            <p id={`information-agent-blocked-${item.id}`} className="mt-1 text-xs text-warning">
               {blockedReason}
             </p>
           ) : null}
@@ -206,7 +210,7 @@ function QueueLine({
           {onPrepareInformationRequest ? (
             <button
               type="button"
-              className="admin-button-primary inline-flex items-center gap-2"
+              className="admin-button-secondary"
               disabled={Boolean(blockedReason) && !impossible}
               aria-describedby={blockedReason ? `information-agent-blocked-${item.id}` : undefined}
               onClick={() =>
@@ -218,16 +222,12 @@ function QueueLine({
                 })
               }
             >
-              <MailPlus className="size-3.5" />
               {impossible
                 ? "Saisir une adresse trouvée sur une page publique"
                 : "Ouvrir le message"}
             </button>
           ) : null}
-          <Link
-            href={saleDetailPath(item.id)}
-            className="admin-button-secondary inline-flex items-center gap-2"
-          >
+          <Link href={saleDetailPath(item.id)} className="admin-button-secondary">
             Voir la fiche <ExternalLink className="size-3.5" />
           </Link>
           {item.override ? (
@@ -237,7 +237,7 @@ function QueueLine({
               disabled={pending}
               onClick={() => run({ action: "clear_override", saleId: item.id })}
             >
-              Lever la dérogation
+              Revenir au seuil
             </button>
           ) : (
             <>
@@ -246,27 +246,27 @@ function QueueLine({
                 className="admin-button-secondary"
                 onClick={() => setDecision("hold")}
               >
-                Maintenir interne
+                Ne pas publier
               </button>
               <button
                 type="button"
                 className="admin-button-secondary"
                 onClick={() => setDecision("publish")}
               >
-                Déroger et publier
+                Publier quand même
               </button>
             </>
           )}
         </div>
       </div>
       {decision ? (
-        <div className="mt-4 flex flex-col gap-2 rounded-lg bg-slate-50 p-3 sm:flex-row">
-          <label className="min-w-0 flex-1 text-xs font-medium">
-            Motif obligatoire
+        <div className="mt-4 flex flex-col gap-2 rounded-lg bg-surface-muted p-3 sm:flex-row">
+          <label className="min-w-0 flex-1 text-sm font-medium">
+            Motif (8 caractères au moins)
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"
+              className="admin-template-input mt-1"
               placeholder="Précisez la preuve ou la raison éditoriale"
             />
           </label>
@@ -276,12 +276,19 @@ function QueueLine({
               className="admin-button-primary"
               disabled={pending || reason.trim().length < 8}
               onClick={() => {
-                run({ action: "set_override", saleId: item.id, decision, reason: reason.trim() });
-                setDecision(null);
-                setReason("");
+                // Fermé au succès seulement : un échec garde le motif saisi.
+                run(
+                  { action: "set_override", saleId: item.id, decision, reason: reason.trim() },
+                  {
+                    onSuccess: () => {
+                      setDecision(null);
+                      setReason("");
+                    },
+                  },
+                );
               }}
             >
-              Confirmer
+              {decision === "publish" ? "Publier cette vente" : "Ne pas publier cette vente"}
             </button>
             <button
               type="button"
@@ -303,7 +310,7 @@ function ReadinessPill({ status }: { status: CatalogueReadinessStatus }) {
       unassessed: ["Non évaluée", "neutral"],
       internal_only: ["Interne", "danger"],
       needs_enrichment: ["À enrichir", "warning"],
-      premium_ready: ["Prête Analyse", "success"],
+      premium_ready: ["Prête", "success"],
     } as const
   )[status];
   return (

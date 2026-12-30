@@ -307,9 +307,9 @@ describe("vente dont l'annonce mentionne un droit partiel", () => {
     const metrics = [...page.matchAll(/<p[^>]*>([^<]+)<\/p><p[^>]*>([^<]+)<\/p>/g)].map(
       ([, label, value]) => `${label} : ${value}`,
     );
-    for (const label of ["Prix/m² médian", "Échantillon DVF"]) {
-      expect(metrics).toContain(`${label} : non calculé (${PARTIAL_RIGHTS_MENTION})`);
-    }
+    // Dit une fois : sans médiane, la case de l'échantillon est masquée.
+    expect(metrics).toContain(`Prix/m² médian : non calculé (${PARTIAL_RIGHTS_MENTION})`);
+    expect(metrics.filter((line) => line.startsWith("Échantillon DVF"))).toEqual([]);
     expect(metrics.filter((line) => ASKS.test(line))).toEqual([]);
     expect([...said, ...metrics].join("\n")).not.toContain("faute de localisation");
   });

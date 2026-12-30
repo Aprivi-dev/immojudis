@@ -383,7 +383,7 @@ function cadastralSummary({
     return `Pièce cadastrale ou plan repéré dans le dossier (${counted(documents.length, "document")}).`;
   }
   if (status === "surface_only") {
-    return `Surface terrain connue (${Math.round(landSurfaceM2 ?? 0)} m²), parcelle à rattacher.`;
+    return `Surface terrain connue (${Math.round(landSurfaceM2 ?? 0)} m²), parcelle non identifiée.`;
   }
   return "Référence cadastrale absente ou à confirmer dans le plan officiel.";
 }
@@ -406,20 +406,16 @@ function cadastralNextActions({
       "Vérifier la concordance section/numéro avec le plan cadastral et le cahier des conditions de vente.",
     );
   } else if (documents.length) {
-    actions.push(
-      "Extraire la section et le numéro de parcelle depuis la pièce cadastrale repérée.",
-    );
+    actions.push("Relever la section et le numéro de parcelle dans la pièce cadastrale.");
   } else {
-    actions.push(
-      "Rattacher la vente à une parcelle via l'adresse géocodée, puis contrôler la section et le numéro.",
-    );
+    actions.push("Demander la section et le numéro de la parcelle à l’interlocuteur du dossier.");
   }
 
   if (landSurfaceM2 != null) {
     actions.push("Comparer la contenance cadastrale avec la surface terrain annoncée.");
   } else if (status !== "missing") {
     actions.push(
-      "Ajouter la contenance cadastrale pour contrôler terrain, accès et éventuelles divisions.",
+      "Demander la surface cadastrale pour vérifier le terrain, l’accès et une éventuelle division.",
     );
   }
 

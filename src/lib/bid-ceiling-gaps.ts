@@ -59,7 +59,7 @@ export function ceilingGap(
 
 /** Le motif à la place du montant : « À compléter » seulement quand il y a quelque chose à compléter. */
 export function ceilingGapText({ kind, reason }: CeilingGap): string {
-  return `${kind === "refused" ? "Non calculé" : "À compléter"} : ${reason}`;
+  return `${kind === "refused" ? "Non calculé" : "À compléter"}\u00a0: ${reason}`;
 }
 
 /** Ce qui empêche le plafond d'une vente débloquée d'être chiffré, dit avant et après le déblocage. */

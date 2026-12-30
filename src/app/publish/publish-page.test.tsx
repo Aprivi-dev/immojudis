@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,8 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({
     user: { id: "pro-1", email: "pro@example.test" },
@@ -17,18 +19,13 @@ vi.mock("@/hooks/use-auth", () => ({
 }));
 vi.mock("@/lib/account", () => ({
   isProfessionalAccount: () => true,
-  getProfessionalStatus: () => "approved",
 }));
 vi.mock("@/lib/publication-requests-client", () => ({
-  fetchPublicationRequestsClient: vi.fn().mockResolvedValue({ requests: [] }),
   submitPublicationRequestClient: vi.fn(),
 }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
-import {
-  fetchPublicationRequestsClient,
-  submitPublicationRequestClient,
-} from "@/lib/publication-requests-client";
+import { submitPublicationRequestClient } from "@/lib/publication-requests-client";
 import { PublishPage } from "./publish-page";
 
 afterEach(cleanup);
@@ -61,7 +58,7 @@ describe("page de publication professionnelle", () => {
     const promotions = screen
       .getAllByRole("checkbox")
       .filter((box) =>
-        /^Demander (une mise en avant|une préparation SEO|un relais)/.test(
+        /^Demander (une mise en avant|une aide au référencement|un relais)/.test(
           box.closest("label")?.textContent ?? "",
         ),
       );
@@ -80,7 +77,6 @@ describe("page de publication professionnelle", () => {
 
   it("garde des textes, champs et cases lisibles sur fond clair (repasse n° 6 et 14)", () => {
     renderPage();
-    expect(screen.getByRole("progressbar", { name: "Préparation de la demande" })).toBeTruthy();
     // Les cases des documents sont visibles : leur état ne repose plus sur une teinte.
     const document = screen.getByRole("checkbox", { name: "Cahier des conditions de vente" });
     expect(document.className).not.toContain("sr-only");
@@ -94,21 +90,50 @@ describe("page de publication professionnelle", () => {
 });
 
 describe("nombre de fichiers", () => {
-  it("accorde les pièces choisies et celles d'une demande envoyée", async () => {
-    vi.mocked(fetchPublicationRequestsClient).mockResolvedValueOnce({
-      requests: [
-        { id: "demande-1", title: "Maison", status: "pending", documentCount: 1 },
-        { id: "demande-2", title: "Local", status: "pending", documentCount: 2 },
-      ],
-    } as Awaited<ReturnType<typeof fetchPublicationRequestsClient>>);
+  it("accorde les pièces choisies", () => {
     renderPage();
-    expect(await screen.findByText("1 fichier")).toBeTruthy();
-    expect(screen.getByText("2 fichiers")).toBeTruthy();
-
     const input = document.querySelector('input[type="file"]')!;
     const file = (name: string) => new File(["x"], name, { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [file("a.pdf"), file("b.pdf"), file("c.pdf")] } });
     expect(screen.getByText("3 fichiers")).toBeTruthy();
+    fireEvent.change(input, { target: { files: [file("a.pdf")] } });
+    expect(screen.getByText("1 fichier")).toBeTruthy();
+  });
+});
+
+describe("demande incomplète", () => {
+  it("dit sous chaque champ ce qui manque, mène au premier, puis envoie et ouvre l'espace pro", async () => {
+    vi.mocked(submitPublicationRequestClient)
+      .mockReset()
+      .mockResolvedValue({} as never);
+    renderPage();
+    const send = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Envoyer pour validation" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    send();
+    expect(submitPublicationRequestClient).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      "Donnez un titre à l’annonce.",
+      "Indiquez une adresse ou un secteur.",
+      "Décrivez le bien.",
+      "Cochez au moins un type de document, ou joignez une pièce.",
+    ]);
+    const title = screen.getByLabelText(/^Titre de l'annonce/);
+    expect(document.activeElement).toBe(title);
+    expect(title.getAttribute("aria-describedby")).toBe(screen.getAllByRole("alert")[0].id);
+
+    fireEvent.change(title, { target: { value: "Maison" } });
+    fireEvent.change(screen.getByLabelText(/^Adresse ou secteur/), { target: { value: "Nantes" } });
+    fireEvent.change(screen.getByLabelText(/^Description détaillée/), {
+      target: { value: "Maison de ville" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cahier des conditions de vente" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    send();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/espace-pro"));
+    // La page suivante se charge : un second envoi créerait une demande en double.
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Envoi/ }).disabled).toBe(true);
+    expect(submitPublicationRequestClient).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -119,10 +144,10 @@ describe("mise à prix refusée", () => {
   ])("%s : le dit sous le champ et n'envoie pas la demande", (refused, message) => {
     vi.mocked(submitPublicationRequestClient).mockClear();
     renderPage();
-    const type = (label: string, value: string) =>
+    const type = (label: string | RegExp, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    type("Titre de l'annonce", "Maison");
-    type("Adresse ou secteur", "Nantes");
+    type(/^Titre de l'annonce/, "Maison");
+    type(/^Adresse ou secteur/, "Nantes");
     fireEvent.change(document.querySelector("textarea")!, { target: { value: "Maison de ville" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Cahier des conditions de vente" }));
     type("Mise à prix", refused);

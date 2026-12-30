@@ -20,12 +20,6 @@ const PAGE = SALE_LANDING_PAGES.state;
 /** L'article qui compare le tribunal, le notaire et l'État (articles du CGPPP cités). */
 const SALE_TYPES_ARTICLE_SLUG = "ventes-notariales-domaniales-differences-tribunal";
 
-/**
- * Site officiel des ventes aux enchères du Domaine (véhicules, matériel…), que le site des cessions
- * immobilières de l'État cite dans ses liens utiles. Immojudis ne référence pas ces ventes mobilières.
- */
-const DOMAINE_MOVABLE_SALES_URL = "https://encheres-domaine.gouv.fr/";
-
 const count = new Intl.NumberFormat("fr-FR");
 
 const TEXT_LINK = "font-semibold text-gold-text underline";
@@ -47,12 +41,12 @@ export async function generateMetadata(): Promise<Metadata> {
 function Heading({ total }: { total: number | null }) {
   if (total == null) return <>Ventes immobilières de l’État</>;
   if (total === 0) {
-    return <>Ventes immobilières de l’État : aucun bien en vente référencé pour le moment.</>;
+    return <>Ventes immobilières de l’État : aucun bien en vente pour le moment</>;
   }
   return (
     <>
       Ventes immobilières de l’État : {count.format(total)}{" "}
-      {total > 1 ? "biens en vente." : "bien en vente."}
+      {total > 1 ? "biens en vente" : "bien en vente"}
     </>
   );
 }
@@ -64,9 +58,8 @@ export default async function Page() {
     <SaleLandingView
       page={PAGE}
       data={data}
-      eyebrow="Ventes domaniales · Immobilier"
       heading={<Heading total={data?.upcomingCount ?? null} />}
-      intro="Les biens immobiliers mis en vente par l’État et référencés par Immojudis. Toutes ces ventes ne sont pas des enchères : chaque fiche indique le mode de cession quand l’annonce le publie."
+      intro="Toutes ces ventes ne sont pas des enchères : chaque fiche indique le mode de cession quand l’annonce le publie."
       articleSlugs={["ventes-domaniales-etat-biens-immobiliers-mobiliers", SALE_TYPES_ARTICLE_SLUG]}
     >
       <SaleLandingSection
@@ -87,23 +80,12 @@ export default async function Page() {
           préparer une offre : un appel d’offres ou une vente amiable n’est pas une vente aux
           enchères.
         </p>
-      </SaleLandingSection>
-      <SaleLandingSection
-        id="sources"
-        title="Ce que cette page couvre, et ce qu’elle ne couvre pas"
-      >
         <p>
-          Les ventes listées viennent du site officiel des cessions immobilières de l’État et,
-          lorsque l’annonce désigne une vente de l’État, d’autres sources, comme les biens
-          confisqués vendus par l’AGRASC (Agence de gestion et de recouvrement des avoirs saisis et
-          confisqués). Chaque fiche indique sa source.
-        </p>
-        <p>
-          Les ventes mobilières du Domaine (véhicules, matériel et autres objets) ne sont pas sur
-          Immojudis, qui ne référence que de l’immobilier. Elles sont publiées sur le site officiel
-          des ventes aux enchères du Domaine,{" "}
+          Les biens confisqués sont vendus par l’AGRASC (Agence de gestion et de recouvrement des
+          avoirs saisis et confisqués). Les véhicules, le matériel et les autres objets du Domaine
+          ne sont pas sur Immojudis : ils sont publiés sur{" "}
           <a
-            href={DOMAINE_MOVABLE_SALES_URL}
+            href="https://encheres-domaine.gouv.fr/"
             target="_blank"
             rel="noopener noreferrer"
             className={TEXT_LINK}

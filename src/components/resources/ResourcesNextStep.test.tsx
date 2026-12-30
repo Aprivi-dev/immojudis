@@ -9,9 +9,9 @@ import { ResourcesNextStep } from "./ResourcesNextStep";
 afterEach(cleanup);
 
 describe("ResourcesNextStep", () => {
-  it("garde « Explorer les ventes » et propose d'être prévenu des ventes de son département", async () => {
+  it("garde « Voir les ventes » et propose d'être prévenu des ventes de son département", async () => {
     render(<ResourcesNextStep />);
-    expect(screen.getByRole("link", { name: /Explorer les ventes/ }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /Voir les ventes/ }).getAttribute("href")).toBe(
       "/sales",
     );
     // Chargée à la demande (un seul fichier partagé par les pages qui la montrent).

@@ -62,7 +62,7 @@ export function SaleComparisonBar({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-brand-navy">Comparateur gratuit</h2>
+            <h2 className="text-sm font-semibold text-brand-navy">Comparateur</h2>
             <p role="status" className="mt-0.5 text-xs text-ink-soft">
               {items.length === 0
                 ? `Choisissez jusqu’à ${MAX_COMPARED_SALES} biens dans la liste.`

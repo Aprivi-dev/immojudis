@@ -277,7 +277,6 @@ export const LOGIN_REASONS = [
   "mes-alertes",
   "exemple",
   "rapport",
-  "simulateur",
   "renoncer",
 ] as const;
 export type LoginReason = (typeof LOGIN_REASONS)[number];

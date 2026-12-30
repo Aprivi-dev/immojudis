@@ -62,6 +62,10 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
     expect(
       await screen.findByRole("heading", { name: "Mes questions pour l’avocat" }),
     ).toBeTruthy();
+    // Repliée, la liste dit sur sa ligne combien de questions elle contient.
+    expect(document.querySelector("#questions-avocat > summary")?.textContent).toContain(
+      "2 questions à poser avant d’enchérir",
+    );
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getAllByText(/^Dans la fiche : /)).toHaveLength(2);
     expect(screen.getByText(/Rien n’est envoyé/)).toBeTruthy();
@@ -111,7 +115,7 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Imprimer" }));
 
     expect(print).toHaveBeenCalledOnce();
-    expect(container.querySelector("section")?.id).toBe("questions-avocat");
+    expect(container.querySelector("details")?.id).toBe("questions-avocat");
     const style = container.querySelector("style")?.textContent ?? "";
     expect(style).toContain("@media print");
     expect(style).toContain(":not(:has(#questions-avocat))");
@@ -158,6 +162,7 @@ describe("LawyerQuestions (Mes questions pour l'avocat)", () => {
     await Promise.resolve();
     expect(container.innerHTML).toBe("");
   });
+
   it("la liste reçue au-dessus des conditions de la vente ramène à #participation", async () => {
     answer([question()]);
     window.history.replaceState(null, "", `/sales/${SALE_ID}#participation`);

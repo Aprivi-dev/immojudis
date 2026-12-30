@@ -248,7 +248,7 @@ export function buildTribunalPilot(sale: AuctionSale): PilotDefinition {
     description:
       "Préparez une adjudication au tribunal à partir des faits publiés, des pièces disponibles et de vos hypothèses financières.",
     priceLabel: "Enchère plafond retenue",
-    packetLabel: "Paquet avocat — adjudication tribunal",
+    packetLabel: "Dossier pour l’avocat, vente au tribunal",
     counterpartyLabel: "Avocat / barreau compétent",
     counterparty:
       procedureConfirmed && structuredSource

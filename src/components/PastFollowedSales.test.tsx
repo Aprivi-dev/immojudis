@@ -201,7 +201,7 @@ describe("PastFollowedSales (ventes passées)", () => {
     expect(surenchere).not.toContain("passée");
   });
 
-  it("affiche les valeurs absentes comme absentes", async () => {
+  it("dit la date et la mise à prix inconnues, et tait les autres valeurs absentes", async () => {
     mocks.fetchSnapshots.mockResolvedValue({
       snapshots: [
         snapshot({
@@ -221,9 +221,10 @@ describe("PastFollowedSales (ventes passées)", () => {
 
     expect(await screen.findByRole("heading", { name: "Vente sans titre" })).toBeTruthy();
     expect(screen.getByText("Date non connue")).toBeTruthy();
-    expect(screen.getAllByText("Non renseigné")).toHaveLength(2);
     expect(screen.getByText("Prix non communiqué")).toBeTruthy();
-    expect(screen.getByText("Aucun enregistré")).toBeTruthy();
+    for (const label of ["Tribunal", "Avocat", "Mon plafond"]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
     expect(screen.getByTestId("snapshot-surenchere").textContent).toContain(
       "La date d’audience n’est pas connue",
     );
@@ -287,7 +288,7 @@ describe("PastFollowedSales (ventes passées)", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { container } = renderSection();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retirer de mon espace" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Supprimer ce résumé" }));
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ne pourra pas être rétabli"));
 
     await waitFor(() => expect(mocks.deleteSnapshot).toHaveBeenCalledWith({ id: "snap-1" }));
@@ -300,7 +301,7 @@ describe("PastFollowedSales (ventes passées)", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     renderSection();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retirer de mon espace" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Supprimer ce résumé" }));
 
     expect(mocks.deleteSnapshot).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Maison de ville" })).toBeTruthy();
@@ -316,13 +317,15 @@ describe("PastFollowedSales (ventes passées)", () => {
   });
 
   it("annonce une indisponibilité sans afficher d'erreur technique", async () => {
-    mocks.fetchSnapshots.mockRejectedValue(
-      new Error("Ventes passées indisponibles pour le moment."),
-    );
+    mocks.fetchSnapshots.mockRejectedValueOnce(new Error("relation inconnue"));
+    mocks.fetchSnapshots.mockResolvedValue({ snapshots: [snapshot()] });
     renderSection();
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("indisponibles");
+    expect(alert.textContent).toContain("Vos ventes passées n’ont pas pu être chargées.");
+    expect(alert.textContent).not.toContain("relation");
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("heading", { name: "Maison de ville" })).toBeTruthy();
   });
 });
 
@@ -429,7 +432,7 @@ describe("PastFollowedSales : bilan après adjudication", () => {
     await screen.findByRole("heading", { name: "Avec écart" });
     const gaps = screen.getAllByTestId("snapshot-gap").map((node) => node.textContent ?? "");
     expect(gaps[0]).toMatch(/9\s000\s€ de moins que votre plafond \(−5 %\)/);
-    expect(gaps[1]).toContain("aucun plafond n’était enregistré");
+    expect(gaps).toHaveLength(1);
   });
 
   it("résume les ventes remportées et non remportées sans prévision", async () => {
@@ -520,7 +523,7 @@ describe("PastFollowedSales : bilan après adjudication", () => {
     renderSection();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Ajouter l’échéancier à mon agenda (.ics)" }),
+      await screen.findByRole("button", { name: "Ajouter l’échéancier à mon agenda" }),
     );
 
     await waitFor(() =>

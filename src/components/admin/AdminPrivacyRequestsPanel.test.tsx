@@ -360,6 +360,30 @@ describe("AdminPrivacyRequestsPanel : prénom et nom déclarés", () => {
   });
 });
 
+describe("AdminPrivacyRequestsPanel : lecture et emails", () => {
+  it("ne dit pas qu'il n'y a aucune demande quand la lecture échoue", async () => {
+    mocks.fetchRequests.mockRejectedValue(new Error("Lecture impossible"));
+    renderPanel();
+    expect((await screen.findByRole("alert")).textContent).toContain("Lecture impossible");
+    expect(screen.queryByText("Aucune demande enregistrée.")).toBeNull();
+    expect(screen.queryByText(/demande ouverte/)).toBeNull();
+  });
+
+  it("ne signale que les emails qui ne sont pas partis", async () => {
+    mocks.fetchRequests.mockResolvedValue(
+      list([
+        {
+          ...WITHDRAWAL,
+          notifications: { operator: "sent", acknowledgement: "failed", closure: null },
+        },
+      ]),
+    );
+    renderPanel();
+    expect(await screen.findByText("Accusé de réception : envoi en échec")).toBeTruthy();
+    expect(screen.queryByText(/exploitation/i)).toBeNull();
+  });
+});
+
 describe("AdminPrivacyRequestsPanel : motifs de refus d'un effacement", () => {
   const ERASURE: PrivacyRequestAdminSummary = {
     ...WITHDRAWAL,
@@ -368,7 +392,7 @@ describe("AdminPrivacyRequestsPanel : motifs de refus d'un effacement", () => {
   };
 
   const button = () =>
-    screen.getByRole("button", { name: "Exécuter l'effacement" }) as HTMLButtonElement;
+    screen.getByRole("button", { name: "Effacer définitivement" }) as HTMLButtonElement;
   const retypeEmail = async () =>
     fireEvent.change(
       await screen.findByLabelText("Email du demandeur pour confirmer l'effacement"),
@@ -426,6 +450,16 @@ describe("AdminPrivacyRequestsPanel : motifs de refus d'un effacement", () => {
     expect(button().disabled).toBe(true);
   });
 
+  it("dit pourquoi le bouton est fermé tant que l'identité n'est pas vérifiée", async () => {
+    mocks.fetchRequests.mockResolvedValue(list([{ ...ERASURE, identityStatus: "authenticated" }]));
+    renderPanel();
+
+    await retypeEmail();
+    expect(button().disabled).toBe(true);
+    const reason = screen.getByText("Enregistrez d'abord l'identité comme vérifiée.");
+    expect(button().getAttribute("aria-describedby")).toBe(reason.id);
+  });
+
   it("vérification impossible : le bouton reste fermé", async () => {
     mocks.fetchRequests.mockResolvedValue(list([ERASURE]));
     mocks.guard.mockRejectedValue(new Error("Vérification impossible."));
@@ -460,7 +494,7 @@ describe("AdminPrivacyRequestsPanel : export d'un titulaire de compte (M3) et re
     const status = await screen.findByLabelText("Statut");
     fireEvent.change(status, { target: { value: "rejected" } });
     fireEvent.change(screen.getByLabelText(/^Issue de la demande/), { target: { value: "other" } });
-    fireEvent.change(screen.getByLabelText("Autre code de résolution"), {
+    fireEvent.change(screen.getByLabelText("Précisez l’issue"), {
       target: { value: "objection_refused" },
     });
     const save = screen.getByRole("button", { name: "Enregistrer le traitement" });
@@ -485,7 +519,7 @@ describe("AdminPrivacyRequestsPanel : issue de la demande", () => {
     fireEvent.change(screen.getByLabelText("Statut"), { target: { value } });
   const saveButton = () =>
     screen.getByRole("button", { name: "Enregistrer le traitement" }) as HTMLButtonElement;
-  const freeCode = () => screen.getByLabelText("Autre code de résolution") as HTMLInputElement;
+  const freeCode = () => screen.getByLabelText("Précisez l’issue") as HTMLInputElement;
   async function sent() {
     fireEvent.click(saveButton());
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
@@ -547,7 +581,7 @@ describe("AdminPrivacyRequestsPanel : issue de la demande", () => {
     );
     expect((await sent()).updatedAt).toBe(WITHDRAWAL.updatedAt);
     await waitFor(() =>
-      expect((screen.getByLabelText("Journal opérateur") as HTMLTextAreaElement).value).toBe(
+      expect((screen.getByLabelText("Notes internes") as HTMLTextAreaElement).value).toBe(
         "Note du site",
       ),
     );
@@ -562,7 +596,7 @@ describe("AdminPrivacyRequestsPanel : issue de la demande", () => {
       status: "in_review",
       resolutionCode: "code_libre",
     });
-    expect(await shown()).toBe("Autre (saisir un code)");
+    expect(await shown()).toBe("Autre issue");
     fireEvent.change(select, { target: { value: "" } });
     fireEvent.change(select, { target: { value: "other" } });
     expect(freeCode().value).toBe("code_libre");
@@ -643,9 +677,9 @@ describe("AdminPrivacyRequestsPanel : lisibilité", () => {
     renderPanel();
 
     const guard = await screen.findByText("Un abonnement est en cours.");
-    const button = screen.getByRole("button", { name: "Exécuter l'effacement" });
+    const button = screen.getByRole("button", { name: "Effacer définitivement" });
     const texts = [
-      screen.getByText(/action irréversible/),
+      screen.getByText(/Action irréversible/),
       screen.getByText("Effacement impossible pour l'instant :"),
       guard,
       screen.getByText(/À régler d'abord/),
@@ -658,7 +692,7 @@ describe("AdminPrivacyRequestsPanel : lisibilité", () => {
       expect(contrast(color(element, "text"), color(element, "bg"))).toBeGreaterThanOrEqual(4.5);
 
     // L'alerte d'échéance est posée sur le panneau (`--card`) : jeton porté par elle-même.
-    const alert = screen.getByText(/à traiter avant J-7/);
+    const alert = screen.getByText(/à traiter dans les 7 jours/);
     expect(contrast(color(alert, "text"), color(alert, "bg"))).toBeGreaterThanOrEqual(4.5);
   });
 });

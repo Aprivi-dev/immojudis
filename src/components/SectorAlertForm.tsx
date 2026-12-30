@@ -23,14 +23,11 @@ export function SectorAlertForm({
   criteria,
   title = "Être prévenu des nouvelles ventes de ce secteur",
   intro,
-  actionLabel = "Créer l’alerte",
   className,
 }: {
   criteria: SalesSearchUrlRecord;
   title?: string;
   intro?: string;
-  /** Libellé du bouton qui crée l'alerte. */
-  actionLabel?: string;
   className?: string;
 }) {
   const checkboxId = useId();
@@ -88,8 +85,7 @@ export function SectorAlertForm({
         <p>
           {emailRecap
             ? "Les nouvelles ventes de ce secteur arriveront aussi dans votre email récapitulatif."
-            : "Les nouvelles ventes de ce secteur apparaîtront dans vos alertes."}{" "}
-          Vous pouvez la modifier ou la supprimer à tout moment.
+            : "Les nouvelles ventes de ce secteur apparaîtront dans vos alertes."}
         </p>
         <div>
           <Link href="/alertes" className={buttonClasses({ variant: "primary" })}>
@@ -145,7 +141,7 @@ export function SectorAlertForm({
         </div>
         <div>
           <Button variant="primary" size="lg" disabled={saving} onClick={() => void create()}>
-            {saving ? "Création…" : actionLabel}
+            {saving ? "Création…" : "Créer l’alerte"}
           </Button>
         </div>
       </div>

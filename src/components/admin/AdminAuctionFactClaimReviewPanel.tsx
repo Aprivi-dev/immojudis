@@ -80,18 +80,11 @@ export function AdminAuctionFactClaimReviewPanel() {
   };
 
   return (
-    <section
-      className="overflow-hidden rounded-xl border bg-white"
-      aria-labelledby="fact-review-title"
-    >
+    <section className="admin-panel overflow-hidden" aria-labelledby="fact-review-title">
       <div className="border-b px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-              <CheckCircle className="size-4" />
-              Contrôle des faits sourcés
-            </div>
-            <h2 id="fact-review-title" className="mt-2 font-semibold">
+            <h2 id="fact-review-title" className="font-semibold">
               Faits à vérifier, valeur inchangée
             </h2>
             <p className="mt-1 max-w-3xl text-sm text-ink-soft">
@@ -116,7 +109,7 @@ export function AdminAuctionFactClaimReviewPanel() {
         </p>
       ) : query.error ? (
         <div className="p-5">
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {queryErrorMessage(query.error, "La revue des faits est indisponible.")}
           </p>
           <button
@@ -169,6 +162,12 @@ export function AdminAuctionFactClaimReviewPanel() {
   );
 }
 
+const CONFIRM_LABELS: Record<ReviewDecision, string> = {
+  accepted: "Confirmer la valeur",
+  rejected: "Rejeter ce fait",
+  conflicted: "Enregistrer le conflit",
+};
+
 type ReviewDraft = {
   decision: ReviewDecision;
   note: string;
@@ -208,9 +207,7 @@ function ClaimLine({
               {item.status === "conflicted" ? "Conflit" : "À confirmer"}
             </AdminPill>
             <span className="text-xs text-ink-soft">{factFieldLabel(item.fieldKey)}</span>
-            <span className="font-mono text-[11px] text-brand-navy/45">
-              {shortId(item.claimId)}
-            </span>
+            <span className="font-mono text-xs text-ink-soft">{shortId(item.claimId)}</span>
           </div>
           <h3 className="mt-2 truncate font-semibold">
             {item.sale.title || item.sale.city || `Vente ${shortId(item.saleId)}`}
@@ -221,12 +218,12 @@ function ClaimLine({
               .join(" · ")}
           </p>
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-            <div className="rounded-lg border bg-amber-50/60 p-3">
+            <div className="rounded-lg border bg-warning-tint p-3">
               <dt className="text-xs font-medium text-ink-soft">Valeur extraite</dt>
-              <dd className="mt-1 font-semibold text-amber-900">{formatFactValue(item.value)}</dd>
+              <dd className="mt-1 font-semibold text-warning">{formatFactValue(item.value)}</dd>
             </div>
-            <div className="rounded-lg border bg-slate-50 p-3">
-              <dt className="text-xs font-medium text-ink-soft">Valeur canonique actuelle</dt>
+            <div className="rounded-lg border bg-surface-muted p-3">
+              <dt className="text-xs font-medium text-ink-soft">Valeur affichée aujourd’hui</dt>
               <dd className="mt-1 font-semibold text-brand-navy">
                 {formatFactValue(item.currentCanonicalValue)}
               </dd>
@@ -285,23 +282,22 @@ function ClaimLine({
               onClick={() => onDecision("conflicted")}
             >
               <AlertTriangle className="size-3.5" />
-              Marquer conflit
+              Signaler un conflit
             </button>
           </div>
         ) : null}
       </div>
       {item.status === "conflicted" ? (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950">
+        <div className="mt-4 rounded-lg border border-danger/25 bg-danger-tint p-3 text-sm text-danger">
           <p className="font-medium">Conflit déjà enregistré</p>
           {item.resolutionNote ? <p className="mt-1">Motif : {item.resolutionNote}</p> : null}
-          <p className="mt-2 text-xs text-red-900/80">
-            Marche à suivre : lancer une nouvelle collecte ou attendre une nouvelle observation,
-            puis vérifier le nouveau fait candidat. Cette décision résolue ne peut pas être
-            remplacée depuis cette file.
+          <p className="mt-2 text-xs text-danger">
+            Cette décision ne peut pas être changée ici. Lancez ou attendez une nouvelle collecte,
+            puis vérifiez le nouveau fait.
           </p>
         </div>
       ) : activeDraft ? (
-        <div className="mt-4 rounded-lg bg-slate-50 p-3">
+        <div className="mt-4 rounded-lg bg-surface-muted p-3">
           <p className="text-sm font-medium">
             {activeDraft.decision === "accepted"
               ? "Confirmer la vérification"
@@ -311,19 +307,16 @@ function ClaimLine({
           </p>
           {needsNote ? (
             <label className="mt-2 block text-xs font-medium text-brand-navy/75">
-              Justification obligatoire
+              Justification (8 caractères au moins)
               <textarea
                 value={activeDraft.note}
                 onChange={(event) => onNoteChange(event.target.value)}
                 className="mt-1 min-h-20 w-full rounded-lg border bg-white px-3 py-2 text-sm"
                 maxLength={2000}
-                placeholder="Expliquez la décision pour conserver une piste d’audit."
               />
             </label>
           ) : (
-            <p className="mt-1 text-xs text-ink-soft">
-              La valeur doit encore correspondre au canonique au moment de la validation.
-            </p>
+            <p className="mt-1 text-xs text-ink-soft">La valeur de la fiche ne change pas.</p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
             <button
@@ -332,7 +325,7 @@ function ClaimLine({
               disabled={pending || (needsNote && activeDraft.note.trim().length < 8)}
               onClick={onConfirm}
             >
-              Confirmer
+              {CONFIRM_LABELS[activeDraft.decision]}
             </button>
             <button type="button" className="admin-button-secondary" onClick={onCancel}>
               Annuler

@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   INTERRUPTED_SALE_STATUSES,
-  listingOccupation,
   listingSaleStatus,
   propertyTypeToConfirm,
   saleTimeConflict,
@@ -30,7 +29,6 @@ import { SaleProcedureBadge } from "@/components/SaleProcedureBadge";
 import { Terme } from "@/components/ceiling/Terme";
 import { isPersistedSale } from "@/lib/example-sale-identity";
 import { safeExternalHttpUrl } from "@/lib/external-url";
-import { saleSourceLinks } from "@/lib/sale-source-links";
 import { formatPrice } from "@/lib/format";
 import { isMunicipalityCenter, isUnverifiedPrecision } from "@/lib/mapbox-sales";
 import { buildStructuredDescription } from "@/lib/sale-description";
@@ -42,36 +40,23 @@ import {
   positiveListingNumber,
   saleMoment,
 } from "@/lib/sale-listing";
-import { guaranteeCheck, guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import {
-  announcedSaleEventLabel,
-  participationModeLabel,
-  saleProcedureIsConfirmed,
-  stateSaleMethodLabel,
-} from "@/lib/sale-procedure-labels";
 import { saleHeading } from "@/lib/sale-heading";
-import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { saleHeadingSubtitle, saleReference } from "@/lib/seo";
-import { leaseMentionText } from "@/lib/lease-mention";
-import { stateListingStatus } from "@/lib/property-characteristics";
 import {
   isDroppedSlot,
-  saleAppliedSchedule,
   saleClosesAt,
   saleDateIsStale,
   saleEndDate,
   saleSession,
   saleWindow,
 } from "@/lib/sale-window";
+import { tribunalCodePagePath } from "@/lib/tribunal-code-path";
 import type { AuctionSale } from "@/lib/types";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import frame from "@/components/SalePageFrame.module.css";
-import { BandAmount } from "./SaleAnalysisPanel";
-import band from "./SalePriceBand.module.css";
 import styles from "./SaleListing.module.css";
-import { PublicListingFactSource } from "./ListingDataCoverage";
 import { LawyerFactSourceNote } from "./LawyerFactSourceNote";
 import { DocumentFactSourceNote } from "./DocumentFactSourceNote";
 import { useDocumentFactLinks } from "./use-document-fact-links";
@@ -79,21 +64,13 @@ import {
   DOCUMENT_SURFACE_LABEL,
   documentSourceForDisplayedValue,
 } from "@/lib/document-fact-sources";
-import { SALE_DATA_RELIABILITY_NOTE } from "@/lib/sale-data-reliability";
 import { SALE_DETAIL_PIECES_HREF as PIECES_SECTION_HREF } from "./sale-detail-anchors";
 import {
-  LAWYER_DAY_LABEL,
   LAWYER_PROPERTY_TYPE_LABEL,
   LAWYER_SURFACE_LABEL,
   lawyerSourceForDisplayedValue,
 } from "@/lib/lawyer-fact-sources";
-import {
-  getFactPresentation,
-  getFactReliabilityForDisplay,
-  type FactReliabilityMap,
-} from "@/lib/fact-reliability";
 import { AiReviewField } from "./AiReviewField";
-import { getListingPublicInformation } from "@/lib/listing-public-information";
 import {
   AI_REVIEW_ENERGY_FIELD_KEYS,
   AI_REVIEW_SURFACE_FIELD_KEYS,
@@ -152,365 +129,6 @@ export function ListingActions({
         <span>Partager</span>
       </button>
     </div>
-  );
-}
-
-/**
- * Le vocabulaire du plafond de la vente (régime de frais) : absent, celui du tribunal. Le haut de
- * page n'en lit que `byOffers` (le prix de départ d'une vente par offres) ; le reste sert aux
- * panneaux de prix.
- */
-export type CeilingWording = {
-  /** « Enchère plafond (simulation) » ou « Offre plafond (simulation) ». */
-  label: string;
-  /** Une vente par offres : le prix de départ est la « première offre possible ». */
-  byOffers?: boolean;
-};
-
-/** L'action principale du haut de page : un lien interne (onglet, ancre) ou une page du site. */
-export type OverviewAction = { href: string; label: string };
-
-/**
- * La synthèse de la fiche, sous le titre : la bande des faits (date, visite, garantie pour enchérir ou
- * lieu, occupation), puis le bandeau du prix, avec l'action principale à gauche, les montants en points
- * et le repère marché à droite.
- */
-export function ListingOverview({
-  sale,
-  factReliabilities = null,
-  aiReviewProjections = null,
-  aiReviewStatus = "ready",
-  ceilingWording = null,
-  preparation = null,
-  marketReference = null,
-  figure = null,
-  lead = null,
-  actions = null,
-  footer = null,
-  leaseSources = [],
-}: {
-  sale: AuctionSale;
-  /** Où un locataire ou un bail est cité pour un bien annoncé libre (`leaseMentionSources`). */
-  leaseSources?: readonly string[];
-  /**
-   * Tête du bandeau à la place du prix de départ (offre Analyse : « Votre analyse », le plafond en
-   * grand).
-   */
-  lead?: ReactNode;
-  /** Actions du bandeau à la place des rendez-vous et contacts (dossier de l'offre Analyse). */
-  actions?: ReactNode;
-  /** L'action de la page elle-même à la place des rendez-vous et contacts (annonce exemple). */
-  footer?: ReactNode;
-  /** Vocabulaire du plafond de la vente ; absent : celui du tribunal. */
-  ceilingWording?: CeilingWording | null;
-  /** Action principale (« Créer un compte gratuit », « Préparer mon enchère »…). */
-  preparation?: OverviewAction | null;
-  /** Les montants en points (`SalePriceFigure`). */
-  figure?: ReactNode;
-  /** Repère marché (`MarketReference`), selon les droits du compte. */
-  marketReference?: ReactNode;
-  factReliabilities?: FactReliabilityMap | null;
-  aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
-  aiReviewStatus?: AiReviewRequestStatus;
-}) {
-  const publicInformation = useMemo(
-    () => getListingPublicInformation(sale, factReliabilities),
-    [sale, factReliabilities],
-  );
-  const publicFactsById = new Map(publicInformation.items.map((fact) => [fact.id, fact]));
-  const price = positiveListingNumber(sale.starting_price_eur);
-  const procedure = getSaleProcedure(sale);
-  const timeZone = saleTimeZone(sale);
-  // Calendrier écarté : la date de vente, comme sur la carte.
-  const schedule = saleAppliedSchedule(sale);
-  const saleStatus = listingSaleStatus(sale);
-  const sourceLink = saleSourceLinks(sale)[0];
-  const notary = procedure.venueType === "notary";
-  const state = procedure.venueType === "state";
-  const tribunal = procedure.venueType === "tribunal";
-  const stateListing = state ? stateListingStatus(sale) : null;
-  // Vente ouverte aux offres plusieurs jours : sa clôture (l'ouverture est dans « Rendez-vous »). Une
-  // cession de l'État montre déjà la sienne sous « Échéance annoncée ».
-  const closesAt = state ? null : saleClosesAt(sale);
-  const eventDate = state
-    ? schedule
-      ? saleEndDate(schedule.closes_at, timeZone)
-      : sale.sale_date
-    : (closesAt ?? schedule?.opens_at ?? sale.sale_date);
-  // Annulée, ou reportée sans nouvelle date : l'ancienne date n'est pas donnée, le statut la remplace.
-  const dateReplaced = saleDateIsStale(sale);
-  const eventLabel = announcedSaleEventLabel(closesAt ? "unknown" : procedure.venueType);
-  const priceReview = getAiReviewFieldResult(
-    aiReviewProjections,
-    "sale.starting_price_eur",
-    aiReviewStatus,
-  );
-  const dateReview = getAiReviewFieldResult(aiReviewProjections, "sale.sale_date", aiReviewStatus);
-  const occupancyReview = getAiReviewFieldResult(
-    aiReviewProjections,
-    "property.occupancy_status",
-    aiReviewStatus,
-  );
-  const hasVisibleEvent = Boolean(
-    !saleStatus && !dateReview.blocked && eventDate && !saleTimeConflict(sale),
-  );
-  const dateReliability = getFactReliabilityForDisplay(
-    sale,
-    "sale_date",
-    eventDate,
-    factReliabilities,
-  );
-  const showDateFact = Boolean(eventDate || saleStatus || dateReliability.status !== "observed");
-  const keyFacts = saleKeyFacts(sale);
-  // La garantie pour enchérir (tribunal) : ce qu'il faut avoir en main avant l'audience. Mise à prix
-  // en cours de vérification : la fiche la retire de la vente (`saleForAiReviewDisplay`), aucun
-  // montant n'est donc calculé sur elle.
-  const guarantee = tribunal && !saleStatus ? saleGuarantee(sale) : null;
-  const publicOccupancyFact = occupancyReview.blocked
-    ? null
-    : publicFactsById.get("occupancy_status");
-  const publicPriceFact = priceReview.blocked ? null : publicFactsById.get("starting_price_eur");
-  const publicDateFact = dateReview.blocked ? null : publicFactsById.get("sale_date");
-  const occupancyMissing =
-    getFactPresentation(sale, "occupancy_status", undefined, factReliabilities).kind === "missing";
-  // Valeurs transmises par l'avocat poursuivant (règle partagée avec la fiche publique) : jamais à côté
-  // d'une valeur en cours de vérification ni d'une date tirée des modalités de vente.
-  const lawyerPrice = lawyerSourceForDisplayedValue(sale, "starting_price_eur", {
-    blocked: priceReview.blocked,
-  });
-  const lawyerDate = lawyerSourceForDisplayedValue(sale, "sale_date", {
-    blocked: dateReview.blocked || !hasVisibleEvent,
-    displayedDate: eventDate,
-  });
-  const lawyerOccupancy = lawyerSourceForDisplayedValue(sale, "occupancy_status", {
-    blocked: occupancyReview.blocked || occupancyMissing,
-  });
-  // Libellé du montant dans la mention, avec son article (« Source de la mise à prix : … »).
-  const startLabel = state
-    ? "le prix publié"
-    : ceilingWording?.byOffers
-      ? "la première offre possible"
-      : "la mise à prix";
-  return (
-    <section aria-label="Synthèse de la vente">
-      <dl className={frame.strip}>
-        {showDateFact ? (
-          <div className={frame.cell}>
-            <dt>{eventLabel}</dt>
-            <dd>
-              {dateReplaced ? null : (
-                <span className={frame.value}>
-                  <AiReviewField
-                    fieldKey="sale.sale_date"
-                    projections={aiReviewProjections}
-                    reviewStatus={aiReviewStatus}
-                    fallback="Date à confirmer"
-                    sourceName={sale.source_name}
-                    sourceUrl={sale.source_url}
-                  >
-                    {closesAt
-                      ? `Clôture le ${saleMoment(closesAt, timeZone)}`
-                      : saleMoment(eventDate, timeZone)}
-                  </AiReviewField>
-                  {publicDateFact ? (
-                    <PublicListingFactSource fact={publicDateFact} compact />
-                  ) : null}
-                </span>
-              )}
-              <LawyerFactSourceNote
-                items={[{ label: LAWYER_DAY_LABEL, source: lawyerDate }]}
-                cahierHref={PIECES_SECTION_HREF}
-              />
-              {saleStatus ? (
-                <span role="status" className={`${frame.cellNote} ${styles.summaryNote}`}>
-                  {/* La nouvelle date est déjà au-dessus : le report suffit. */}
-                  {sale.status === "postponed" && !dateReplaced ? "Vente reportée" : saleStatus}
-                </span>
-              ) : null}
-              {keyFacts.timeConflict && !saleStatus && !dateReview.blocked ? (
-                <span className={`${frame.cellNote} ${styles.summaryNote}`}>
-                  {SALE_TIME_CONFLICT_NOTE}
-                </span>
-              ) : null}
-            </dd>
-          </div>
-        ) : null}
-        {keyFacts.nextVisit && !dateReview.blocked ? (
-          <div className={frame.cell}>
-            <dt>Prochaine visite</dt>
-            <dd>
-              <span className={frame.value}>{keyFacts.nextVisit}</span>
-            </dd>
-          </div>
-        ) : null}
-        {guarantee != null ? (
-          <div className={frame.cell}>
-            <dt>
-              <Terme terme="garantie-encherir">Garantie pour enchérir</Terme>
-            </dt>
-            <dd>
-              <span className={frame.value}>{formatPrice(guarantee.amountEur)}</span>
-              <span className={frame.cellNote}>
-                {guaranteeOrigin(guarantee)}
-                {!saleProcedureIsConfirmed(procedure)
-                  ? " : modalités à confirmer"
-                  : `${
-                      guarantee.origin === "sale"
-                        ? ""
-                        : ` : ${guaranteeCheck(guarantee)} dans le cahier`
-                    }, chèque de banque ou caution bancaire irrévocable remis à votre avocat`}
-              </span>
-            </dd>
-          </div>
-        ) : keyFacts.venueName ? (
-          <div className={frame.cell}>
-            <dt>{keyFacts.venueLabel}</dt>
-            <dd>
-              <span className={frame.value}>{keyFacts.venueName}</span>
-            </dd>
-          </div>
-        ) : null}
-        <div className={frame.cell}>
-          <dt>Occupation</dt>
-          <dd>
-            <span className={`${frame.value} ${occupancyMissing ? styles.factMissing : ""}`}>
-              <AiReviewField
-                fieldKey="property.occupancy_status"
-                projections={aiReviewProjections}
-                reviewStatus={aiReviewStatus}
-                sourceName={sale.source_name}
-                sourceUrl={sale.source_url}
-              >
-                {listingOccupation(sale)}
-              </AiReviewField>
-              {publicOccupancyFact ? (
-                <PublicListingFactSource fact={publicOccupancyFact} compact />
-              ) : null}
-            </span>
-            <LawyerFactSourceNote
-              items={[{ label: "", source: lawyerOccupancy }]}
-              cahierHref={PIECES_SECTION_HREF}
-            />
-            {leaseSources.length ? (
-              <span className={`${frame.cellNote} ${styles.summaryNote}`}>
-                {leaseMentionText(leaseSources)}
-              </span>
-            ) : null}
-          </dd>
-        </div>
-      </dl>
-      <div className={frame.stripFoot}>
-        <p>{SALE_DATA_RELIABILITY_NOTE}</p>
-        {sourceLink ? (
-          <a
-            href={sourceLink.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ruled-link"
-          >
-            <span>
-              Source originale · {sourceLink.label} <span className="sr-only">(nouvel onglet)</span>
-            </span>
-          </a>
-        ) : null}
-      </div>
-      <div className={`on-dark ${band.band}`}>
-        <div className={band.lead}>
-          {lead}
-          {!lead && (notary || state) ? (
-            <div className={band.procedure}>
-              <strong className="title-row">
-                {notary
-                  ? (procedure.organizerName ?? "Étude non renseignée")
-                  : stateSaleMethodLabel(procedure)}
-              </strong>
-              <span className={band.note}>
-                {notary ? "Vente notariale" : "Cession domaniale"}
-                {" · "}
-                {notary
-                  ? participationModeLabel(procedure.participationMode)
-                  : hasVisibleEvent
-                    ? "Conditions à vérifier dans l’annonce officielle"
-                    : (stateListing?.label ?? "Échéance à confirmer dans l’annonce officielle")}
-              </span>
-            </div>
-          ) : null}
-          {lead ? null : price != null || !state ? (
-            <>
-              <div className={`title-row ${band.label}`}>
-                {state ? (
-                  "Prix publié"
-                ) : ceilingWording?.byOffers ? (
-                  <Terme terme="premiere-offre">Première offre possible</Terme>
-                ) : (
-                  <Terme terme="mise-a-prix">Mise à prix</Terme>
-                )}
-                {publicPriceFact ? (
-                  <PublicListingFactSource fact={publicPriceFact} compact />
-                ) : null}
-              </div>
-              {price != null && !priceReview.blocked ? (
-                <BandAmount amount={price} />
-              ) : (
-                <p className={`title-section ${band.amountText}`}>
-                  <AiReviewField
-                    fieldKey="sale.starting_price_eur"
-                    projections={aiReviewProjections}
-                    reviewStatus={aiReviewStatus}
-                    fallback="À confirmer"
-                    sourceName={sale.source_name}
-                    sourceUrl={sale.source_url}
-                  >
-                    Non renseigné
-                  </AiReviewField>
-                </p>
-              )}
-              <p className={band.note}>
-                {state
-                  ? "Conditions et frais à vérifier dans l'annonce officielle"
-                  : ceilingWording?.byOffers
-                    ? "Plus bas montant que l’on peut proposer, hors frais"
-                    : "Prix de départ des enchères, hors frais"}
-              </p>
-            </>
-          ) : (
-            <div className={band.note}>
-              Prix non publié : consultez les conditions de cession.
-              {publicPriceFact ? <PublicListingFactSource fact={publicPriceFact} compact /> : null}
-            </div>
-          )}
-          {/* Avec le panneau d'analyse, le montant est dans les points : la mention le nomme. */}
-          <LawyerFactSourceNote
-            items={[{ label: lead ? startLabel : "", source: lawyerPrice }]}
-            cahierHref={PIECES_SECTION_HREF}
-          />
-          <div className={band.actions} data-hero-actions="">
-            {actions ??
-              (preparation ? (
-                preparation.href.startsWith("#") ? (
-                  <a href={preparation.href} className={band.primary}>
-                    {preparation.label}
-                  </a>
-                ) : (
-                  <Link href={preparation.href} className={band.primary}>
-                    {preparation.label}
-                  </Link>
-                )
-              ) : null)}
-            {actions || footer ? null : (
-              <a href={state ? "#participation" : "#rendez-vous"} className="text-action">
-                {state ? "Voir la procédure de cession" : "Rendez-vous et contacts"}
-              </a>
-            )}
-          </div>
-          {footer ? <div className={band.footer}>{footer}</div> : null}
-        </div>
-        <div className={band.aside}>
-          {figure}
-          {marketReference}
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -774,7 +392,15 @@ export function ListingPracticalDetails({
                     : "Lieu"}
             </dt>
             <dd>
-              {(state ? (procedure.organizerName ?? procedure.venueName) : procedure.venueName) ||
+              {tribunal && procedure.venueName && sale.tribunal_code ? (
+                <Link
+                  href={tribunalCodePagePath(sale.tribunal_code)}
+                  className="underline underline-offset-4"
+                >
+                  {procedure.venueName}
+                </Link>
+              ) : (
+                (state ? (procedure.organizerName ?? procedure.venueName) : procedure.venueName) ||
                 `${
                   tribunal
                     ? "Tribunal"
@@ -783,7 +409,8 @@ export function ListingPracticalDetails({
                       : state
                         ? "Service vendeur"
                         : "Lieu"
-                } non renseigné`}
+                } non renseigné`
+              )}
               {procedure.venueAddress ? (
                 <p className={`${styles.muted} mt-1 font-normal`}>{procedure.venueAddress}</p>
               ) : null}
@@ -919,22 +546,12 @@ export function ListingDescription({
       <h3 id="listing-description-title" className={`title-row ${styles.heading}`}>
         Description
       </h3>
-      <p className={`${styles.body} mb-6`}>
-        {description.length > 360
-          ? `${description.slice(0, 360).replace(/\s+\S*$/, "")}…`
-          : description}
+      <p className={styles.body}>{description}</p>
+      <p className={`${styles.muted} mb-6 mt-3`}>
+        {hasBlockedField
+          ? "Certaines valeurs sont masquées jusqu’à leur vérification."
+          : "Synthèse des données de la fiche. Elle ne remplace pas le texte de l’annonce."}
       </p>
-      <details id="description-ia">
-        <summary className="ruled-link">Lire la synthèse du dossier</summary>
-        <div className="pb-6">
-          <p className={`${styles.muted} mb-3`}>
-            {hasBlockedField
-              ? "Certaines valeurs sont momentanément masquées jusqu’à vérification de la relecture IA."
-              : "Synthèse issue des données de la fiche. Elle ne remplace pas le texte source."}
-          </p>
-          <p className={styles.body}>{description}</p>
-        </div>
-      </details>
       {originalDiffers ? (
         <details>
           <summary className="ruled-link">Afficher le texte de l’annonce source</summary>
@@ -962,19 +579,21 @@ export function ListingDescription({
 
 /**
  * Ce que dit la position du bien sur la carte : un point au centre de la commune (précision
- * `municipality`) ne désigne pas le bien ; une précision absente ou inconnue n'est pas vérifiée ; un
- * point que le pipeline n'a pas pu recouper avec la source (`unverified_source_coordinates`) est à
- * vérifier. Rien à dire pour une position à l'adresse, à la parcelle ou à la rue.
+ * `municipality`) ne désigne pas le bien ; une précision inconnue, ou un point que le pipeline n'a pas pu
+ * recouper avec la source (`unverified_source_coordinates`), n'est qu'approximatif.
  */
-function locationPositionNotes(
+function locationPositionNote(
   sale: Pick<AuctionSale, "location_precision" | "quality_flags">,
-): string[] {
-  const notes: string[] = [];
-  if (isMunicipalityCenter(sale)) notes.push("Centre de la commune");
-  else if (isUnverifiedPrecision(sale)) notes.push("Précision non vérifiée");
-  const flags = Array.isArray(sale.quality_flags) ? sale.quality_flags : [];
-  if (flags.includes("unverified_source_coordinates")) notes.push("Position à vérifier");
-  return notes;
+): string {
+  if (isMunicipalityCenter(sale)) return "Position approximative : centre de la commune.";
+  if (
+    isUnverifiedPrecision(sale) ||
+    (Array.isArray(sale.quality_flags) &&
+      sale.quality_flags.includes("unverified_source_coordinates"))
+  ) {
+    return "Position approximative, à vérifier dans les pièces du dossier.";
+  }
+  return "Position à vérifier dans les pièces du dossier.";
 }
 
 export function ListingLocation({
@@ -989,7 +608,6 @@ export function ListingLocation({
   const coordinates = listingCoordinates(sale);
   const cityReview = getAiReviewFieldResult(aiReviewProjections, "property.city", aiReviewStatus);
   const address = cityReview.blocked ? null : listingAddress(sale);
-  const positionNotes = coordinates && !cityReview.blocked ? locationPositionNotes(sale) : [];
   const price = positiveListingNumber(sale.starting_price_eur);
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
@@ -1031,14 +649,11 @@ export function ListingLocation({
             {address || "Adresse non renseignée"}
           </AiReviewField>
         </p>
-        {positionNotes.length ? (
-          <p className={`${styles.muted} font-semibold`} data-testid="location-position-note">
-            {positionNotes.join(" · ")}
+        {coordinates && !cityReview.blocked ? (
+          <p className={styles.muted} data-testid="location-position-note">
+            {locationPositionNote(sale)}
           </p>
         ) : null}
-        <p className={styles.muted}>
-          Localisation indicative. À vérifier dans les pièces du dossier.
-        </p>
         {coordinates && !cityReview.blocked ? (
           <div className="flex flex-wrap gap-x-6">
             <StreetViewDialog target={{ ...coordinates, address }} className="text-action" />

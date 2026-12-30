@@ -131,6 +131,11 @@ describe("EmailHistoryPanel", () => {
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(frame.getAttribute("srcdoc")).toBe("<p>Bonjour</p>");
     expect(mocks.message).toHaveBeenCalledWith("log:premier");
+    // Le message s'ouvre sous sa ligne, et un second clic le referme.
+    const row = screen.getByRole("button", { expanded: true });
+    expect(row.closest("li")?.contains(frame)).toBe(true);
+    fireEvent.click(row);
+    expect(screen.queryByTitle("Contenu de l’email")).toBeNull();
   });
 
   it("affiche un email reçu en texte, jamais en HTML, avec ses pièces jointes", async () => {

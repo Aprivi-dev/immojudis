@@ -4,7 +4,7 @@ import { lazy, Suspense } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { WhenNear } from "./SaleDetailLayout";
+import { Fold, WhenNear } from "./SaleDetailLayout";
 
 afterEach(cleanup);
 
@@ -44,5 +44,21 @@ describe("WhenNear", () => {
     );
     expect(served).toContain("Scénarios d’enchères…");
     expect(served).not.toContain("Bloc chargé");
+  });
+});
+
+describe("Fold", () => {
+  it("replié à l'arrivée : son titre et sa conclusion se lisent, son contenu est dans la page", () => {
+    render(
+      <Fold id="works" title="Travaux et état du bien" summary="Budget retenu : 10 000 €">
+        <p>Détail des travaux</p>
+      </Fold>,
+    );
+    const block = document.getElementById("works") as HTMLDetailsElement;
+    expect(block.open).toBe(false);
+    const line = block.querySelector("summary")!;
+    expect(line.contains(screen.getByRole("heading", { level: 3 }))).toBe(true);
+    expect(line.textContent).toBe("Travaux et état du bienBudget retenu : 10 000 €");
+    expect(line.contains(screen.getByText("Détail des travaux"))).toBe(false);
   });
 });

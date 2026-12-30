@@ -130,13 +130,19 @@ describe("password recovery", () => {
       target: { value: "different-password" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le mot de passe" }));
-    expect(screen.getByRole("alert").textContent).toContain("identiques");
+    const confirmation = screen.getByLabelText("Confirmer le mot de passe");
+    const mismatch = screen.getByRole("alert");
+    expect(mismatch.textContent).toContain("identiques");
+    expect(confirmation.getAttribute("aria-invalid")).toBe("true");
+    expect(confirmation.getAttribute("aria-describedby")).toBe(mismatch.id);
+    expect(document.activeElement).toBe(confirmation);
     expect(auth.updateUser).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Confirmer le mot de passe"), {
       target: { value: "test-password" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le mot de passe" }));
     expect((await screen.findByRole("status")).textContent).toContain("a été modifié");
+    expect(screen.getByRole("link", { name: "Se connecter" }).getAttribute("href")).toBe("/login");
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "test-password" });
   });
 

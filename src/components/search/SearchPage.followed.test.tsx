@@ -159,12 +159,10 @@ describe("/sales : abonné de l'offre Analyse", () => {
     const texts = within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent);
-    expect(texts[0]).toContain("1vente suivie");
-    expect(texts[1]).toContain("1changement");
-    expect(texts[2]).toContain("2nouvelles ventes");
+    expect(texts[0]).toContain("1 favori");
+    expect(texts[1]).toContain("1 changement");
+    expect(texts[2]).toContain("2 nouvelles ventes");
     expect(texts[2]).toContain("dans vos 2 alertes");
-    // Le chapô du visiteur laisse la place au suivi.
-    expect(screen.queryByText(/réunies au même endroit/)).toBeNull();
   });
 
   it("compte aujourd'hui une vente d'outre-mer au jour de son lieu, à l'heure du lieu", async () => {
@@ -183,7 +181,11 @@ describe("/sales : abonné de l'offre Analyse", () => {
         ],
       });
       renderPage();
-      const today = await screen.findByText(/aujourd’hui · /, {}, { timeout: PANEL_TIMEOUT });
+      const today = await screen.findByText(
+        /aujourd’hui, Alphaville/,
+        {},
+        { timeout: PANEL_TIMEOUT },
+      );
       expect(today.textContent).toContain("Alphaville, 9 h 30 (heure locale)");
     } finally {
       vi.useRealTimers();
@@ -215,8 +217,8 @@ describe("/sales : abonné de l'offre Analyse", () => {
         ],
       });
       renderPage();
-      const today = await screen.findByText(/aujourd’hui · /, {}, { timeout: PANEL_TIMEOUT });
-      expect(today.textContent).toBe("clôture aujourd’hui · Finale, 11 h 00");
+      const today = await screen.findByText(/aujourd’hui, Finale/, {}, { timeout: PANEL_TIMEOUT });
+      expect(today.textContent).toBe("clôture aujourd’hui, Finale, 11 h 00");
     } finally {
       vi.useRealTimers();
     }

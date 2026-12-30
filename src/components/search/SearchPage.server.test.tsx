@@ -133,7 +133,7 @@ describe("SearchPage rendered on the server", () => {
     expect(html.match(/<h1/g)).toHaveLength(1);
     // Le titre en phrase porte déjà le total servi par le serveur.
     expect(headingText(html)).toMatch(/^2\s?276 ventes immobilières aux enchères à venir\.$/);
-    expect(html).toMatch(/2\s?276 annonces/);
+    expect(html).toMatch(/2\s?276 ventes/);
   });
 
   it("dit dans le titre du HTML combien de ventes ont lieu cette semaine, quand le serveur l'a compté", () => {

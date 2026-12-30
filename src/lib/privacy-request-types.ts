@@ -32,11 +32,11 @@ export const OPEN_PRIVACY_REQUEST_STATUSES = [
 /** Libellé de chaque type, dans le suivi, les emails et Conformité. */
 const PRIVACY_REQUEST_TYPE_LABELS: Record<PrivacyRequestType, string> = {
   access: "Accéder à mes données",
-  portability: "Portabilité",
-  rectification: "Rectification",
-  erasure: "Effacement / compte",
-  restriction: "Limitation",
-  objection: "Opposition",
+  portability: "Recevoir mes données dans un fichier",
+  rectification: "Corriger mes données",
+  erasure: "Supprimer mon compte et mes données",
+  restriction: "Limiter l’usage de mes données",
+  objection: "M’opposer à un usage de mes données",
   consent_withdrawal: "Retirer un consentement",
   contract_withdrawal: "Rétractation d’un contrat",
 };
@@ -46,13 +46,19 @@ export type RightsFormRequestType = Exclude<PrivacyRequestType, "contract_withdr
 
 const RIGHTS_FORM_DETAILS: Record<RightsFormRequestType, string> = {
   access: "Obtenir une copie et les informations associées.",
-  portability: "Recevoir les données fournies dans un format exploitable.",
+  portability:
+    "Obtenir les données que vous avez fournies dans un format réutilisable (portabilité).",
   rectification: "Corriger une information inexacte ou incomplète.",
   erasure: "Demander la suppression du compte et des données effaçables.",
-  restriction: "Demander le gel temporaire d’un traitement contesté.",
-  objection: "Contester un traitement fondé sur l’intérêt légitime.",
+  restriction: "Geler le temps de la vérification un usage que vous contestez.",
+  objection: "Refuser un usage fondé sur l’intérêt légitime d’Immojudis.",
   consent_withdrawal: "Retirer un accord facultatif, notamment pour les alertes email.",
 };
+
+/** Paramètre d'adresse de Mes droits : la nature de la demande déjà choisie. */
+export const RIGHTS_REQUEST_TYPE_PARAM = "demande";
+/** Mes droits, ouvert sur la suppression du compte. */
+export const ACCOUNT_REMOVAL_REQUEST_HREF = `/mes-droits?${RIGHTS_REQUEST_TYPE_PARAM}=${"erasure" satisfies RightsFormRequestType}`;
 
 /** Choix du formulaire Mes droits. */
 export const PRIVACY_REQUEST_TYPE_OPTIONS: ReadonlyArray<{

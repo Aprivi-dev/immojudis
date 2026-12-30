@@ -4,6 +4,7 @@ import {
   occupancyClass,
   occupancyDetail,
 } from "@/lib/occupancy-status";
+import { lowerFirst } from "@/lib/format/text";
 import type { VisitToPrepare } from "@/lib/sale-key-facts";
 import {
   SALE_LEGAL_FRAMEWORKS,
@@ -163,7 +164,7 @@ function judgePartition({ procedure }: ExcludedPointsSale): Verdict {
   }
   return {
     state: "unknown",
-    reason: `Type de vente relevé : ${saleLegalFrameworkLabel(framework).toLocaleLowerCase("fr-FR")}`,
+    reason: `Type de vente relevé : ${lowerFirst(saleLegalFrameworkLabel(framework))}`,
   };
 }
 

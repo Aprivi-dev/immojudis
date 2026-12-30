@@ -31,7 +31,7 @@ import {
 export type ListingRowFacts = {
   linkLabel: string;
   typeLabel: string;
-  /** « 60 m² », ou « Surface n.c. » quand elle manque. */
+  /** « 60 m² », ou « Surface non précisée » quand elle manque. */
   surfaceText: string;
   /** Commune mise en forme ; `null` sans commune. */
   city: string | null;
@@ -94,7 +94,7 @@ export function listingRowFacts(
   return {
     linkLabel: listingLinkLabel(sale, options),
     typeLabel: cardTypeLabel(sale.property_type),
-    surfaceText: displaySurface.value != null ? displaySurface.label : "Surface n.c.",
+    surfaceText: displaySurface.value != null ? displaySurface.label : "Surface non précisée",
     city,
     place,
     departmentLine: shownCity ? department : null,

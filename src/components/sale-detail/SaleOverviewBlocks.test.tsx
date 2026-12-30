@@ -8,8 +8,7 @@ import type { AuctionSale } from "@/lib/types";
 import type { SalePlausibilityInput } from "@/lib/sale-plausibility";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 import type { ValuePreview } from "@/lib/value-preview";
-import { MarketReference, marketReferenceScale } from "./MarketReference";
-import { PriceSummaryCard } from "./PriceSummaryCard";
+import { MarketReference } from "./MarketReference";
 import {
   SalePreparationSteps,
   nextPreparationStep,
@@ -54,21 +53,9 @@ const NO_SURFACE_SALE: SalePlausibilityInput = {
 };
 
 describe("MarketReference", () => {
-  it("places the starting price on a scale that starts at zero", () => {
-    const scale = marketReferenceScale(95_000, 215_000, 247_000);
-    expect(scale.start).toBeLessThan(scale.low);
-    expect(scale.low).toBeLessThan(scale.high);
-    expect(scale.high).toBeLessThan(100);
-    // 95 000 sur une échelle de 0 à 247 000 × 1,08 : environ 36 %, pas tout à gauche.
-    expect(scale.start).toBeCloseTo(35.6, 0);
-  });
-
-  it("draws the scale for a vacant property with a meaningful gap", () => {
+  it("says that the starting price is not the likely purchase price", () => {
     render(<MarketReference startingPrice={95_000} preview={preview()} />);
 
-    expect(
-      screen.getByRole("img", { name: /Mise à prix de 95.000\s€ ; valeur estimée du bien entre/ }),
-    ).toBeTruthy();
     expect(screen.getByText(/La mise à prix n’est pas le prix d’achat probable/)).toBeTruthy();
   });
 
@@ -90,21 +77,19 @@ describe("MarketReference", () => {
       />,
     );
 
-    expect(screen.queryByRole("img")).toBeNull();
     expect(
       screen.getByText(/Bien occupé : l’écart avec la valeur estimée n’est pas indiqué/),
     ).toBeTruthy();
     expect(screen.getByText(/215.000\s€ – 247.000\s€/)).toBeTruthy();
   });
 
-  it("drops the scale for an implausible gap", () => {
+  it("puts the range under reserve for an implausible gap", () => {
     const { container } = render(
       <MarketReference
         startingPrice={20_000}
         preview={preview({ discountPct: null, discountNotSignificant: true })}
       />,
     );
-    expect(screen.queryByRole("img")).toBeNull();
     // N25 : l'ancienne mention « Écart non significatif » cède la place au contrôle de vraisemblance.
     // Écart inhabituel : la fourchette est dite sous réserve des points de la notice, sans gras.
     expect(
@@ -314,7 +299,6 @@ describe("MarketReference", () => {
     expect(block.textContent).toContain("la mise à prix est volontairement basse");
     expect(screen.getByRole("link", { name: "Comment est calculé ce repère ?" })).toBeTruthy();
     expect(container.textContent).not.toMatch(/€|\d+ %/);
-    expect(screen.queryByRole("img")).toBeNull();
   });
 
   it("says why the gap is not situated, without the note on the starting price", () => {
@@ -442,9 +426,6 @@ describe("SalePreparationSteps", () => {
     // L'ancre `#sale-timeline`, déclarée dans les démarches, mène à la liste.
     expect(list.id).toBe("sale-timeline");
     expect(sectionForAnchor("sale-timeline")).toBe("demarches");
-    expect(screen.getByRole("link", { name: "Toutes les démarches" }).getAttribute("href")).toBe(
-      "#rendez-vous",
-    );
   });
 
   it.each([
@@ -991,111 +972,28 @@ describe("SalePreparationSteps", () => {
   });
 });
 
-describe("PriceSummaryCard", () => {
-  it("shows the three amounts and links to the calculation", () => {
-    render(
-      <PriceSummaryCard
-        startLabel="Mise à prix"
-        startingPrice={95_000}
-        value={{ kind: "amount", amount: 230_000, note: "d’après 12 ventes comparables" }}
-        ceilingLabel="Enchère plafond (simulation)"
-        ceiling={{
-          kind: "amount",
-          amount: 135_000,
-          note: "selon vos hypothèses",
-          reliability: "à consolider",
-        }}
-        detailHref="#calculation"
-      />,
-    );
-
-    const card = screen.getByRole("region", { name: "Le prix" });
-    expect(card.textContent).toMatch(/95.000\s€.*135.000\s€.*230.000\s€/);
-    expect(card.textContent).toContain("fiabilité : à consolider");
-    expect(screen.getByRole("link", { name: "Voir le calcul" }).getAttribute("href")).toBe(
-      "#calculation",
-    );
-  });
-
-  it("annonce la fourchette de valeur comme indicative (n° 21)", () => {
-    render(
-      <PriceSummaryCard
-        startLabel="Mise à prix"
-        startingPrice={95_000}
-        value={{ kind: "range", low: 215_000, high: 247_000 }}
-        ceilingLabel="Enchère plafond (simulation)"
-        ceiling={{ kind: "locked", action: <span>Avec l’offre Analyse</span> }}
-        detailHref="#summary"
-      />,
-    );
-
-    expect(screen.getByRole("region", { name: "Le prix" }).textContent).toContain(
-      "fourchette indicative, ventes comparables",
-    );
-  });
-
-  it("shows a free account the level of the gap in place of the range, without amount", () => {
-    render(
-      <PriceSummaryCard
-        startLabel="Mise à prix"
-        startingPrice={95_000}
-        value={{ kind: "band", band: "near" }}
-        valueWithheld={null}
-        ceilingLabel="Enchère plafond (simulation)"
-        ceiling={{ kind: "locked", action: <span>Avec l’offre Analyse</span> }}
-        detailHref={null}
-      />,
-    );
-
-    const card = screen.getByRole("region", { name: "Le prix" });
-    expect(card.textContent).toContain("Repère marché");
-    expect(card.textContent).toContain("Mise à prix dans la fourchette des ventes comparables");
-    expect(card.textContent).not.toContain("Valeur estimée");
-    // The starting price is the only amount.
-    expect(card.textContent?.match(/€/g)).toHaveLength(1);
-  });
-
-  it("keeps the locked ceiling and the visitor's value behind their offers", () => {
-    render(
-      <PriceSummaryCard
-        startLabel="Mise à prix"
-        startingPrice={95_000}
-        value={{ kind: "signup", href: "/login?reason=fiche" }}
-        ceilingLabel="Enchère plafond (simulation)"
-        ceiling={{ kind: "locked", action: <span>Avec l’offre Analyse</span> }}
-        detailHref="#summary"
-      />,
-    );
-
-    const link = screen.getByRole("link", { name: "Créez un compte gratuit" });
-    expect(link.parentElement?.textContent?.replace(/\s+/g, " ")).toBe(SIGNUP_INVITE);
-    expect(screen.getByText("Avec l’offre Analyse")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Voir le détail" }).getAttribute("href")).toBe(
-      "#summary",
-    );
-  });
-});
-
 describe("Section anchors", () => {
-  it("leads the neighbourhood anchors to their section", () => {
-    expect(sectionForAnchor("urbanism")).toBe("urbanisme-risques");
+  it("leads the neighbourhood anchors to their block of the file", () => {
+    expect(sectionForAnchor("urbanism")).toBe("urbanism");
     expect(sectionForAnchor("quartier")).toBe("marche");
-    // Les points à vérifier restent dans « Le bien ».
-    expect(sectionForAnchor("risks")).toBe("bien");
+    // Les points à vérifier ouvrent la fiche.
+    expect(sectionForAnchor("risks")).toBe("points-a-verifier");
   });
 
-  it("maps every former tab to its section", () => {
+  it("maps every former tab and section to its part or its block", () => {
     expect(sectionForAnchor("apercu")).toBe("bien");
     expect(sectionForAnchor("estimation")).toBe("prix");
-    expect(sectionForAnchor("statistiques")).toBe("marche");
-    expect(sectionForAnchor("travaux")).toBe("travaux-financement");
-    expect(sectionForAnchor("financement")).toBe("travaux-financement");
+    expect(sectionForAnchor("statistiques")).toBe("statistiques");
+    expect(sectionForAnchor("urbanisme-risques")).toBe("urbanism");
+    expect(sectionForAnchor("travaux")).toBe("works");
+    expect(sectionForAnchor("travaux-financement")).toBe("works");
+    expect(sectionForAnchor("financement")).toBe("financing");
     expect(sectionForAnchor("demarches")).toBe("demarches");
     expect(sectionForAnchor("documents")).toBe("pieces");
     expect(sectionForAnchor("rendez-vous")).toBe("demarches");
     expect(sectionForAnchor("calculation")).toBe("prix");
-    // Statistiques fermées par leur drapeau : leurs ancres ramènent en haut de la fiche.
-    expect(sectionForAnchor("stats-overview", false)).toBe("bien");
+    // Statistiques fermées par leur drapeau : leurs ancres ramènent au début du dossier.
+    expect(sectionForAnchor("stats-overview", false)).toBe("dossier");
     // « Mon dossier » est dans les démarches : l'ancre y mène même avant le chargement de la carte.
     expect(sectionForAnchor("mon-dossier")).toBe("demarches");
   });

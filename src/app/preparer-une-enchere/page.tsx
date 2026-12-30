@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageShell";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
-import { HomePainting } from "@/components/home/HomePainting";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import {
   PREPARATION_GLOSSARY,
@@ -13,7 +12,7 @@ import {
 import { linkPrefetch, type SiteLink } from "@/lib/navigation";
 import { keepPunctuation } from "@/lib/format/typography";
 import { pageMetadata } from "@/lib/page-metadata";
-import { EXISTING_GUIDE } from "@/lib/resource-articles";
+import { EXISTING_GUIDE, type ResourceArticle } from "@/lib/resource-articles";
 
 const TITLE = "Préparer une enchère";
 
@@ -35,82 +34,49 @@ export default function Page() {
           title="Préparer une enchère, étape par étape"
           description={
             <>
-              <p>
-                Les étapes d’un achat aux enchères, de la recherche d’une vente à
-                l’après-adjudication, avec les guides et les outils du site qui les détaillent.
-              </p>
-              <p className="mt-4 text-note text-ink-soft">
-                Les guides décrivent surtout la vente au tribunal&nbsp;; pour une vente chez le
-                notaire ou de l’État, le cahier des charges de chaque vente fait foi. Les règles
-                générales sont réunies dans{" "}
-                <Link href={EXISTING_GUIDE.href} className={INLINE_LINK}>
-                  le guide des ventes immobilières judiciaires
-                </Link>
-                , et les termes employés sont définis dans{" "}
-                <Link href={PREPARATION_GLOSSARY.href} className={INLINE_LINK}>
-                  le glossaire des enchères immobilières
-                </Link>
-                . Ce que fait Immojudis à chaque étape est présenté sur{" "}
-                <Link href="/comment-ca-marche" className={INLINE_LINK}>
-                  Comment ça marche
-                </Link>
-                .
-              </p>
+              Les termes employés sont définis dans{" "}
+              <Link href={PREPARATION_GLOSSARY.href} className={INLINE_LINK}>
+                le glossaire
+              </Link>{" "}
+              et les règles au tribunal dans{" "}
+              <Link href={EXISTING_GUIDE.href} className={INLINE_LINK}>
+                le guide des ventes judiciaires
+              </Link>
+              .
             </>
           }
         />
 
         <ol className="px-(--page-gutter)" aria-label="Les étapes de la préparation">
           {PREPARATION_STEPS.map((step, index) => {
-            const articles = preparationStepArticles(step.id);
             const headingId = `etape-${step.id}`;
             return (
               <li key={step.id} className="border-t border-rule">
                 <section
                   aria-labelledby={headingId}
-                  className="grid gap-x-10 gap-y-6 py-10 lg:grid-cols-[clamp(5rem,9vw,8.5rem)_minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-14 lg:py-16"
+                  className="grid gap-x-14 gap-y-5 py-8 lg:grid-cols-2 lg:py-10"
                 >
-                  <span
-                    aria-hidden
-                    className="figure text-[clamp(80px,10.5vw,164px)] leading-[0.72] text-gold-text"
-                  >
-                    {index + 1}
-                  </span>
                   <div>
-                    <h2 id={headingId} className="title-section text-[clamp(32px,3.2vw,50px)]">
-                      <span className="sr-only">Étape {index + 1} : </span>
-                      {step.title}
+                    <h2 id={headingId} className="title-item">
+                      {index + 1}. {step.title}
                     </h2>
-                    <div className="mt-5 max-w-[60ch] space-y-4 leading-relaxed text-pretty">
+                    <div className="mt-4 max-w-[60ch] space-y-3 leading-relaxed text-pretty">
                       {step.paragraphs.map((paragraph) => (
                         <p key={paragraph}>{paragraph}</p>
                       ))}
                     </div>
                   </div>
-                  <div className="grid content-start gap-y-8">
-                    <StepLinks title="À lire" links={articles.map(articleLink)} />
-                    <StepLinks title="Sur Immojudis" links={step.tools} />
-                  </div>
+                  <StepLinks tools={step.tools} guides={preparationStepArticles(step.id)} />
                 </section>
               </li>
             );
           })}
         </ol>
 
-        <aside
-          aria-label="Portée de cette page"
-          className="on-dark grid items-center gap-x-20 bg-brand-navy-soft lg:grid-cols-[minmax(0,1fr)_40%]"
-        >
-          <div className="px-(--page-gutter) py-14 lg:py-22 lg:pr-0">
-            <p className="figure max-w-[30em] text-[clamp(26px,2.5vw,38px)] leading-[1.16] text-pretty">
-              Ces étapes décrivent la démarche en général : seules les pièces officielles de chaque
-              vente font foi&nbsp;; pour une vente précise, seul un avocat peut vous conseiller.
-            </p>
-          </div>
-          <div className="relative min-h-80 self-stretch lg:min-h-[34rem] lg:[mask-image:linear-gradient(90deg,transparent,#000_18%)] [&>img]:object-cover [&>img]:object-[60%_70%]">
-            <HomePainting name="retable-pieces" alt="" sizes="(min-width: 1024px) 40vw, 100vw" />
-          </div>
-        </aside>
+        <p className="max-w-[80ch] border-t border-rule px-(--page-gutter) py-8 text-note leading-relaxed text-ink-soft">
+          Ces étapes décrivent la démarche en général : seules les pièces officielles de chaque
+          vente font foi&nbsp;; pour une vente précise, seul un avocat peut vous conseiller.
+        </p>
       </main>
     </>
   );
@@ -118,26 +84,50 @@ export default function Page() {
 
 const INLINE_LINK = "font-semibold underline underline-offset-4 hover:decoration-2";
 
-const articleLink = ({ href, title }: { href: string; title: string }): SiteLink => ({
-  href,
-  label: title,
-});
+/** Guides affichés d'emblée ; les suivants s'ouvrent à la demande. */
+const VISIBLE_GUIDES = 2;
 
-/** Les liens d'une étape, un par ligne ; rien quand elle n'en a pas. */
-function StepLinks({ title, links }: { title: string; links: readonly SiteLink[] }) {
-  if (links.length === 0) return null;
+/** Les liens d'une étape : l'outil du site, les premiers guides, puis les autres repliés. */
+function StepLinks({
+  tools,
+  guides,
+}: {
+  tools: readonly SiteLink[];
+  guides: readonly ResourceArticle[];
+}) {
+  // Un repli d'une seule ligne coûte autant de place que la ligne elle-même.
+  const visible = guides.length === VISIBLE_GUIDES + 1 ? guides.length : VISIBLE_GUIDES;
+  const more = guides.slice(visible);
   return (
-    <div>
-      <h3 className="mb-3 font-sans font-semibold">{title}</h3>
-      <ul className="border-b border-rule">
-        {links.map((link) => (
-          <li key={link.href + link.label}>
-            <Link href={link.href} prefetch={linkPrefetch(link.href)} className="ruled-link">
-              {keepPunctuation(link.label)}
-            </Link>
-          </li>
+    <div className="border-b border-rule">
+      <ul>
+        {tools.map((link) => (
+          <StepLink key={link.href + link.label} {...link} />
+        ))}
+        {guides.slice(0, visible).map((guide) => (
+          <StepLink key={guide.href} href={guide.href} label={guide.title} />
         ))}
       </ul>
+      {more.length > 0 ? (
+        <details>
+          <summary className="ruled-link">Voir les {more.length} autres guides</summary>
+          <ul>
+            {more.map((guide) => (
+              <StepLink key={guide.href} href={guide.href} label={guide.title} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </div>
+  );
+}
+
+function StepLink({ href, label }: SiteLink) {
+  return (
+    <li>
+      <Link href={href} prefetch={linkPrefetch(href)} className="ruled-link">
+        {keepPunctuation(label)}
+      </Link>
+    </li>
   );
 }

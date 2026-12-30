@@ -9,8 +9,6 @@ type PointCount = {
   key: string;
   label: ReactNode;
   count: number;
-  /** Nombre encore provisoire : des points vides. */
-  provisional?: boolean;
 };
 
 /** Tailles d'un point, de la plus grande à la plus petite : la première qui tient sur une rangée. */
@@ -32,7 +30,6 @@ export function PointCounts({
   items,
   unit,
   width,
-  ranked = false,
   className,
 }: {
   items: readonly PointCount[];
@@ -40,39 +37,25 @@ export function PointCounts({
   unit: (value: number) => string;
   /** Largeur du dessin sur un écran large, en pixels : il rétrécit si la place manque. */
   width: number;
-  /** Un classement : chaque ligne porte son rang. */
-  ranked?: boolean;
   className?: string;
 }) {
-  const List = ranked ? "ol" : "ul";
   const max = Math.max(1, ...items.map((item) => item.count));
   const strip = (item: PointCount, available: number, visibility: string) => (
     <PointStrip
-      segments={[
-        {
-          points: item.count,
-          hollow: item.provisional,
-          className: item.provisional ? "text-gold-text" : undefined,
-        },
-      ]}
+      segments={[{ points: item.count }]}
       grid={sharedGrid(max, available)}
       longest={max}
       className={visibility}
     />
   );
   return (
-    <List className={cn("grid gap-y-3.5", className)}>
-      {items.map((item, index) => (
+    <ul className={cn("grid gap-y-3.5", className)}>
+      {items.map((item) => (
         <li
           key={item.key}
           className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1.5 sm:grid-cols-[minmax(7rem,14rem)_minmax(0,1fr)_auto]"
         >
-          <span className="flex min-w-0 items-center gap-x-4">
-            {ranked ? (
-              <span className="w-5 shrink-0 text-sm text-ink-soft tabular-nums">{index + 1}</span>
-            ) : null}
-            {item.label}
-          </span>
+          <span className="min-w-0">{item.label}</span>
           <span className="max-sm:col-span-2 max-sm:row-start-2">
             {strip(item, 300, "lg:hidden")}
             {strip(item, width, "hidden lg:block")}
@@ -83,6 +66,6 @@ export function PointCounts({
           </span>
         </li>
       ))}
-    </List>
+    </ul>
   );
 }

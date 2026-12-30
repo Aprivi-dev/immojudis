@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { BuyingSteps } from "@/components/sale-landing/BuyingSteps";
 import { SaleLandingSection, SaleLandingView } from "@/components/sale-landing/SaleLandingView";
 import { SALE_LANDING_PAGES, saleLandingMetadata } from "@/lib/sale-landing-pages";
@@ -35,14 +34,14 @@ export async function generateMetadata(): Promise<Metadata> {
 function Heading({ total }: { total: number | null }) {
   if (total == null) return <>Appartements en vente aux enchères ou sur offres</>;
   if (total === 0) {
-    return <>Aucun appartement en vente aux enchères ou sur offres à venir pour le moment.</>;
+    return <>Aucun appartement en vente aux enchères ou sur offres pour le moment</>;
   }
   return (
     <>
       {count.format(total)}{" "}
       {total > 1
-        ? "appartements en vente aux enchères ou sur offres, à venir."
-        : "appartement en vente aux enchères ou sur offres, à venir."}
+        ? "appartements en vente aux enchères ou sur offres"
+        : "appartement en vente aux enchères ou sur offres"}
     </>
   );
 }
@@ -53,9 +52,8 @@ export default async function Page() {
     <SaleLandingView
       page={PAGE}
       data={data}
-      eyebrow="Ventes aux enchères · Appartements"
       heading={<Heading total={data?.upcomingCount ?? null} />}
-      intro="Les appartements mis en vente au tribunal, chez le notaire ou par l’État, et référencés par Immojudis. La plupart sont vendus aux enchères ; certains le sont sur offres (ventes notariales interactives, appels d’offres de l’État) : chaque fiche indique le type de vente."
+      intro="Au tribunal, chez le notaire ou par l’État. La plupart sont vendus aux enchères ; certains le sont sur offres (ventes notariales interactives, appels d’offres de l’État) : chaque fiche indique le type de vente."
       articleSlugs={[
         "copropriete-encheres-charges-assemblees",
         "acheter-maison-aux-encheres-etapes-frais-risques",
@@ -86,16 +84,6 @@ export default async function Page() {
             le prix.
           </li>
         </ul>
-        <p>
-          Vous cherchez plutôt une maison ?{" "}
-          <Link
-            href={SALE_LANDING_PAGES.house.path}
-            className="font-semibold text-gold-text underline"
-          >
-            Voir les maisons aux enchères
-          </Link>
-          .
-        </p>
       </SaleLandingSection>
     </SaleLandingView>
   );

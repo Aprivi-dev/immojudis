@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   enableShare: vi.fn(),
   disableShare: vi.fn(),
   deleteSet: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
+
+vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: mocks.userId }, loading: false }),
@@ -134,7 +137,8 @@ describe("ComparisonsPage", () => {
     expect(screen.getByRole("link", { name: /Maison judiciaire/ }).getAttribute("href")).toBe(
       "/sales/0d335032-e935-4550-9347-ed22b0f63440?from=%2Fcomparaisons",
     );
-    expect(screen.getByText(/Plafonds saisis/)).toBeTruthy();
+    // Aucun total : on choisit entre ces biens, on ne les additionne pas.
+    expect(screen.queryByText(/Mises à prix|Plafonds saisis|Score moyen/)).toBeNull();
     expect(screen.getByText(/^Mise à jour le .* · 1 bien$/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Créer un lien de partage" }));
@@ -145,8 +149,9 @@ describe("ComparisonsPage", () => {
       }),
     );
     expect(
-      (await screen.findByRole("link", { name: "Ouvrir le partage" })).getAttribute("href"),
+      (await screen.findByRole("link", { name: "Voir la page partagée" })).getAttribute("href"),
     ).toBe("https://www.immojudis.fr/comparaisons/shared-token");
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Lien créé.");
   });
 
   it("shows a starting price of 0 as not communicated, never as 0 €", async () => {
@@ -167,71 +172,6 @@ describe("ComparisonsPage", () => {
 
     expect(await screen.findByText(/Mise à prix : Prix non communiqué/)).toBeTruthy();
     expect(screen.queryByText(/Mise à prix : 0/)).toBeNull();
-    expect(screen.queryByText(/Total partiel/)).toBeNull();
-  });
-
-  it("flags a starting-price total that covers only some of the properties", async () => {
-    const base = comparisonSet();
-    renderPage({
-      sets: [
-        comparisonSet({
-          summary: { ...base.summary, itemCount: 3, pricedItemCount: 2 },
-        }),
-      ],
-      limit: 1,
-      itemLimit: 3,
-    });
-
-    expect(await screen.findByText("Total partiel : 2 biens sur 3")).toBeTruthy();
-    expect(screen.getByText(/^Mise à jour le .* · 3 biens$/)).toBeTruthy();
-  });
-
-  it.each([
-    ["une annonce retirée", 2, 1, "Sans l’annonce retirée du catalogue"],
-    ["deux annonces retirées", 1, 2, "Sans les 2 annonces retirées du catalogue"],
-    ["une annonce retirée et une mise à prix absente", 1, 1, "Total partiel : 1 bien sur 3"],
-  ])("dit pourquoi le total est partiel : %s", async (_, pricedItemCount, withdrawn, note) => {
-    const base = comparisonSet();
-    const [item] = base.items;
-    renderPage({
-      sets: [
-        comparisonSet({
-          items: [0, 1, 2].map((index) => ({
-            ...item,
-            id: `item-${index}`,
-            sale: { ...item.sale!, withdrawn: index < withdrawn },
-          })),
-          summary: { ...base.summary, itemCount: 3, pricedItemCount },
-        }),
-      ],
-      limit: 1,
-      itemLimit: 3,
-    });
-
-    expect((await screen.findByText("Mises à prix")).parentElement?.textContent).toContain(note);
-  });
-
-  it("says how many properties the ceilings and the score cover, and hides them without a figure", async () => {
-    const base = comparisonSet().summary;
-    const metric = (label: string) => screen.getByText(label).parentElement?.textContent;
-    const covered = { ...base, itemCount: 3, userMaxBidCount: 1, scoredItemCount: 2 };
-    renderPage({ sets: [comparisonSet({ summary: covered })], limit: 1, itemLimit: 3 });
-    await screen.findByText("Plafonds saisis");
-    expect(metric("Plafonds saisis")).toMatch(/Sur 1 bien$/);
-    expect(metric("Score moyen")).toMatch(/Sur 2 biens$/);
-
-    cleanup();
-    const empty = {
-      ...covered,
-      totalUserMaxBidEur: null,
-      userMaxBidCount: 0,
-      averageInvestmentScore: null,
-      scoredItemCount: 0,
-    };
-    renderPage({ sets: [comparisonSet({ summary: empty })], limit: 1, itemLimit: 3 });
-    await screen.findByText("Mises à prix");
-    expect(screen.queryByText("Plafonds saisis")).toBeNull();
-    expect(screen.queryByText("Score moyen")).toBeNull();
   });
 
   it("shows the current status of a sale instead of its past date, and never the stored decision", async () => {
@@ -239,7 +179,7 @@ describe("ComparisonsPage", () => {
     const watching = { ...item, decision_status: "watching" as const };
     const line = () => screen.getByRole("link", { name: /Maison judiciaire/ }).nextSibling;
     renderPage({ sets: [comparisonSet({ items: [watching] })], limit: 1, itemLimit: 3 });
-    await screen.findByText("Mises à prix");
+    await screen.findByRole("link", { name: /Maison judiciaire/ });
     expect(line()?.textContent).toBe("Audience : 15 octobre 2026");
 
     cleanup();
@@ -249,7 +189,7 @@ describe("ComparisonsPage", () => {
       limit: 1,
       itemLimit: 3,
     });
-    await screen.findByText("Mises à prix");
+    await screen.findByRole("link", { name: /Maison judiciaire/ });
     expect(line()?.textContent).toBe("Vente reportée au 12 mars 2027");
   });
 
@@ -268,7 +208,7 @@ describe("ComparisonsPage", () => {
     expect(gone.textContent).toContain("Annonce retirée du catalogue");
     expect(gone.querySelector("a")).toBeNull();
     expect(unreadable.textContent).toBe("Annonce indisponible");
-    expect(screen.queryByText("Première échéance")).toBeNull();
+    expect(screen.queryByText(/Première échéance/)).toBeNull();
   });
 
   it("writes the first deadline on the day where the sale takes place", async () => {
@@ -281,16 +221,7 @@ describe("ComparisonsPage", () => {
     const summary = { ...comparisonSet().summary, earliestDue };
     renderPage({ sets: [comparisonSet({ summary })], limit: 1, itemLimit: 3 });
 
-    expect((await screen.findByText("Première échéance")).parentElement?.textContent).toContain(
-      "14 janvier 2027",
-    );
-  });
-
-  it("shows no partial note when every property has a starting price", async () => {
-    renderPage({ sets: [comparisonSet()], limit: 1, itemLimit: 3 });
-
-    await screen.findByText("Mises à prix");
-    expect(screen.queryByText(/Total partiel/)).toBeNull();
+    expect((await screen.findByText(/Première échéance/)).textContent).toContain("14 janvier 2027");
   });
 
   it("explains how to start when there are no saved comparisons", async () => {
@@ -299,12 +230,10 @@ describe("ComparisonsPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Aucune comparaison enregistrée" }),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ouvrir le catalogue" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
       "/sales",
     );
-    expect(
-      screen.getByText(/partagez une comparaison avec un proche, votre avocat ou votre notaire\./),
-    ).toBeTruthy();
+    expect(screen.getByText(/partager la comparaison par un lien\./)).toBeTruthy();
   });
 
   it("keeps the error state visible and retries the API request", async () => {

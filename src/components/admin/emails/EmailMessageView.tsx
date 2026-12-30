@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AdminPanel } from "@/components/admin/AdminShell";
 import { queryProblem } from "@/components/admin/emails/email-ui";
 import { fetchAdminEmailMessage } from "@/lib/client-api/admin-emails";
 
@@ -22,9 +21,9 @@ export function EmailMessageView({ id, onClose }: { id: string; onClose: () => v
   if (problem || !query.data) return problem;
   const message = query.data;
   return (
-    <AdminPanel className="space-y-3 p-5">
+    <div className="space-y-3 border-t border-brand-navy/10 bg-surface-muted p-4">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="font-semibold">{message.title}</h2>
+        <h3 className="font-semibold">{message.title}</h3>
         <button type="button" className="admin-button-secondary" onClick={onClose}>
           Fermer
         </button>
@@ -52,6 +51,6 @@ export function EmailMessageView({ id, onClose }: { id: string; onClose: () => v
           ))}
         </ul>
       ) : null}
-    </AdminPanel>
+    </div>
   );
 }

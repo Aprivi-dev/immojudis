@@ -4,9 +4,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AUTH_INPUT, AuthField, AuthPage } from "@/components/auth/AuthPage";
 import { Button, buttonClasses, Notice } from "@/components/ui/primitives";
+import { FieldError } from "@/components/ui/field-error";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { PASSWORD_RESET_PATH } from "@/lib/expired-confirmation-link";
 import { userMessage } from "@/lib/user-messages";
+
+const MISMATCH_ERROR_ID = "recovery-confirmation-error";
 
 export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
   const emailField = useRef<HTMLInputElement>(null);
@@ -18,6 +21,9 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
   const [done, setDone] = useState(false);
   const [needsNewRecoveryLink, setNeedsNewRecoveryLink] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirmationField = useRef<HTMLInputElement>(null);
+  /** Les deux saisies diffèrent : l'erreur se lit sous le champ de confirmation. */
+  const [mismatch, setMismatch] = useState(false);
 
   useEffect(() => {
     if (!reset) return;
@@ -65,7 +71,8 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
       return;
     }
     if (reset && password !== confirmation) {
-      setError("Les deux mots de passe doivent être identiques.");
+      setMismatch(true);
+      confirmationField.current?.focus();
       return;
     }
     // L'adresse se lit dans le champ, pas dans un état React : une saisie faite avant l'hydratation
@@ -128,7 +135,7 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
       {done ? (
         <p role="status" className="mt-6 text-lg leading-relaxed">
           {reset
-            ? "Votre mot de passe a été modifié. Vous pouvez vous reconnecter."
+            ? "Votre mot de passe a été modifié."
             : "Si un compte correspond à cette adresse, vous recevrez un lien pour choisir un nouveau mot de passe. Pensez à vérifier vos courriers indésirables."}
         </p>
       ) : checking ? (
@@ -154,7 +161,10 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
                     minLength={12}
                     aria-describedby="recovery-password-rule"
                     value={password}
-                    onChange={(event) => setPassword(event.target.value)}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      setMismatch(false);
+                    }}
                     className={AUTH_INPUT}
                   />
                 </AuthField>
@@ -162,17 +172,29 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
                   Au moins 12 caractères.
                 </p>
               </div>
-              <AuthField label="Confirmer le mot de passe">
-                <input
-                  autoComplete="new-password"
-                  type="password"
-                  required
-                  minLength={12}
-                  value={confirmation}
-                  onChange={(event) => setConfirmation(event.target.value)}
-                  className={AUTH_INPUT}
+              <div>
+                <AuthField label="Confirmer le mot de passe">
+                  <input
+                    ref={confirmationField}
+                    aria-invalid={mismatch ? true : undefined}
+                    aria-describedby={mismatch ? MISMATCH_ERROR_ID : undefined}
+                    autoComplete="new-password"
+                    type="password"
+                    required
+                    minLength={12}
+                    value={confirmation}
+                    onChange={(event) => {
+                      setConfirmation(event.target.value);
+                      setMismatch(false);
+                    }}
+                    className={AUTH_INPUT}
+                  />
+                </AuthField>
+                <FieldError
+                  id={MISMATCH_ERROR_ID}
+                  message={mismatch ? "Les deux mots de passe doivent être identiques." : null}
                 />
-              </AuthField>
+              </div>
             </>
           ) : (
             <AuthField label="Adresse email du compte">
@@ -194,7 +216,9 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
             className="min-h-14 w-full"
           >
             {busy
-              ? "Veuillez patienter…"
+              ? reset
+                ? "Enregistrement…"
+                : "Envoi…"
               : reset
                 ? "Enregistrer le mot de passe"
                 : "Recevoir le lien de réinitialisation"}
@@ -216,11 +240,19 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
           </Link>
         </p>
       ) : null}
-      <p className="mt-auto pt-10">
-        <Link href="/login" className="text-action">
-          Retour à la connexion
-        </Link>
-      </p>
+      {reset && done ? (
+        <p className="mt-8">
+          <Link href="/login" className={buttonClasses({ variant: "primary", size: "lg" })}>
+            Se connecter
+          </Link>
+        </p>
+      ) : (
+        <p className="mt-auto pt-10">
+          <Link href="/login" className="text-action">
+            Retour à la connexion
+          </Link>
+        </p>
+      )}
     </AuthPage>
   );
 }

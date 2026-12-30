@@ -187,9 +187,7 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     const text = (bands.textContent ?? "").replace(/\s/g, " ");
     expect(within(bands).getAllByRole("listitem")).toHaveLength(3);
     expect(text).toContain("sans aucun chiffre");
-    expect(text).toContain(
-      "on écarte les 10 % de ventes comparables les moins chères et les 10 % les plus chères",
-    );
+    expect(text).toContain("la fourchette des ventes comparables décrite plus haut");
     expect(text).not.toMatch(/P10|P90|centile/);
     expect(text).toContain(`${MARKET_GAP_BAND_MAX_INTERVAL_WIDTH_PCT} % de la valeur estimée`);
     expect(text).toContain(MARKET_GAP_BAND_LABELS.insufficient);
@@ -227,7 +225,7 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
       `(${MARKET_NON_JACKKNIFE_MIN_COMPARABLES} quand la fourchette vient d’un modèle`,
     );
     expect(text).toContain(
-      `échantillon effectif d’au moins ${MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE}`,
+      `un poids total équivalant à au moins ${MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE} ventes de même poids`,
     );
     expect(text).toContain(
       `${MARKET_GAP_BAND_MAX_RADIUS_URBAN_APARTMENT_M.toLocaleString("fr-FR")} m`.replace(
@@ -279,21 +277,16 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
     expect(text).toContain(
       `Quand l’estimation est jugée fiable, repose sur au moins ${MARKET_JACKKNIFE_MIN_COMPARABLES} ventes comparables et ne combine aucun modèle statistique, la fourchette est construite pour contenir environ 8 prix de vente sur 10`,
     );
-    expect(text).toContain("un objectif de construction, pas une garantie");
-    expect(text).toContain("n’est pas encore vérifiée");
-    // D3 (14/11) : la mesure est celle de la porte d'activation, sur l'intervalle du modèle seul ; un
-    // modèle sans elle ou sous le plancher n'est pas utilisé (`hybrid-market-valuation.ts`). L'ancienne
-    // phrase « elle est mesurée avant sa mise en service » était fausse pour les deux modèles activés
-    // avant la porte, et la fourchette combinée n'est pas mesurée.
+    expect(text).toContain("Ces 8 prix sur 10 sont un objectif");
+    // Dit pour les deux fourchettes : celle des ventes comparables et celle combinée à un modèle.
     expect(text).toContain(
-      "une porte d’activation mesure, sur les ventes les plus récentes mises de côté, la part qui tombe dans l’intervalle du modèle seul, avant combinaison avec les ventes comparables",
+      "la proportion n’a pas encore été vérifiée sur des ventes mises de côté, que la fourchette vienne des seules ventes comparables ou qu’elle soit combinée à un modèle",
     );
+    // Le modèle seul est mesuré avant d'être utilisé (`hybrid-market-valuation.ts`).
     expect(text).toContain(
-      `Un modèle dont cette mesure manque ou reste sous ${VALUATION_MODEL_MIN_COVERAGE_PCT} % n’est pas utilisé pour l’estimation.`,
+      `si moins de ${VALUATION_MODEL_MIN_COVERAGE_PCT} % d’entre elles tombent dans son intervalle, ou si ce test manque, il n’est pas utilisé`,
     );
-    expect(text).toContain("La fourchette combinée n’est pas encore vérifiée.");
-    expect(text).not.toContain("elle est mesurée avant sa mise en service");
-    expect(text).not.toContain("n’est pas mis en service");
+    expect(text).not.toMatch(/porte d’activation|avant sa mise en service/);
   });
 
   it("dit que le rayon continue de s'élargir jusqu'à l'effectif exigé par la porte publique", () => {

@@ -30,15 +30,15 @@ export function FiltersLoadingFallback() {
       >
         <div className="absolute inset-y-0 right-0 grid w-full max-w-3xl place-items-center bg-white px-6 shadow-xl">
           <h2 id="filters-loading-title" className="sr-only">
-            Filtres avancés
+            Tous les filtres
           </h2>
           <p
             role="status"
             aria-live="polite"
-            aria-label="Chargement des filtres avancés…"
+            aria-label="Chargement des filtres…"
             className="text-sm font-semibold text-brand-navy"
           >
-            Chargement des filtres avancés…
+            Chargement des filtres…
           </p>
         </div>
       </div>

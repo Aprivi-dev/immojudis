@@ -21,7 +21,7 @@ import { AdminInformationAgentSummary } from "@/components/admin/AdminInformatio
 import { AdminInformationAgentTemplatePanel } from "@/components/admin/AdminInformationAgentTemplatePanel";
 import { AdminInformationAgentUnroutedPanel } from "@/components/admin/AdminInformationAgentUnroutedPanel";
 import { useInformationAgentSummary } from "@/components/admin/use-information-agent-summary";
-import { toggle } from "@/components/admin/emails/email-ui";
+import { AdminTabPanel, AdminTabs } from "@/components/admin/AdminTabs";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { fetchAdminInformationAgentMissions } from "@/lib/client-api";
 import type { AutopilotPreparedDraft } from "@/lib/information-agent/autopilot-view";
@@ -154,61 +154,22 @@ export function AdminInformationAgentWorkspace() {
 
   function panel(id: AgentTabId, content: ReactNode) {
     return (
-      <div
-        role="tabpanel"
-        id={`agent-panel-${id}`}
-        aria-labelledby={`agent-tab-${id}`}
-        hidden={tab !== id}
-        className="space-y-6"
-      >
+      <AdminTabPanel tab={id} hidden={tab !== id} className="space-y-6">
         {visited.has(id) ? content : null}
-      </div>
+      </AdminTabPanel>
     );
   }
 
   return (
     <div className="space-y-5">
       <AdminInformationAgentSummary summary={summary} />
-      <div role="tablist" aria-label="Rubriques de l’agent" className="flex flex-wrap gap-2">
-        {AGENT_TABS.map((item, index) => {
-          const count = counts[item.id];
-          const selected = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              id={`agent-tab-${item.id}`}
-              aria-selected={selected}
-              aria-controls={`agent-panel-${item.id}`}
-              tabIndex={selected || (tab === null && index === 0) ? 0 : -1}
-              className={`${toggle(selected)} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy`}
-              onClick={() => select(item.id)}
-              onKeyDown={(event) => {
-                const last = AGENT_TABS.length - 1;
-                const current = tab === null ? index : AGENT_TABS.findIndex((t) => t.id === tab);
-                const target =
-                  event.key === "ArrowRight"
-                    ? (current + 1) % AGENT_TABS.length
-                    : event.key === "ArrowLeft"
-                      ? (current - 1 + AGENT_TABS.length) % AGENT_TABS.length
-                      : event.key === "Home"
-                        ? 0
-                        : event.key === "End"
-                          ? last
-                          : null;
-                if (target === null) return;
-                event.preventDefault();
-                select(AGENT_TABS[target].id);
-                document.getElementById(`agent-tab-${AGENT_TABS[target].id}`)?.focus();
-              }}
-            >
-              {item.label}
-              {count != null ? ` (${count})` : ""}
-            </button>
-          );
-        })}
-      </div>
+      <AdminTabs
+        label="Rubriques de l’agent"
+        tabs={AGENT_TABS}
+        active={tab}
+        onSelect={select}
+        counts={counts}
+      />
       {tab === null ? (
         <p role="status" className="text-sm text-ink-soft">
           Chargement de l’espace de travail…

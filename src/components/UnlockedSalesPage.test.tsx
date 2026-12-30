@@ -289,7 +289,7 @@ describe("UnlockedSalesPage", () => {
     renderPage();
 
     expect(await screen.findByText(/aucune vente en ligne/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Explorer les ventes" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
       "/sales",
     );
   });

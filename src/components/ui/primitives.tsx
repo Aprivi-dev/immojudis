@@ -2,15 +2,9 @@ import type { ComponentProps, ElementType } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Primitives du système visuel Immojudis : Card, Eyebrow, Button, Badge et Notice. Elles ne portent
+ * Primitives du système visuel Immojudis : Card, Button, Badge et Notice. Elles ne portent
  * que des jetons (voir src/styles.css), jamais de couleur codée en dur.
  */
-
-// ── Eyebrow ───────────────────────────────────────────────────────────────
-
-export function Eyebrow({ className, ...props }: ComponentProps<"p">) {
-  return <p className={cn("text-xs font-semibold text-gold-text", className)} {...props} />;
-}
 
 // ── Card ──────────────────────────────────────────────────────────────────
 

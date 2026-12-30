@@ -51,34 +51,13 @@
   margin-top: 16px;
 }
 
-/* « La vente en une phrase », ou l'état d'une vente reportée, annulée ou passée : en bas du titre. */
+/* « La vente en une phrase », ou l'état d'une vente reportée, annulée ou passée. */
 .verdict {
-  margin-top: auto;
-  padding-top: 28px;
-  font-size: clamp(23px, 1.9vw, 27px);
-  text-wrap: pretty;
-}
-
-.verdict span {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--ink-soft);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-size-adjust: none;
-  letter-spacing: 0;
-  line-height: 1.5;
-}
-
-/* ── Bande des faits ──────────────────────────────────────────────────── */
-
-.factMissing {
-  color: var(--ink-soft);
-}
-
-.summaryNote {
-  color: var(--warning);
+  max-width: 78ch;
+  font-size: 19px;
   font-weight: 600;
+  line-height: 1.45;
+  text-wrap: pretty;
 }
 
 /* ── Blocs d'une section ──────────────────────────────────────────────── */

@@ -10,11 +10,10 @@ const NARROW_MARGIN_RATIO = 0.05;
 type CeilingStartGapKind = "above" | "narrow" | "below";
 
 /**
- * Le plafond sous la mise à prix, à peine au-dessus (marge étroite) ou au-dessus : seule règle du
- * planificateur et de « La vente en une phrase » (`sale-verdict.ts`). `gap` : plafond moins mise à
- * prix ; `startingPrice` positif.
+ * Le plafond sous la mise à prix, à peine au-dessus (marge étroite) ou au-dessus : règle du
+ * planificateur. `gap` : plafond moins mise à prix ; `startingPrice` positif.
  */
-export function ceilingStartGapKind(gap: number, startingPrice: number): CeilingStartGapKind {
+function ceilingStartGapKind(gap: number, startingPrice: number): CeilingStartGapKind {
   if (gap < 0) return "below";
   return gap < startingPrice * NARROW_MARGIN_RATIO ? "narrow" : "above";
 }

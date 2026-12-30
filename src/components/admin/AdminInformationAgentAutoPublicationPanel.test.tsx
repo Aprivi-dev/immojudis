@@ -49,9 +49,13 @@ describe("AdminInformationAgentAutoPublicationPanel", () => {
     expect(await screen.findByText("Arrêt", { selector: "strong" })).toBeTruthy();
     expect(screen.queryByText(/verrouillé/)).toBeNull();
     expect(screen.getByText(/10 par jour, 2 par dossier/)).toBeTruthy();
-    // En mode arrêt, ni « Arrêt » ni l'arrêt d'urgence ne sont proposés.
+    // En mode arrêt, l'arrêt n'est pas proposé.
     expect(
-      (screen.getByRole("button", { name: "Arrêt d’urgence" }) as HTMLButtonElement).disabled,
+      (
+        screen.getByRole("button", {
+          name: "Arrêter la publication automatique",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
     const auto = screen.getByRole("button", { name: "Automatique" }) as HTMLButtonElement;
     expect(auto.disabled).toBe(true);
@@ -80,7 +84,7 @@ describe("AdminInformationAgentAutoPublicationPanel", () => {
       ),
     );
     mocks.run.mockResolvedValueOnce(view());
-    const stop = await screen.findByRole("button", { name: "Arrêt d’urgence" });
+    const stop = await screen.findByRole("button", { name: "Arrêter la publication automatique" });
     await waitFor(() => expect((stop as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(stop);
     await waitFor(() =>
@@ -95,7 +99,9 @@ describe("AdminInformationAgentAutoPublicationPanel : arrêt d'urgence sans lect
     mocks.run.mockResolvedValueOnce(view());
     renderPanel();
     expect(await screen.findByText(/Réglage indisponible/)).toBeTruthy();
-    const stop = screen.getByRole("button", { name: "Arrêt d’urgence" }) as HTMLButtonElement;
+    const stop = screen.getByRole("button", {
+      name: "Arrêter la publication automatique",
+    }) as HTMLButtonElement;
     expect(stop.disabled).toBe(false);
     fireEvent.click(stop);
     await waitFor(() =>

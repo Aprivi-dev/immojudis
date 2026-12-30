@@ -15,9 +15,9 @@ afterEach(() => {
 describe("SharedReportSignup", () => {
   it("propose l'inscription avec le motif dédié du rapport partagé", () => {
     render(<SharedReportSignup state="open" />);
-    expect(
-      screen.getByRole("link", { name: "Créer mon compte gratuit" }).getAttribute("href"),
-    ).toBe("/login?mode=investor&reason=rapport");
+    expect(screen.getByRole("link", { name: "Créer un compte" }).getAttribute("href")).toBe(
+      "/login?mode=investor&reason=rapport",
+    );
     expect(document.body.textContent).not.toMatch(/gagn|garanti|rentab/i);
   });
 

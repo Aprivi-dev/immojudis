@@ -37,7 +37,7 @@ export function AdminInformationAgentTemplatePanel() {
     return (
       <AdminPanel className="flex min-h-80 items-center justify-center p-6 text-sm text-ink-soft">
         <LoadingIndicator />
-        Chargement du template
+        Chargement du modèle
       </AdminPanel>
     );
   }
@@ -45,8 +45,8 @@ export function AdminInformationAgentTemplatePanel() {
   if (templateQuery.error || !templateQuery.data) {
     return (
       <AdminPanel className="p-6">
-        <p className="text-sm text-red-700">
-          {queryErrorMessage(templateQuery.error, "Le template d’email est indisponible.")}
+        <p className="text-sm text-danger">
+          {queryErrorMessage(templateQuery.error, "Le modèle d’email est indisponible.")}
         </p>
         <button
           type="button"
@@ -107,7 +107,7 @@ function InformationAgentTemplateEditor({
     mutationFn: () => previewAdminInformationAgentEmailTemplate(template),
     onSuccess: (response) => setPreview(response.preview),
     onError: (error) => {
-      toast.error(queryErrorMessage(error, "Prévisualisation impossible"));
+      toast.error(queryErrorMessage(error, "Aperçu impossible"));
     },
   });
   const saveMutation = useMutation({
@@ -136,7 +136,7 @@ function InformationAgentTemplateEditor({
     onSuccess: (response) => {
       queryClient.setQueryData(TEMPLATE_QUERY_KEY, response);
       setPublicationConfirmed(false);
-      toast.success("Le nouveau template est publié.");
+      toast.success("Le nouveau modèle est publié.");
     },
     onError: (error) => {
       toast.error(queryErrorMessage(error, "Publication impossible"));
@@ -173,6 +173,17 @@ function InformationAgentTemplateEditor({
     });
   };
 
+  // Pourquoi « Publier ce modèle » est grisé : la première chose qui manque, dite sous le bouton.
+  const publishBlocker = dirty
+    ? "Enregistrez d’abord vos modifications."
+    : !workspace.draft
+      ? "Modifiez le contenu, puis enregistrez un brouillon."
+      : !preview
+        ? "Affichez d’abord l’aperçu."
+        : !publicationConfirmed
+          ? "Cochez la confirmation."
+          : null;
+
   return (
     <fieldset
       disabled={saveMutation.isPending || publishMutation.isPending}
@@ -182,16 +193,9 @@ function InformationAgentTemplateEditor({
       <AdminPanel className="p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-              Agent IA autonome
-            </div>
-            <h2 className="mt-2 text-xl font-semibold text-brand-navy">
-              Template de prise de contact
-            </h2>
+            <h2 className="text-lg font-semibold text-brand-navy">Modèle du premier message</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-soft">
-              Les blocs fixes restent identiques pour toutes les annonces. Les blocs dynamiques
-              remplacent automatiquement les variables par les données de la vente et les questions
-              détectées par l’agent.
+              Les variables sont remplacées par les données de la vente et les questions à poser.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
@@ -210,7 +214,7 @@ function InformationAgentTemplateEditor({
         {workspace.publishedIgnored ? (
           <p
             role="note"
-            className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+            className="mt-4 rounded-lg border border-warning/25 bg-warning-tint p-3 text-sm leading-6 text-warning"
           >
             Le modèle publié (v{workspace.published.revision}) est antérieur à la mise en conformité
             (v{workspace.minCompliantRevision} au minimum) : il est ignoré, et les messages
@@ -225,10 +229,7 @@ function InformationAgentTemplateEditor({
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.08fr)_minmax(30rem,0.92fr)]">
         <div className="space-y-4">
           <AdminPanel className="p-5">
-            <AdminSectionHeading
-              title="Contenu éditable"
-              description="Aucun HTML libre n’est accepté. Les variables autorisées sont échappées au rendu."
-            />
+            <AdminSectionHeading title="Contenu" />
 
             <div className="mt-5 grid gap-4">
               <EditorField label="Nom interne du modèle">
@@ -256,44 +257,31 @@ function InformationAgentTemplateEditor({
               </EditorField>
             </div>
 
-            <div className="mt-5 rounded-xl border border-brand-navy/10 bg-surface-muted p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">
-                Variables autorisées
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-5">
+              <p className="text-sm font-medium text-brand-navy">Variables</p>
+              <ul className="mt-2 grid gap-x-4 gap-y-1 text-sm text-ink-soft sm:grid-cols-2">
                 {workspace.variables.map((variable) => (
-                  <span
-                    key={variable.key}
-                    title={`${variable.label} · Exemple : ${variable.example}`}
-                    className="rounded-md border border-brand-navy/10 bg-white px-2 py-1 font-mono text-[11px] text-gold-text"
-                  >
-                    {templateVariableToken(variable.key)}
-                  </span>
+                  <li key={variable.key} className="break-words">
+                    <code className="text-xs text-gold-text">
+                      {templateVariableToken(variable.key)}
+                    </code>{" "}
+                    {variable.label}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
 
-            <div className="mt-5 space-y-3">
+            <div className="mt-5 divide-y divide-brand-navy/10 border-t border-brand-navy/10">
               {template.blocks.map((block, index) => (
-                <article
-                  key={block.id}
-                  className="rounded-xl border border-brand-navy/10 bg-white p-4"
-                >
+                <article key={block.id} className="py-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${
-                            block.kind === "dynamic"
-                              ? "bg-blue-50 text-blue-700"
-                              : "bg-secondary text-gold-text"
-                          }`}
-                        >
-                          Bloc {block.kind === "dynamic" ? "dynamique" : "fixe"}
-                        </span>
-                        <span className="text-sm font-semibold text-brand-navy">{block.label}</span>
-                      </div>
-                      <p className="mt-1 font-mono text-[10px] text-brand-navy/45">{block.id}</p>
+                      <h4 className="text-sm font-semibold text-brand-navy">{block.label}</h4>
+                      {block.kind === "dynamic" ? (
+                        <p className="mt-1 text-xs text-ink-soft">
+                          Rempli avec les données de la vente
+                        </p>
+                      ) : null}
                     </div>
                     <div className="flex gap-1">
                       <OrderButton
@@ -326,7 +314,11 @@ function InformationAgentTemplateEditor({
 
             <div className="mt-5 flex flex-col gap-3 border-t border-brand-navy/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-ink-soft" role="status" aria-live="polite">
-                {dirty ? "Modifications non enregistrées" : "Brouillon synchronisé"}
+                {dirty
+                  ? "Modifications non enregistrées"
+                  : workspace.draft
+                    ? "Brouillon enregistré"
+                    : "Aucune modification"}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -336,7 +328,7 @@ function InformationAgentTemplateEditor({
                   onClick={() => previewMutation.mutate()}
                 >
                   {previewMutation.isPending ? <LoadingIndicator /> : null}
-                  Prévisualiser
+                  Afficher l’aperçu
                 </button>
                 <button
                   type="button"
@@ -353,22 +345,17 @@ function InformationAgentTemplateEditor({
 
           <AdminPanel className="p-5">
             <AdminSectionHeading
-              title="Socle protégé"
-              description="Ces mentions réglementaires restent présentes même si le contenu éditable est modifié."
+              title="Mentions obligatoires"
+              description="Ajoutées à chaque message, quel que soit le modèle."
             />
-            <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <dl className="mt-4 space-y-3 text-sm">
               {workspace.protectedBlocks.map((block) => (
-                <div
-                  key={block.title}
-                  className="rounded-xl border border-emerald-900/10 bg-emerald-50/60 p-4"
-                >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
-                    {block.title}
-                  </div>
-                  <p className="mt-2 text-xs leading-5 text-emerald-950/65">{block.description}</p>
+                <div key={block.title}>
+                  <dt className="font-medium text-brand-navy">{block.title}</dt>
+                  <dd className="mt-0.5 text-ink-soft">{block.description}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
           </AdminPanel>
         </div>
 
@@ -376,75 +363,57 @@ function InformationAgentTemplateEditor({
           <AdminPanel className="overflow-hidden">
             <div className="border-b border-brand-navy/10 p-5">
               <AdminSectionHeading
-                title="Prévisualisation"
-                description={
-                  preview
-                    ? `Objet : ${preview.subject}`
-                    : "Lancez une prévisualisation pour contrôler le rendu desktop et le texte final."
-                }
+                title="Aperçu"
+                description={preview ? `Objet : ${preview.subject}` : undefined}
               />
             </div>
             {preview ? (
               <iframe
-                title="Prévisualisation sécurisée du template d’email"
+                title="Aperçu du modèle d’email"
                 srcDoc={preview.html}
                 sandbox=""
                 className="h-[720px] w-full bg-surface"
               />
             ) : (
-              <div className="grid min-h-[28rem] place-items-center p-8 text-center text-sm text-ink-soft">
-                <div>
-                  <p>Aucun aperçu généré pour ce brouillon.</p>
-                </div>
-              </div>
+              <p className="p-5 text-sm text-ink-soft">
+                Affichez l’aperçu pour contrôler le message.
+              </p>
             )}
           </AdminPanel>
 
           <AdminPanel className="p-5">
             <AdminSectionHeading
               title="Publication"
-              description="Le template publié sera utilisé uniquement pour les prochaines missions créées."
+              description="Le modèle publié sert aux prochains messages préparés."
             />
-            <label className="mt-4 flex items-start gap-3 rounded-xl border border-brand-navy/10 bg-surface-muted p-4 text-sm text-brand-navy/72">
+            <label className="mt-4 flex items-start gap-3 text-sm text-brand-navy">
               <input
                 type="checkbox"
                 checked={publicationConfirmed}
                 onChange={(event) => setPublicationConfirmed(event.target.checked)}
                 className="mt-0.5 size-4 accent-gold"
               />
-              <span>J’ai vérifié l’objet, les blocs dynamiques et l’aperçu de l’email.</span>
+              <span>J’ai vérifié l’objet, le contenu et l’aperçu du message.</span>
             </label>
             <button
               type="button"
               className="admin-button-primary mt-3 w-full justify-center"
-              disabled={
-                publishMutation.isPending ||
-                !workspace.draft ||
-                dirty ||
-                !publicationConfirmed ||
-                !preview
-              }
+              disabled={publishMutation.isPending || publishBlocker !== null}
+              aria-describedby={publishBlocker ? "template-publish-blocker" : undefined}
               onClick={() => publishMutation.mutate()}
             >
               {publishMutation.isPending ? <LoadingIndicator /> : null}
-              Publier ce template
+              Publier ce modèle
             </button>
-            {!workspace.draft ? (
-              <p className="mt-2 text-xs text-brand-navy/52">
-                Modifiez le contenu puis enregistrez un brouillon avant de publier.
-              </p>
-            ) : dirty ? (
-              <p className="mt-2 text-xs text-amber-700">
-                Enregistrez vos dernières modifications avant la publication.
+            {publishBlocker ? (
+              <p id="template-publish-blocker" className="mt-2 text-sm text-ink-soft">
+                {publishBlocker}
               </p>
             ) : null}
           </AdminPanel>
 
           <AdminPanel className="p-5">
-            <AdminSectionHeading
-              title="Historique"
-              description="Dernières versions publiées ou archivées"
-            />
+            <AdminSectionHeading title="Historique" />
             <div className="mt-4 divide-y divide-brand-navy/10">
               {workspace.history.slice(0, 8).map((entry) => (
                 <div
@@ -455,19 +424,13 @@ function InformationAgentTemplateEditor({
                     <p className="truncate font-semibold text-brand-navy">
                       v{entry.revision} · {entry.name}
                     </p>
-                    <p className="mt-1 text-xs text-brand-navy/50">
+                    <p className="mt-1 text-xs text-ink-soft">
                       {formatShortDateTime(entry.publishedAt ?? entry.updatedAt)}
                     </p>
                   </div>
-                  {entry.status === "published" ? (
-                    <span className="shrink-0 text-emerald-600" aria-label="Version publiée">
-                      ✓
-                    </span>
-                  ) : (
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-brand-navy/45">
-                      Archivé
-                    </span>
-                  )}
+                  <span className="shrink-0 text-xs text-ink-soft">
+                    {entry.status === "published" ? "Version publiée" : "Archivée"}
+                  </span>
                 </div>
               ))}
             </div>
@@ -507,7 +470,7 @@ function templateContentFromWorkspace(
 
 function EditorField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="grid gap-2 text-xs font-semibold uppercase tracking-[0.13em] text-ink-soft">
+    <label className="grid gap-2 text-sm font-medium text-brand-navy">
       {label}
       {children}
     </label>
@@ -538,10 +501,9 @@ function OrderButton({
     <button
       type="button"
       aria-label={label}
-      title={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-8 place-items-center rounded-md border border-brand-navy/10 text-ink-soft transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-30"
+      className="grid size-11 place-items-center rounded-md border border-brand-navy/10 text-ink-soft transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-30"
     >
       {children}
     </button>

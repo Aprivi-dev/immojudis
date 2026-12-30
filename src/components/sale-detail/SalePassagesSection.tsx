@@ -13,7 +13,8 @@ import {
   type SalePassagesTeaserSummary,
 } from "@/lib/sale-passages";
 import styles from "./DossierBlocks.module.css";
-import { ClosedForSale } from "./UnlockCallToAction";
+import { Fold } from "./SaleDetailLayout";
+import { ClosedForSaleBlock } from "./UnlockCallToAction";
 
 function summaryLine(summary: SalePassagesSummary): string | null {
   const parts = [
@@ -44,6 +45,8 @@ function summaryLine(summary: SalePassagesSummary): string | null {
 function teaserHasHistory(summary: SalePassagesTeaserSummary): boolean {
   return summary.previousPassageCount > 0 || summary.postponementCount > 0 || summary.priceDropped;
 }
+
+const HISTORY_TITLE = "Historique de la vente";
 
 /**
  * « Historique de la vente »: earlier passages of the property and what changed
@@ -77,13 +80,11 @@ export function SalePassagesSection({
   // plus bas reste inchangé : rien de plus n'est dit à un compte qui n'a pas le détail.
   if (!query.data) {
     return (
-      <section
+      <Fold
         id="historique"
-        className={`${styles.block} ${styles.placeholder}`}
-        aria-labelledby="sale-passages-title"
-        aria-busy={!query.isError}
+        title={HISTORY_TITLE}
+        summary={query.isError ? "Chargement impossible" : "Chargement…"}
       >
-        <h3 id="sale-passages-title">Historique de la vente</h3>
         {query.isError ? (
           <>
             <p role="alert" className={styles.lead}>
@@ -103,38 +104,27 @@ export function SalePassagesSection({
             Chargement de l’historique…
           </p>
         )}
-      </section>
+      </Fold>
     );
   }
   const data = query.data;
 
   if (data.access === "teaser") {
     if (!teaserHasHistory(data.summary)) return null;
-    return (
-      <section id="historique" className={styles.block} aria-labelledby="sale-passages-title">
-        <h3 id="sale-passages-title">Historique de la vente</h3>
-        <p className={styles.lead}>
-          <ClosedForSale describedBy="sale-passages-title" />
-        </p>
-      </section>
-    );
+    return <ClosedForSaleBlock id="historique" title={HISTORY_TITLE} />;
   }
-
-  const highlight = summaryLine(data.summary);
 
   const events = data.timeline.filter((event) => event.kind !== "first_seen");
   const firstSeen = data.timeline.find((event) => event.kind === "first_seen");
   return (
-    <section id="historique" className={styles.block} aria-labelledby="sale-passages-title">
-      <h3 id="sale-passages-title">Historique de la vente</h3>
-      {highlight ? (
-        <p className={styles.highlight}>{highlight}</p>
-      ) : (
-        <p className={styles.lead}>
-          Aucun passage précédent ni changement repéré pour cette vente
-          {firstSeen ? ` depuis le ${formatPassageDate(firstSeen.observedAt)}` : ""}.
-        </p>
-      )}
+    <Fold
+      id="historique"
+      title={HISTORY_TITLE}
+      summary={
+        summaryLine(data.summary) ??
+        `Aucun passage précédent ni changement repéré${firstSeen ? ` depuis le ${formatPassageDate(firstSeen.observedAt)}` : ""}`
+      }
+    >
       {data.previousPassages.length || events.length ? (
         <ol className={styles.steps}>
           {[...events].reverse().map((event, index) => {
@@ -167,6 +157,6 @@ export function SalePassagesSection({
         numéro et même rue, même commune, même type et surface à 2 % près. Un bien remis en vente
         après une audience sans enchère, une surenchère ou une baisse de mise à prix apparaît ici.
       </p>
-    </section>
+    </Fold>
   );
 }

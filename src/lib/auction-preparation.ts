@@ -36,14 +36,13 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
       "Une vente immobilière aux enchères est organisée par un tribunal, par un notaire ou par l’État. Le type de vente change la procédure, les documents à lire et la façon d’enchérir.",
       "Le catalogue d’Immojudis rassemble des ventes à venir publiées en ligne, filtrables par lieu, type de bien, mise à prix et date. Il n’est pas exhaustif.",
     ],
-    tools: [{ href: "/sales", label: "Rechercher une vente" }],
+    tools: [{ href: "/sales", label: "Voir les ventes" }],
   },
   {
     id: "lire",
     title: "Lire l’annonce et le cahier des conditions de vente",
     paragraphs: [
       "L’annonce résume la vente. Au tribunal, le cahier des conditions de vente fixe les règles de la vente et décrit le bien, son occupation et les diagnostics ; chez le notaire ou pour l’État, ce document est souvent appelé cahier des charges.",
-      "Les guides de cette étape indiquent où trouver le cahier, quelles clauses lire en premier et comment situer le bien : cadastre, urbanisme, risques, copropriété, occupation.",
     ],
     tools: [{ href: "/annonce-exemple", label: "Voir une fiche exemple" }],
   },
@@ -52,7 +51,7 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     title: "Visiter le bien",
     paragraphs: [
       "Les visites, quand elles sont prévues, ont lieu aux dates indiquées dans l’annonce.",
-      "Le guide de cette étape décrit comment préparer la visite et transformer ce que l’on voit en hypothèses chiffrées.",
+      "Ce que l’on y voit sert ensuite à chiffrer les travaux.",
     ],
     tools: [],
   },
@@ -60,8 +59,8 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     id: "chiffrer",
     title: "Chiffrer : frais, travaux, enchère plafond",
     paragraphs: [
-      "Des frais s’ajoutent au prix d’adjudication ; leur détail est dans le guide des frais. Les travaux, le financement et la fiscalité pèsent aussi sur le coût complet.",
-      "L’enchère plafond est la limite fixée avant l’audience à partir de ce coût complet. Le simulateur de frais en donne un ordre de grandeur, et la fiche exemple montre le calcul d’une enchère plafond.",
+      "Des frais s’ajoutent au prix d’adjudication. Les travaux, le financement et la fiscalité pèsent aussi sur le coût total.",
+      "L’enchère plafond est la limite fixée avant l’audience à partir de ce coût total.",
     ],
     tools: [
       { href: "/simulateur-frais-encheres", label: "Simulateur de frais" },
@@ -72,7 +71,7 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     id: "avocat",
     title: "Choisir un avocat et préparer la garantie",
     paragraphs: [
-      "Au tribunal, les enchères sont portées par un avocat inscrit au barreau du tribunal compétent. Avant l’audience, il se fait remettre une garantie, par chèque de banque ou caution bancaire ; son montant et ses règles sont dans le guide de la garantie.",
+      "Au tribunal, les enchères sont portées par un avocat inscrit au barreau du tribunal compétent. Avant l’audience, il se fait remettre une garantie, par chèque de banque ou caution bancaire.",
       "Chez le notaire et pour l’État, les conditions de participation sont celles du cahier des charges.",
     ],
     tools: [{ href: "/avocats", label: "Annuaire des avocats" }],
@@ -82,7 +81,6 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     title: "Le jour de l’audience",
     paragraphs: [
       "Au tribunal, l’adjudication attribue le bien au dernier et plus offrant enchérisseur à l’issue de l’audience ; une vente notariale en ligne suit ses propres règles. Une vente peut aussi être reportée, retirée ou annulée.",
-      "Les guides de cette étape décrivent le déroulé des enchères, le rôle de l’avocat et ce qui se fait ou non à distance.",
     ],
     tools: [{ href: "/audiences-a-venir", label: "Audiences à venir" }],
   },
@@ -91,7 +89,6 @@ export const PREPARATION_STEPS: readonly PreparationStep[] = [
     title: "Après l’adjudication : surenchère, paiement",
     paragraphs: [
       "Au tribunal, l’achat ne devient définitif qu’à l’issue du délai de surenchère ; viennent ensuite le paiement du prix et des frais, puis le titre de vente.",
-      "Les guides de cette étape détaillent cette chronologie, les délais et le droit de préemption de la commune.",
     ],
     tools: [{ href: "/simulateur-frais-encheres", label: "Calculer une surenchère" }],
   },

@@ -35,7 +35,6 @@ export function AdminAccountsPage() {
   return (
     <AdminShell
       title="Comptes"
-      description="Suivez les inscriptions, l’essai gratuit et les accès payants."
       onRefresh={() => {
         void refresh();
         if (tab === "clients") billing.reload();

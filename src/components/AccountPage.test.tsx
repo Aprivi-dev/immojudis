@@ -224,31 +224,6 @@ describe("AccountPage unlocks", () => {
     expect(space.getByRole("link", { name: "Mes ventes débloquées" })).toBeTruthy();
   });
 
-  it.each([
-    [
-      "decouverte",
-      false,
-      "Vos ventes suivies et débloquées, sur tous vos appareils.",
-      "Déblocage du compte gratuit : utilisé",
-    ],
-    ["analyse", true, "Les ventes que vous suivez, sur tous vos appareils.", "Analyse"],
-  ])("décrit « Mes ventes » selon l'offre : %s", async (plan, hasAnalysisAccess, text, loaded) => {
-    let answer!: (value: unknown) => void;
-    mocks.plan.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    mocks.overview.mockResolvedValue({ status: status(), sales: [] });
-    renderPage();
-    const description = () => {
-      const link = screen.getByRole("link", { name: "Mes ventes" });
-      return document.getElementById(link.getAttribute("aria-describedby")!)?.textContent;
-    };
-    // Tant que l'offre n'est pas connue.
-    expect(description()).toBe("Les ventes que vous suivez, sur tous vos appareils.");
-
-    answer({ plan: { plan, label: "Analyse", hasAnalysisAccess } });
-    await screen.findByText(loaded);
-    expect(description()).toBe(text);
-  });
-
   it("n'y met pas « Mes ventes débloquées » pour un compte Analyse", async () => {
     mocks.plan.mockResolvedValue({
       plan: { plan: "analyse", label: "Analyse", hasAnalysisAccess: true },
@@ -262,6 +237,20 @@ describe("AccountPage unlocks", () => {
       "/alertes",
       "/comparaisons",
     ]);
+  });
+
+  it("dit une seule fois que les réglages n'ont pas pu être lus, et les relit", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
+    });
+    mocks.preferences.mockRejectedValueOnce(new Error("hors ligne"));
+    renderPage();
+
+    const notifications = within(await screen.findByRole("region", { name: "Notifications" }));
+    expect(await notifications.findByRole("alert")).toBeTruthy();
+    expect(notifications.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(notifications.getByRole("button", { name: "Réessayer" }));
+    expect(await notifications.findByRole("checkbox")).toBeTruthy();
   });
 
   it("propose dans « Notifications » le même interrupteur d'email que la cloche, décoché par défaut", async () => {
@@ -434,6 +423,8 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     const removal = screen.getByRole("link", { name: "Demander la suppression de mon compte" });
     expect(removal.className).toContain("text-danger");
     expect(removal.className).toContain("min-h-11");
+    // Elle arrive sur le formulaire déjà réglé sur la suppression.
+    expect(removal.getAttribute("href")).toBe("/mes-droits?demande=erasure");
     expect(container.innerHTML).not.toMatch(/\b(?:text|bg|border)-(?:red|amber|emerald)-\d/);
   });
 
@@ -474,7 +465,7 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     expect(screen.queryByTestId("account-trial-ended")).toBeNull();
     expect(screen.queryByText(/il faudra y souscrire/)).toBeNull();
     // Période en cours peut-être impayée : la résiliation se dit sans « période payée ».
-    expect(screen.getByText(/portail sécurisé Stripe/).textContent).toContain(
+    expect(screen.getByTestId("account-withdrawal").textContent).toContain(
       "La résiliation prend effet à la fin de la période mensuelle en cours.",
     );
     expect(screen.queryByText(/Votre dernier paiement a échoué/)).toBeNull();
@@ -673,7 +664,8 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
         card.getByRole("link", { name: "politique de confidentialité" }).getAttribute("href"),
       ).toBe("/privacy");
     }
-    expect(screen.getByText(/seul notre hébergeur, Supabase, la stocke/)).toBeTruthy();
+    expect(screen.getByText(/seul notre hébergeur la stocke/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Supabase");
   });
 
   it.each(["active", "trialing", "past_due", "paused"])(
@@ -758,20 +750,19 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     expect(screen.queryByTestId("account-withdrawal")).toBeNull();
   });
 
-  it("place « Mes points à écarter » juste après le profil d’investisseur, grisé sans l’offre Analyse", async () => {
+  it("place « Mes points à écarter » juste après le profil d’investisseur, avec le lien vers l’offre Analyse", async () => {
     mocks.plan.mockResolvedValue({
       plan: { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false },
     });
     mocks.overview.mockResolvedValue(status());
     renderPage();
 
-    expect(await screen.findByText("Réservé à l’offre Analyse.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Voir l’offre Analyse" })).toBeTruthy();
     const headings = screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent);
     expect(headings[headings.indexOf("Mon profil d’investisseur") + 1]).toBe(
       "Mes points à écarter",
     );
-    const fieldset = screen.getByRole("group", { name: "Mes points à écarter" });
-    expect((fieldset as HTMLFieldSetElement).disabled).toBe(true);
+    expect(screen.queryByRole("group", { name: "Mes points à écarter" })).toBeNull();
   });
 });
 

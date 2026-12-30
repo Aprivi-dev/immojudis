@@ -74,13 +74,7 @@ export function SignupLink({ onClick }: { onClick?: () => void }) {
   );
 }
 
-export function HeaderLogo({
-  showTagline = false,
-  onClick,
-}: {
-  showTagline?: boolean;
-  onClick?: () => void;
-}) {
+export function HeaderLogo({ onClick }: { onClick?: () => void }) {
   return (
     <Link
       href="/"
@@ -95,14 +89,6 @@ export function HeaderLogo({
           Immo<span className="text-gold-text">judis</span>
           <span className="sr-only">, accueil</span>
         </span>
-        {showTagline ? (
-          <span
-            aria-hidden
-            className="mt-1 hidden text-xs font-normal text-muted-foreground min-[480px]:block"
-          >
-            Les enchères immobilières, en toute clarté
-          </span>
-        ) : null}
       </span>
     </Link>
   );

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
 import { departmentCode } from "@/lib/department-code";
-import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
+import { computeAcquisitionCosts, DEFAULTS, EMOLUMENT_SCALE_DATE } from "@/lib/profitability";
 import { FEES_SIMULATOR_DEPARTMENTS } from "./departments";
 import { DEFAULT_SIMULATOR_PRICE, FeesSimulator } from "./FeesSimulator";
 import { formatScaleDate } from "./scale-date";
@@ -42,13 +42,13 @@ function field(name: string) {
 const digits = (input: HTMLInputElement) => input.value.replace(/\s/g, "");
 
 describe("FeesSimulator", () => {
-  it("dit la date et les départements du barème, et que la hausse à 5 % est temporaire", () => {
+  it("dit que le taux suit le département, et que la hausse à 5 % est temporaire", () => {
     render(<FeesSimulator />);
     const hint = (screen.getByLabelText("Département du bien") as HTMLSelectElement).getAttribute(
       "aria-describedby",
     )!;
     expect((document.getElementById(hint)?.textContent ?? "").replace(/[\u00a0\u202f]/g, " ")).toBe(
-      "Taux de 6,32 % par défaut, sauf 11 départements (05, 06, 07, 16, 26, 48, 60, 65, 71, 971 et 976) à 5,81 % et 1 département (36) à 5,09 % (tableau DGFiP au 01/06/2026). La hausse à 5 % de la part départementale est temporaire (actes passés jusqu’au 31/03/2028) et ne s’applique pas aux primo-accédants d’une résidence principale : vérifiez le taux avec votre avocat.",
+      "Le taux des droits de mutation suit le département choisi (6,32 % par défaut). La hausse à 5 % de la part départementale est temporaire (actes passés jusqu’au 31/03/2028) et ne s’applique pas aux primo-accédants d’une résidence principale : vérifiez le taux avec votre avocat.",
     );
   });
 
@@ -179,6 +179,17 @@ describe("FeesSimulator", () => {
 
     fireEvent.change(field("Prix d’adjudication"), { target: { value: "" } });
     expect(screen.getByTestId("simulateur-total-collant").textContent).not.toContain("% de frais");
+  });
+
+  it("donne le barème, sa date et l'avertissement une seule fois, puis le lien vers les ventes", () => {
+    render(<FeesSimulator />);
+    const result = screen.getByRole("region", { name: "Détail du coût" });
+    expect(screen.getAllByText(/Estimation indicative/)).toHaveLength(1);
+    expect(result.textContent).toContain(`au barème du ${formatScaleDate(EMOLUMENT_SCALE_DATE)}`);
+    expect(result.textContent).toContain("cahier des conditions de vente");
+    expect(screen.getByRole("link", { name: "Voir les ventes" }).getAttribute("href")).toBe(
+      "/sales",
+    );
   });
 
   it("annonce le total dans une région aria-live polie", () => {

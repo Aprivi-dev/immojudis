@@ -314,8 +314,7 @@ describe("SaleComparisonDialog", () => {
       />,
     );
   }
-  const footerToggle = () =>
-    screen.getByRole("button", { name: "Enregistrer, partager et mentions" });
+  const footerToggle = () => screen.getByRole("button", { name: "Enregistrer ou partager" });
 
   it("replie son pied à toutes les largeurs, jusqu'à ce qu'on le déplie", () => {
     renderDialog([compared("a"), compared("b")]);
@@ -357,7 +356,7 @@ describe("SaleComparisonDialog", () => {
   });
 
   it("rappelle une fois le déblocage du compte gratuit quand il reste à utiliser", () => {
-    const line = "Gratuit, sans carte bancaire · une vente à débloquer";
+    const line = "Votre compte gratuit comprend une vente à débloquer.";
     const { unmount } = renderDialog([compared("a"), compared("b")]);
     expect(screen.queryByText(line)).toBeNull();
     unmount();

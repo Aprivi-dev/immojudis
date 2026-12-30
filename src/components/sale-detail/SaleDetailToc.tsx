@@ -1,88 +1,79 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
-  SALE_DETAIL_SECTIONS,
-  SALE_DETAIL_STEPS,
-  sectionTitleId,
-  type SaleDetailSection,
-  type SaleDetailStepId,
-  stepLabel,
+  partLabel,
+  partTitleId,
+  SALE_DETAIL_PARTS,
+  type SaleDetailPart,
 } from "@/components/sale-detail/sale-detail-anchors";
 import type { SaleVenueType } from "@/lib/types";
-import frame from "@/components/SalePageFrame.module.css";
 import styles from "./SaleDetailLayout.module.css";
 
 /**
- * Barre des quatre étapes de la fiche, collée en haut de l'écran : un lien par étape, l'étape active
- * mise en avant (`aria-current="step"`). Sous 1024 px, elle choisit l'étape affichée ; au-delà, elle
- * suit la lecture et montre `aside` (le plafond, ou les montants du projet) avec l'action principale.
- * Après un clic, le titre de l'étape prend le focus. `data-sale-tabs` dit à `html` (styles.css) de
- * réserver la hauteur de la barre pour le focus et les ancres.
+ * Sommaire de la fiche, collé en haut de l'écran : un lien par partie, la partie lue mise en avant.
+ * Après un clic, le titre de la partie prend le focus. `data-sale-tabs` dit à `html` (styles.css) de
+ * réserver sa hauteur pour le focus et les ancres.
  */
 export function SaleDetailToc({
   active,
   venueType,
-  aside,
 }: {
-  active: SaleDetailStepId;
+  active: SaleDetailPart;
   venueType: SaleVenueType;
-  aside?: ReactNode;
 }) {
+  // Sur un écran étroit, la partie lue reste visible dans la ligne qui défile.
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const link = list.current?.querySelector<HTMLElement>("[aria-current]");
+    if (link) list.current?.scrollTo?.({ left: link.offsetLeft - link.offsetWidth / 2 });
+  }, [active]);
   return (
-    <div className={`${frame.bar} ${styles.bar}`} data-sale-tabs="">
-      <nav aria-label="Sommaire de la fiche">
-        <ol>
-          {SALE_DETAIL_STEPS.map((step) => (
-            <li key={step.id}>
-              <a
-                href={`#${step.id}`}
-                className="point-tab"
-                aria-current={active === step.id ? "step" : undefined}
-                onClick={() => {
-                  // Le défilement passe par l'ancre (`useSaleDetailAnchors`) ; le focus attend que
-                  // l'étape soit affichée.
-                  window.requestAnimationFrame(() =>
-                    document
-                      .getElementById(sectionTitleId(step.sections[0]))
-                      ?.focus({ preventScroll: true }),
-                  );
-                }}
-              >
-                {stepLabel(step.id, venueType)}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      {aside ? <div className={styles.barAside}>{aside}</div> : null}
-    </div>
+    <nav aria-label="Sommaire de la fiche" className={styles.toc} data-sale-tabs="">
+      <ol ref={list}>
+        {SALE_DETAIL_PARTS.map(({ id }) => (
+          <li key={id}>
+            <a
+              href={`#${id}`}
+              className="point-tab"
+              aria-current={active === id ? "location" : undefined}
+              onClick={() => {
+                // Le défilement passe par l'ancre (`useSaleDetailAnchors`).
+                window.requestAnimationFrame(() =>
+                  document.getElementById(partTitleId(id))?.focus({ preventScroll: true }),
+                );
+              }}
+            >
+              {partLabel(id, venueType)}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }
 
 /**
- * Suit la section lue : celle qui traverse la bande située entre 30 % et 40 % de la hauteur de
- * l'écran. Sans `IntersectionObserver`, la section courante reste celle choisie par les liens.
+ * Suit la partie lue : la dernière dont le haut a passé le premier quart de l'écran ; avant la
+ * première, c'est elle. Sans `IntersectionObserver`, la première partie reste en avant.
  */
-export function useSectionSpy(onSection: (section: SaleDetailSection) => void) {
-  const callback = useRef(onSection);
-  useEffect(() => {
-    callback.current = onSection;
-  });
+export function usePartSpy(onPart: (part: SaleDetailPart) => void) {
+  const report = useEffectEvent(onPart);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
+    const parts = SALE_DETAIL_PARTS.flatMap(({ id }) => document.getElementById(id) ?? []);
+    if (!parts.length) return;
+    // La zone observée est tout ce qui est au-dessus de cette ligne : une partie y entre ou en sort
+    // quand son haut la croise, même par un saut d'un bout à l'autre de la page.
     const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) callback.current(entry.target.id as SaleDetailSection);
-        }
+      () => {
+        const line = window.innerHeight * 0.25;
+        const read = parts.filter((part) => part.getBoundingClientRect().top <= line).at(-1);
+        report((read ?? parts[0]).id as SaleDetailPart);
       },
-      { rootMargin: "-30% 0px -60% 0px" },
+      { rootMargin: "1000000px 0px -75% 0px" },
     );
-    for (const section of SALE_DETAIL_SECTIONS) {
-      const element = document.getElementById(section.id);
-      if (element) observer.observe(element);
-    }
+    for (const part of parts) observer.observe(part);
     return () => observer.disconnect();
   }, []);
 }

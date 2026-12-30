@@ -12,3 +12,10 @@ export const PROFESSIONAL_ACCESS_REQUEST_HREF = "/contact?sujet=professionnel";
 
 /** Espace où un compte professionnel suit ses demandes, y compris pendant sa validation. */
 export const PROFESSIONAL_WORKSPACE_HREF = "/espace-pro";
+
+/** Le même refus partout, pour un compte connecté qui n'est pas professionnel. */
+export const PROFESSIONAL_ONLY_GATE = {
+  title: "Espace réservé aux professionnels",
+  description:
+    "Les avocats, notaires, commissaires de justice et tribunaux y déposent leurs ventes et suivent leurs demandes.",
+} as const;

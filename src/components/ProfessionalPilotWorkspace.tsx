@@ -390,9 +390,9 @@ export function ProfessionalPilotWorkspace({
         >
           {(
             [
-              ["sources", "1. Pièces"],
-              ["budget", "2. Budget"],
-              ["checks", "3. Vérifications"],
+              ["sources", "Pièces"],
+              ["budget", "Budget"],
+              ["checks", "Vérifications"],
             ] as const
           ).map(([step, label]) => (
             <button
@@ -733,7 +733,7 @@ export function ProfessionalPilotWorkspace({
             onClick={exportPacket}
             className="min-h-11 border-b border-brand-navy px-0 py-2 text-sm font-semibold text-brand-navy"
           >
-            Exporter {definition.packetLabel.toLowerCase()}
+            Télécharger le dossier
           </button>
           <span role="status" className="text-note text-ink-soft">
             {saveMessage ||

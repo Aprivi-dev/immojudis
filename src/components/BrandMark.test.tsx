@@ -41,14 +41,13 @@ describe("BrandMark", () => {
     expect(markup).not.toContain('role="img"');
   });
 
-  it("sert à l'en-tête avec l'accroche unique, sans icône de bibliothèque", () => {
-    const markup = renderToStaticMarkup(<HeaderLogo showTagline />);
-    expect(markup).toContain("Les enchères immobilières, en toute clarté");
+  it("sert à l'en-tête, sans icône de bibliothèque", () => {
+    const markup = renderToStaticMarkup(<HeaderLogo />);
     expect(markup).toContain("fill-brand-navy-soft");
     expect(markup).not.toContain("lucide");
   });
 
-  it("annonce la même accroche dans le manifeste et le logo des données structurées", () => {
+  it("annonce l'accroche dans le manifeste et le logo des données structurées", () => {
     const manifest = JSON.parse(
       readFileSync(join(process.cwd(), "public", "manifest.webmanifest"), "utf8"),
     ) as { description: string; background_color: string };

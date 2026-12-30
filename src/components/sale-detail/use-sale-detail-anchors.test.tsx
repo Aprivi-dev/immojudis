@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { SALE_DETAIL_PARTS, type SaleDetailPart } from "./sale-detail-anchors";
 import { useSaleDetailAnchors } from "./use-sale-detail-anchors";
 
 /** Les blocs où mène `#budget` selon l'offre (`budgetTarget`) ; `#budget` lui-même n'existe pas. */
@@ -82,111 +83,79 @@ describe("useSaleDetailAnchors : seule une visite d'ancre mène à l'ancre", () 
 });
 
 /**
- * `IntersectionObserver` simulé (jsdom n'en a pas) : la fonction rendue dit que le lecteur lit la
- * section, comme quand elle traverse la bande que suit `useSectionSpy`.
+ * Les parties dans la page, à une hauteur donnée de l'écran (jsdom ne met rien en page), et
+ * `IntersectionObserver` simulé : la fonction rendue place le lecteur sur une partie.
  */
-function readSections() {
-  let report: (section: Element) => void = () => {};
+function readParts() {
+  let report = () => {};
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      constructor(callback: (entries: Array<Partial<IntersectionObserverEntry>>) => void) {
-        report = (section) => callback([{ target: section, isIntersecting: true }]);
+      constructor(callback: () => void) {
+        report = callback;
       }
       observe() {}
       disconnect() {}
     },
   );
-  return (section: Element) => act(() => report(section));
+  const parts = SALE_DETAIL_PARTS.map(({ id }) => {
+    const part = document.createElement("section");
+    part.id = id;
+    document.body.append(part);
+    return part;
+  });
+  return (id: SaleDetailPart) => {
+    const read = parts.findIndex((part) => part.id === id);
+    parts.forEach((part, index) => {
+      part.getBoundingClientRect = () => ({ top: (index - read) * 2000 }) as DOMRect;
+    });
+    act(() => report());
+  };
 }
 
-describe("useSaleDetailAnchors : l'étape affichée", () => {
-  it("suit l'ancre de l'adresse, et revient à la première étape sur une adresse sans ancre", () => {
-    window.history.replaceState(null, "", "/sales/sale-1#travaux");
-    const view = renderAnchors("summary");
-    expect(view.result.current.activeStep).toBe("prix");
-
-    act(() => {
-      window.history.pushState(null, "", "/sales/sale-1#calendrier-liberation");
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
-    expect(view.result.current.activeStep).toBe("demarches");
-
-    // Retour arrière jusqu'à l'entrée d'arrivée, sans ancre.
-    act(() => {
-      window.history.replaceState(null, "", "/sales/sale-1");
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
-    expect(view.result.current.activeStep).toBe("bien");
-  });
-
-  it("suit la section lue au défilement, et l'étape qui la contient", () => {
-    const read = readSections();
-    for (const id of ["bien", "marche", "pieces"]) {
-      const section = document.createElement("section");
-      section.id = id;
-      document.body.append(section);
-    }
+describe("useSaleDetailAnchors : la partie lue", () => {
+  it("suit le défilement, dans les deux sens, même d'un bout à l'autre de la page", () => {
+    const read = readParts();
     window.history.replaceState(null, "", "/sales/sale-1");
     const view = renderAnchors("summary");
-    expect(view.result.current.activeStep).toBe("bien");
+    expect(view.result.current.activePart).toBe("points-a-verifier");
 
-    read(document.getElementById("marche")!);
-    expect(view.result.current.activeSection).toBe("marche");
-    expect(view.result.current.activeStep).toBe("prix");
-
-    read(document.getElementById("pieces")!);
-    expect(view.result.current.activeSection).toBe("pieces");
-    expect(view.result.current.activeStep).toBe("pieces");
+    for (const part of ["dossier", "demarches", "points-a-verifier", "bien"] as const) {
+      read(part);
+      expect(view.result.current.activePart).toBe(part);
+    }
   });
 
-  it("l'ancre restée dans l'adresse n'écrase pas l'étape suivie au défilement (bureau)", () => {
-    const read = readSections();
-    const pieces = document.createElement("section");
-    pieces.id = "pieces";
-    document.body.append(pieces);
+  it("l'ancre restée dans l'adresse n'écrase pas la partie lue", () => {
+    const read = readParts();
     window.history.replaceState(null, "", "/sales/sale-1#travaux");
     const view = renderAnchors("summary");
-    expect(view.result.current.activeStep).toBe("prix");
-
-    // Le lecteur descend jusqu'aux pièces ; `#travaux` reste dans l'adresse.
-    read(pieces);
-    expect(view.result.current.activeStep).toBe("pieces");
+    read("demarches");
 
     // Le plafond s'ouvre après coup, les statistiques aussi : ce n'est pas une visite d'ancre.
     view.rerender({ statisticsAvailable: false, budgetTarget: "calculation" });
     view.rerender({ statisticsAvailable: true, budgetTarget: "calculation" });
-    expect(view.result.current.activeStep).toBe("pieces");
+    expect(view.result.current.activePart).toBe("demarches");
   });
+});
 
-  it("retour arrière à l'adresse sans ancre : première étape, puis la position quittée", async () => {
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    vi.spyOn(window, "scrollY", "get").mockReturnValue(1234);
-    // L'état que Next garde dans l'entrée d'historique.
-    window.history.replaceState({ __NA: true, tree: "arbre" }, "", "/sales/sale-1");
+describe("useSaleDetailAnchors : les blocs qu'une ancre fait charger", () => {
+  it("celui de l'adresse, puis celui de chaque nouvelle ancre, et eux seuls", () => {
+    window.history.replaceState(null, "", "/sales/sale-1#travaux");
     const view = renderAnchors("summary");
+    expect(view.result.current.forced("works")).toBe(true);
+    expect(view.result.current.forced("financing")).toBe(false);
+
     act(() => view.result.current.goToAnchor("pieces"));
-    expect(view.result.current.activeStep).toBe("pieces");
-    expect(view.result.current.activeSection).toBe("pieces");
-
-    window.history.back();
-    await waitFor(() => expect(view.result.current.activeStep).toBe("bien"));
-    expect(window.location.hash).toBe("");
-    // L'état de Next est gardé à côté de la position.
-    expect(window.history.state).toEqual({ __NA: true, tree: "arbre", saleDetailScrollY: 1234 });
-    expect(view.result.current.activeSection).toBe("bien");
-    expect(scrollTo).toHaveBeenCalledWith(0, 1234);
+    expect(window.location.hash).toBe("#pieces");
+    expect(view.result.current.forced("pieces")).toBe(true);
+    // Un bloc chargé le reste : le lecteur y retrouve sa saisie.
+    expect(view.result.current.forced("works")).toBe(true);
   });
 
-  it("une ancre hors des étapes (`#debloquer`) ne change pas l'étape", () => {
-    const card = document.createElement("section");
-    card.id = "debloquer";
-    document.body.append(card);
-    window.history.replaceState(null, "", "/sales/sale-1#pieces");
+  it("aucun pour une ancre hors du dossier (`#debloquer`)", () => {
+    window.history.replaceState(null, "", "/sales/sale-1#debloquer");
     const view = renderAnchors("summary");
-    expect(view.result.current.activeStep).toBe("pieces");
-
-    act(() => view.result.current.goToAnchor("debloquer"));
-    expect(view.result.current.activeStep).toBe("pieces");
+    for (const { id } of SALE_DETAIL_PARTS) expect(view.result.current.forced(id)).toBe(false);
   });
 });

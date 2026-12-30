@@ -2,24 +2,16 @@
 
 import dynamic from "next/dynamic";
 import { DocumentReadingHighlights } from "@/components/sale-detail/DocumentReadingSection";
-import { ExcludedPointsReviewLazy } from "@/components/sale-detail/ExcludedPointsReviewLazy";
 import { ListingCharacteristics } from "@/components/sale-detail/ListingCharacteristics";
-import { ListingChecks, ListingPreparation } from "@/components/sale-detail/ListingPreparation";
+import { ListingPreparation } from "@/components/sale-detail/ListingPreparation";
 import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
 import { PepiteViewTracker } from "@/components/sale-detail/PepiteViewTracker";
-import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
+import { DetailPart } from "@/components/sale-detail/SaleDetailLayout";
 import { ListingDescription, ListingLocation } from "@/components/sale-detail/SaleListing";
 import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
-import {
-  getAiReviewFieldResult,
-  type AiReviewFieldKey,
-  type AiReviewProjectionReadModel,
-  type AiReviewRequestStatus,
-} from "@/lib/ai-review-guard";
+import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
-import { listingSaleStatus } from "@/lib/listing-evidence";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import { pointsToVerify } from "@/lib/search/points-to-verify";
 import type { PepitePayload } from "@/lib/sale-pepite-view";
 import type { AuctionSale } from "@/lib/types";
 
@@ -30,9 +22,8 @@ const PepiteBlock = dynamic(
 );
 
 /**
- * Section « Le bien » de la fiche (étape 01) : les points à vérifier et, juste après, le bilan « Mes
- * points à écarter » du compte, le repère « Pépite », les caractéristiques, la description, les
- * points de la lecture des pièces, la préparation et la localisation.
+ * Partie « Le bien » de la fiche : le repère « Pépite », les caractéristiques, la description, les
+ * points de la lecture des pièces, l'origine des informations et la localisation.
  */
 export function SaleDetailPropertySection({
   saleId,
@@ -44,9 +35,6 @@ export function SaleDetailPropertySection({
   pepite,
   signupHref,
   heroCeiling,
-  startingPrice,
-  isTribunalSale,
-  preparation,
   factReliabilities,
   aiReviewProjections,
   aiReviewStatus,
@@ -61,48 +49,12 @@ export function SaleDetailPropertySection({
   /** Inscription d'un visiteur sans compte : l'action du bloc « Pépite » verrouillé y mène. */
   signupHref: string | null;
   heroCeiling: number | null;
-  startingPrice: number | null;
-  isTribunalSale: boolean;
-  /** Action principale du bloc « À vérifier » (calcul du plafond, sinon rendez-vous du dossier). */
-  preparation: { href: string; label: string };
   factReliabilities: FactReliabilityMap | null;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
 }) {
-  const blocked = (fieldKey: AiReviewFieldKey) =>
-    getAiReviewFieldResult(aiReviewProjections, fieldKey, aiReviewStatus).blocked;
-  const startingPriceSignal =
-    isTribunalSale && startingPrice != null && !listingSaleStatus(displaySale)
-      ? {
-          title: "La mise à prix est un prix de départ",
-          text: "Les enchères partent de ce montant : le prix final dépendra des enchères.",
-          todo: "fixez votre plafond avant l’audience.",
-        }
-      : null;
-
   return (
-    <DetailSection id="bien">
-      <ListingChecks
-        sale={displaySale}
-        points={pointsToVerify(displaySale, { occupancyVisible: true })}
-        showRisks={access === "analysis"}
-        showDocumentCount={access !== "discovery"}
-        saleId={saleId}
-        ownerId={userId ?? "guest-demo"}
-        preparation={preparation}
-        startingPriceSignal={startingPriceSignal}
-        factReliabilities={factReliabilities}
-        aiReviewProjections={aiReviewProjections}
-        aiReviewStatus={aiReviewStatus}
-      />
-      <ExcludedPointsReviewLazy
-        access={access}
-        publicDemo={publicDemo}
-        userId={userId}
-        sale={displaySale}
-        dateBlocked={blocked("sale.sale_date")}
-        occupancyBlocked={blocked("property.occupancy_status")}
-      />
+    <DetailPart id="bien" title="Le bien">
       {pepite ? (
         <div>
           <PepiteViewTracker payload={pepite} saleId={saleId} />
@@ -149,9 +101,6 @@ export function SaleDetailPropertySection({
         aiReviewProjections={aiReviewProjections}
         aiReviewStatus={aiReviewStatus}
       />
-      <a href="#quartier" className="text-action justify-self-start">
-        Marché locatif
-      </a>
-    </DetailSection>
+    </DetailPart>
   );
 }

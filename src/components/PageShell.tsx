@@ -2,9 +2,6 @@ import type { ComponentProps, ReactNode } from "react";
 import { keepPunctuation } from "@/lib/format/typography";
 import { cn } from "@/lib/utils";
 
-/** Un titre long prend une taille au-dessous : il tient alors en quatre lignes sur un écran large. */
-const LONG_TITLE = 60;
-
 /** Titre de page (h1) des pages autres que l'accueil : une seule échelle sur tout le site. */
 export function PageTitle({
   children,
@@ -12,14 +9,7 @@ export function PageTitle({
   ...props
 }: Omit<ComponentProps<"h1">, "children"> & { children: string }) {
   return (
-    <h1
-      className={cn(
-        "title-page",
-        children.length > LONG_TITLE && "text-[clamp(36px,4.5vw,72px)] leading-none",
-        className,
-      )}
-      {...props}
-    >
+    <h1 className={cn("title-page", className)} {...props}>
       {keepPunctuation(children)}
     </h1>
   );
@@ -35,22 +25,22 @@ type PageHeaderProps = {
   actions?: ReactNode;
 };
 
-/** En-tête d'une page : le titre à gauche ; présentation, date et actions à droite. */
+/** En-tête d'une page : le titre, sa présentation juste dessous, les actions en face. */
 export function PageHeader({ breadcrumb, title, description, meta, actions }: PageHeaderProps) {
   return (
-    <header className="px-(--page-gutter) pt-4 pb-12 lg:pt-8 lg:pb-18">
+    <header className="px-(--page-gutter) pt-4 pb-8 lg:pt-6 lg:pb-10">
       {breadcrumb}
-      <div className="mt-5 grid items-end gap-x-24 gap-y-8 lg:mt-9 lg:grid-cols-[minmax(0,1fr)_26rem]">
-        <PageTitle>{title}</PageTitle>
-        <div>
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-16 gap-y-6 lg:mt-6">
+        <div className="max-w-[46rem]">
+          <PageTitle>{title}</PageTitle>
           {description ? (
-            <div className="text-lg leading-relaxed text-pretty">
+            <div className="mt-4 text-base leading-relaxed text-pretty">
               {typeof description === "string" ? keepPunctuation(description) : description}
             </div>
           ) : null}
-          {meta ? <p className="mt-6 text-note text-ink-soft">{meta}</p> : null}
-          {actions ? <div className="mt-6 flex flex-wrap gap-3">{actions}</div> : null}
+          {meta ? <p className="mt-3 text-note text-ink-soft">{meta}</p> : null}
         </div>
+        {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
       </div>
     </header>
   );

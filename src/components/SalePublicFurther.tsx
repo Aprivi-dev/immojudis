@@ -18,11 +18,6 @@ const FURTHER_READING_LINKS = [
     label: "Les frais d’une vente aux enchères",
     hint: "Ce qui s’ajoute au prix d’adjudication",
   },
-  {
-    href: "/simulateur-frais-encheres",
-    label: "Le simulateur de frais",
-    hint: "Estimer les frais d’une enchère",
-  },
 ] as const;
 
 const COMMON_HREFS: readonly string[] = FURTHER_READING_LINKS.map((link) => link.href);

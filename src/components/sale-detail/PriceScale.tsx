@@ -1,7 +1,7 @@
 import { formatEuro } from "@/lib/auction-scenarios";
 import { formatPrice } from "@/lib/format";
 import type { UsualAuctionRange } from "@/components/sale-detail/use-usual-auction-range";
-import styles from "./PriceTrio.module.css";
+import styles from "./PriceScale.module.css";
 
 /** Position (0 à 100) d'un montant sur l'échelle `[min, max]`. */
 function position(value: number, min: number, max: number): number {

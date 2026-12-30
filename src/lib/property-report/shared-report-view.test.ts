@@ -89,10 +89,10 @@ describe("lecture de l'analyse écrite par buildReportSnapshot", () => {
     ]);
     expect(firstParts(neighborhoodSignalLines(analysis.neighborhoodAnalysis.signals))).toEqual([
       "Atout",
-      "À enrichir",
+      "À confirmer",
     ]);
     expect(firstParts(demographicSignalLines(analysis.demographicAnalysis.signals))).toEqual([
-      "Proxy",
+      "Estimation indirecte",
     ]);
     expect(firstParts(urbanPlanningLines(analysis.urbanPlanningAnalysis.items))).toEqual([
       "À vérifier",
@@ -100,11 +100,11 @@ describe("lecture de l'analyse écrite par buildReportSnapshot", () => {
     expect(urbanPlanningLines(analysis.urbanPlanningAnalysis.items)[0]).toMatch(
       /^À vérifier · À confirmer · /,
     );
-    expect(renovationPriorityLabel(analysis.dpe.renovationPriority)).toBe("À calibrer");
-    expect(renovationPriorityLabel(analysis.renovationAnalysis.priority)).toBe("À calibrer");
-    expect(dpeSourceLabel(analysis.dpe.source)).toBe("Données source");
+    expect(renovationPriorityLabel(analysis.dpe.renovationPriority)).toBe("À chiffrer");
+    expect(renovationPriorityLabel(analysis.renovationAnalysis.priority)).toBe("À chiffrer");
+    expect(dpeSourceLabel(analysis.dpe.source)).toBe("Annonce");
     expect(locationQualityLabel(analysis.nearbyServices.locationQuality)).toBe(
-      "Coordonnées disponibles",
+      "Position du bien connue",
     );
   });
 });
@@ -154,7 +154,7 @@ describe("lignes du rapport partagé", () => {
     } satisfies ActiveComparablesAnalysis["items"][number];
     expect(activeComparableLines([item])).toEqual([
       [
-        "Très comparable (82/100)",
+        "Très comparable",
         "Appartement T3",
         "Bordeaux",
         formatDate("2026-12-01"),
@@ -200,7 +200,7 @@ describe("lignes du rapport partagé", () => {
       impact: "Demande soutenue.",
     } satisfies DemographicAnalysis["signals"][number];
     expect(demographicSignalLines([demographic])).toEqual([
-      "Signal source · Population · Description · Commune de 250 000 habitants. · Demande soutenue.",
+      "D’après l’annonce · Population · Description · Commune de 250 000 habitants. · Demande soutenue.",
     ]);
   });
 
@@ -284,13 +284,16 @@ describe("rapports anciens ou incomplets", () => {
     ]);
   });
 
-  it("dit « À confirmer » pour une priorité, une source ou une localisation inconnue", () => {
+  it("ne dit rien d'une priorité, d'une source ou d'une localisation absente ou inconnue", () => {
     for (const label of [renovationPriorityLabel, dpeSourceLabel, locationQualityLabel]) {
-      expect(label(undefined)).toBe("À confirmer");
-      expect(label("inconnu")).toBe("À confirmer");
+      expect(label(undefined)).toBeNull();
+      expect(label("inconnu")).toBeNull();
     }
-    // Source écrite par `buildDpeAnalysis` quand le diagnostic vient de l'ADEME : pas encore de
-    // libellé sur la page partagée.
-    expect(dpeSourceLabel("ademe")).toBe("À confirmer");
+    expect(renovationPriorityLabel("unknown")).toBeNull();
+    expect(locationQualityLabel("missing")).toBeNull();
+  });
+
+  it("nomme la base ADEME quand le diagnostic en vient", () => {
+    expect(dpeSourceLabel("ademe")).toBe("Base ADEME");
   });
 });

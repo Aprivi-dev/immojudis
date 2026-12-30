@@ -46,7 +46,7 @@ export interface PageContent {
   title: string;
   /** Description sous le titre, reprise en meta description. */
   description: string;
-  intro: string[];
+  intro?: string[];
   sections?: PageSection[];
   entries?: PageEntry[];
   sources?: PageSource[];
@@ -224,8 +224,8 @@ export function readPageContent(raw: unknown, name: string): PageContent {
     errors.keys(
       "page",
       raw,
-      ["path", "updatedAt", "title", "description", "intro"],
-      ["sections", "entries", "sources"],
+      ["path", "updatedAt", "title", "description"],
+      ["intro", "sections", "entries", "sources"],
     )
   ) {
     const page = raw as JsonObject;
@@ -235,7 +235,7 @@ export function readPageContent(raw: unknown, name: string): PageContent {
     if (!isDate(page.updatedAt)) errors.add("updatedAt", "date AAAA-MM-JJ attendue");
     if (!isText(page.title)) errors.add("title", "texte non vide attendu");
     if (!isText(page.description)) errors.add("description", "texte non vide attendu");
-    errors.texts("intro", page.intro);
+    if (page.intro !== undefined) errors.texts("intro", page.intro);
     if (page.sections === undefined && page.entries === undefined) {
       errors.add("page", "« sections » ou « entries » attendu");
     }

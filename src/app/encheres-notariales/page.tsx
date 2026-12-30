@@ -43,12 +43,12 @@ export async function generateMetadata(): Promise<Metadata> {
 function Heading({ total }: { total: number | null }) {
   if (total == null) return <>Enchères et ventes interactives des notaires</>;
   if (total === 0) {
-    return <>Enchères et ventes interactives des notaires : aucune vente à venir pour le moment.</>;
+    return <>Enchères et ventes interactives des notaires : aucune vente pour le moment</>;
   }
   return (
     <>
       Enchères et ventes interactives des notaires : {count.format(total)}{" "}
-      {total > 1 ? "ventes immobilières à venir." : "vente immobilière à venir."}
+      {total > 1 ? "ventes immobilières" : "vente immobilière"}
     </>
   );
 }
@@ -60,9 +60,8 @@ export default async function Page() {
     <SaleLandingView
       page={PAGE}
       data={data}
-      eyebrow="Ventes chez le notaire"
       heading={<Heading total={data?.upcomingCount ?? null} />}
-      intro="Les ventes immobilières organisées par des notaires et référencées par Immojudis : ventes aux enchères et ventes notariales interactives."
+      intro="Ventes aux enchères à la bougie et ventes interactives en ligne, par offres."
       articleSlugs={[
         "immobilier-notaires-annonces-vente-interactive-encheres",
         SALE_TYPES_ARTICLE_SLUG,
@@ -70,10 +69,7 @@ export default async function Page() {
         "frais-vente-encheres-judiciaire",
       ]}
     >
-      <SaleLandingSection
-        id="formules"
-        title="Bougie, vente interactive ou annonce classique : trois façons de vendre chez le notaire"
-      >
+      <SaleLandingSection id="formules" title="Vente à la bougie ou vente interactive">
         <p>
           <strong>La vente aux enchères à la bougie.</strong> De vraies enchères, en salle. Selon
           Notaires de France, l’adjudication est prononcée quand deux feux successifs s’éteignent
@@ -87,9 +83,8 @@ export default async function Page() {
           du vendeur et des conditions du service, mène à un avant-contrat signé chez le notaire.
         </p>
         <p>
-          <strong>L’annonce classique de gré à gré.</strong> Le bien est proposé à un prix affiché
-          et se négocie avec le vendeur, sans enchères ni période d’offres. Immojudis ne liste pas
-          ces annonces : elles sont publiées sur le site immobilier des notaires,{" "}
+          Les annonces classiques de gré à gré, à prix affiché, ne sont pas sur Immojudis. Elles
+          sont publiées sur{" "}
           <a
             href={NOTARIES_LISTINGS_URL}
             target="_blank"

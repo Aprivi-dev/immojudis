@@ -29,7 +29,7 @@ import {
 // `FeeRegimesProvider`, la page serveur qui a lu `CEILING_FEE_REGIMES_OPEN` passe la note composée
 // avec les régimes réellement ouverts, qui remplace celle-ci.
 const CEILING_SCOPE_NOTE =
-  "Le plafond (enchère plafond ou offre plafond) n’existe que pour les ventes au tribunal, ventes notariales à la bougie et ventes notariales interactives ; le statut vaut pour toute vente suivie.";
+  "Le plafond (enchère plafond ou offre plafond) n’existe que pour les ventes au tribunal, ventes notariales à la bougie et ventes notariales interactives ; le statut vaut pour tous vos favoris.";
 
 function StepMark({ done }: { done: boolean }) {
   return (
@@ -98,14 +98,9 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
       className={`border-y border-rule py-8 ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id="mon-demarrage-title" className="title-row">
-            Mon démarrage
-          </h2>
-          <p className="mt-1 text-ink-soft">
-            Trois gestes pour tirer parti de votre compte ; la carte disparaît quand ils sont faits.
-          </p>
-        </div>
+        <h2 id="mon-demarrage-title" className="title-row">
+          Mon démarrage
+        </h2>
         <button
           type="button"
           aria-label="Fermer « Mon démarrage »"
@@ -123,12 +118,9 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
         <li className="flex items-start gap-3">
           <StepMark done={status("follow")} />
           <div>
-            <p className="font-semibold">Suivre une vente</p>
+            <p className="font-semibold">Ajouter une vente aux favoris</p>
             {status("follow") ? null : (
-              <p className="text-ink-soft">
-                Touchez le cœur sur une annonce du catalogue : elle rejoint vos favoris, sur tous
-                vos appareils.
-              </p>
+              <p className="text-ink-soft">Touchez le cœur sur une annonce du catalogue.</p>
             )}
           </div>
         </li>
@@ -141,8 +133,8 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
               <>
                 <p className="text-ink-soft">
                   {progress.followed
-                    ? `Dans « Mon dossier », sur la fiche d’une vente suivie. ${scopeNote}`
-                    : `Suivez d’abord une vente : « Mon dossier » s’ouvre sur sa fiche. ${scopeNote}`}
+                    ? `Dans « Mon dossier », sur la fiche d’un de vos favoris. ${scopeNote}`
+                    : `Ajoutez d’abord une vente à vos favoris : « Mon dossier » s’ouvre sur sa fiche. ${scopeNote}`}
                 </p>
                 {progress.followed && progress.dossierSaleId ? (
                   <Link

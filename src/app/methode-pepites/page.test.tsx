@@ -80,13 +80,12 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     );
     expect(text).toContain("Le prix de référence est un repère statistique, décrit plus bas.");
     expect(text).toContain(
-      "Lorsqu’une vente remplit les critères, sa fiche et sa ligne dans la liste portent un badge",
+      "Lorsqu’une vente remplit les critères, sa fiche et sa ligne dans la liste portent le repère.",
     );
     expect(text).not.toMatch(/nettement sous la valeur|achat probable/);
     expect(text).toContain("enchère plafond estimée");
     expect(text).toContain("offre plafond estimée");
     expect(text).toContain("Une enchère ou une offre plafond est une hypothèse, pas un résultat.");
-    expect(text).toContain("petit pictogramme de pépite");
   });
 
   it("dit ce que ce n'est pas : ni conseil, ni recommandation, ni garantie", () => {
@@ -159,7 +158,7 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(policy.PEPITE_V1_1_RULE_VERSION).toBe("pepite-v1.1");
     expect(policy.PEPITE_V1_2_RULE_VERSION).toBe("pepite-v1.2");
     expect(policy.PEPITE_V2_1_RULE_VERSION).toBe("pepite-v2.1");
-    expect(text).toContain(`Version ${policy.PEPITE_V1_2_RULE_VERSION}.`);
+    expect(text).toContain("Version appliquée : 1.2.");
     expect(text).not.toContain("indiquée sur cette page");
     expect(PEPITE_RULE_PARAMS.chanceMinPct).toBe(70);
     expect(PEPITE_RULE_PARAMS.maxCostShareCourtPct).toBe(75);
@@ -170,8 +169,8 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     );
     expect(text).toContain(`au plus ${PEPITE_RULE_PARAMS.maxCostShareNotaryPct} %`);
     expect(text).toContain(`${PEPITE_RULE_PARAMS.historyYears} dernières années`);
-    expect(text).toContain("Version pepite-v1.2. Les seuils ci-dessous");
-    expect(text).not.toMatch(/Version pepite-v1\.(?!2)/);
+    // La seule règle en vigueur : ni nom technique, ni versions passées.
+    expect(text).not.toMatch(/pepite-v|Version 1\.1/);
     expect(text).toContain("Le repère est affiché depuis le 26 octobre 2026.");
     expect(text).toContain(
       `Il faut au moins ${PEPITE_RULE_PARAMS.minNationalSales} ventes comparables en France, tribunaux confondus.`,
@@ -189,23 +188,16 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(text).toContain("Vente au tribunal");
     expect(text).toContain("Vente notariale à la bougie");
     expect(text).toContain("Vente notariale interactive");
-    expect(text).toContain("Vente domaniale ou de type inconnu : pas de repère");
+    expect(text).toContain("Vente de l’État ou de type inconnu : pas de repère");
     expect(text).toContain("prix de réserve inconnu");
     expect(text).toContain(
       "L’offre plafond estimée doit en outre être au moins égale à cette première offre",
     );
   });
 
-  it("décrit la version 1.1 du 28 octobre 2026 avec les constantes de la règle", () => {
+  it("décrit les critères d'entrée, de maintien et les frais notariaux avec les constantes de la règle", () => {
     render(<Page />);
     const text = sectionText("Les critères et les seuils");
-    expect(text).toContain("Version 1.1 du 28 octobre 2026 : les seuils ne changent pas");
-    expect(text).toContain(
-      `Une mise à prix inférieure à ${PEPITE_RULE_PARAMS.lowStartingPricePct} % de la valeur estimée demande une fiabilité forte.`,
-    );
-    expect(text).toContain(
-      `Pendant les ${PEPITE_RULE_PARAMS.freezeDaysBeforeSale} derniers jours avant la vente, une estimation qui se dégrade fait sortir le repère.`,
-    );
     // Plancher « au moins » : le seuil d'entrée et celui de maintien ; borne basse de Wilson à l'entrée seulement.
     expect(text).toContain(
       `soit ${PEPITE_RULE_PARAMS.chanceMinPct} % pour entrer et ${PEPITE_RULE_PARAMS.exitChanceBelowPct} % pour rester`,
@@ -264,9 +256,9 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     });
   });
 
-  it("décrit ce que la version 1.2 ajoute avec les constantes de la règle, sans parler d'inondation", () => {
+  it("décrit les contrôles complémentaires avec les constantes de la règle, sans parler d'inondation", () => {
     render(<Page />);
-    const text = sectionText("Ce que la version 1.2 ajoute");
+    const text = sectionText("Les contrôles complémentaires");
     expect(text).toContain("une donnée manquante n’exclut pas la vente");
     expect(text).toContain(
       "250 € par m² habitable pour un diagnostic de performance énergétique (DPE) de classe F, 400 € par m² pour la classe G",
@@ -293,16 +285,12 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     // Pas de date réservée tant qu'elle n'est pas renseignée.
     expect(pepiteV12EffectiveClause(null)).toBe("");
     expect(pepiteV12EffectiveClause("29 octobre 2026")).toBe(" (en vigueur le 29 octobre 2026)");
-    expect(sectionText("Les critères et les seuils")).toContain(
-      "Version 1.2 : les seuils des deux",
-    );
   });
 
   it("règle pepite-v2.1 fermée (défaut) : aucune trace du risque d'inondation sur la page", () => {
     const { container } = render(<Page />);
     const text = plain(container.textContent ?? "");
     expect(screen.queryByRole("region", { name: "Le risque d’inondation" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Historique des versions" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Sources des données" })).toBeNull();
     expect(text).not.toMatch(/inondation|TRI\b|Géorisques|PPRi/);
   });
@@ -425,32 +413,20 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     );
   });
 
-  it("répond en quatre questions visibles, avec les formulations de la page", () => {
-    render(<Page />);
-    const faq = section("Questions fréquentes");
-    expect(
-      within(faq)
-        .getAllByRole("heading", { level: 3 })
-        .map((h) => plain(h.textContent ?? "")),
-    ).toEqual([
-      "Qu’est-ce qu’une pépite ?",
-      "Est-ce un conseil ?",
-      "Pourquoi ce bien n’a-t-il pas de pépite ?",
-      "Qui peut obtenir une pépite ?",
-    ]);
-    const text = plain(faq.textContent ?? "");
-    expect(text).toContain("C’est un repère calculé automatiquement par Immojudis");
-    expect(text).toContain("au moins 70 % des ventes comparables passées");
-    expect(text).toContain("ne dépasse pas 75 % de la valeur estimée (65 % en vente notariale");
-    expect(text).toContain("Non. Ce n’est pas un conseil en investissement");
-    expect(text).toContain(
-      "L’absence de ce repère ne signifie pas que le bien est sans intérêt ni qu’il présente un risque.",
-    );
-    expect(text).toContain("Aucune rémunération ne peut obtenir ou améliorer une Pépite");
-    expect(text).not.toMatch(/inondation|Géorisques|PPRi/);
+  it("ne répète pas ses règles dans une liste de questions", () => {
+    const { container } = render(<Page />);
+    expect(screen.queryByRole("region", { name: "Questions fréquentes" })).toBeNull();
+    const text = plain(container.textContent ?? "");
+    for (const phrase of [
+      "Aucune rémunération ne peut obtenir ou améliorer une Pépite",
+      "L’absence de ce repère ne signifie pas",
+      "Ce n’est pas un conseil en investissement",
+    ]) {
+      expect(text.split(phrase)).toHaveLength(2);
+    }
   });
 
-  it("n'ajoute pas de données structurées FAQ (à ajouter après relecture juridique)", () => {
+  it("n'a pas de données structurées FAQ, faute de questions sur la page", () => {
     const { container } = render(<Page />);
     const scripts = Array.from(container.querySelectorAll('script[type="application/ld+json"]'));
     expect(scripts.some((script) => /FAQPage/.test(script.textContent ?? ""))).toBe(false);
@@ -483,7 +459,7 @@ describe("page de méthode : règle pepite-v2.1 (interrupteur PEPITE_RULE_V2_ENA
   it("annonce la version pepite-v2.1 et garde les mêmes seuils que la v1", () => {
     render(<Page />);
     const text = sectionText("Les critères et les seuils");
-    expect(text).toContain("Version pepite-v2.1.");
+    expect(text).toContain("Version appliquée : 2.1.");
     expect(text).toContain(`Au moins ${PEPITE_RULE_PARAMS.chanceMinPct} % des ventes comparables`);
   });
 
@@ -491,7 +467,7 @@ describe("page de méthode : règle pepite-v2.1 (interrupteur PEPITE_RULE_V2_ENA
     render(<Page />);
     const text = sectionText("Le risque d’inondation");
     expect(text).toContain(
-      "Depuis la version pepite-v2.1, le repère n’est pas attribué à un bien dont la position connue se trouve dans la zone que la crue fréquente d’un territoire à risque important d’inondation (TRI) inonderait.",
+      "Le repère n’est pas attribué à un bien dont la position connue se trouve dans la zone que la crue fréquente d’un territoire à risque important d’inondation (TRI) inonderait.",
     );
     expect(text).toContain(
       "Immojudis consulte pour cela la cartographie officielle des TRI diffusée par Géorisques, à partir des coordonnées du bien.",
@@ -564,17 +540,6 @@ describe("page de méthode : règle pepite-v2.1 (interrupteur PEPITE_RULE_V2_ENA
     expect(text).not.toContain("ne signifie pas que le bien est sans intérêt");
   });
 
-  it("donne l'historique des versions", () => {
-    render(<Page />);
-    const text = sectionText("Historique des versions");
-    expect(text).toContain(
-      "pepite-v2.1 : ajout du contrôle du risque d’inondation à la version 1.2.",
-    );
-    expect(text).toContain("pepite-v1.2 : mêmes seuils pour les deux critères chiffrés");
-    expect(text).toContain("pepite-v1.1 (28 octobre 2026) : mêmes seuils");
-    expect(text).toContain("pepite-v1 (depuis le 26 octobre 2026) : version initiale.");
-  });
-
   it("cite les sources, la licence et la précaution sur les mentions", () => {
     render(<Page />);
     const text = sectionText("Sources des données");
@@ -620,7 +585,6 @@ describe("page de méthode : règle pepite-v2.1 (interrupteur PEPITE_RULE_V2_ENA
       ),
     ).toHaveLength(2);
     expect(text).toContain("périmètres de PPRi n’ont pas pu être consultés");
-    expect(text).toContain("Cette règle reprend tous les critères de la version 1.2");
   });
 
   it("garde un seul titre de niveau 1 et reste sobre", () => {

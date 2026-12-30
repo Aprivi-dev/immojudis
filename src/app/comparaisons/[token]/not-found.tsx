@@ -10,7 +10,6 @@ import { buttonClasses } from "@/components/ui/primitives";
 export default function SharedComparisonNotFound() {
   return (
     <StatusPage
-      note="Comparaison partagée"
       title="Ce lien de comparaison n’est plus valable"
       description="Un lien de partage n’est valable que pour une durée limitée. Il a peut-être expiré, été désactivé ou remplacé par la personne qui l’a créé, ou les ventes qu’il comparait ne sont plus en ligne. Demandez-lui un nouveau lien, ou parcourez les ventes à venir."
       actions={

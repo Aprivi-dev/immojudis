@@ -1,7 +1,7 @@
 /*
- * Le visuel de la fiche débloquée, à fond perdu à droite du titre : l'image ou la vue 360° seule, et
- * sous elle une barre noire à points qui porte tout le reste (choix de la vue, galerie, quartier,
- * crédit). Rien n'est posé sur l'image.
+ * Le visuel de la fiche d'un compte : l'image ou la vue 360° seule, et sous elle une barre noire à
+ * points qui porte tout le reste (choix de la vue, galerie, quartier, crédit). Rien n'est posé sur
+ * l'image. À fond perdu en tête de page sous 1024 px, dans la colonne au-delà.
  */
 .pane {
   display: flex;
@@ -11,8 +11,8 @@
   order: -1;
 }
 
-/* Hauteur propre à toutes les largeurs : le visuel, et la carte Mapbox avec lui, ne se redimensionne pas
-   quand le texte d'à côté s'allonge ; c'est la barre à points qui remplit la colonne. */
+/* Une hauteur propre à chaque largeur : le visuel, et la carte Mapbox avec lui, ne se redimensionne
+   jamais. */
 .stage {
   /* Les étiquettes du visuel passent sous l'en-tête du site, posé sur l'image. */
   --visual-label-top: 6rem;
@@ -142,16 +142,16 @@
 
 @media (min-width: 1024px) {
   .pane {
+    margin-top: 24px;
     order: 0;
   }
 
   .stage {
-    height: 640px;
+    --visual-label-top: 1rem;
+    height: 420px;
   }
 
   .bar {
-    flex: 1 0 auto;
-    align-content: flex-start;
     padding-inline: 24px;
   }
 }

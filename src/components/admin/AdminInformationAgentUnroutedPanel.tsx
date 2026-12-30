@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import CheckCircle from "lucide-react/dist/esm/icons/check-circle.js";
-import MailQuestion from "lucide-react/dist/esm/icons/mail-question.js";
 import { queryErrorMessage } from "@/components/admin/admin-format";
 import { formatShortDateTime } from "@/lib/format/dates";
 import { toast } from "@/lib/toast";
@@ -16,8 +14,8 @@ import {
 import { markAdminInformationAgentUnroutedHandledClient } from "@/lib/client-api";
 
 const REASON_LABELS: Record<string, string> = {
-  no_token: "Adresse de réponse sans jeton de dossier",
-  unknown_case: "Jeton inconnu (dossier supprimé avec sa vente, ou jamais créé)",
+  no_token: "Adresse de réponse sans référence de dossier",
+  unknown_case: "Dossier introuvable (supprimé avec sa vente, ou jamais créé)",
   case_not_open: "Dossier clos",
   token_mismatch: "Message adressé à plusieurs dossiers",
 };
@@ -55,17 +53,12 @@ export function AdminInformationAgentUnroutedPanel() {
   const page = query.data;
   const messages = page?.messages ?? [];
   return (
-    <section className="overflow-hidden rounded-xl border bg-white">
+    <section className="admin-panel overflow-hidden">
       <div className="border-b px-5 py-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-text">
-          <MailQuestion className="size-4" />
-          Réponses reçues
-        </div>
-        <h2 className="mt-2 font-semibold">Messages non rattachés</h2>
+        <h2 className="font-semibold">Messages non rattachés</h2>
         <p className="mt-1 text-sm text-ink-soft">
-          Messages reçus à l’adresse de réponse sans dossier ouvert. Ils ne sont ni analysés ni
-          suivis d’une réponse : lisez-les, puis marquez-les comme traités. Pour intégrer une
-          information à une annonce, consignez la réponse sur l’enquête concernée.
+          Ces messages n’ont été ni analysés ni suivis d’une réponse. Pour utiliser une information,
+          consignez la réponse sur le dossier concerné.
         </p>
       </div>
       {query.isPending ? (
@@ -125,13 +118,13 @@ export function AdminInformationAgentUnroutedPanel() {
                   </div>
                   <button
                     type="button"
-                    className="admin-button-secondary inline-flex items-center gap-2"
+                    className="admin-button-secondary"
                     disabled={markHandled.isPending}
                     onClick={() =>
                       markHandled.mutate({ action: "mark_handled", messageId: message.id })
                     }
                   >
-                    <CheckCircle className="size-4" /> Marquer comme traité
+                    Marquer comme traité
                   </button>
                 </div>
                 {message.excerpt ? (

@@ -46,7 +46,6 @@ export function SaveCeilingButton({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button
-        variant="primary"
         aria-disabled={amount == null || save.isPending || query.isPending || undefined}
         className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
         onClick={() => {

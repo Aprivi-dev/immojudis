@@ -56,7 +56,7 @@ test.describe("admin configuration", () => {
     await scheduler.uncheck();
     await details.check();
     await page.getByRole("button", { name: "Enregistrer les réglages" }).click();
-    await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
+    await expect(page.getByText("Modifications non enregistrées", { exact: true })).toHaveCount(0);
     expect(state.controlPayloads[0]).toEqual({ enabled: false, source_details_enabled: true });
     await page.reload();
     await expect(scheduler).not.toBeChecked();
@@ -64,7 +64,7 @@ test.describe("admin configuration", () => {
     await scheduler.check();
     await details.uncheck();
     await page.getByRole("button", { name: "Enregistrer les réglages" }).click();
-    await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
+    await expect(page.getByText("Modifications non enregistrées", { exact: true })).toHaveCount(0);
     expect(state.controlPayloads[1]).toEqual({ enabled: true, source_details_enabled: false });
   });
 
@@ -93,6 +93,11 @@ test.describe("admin configuration", () => {
 
     const source = pipeline.getByRole("row", { name: /test-source/ });
     await source.getByRole("button", { name: /Suspendre/ }).click();
+    // Suspendre demande une confirmation ; réactiver, non.
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Suspendre/ })
+      .click();
     await expect(source.getByRole("button", { name: /Activer/ })).toBeVisible();
     await source.getByRole("button", { name: /Activer/ }).click();
     await expect(source.getByRole("button", { name: /Suspendre/ })).toBeVisible();
@@ -192,7 +197,7 @@ test.describe("admin configuration", () => {
 
     const budget = page.getByRole("spinbutton", { name: "Budget IA quotidien (USD)" });
     const maxCalls = page.getByRole("spinbutton", {
-      name: "Appels IA maximum par exécution",
+      name: "Appels IA maximum par collecte",
     });
     await expect(budget).toHaveValue("5");
     await expect(maxCalls).toHaveValue("40");
@@ -222,7 +227,7 @@ test.describe("admin configuration", () => {
       daily_ai_budget_usd: 0,
       max_ai_predictions_per_run: 60,
     });
-    await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
+    await expect(page.getByText("Modifications non enregistrées", { exact: true })).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 
@@ -239,11 +244,11 @@ test.describe("admin configuration", () => {
     await expect(budget).toHaveValue("12");
     await expect(page.getByText("Modifications non enregistrées", { exact: true })).toBeVisible();
 
-    // Sur téléphone, le message passager recouvre « Annuler » : arrivé pendant le clic, il le ferait perdre.
-    await expect(page.locator("[data-sonner-toast]")).toBeVisible();
+    // L'erreur est dite dans la page : aucun message passager ne recouvre « Annuler » sur téléphone.
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
     await page.getByRole("button", { name: "Annuler les modifications" }).click();
     await expect(budget).toHaveValue("5");
-    await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
+    await expect(page.getByText("Modifications non enregistrées", { exact: true })).toHaveCount(0);
     await expect(page.locator('p[role="alert"]')).toHaveCount(0);
   });
 
@@ -268,7 +273,6 @@ test.describe("admin configuration", () => {
     await expect(
       page.getByRole("heading", { name: "Connexions et état des services" }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Activation commerciale" })).toBeVisible();
     // Ni l'onglet des sources (dans Opérations) ni les raccourcis qui recopiaient le menu.
     await expect(page.getByRole("tab", { name: "Sources de données" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Gestion du site" })).toHaveCount(0);
@@ -343,7 +347,7 @@ test.describe("admin configuration", () => {
     });
     await page.goto("/admin");
 
-    await expect(page.getByRole("heading", { name: "Une intervention est requise" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "5 alertes ouvertes" })).toBeVisible();
     const alerts = page.locator("section").filter({
       has: page.getByRole("heading", { name: "Alertes ouvertes" }),
     });

@@ -127,7 +127,7 @@ describe("investor welcome flow", () => {
     expect(screen.getByRole("link", { name: /annonce exemple/ }).getAttribute("href")).toBe(
       "/annonce-exemple",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
     expect(navigate).toHaveBeenCalledWith(
       "/sales?query=Bordeaux&maxPrice=150000&homeTypes=apartment",
     );
@@ -157,7 +157,7 @@ describe("investor welcome flow", () => {
     }
     next("340 000 €");
     expect(screen.getByRole("heading", { name: "Votre première recherche" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
     expect(navigate).toHaveBeenCalledWith("/sales?maxPrice=340000");
   });
   it("ne bloque un montant refusé qu'à l'étape de son champ, et y mène", () => {
@@ -282,7 +282,7 @@ describe("investor welcome flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
     expect(screen.getByTestId("onboarding-next-action").textContent).toBe(
-      "Pour finir : ouvrez une vente de votre département et voyez le plafond (contenu selon la vente).",
+      "Pour finir, ouvrez une vente de votre département : son plafond s’y calcule quand les données le permettent.",
     );
   });
 
@@ -309,7 +309,9 @@ describe("investor welcome flow", () => {
       );
       expect(ONBOARDING_PREVIEW_PATH).toBe(PREVIEW_SEARCH_API_PATH);
       const text = (block.textContent ?? "").replace(/[\u00a0\u202f]/g, " ");
-      expect(text).toContain("Pour finir : ouvrez cette vente et voyez son plafond");
+      expect(text).toContain(
+        "Pour finir, ouvrez cette vente : son plafond s’y calcule quand les données le permettent.",
+      );
       expect(text).toContain("Appartement de 3 pièces");
       expect(text).toContain("Bordeaux · Mise à prix : 85 000 € · Vente : 14 janvier 2027");
       expect(screen.queryByTestId("onboarding-next-action")).toBeNull();
@@ -358,7 +360,7 @@ describe("investor welcome flow", () => {
       await waitFor(() => expect(alerts.search).toHaveBeenCalled());
       expect(screen.queryByTestId("onboarding-suggested-sale")).toBeNull();
       expect(screen.queryByRole("button", { name: "Voir toutes les ventes" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sales?department=33"));
     });
 
@@ -406,11 +408,11 @@ describe("investor welcome flow", () => {
   it("allows all fields to be skipped without payment or a write request", () => {
     render(<InvestorOnboarding />);
     expect(
-      screen.getByRole("link", { name: "Passer et explorer le catalogue" }).getAttribute("href"),
+      screen.getByRole("link", { name: "Passer et voir les ventes" }).getAttribute("href"),
     ).toBe("/sales");
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
     expect(navigate).toHaveBeenCalledWith("/sales");
   });
 
@@ -467,7 +469,7 @@ describe("investor welcome flow", () => {
     it("n'écrit rien tant que la case reste décochée", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33");
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       expect(alerts.create).not.toHaveBeenCalled();
       expect(navigate).toHaveBeenCalledWith("/sales?department=33");
     });
@@ -476,7 +478,7 @@ describe("investor welcome flow", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33");
       fireEvent.click(boxes().alert);
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create).toHaveBeenCalledTimes(1);
       const options = alerts.create.mock.calls[0][1];
@@ -489,7 +491,7 @@ describe("investor welcome flow", () => {
       goToLastStep("33", { homeType: "apartment", maxPrice: "150000" });
       fireEvent.click(boxes().alert);
       fireEvent.click(boxes().email);
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create).toHaveBeenCalledTimes(1);
       const [search, options] = alerts.create.mock.calls[0];
@@ -516,7 +518,7 @@ describe("investor welcome flow", () => {
       expect(screen.queryByTestId("first-alert-timing")).toBeNull();
       fireEvent.click(boxes().alert);
       expect([boxes().email.checked, boxes().email.disabled]).toEqual([false, false]);
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(alerts.create).toHaveBeenCalled());
       expect(alerts.create.mock.calls[0][1]).not.toHaveProperty("emailRecap");
     });
@@ -536,7 +538,7 @@ describe("investor welcome flow", () => {
       expect(screen.getByTestId("first-alert-timing").textContent).toBe(
         "Pendant votre essai, le récapitulatif part chaque jour, puis chaque lundi après l’essai, s’il y a de nouvelles ventes qui correspondent à vos critères. En attendant, ouvrez une fiche pour voir son plafond.",
       );
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create.mock.calls[0][1]).toMatchObject({
         frequency: "daily",
@@ -556,7 +558,7 @@ describe("investor welcome flow", () => {
         expect(screen.queryByRole("checkbox", { name: TRIAL_EMAIL_LABEL })).toBeNull();
         fireEvent.click(boxes().alert);
         fireEvent.click(boxes().email);
-        fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+        fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
         await waitFor(() => expect(alerts.create).toHaveBeenCalled());
         expect(alerts.create.mock.calls[0][1]).toMatchObject({
           frequency: "weekly",
@@ -572,10 +574,10 @@ describe("investor welcome flow", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33");
       fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(alerts.create).toHaveBeenCalled());
       expect(navigate).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Voir les biens" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Voir les ventes" })).toBeTruthy();
     });
 
     it("compte déjà consentant : une phrase remplace la case, l'alerte part sans emailRecap", async () => {
@@ -594,7 +596,7 @@ describe("investor welcome flow", () => {
       fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
       // L'alerte partira par email : le délai du récapitulatif est dit.
       expect(screen.getByTestId("first-alert-timing")).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(alerts.create).toHaveBeenCalled());
       expect(alerts.create.mock.calls[0][1]).not.toHaveProperty("emailRecap");
     });
@@ -622,7 +624,7 @@ describe("investor welcome flow", () => {
       const alert = screen.getByRole("checkbox", { name: ALERT_LABEL }) as HTMLInputElement;
       expect([alert.checked, trialEmail.checked]).toEqual([true, false]);
       expect(screen.queryByTestId("first-alert-timing")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(alerts.create).toHaveBeenCalledTimes(1));
       expect(alerts.create.mock.calls[0][1]).not.toHaveProperty("emailRecap");
     });
@@ -635,7 +637,7 @@ describe("investor welcome flow", () => {
       alerts.plan = runningTrialPlan();
       rerender(<InvestorOnboarding />);
       fireEvent.click(screen.getByRole("checkbox", { name: TRIAL_EMAIL_LABEL }));
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(alerts.create).toHaveBeenCalledTimes(1));
       expect(alerts.create.mock.calls[0][1]).toMatchObject({ emailRecap: "2026-12-15.9" });
     });
@@ -688,7 +690,7 @@ describe("investor welcome flow", () => {
       fireEvent.submit(form);
       expect(alerts.create).toHaveBeenCalledTimes(1);
       expect(
-        (screen.getByRole("button", { name: "Voir les biens" }) as HTMLButtonElement).disabled,
+        (screen.getByRole("button", { name: "Voir les ventes" }) as HTMLButtonElement).disabled,
       ).toBe(true);
       created({ status: "created", emailConsent: false });
       await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
@@ -700,11 +702,11 @@ describe("investor welcome flow", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33");
       fireEvent.click(boxes().alert);
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(alerts.create).toHaveBeenCalledTimes(1));
       await waitFor(() =>
         expect(
-          (screen.getByRole("button", { name: "Voir les biens" }) as HTMLButtonElement).disabled,
+          (screen.getByRole("button", { name: "Voir les ventes" }) as HTMLButtonElement).disabled,
         ).toBe(false),
       );
     });
@@ -722,7 +724,7 @@ describe("investor welcome flow", () => {
       expect(
         screen.getByRole("link", { name: "Passer et revenir à la fiche" }).getAttribute("href"),
       ).toBe("/sales/4655881c-249d-4eab-beba-f2624d8a1af0");
-      expect(screen.queryByRole("link", { name: "Passer et explorer le catalogue" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Passer et voir les ventes" })).toBeNull();
     });
 
     it("ramène sur le plafond de la fiche d'origine, avec le secteur de la vente prérempli", async () => {
@@ -734,7 +736,7 @@ describe("investor welcome flow", () => {
       fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
       fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
       expect(screen.getByText("Secteur").nextElementSibling?.textContent).toBe("Département 33");
-      expect(screen.queryByRole("button", { name: "Voir les biens" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Voir les ventes" })).toBeNull();
       // L'alerte reste possible : elle est créée, puis la personne retrouve la vente.
       fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
       fireEvent.click(screen.getByRole("button", { name: "Revenir à cette vente" }));
@@ -754,7 +756,7 @@ describe("investor welcome flow", () => {
     it("garde le lien vers le catalogue sans fiche d'origine", () => {
       render(<InvestorOnboarding />);
       expect(
-        screen.getByRole("link", { name: "Passer et explorer le catalogue" }).getAttribute("href"),
+        screen.getByRole("link", { name: "Passer et voir les ventes" }).getAttribute("href"),
       ).toBe("/sales");
     });
 
@@ -827,7 +829,7 @@ describe("investor welcome flow", () => {
       offered();
       render(<InvestorOnboarding />);
       goToLastStep("33");
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sales?department=33"));
       expect(marketing.update).not.toHaveBeenCalled();
     });
@@ -838,7 +840,7 @@ describe("investor welcome flow", () => {
       goToLastStep("33");
       fireEvent.click(screen.getByRole("checkbox", { name: MARKETING_EMAILS_CONSENT_TEXT }));
       expect(marketing.update).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sales?department=33"));
       expect(marketing.update).toHaveBeenCalledTimes(1);
       expect(marketing.update).toHaveBeenCalledWith({ marketingEmailsEnabled: true });
@@ -852,7 +854,7 @@ describe("investor welcome flow", () => {
       goToLastStep("33");
       fireEvent.click(screen.getByRole("checkbox", { name: ALERT_LABEL }));
       fireEvent.click(screen.getByRole("checkbox", { name: MARKETING_EMAILS_CONSENT_TEXT }));
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(alerts.create).toHaveBeenCalledTimes(1);
       expect(marketing.update).toHaveBeenCalledWith({ marketingEmailsEnabled: true });
@@ -864,7 +866,7 @@ describe("investor welcome flow", () => {
       render(<InvestorOnboarding />);
       goToLastStep("33");
       fireEvent.click(screen.getByRole("checkbox", { name: MARKETING_EMAILS_CONSENT_TEXT }));
-      fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voir les ventes" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sales?department=33"));
       expect(marketing.update).toHaveBeenCalledTimes(1);
       expect(marketing.invalidate).not.toHaveBeenCalled();

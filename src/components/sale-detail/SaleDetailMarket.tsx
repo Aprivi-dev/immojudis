@@ -1,166 +1,38 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useOutcomeGraphForecast } from "@/hooks/use-outcome-graph-forecast";
 import { MarketPriceDistribution } from "@/components/bid-ceiling/BidCeilingMarket";
-import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { formatDate, formatPrice, formatPricePerM2 } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
 import { marketReferenceConfidence } from "@/lib/market-comparables-analysis";
 import {
   aggregateMedianSentence,
   aggregateScopeLabel,
-  estimateSourceNote,
   NO_PRICE_RANGE_SENTENCE,
   observedMedianPricePerM2,
   passesPublicEstimateGate,
 } from "@/lib/market-estimate-display";
 import { MARKET_GAP_BAND_LABELS } from "@/lib/market-gap-band";
-import type { AuctionSale } from "@/lib/types";
 
-const OutcomeForecast = dynamic(
-  () => import("@/components/OutcomeForecast").then((module) => module.OutcomeForecast),
-  { loading: () => null },
-);
-
-export function TribunalEstimationEvidence({
-  sale,
-  valuationConflict,
-  statisticsAvailable = true,
-  open,
-  onOpenChange,
-}: {
-  sale: AuctionSale;
-  valuationConflict: boolean;
-  /** False while the tribunal statistics are closed: the pointer to their tab is then hidden. */
-  statisticsAvailable?: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const forecastQuery = useOutcomeGraphForecast(sale.id, open && !valuationConflict);
-  const forecastReady = !valuationConflict && forecastQuery.data?.forecast.status === "ready";
-  return (
-    <details id="tribunal-perspective" className="border-b border-rule" open={open}>
-      <summary
-        className="ruled-link"
-        onClick={(event) => {
-          event.preventDefault();
-          onOpenChange(!open);
-        }}
-      >
-        Perspective d’adjudication
-      </summary>
-      {forecastReady ? <OutcomeForecast forecastQuery={forecastQuery} /> : null}
-      {statisticsAvailable ? (
-        <p className="pb-7 text-ink-soft">
-          Les observations du tribunal sont disponibles dans l’onglet{" "}
-          <a href="#statistiques" className="font-semibold underline underline-offset-4">
-            Statistiques
-          </a>
-          .
-        </p>
-      ) : null}
-    </details>
-  );
-}
-
-export function MarketSnapshot({
-  estimate,
-  loading,
-  computedAt,
-  partialRights = false,
-}: {
-  estimate: MarketEstimate | null;
-  loading: boolean;
-  computedAt: string | null;
-  /** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
-  partialRights?: boolean;
-}) {
-  const confidence = marketReferenceConfidence(estimate);
-  const hasRange =
-    estimate?.actionable &&
-    estimate.estimatedValueLowEur != null &&
-    estimate.estimatedValueHighEur != null;
-  const history = estimate?.comparableMode === "address_history";
-  const aggregate = estimate?.comparableMode === "geographic_aggregate";
-  const count = history ? estimate.addressHistory.length : (estimate?.sampleSize ?? 0);
-  // La valeur mise en phrase, chiffres surlignés : seulement pour des ventes comparables autour du
-  // bien (ni l'historique d'une adresse, ni une moyenne départementale), avec une valeur qui passe
-  // la porte publique ; sinon la fourchette seule, plus bas.
-  const value =
-    estimate && !history && !aggregate && passesPublicEstimateGate(estimate)
-      ? Math.round((estimate.estimatedValueEur ?? 0) / 1000) * 1000
-      : null;
-  const hybrid = estimate?.engineKind === "hybrid_lightgbm";
-  const months = estimate ? Math.round(estimate.yearsBack * 12) : 0;
-  return (
-    <>
-      {value != null && estimate ? (
-        <p className={`title-row ${panelStyles.marketSentence}`} data-testid="market-sentence">
-          Valeur estimée à <span className={panelStyles.mark}>{formatPrice(value)}</span>
-          {estimate.medianPricePerM2 ? (
-            <>
-              , soit{" "}
-              <span className={panelStyles.mark}>
-                {formatPricePerM2(estimate.medianPricePerM2)}
-              </span>
-            </>
-          ) : null}
-          , {estimateSourceNote(estimate)}
-          {hybrid
-            ? ""
-            : ` à moins de ${estimate.radiusM} m${months > 0 ? ` sur ${months} mois` : ""}`}
-          .
-        </p>
-      ) : null}
-      <section className={panelStyles.marketSnapshot} aria-label="Repères de marché">
-        <div>
-          <span className={panelStyles.metricEyebrow}>Fourchette indicative de marché</span>
-          <strong className="title-row mt-2 block">
-            {hasRange
-              ? `${formatPrice(estimate.estimatedValueLowEur!)} – ${formatPrice(estimate.estimatedValueHighEur!)}`
-              : aggregate
-                ? NO_PRICE_RANGE_SENTENCE
-                : loading
-                  ? "Calcul en cours…"
-                  : partialRights
-                    ? "Non donnée"
-                    : "Références à compléter"}
-          </strong>
-          <p>
-            {estimate?.source ?? "DVF"}
-            {computedAt ? ` · Actualisée le ${formatDate(computedAt)}` : ""}
-          </p>
-        </div>
-        <div>
-          <span className={panelStyles.metricEyebrow}>Solidité des données</span>
-          <strong className="mt-2 block text-xl font-semibold">{confidence.confidenceLabel}</strong>
-          <p>
-            {count}{" "}
-            {history
-              ? `vente${count > 1 ? "s" : ""} à cette adresse`
-              : aggregate
-                ? `vente${count > 1 ? "s" : ""} de référence`
-                : `vente${count > 1 ? "s" : ""} comparable${count > 1 ? "s" : ""}`}
-            {estimate
-              ? ` · ${aggregate ? `Échelle ${aggregateScopeLabel(estimate) ?? ""}` : history ? "Lots potentiellement différents" : `Rayon ${estimate.radiusM} m`}`
-              : ""}
-          </p>
-        </div>
-        <a href="#market" className="text-action">
-          Examiner les références
-        </a>
-      </section>
-    </>
-  );
+/** Combien de ventes fondent l'estimation, et de quelle sorte. */
+export function marketSampleLabel(estimate: MarketEstimate): string {
+  const mode = estimate.comparableMode;
+  const count = mode === "address_history" ? estimate.addressHistory.length : estimate.sampleSize;
+  const plural = count > 1 ? "s" : "";
+  if (mode === "address_history") return `${count} vente${plural} à cette adresse`;
+  if (mode === "unit_sales") return `${count} vente${plural} de stationnement`;
+  if (mode === "geographic_aggregate") return `${count} vente${plural} de référence`;
+  return `${count} vente${plural} comparable${plural}`;
 }
 
 export function MarketEvidence({
   marketEstimate,
+  computedAt,
   marketLoading,
   partialRights = false,
 }: {
   marketEstimate: MarketEstimate | null;
+  /** Quand l'estimation a été calculée ; `null` : pas de date connue. */
+  computedAt: string | null;
   marketLoading: boolean;
   /** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
   partialRights?: boolean;
@@ -179,38 +51,38 @@ export function MarketEvidence({
   const sampleCount = usesAddressHistory
     ? (marketEstimate?.addressHistory.length ?? 0)
     : (marketEstimate?.sampleSize ?? 0);
-  const sampleLabel = !marketEstimate
-    ? "Échantillon indisponible"
-    : usesAddressHistory
-      ? `${sampleCount} vente${sampleCount > 1 ? "s" : ""} à cette adresse`
-      : usesParkingSales
-        ? `${sampleCount} vente${sampleCount > 1 ? "s" : ""} de stationnement`
-        : usesAggregateStatistics
-          ? `${sampleCount} vente${sampleCount > 1 ? "s" : ""} de référence`
-          : `${sampleCount} vente${sampleCount > 1 ? "s" : ""} comparable${sampleCount > 1 ? "s" : ""}`;
+  const range =
+    marketEstimate?.actionable &&
+    marketEstimate.estimatedValueLowEur != null &&
+    marketEstimate.estimatedValueHighEur != null
+      ? `${formatPrice(marketEstimate.estimatedValueLowEur)} – ${formatPrice(marketEstimate.estimatedValueHighEur)}`
+      : null;
+  const value =
+    marketEstimate?.estimatedValueEur && passesPublicEstimateGate(marketEstimate)
+      ? formatPrice(Math.round(marketEstimate.estimatedValueEur / 1000) * 1000)
+      : null;
 
   return (
     <div id="market" className="min-w-0 scroll-mt-2">
-      <h3 className="title-row">Marché local</h3>
-      <dl className="mt-6 border-b border-rule">
+      <dl className="border-b border-rule">
+        {value ? <MarketFact label="Valeur estimée" value={value} /> : null}
+        {range || !value ? (
+          <MarketFact
+            label="Fourchette indicative"
+            value={
+              range ??
+              (usesAggregateStatistics
+                ? NO_PRICE_RANGE_SENTENCE
+                : marketLoading
+                  ? "Calcul…"
+                  : partialRights
+                    ? "Non donnée"
+                    : "À compléter")
+            }
+          />
+        ) : null}
         <MarketFact
-          label="Valeur estimée"
-          value={
-            marketEstimate?.estimatedValueEur && passesPublicEstimateGate(marketEstimate)
-              ? formatPrice(Math.round(marketEstimate.estimatedValueEur / 1000) * 1000)
-              : marketEstimate?.estimatedValueLowEur && marketEstimate.estimatedValueHighEur
-                ? `${formatPrice(marketEstimate.estimatedValueLowEur)} – ${formatPrice(marketEstimate.estimatedValueHighEur)}`
-                : usesAggregateStatistics
-                  ? NO_PRICE_RANGE_SENTENCE
-                  : marketLoading
-                    ? "Calcul…"
-                    : partialRights
-                      ? "Non donnée"
-                      : "À compléter"
-          }
-        />
-        <MarketFact
-          label={sampleLabel}
+          label={marketEstimate ? marketSampleLabel(marketEstimate) : "Échantillon indisponible"}
           value={
             marketEstimate?.medianUnitPriceEur
               ? `Médiane ${formatPrice(marketEstimate.medianUnitPriceEur)} / place`
@@ -241,7 +113,7 @@ export function MarketEvidence({
               : usesAggregateStatistics
                 ? ` · Échelle ${aggregateScopeLabel(marketEstimate) ?? ""}`
                 : ` · Rayon de recherche : ${marketEstimate.radiusM} m`}
-            .
+            {computedAt ? ` · Actualisée le ${formatDate(computedAt)}` : ""}.
           </p>
           <p>
             Ce niveau décrit les données disponibles. Il ne garantit ni le prix de revente, ni
@@ -265,7 +137,7 @@ export function MarketEvidence({
       )}
 
       {comparables.length ? (
-        <div className="mt-14">
+        <div className="mt-10">
           <h3 className="title-row">
             {usesAddressHistory
               ? "Historique des ventes à cette adresse"

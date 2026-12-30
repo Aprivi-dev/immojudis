@@ -40,12 +40,10 @@ type Props = {
 /** Une ligne sous les favoris : le suivi des changements n'est pas inclus dans l'offre. */
 function LockedChanges() {
   return (
-    <section aria-label="Changements des ventes suivies">
+    <section aria-label="Changements de vos favoris">
       <PremiumFeaturePreview
-        compact
         title="Suivez les changements de vos ventes"
         description="Avec l’offre Analyse, les changements détectés sur vos favoris (date, mise à prix, statut de la vente, documents) s’affichent ici."
-        labels={["Date modifiée", "Mise à prix modifiée", "Vente retirée ou adjugée"]}
       />
     </section>
   );
@@ -122,7 +120,7 @@ function AnalysisChanges({
 
   function saleLabel(saleId: string): string {
     const sale = salesById.get(saleId);
-    if (!sale) return "Vente suivie";
+    if (!sale) return "Vente en favori";
     const projections = aiReviewBySaleId[saleId];
     const typeBlocked = getAiReviewFieldResult(
       projections,
@@ -140,19 +138,14 @@ function AnalysisChanges({
 
   return (
     <SplitSection id="favorite-changes-title" title="Changements récents" className="pb-0 lg:pb-0">
-      <p className="text-ink-soft">
-        Ce qui a changé sur vos ventes suivies ces {RECENT_SALE_CHANGE_DAYS} derniers jours.
-      </p>
-
       {pending ? (
-        <p role="status" className="mt-7 text-ink-soft">
+        <p role="status" className="text-ink-soft">
           Chargement des changements de vos ventes…
         </p>
       ) : null}
 
       {query.isError ? (
         <LoadErrorNotice
-          className="mt-7"
           title="Impossible de charger les changements pour le moment."
           detail={userMessage(query.error)}
           onRetry={() => void query.refetch()}
@@ -161,19 +154,18 @@ function AnalysisChanges({
       ) : null}
 
       {!pending && query.data && shown.length === 0 ? (
-        <div className="mt-7 border-t border-rule pt-5">
-          <p className="title-row">Aucun changement détecté</p>
-          <p className="mt-2 text-ink-soft">
-            Aucun changement détecté sur vos favoris ces {RECENT_SALE_CHANGE_DAYS} derniers jours
-            dans les annonces que nous collectons. L’absence de changement affiché n’est pas une
-            garantie : vérifiez la date et le statut auprès de l’avocat poursuivant avant de vous
-            déplacer.
-          </p>
-        </div>
+        <p className="text-ink-soft">
+          Aucun changement détecté sur vos favoris ces {RECENT_SALE_CHANGE_DAYS} derniers jours dans
+          les annonces que nous collectons. L’absence de changement affiché n’est pas une garantie :
+          vérifiez la date et le statut auprès de l’avocat poursuivant avant de vous déplacer.
+        </p>
       ) : null}
 
       {!pending && shown.length > 0 ? (
         <>
+          <p className="text-ink-soft">
+            Ce qui a changé sur vos favoris ces {RECENT_SALE_CHANGE_DAYS} derniers jours.
+          </p>
           <ul className="mt-7 divide-y divide-rule border-y border-rule">
             {shown.map(({ event, label, detail }) => {
               const detectedOn = saleChangeDetectedOn(event.detectedAt);

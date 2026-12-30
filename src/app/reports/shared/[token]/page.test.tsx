@@ -83,9 +83,10 @@ describe("shared report of a sale by offers", () => {
       title: "Rapport vente interactive",
       updatedAt: "2026-10-26",
       sharedAt: null,
-      sale: { startingPrice: 150000 },
+      sale: { startingPrice: 150000, tribunal: "Étude Martin, Bordeaux" },
       analysis: {
         occupancyAnalysis: { available: true },
+        audienceReadinessAnalysis: { available: true },
         opportunity: { acquisitionCosts: { totalCost: 190000 } },
       },
       sourceTrace: [],
@@ -125,14 +126,10 @@ describe("shared report of a sale by offers", () => {
     expect(html).not.toContain("Enchèreplafond");
   });
 
-  it("says « avant toute offre » in the footer of a sale by offers, « avant toute enchère » otherwise", async () => {
-    const disclaimer =
-      "Vérifiez les pièces officielles avec votre avocat ou votre notaire avant toute enchère.";
-    const offers = await offersMarkup({}, disclaimer);
-    expect(offers).toContain("votreavocatouvotrenotaireavanttouteoffre.");
-    expect(offers).not.toContain("avanttouteenchère");
-    const court = await offersMarkup({ regime: "tribunal", label: undefined }, disclaimer);
-    expect(court).toContain("votreavocatouvotrenotaireavanttouteenchère.");
+  it("gives one notice, in the header: the saved one is not repeated at the foot of the page", async () => {
+    const html = await offersMarkup({}, "Avertissement enregistré avant toute enchère.");
+    expect(html).toContain("Vérifiezlespiècesofficiellesavecvotreavocatouvotrenotaire.");
+    expect(html).not.toContain("Avertissementenregistré");
   });
 
   it("keeps the court wording for a report without a regime and does not invent a notice", async () => {
@@ -179,10 +176,10 @@ describe("shared report of a sale by offers", () => {
 });
 
 describe("shared report footer and dead link", () => {
-  it("points the recipient to the example analysis", async () => {
+  it("ends an open report on a single call: the free account", async () => {
     const html = await markupOf();
-    expect(html).toContain("Cetteanalyseaétépréparéeavec");
-    expect(html).toContain('href="/annonce-exemple"');
+    expect(html.match(/<ahref=|<a[^>]*href=/g)).toHaveLength(1);
+    expect(html).toContain("Créeruncompte");
   });
 
   it("explains a link that no longer opens instead of a 404", async () => {
@@ -218,7 +215,7 @@ describe("shared report footer and dead link", () => {
     );
     const open = await markupOf();
     for (const html of [closed, open].map((markup) => markup.replace(/\s/g, ""))) {
-      expect(html).toContain("Créermoncomptegratuit");
+      expect(html).toContain("Créeruncompte");
       expect(html).toContain('href="/login?mode=investor&amp;reason=rapport"');
     }
   });
@@ -320,7 +317,10 @@ describe("shared report notice and score labels (P5, J1)", () => {
   }
 
   it("opens with the dated notice, before any figure", async () => {
-    const html = await noticeMarkup({ generatedAt: "2026-10-02T10:00:00.000Z" });
+    const html = await noticeMarkup({
+      generatedAt: "2026-10-02T10:00:00.000Z",
+      sale: { city: "Bordeaux" },
+    });
     const notice =
       "Rapport indicatif calculé automatiquement le 2 octobre 2026. Ni conseil, ni recommandation d’enchérir ou de faire une offre, ni garantie de prix ou de rendement. Vérifiez les pièces officielles avec votre avocat ou votre notaire.";
     expect(html).toContain(notice);
@@ -338,19 +338,42 @@ describe("shared report notice and score labels (P5, J1)", () => {
     }
   });
 
-  it("derives neutral labels from the scores of a report saved with the old wording", async () => {
+  it("shows neither the scores nor the old wording of a saved report", async () => {
     const html = await noticeMarkup({
       analysis: {
         opportunity: {
           score: 84,
           label: "Très favorable",
-          rentabilityScore: { score: 66, label: "Rendement attractif" },
+          rentabilityScore: { score: 66, label: "Rendement attractif", netYieldPct: 4.2 },
         },
+        valuationAudit: { available: true, score: 71 },
       },
     });
-    expect(html).toContain("84/100 · Score élevé (hypothèses à confirmer)");
-    expect(html).toContain("66/100 · Score moyen (hypothèses à confirmer)");
+    expect(html).toContain("Rendement net estimé");
+    expect(html).not.toContain("/100");
     expect(html).not.toMatch(/Très favorable|Rendement attractif|Très rentable/);
+  });
+
+  it("puts the place, the date, the starting price and the ceiling first, in that order", async () => {
+    const html = await noticeMarkup({
+      sale: { city: "Bordeaux", saleDate: "2027-01-20T09:00:00.000Z", startingPrice: 90_000 },
+      analysis: { opportunity: { estimatedMarketValue: 150_000 } },
+      ceiling: { available: true, maxBid: 120_000 },
+    });
+    const labels = [...html.matchAll(/<p class="text-sm text-ink-soft">([^<]*)<\/p>/g)].map(
+      ([, label]) => label,
+    );
+    expect(labels.slice(0, 5)).toEqual([
+      "Localisation",
+      "Date de vente",
+      "Mise à prix",
+      "Enchère plafond (simulation)",
+      "Valeur médiane estimée",
+    ]);
+  });
+
+  it("does not show the recipient how often the link was opened", async () => {
+    expect(await noticeMarkup({ viewCount: 7 })).not.toContain("Vues du lien");
   });
 });
 
@@ -371,18 +394,17 @@ describe("valeurs absentes du rapport", () => {
     return html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
   }
 
-  it("dit « Non calculé » au lieu d'un prix, d'un zéro ou d'un tiret", async () => {
+  it("masque la case d'une valeur absente, sans prix inventé, zéro ni tiret", async () => {
     const text = await metrics({
       valuationAudit: { available: true, score: null },
       audienceReadinessAnalysis: { available: true },
+      dpe: { available: true, renovationPriority: "unknown" },
+      nearbyServices: { available: true, locationQuality: "missing" },
       opportunity: { rentabilityScore: { available: false, reason: "bien occupé" } },
     });
 
     for (const label of [
       "Échantillon DVF",
-      "Score",
-      "Progression",
-      "Points prioritaires",
       "Écart avec le marché",
       "Valeur médiane estimée",
       "Rendement brut potentiel",
@@ -390,14 +412,29 @@ describe("valeurs absentes du rapport", () => {
       "Cashflow mensuel",
       "Frais estimés",
       "Coût complet",
+      "Documents",
+      "Priorité travaux",
+      "Urgence",
+      "Visites",
     ]) {
-      expect(text, label).toContain(`|${label}|Non calculé|`);
+      expect(text, label).not.toContain(`|${label}|`);
     }
-    // Le même nom que dans le PDF.
-    expect(text).toContain("|Score du dossier|À compléter|");
-    expect(text).toContain("|Score rentabilité|Non calculé (bien occupé)|");
-    expect(text).toContain("|Documents|Non renseigné|");
-    expect(text).not.toMatch(/Prix non communiqué|\|0\/100|\|0 pièce/);
+    // Une occupation ou une surface inconnue change la décision : elle est dite.
+    expect(text).toContain("|Occupation|Non renseignée|");
+    expect(text).toContain("|Surface|Non renseignée|");
+    // Quand une raison est enregistrée, elle est dite.
+    expect(text).toContain("|Rentabilité|Non calculée (bien occupé)|");
+    expect(text).not.toMatch(
+      /Prix non communiqué|0\/100|\|0 pièce|à construire|à enrichir|à qualifier|à géocoder/i,
+    );
+  });
+
+  it("dit pourquoi l'estimation manque quand une raison est enregistrée", async () => {
+    const reason = "La raison enregistrée.";
+    const text = await metrics({
+      opportunity: { estimatedMarketValueNote: reason },
+    });
+    expect(text).toContain(`|Valeur médiane estimée|${reason}|`);
   });
 
   it("accorde les nombres", async () => {
@@ -407,28 +444,22 @@ describe("valeurs absentes du rapport", () => {
         available: true,
         visitDates: Array.from({ length: count }, (_, index) => `visite ${index}`),
       },
-      urbanPlanningAnalysis: {
-        available: true,
-        missingChecks: Array.from({ length: count }, (_, index) => `contrôle ${index}`),
-      },
     });
     expect(await metrics(counts(1))).toMatch(
-      /(?=.*\|Documents\|1 pièce\|)(?=.*\|Visites\|1 mention\|)(?=.*\|Contrôles manquants\|1 point\|)/s,
+      /(?=.*\|Documents\|1 pièce\|)(?=.*\|Visites\|1 mention\|)/s,
     );
     expect(await metrics(counts(2))).toMatch(
-      /(?=.*\|Documents\|2 pièces\|)(?=.*\|Visites\|2 mentions\|)(?=.*\|Contrôles manquants\|2 points\|)/s,
+      /(?=.*\|Documents\|2 pièces\|)(?=.*\|Visites\|2 mentions\|)/s,
     );
   });
 
   it("garde un vrai zéro", async () => {
     const text = await metrics({
       documentsCount: 0,
-      valuationAudit: { available: true, score: 0 },
       opportunity: { rentabilityScore: { cashflowMonthly: 0 } },
     });
 
     expect(text).toContain("|Documents|0 pièce|");
-    expect(text).toContain("|Score|0/100|");
     expect(text).toMatch(/\|Cashflow mensuel\|0\s€\|/);
   });
 });
@@ -440,7 +471,9 @@ describe("shared report rent source", () => {
       updatedAt: "2026-11-09",
       sharedAt: null,
       sale: { startingPrice: 100000 },
-      analysis: { opportunity: { grossYieldPct: 6.2, rentReference } },
+      analysis: {
+        opportunity: { grossYieldPct: 6.2, rentabilityScore: { netYieldPct: 4.1 }, rentReference },
+      },
       sourceTrace: [],
       limitations: [],
     });
@@ -560,7 +593,7 @@ describe("shared report DPE saved before the DPE notice", () => {
   it("renders the DPE section of a report saved without `notice`, with no stray value", async () => {
     const html = await dpeMarkup(savedDpe);
     expect(html).toContain("DPE et diagnostics");
-    expect(html).toContain("Classe DPE structurée");
+    expect(html).toContain("Point de vigilance énergétique à chiffrer.");
     expect(html).not.toContain("ADEME");
     expect(html).not.toMatch(/undefined|null|NaN/);
   });
@@ -625,64 +658,70 @@ describe("shared report market gap", () => {
   it("shows the current phrases of a report saved before their renaming, never « décote »", async () => {
     const { buildPublicSharedPropertyReport } =
       await vi.importActual<typeof import("@/lib/property-reports")>("@/lib/property-reports");
-    mocks.report.mockResolvedValue(
-      buildPublicSharedPropertyReport({
-        id: "report-old",
-        report_kind: "opportunity",
-        report_snapshot: {
-          plan: "analyse",
-          sale: { city: "Bordeaux" },
-          analysis: {
-            valuationAudit: {
-              available: true,
-              checkpoints: [
-                {
-                  key: "deviation",
-                  label: "Décote vs marché",
-                  status: "missing",
-                  detail: "Mise à prix, surface ou médiane incomplète.",
-                  action: "Compléter ces données avant de qualifier la décote apparente.",
-                },
-              ],
-              decisionImpact:
-                "Utiliser la médiane comme repère, mais appliquer une décote de prudence avant le plafond.",
-              nextActions: ["Compléter ces données avant de qualifier la décote apparente."],
-              limitations: ["Sans référence marché, toute décote apparente reste indicative."],
-            },
-            renovationAnalysis: {
-              available: true,
-              decisionImpact:
-                "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber toute la décote.",
-            },
-            neighborhoodAnalysis: {
-              available: true,
-              decisionImpact:
-                "Croiser marché, services, façade/rue et signaux source pour ajuster décote, liquidité et stratégie de plafond.",
-            },
+    const report = buildPublicSharedPropertyReport({
+      id: "report-old",
+      report_kind: "opportunity",
+      report_snapshot: {
+        plan: "analyse",
+        sale: { city: "Bordeaux" },
+        analysis: {
+          valuationAudit: {
+            available: true,
+            checkpoints: [
+              {
+                key: "deviation",
+                label: "Décote vs marché",
+                status: "missing",
+                detail: "Mise à prix, surface ou médiane incomplète.",
+                action: "Compléter ces données avant de qualifier la décote apparente.",
+              },
+            ],
+            decisionImpact:
+              "Utiliser la médiane comme repère, mais appliquer une décote de prudence avant le plafond.",
+            nextActions: ["Compléter ces données avant de qualifier la décote apparente."],
+            limitations: ["Sans référence marché, toute décote apparente reste indicative."],
           },
-          sourceTraceability: { entries: [], limitations: [], complianceNotice: "Notice" },
+          renovationAnalysis: {
+            available: true,
+            decisionImpact:
+              "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber toute la décote.",
+          },
+          neighborhoodAnalysis: {
+            available: true,
+            decisionImpact:
+              "Croiser marché, services, façade/rue et signaux source pour ajuster décote, liquidité et stratégie de plafond.",
+          },
         },
-        market_snapshot: {},
-        environmental_snapshot: null,
-        ceiling_snapshot: { available: false },
-        shared_at: null,
-        share_expires_at: null,
-        share_view_count: 0,
-        updated_at: "2026-11-01T10:00:00.000Z",
-      }),
-    );
+        sourceTraceability: { entries: [], limitations: [], complianceNotice: "Notice" },
+      },
+      market_snapshot: {},
+      environmental_snapshot: null,
+      ceiling_snapshot: { available: false },
+      shared_at: null,
+      share_expires_at: null,
+      share_view_count: 0,
+      updated_at: "2026-11-01T10:00:00.000Z",
+    });
+    mocks.report.mockResolvedValue(report);
     const html = renderToStaticMarkup(
       await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
     );
 
     for (const phrase of [
       "Action : Compléter ces données avant de comparer la mise à prix à la médiane DVF.",
-      "Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.",
       "Sans référence marché, tout écart avec le marché reste indicatif.",
+    ]) {
+      expect(html).toContain(phrase);
+    }
+    // Phrases servies par l'API, que la page n'affiche pas.
+    const served = JSON.stringify(report);
+    for (const phrase of [
+      "Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.",
       "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
       "Croiser marché, services, façade/rue et signaux source pour ajuster valeur, liquidité et stratégie de plafond.",
     ]) {
-      expect(html).toContain(phrase);
+      expect(served).toContain(phrase);
+      expect(html).not.toContain(phrase);
     }
     expect(html).not.toMatch(/décote/i);
   });

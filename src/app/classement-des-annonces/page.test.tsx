@@ -69,7 +69,7 @@ describe("page « Comment sont classées les annonces ? »", () => {
     const section = screen.getByRole("region", { name: "Les autres tris" });
     // Les trois textes validés, mot pour mot.
     expect(section.querySelector("p")?.textContent).toBe(
-      "Depuis la liste de résultats, vous pouvez trier à tout moment par l’un de ces critères. Contrairement à l’ordre par défaut, les tris par date, prix, surface et score d’investissement rangent les annonces selon ce seul critère, que leur position sur la carte soit connue ou non. Les annonces auxquelles l’information manque (pas de prix, pas de date, pas de surface…) viennent en dernier. À égalité, un départage technique maintient le même ordre d’une page à l’autre. Certains tris demandent un compte connecté ou une offre, comme indiqué ci-dessous.",
+      "Depuis la liste de résultats, vous pouvez trier à tout moment par l’un de ces critères. Contrairement à l’ordre par défaut, les tris par date, prix, surface et score d’investissement rangent les annonces selon ce seul critère, que leur position sur la carte soit connue ou non. Les annonces auxquelles l’information manque (pas de prix, pas de date, pas de surface…) viennent en dernier. À égalité, l’ordre reste le même d’une page à l’autre. Certains tris demandent un compte connecté ou une offre, comme indiqué ci-dessous.",
     );
     const items = within(section)
       .getAllByRole("listitem")
@@ -108,9 +108,6 @@ describe("page « Comment sont classées les annonces ? »", () => {
     const text = (section.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain(
       "repère calculé automatiquement par Immojudis, sur des critères publics",
-    );
-    expect(text).toContain(
-      "pour signaler les ventes qui remplissent deux conditions chiffrées, calculées sur les données disponibles",
     );
     expect(text).not.toMatch(/nettement sous la valeur|achat probable/);
     expect(text).toContain("ni un conseil, ni une recommandation d’acheter");
@@ -153,9 +150,7 @@ describe("page « Comment sont classées les annonces ? »", () => {
       name: keepPunctuation("Le repère « Annonce bien renseignée »"),
     });
     expect(section.textContent).toContain("pas leur exactitude");
-    expect(section.textContent).toContain(
-      "Ce n’est ni une vérification ni une garantie d’exactitude.",
-    );
+    expect(section.textContent).toContain("reportez-vous aux pièces officielles");
     expect(section.textContent).toContain("au moins 40 sur 100");
     expect(section.textContent).not.toContain("Fiche détaillée");
   });
@@ -185,7 +180,14 @@ describe("page « Comment sont classées les annonces ? »", () => {
     const origin = screen.getByRole("region", {
       name: keepPunctuation("D’où viennent les annonces ?"),
     });
-    expect(origin.textContent).toContain("ne garantit pas leur exactitude");
+    expect((origin.textContent ?? "").replace(/\s+/g, " ")).toContain(
+      "ne garantit pas leur exactitude",
+    );
+    expect(
+      within(origin)
+        .getByRole("link", { name: "la couverture et la fraîcheur des données" })
+        .getAttribute("href"),
+    ).toBe("/couverture");
     const end = screen.getByRole("region", {
       name: keepPunctuation("Quand une annonce n’est-elle plus affichée ?"),
     });

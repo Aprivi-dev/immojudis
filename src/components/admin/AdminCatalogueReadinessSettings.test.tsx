@@ -66,12 +66,15 @@ describe("AdminCatalogueReadinessSettings (onglet Réglages)", () => {
     expect(screen.queryByRole("button", { name: /le filtre/ })).toBeNull();
   });
 
-  it("bascule le filtre avec la même action qu'avant", async () => {
+  it("bascule le filtre après confirmation, avec la même action qu'avant", async () => {
     mocks.fetch.mockResolvedValue(overview(true));
     mocks.action.mockResolvedValue({});
     renderWithClient(<AdminCatalogueReadinessSettings />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Désactiver le filtre" }));
+    await screen.findByRole("dialog", { name: "Désactiver le filtre ?" });
+    expect(mocks.action).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Désactiver" }));
 
     await waitFor(() => expect(mocks.action).toHaveBeenCalledTimes(1));
     expect(mocks.action.mock.calls[0][0]).toEqual({ action: "set_enforcement", enabled: false });

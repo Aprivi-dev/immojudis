@@ -214,7 +214,7 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
     fireEvent.click(screen.getByRole("button", { name: "Voir sur la carte" }));
     expect(pushStateCalls()).toEqual(["/sales?map=true"]);
     // Le bouton « Liste » de la carte plein écran, pas celui de la bascule de vue derrière elle.
-    const map = await screen.findByRole("dialog", { name: "Carte des annonces" });
+    const map = await screen.findByRole("dialog", { name: "Carte des ventes" });
 
     // Le bouton « Liste » défait l'entrée ajoutée au lieu d'en empiler une.
     fireEvent.click(within(map).getByRole("button", { name: "Liste" }));
@@ -227,7 +227,7 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
   it("referme une carte ouverte par son adresse sans quitter la page", async () => {
     renderSales("/sales?map=true", { desktop: false });
     const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
-    const map = await screen.findByRole("dialog", { name: "Carte des annonces" });
+    const map = await screen.findByRole("dialog", { name: "Carte des ventes" });
     fireEvent.click(within(map).getByRole("button", { name: "Liste" }));
     expect(back).not.toHaveBeenCalled();
     expect(replaceStateCalls().at(-1)).toBe("/sales");
@@ -236,13 +236,13 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
   it("rouvre la liste quand « Retour » enlève ?map=true de l'adresse", async () => {
     renderSales("/sales", { desktop: false });
     fireEvent.click(screen.getByRole("button", { name: "Voir sur la carte" }));
-    const map = await screen.findByRole("dialog", { name: "Carte des annonces" });
+    const map = await screen.findByRole("dialog", { name: "Carte des ventes" });
     expect(within(map).getByRole("button", { name: "Liste" })).toBeTruthy();
     act(() => {
       window.history.replaceState(null, "", "/sales");
     });
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Carte des annonces" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Carte des ventes" })).toBeNull(),
     );
   });
 });
@@ -275,7 +275,7 @@ describe("/sales : compte en cours de vérification", () => {
   it("n'envoie pas vers la connexion et le dit, pour « Créer une alerte »", () => {
     state.auth = { user: null, loading: true };
     renderSales("/sales");
-    fireEvent.click(screen.getByRole("button", { name: "Créer une alerte sur cette recherche" }));
+    fireEvent.click(screen.getByRole("button", { name: "Créer une alerte" }));
     expect(state.toast.message).toHaveBeenCalledWith(
       "Vérification de votre compte en cours. Réessayez dans un instant.",
     );
@@ -285,7 +285,7 @@ describe("/sales : compte en cours de vérification", () => {
   it("n'envoie pas vers la connexion et le dit, pour « Exporter en CSV »", () => {
     state.auth = { user: null, loading: true };
     renderSales("/sales");
-    fireEvent.click(screen.getByRole("button", { name: "Exporter en CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Exporter en CSV (offre Analyse)" }));
     expect(state.toast.message).toHaveBeenCalledWith(
       "Vérification de votre compte en cours. Réessayez dans un instant.",
     );
@@ -294,7 +294,7 @@ describe("/sales : compte en cours de vérification", () => {
 
   it("envoie le visiteur sans compte vers la connexion, une fois la vérification terminée", () => {
     renderSales("/sales");
-    fireEvent.click(screen.getByRole("button", { name: "Exporter en CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Exporter en CSV (offre Analyse)" }));
     expect(state.toast.message).not.toHaveBeenCalled();
     expect(state.router.push).toHaveBeenCalledWith(expect.stringContaining("/login?"));
   });
@@ -350,7 +350,7 @@ describe("/sales : rafraîchissements", () => {
     const indicator = screen.getByTestId("results-refreshing");
     expect(indicator.textContent).toBe("");
     // Dans la ligne du compteur de la barre de liste.
-    expect(indicator.closest("p")!.textContent).toMatch(/annonces/);
+    expect(indicator.closest("p")!.textContent).toMatch(/ventes/);
 
     await act(async () => finish(sales));
     await waitFor(() => expect(screen.queryByTestId("results-refreshing")).toBeNull());

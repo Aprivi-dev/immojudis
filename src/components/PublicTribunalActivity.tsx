@@ -1,11 +1,10 @@
 import Link from "next/link";
+import ChevronRight from "lucide-react/dist/esm/icons/chevron-right.js";
 import Search from "lucide-react/dist/esm/icons/search.js";
 import { TribunalFinder, type TribunalFinderRow } from "@/app/tribunaux/tribunal-finder";
-import { PointStrip } from "@/components/PointStrip";
 import { departmentFromCode } from "@/lib/department-pages";
 import { formatDayMonth, formatPrice } from "@/lib/format";
 import { pathWithSearch } from "@/lib/navigation";
-import type { PointGrid } from "@/lib/point-grid";
 import {
   publicTribunalTotals,
   tribunalPriceFigure,
@@ -20,10 +19,7 @@ const FIRST_ROWS = 15;
 
 /** Comment lire la colonne « Mise à prix » (seuils de `tribunalPriceFigure`). */
 const PRICE_RULE =
-  "La mise à prix n’est publiée qu’avec assez de ventes chiffrées : « — » sous 5, la fourchette observée (minimum et maximum) de 5 à 9, la médiane à partir de 10. Maisons, appartements et autres biens y sont réunis : l’écart entre deux tribunaux peut venir du type des biens mis en vente.";
-
-/** Une vente à venir, un point : quatre rangées. */
-const COUNT_GRID: PointGrid = { rows: 4, size: 5, gap: 2 };
+  "Mise à prix : médiane à partir de 10 ventes, fourchette de 5 à 9, « — » en dessous. Tous types de biens confondus.";
 
 function formatCount(value: number): string {
   return new Intl.NumberFormat("fr-FR").format(value);
@@ -38,26 +34,32 @@ function mix(item: PublicTribunalActivity): string {
     item.otherCount ? `${item.otherCount} autre${item.otherCount > 1 ? "s" : ""}` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 /** La mise à prix d'un tribunal : « — » sous 5 ventes chiffrées, fourchette de 5 à 9, médiane dès 10. */
 function PriceCell({ figure }: { figure: TribunalPriceFigure }) {
-  if (figure.kind === "median") return <>{formatPrice(figure.median)}</>;
+  const sample = tribunalSampleLabel(figure.sampleSize);
+  if (figure.kind === "median") {
+    return (
+      <>
+        {formatPrice(figure.median)}
+        <span className="block text-sm font-normal text-ink-soft">sur {sample}</span>
+      </>
+    );
+  }
   if (figure.kind === "range") {
     return (
       <>
         {formatPrice(figure.min)} – {formatPrice(figure.max)}
-        <span className="block text-sm font-normal text-ink-soft">fourchette observée</span>
+        <span className="block text-sm font-normal text-ink-soft">fourchette sur {sample}</span>
       </>
     );
   }
   return (
     <>
-      <span aria-label="Non publiée">—</span>
-      <span className="block text-sm font-normal text-ink-soft sm:hidden">
-        {tribunalSampleLabel(figure.sampleSize)}
-      </span>
+      <span aria-hidden>—</span>
+      <span className="sr-only">Non publiée</span>
     </>
   );
 }
@@ -99,31 +101,22 @@ function Row({
       <th scope="row" className="py-4 pr-2 sm:pr-4 text-left font-normal">
         <Link
           href={pagePaths.get(item.code) ?? pathWithSearch("/sales", { tribunal: item.searchName })}
-          className="title-row underline-offset-4 hover:underline"
+          className="group flex items-center gap-1.5"
         >
-          {item.name}
+          <span className="title-row underline-offset-4 group-hover:underline">{item.name}</span>{" "}
+          {item.department ? <span className="text-ink-soft">({item.department})</span> : null}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-soft" />
         </Link>
-        {item.department ? <span className="ml-1.5 text-ink-soft">({item.department})</span> : null}
         <span className="block text-sm font-normal text-ink-soft sm:hidden">
-          Audience le {formatDayMonth(item.nextSaleDate)} · {mix(item)}
+          Audience le {formatDayMonth(item.nextSaleDate)}, {mix(item)}
         </span>
       </th>
       {/* Un seul lien par ligne : le nom, vers la page du tribunal (qui renvoie à la recherche). */}
       <td className="py-4 pr-2 text-right text-lg font-semibold tabular-nums sm:pr-4">
-        <span className="flex items-center justify-end gap-4">
-          <PointStrip
-            segments={[{ points: item.upcomingCount }]}
-            grid={COUNT_GRID}
-            className="hidden text-gold lg:block"
-          />
-          {formatCount(item.upcomingCount)}
-        </span>
+        {formatCount(item.upcomingCount)}
       </td>
       <td className="hidden whitespace-nowrap py-4 pr-4 text-right sm:table-cell">
         {formatDayMonth(item.nextSaleDate)}
-      </td>
-      <td className="hidden py-4 pr-4 text-right tabular-nums sm:table-cell">
-        {formatCount(figure.sampleSize)}
       </td>
       <td className="py-4 text-right font-semibold tabular-nums sm:pr-8 sm:whitespace-nowrap">
         <PriceCell figure={figure} />
@@ -146,9 +139,6 @@ function Head() {
         </th>
         <th scope="col" className="hidden pb-3 pr-4 text-right font-normal sm:table-cell">
           Prochaine audience
-        </th>
-        <th scope="col" className="hidden pb-3 pr-4 text-right font-normal sm:table-cell">
-          Ventes chiffrées (n)
         </th>
         <th scope="col" className="pb-3 text-right font-normal sm:pr-8">
           Mise à prix
@@ -187,35 +177,24 @@ export function PublicTribunalActivitySection({
   return (
     <section
       aria-labelledby="public-tribunal-activity-title"
-      className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
+      className="border-t border-rule px-(--page-gutter) py-10 lg:py-14"
     >
-      <div className="grid gap-x-20 gap-y-6 lg:grid-cols-[1fr_1.25fr]">
-        <div>
-          <h2 id="public-tribunal-activity-title" className="title-section">
-            {heading}
-          </h2>
-          <p className="mt-4 text-sm text-ink-soft">Accès libre · mis à jour chaque heure</p>
-        </div>
-        <div className="grid max-w-[46rem] gap-4 text-ink-soft">
+      <h2 id="public-tribunal-activity-title" className="title-section">
+        {heading}
+      </h2>
+      <div className="mt-4 grid max-w-[46rem] gap-2 text-ink-soft">
+        <p>{PRICE_RULE}</p>
+        {adjudicationStatisticsEnabled ? (
           <p>
-            Le volume d’audiences, la prochaine date et la mise à prix des biens annoncés, tribunal
-            par tribunal.
-            {adjudicationStatisticsEnabled
-              ? " Les prix d’adjudication et les résultats des ventes passées sont réservés à l’offre Analyse."
-              : null}{" "}
-            Les audiences des prochains jours sont réunies sur{" "}
-            <Link href="/audiences-a-venir" className="font-semibold text-gold-text underline">
-              la page des audiences à venir
-            </Link>
-            .
+            Les prix d’adjudication et les résultats des ventes passées sont réservés à l’offre
+            Analyse.
           </p>
-          {/* La règle de lecture : en clair sur ordinateur, dans un dépliant sur mobile (n° 44). */}
-          <p className="hidden sm:block">{PRICE_RULE}</p>
-          <details className="border-b border-rule sm:hidden">
-            <summary className="ruled-link text-foreground">Comment lire la mise à prix</summary>
-            <p className="pb-4">{PRICE_RULE}</p>
-          </details>
-        </div>
+        ) : null}
+        <p>
+          <Link href="/audiences-a-venir" className="font-semibold text-gold-text underline">
+            Audiences des 30 prochains jours
+          </Link>
+        </p>
       </div>
       <TribunalFinder
         rows={finderRows(items, pagePaths)}

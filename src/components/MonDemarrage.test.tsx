@@ -80,7 +80,7 @@ describe("MonDemarrage", () => {
     renderCard();
 
     const card = await screen.findByTestId("mon-demarrage");
-    expect(card.textContent).toContain("Suivre une vente");
+    expect(card.textContent).toContain("Ajouter une vente aux favoris");
     expect(card.textContent).toContain("Noter mon statut ou mon plafond");
     expect(card.textContent).not.toContain("Recevoir un rappel d’audience");
     expect(card.textContent).toContain("À faire : ");
@@ -112,7 +112,7 @@ describe("MonDemarrage", () => {
 
     const card = await screen.findByTestId("mon-demarrage");
     expect(card.textContent).toContain(
-      "Le plafond (enchère plafond) n’existe que pour les ventes au tribunal ; le statut vaut pour toute vente suivie.",
+      "Le plafond (enchère plafond) n’existe que pour les ventes au tribunal ; le statut vaut pour tous vos favoris.",
     );
     expect(card.textContent).not.toContain("offre plafond");
   });
@@ -127,7 +127,7 @@ describe("MonDemarrage", () => {
     expect(card.textContent).not.toMatch(/toutes les ventes/i);
   });
 
-  it("coche « Suivre une vente » dès un favori et ouvre « Mon dossier » (ancre #mon-dossier) de ce favori", async () => {
+  it("coche « Ajouter une vente aux favoris » dès un favori et ouvre « Mon dossier » (ancre #mon-dossier) de ce favori", async () => {
     serveFavorites([{ sale_id: "sale-1", personal_status: null, bid_ceiling_eur: null }]);
     renderCard();
 

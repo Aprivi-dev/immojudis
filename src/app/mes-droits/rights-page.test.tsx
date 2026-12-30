@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -12,8 +12,14 @@ vi.mock("@/lib/client-api", () => ({
   fetchPrivacyRequests: mocks.fetchPrivacyRequests,
   createPrivacyRequestClient: mocks.createPrivacyRequestClient,
 }));
+// L'adresse vient du routeur : pendant une navigation interne, `window.location` est encore l'ancienne.
+const address = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(address.search),
+}));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+import { ACCOUNT_REMOVAL_REQUEST_HREF } from "@/lib/privacy-request-types";
 import { RightsPage } from "./rights-page";
 
 function renderPage() {
@@ -84,12 +90,31 @@ describe("/mes-droits (repasse n° 6 et 14)", () => {
     );
   });
 
-  it("annonce une erreur de suivi en bandeau d'alerte", async () => {
-    mocks.fetchPrivacyRequests.mockRejectedValue(new Error("Suivi indisponible"));
+  it("dit un suivi non chargé, sans annoncer « aucune demande », et le relit", async () => {
+    mocks.fetchPrivacyRequests.mockRejectedValueOnce(new Error("Suivi indisponible"));
     renderPage();
 
     const alert = await screen.findByRole("alert");
     expect(alert.className).toContain("text-danger");
+    expect(screen.queryByText("Aucune demande enregistrée.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByText("Aucune demande enregistrée.")).toBeTruthy();
+  });
+
+  it("s'ouvre sur l'accès, ou sur la nature que l'adresse demande", () => {
+    const chosen = () =>
+      (screen.getByRole("combobox", { name: "Nature de la demande" }) as HTMLSelectElement).value;
+    renderPage();
+    expect(chosen()).toBe("access");
+    cleanup();
+    address.search = new URL(ACCOUNT_REMOVAL_REQUEST_HREF, "https://example.test").search;
+    renderPage();
+    expect(chosen()).toBe("erasure");
+    cleanup();
+    address.search = "?demande=inconnue";
+    renderPage();
+    expect(chosen()).toBe("access");
+    address.search = "";
   });
 });
 
@@ -129,12 +154,11 @@ describe("/mes-droits : la rétractation passe par « Renoncer au contrat »", (
   it("décrit la page sans rétractation et renvoie vers la page dédiée en tête", () => {
     renderPage();
     expect(document.body.textContent).toContain(
-      "Déposez une demande sur vos données personnelles. L’authentification établit votre identité de compte ; aucune pièce d’identité n’est demandée sauf doute raisonnable. Une réponse ou une information sur la suite est fournie dans un délai maximal d’un mois.",
+      "Déposez une demande sur vos données personnelles. Une réponse ou une information sur la suite vous est donnée dans un délai maximal d’un mois ; aucune pièce d’identité n’est demandée sauf doute raisonnable.",
     );
     const notice = screen.getByTestId("rights-withdrawal");
     expect(notice.textContent).toBe(
-      "Vous voulez vous rétracter d’un abonnement ou d’un achat ? Renoncer au contrat ici" +
-        "Les rétractations envoyées restent visibles ci-dessous, dans le suivi des demandes.",
+      "Vous voulez vous rétracter d’un abonnement ou d’un achat ? Renoncer au contrat ici",
     );
     expect(screen.getByRole("link", { name: "Renoncer au contrat ici" }).getAttribute("href")).toBe(
       "/renoncer-au-contrat",

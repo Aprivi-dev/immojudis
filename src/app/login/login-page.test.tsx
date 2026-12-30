@@ -50,6 +50,8 @@ import { rememberedSaleForSignup, rememberSaleForSignup } from "@/lib/signup-ret
 import { HOSTILE_LOCAL_LOOKING_PATHS, VALID_LOCAL_PATHS } from "@/test/open-redirect-cases";
 import { LoginPage } from "./login-page";
 
+const passwordField = () => screen.getByLabelText("Mot de passe", { selector: "input" });
+
 function fillName(first = "Claire", last = "Martin") {
   fireEvent.change(screen.getByLabelText("Prénom"), { target: { value: first } });
   fireEvent.change(screen.getByLabelText("Nom"), { target: { value: last } });
@@ -105,7 +107,7 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "nouvel.utilisateur@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "un-mot-de-passe-solide" },
     });
     fillName();
@@ -129,13 +131,13 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "deja.inscrit@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "un-mot-de-passe-solide" },
     });
     fillName();
     fireEvent.click(screen.getByRole("button", { name: /Créer mon compte gratuit/ }));
     await waitFor(() => expect(mocks.signUp).toHaveBeenCalledTimes(1));
-    await screen.findByText(/Un compte existe déjà avec cette adresse/);
+    await screen.findByRole("heading", { name: "Un compte existe déjà" });
     expect(mocks.track).not.toHaveBeenCalled();
   });
 
@@ -143,7 +145,7 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "nouvel.utilisateur@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "un-mot-de-passe-solide" },
     });
   }
@@ -218,7 +220,7 @@ describe("login page", () => {
       mocks.signIn.mockResolvedValue({ error: null });
       render(<LoginPage />);
       const email = screen.getByPlaceholderText("vous@exemple.fr") as HTMLInputElement;
-      const password = screen.getByPlaceholderText("Votre mot de passe") as HTMLInputElement;
+      const password = passwordField() as HTMLInputElement;
       typeWithoutEvent(email, "  avant.hydratation@example.test ");
       typeWithoutEvent(password, " mot de passe ");
       // Un rendu de la page (ici, afficher le mot de passe) ne vide pas les champs.
@@ -249,10 +251,7 @@ describe("login page", () => {
         "Cabinet Martin",
       );
       typeWithoutEvent(screen.getByPlaceholderText("vous@exemple.fr"), " claire@example.test ");
-      typeWithoutEvent(
-        screen.getByPlaceholderText("12 caractères minimum"),
-        "un-mot-de-passe-solide",
-      );
+      typeWithoutEvent(passwordField(), "un-mot-de-passe-solide");
       fireEvent.click(screen.getByRole("button", { name: "Demander mon accès pro" }));
       await waitFor(() => expect(mocks.signUp).toHaveBeenCalledTimes(1));
       const { email, password, options } = mocks.signUp.mock.calls[0][0];
@@ -272,15 +271,13 @@ describe("login page", () => {
         "claire@example.test",
       );
       expect((screen.getByLabelText("Prénom") as HTMLInputElement).value).toBe(" Claire ");
-      expect((screen.getByPlaceholderText("12 caractères minimum") as HTMLInputElement).value).toBe(
-        "",
-      );
+      expect((passwordField() as HTMLInputElement).value).toBe("");
     });
 
     it("refuse une adresse ou un mot de passe vide et le dit sur le champ", async () => {
       render(<LoginPage />);
       const email = screen.getByPlaceholderText("vous@exemple.fr");
-      const password = screen.getByPlaceholderText("Votre mot de passe");
+      const password = passwordField();
       const form = email.closest("form")!;
       // `submit` direct : dans un navigateur, la validation native `required` bloque déjà ce cas.
       typeWithoutEvent(email, "   ");
@@ -320,7 +317,7 @@ describe("login page", () => {
     render(<LoginPage />);
     expect(screen.queryByText("Compte Découverte")).toBeNull();
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.textContent).toBe("Explorer gratuitement");
+    expect(heading.textContent).toBe("Créer un compte gratuit");
     const description = heading.nextElementSibling as HTMLElement;
     expect(description.textContent).toContain("Compte Découverte : consultez les fiches");
     const promise = screen.getByTestId("login-free-promise");
@@ -351,30 +348,13 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "nouvel.utilisateur@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "un-mot-de-passe-solide" },
     });
     fillName();
     fireEvent.click(screen.getByRole("button", { name: /Créer mon compte gratuit/ }));
     await waitFor(() => expect(mocks.track).toHaveBeenCalledTimes(1));
     expect(mocks.track).toHaveBeenCalledWith("signup_submitted", { entry: "exemple" });
-  });
-
-  it("explains the detour from the fees simulator and counts it as the origin of the sign-up", async () => {
-    mocks.search = { mode: "investor", reason: "simulateur" };
-    mocks.signUp.mockResolvedValue({ error: null });
-    render(<LoginPage />);
-    expect(screen.getByText(/pour appliquer ce calcul de frais à une vente réelle/)).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
-      target: { value: "nouvel.utilisateur@example.test" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
-      target: { value: "un-mot-de-passe-solide" },
-    });
-    fillName();
-    fireEvent.click(screen.getByRole("button", { name: /Créer mon compte gratuit/ }));
-    await waitFor(() => expect(mocks.track).toHaveBeenCalledTimes(1));
-    expect(mocks.track).toHaveBeenCalledWith("signup_submitted", { entry: "simulateur" });
   });
 
   describe("« S'inscrire » de l'en-tête : la fiche consultée dans l'onglet (sessionStorage)", () => {
@@ -386,7 +366,7 @@ describe("login page", () => {
       fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
         target: { value: "nouvel.utilisateur@example.test" },
       });
-      fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+      fireEvent.change(passwordField(), {
         target: { value: "un-mot-de-passe-solide" },
       });
       fillName();
@@ -411,7 +391,7 @@ describe("login page", () => {
         fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
           target: { value: "quelquun@example.test" },
         });
-        fireEvent.change(screen.getByPlaceholderText("Votre mot de passe"), {
+        fireEvent.change(passwordField(), {
           target: { value: "un-mot-de-passe-solide" },
         });
         const submit = screen
@@ -473,7 +453,7 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "quelquun@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Votre mot de passe"), {
+    fireEvent.change(passwordField(), {
       target: { value: "mauvais-mot-de-passe" },
     });
     const submit = screen
@@ -508,13 +488,20 @@ describe("login page", () => {
     render(<LoginPage />);
     expect(screen.queryByTestId("login-professional-column")).toBeNull();
     expect(screen.getByText("Préparez votre achat aux enchères.")).toBeTruthy();
+    cleanup();
+
+    // À qui se connecte, aucune offre à vendre.
+    mocks.search = {};
+    render(<LoginPage />);
+    expect(screen.queryByText("Préparez votre achat aux enchères.")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Se connecter");
   });
 
   it("relie l'erreur aux champs email et mot de passe (aria-invalid, aria-describedby)", async () => {
     mocks.signIn.mockResolvedValue({ error: new Error("Invalid login credentials") });
     render(<LoginPage />);
     const email = screen.getByPlaceholderText("vous@exemple.fr");
-    const password = screen.getByPlaceholderText("Votre mot de passe");
+    const password = passwordField();
     expect(email.getAttribute("aria-invalid")).toBeNull();
     expect(password.getAttribute("aria-describedby")).toBeNull();
     fireEvent.change(email, { target: { value: "quelquun@example.test" } });
@@ -537,15 +524,13 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "a@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "123456789012" },
     });
     fillName();
     fireEvent.click(screen.getByRole("button", { name: /Créer mon compte gratuit/ }));
     const alert = await screen.findByRole("alert");
-    const description = screen
-      .getByPlaceholderText("12 caractères minimum")
-      .getAttribute("aria-describedby");
+    const description = passwordField().getAttribute("aria-describedby");
     expect(description).toContain("login-password-rule");
     expect(description).toContain(alert.id);
   });
@@ -561,7 +546,7 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "a@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "un-mot-de-passe-solide" },
     });
     fillName();
@@ -582,7 +567,7 @@ describe("login page", () => {
     fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
       target: { value: "a@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+    fireEvent.change(passwordField(), {
       target: { value: "un-mot-de-passe-solide" },
     });
     fillName();
@@ -607,7 +592,7 @@ describe("login page", () => {
 
   it("lets visitors reveal the password they typed", () => {
     render(<LoginPage />);
-    const field = screen.getByPlaceholderText("Votre mot de passe") as HTMLInputElement;
+    const field = passwordField() as HTMLInputElement;
     expect(field.type).toBe("password");
     const toggle = screen.getByRole("button", { name: "Afficher le mot de passe" });
     // Le libellé change avec l'état : pas d'aria-pressed en plus (double signal).
@@ -696,7 +681,7 @@ describe("login page", () => {
         fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
           target: { value: "nouvel.utilisateur@example.test" },
         });
-        fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+        fireEvent.change(passwordField(), {
           target: { value: "un-mot-de-passe-solide" },
         });
         fillName();
@@ -815,21 +800,6 @@ describe("login page", () => {
     );
   });
 
-  it("explique le détour depuis le simulateur de frais", () => {
-    mocks.search = { mode: "investor", reason: "simulateur" };
-    const { unmount } = render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
-    );
-    unmount();
-
-    mocks.search = { reason: "simulateur" };
-    render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Connectez-vous pour appliquer ce calcul de frais à une vente réelle.",
-    );
-  });
-
   it("l'export n'est pas promis au compte gratuit", () => {
     mocks.search = { mode: "investor", reason: "export" };
     const { unmount } = render(<LoginPage />);
@@ -921,16 +891,14 @@ describe("login page", () => {
     expect(
       screen.getAllByRole("button", { name: "Se connecter" })[0].getAttribute("aria-pressed"),
     ).toBe("false");
-    const field = screen.getByPlaceholderText("12 caractères minimum");
+    const field = passwordField();
     const rule = document.getElementById(field.getAttribute("aria-describedby")!);
     expect(rule?.textContent).toMatch(/Au moins 12 caractères/);
   });
 
   it("n'affiche pas la règle des 12 caractères en connexion", () => {
     render(<LoginPage />);
-    expect(
-      screen.getByPlaceholderText("Votre mot de passe").getAttribute("aria-describedby"),
-    ).toBeNull();
+    expect(passwordField().getAttribute("aria-describedby")).toBeNull();
   });
 
   it("emploie « enchère plafond » et « offre plafond » au singulier", () => {
@@ -1004,7 +972,7 @@ describe("login page", () => {
       fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
         target: { value: "claire@example.test" },
       });
-      fireEvent.change(screen.getByPlaceholderText("Votre mot de passe"), {
+      fireEvent.change(passwordField(), {
         target: { value: "un-mot-de-passe-solide" },
       });
       fireEvent.click(document.querySelector("button[type=submit]")!);
@@ -1071,7 +1039,7 @@ describe("login page", () => {
       fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
         target: { value: "nouvelle@example.test" },
       });
-      fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+      fireEvent.change(passwordField(), {
         target: { value: "un-mot-de-passe-solide" },
       });
       fillName();
@@ -1131,13 +1099,24 @@ describe("login page", () => {
       );
     });
 
-    it("signale un compte existant quand la réponse ne crée aucune identité", async () => {
+    it("signale un compte existant, et propose de s'y connecter, quand la réponse ne crée aucune identité", async () => {
       const panel = await signUpWithoutSession({ id: "u1", identities: [] });
-      expect(panel.textContent).toContain("Un compte existe déjà avec cette adresse.");
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Un compte existe déjà");
+      expect(panel.textContent).toContain("nouvelle@example.test est déjà inscrite");
       expect(panel.textContent).not.toContain("Un email de confirmation a été envoyé");
       // Aucun email n'est parti : renvoyer n'aurait aucun effet.
       expect(screen.queryByRole("button", { name: /Renvoyer l'email/ })).toBeNull();
-      expect(screen.getByTestId("signup-help")).toBeTruthy();
+      expect(screen.queryByTestId("signup-help")).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Réinitialiser mon mot de passe" }).getAttribute("href"),
+      ).toBe("/mot-de-passe-oublie");
+      const login = screen.getByRole("button", { name: "Se connecter" });
+      expect(login.className).toContain("bg-brand-navy");
+      fireEvent.click(login);
+      expect(mocks.replace).toHaveBeenLastCalledWith("/login?redirect=%2Fsales%3Fcity%3DLyon");
+      expect((screen.getByPlaceholderText("vous@exemple.fr") as HTMLInputElement).value).toBe(
+        "nouvelle@example.test",
+      );
     });
 
     it("garde le panneau de confirmation quand l'utilisateur a bien une identité", async () => {
@@ -1204,7 +1183,7 @@ describe("login page", () => {
       fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
         target: { value: "nouvelle@example.test" },
       });
-      fireEvent.change(screen.getByPlaceholderText("12 caractères minimum"), {
+      fireEvent.change(passwordField(), {
         target: { value: "un-mot-de-passe-solide" },
       });
       fillName();

@@ -1,6 +1,9 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { runSourceName } from "@/components/admin/admin-format";
+import { formatInteger, runSourceName } from "@/components/admin/admin-format";
+import { AdminPanel } from "@/components/admin/AdminShell";
+import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
+import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { formatNumericDateTime } from "@/lib/format/dates";
 import { formatShareAsPercent } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
@@ -9,6 +12,14 @@ import { fetchPipelineStatus, setPipelineSourceEnabled } from "@/lib/client-api"
 import { pipelineSourceStatus } from "@/lib/pipeline-source-status";
 function date(value: string | null) {
   return formatNumericDateTime(value, "Non établie");
+}
+function formatUsd(value: number) {
+  return `${value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} $`;
+}
+function formatDelay(seconds: number) {
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
 }
 /** Sous `md`, chaque source devient une carte : l'en-tête est masqué et chaque cellule nomme sa colonne. */
 const COLUMNS = [
@@ -21,9 +32,9 @@ const COLUMNS = [
 ] as const;
 const CELL = "p-2 max-md:block max-md:px-0 max-md:py-1";
 function CellLabel({ column }: { column: (typeof COLUMNS)[number] }) {
-  return <span className="block text-xs font-semibold text-slate-600 md:hidden">{column}</span>;
+  return <span className="block text-xs font-semibold text-ink-soft md:hidden">{column}</span>;
 }
-export function AdminPipelinePanel() {
+export function AdminPipelinePanel({ onShowAlerts }: { onShowAlerts?: () => void }) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: PIPELINE_QUERY_KEY,
@@ -32,6 +43,7 @@ export function AdminPipelinePanel() {
     staleTime: 30_000,
     retry: 1,
   });
+  const [confirm, confirmDialog] = useAdminConfirm();
   const mutation = useMutation({
     mutationFn: ({ source, enabled }: { source: string; enabled: boolean }) =>
       setPipelineSourceEnabled(source, enabled),
@@ -42,80 +54,56 @@ export function AdminPipelinePanel() {
       await client.invalidateQueries({ queryKey: PIPELINE_QUERY_KEY });
     },
   });
-  if (query.isPending) return <p role="status">Chargement de la supervision…</p>;
+  if (query.isPending)
+    return (
+      <AdminPanel className="p-5 text-sm text-ink-soft">
+        <p role="status">Chargement des sources…</p>
+      </AdminPanel>
+    );
   if (!query.data)
     return (
-      <div className="rounded-xl border bg-white p-5">
-        <p role="alert" className="text-sm text-red-700">
-          La supervision des sources est indisponible. {query.error?.message}
-        </p>
-        <button
-          type="button"
-          className="admin-button-secondary mt-3"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          Réessayer
-        </button>
-      </div>
+      <AdminQueryErrorNotice
+        error={query.error}
+        fallback="La supervision des sources est indisponible."
+        hasData={false}
+        isRetrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
     );
   const data = query.data;
   const openAlerts = data.alerts.filter((alert) => alert.status === "open").length;
   return (
-    <section
-      className="mb-4 rounded-xl border bg-white p-5 space-y-4"
-      aria-labelledby="pipeline-title"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="pipeline-title" className="text-lg font-semibold">
-            Collecte automatique par source
-          </h2>
-          <p className="text-sm text-slate-600">
-            {data.control.enabled ? "Planification active" : "Planification suspendue"} ·
-            Observation : {date(data.control.observation_started_at)}
+    <section className="admin-panel space-y-4 p-5" aria-labelledby="pipeline-title">
+      <div>
+        <h2 id="pipeline-title" className="text-lg font-semibold text-brand-navy">
+          Collecte automatique par source
+        </h2>
+        {data.control.enabled ? null : (
+          <p className="mt-1 text-sm text-warning">
+            Planification suspendue : aucune source n’est collectée automatiquement.
           </p>
-        </div>
-        <button
-          type="button"
-          className="admin-button-secondary"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          {query.isFetching ? "Actualisation…" : "Actualiser les sources"}
-        </button>
+        )}
       </div>
       {query.error ? (
-        <p role="alert" className="text-sm text-amber-800">
+        <p role="alert" className="text-sm text-warning">
           Actualisation impossible. Les dernières données reçues restent affichées.
         </p>
       ) : null}
-      <p className="text-sm leading-6 text-slate-600">
-        Activez uniquement les sources à inclure dans les prochaines collectes. Une source activée
-        peut rester temporairement bloquée par son délai de reprise. Les états ci-dessous décrivent
-        la dernière observation.
+      <p className="text-sm text-ink-soft">
+        Dépense IA du jour : {formatUsd(data.usage.ai_estimated_usd)} sur{" "}
+        {formatUsd(data.usage.daily_ai_budget_usd)}
+        {data.usage.ai_unpriced_requests
+          ? `, sans compter ${formatInteger(data.usage.ai_unpriced_requests)} appel${data.usage.ai_unpriced_requests > 1 ? "s" : ""} au coût encore inconnu`
+          : ""}{" "}
+        · Temps de collecte : {Math.round(data.usage.runner_seconds / 60)} min
       </p>
-      <p className="text-sm">
-        Aujourd’hui (UTC) : {data.usage.ai_requests} appels IA, coût estimé{" "}
-        {data.usage.ai_estimated_usd.toFixed(3)} $ / plafond {data.usage.daily_ai_budget_usd} $.{" "}
-        {data.usage.ai_unpriced_requests} appels sans coût final connu. Exécution collecte et
-        enrichissement : {Math.round(data.usage.runner_seconds / 60)} min.{" "}
-        <a
-          className="underline"
-          href="https://replicate.com/pricing"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Tarif utilisé
-        </a>{" "}
-        (L40S, vérifié le 12/09/2026).
-      </p>
-      {mutation.error ? <p role="alert">{mutation.error.message}</p> : null}
-      {!data.sources.length ? (
-        <p className="rounded-lg bg-slate-50 p-4 text-sm">
-          Aucune source configurée. Consultez les diagnostics des services pour vérifier
-          l’installation du pipeline.
+      {mutation.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {mutation.error.message}
         </p>
+      ) : null}
+      {!data.sources.length ? (
+        <p className="text-sm text-ink-soft">Aucune source configurée.</p>
       ) : null}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm max-md:block">
@@ -145,14 +133,14 @@ export function AdminPipelinePanel() {
                     <CellLabel column="État" />
                     {status.label}
                     {status.detail ? (
-                      <p className="max-w-xs text-xs text-slate-600">{status.detail}</p>
+                      <p className="max-w-xs text-xs text-ink-soft">{status.detail}</p>
                     ) : null}
                     {source.last_attempt_at ? (
                       <p className="text-xs">Dernière tentative : {date(source.last_attempt_at)}</p>
                     ) : null}
                     {source.last_error ? (
                       <details>
-                        <summary className="cursor-pointer text-red-700">Erreur</summary>
+                        <summary className="cursor-pointer text-danger">Erreur</summary>
                         <p className="max-w-md break-words">{source.last_error}</p>
                       </details>
                     ) : null}
@@ -182,8 +170,8 @@ export function AdminPipelinePanel() {
                     ) : null}
                     {typeof metrics?.discovery_to_publication_p95_seconds === "number" ? (
                       <p>
-                        Délai de publication, p95 :{" "}
-                        {Math.round(metrics.discovery_to_publication_p95_seconds)} s
+                        95 % des annonces publiées en{" "}
+                        {formatDelay(metrics.discovery_to_publication_p95_seconds)} au plus
                       </p>
                     ) : null}
                     {metrics?.decisions && typeof metrics.decisions === "object" ? (
@@ -212,11 +200,24 @@ export function AdminPipelinePanel() {
                     </span>
                     <button
                       type="button"
-                      className="rounded border px-3 py-1 disabled:opacity-50"
+                      className={source.enabled ? "admin-button-danger" : "admin-button-secondary"}
                       disabled={mutation.isPending}
-                      onClick={() =>
-                        mutation.mutate({ source: source.source_name, enabled: !source.enabled })
-                      }
+                      onClick={() => {
+                        const name = runSourceName(source.source_name);
+                        if (!source.enabled) {
+                          mutation.mutate({ source: source.source_name, enabled: true });
+                          return;
+                        }
+                        confirm({
+                          title: `Suspendre la collecte de ${name} ?`,
+                          description:
+                            "Les prochaines collectes de cette source ne partiront plus. Celle qui est en cours se termine. Vous pourrez la réactiver ici.",
+                          confirmLabel: "Suspendre la collecte",
+                          danger: true,
+                          onConfirm: () =>
+                            mutation.mutate({ source: source.source_name, enabled: false }),
+                        });
+                      }}
                     >
                       {source.enabled ? "Suspendre" : "Activer"} {runSourceName(source.source_name)}
                     </button>
@@ -232,18 +233,23 @@ export function AdminPipelinePanel() {
           </tbody>
         </table>
       </div>
-      <p className="text-sm text-slate-600">
-        Une suspension empêche les prochains départs. Le lot déjà en cours peut se terminer. Les
-        pourcentages mesurent la fraîcheur des fiches ; ils ne constituent pas une preuve de
-        couverture de la source.
-      </p>
       {openAlerts ? (
         // Le détail (libellé, gravité, endroit où agir) est dans l'onglet Alertes : pas de seconde liste.
         <p className="text-sm">
           {openAlerts} alerte{openAlerts > 1 ? "s" : ""} de collecte ouverte
-          {openAlerts > 1 ? "s" : ""} : détail dans l’onglet Alertes d’Opérations.
+          {openAlerts > 1 ? "s" : ""}.{" "}
+          {onShowAlerts ? (
+            <button
+              type="button"
+              className="font-semibold text-gold-text underline"
+              onClick={onShowAlerts}
+            >
+              Voir les alertes
+            </button>
+          ) : null}
         </p>
       ) : null}
+      {confirmDialog}
     </section>
   );
 }

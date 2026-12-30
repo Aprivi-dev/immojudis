@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposal";
 import { PointMap } from "@/components/PointMap";
 import { PublicTribunalActivitySection } from "@/components/PublicTribunalActivity";
 import { TribunalJudicialActivityExplorer } from "@/components/TribunalJudicialActivityExplorer";
-import { TribunalSectorAlert } from "@/components/TribunalSectorAlert";
 import { FRANCE_SHAPE, tribunalPlace } from "@/lib/department-points.server";
 import { serverEnv } from "@/lib/env";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -55,7 +55,7 @@ export default async function Page() {
               const place = tribunalPlace(activity);
               return place ? [place] : [];
             })}
-            className="text-brand-navy/30 [--map-height:24rem] lg:[--map-height:36rem]"
+            className="text-brand-navy/30 [--map-height:16rem]"
           />
         }
         publicActivity={
@@ -65,7 +65,7 @@ export default async function Page() {
               ambiguousCodes={ambiguousCodes}
               adjudicationStatisticsEnabled={adjudication}
             />
-            <TribunalSectorAlert />
+            <DepartmentAlertProposal className="on-dark bg-brand-navy-soft px-(--page-gutter) py-12 lg:py-16" />
           </>
         }
       />

@@ -660,7 +660,7 @@ export function MapPanel({
       <div
         ref={containerRef}
         role="region"
-        aria-label="Carte des annonces"
+        aria-label="Carte des ventes"
         data-testid="mapbox-map-panel"
         className="!absolute !inset-0 !h-full !w-full"
       />
@@ -774,7 +774,7 @@ export function MapPanel({
       <div className="absolute right-4 top-32 z-30 flex flex-col gap-2">
         <MapControlButton
           icon={Navigation}
-          label="Cadrer les biens"
+          label="Centrer sur les ventes"
           onClick={(event) =>
             moveMapForUser(event, (map, gesture) =>
               fitSalesOnMap(map, geocodedSales, containerRef.current, gesture),
@@ -783,7 +783,7 @@ export function MapPanel({
         />
         <MapControlButton
           icon={MapIcon}
-          label="Voir la France"
+          label="France entière"
           onClick={(event) =>
             moveMapForUser(event, (map, gesture) =>
               centerMapOnFrance(map, true, containerRef.current, gesture),
@@ -803,8 +803,8 @@ export function MapPanel({
         <div className="min-w-0 flex-[1_1_16rem]">
           <p className="text-xs text-ink-soft">
             {mappablePointsTotal != null && mappablePointsTotal > geocodedSales.length
-              ? `${geocodedSales.length.toLocaleString("fr-FR")} biens affichés sur ${mappablePointsTotal.toLocaleString("fr-FR")} : précisez vos filtres ou activez « Rechercher en déplaçant la carte »`
-              : `${geocodedSales.length.toLocaleString("fr-FR")} annonces situées${
+              ? `${geocodedSales.length.toLocaleString("fr-FR")} ventes affichées sur ${mappablePointsTotal.toLocaleString("fr-FR")} : précisez vos filtres ou activez « Rechercher en déplaçant la carte »`
+              : `${geocodedSales.length.toLocaleString("fr-FR")} ventes situées${
                   totalCount != null && totalCount > geocodedSales.length
                     ? ` sur ${totalCount.toLocaleString("fr-FR")} résultats${preview ? " · positions approximatives de cette page" : ""}`
                     : ""
@@ -878,7 +878,7 @@ function fitViewportOnMap(map: MapboxMap, viewport: ViewportBounds) {
   );
 }
 
-/** « Cadrer les biens » : animé, demandé par la personne. */
+/** « Centrer sur les ventes » : animé, demandé par la personne. */
 function fitSalesOnMap(
   map: MapboxMap,
   sales: MappedSale[],

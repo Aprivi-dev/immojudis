@@ -1,5 +1,4 @@
 import CircleAlert from "lucide-react/dist/esm/icons/circle-alert.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { SalePointsToVerify } from "@/components/sale-detail/SalePointsToVerify";
 import { Badge } from "@/components/ui/primitives";
 import type { SalePublicProcedure } from "@/lib/sale-procedure";
@@ -14,8 +13,8 @@ import type { AuctionSale } from "@/lib/types";
 import styles from "./SalePublicPreview.module.css";
 
 /**
- * Contenu de la section « Pièces et vérifications » de la fiche publique : le niveau de vérification
- * du type de vente, les points à vérifier (cible de `#points-a-verifier`, sans l'occupation, que
+ * Contenu de la section « Pièces et vérifications » de la fiche publique : le type de vente
+ * quand il reste à vérifier, les points à vérifier (cible de `#points-a-verifier`, sans l'occupation, que
  * l'aperçu public ne lit pas), les pièces du dossier (verrouillées, comptées) et la source officielle
  * des risques. Chargé à part (`SalePublicPreview`), rendu par le serveur.
  */
@@ -32,32 +31,22 @@ export function SalePublicChecks({
   /** Le déblocage du compte gratuit est proposé pour cette vente (régime de frais ouvert). */
   unlockOffered: boolean;
 }) {
-  const verified = saleProcedureIsConfirmed(procedure);
   const points = pointsToVerify(preview, { occupancyVisible: false });
   const documentCount = Math.max(0, preview.document_count ?? 0);
   const cahier = cahierConsultationLine(procedure);
   return (
     <>
       <div className={styles.checks}>
-        <div className={styles.verification}>
-          <Badge
-            tone={
-              verified
-                ? "success"
-                : procedure.verificationStatus === "conflict"
-                  ? "danger"
-                  : "warning"
-            }
-          >
-            {verified ? (
-              <ShieldCheck className="h-4 w-4" aria-hidden />
-            ) : (
+        {/* Une vente vérifiée est l'état normal : seul l'écart se signale. */}
+        {saleProcedureIsConfirmed(procedure) ? null : (
+          <div className={styles.verification}>
+            <Badge tone={procedure.verificationStatus === "conflict" ? "danger" : "warning"}>
               <CircleAlert className="h-4 w-4" aria-hidden />
-            )}
-            {saleVerificationLabel(procedure.verificationStatus)}
-          </Badge>
-          <p>{saleVerificationExplanation(procedure.verificationStatus)}</p>
-        </div>
+              {saleVerificationLabel(procedure.verificationStatus)}
+            </Badge>
+            <p>{saleVerificationExplanation(procedure.verificationStatus)}</p>
+          </div>
+        )}
         {/* Cible de `#points-a-verifier` ; l'occupation n'est pas lue sur l'aperçu public. */}
         <SalePointsToVerify points={points} saleId={saleId} />
       </div>
@@ -86,9 +75,6 @@ export function SalePublicChecks({
           </a>
         </li>
       </ul>
-      <p className={styles.officialSources}>
-        Les sources officielles restent consultables librement.
-      </p>
     </>
   );
 }

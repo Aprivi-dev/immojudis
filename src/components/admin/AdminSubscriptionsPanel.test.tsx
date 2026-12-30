@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminPageMeta } from "@/lib/admin-pagination";
 import type {
@@ -94,6 +94,32 @@ describe("AdminSubscriptionsPanel", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Liste des abonnements indisponible");
     expect(screen.queryByText("Aucun accès payant attribué pour le moment")).toBeNull();
+  });
+
+  it("affiche le statut d'un accès en français", async () => {
+    renderPanel();
+    await screen.findByText("client0@exemple.fr");
+    expect(screen.getAllByText("Actif").length).toBeGreaterThan(50);
+    expect(screen.queryByText("active")).toBeNull();
+  });
+
+  it("n'attribue un plan qu'après confirmation, avec le compte et le plan", async () => {
+    mocks.grant.mockResolvedValue({
+      subscription: subscription(0),
+      resolvedUser: { id: "u", email: "client0@exemple.fr" },
+    });
+    renderPanel();
+    fireEvent.change(await screen.findByLabelText("Email ou identifiant du compte"), {
+      target: { value: "client0@exemple.fr" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Attribuer le plan" }));
+    const dialog = await screen.findByRole("dialog", { name: "Attribuer le plan Analyse ?" });
+    expect(dialog.textContent).toContain("client0@exemple.fr");
+    expect(dialog.textContent).toContain("Actif, jusqu’au");
+    expect(mocks.grant).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Attribuer" }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledTimes(1));
+    expect(mocks.grant.mock.calls[0][0].data.target).toBe("client0@exemple.fr");
   });
 
   it("laisse l'actualisation au bouton de l'en-tête de la vue", async () => {

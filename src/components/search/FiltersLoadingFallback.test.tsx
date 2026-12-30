@@ -8,9 +8,9 @@ afterEach(cleanup);
 it("exposes the slow-loading filter state as a focused modal", async () => {
   render(<FiltersLoadingFallback />);
 
-  const dialog = screen.getByRole("dialog", { name: "Filtres avancés" });
+  const dialog = screen.getByRole("dialog", { name: "Tous les filtres" });
   expect(dialog.getAttribute("aria-modal")).toBe("true");
-  expect(screen.getByRole("status", { name: "Chargement des filtres avancés…" })).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Chargement des filtres…" })).toBeTruthy();
 
   await waitFor(() => expect(document.activeElement).toBe(dialog));
   fireEvent.keyDown(dialog, { key: "Tab" });

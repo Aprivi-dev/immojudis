@@ -349,7 +349,8 @@ describe("page Mon compte", () => {
       await screen.findByText(/abonnement mensuel, prochaine échéance le 1er décembre 2026/),
     ).toBeTruthy();
     // Formule de l'article 2 des conditions générales : la période en cours n'est pas toujours payée.
-    expect(screen.getByText(/portail sécurisé Stripe/).textContent).toContain(
+    expect(screen.getByText(/portail sécurisé Stripe/)).toBeTruthy();
+    expect(screen.getByTestId("account-withdrawal").textContent).toContain(
       "La résiliation prend effet à la fin de la période mensuelle en cours.",
     );
     expect(screen.queryByText(/fin de la période payée/)).toBeNull();

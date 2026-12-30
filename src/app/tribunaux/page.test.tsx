@@ -85,10 +85,11 @@ describe("/tribunaux", () => {
     await renderPage();
 
     expect(await screen.findByRole("heading", { name: "TJ Marseille" })).toBeTruthy();
-    expect(screen.getByText(/Fourchette centrale 22 250 € – 26 750 €/i)).toBeTruthy();
-    expect(screen.getByText(/Fourchette centrale 25 – 34 jours/i)).toBeTruthy();
+    const profile = screen.getByRole("heading", { name: "TJ Marseille" }).closest("article")!;
+    const text = profile.textContent!.replace(/\s/g, " ");
+    expect(text).toContain("La moitié se situe entre 22 250 € et 26 750 €.");
+    expect(text).toContain("La moitié se situe entre 25 jours et 34 jours.");
     expect(screen.getByRole("region", { name: "Résultats premium Licitor" })).toBeTruthy();
-    expect(screen.getByText(/Issues définitives et délais de décision non publiés/i)).toBeTruthy();
     expect(mocks.fetchDirectory).toHaveBeenCalledWith(36);
   });
 
@@ -111,7 +112,7 @@ describe("/tribunaux", () => {
 
     expect(
       await screen.findByRole("region", {
-        name: "Activité des annonces et prochaines audiences",
+        name: "Statistiques par tribunal",
       }),
     ).toBeTruthy();
     expect(mocks.fetchDirectory).not.toHaveBeenCalled();
@@ -127,7 +128,7 @@ describe("/tribunaux", () => {
 
     expect(
       await screen.findByRole("region", {
-        name: "Activité des annonces et prochaines audiences",
+        name: "Statistiques par tribunal",
       }),
     ).toBeTruthy();
     expect(mocks.fetchDirectory).not.toHaveBeenCalled();
@@ -143,15 +144,15 @@ describe("/tribunaux", () => {
       name: "107 ventes judiciaires à venir dans 1 tribunal",
     });
     // Un seul lien par ligne : le nom, vers la page du tribunal (qui renvoie à la recherche filtrée).
-    expect(screen.getByRole("link", { name: "Bobigny" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Bobigny (93)" }).getAttribute("href")).toBe(
       "/tribunaux/tribunal-judiciaire-bobigny",
     );
-    const row = screen.getByRole("link", { name: "Bobigny" }).closest("tr");
+    const row = screen.getByRole("link", { name: "Bobigny (93)" }).closest("tr");
     expect(row?.querySelectorAll("a")).toHaveLength(1);
     expect(row?.textContent).toContain("107");
     expect(screen.queryByRole("link", { name: /Voir dans la recherche/ })).toBeNull();
     expect(
-      screen.getByRole("link", { name: "la page des audiences à venir" }).getAttribute("href"),
+      screen.getByRole("link", { name: "Audiences des 30 prochains jours" }).getAttribute("href"),
     ).toBe("/audiences-a-venir");
     expect(section.textContent).toMatch(/40\s500\s€/);
     expect(section.textContent).toContain("13 oct.");
@@ -199,11 +200,11 @@ describe("/tribunaux", () => {
     // Sans accent ni tiret, par la ville.
     fireEvent.change(search, { target: { value: "saint etienne" } });
     expect(section.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(within(section).getByRole("link", { name: "Saint-Étienne" })).toBeTruthy();
+    expect(within(section).getByRole("link", { name: "Saint-Étienne (42)" })).toBeTruthy();
     expect(within(section).getByText("1 tribunal")).toBeTruthy();
     // Par le nom du département, puis par son numéro.
     fireEvent.change(search, { target: { value: "seine-saint-denis" } });
-    expect(within(section).getByRole("link", { name: "Bobigny" })).toBeTruthy();
+    expect(within(section).getByRole("link", { name: "Bobigny (93)" })).toBeTruthy();
     expect(section.querySelectorAll("tbody tr")).toHaveLength(1);
     fireEvent.change(search, { target: { value: "33" } });
     expect(section.querySelectorAll("tbody tr")).toHaveLength(16);
@@ -214,7 +215,7 @@ describe("/tribunaux", () => {
     expect(section.querySelectorAll("tbody tr")).toHaveLength(18);
   });
 
-  it("range la règle de lecture de la mise à prix dans un dépliant sur mobile", async () => {
+  it("donne la règle de lecture de la mise à prix en clair, une seule fois", async () => {
     mocks.useAuth.mockReturnValue({ session: null, loading: false });
     mocks.loadPublicActivity.mockResolvedValue({ status: "ok", items: [ACTIVITY] });
 
@@ -223,15 +224,8 @@ describe("/tribunaux", () => {
     const section = screen.getByRole("region", {
       name: "107 ventes judiciaires à venir dans 1 tribunal",
     });
-    const summary = within(section).getByText("Comment lire la mise à prix");
-    const details = summary.closest("details")!;
-    expect(details.className).toContain("sm:hidden");
-    expect(details.textContent).toContain("« — » sous 5");
-    // Sur ordinateur, la même règle reste en clair.
-    const rules = [...section.querySelectorAll("p")].filter((node) =>
-      node.textContent?.includes("« — » sous 5"),
-    );
-    expect(rules.map((node) => node.className.includes("sm:block"))).toContain(true);
+    const rule = within(section).getByText(/fourchette de 5 à 9, « — » en dessous/);
+    expect(rule.closest("details")).toBeNull();
   });
 
   it("annonce les résultats d’adjudication réservés à Analyse une fois les statistiques ouvertes", async () => {
