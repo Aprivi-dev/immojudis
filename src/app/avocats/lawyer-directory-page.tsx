@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left.js";
@@ -349,8 +349,20 @@ function DirectorySearchForm({
     const form = formRef.current;
     if (address !== null) return () => form?.reset();
   }, [address]);
+  // Avec l'annonce, l'annuaire ne cherche que le barreau de son tribunal : un autre barreau part sans elle.
+  const leaveSaleForAnotherBar = (event: FormEvent<HTMLFormElement>) => {
+    const sale = event.currentTarget.querySelector<HTMLInputElement>('input[name="saleId"]');
+    const bar = String(new FormData(event.currentTarget).get("bar") ?? "").trim();
+    if (sale) sale.disabled = bar !== "" && !isSameWriting(bar, barValue);
+  };
   return (
-    <form ref={formRef} action="/avocats" method="get" className="mt-auto pt-10">
+    <form
+      ref={formRef}
+      action="/avocats"
+      method="get"
+      onSubmit={leaveSaleForAnotherBar}
+      className="mt-auto pt-10"
+    >
       {saleId ? <input type="hidden" name="saleId" value={saleId} /> : null}
       <label htmlFor="lawyer-bar" className="font-semibold">
         Rechercher un barreau
@@ -377,6 +389,11 @@ function DirectorySearchForm({
       </div>
     </form>
   );
+}
+
+/** Même nom à la casse, aux accents, aux espaces et à la ponctuation près. */
+function isSameWriting(a: string, b: string): boolean {
+  return a.localeCompare(b, "fr", { sensitivity: "base", ignorePunctuation: true }) === 0;
 }
 
 /** Sans filtre dans l'adresse, le champ de recherche suffit ; l'annuaire national reste à portée. */
