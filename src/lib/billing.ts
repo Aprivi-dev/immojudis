@@ -36,6 +36,7 @@ import {
   ANALYSIS_RECURRING_INTERVAL,
   ANALYSIS_RECURRING_INTERVAL_COUNT,
   ANALYSIS_RECURRING_PRICE_CENTS,
+  DEFAULT_ANALYSIS_OFFER_LABEL,
   ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
   ANALYSIS_SUBSCRIPTION_OFFER_CODE,
   resolveAnalysisOfferLabel,
@@ -104,7 +105,7 @@ function resolveAnalysisPriceId(): string {
   throw new ConfigurationError(
     serverEnv().stripe.analysisPriceId
       ? "Stripe Analyse n'est pas configuré: STRIPE_ANALYSIS_PRICE_ID invalide."
-      : "Stripe Analyse n'est pas configuré: STRIPE_ANALYSIS_PRICE_ID manquant pour le tarif validé de 59 € / mois.",
+      : "Stripe Analyse n'est pas configuré: STRIPE_ANALYSIS_PRICE_ID manquant.",
   );
 }
 
@@ -393,11 +394,11 @@ async function resolveConfiguredAnalysisPrice(
     price.recurring.interval_count !== ANALYSIS_RECURRING_INTERVAL_COUNT
   ) {
     throw new ConfigurationError(
-      "Le Price Stripe Analyse doit être actif et récurrent à 59 € / mois en EUR.",
+      `Le Price Stripe Analyse doit être actif et récurrent, en EUR, à ${DEFAULT_ANALYSIS_OFFER_LABEL}.`,
     );
   }
-  // TVA (n° 45) : le tarif de 59 € est le prix final payé. Un Price « exclusive » ou sans comportement
-  // fiscal (« unspecified ») pourrait faire ajouter une taxe au-dessus de 59 €, en contradiction avec
+  // TVA (n° 45) : le tarif annoncé est le prix final payé. Un Price « exclusive » ou sans comportement
+  // fiscal (« unspecified ») pourrait faire ajouter une taxe au-dessus de lui, en contradiction avec
   // le prix annoncé : le checkout est refusé tant que le Price n'est pas « inclusive ».
   // DÉCISION DU 09/11/2026 : franchise en base de TVA (art. 293 B du CGI). Aucun taux n'est appliqué
   // (ni Stripe Tax ni `default_tax_rates`) ; chaque facture porte `VAT_EXEMPTION_INVOICE_MENTION`
@@ -405,7 +406,7 @@ async function resolveConfiguredAnalysisPrice(
   // brancher un taux ici et retirer la mention.
   if (price.tax_behavior !== "inclusive") {
     throw new ConfigurationError(
-      "Le Price Stripe Analyse doit avoir un comportement fiscal « inclusive » (prix de 59 € TTC).",
+      "Le Price Stripe Analyse doit avoir un comportement fiscal « inclusive » (prix TTC).",
     );
   }
   return price;
@@ -962,7 +963,7 @@ export function isAnalysisSubscriptionPrice(
 
 /**
  * Le Price d'un abonnement ouvre-t-il l'offre Analyse ? Il doit figurer dans la configuration, et le
- * Price COURANT (celui que vend le checkout, `analysisPriceId`) doit valoir 59 € (5 900 centimes) :
+ * Price COURANT (celui que vend le checkout, `analysisPriceId`) doit valoir le prix de l'offre :
  * un Price courant mal créé n'ouvre pas l'accès. Les anciens Price
  * (`STRIPE_ANALYSIS_LEGACY_PRICE_IDS`) restent acceptés quel que soit leur montant : l'exploitant
  * les a déclarés pour des abonnés qui paient encore un ancien tarif.

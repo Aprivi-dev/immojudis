@@ -144,7 +144,7 @@ function stripeSubscription(overrides: Record<string, unknown> = {}) {
     customer: "cus_1",
     metadata: { user_id: "user-1" },
     items: {
-      data: [{ current_period_end: PERIOD_END, price: { id: "price_a", unit_amount: 5_900 } }],
+      data: [{ current_period_end: PERIOD_END, price: { id: "price_a", unit_amount: 1_800 } }],
     },
     ...overrides,
   };
@@ -351,7 +351,7 @@ describe("rapprochement Stripe quotidien", () => {
 
     it("listes remplies : la seule issue au journal, aucune donnée de paiement", async () => {
       const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
-      const charge = { id: "ch_1", amount: 1_900 };
+      const charge = { id: "ch_1", amount: 900 };
       mocks.paymentIntentsList.mockResolvedValue({
         data: [{ id: "pi_1", customer: "cus_1", latest_charge: charge }],
         has_more: true,
@@ -482,7 +482,7 @@ describe("rapprochement Stripe quotidien", () => {
               {
                 current_period_start: Math.floor(Date.now() / 1000) - 8 * 86_400,
                 current_period_end: Math.floor(Date.now() / 1000) + 22 * 86_400,
-                price: { id: "price_a", unit_amount: 5_900 },
+                price: { id: "price_a", unit_amount: 1_800 },
               },
             ],
           },
@@ -1127,7 +1127,7 @@ describe("rapprochement Stripe quotidien", () => {
     expect(result).toMatchObject({ alert: "open", kinds: { unknown_price: 1 } });
   });
 
-  it("signale le Price courant à un autre montant que 59 €, comme l'ouverture des droits", async () => {
+  it("signale le Price courant à un autre montant que 18 €, comme l'ouverture des droits", async () => {
     mocks.subscriptionsList.mockResolvedValue({
       data: [
         stripeSubscription({

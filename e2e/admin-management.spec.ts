@@ -332,7 +332,7 @@ async function prepareAdminManagementPage(
       : route.fulfill({
           json: {
             configured: state.offer === "open",
-            label: "59 € / mois",
+            label: "18 € / mois",
           },
         }),
   );

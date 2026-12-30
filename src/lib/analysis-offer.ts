@@ -14,8 +14,8 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
  * 20261103100000).
  */
 export const ANALYSIS_TRIAL_DAYS = 7 as const;
-/** Approved local commercial contract: 59 EUR TTC billed every month. */
-export const ANALYSIS_RECURRING_PRICE_CENTS = 5_900 as const;
+/** Approved local commercial contract, TTC, billed every month. */
+export const ANALYSIS_RECURRING_PRICE_CENTS = 1_800 as const;
 export const ANALYSIS_RECURRING_CURRENCY = "eur" as const;
 export const ANALYSIS_RECURRING_INTERVAL = "month" as const;
 export const ANALYSIS_RECURRING_INTERVAL_COUNT = 1 as const;
@@ -27,18 +27,17 @@ export const ANALYSIS_TRIAL_OFFER_CODE = "analyse_subscription_trial_7_days" as 
 export const ANALYSIS_SUBSCRIPTION_OFFER_CODE = "analyse_subscription_recurring" as const;
 export const ANALYSIS_SUBSCRIPTION_BILLING_MODEL = "subscription_recurring" as const;
 
-export const DEFAULT_ANALYSIS_OFFER_LABEL = "59 € TTC / mois";
+export const DEFAULT_ANALYSIS_OFFER_LABEL = `${ANALYSIS_RECURRING_PRICE_CENTS / 100} € TTC / mois`;
 
 /**
- * Achat du déblocage d'une vente à l'unité (lot 3, décision du 15/11/2026) : 19 € TTC, paiement
- * unique, un seul prix et sans pack. Source unique du montant : le Price Stripe est contrôlé contre
+ * Achat du déblocage d'une vente à l'unité (lot 3) : paiement unique, un seul prix et sans pack. Source unique du montant : le Price Stripe est contrôlé contre
  * lui (`resolveConfiguredSaleUnlockPrice`), le webhook n'accorde rien pour un autre montant et les
  * textes affichent `SALE_UNLOCK_PRICE_LABEL`. La base fixe la même valeur
  * (`app_private.sale_unlock_purchase_amount_cents()`, comparée par un test).
  */
-export const SALE_UNLOCK_PRICE_CENTS = 1_900 as const;
+export const SALE_UNLOCK_PRICE_CENTS = 900 as const;
 export const SALE_UNLOCK_CURRENCY = "eur" as const;
-export const SALE_UNLOCK_PRICE_LABEL = "19 € TTC";
+export const SALE_UNLOCK_PRICE_LABEL = `${SALE_UNLOCK_PRICE_CENTS / 100} € TTC`;
 /** Code d'offre enregistré avec l'acceptation commerciale de l'achat à l'unité. */
 export const SALE_UNLOCK_OFFER_CODE = "sale_unlock_unit" as const;
 
@@ -52,7 +51,7 @@ export const VAT_EXEMPTION_INVOICE_MENTION = "TVA non applicable, art. 293 B du 
 
 /**
  * Le prix s'adresse à des consommateurs : le libellé public dit « TTC ». Un libellé configuré sans
- * ce sigle (« 59 € / mois ») est refusé au profit du libellé approuvé.
+ * ce sigle (« 18 € / mois ») est refusé au profit du libellé approuvé.
  */
 export function analysisOfferLabelStatesTax(label: string): boolean {
   return /(?<![\p{L}\p{N}])TTC(?![\p{L}\p{N}])/iu.test(label);
@@ -70,7 +69,7 @@ export const OFFERS_DESCRIPTION_MAX_LENGTH = 160;
 
 /**
  * Meta description of /offres. While the subscription cannot be bought (Stripe price or legal
- * identity missing) it states no price: a snippet that quotes "59 € par mois" for an offer that
+ * identity missing) it states no price: a snippet that quotes "18 € par mois" for an offer that
  * is closed would be an advertisement for something that cannot be bought. Once open, it quotes
  * the public label (`resolveAnalysisOfferLabel`) when the sentence still fits in 160 characters.
  */
@@ -102,7 +101,7 @@ const LABEL_AMOUNT = String.raw`\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d{1,2})?`;
 const LABEL_CURRENCY = String.raw`(?:€|eur(?:os?)?)`;
 
 /**
- * Every amount in euros written in a public price label ("59 € TTC / mois", "59,00 EUR",
+ * Every amount in euros written in a public price label ("18 € TTC / mois", "18,00 EUR",
  * "€59"), in cents. Keep in sync with `analysisOfferLabelAmountsCents` in
  * scripts/lib/launch-config.mjs (plain .mjs, tested against this module).
  */

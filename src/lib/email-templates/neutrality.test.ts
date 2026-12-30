@@ -191,6 +191,11 @@ import { EMAIL_TEMPLATES } from "./registry";
  * leur mise à prix » au lieu de « avec leur audience et leur mise à prix ». Sans le tri ni l'heure, et avec l'ancien
  * aperçu, le rendu redonne l'empreinte d'avant (e5edf969…, vérifié).
  *
+ * Mise à jour explicite du 30/12/2026 (nouveaux prix, décision du propriétaire) : les empreintes de payment_failed et
+ * trial_ending ont changé, et SEULEMENT celles-là. Seul le prix de l'abonnement diffère, en HTML et en texte :
+ * « 59 € TTC / mois » devient « 18 € TTC / mois ». Avec l'ancien prix, chaque rendu redonne l'empreinte d'avant
+ * (7f9dd590… et 8a7f1612…, vérifié).
+ *
  * Empreinte de operations_incident mise à jour : alerte critique seulement, en français, sans clé technique en tête.
  */
 const BASELINE: Record<string, string> = {
@@ -201,8 +206,8 @@ const BASELINE: Record<string, string> = {
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
   onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",
-  payment_failed: "7f9dd590191bf1347f4370fb659008857810cdad6629d628ba54e3daef6e5e53",
-  trial_ending: "8a7f16127b10fe754f6b2c7a0bdeb708fd44f31864b3c7fd3f2084ab0d144da7",
+  payment_failed: "25887205d0e3636d362ff470bfc3c4311c3db6378b646db92fb9ed78f7b4bf2d",
+  trial_ending: "52324163422767be8e08ba96882077cb5c85044516663dc770d18b5daa2c2d95",
   cancellation: "8c3437ee211d29b48cea7b7f11fea0d25f8626e597d25b2f911e4fc14ba69b0d",
   lawyer_referral: "bdcbf5588acdedcc0a7970de1d48291997d5d4932e60690e5b1d43d79ef489d4",
   operations_incident: "717ca37de9082db030e83e279ef38cd4c0c50dc8ec6dc524837c9f60e9d70c53",

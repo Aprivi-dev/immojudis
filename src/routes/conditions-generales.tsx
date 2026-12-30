@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@/lib/router-compat";
 import {
   FREE_UNLOCK_EFFECTIVE_DATE,
-  FULL_SALE_UNLOCK_EFFECTIVE_DATE,
   LEGAL_DOCUMENTS,
   legalValue,
   publicLegalPublisher,
@@ -13,6 +12,7 @@ import {
 import { PREVIOUS_LEGAL_DOCUMENTS } from "@/lib/legal-documents-previous";
 import { resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { PAST_DUE_GRACE_DAYS, PLAN_LIMITS } from "@/lib/plans";
+import { AUTO_UNLOCK_MIN_TERMS_VERSION } from "@/lib/sale-auto-unlock";
 import { FREE_SALE_UNLOCKS } from "@/lib/sale-unlocks";
 
 /** Notice given before the free-offer benefits are changed or withdrawn for the future. */
@@ -46,17 +46,16 @@ export function TermsPage() {
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
             Version {LEGAL_DOCUMENTS.terms.version}, applicable dès l’inscription pour les comptes
-            créés à partir de sa mise en ligne. Pour les comptes existants, l’article 2, pour ce qui
-            concerne l’offre Découverte et son déblocage, s’applique à compter du{" "}
-            {FULL_SALE_UNLOCK_EFFECTIVE_DATE}, et l’article 13 à compter du{" "}
-            {FREE_UNLOCK_EFFECTIVE_DATE} ; les autres stipulations s’appliquent à compter du{" "}
-            {LEGAL_DOCUMENTS.terms.effectiveDate}. Jusqu’à cette date, la version précédente (
-            {PREVIOUS_LEGAL_DOCUMENTS.terms.version}) reste applicable aux comptes existants pour
-            ces autres stipulations ; elle est communiquée sur demande à{" "}
-            {legalValue(publisher.contactEmail)}. L’article 2 bis (achat d’une vente à l’unité) ne
-            produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application
-            automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les
-            comptes créés à partir de la mise en ligne de la présente version.
+            créés à partir de sa mise en ligne, le {LEGAL_DOCUMENTS.terms.effectiveDate}. Par
+            rapport à la version précédente ({PREVIOUS_LEGAL_DOCUMENTS.terms.version}), elle ne
+            modifie que les prix : celui de l’achat d’une vente à l’unité (article 2 bis) et celui
+            de l’offre Analyse (article 4). Pour les comptes existants, ces prix s’appliquent aux
+            commandes passées à partir de cette date ; les autres stipulations restent celles de la
+            version précédente, communiquée sur demande à {legalValue(publisher.contactEmail)}.
+            L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de
+            l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la
+            première fiche ouverte (article 2) ne concerne que les comptes créés sous la version{" "}
+            {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente.
           </p>
         </header>
 
@@ -101,31 +100,32 @@ export function TermsPage() {
               autres ventes, l’export CSV, les alertes avancées et quotidiennes, les favoris au-delà
               de {PLAN_LIMITS.decouverte.favoriteSales}, les statistiques des autres tribunaux, le
               partage d’un rapport par lien et la mise en relation avec un avocat référencé. Pour un
-              compte créé à partir de la mise en ligne de la présente version, le déblocage
-              s’applique automatiquement, sans confirmation, à la première vente pouvant être
-              débloquée dont vous ouvrez la fiche en étant connecté : il est alors consommé, et la
-              fiche vous en informe. Vous ne choisissez donc cette vente qu’en ouvrant sa fiche. Si
-              cette application automatique n’a pas pu se faire, la fiche propose de débloquer la
-              vente après confirmation. Pour un compte créé avant cette mise en ligne, le déblocage
-              ouvre la vente de votre choix et n’est consommé que lorsque vous le confirmez, après
-              affichage du nombre restant. Dans tous les cas, il n’est pas consommé en cas d’erreur
-              technique, ni si la vente est déjà débloquée. Il est rendu automatiquement si la vente
-              est retirée avant d’avoir lieu, par la juridiction, le notaire ou la source. Si
-              Immojudis retire elle-même la vente ou en suspend la publication pour une raison qui
-              lui est imputable (par exemple une erreur de publication ou la suspension d’une source
-              décidée par Immojudis), le déblocage est rendu sur simple demande adressée à{" "}
-              {legalValue(publisher.contactEmail)}, qui reçoit une réponse sous un mois. Il n’est
-              pas rendu si la vente est reportée ou adjugée. Une vente débloquée reste consultable
-              avec ces éléments tant qu’elle est en ligne sur Immojudis, dans la limite de 24 mois
-              après le déblocage, et tant que votre compte existe. Passé ce délai de 24 mois, le
-              déblocage n’est plus conservé et un déblocage redevient disponible. Un déblocage rendu
-              ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine
-              fiche ouverte pour un compte créé à partir de la mise en ligne de la présente version,
-              après confirmation pour les autres comptes. Le déblocage est personnel (article 9).
-              Pendant un abonnement Analyse, aucun déblocage n’est consommé. À la fin de
-              l’abonnement, le compte revient à Découverte : les ventes que vous aviez déjà
-              débloquées restent accessibles ; les autres ventes consultées pendant l’abonnement
-              redeviennent soumises au déblocage.
+              compte créé sous la version {AUTO_UNLOCK_MIN_TERMS_VERSION} des présentes conditions
+              ou une version plus récente, le déblocage s’applique automatiquement, sans
+              confirmation, à la première vente pouvant être débloquée dont vous ouvrez la fiche en
+              étant connecté : il est alors consommé, et la fiche vous en informe. Vous ne
+              choisissez donc cette vente qu’en ouvrant sa fiche. Si cette application automatique
+              n’a pas pu se faire, la fiche propose de débloquer la vente après confirmation. Pour
+              un compte créé sous une version antérieure, le déblocage ouvre la vente de votre choix
+              et n’est consommé que lorsque vous le confirmez, après affichage du nombre restant.
+              Dans tous les cas, il n’est pas consommé en cas d’erreur technique, ni si la vente est
+              déjà débloquée. Il est rendu automatiquement si la vente est retirée avant d’avoir
+              lieu, par la juridiction, le notaire ou la source. Si Immojudis retire elle-même la
+              vente ou en suspend la publication pour une raison qui lui est imputable (par exemple
+              une erreur de publication ou la suspension d’une source décidée par Immojudis), le
+              déblocage est rendu sur simple demande adressée à {legalValue(publisher.contactEmail)}
+              , qui reçoit une réponse sous un mois. Il n’est pas rendu si la vente est reportée ou
+              adjugée. Une vente débloquée reste consultable avec ces éléments tant qu’elle est en
+              ligne sur Immojudis, dans la limite de 24 mois après le déblocage, et tant que votre
+              compte existe. Passé ce délai de 24 mois, le déblocage n’est plus conservé et un
+              déblocage redevient disponible. Un déblocage rendu ou redevenu disponible s’utilise de
+              la même façon : automatiquement à la prochaine fiche ouverte pour un compte créé sous
+              la version {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente, après
+              confirmation pour les autres comptes. Le déblocage est personnel (article 9). Pendant
+              un abonnement Analyse, aucun déblocage n’est consommé. À la fin de l’abonnement, le
+              compte revient à Découverte : les ventes que vous aviez déjà débloquées restent
+              accessibles ; les autres ventes consultées pendant l’abonnement redeviennent soumises
+              au déblocage.
             </p>
             <p className="mt-3">
               Une fois le déblocage du compte gratuit utilisé, une autre vente s’ouvre avec l’offre
@@ -180,7 +180,7 @@ export function TermsPage() {
               réserve à l’offre Analyse.
             </p>
             <p className="mt-3">
-              Prix : 19 € TTC par vente. Ce prix est un prix final : TVA non applicable, art. 293 B
+              Prix : 9 € TTC par vente. Ce prix est un prix final : TVA non applicable, art. 293 B
               du CGI. Le paiement est unique, par carte bancaire, par l’intermédiaire de Stripe ;
               Immojudis ne reçoit ni ne conserve le numéro complet de la carte. Le montant est
               affiché avant la confirmation du paiement.

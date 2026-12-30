@@ -14,7 +14,7 @@ d'alerte pertinent est un service ; un email de trop est une raison de se désin
 ## Immojudis en bref
 
 - Offres, état du paiement et de l'essai : `PRODUCT.md`, à lire d'abord.
-- Source de vérité du prix : `src/lib/analysis-offer.ts` (59 € depuis le 19/10/2026) ; vérifie-la
+- Source de vérité du prix : `src/lib/analysis-offer.ts` (18 € depuis le 30/12/2026) ; vérifie-la
   avant de citer un prix.
 
 ## Règles de l'équipe

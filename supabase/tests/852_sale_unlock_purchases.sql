@@ -77,7 +77,7 @@ begin
   select grant_row::text into strict v_answer
   from public.grant_purchased_sale_unlock(
     v_purchase.id, v_purchase.user_id, p_sale_id, v_purchase.checkout_session_id,
-    v_purchase.payment_intent_id, 1900, 'eur', 'evt_852_replay', now() + interval '1 minute'
+    v_purchase.payment_intent_id, 900, 'eur', 'evt_852_replay', now() + interval '1 minute'
   ) grant_row;
 
   if v_purchase is distinct from (
@@ -149,7 +149,7 @@ select ok(
 );
 select is(
   app_private.sale_unlock_purchase_amount_cents() || ' ' || app_private.sale_unlock_purchase_currency(),
-  '1900 eur',
+  '900 eur',
   'one unlock costs 1 900 cents in eur'
 );
 
@@ -225,14 +225,14 @@ select is(
 select is(
   pg_temp.error_detail($$select * from public.grant_purchased_sale_unlock(
     (select id from ids where name = 'p1'), 'c8520000-0000-4000-8000-000000000001',
-    'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 1900, 'usd', 'evt_852_a', now())$$),
+    'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 900, 'usd', 'evt_852_a', now())$$),
   'sale_unlock_purchase_mismatch',
   'a different currency is refused'
 );
 select is(
   pg_temp.error_detail($$select * from public.grant_purchased_sale_unlock(
     (select id from ids where name = 'p1'), 'c8520000-0000-4000-8000-000000000002',
-    'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 1900, 'eur', 'evt_852_a', now())$$),
+    'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 900, 'eur', 'evt_852_a', now())$$),
   'sale_unlock_purchase_mismatch',
   'the purchase of another account is refused'
 );
@@ -241,7 +241,7 @@ select is(
     select grant_row::text
     from public.grant_purchased_sale_unlock(
       (select id from ids where name = 'p1'), 'c8520000-0000-4000-8000-000000000001',
-      'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 1900, 'eur', 'evt_852_a', now()
+      'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 900, 'eur', 'evt_852_a', now()
     ) grant_row
   ),
   '(t,unlocked)',
@@ -252,7 +252,7 @@ select is(
     select grant_row::text
     from public.grant_purchased_sale_unlock(
       (select id from ids where name = 'p1'), 'c8520000-0000-4000-8000-000000000001',
-      'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 1900, 'eur', 'evt_852_b', now()
+      'c8520000-1000-4000-8000-000000000001', 'cs_852_1', 'pi_852_1', 900, 'eur', 'evt_852_b', now()
     ) grant_row
   ),
   '(t,unlocked)',
@@ -268,7 +268,7 @@ from public.reserve_sale_unlock_purchase(
 select is(
   pg_temp.error_detail($$select * from public.grant_purchased_sale_unlock(
     (select id from ids where name = 'p2'), 'c8520000-0000-4000-8000-000000000001',
-    'c8520000-1000-4000-8000-000000000002', 'cs_852_2', 'pi_852_1', 1900, 'eur', 'evt_852_c', now())$$),
+    'c8520000-1000-4000-8000-000000000002', 'cs_852_2', 'pi_852_1', 900, 'eur', 'evt_852_c', now())$$),
   'sale_unlock_purchase_mismatch',
   'the same payment intent replayed on another purchase is refused'
 );
@@ -358,7 +358,7 @@ select is(
     select grant_row::text
     from public.grant_purchased_sale_unlock(
       (select id from ids where name = 'p2'), 'c8520000-0000-4000-8000-000000000001',
-      'c8520000-1000-4000-8000-000000000002', 'cs_852_2', 'pi_852_2', 1900, 'eur', 'evt_852_d', now()
+      'c8520000-1000-4000-8000-000000000002', 'cs_852_2', 'pi_852_2', 900, 'eur', 'evt_852_d', now()
     ) grant_row
   ),
   '(t,credit)',
@@ -483,26 +483,26 @@ select isnt(
 insert into public.sale_unlock_purchases (
   user_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at
 ) values
-  ('c8520000-0000-4000-8000-000000000006', 'pi_852_61', 1900, 'eur', 'paid', 'credit', now() - interval '1 day'),
-  ('c8520000-0000-4000-8000-000000000006', 'pi_852_62', 1900, 'eur', 'paid', 'credit', now() - interval '31 days'),
-  ('c8520000-0000-4000-8000-000000000006', 'pi_852_63', 1900, 'eur', 'refunded', 'credit', now() - interval '2 days');
--- 05 : cinq achats dans les 30 jours. Les quatre plus anciens (7 600 centimes) couvrent le premier mois.
+  ('c8520000-0000-4000-8000-000000000006', 'pi_852_61', 900, 'eur', 'paid', 'credit', now() - interval '1 day'),
+  ('c8520000-0000-4000-8000-000000000006', 'pi_852_62', 900, 'eur', 'paid', 'credit', now() - interval '31 days'),
+  ('c8520000-0000-4000-8000-000000000006', 'pi_852_63', 900, 'eur', 'refunded', 'credit', now() - interval '2 days');
+-- 05 : cinq achats dans les 30 jours. Les quatre plus anciens (2 000 centimes) couvrent le premier mois.
 insert into public.sale_unlock_purchases (
   user_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at
 )
 select
-  'c8520000-0000-4000-8000-000000000005', 'pi_852_5' || days, 1900, 'eur', 'paid', 'credit',
+  'c8520000-0000-4000-8000-000000000005', 'pi_852_5' || days, 500, 'eur', 'paid', 'credit',
   now() - days * interval '1 day'
 from unnest(array[2, 5, 10, 20, 25]) days;
 
 select is(
   public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000006', now()),
-  1900,
+  900,
   'the preview follows the rule of the reservation: 30 days, refunds excluded'
 );
 select is(
   public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', now()),
-  5900,
+  1800,
   'the preview stops at the price of the first month, like the reservation'
 );
 select ok(
@@ -511,22 +511,22 @@ select ok(
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000006', 'token-852-66666666', now()),
-  1900,
+  900,
   'the deduction sums the paid purchases of the last 30 days, refunds excluded'
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', 'token-852-aaaaaaaa', now()),
-  5900,
+  1800,
   'oldest first, the purchases that cover the first month are reserved, the last one used in part'
 );
 select is(
   public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', now()),
-  5900,
+  1800,
   'the preview counts what an abandoned checkout still holds: a new checkout takes it back first'
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', 'token-852-bbbbbbbb', now()),
-  1900,
+  500,
   'purchases reserved by a live token are not reserved twice; the one the first month did not need stays available'
 );
 select is(
@@ -536,31 +536,31 @@ select is(
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', 'token-852-bbbbbbbb', now()),
-  5900,
+  1800,
   'the same token recomputes its reservation over the released purchases'
 );
 select is(
   public.reserve_unit_purchase_deduction(
     'c8520000-0000-4000-8000-000000000005', 'token-852-cccccccc', now() + interval '32 minutes'
   ),
-  5900,
+  1800,
   'a reservation older than 31 minutes is no longer live'
 );
 select is(
   public.settle_unit_purchase_deduction('token-852-cccccccc', 'cs_analyse_852'),
-  5900,
+  1800,
   'settle deducts the reserved purchases and returns the price of the first month at most'
 );
 select is(
   public.reserve_unit_purchase_deduction(
     'c8520000-0000-4000-8000-000000000005', 'token-852-dddddddd', now() + interval '40 minutes'
   ),
-  1900,
+  500,
   'after settle, only the purchase the first month did not need remains to deduct'
 );
 select is(
   public.settle_unit_purchase_deduction('token-852-cccccccc', 'cs_analyse_852'),
-  5900,
+  1800,
   'settle replayed answers the same'
 );
 select is(
@@ -571,7 +571,7 @@ select is(
 
 select is(
   public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', now() + interval '40 minutes'),
-  1900,
+  500,
   'after settle, the preview only counts what is left to deduct'
 );
 
@@ -594,20 +594,20 @@ insert into public.sale_unlock_purchases (
   user_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at
 )
 select
-  'c8520000-0000-4000-8000-000000000005', 'pi_852_again' || n, 1900, 'eur', 'paid', 'credit',
+  'c8520000-0000-4000-8000-000000000005', 'pi_852_again' || n, 500, 'eur', 'paid', 'credit',
   now() - interval '1 day'
 from generate_series(1, 3) n;
 select is(
   public.reserve_unit_purchase_deduction(
     'c8520000-0000-4000-8000-000000000005', 'token-852-eeeeeeee', now() + interval '80 minutes'
   ),
-  5900,
+  1800,
   'a later subscription deducts the purchases never deducted'
 );
 select public.record_sale_unlock_payment_state('pi_852_again1', 'refunded', 'evt_852_again1', 10);
 select is(
   public.settle_unit_purchase_deduction('token-852-eeeeeeee', 'cs_analyse_852_again'),
-  5700,
+  1500,
   'a purchase refunded before the settlement shows as a gap with the discount, even above the first month'
 );
 
@@ -627,7 +627,7 @@ select is(
     select grant_row::text
     from public.grant_purchased_sale_unlock(
       (select id from ids where name = 'p4'), 'c8520000-0000-4000-8000-000000000002',
-      'c8520000-1000-4000-8000-000000000003', 'cs_852_4', 'pi_852_4', 1900, 'eur', 'evt_852_g4', now()
+      'c8520000-1000-4000-8000-000000000003', 'cs_852_4', 'pi_852_4', 900, 'eur', 'evt_852_g4', now()
     ) grant_row
   ),
   '(t,credit)',
@@ -644,12 +644,12 @@ select ok(
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000002', 'token-852-22222222', now()),
-  1900,
+  900,
   'that credit can be deducted from a first month'
 );
 select is(
   public.settle_unit_purchase_deduction('token-852-22222222', 'cs_analyse_852_2'),
-  1900,
+  900,
   'the deduction is settled'
 );
 select is(
@@ -671,7 +671,7 @@ from public.reserve_sale_unlock_purchase(
 ) reservation;
 select * from public.grant_purchased_sale_unlock(
   (select id from ids where name = 'p8'), 'c8520000-0000-4000-8000-000000000008',
-  'c8520000-1000-4000-8000-000000000007', 'cs_852_8', 'pi_852_8', 1900, 'eur', 'evt_852_g8', now()
+  'c8520000-1000-4000-8000-000000000007', 'cs_852_8', 'pi_852_8', 900, 'eur', 'evt_852_g8', now()
 );
 update public.auction_sales set status = 'withdrawn'
 where id in ('c8520000-1000-4000-8000-000000000007', 'c8520000-1000-4000-8000-000000000008');
@@ -720,7 +720,7 @@ insert into public.sale_unlock_purchases (
   id, user_id, sale_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at
 ) values (
   'c8520000-3000-4000-8000-000000000007', 'c8520000-0000-4000-8000-000000000007',
-  'c8520000-1000-4000-8000-000000000004', 'pi_852_7', 1900, 'eur', 'paid', 'unlocked',
+  'c8520000-1000-4000-8000-000000000004', 'pi_852_7', 900, 'eur', 'paid', 'unlocked',
   now() - interval '25 months'
 );
 insert into public.user_sale_unlocks (user_id, sale_id, unlocked_at, source, purchase_id)
@@ -759,7 +759,7 @@ select throws_ok(
 select throws_ok(
   $$select * from public.grant_purchased_sale_unlock(
     gen_random_uuid(), 'c8520000-0000-4000-8000-000000000001', 'c8520000-1000-4000-8000-000000000004',
-    'cs_852_9', 'pi_852_9', 1900, 'eur', 'evt_852_9', now())$$,
+    'cs_852_9', 'pi_852_9', 900, 'eur', 'evt_852_9', now())$$,
   '42501',
   null,
   'an account cannot grant itself a bought unlock'
@@ -778,7 +778,7 @@ select lives_ok(
       immediate_performance_requested, withdrawal_information_acknowledged
     ) values (
       'c8520000-0000-4000-8000-000000000001', 'sale_unlock_purchase', 'test', repeat('a', 64), 'test',
-      repeat('b', 64), 'sale_unlock_unit', 1900, 'eur', true, true, true, true
+      repeat('b', 64), 'sale_unlock_unit', 900, 'eur', true, true, true, true
     )$$,
   'a commercial acceptance can record a unit purchase'
 );

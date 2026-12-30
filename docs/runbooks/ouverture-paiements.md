@@ -50,7 +50,7 @@ Deux autres contrôles du mode, hors de cette garde :
   aucun accès. Stripe rejoue alors l'événement pendant 3 jours : corriger le secret du webhook ou la clé.
 
 Au moment du paiement, le Price est relu chez Stripe et refusé s'il n'est pas : **actif, récurrent, EUR,
-5 900 centimes, mensuel (intervalle 1), comportement fiscal « inclusive »** (`resolveConfiguredAnalysisPrice`,
+1 800 centimes, mensuel (intervalle 1), comportement fiscal « inclusive »** (`resolveConfiguredAnalysisPrice`,
 `src/lib/billing.ts`).
 
 **TVA : franchise en base** (décision du 09/11/2026). Aucun taux n'est appliqué (ni Stripe Tax ni taux fixe).
@@ -121,7 +121,8 @@ prélèvement SEPA pourrait rendre un abonnement actif avant d'être rejeté, pl
 Compte Stripe : « environnement de test Immojudis ». Déjà créés le 09/11/2026 :
 
 - produit `prod_Vb9wBbHMcjd77m` « Immojudis — offre Analyse » ;
-- Price `price_1UZxcpA15i2ch0eFyrVWw4yk` : 59 €, EUR, mensuel, « inclusive » (passe le contrôle du code).
+- Price `price_1UZxcpA15i2ch0eFyrVWw4yk` : 59 €, l'ancien tarif, que le code refuse désormais. Créer sur le même
+  produit un Price de 18 €, EUR, mensuel, « inclusive », avant la recette.
 
 ### Avant de commencer : quatre points à vérifier
 
@@ -155,7 +156,7 @@ Redéployer le Preview après chaque changement de variable.
 | #   | Scénario                           | Comment                                                                                              | Attendu                                                                                                                                                                                                                  |
 | --- | ---------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | Souscription                       | `/offres`, carte `4242 4242 4242 4242`                                                               | Retour `/offres?checkout=success`, accès Analyse ouvert, email de confirmation de commande                                                                                                                               |
-| 2   | Facture                            | Stripe → Factures                                                                                    | 59,00 €, aucune TVA, pied « TVA non applicable, art. 293 B du CGI »                                                                                                                                                      |
+| 2   | Facture                            | Stripe → Factures                                                                                    | 18,00 €, aucune TVA, pied « TVA non applicable, art. 293 B du CGI »                                                                                                                                                      |
 | 3   | 3-D Secure à la souscription       | carte `4000 0027 6000 3184`                                                                          | Checkout demande la confirmation, puis accès ouvert                                                                                                                                                                      |
 | 4   | 3-D Secure au renouvellement (C10) | carte `4000 0027 6000 3184`, puis horloge de test (Stripe → Abonnement → « Run simulation ») +1 mois | Email « Confirmez le paiement de votre abonnement Immojudis », lien vers la page Stripe                                                                                                                                  |
 | 5   | Échec de renouvellement            | changer la carte pour `4000 0000 0000 0341`, avancer d'un mois                                       | Email « paiement n'a pas abouti », accès gardé 7 jours puis suspendu                                                                                                                                                     |
@@ -273,7 +274,7 @@ leurs lettres ne sont que des repères.
   - Lancer le rapprochement **tout de suite**, avant d'avancer l'horloge : aucun écart pour cet abonnement, et
     `expectedKinds` sans `stripe_collection_paused_dispute_open`.
   - Remplacer le moyen de paiement par `4242 4242 4242 4242` (la carte `…0259` contesterait chaque paiement :
-    supposé). Puis horloge jusqu'à la date habituelle : un seul prélèvement, du prix mensuel (59 €), à cette date,
+    supposé). Puis horloge jusqu'à la date habituelle : un seul prélèvement, du prix mensuel (18 €), à cette date,
     sans rattrapage du mois suspendu (S1). Résilier l'abonnement.
 - **9b Demande d'information** (nouvel abonnement) : carte de test qui ouvre une demande d'information (point
   S14). Même attendu qu'en 9a. Puis clôture sans contestation (`warning_closed`) : suspension levée, accès rouvert.
@@ -525,14 +526,14 @@ Dans ces cas, la rétractation se traite à la main, par le propriétaire, dans 
    notes : motif du refus 409, identifiant et montant du remboursement, date de la résiliation. Puis informer la
    personne sur un support durable (`docs/compliance-phase-6.md`, « Procédure opérateur », étapes 6 et 7).
 
-## 8. Achat d'une vente à l'unité (19 € TTC, lot 3)
+## 8. Achat d'une vente à l'unité (9 € TTC, lot 3)
 
-Un compte gratuit qui a utilisé son déblocage gratuit peut acheter le déblocage d'une autre vente : 19 € TTC,
+Un compte gratuit qui a utilisé son déblocage gratuit peut acheter le déblocage d'une autre vente : 9 € TTC,
 paiement unique. Le déblocage n'est accordé **que par le webhook** (`checkout.session.completed`), jamais au retour
 du navigateur. Vente plus débloquable ou déjà débloquée au paiement, ou retirée ensuite : pas de remboursement
 automatique, un **crédit** qui débloque une autre vente (`POST /api/sales/[id]/unlock`). Les achats payés depuis
 moins de 30 jours sont déduits du **premier** mois d'abonnement Analyse (bon Stripe à usage unique, plafonné à
-59 €).
+18 €).
 
 ### Ce que le code exige
 
@@ -540,7 +541,7 @@ L'achat ne s'ouvre que si `saleUnlockCheckoutReadiness` (`src/lib/sale-unlock-ch
 rien : toute la configuration du § 0 **sauf** `STRIPE_ANALYSIS_SALES_OPEN`, plus `STRIPE_SALE_UNLOCK_PRICE_ID` et
 `STRIPE_SALE_UNLOCK_SALES_OPEN=true`. Fermé par défaut : sans ces deux variables, l'offre répond
 `saleUnlock.open: false` et `POST /api/billing/sale-unlock-checkout` répond 503 sans rien écrire. Le Price est relu
-avant chaque session : **actif, paiement unique (`one_time`), EUR, 1 900 centimes, « inclusive »**
+avant chaque session : **actif, paiement unique (`one_time`), EUR, 900 centimes, « inclusive »**
 (`resolveConfiguredSaleUnlockPrice`, `src/lib/billing.ts`).
 
 Remboursement et litige sont aiguillés par la métadonnée `purpose` du PaymentIntent (`sale_unlock`, posée par la
@@ -548,9 +549,10 @@ session) : un remboursement ou un litige d'achat ne touche **jamais** l'abonneme
 
 ### Mise en place, dans l'ordre (test d'abord, puis production)
 
-1. **Migration** `20261122100000_sale_unlock_purchases.sql` appliquée (par le propriétaire). Sans elle, l'achat
+1. **Migrations** `20261122100000_sale_unlock_purchases.sql` et `20270105001500_sale_unlock_and_analyse_prices.sql`
+   (prix) appliquées (par le propriétaire). Sans elles, l'achat
    échouerait à la réservation : ne pas ouvrir l'interrupteur avant.
-2. **Stripe** : créer le produit « Immojudis — déblocage d'une vente », puis son Price : 19,00 €, EUR,
+2. **Stripe** : créer le produit « Immojudis — déblocage d'une vente », puis son Price : 9,00 €, EUR,
    **paiement unique**, comportement fiscal **« inclusive »**. Relever l'identifiant du Price (`price_…`) et celui du
    produit Analyse existant (`prod_…`, en test : `prod_Vb9wBbHMcjd77m`).
 3. **Webhook** : rien à ajouter, les événements du § 1 suffisent.
@@ -570,8 +572,8 @@ session) : un remboursement ou un litige d'achat ne touche **jamais** l'abonneme
 | 3   | Vente retirée avant paiement | Paiement accepté, crédit sur le compte, email expliquant le crédit ; le crédit débloque une autre vente sans payer                              |
 | 4   | Remboursement total          | Déblocage retiré ; un abonnement Analyse du même compte n'est pas touché                                                                        |
 | 5   | Litige (carte `…0259`)       | Déblocage suspendu ; abonnement non touché                                                                                                      |
-| 6   | Souscription Analyse ensuite | Le premier mois porte la remise des achats des 30 derniers jours (au plus 59 €), pas les suivants ; même remise pour un ancien abonné           |
-| 6 b | Souscription après 4 achats  | 0 € aujourd'hui, carte demandée, abonnement actif, email de confirmation, « Débité le … : 0,00 € TTC » dans l'email ; 59 € au renouvellement    |
+| 6   | Souscription Analyse ensuite | Le premier mois porte la remise des achats des 30 derniers jours (au plus 18 €), pas les suivants ; même remise pour un ancien abonné           |
+| 6 b | Souscription après 2 achats  | 0 € aujourd'hui, carte demandée, abonnement actif, email de confirmation, « Débité le … : 0,00 € TTC » dans l'email ; 18 € au renouvellement    |
 | 7   | Interrupteur retiré          | Bouton d'achat absent, `POST /api/billing/sale-unlock-checkout` en 503                                                                          |
 
 ### Avant de rembourser un achat à l'unité
@@ -588,7 +590,7 @@ where payment_intent_id = '<pi_…>';
 
 - `deducted_checkout_session_id` vide : rembourser normalement.
 - `deducted_checkout_session_id` posé : l'achat a déjà servi de remise, en entier ou en partie (la remise s'arrête
-  à 59 € ; le dernier de quatre achats n'y entre que pour 2 €, mais ne peut plus servir). Ne pas rembourser
+  à 18 €, soit deux achats à 9 €). Ne pas rembourser
   l'achat seul ; décider (propriétaire) entre ne rien rembourser, ou rembourser l'achat et récupérer la remise (remboursement
   partiel de la première facture d'abonnement réduit d'autant, ou facture complémentaire ; seule possible quand cette facture est à 0 €). Noter la décision
   dans la demande du client.
@@ -607,3 +609,28 @@ décision humaine, voir ci-dessus). Ce dernier écart est signalé pendant 8 jou
 litige, puis il disparaît : traiter dans la semaine. Au paiement d'un premier mois, le webhook journalise aussi
 `unit_deduction_settlement_mismatch` (journaux Vercel, préfixe `[billing]`) quand la base a réglé moins d'achats
 que le bon appliqué (achat remboursé ou contesté entre le checkout et le paiement) : même décision humaine.
+
+## 9. Changer de prix
+
+Le prix est écrit dans le code (`src/lib/analysis-offer.ts`, `scripts/lib/launch-config.mjs`), dans la base
+(`app_private.sale_unlock_purchase_amount_cents()` et `app_private.unit_purchase_deduction_cap_cents()`), dans les
+conditions générales et chez Stripe. Un paiement dont le montant n'est pas celui de la réservation n'ouvre aucun accès : la
+vente doit être fermée pendant que ces endroits changent. Elle se ferme d'elle-même, car le site relit le Price chez Stripe
+avant chaque paiement et refuse un montant qui n'est pas celui du code.
+
+Dans l'ordre :
+
+1. **Stripe**, mode réel : créer un Price au nouveau montant sur chacun des deux produits (un Price existant ne change pas de
+   montant) : EUR, « inclusive », mensuel pour l'offre Analyse, paiement unique pour la vente à l'unité.
+2. **Vercel**, cible Production : ajouter l'ancien Price de l'offre Analyse à `STRIPE_ANALYSIS_LEGACY_PRICE_IDS` (sans quoi
+   ses abonnés perdraient leur accès), puis mettre les nouveaux dans `STRIPE_ANALYSIS_PRICE_ID` et
+   `STRIPE_SALE_UNLOCK_PRICE_ID`. Supprimer `NEXT_PUBLIC_ANALYSIS_OFFER_LABEL` si elle existe : le build est refusé quand elle
+   annonce un autre montant, et sans elle le site affiche le libellé du code.
+3. **Redéployer la version en ligne** : elle garde l'ancien prix et refuse les nouveaux Prices, la vente est fermée. Attendre
+   31 minutes : les sessions de paiement ouvertes à l'ancien prix sont alors expirées.
+4. **Fusionner** le changement de prix, puis lancer « Apply Supabase Migrations ». La mise en ligne suit, et la vente rouvre au
+   nouveau prix.
+5. **Vérifier** : le prix affiché sur `/offres` et dans les conditions générales, puis un achat réel et son remboursement
+   (§ 4, étape 5), et le rapprochement du lendemain sans écart.
+
+Ne pas archiver l'ancien Price dans Stripe avant la fin de l'étape 4.

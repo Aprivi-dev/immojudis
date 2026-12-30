@@ -133,7 +133,7 @@ describe("billing helpers", () => {
   });
 
   it("keeps the historical one-time constants for webhook compatibility", () => {
-    expect(ANALYSIS_RECURRING_PRICE_CENTS).toBe(5_900);
+    expect(ANALYSIS_RECURRING_PRICE_CENTS).toBe(1_800);
     expect(ANALYSIS_ACCESS_DAYS).toBe(30);
   });
 
@@ -196,17 +196,17 @@ describe("billing helpers", () => {
     ).toBe(true);
   });
 
-  it("compares the current Price amount with 59 EUR, but trusts the declared legacy Prices", () => {
+  it("compares the current Price amount with 18 EUR, but trusts the declared legacy Prices", () => {
     const env = {
       STRIPE_ANALYSIS_PRICE_ID: "price_ok",
       STRIPE_ANALYSIS_LEGACY_PRICE_IDS: "price_old",
     };
-    expect(isRecognisedAnalysisPrice({ id: "price_ok", unit_amount: 5_900 }, env)).toBe(true);
+    expect(isRecognisedAnalysisPrice({ id: "price_ok", unit_amount: 1_800 }, env)).toBe(true);
     expect(isRecognisedAnalysisPrice({ id: "price_ok", unit_amount: 3_000 }, env)).toBe(false);
     expect(isRecognisedAnalysisPrice({ id: "price_ok", unit_amount: null }, env)).toBe(false);
     expect(isRecognisedAnalysisPrice({ id: "price_old", unit_amount: 4_900 }, env)).toBe(true);
-    expect(isRecognisedAnalysisPrice({ id: "price_other", unit_amount: 5_900 }, env)).toBe(false);
-    expect(isRecognisedAnalysisPrice({ id: "price_ok", unit_amount: 5_900 }, {})).toBe(false);
+    expect(isRecognisedAnalysisPrice({ id: "price_other", unit_amount: 1_800 }, env)).toBe(false);
+    expect(isRecognisedAnalysisPrice({ id: "price_ok", unit_amount: 1_800 }, {})).toBe(false);
     expect(isRecognisedAnalysisPrice(undefined, env)).toBe(false);
   });
 
@@ -214,7 +214,7 @@ describe("billing helpers", () => {
     const env = { STRIPE_ANALYSIS_PRICE_ID: "price_1QxYz9AbCdEfGhIj" };
     expect(analysisPriceId(env)).toBe("price_1QxYz9AbCdEfGhIj");
     expect(
-      isRecognisedAnalysisPrice({ id: "price_1QxYz9AbCdEfGhIj", unit_amount: 5_900 }, env),
+      isRecognisedAnalysisPrice({ id: "price_1QxYz9AbCdEfGhIj", unit_amount: 1_800 }, env),
     ).toBe(true);
     expect(
       isRecognisedAnalysisPrice({ id: "price_1QxYz9AbCdEfGhIj", unit_amount: 4_900 }, env),

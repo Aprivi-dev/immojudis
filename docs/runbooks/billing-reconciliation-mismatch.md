@@ -402,7 +402,7 @@ est vide compte pour tous les abonnements du compte) :
 
 À regarder dans la journée : le client paie sans accès Analyse. Le Price de l'abonnement n'est ni dans
 `STRIPE_ANALYSIS_PRICE_ID` ni dans `STRIPE_ANALYSIS_LEGACY_PRICE_IDS`, ou c'est le Price courant avec un autre
-montant que 59 €.
+montant que 18 €.
 
 1. Lire le Price de l'abonnement dans Stripe.
 2. **Ancien Price encore porté par des abonnés** : l'ajouter à `STRIPE_ANALYSIS_LEGACY_PRICE_IDS` (Vercel, cible
@@ -462,7 +462,7 @@ prélevé sans accès reste signalé en `stripe_access_database_closed`, même a
 
 ### `sale_unlock_paid_without_purchase` : achat d'une vente payé, déblocage non accordé
 
-Dans la journée : le client a payé 19 € sans obtenir le déblocage. La session est payée depuis plus de 2 heures.
+Dans la journée : le client a payé 9 € sans obtenir le déblocage. La session est payée depuis plus de 2 heures.
 
 1. Chercher dans Stripe l'événement `checkout.session.completed` de la session (`cs_…`).
 2. S'il est en échec : le renvoyer une fois.
@@ -473,7 +473,7 @@ Dans la journée : le client a payé 19 € sans obtenir le déblocage. La sessi
 
 ### `sale_unlock_paid_after_account_deletion` : achat payé après la suppression du compte
 
-Dans la journée : la personne a payé 19 € et rien n'a été débloqué, son compte n'existant plus. Ne pas renvoyer
+Dans la journée : la personne a payé 9 € et rien n'a été débloqué, son compte n'existant plus. Ne pas renvoyer
 l'événement : le paiement est déjà enregistré.
 
 1. Ouvrir dans Stripe la session (`cs_…`), puis son paiement.
@@ -483,7 +483,7 @@ l'événement : le paiement est déjà enregistré.
 
 ### `sale_unlock_deducted_then_refunded` : achat déduit d'un premier mois, puis remboursé ou contesté
 
-Dans la semaine : 19 € au plus sont en jeu. Décision du propriétaire, selon la règle de `ouverture-paiements.md`,
+Dans la semaine : 9 € au plus sont en jeu. Décision du propriétaire, selon la règle de `ouverture-paiements.md`,
 § 8, « Avant de rembourser un achat à l'unité ». Noter la décision.
 
 Cet écart est signalé pendant 8 jours après que la base a enregistré le remboursement ou le litige, puis il

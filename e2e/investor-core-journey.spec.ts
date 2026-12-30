@@ -96,7 +96,7 @@ test("inscription → recherche → paiement", async ({ page }) => {
       status: 200,
       json: {
         configured: true,
-        label: "59 € / mois",
+        label: "18 € / mois",
       },
     });
   });

@@ -172,7 +172,7 @@ async function setup(
     route.fulfill({
       json: {
         configured: options.offerConfigured ?? true,
-        label: "59 € / mois",
+        label: "18 € / mois",
         ...(options.saleUnlock
           ? { saleUnlock: options.saleUnlock, firstMonthDeductionCents: 0 }
           : {}),
@@ -542,7 +542,7 @@ test("achat à l'unité fermé : déblocage utilisé, aucun bouton ni lien d'ach
 }) => {
   await setup(page, {
     initial: status(1),
-    saleUnlock: { open: false, label: "19 € TTC", amountCents: 1900 },
+    saleUnlock: { open: false, label: "9 € TTC", amountCents: 900 },
   });
   await page.goto(`/sales/${SALE_ID}`);
 
@@ -560,7 +560,7 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
 }) => {
   await setup(page, {
     initial: status(0),
-    saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
+    saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
   });
   await page.goto(`/sales/${SALE_ID}`);
 
@@ -570,7 +570,7 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
   });
   // Avant tout clic : le déblocage gratuit reste l'action, les prix de la suite sont dits.
   await expect(card.getByTestId("unlock-next-sale")).toHaveText(
-    /^Ensuite, chaque autre vente s’ouvre à l’unité pour 19\s€\sTTC, ou toutes avec l’offre Analyse \(59\s€\s\/\smois, sans engagement\)\. Voir les tarifs$/,
+    /^Ensuite, chaque autre vente s’ouvre à l’unité pour 9\s€\sTTC, ou toutes avec l’offre Analyse \(18\s€\s\/\smois, sans engagement\)\. Voir les tarifs$/,
   );
   await expect(card.getByRole("link", { name: "Voir les tarifs" })).toHaveAttribute(
     "href",
@@ -585,7 +585,7 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
 async function setupPurchase(page: Page) {
   await setup(page, {
     initial: status(1),
-    saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
+    saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
   });
   const bodies: unknown[] = [];
   await page.route("**/api/billing/sale-unlock-checkout", async (route) => {
@@ -610,7 +610,7 @@ test("achat à l'unité ouvert : le prix, le consentement, puis le paiement simu
 
   // Le prix de cette vente et celui de l'abonnement, lus dans l'offre, en une phrase.
   await expect(card.getByTestId("sale-purchase-offer")).toHaveText(
-    /^19\s€\sTTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 59\s€\s\/\smois, résiliable à tout moment, qui ouvre toutes les ventes \(contenu selon la vente\)\.$/,
+    /^9\s€\sTTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 18\s€\s\/\smois, résiliable à tout moment, qui ouvre toutes les ventes \(contenu selon la vente\)\.$/,
   );
   await expect(card.getByText("Recommandée")).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Voir l’offre Analyse" })).toHaveAttribute(
@@ -620,7 +620,7 @@ test("achat à l'unité ouvert : le prix, le consentement, puis le paiement simu
   // Un seul bouton avec le prix, dans la carte.
   await expect(page.getByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveCount(1);
 
-  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 € TTC" }).click();
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 9 € TTC" }).click();
   const consent = card.getByRole("group", { name: "Avant le paiement" });
   const boxes = consent.getByRole("checkbox");
   await expect(boxes).toHaveCount(2);
@@ -650,12 +650,12 @@ test("achat à l'unité ouvert : le prix, le consentement, puis le paiement simu
   });
 });
 
-test("achat à l'unité : le bouton à 19 € ouvre « Avant le paiement », aucun paiement sans les deux cases", async ({
+test("achat à l'unité : le bouton à 9 € ouvre « Avant le paiement », aucun paiement sans les deux cases", async ({
   page,
 }) => {
   const { card, bodies } = await setupPurchase(page);
 
-  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 € TTC" }).click();
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 9 € TTC" }).click();
   const consent = card.getByRole("group", { name: "Avant le paiement" });
   await expect(consent).toBeVisible();
   const boxes = consent.getByRole("checkbox");

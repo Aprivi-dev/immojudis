@@ -13,7 +13,7 @@ paiements sont ouverts en production : ton rôle est de veiller sur eux.
 ## Immojudis en bref
 
 - Offres, état du paiement et de l'essai : `PRODUCT.md`, à lire d'abord.
-- Prix : 59 € TTC par mois, sans essai Stripe (la session de paiement n'en porte aucun), dans
+- Prix : 18 € TTC par mois, sans essai Stripe (la session de paiement n'en porte aucun), dans
   `src/lib/analysis-offer.ts` ; le code refuse un Price Stripe d'un autre montant
   (`src/lib/billing.ts`).
 

@@ -265,7 +265,7 @@ export function compareStripeWithDatabase({
   /** Comptes d'abonnements impayés ou en pause qui ont une ligne, même sans abonnement Stripe. */
   dormantAccountIds?: string[];
   acceptedPriceIds: string[];
-  /** Price courant (`STRIPE_ANALYSIS_PRICE_ID`) : son montant doit valoir 59 € (comme `isRecognisedAnalysisPrice`). */
+  /** Price courant (`STRIPE_ANALYSIS_PRICE_ID`) : son montant doit valoir le prix de l'offre (comme `isRecognisedAnalysisPrice`). */
   currentPriceId?: string | null;
   /** Faux quand la liste Stripe est tronquée : un abonnement absent de la liste n'est alors pas « inconnu de Stripe ». */
   listComplete?: boolean;

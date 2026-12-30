@@ -80,7 +80,7 @@ describe("recordCommercialAcceptance", () => {
       userAgent: null,
       offer: {
         priceId: "price_analysis",
-        amountCents: 5_900,
+        amountCents: 1_800,
         currency: "eur",
         recurringInterval: "month",
         recurringIntervalCount: 1,
@@ -92,14 +92,14 @@ describe("recordCommercialAcceptance", () => {
     expect(row).toMatchObject({
       purpose: "analyse_checkout",
       offer_code: "analyse_subscription_recurring",
-      amount_cents: 5_900,
+      amount_cents: 1_800,
       currency: "eur",
     });
     expect(JSON.stringify(row.evidence)).toBe(
       JSON.stringify({
         source: "checkout_confirmation_dialog",
-        offer_label: "59 € TTC / mois",
-        amount_cents: 5_900,
+        offer_label: "18 € TTC / mois",
+        amount_cents: 1_800,
         currency: "eur",
         price_id: "price_analysis",
         billing_model: "subscription_recurring",
@@ -144,7 +144,7 @@ describe("sendCommercialConfirmation", () => {
     expect(LEGAL_DOCUMENTS.terms.version).not.toBe("2026-10-13.1");
     wire({
       offer_code: "analyse_30_days",
-      amount_cents: 1900,
+      amount_cents: 900,
       currency: "eur",
       evidence: {},
       terms_version: "2026-10-13.1",
@@ -203,7 +203,7 @@ describe("sendCommercialConfirmation", () => {
     try {
       wire({
         offer_code: "analyse_subscription_recurring",
-        amount_cents: 5900,
+        amount_cents: 1800,
         currency: "eur",
         evidence: {},
         terms_version: LEGAL_DOCUMENTS.terms.version,
@@ -249,10 +249,10 @@ describe("sendCommercialConfirmation", () => {
   it("preuve d'une ancienne commande avec 7 jours d'essai : la confirmation dit l'essai puis l'abonnement", async () => {
     wire({
       offer_code: "analyse_subscription_trial_7_days",
-      amount_cents: 5_900,
+      amount_cents: 1_800,
       currency: "eur",
       evidence: {
-        offer_label: "59 € TTC / mois",
+        offer_label: "18 € TTC / mois",
         billing_model: "subscription_trial_7_days",
         trial_days: 7,
         trial_label: "Période d’essai Stripe (avec carte)",
@@ -286,7 +286,7 @@ describe("sendCommercialConfirmation", () => {
       metadata: {
         stripe_status: "active",
         stripe_current_period_end: "2027-01-24T10:00:00.000Z",
-        stripe_price_amount_cents: 5_900,
+        stripe_price_amount_cents: 1_800,
         stripe_price_currency: "eur",
         cancel_at_period_end: false,
         cancel_at: null,
@@ -321,7 +321,7 @@ describe("sendCommercialConfirmation", () => {
         return table({
           data: {
             offer_code: "analyse_subscription_recurring",
-            amount_cents: 5_900,
+            amount_cents: 1_800,
             currency: "eur",
             evidence: { trial_days: 0, recurring_interval: "month", recurring_interval_count: 1 },
             terms_version: LEGAL_DOCUMENTS.terms.version,
@@ -343,16 +343,12 @@ describe("sendCommercialConfirmation", () => {
       return { text: plain(text), html: plain(html) };
     };
     const NEXT =
-      "Prélèvement suivant : 59,00 € TTC le 24 janvier 2027, puis chaque mois jusqu’à résiliation";
+      "Prélèvement suivant : 18,00 € TTC le 24 janvier 2027, puis chaque mois jusqu’à résiliation";
 
     it.each([
-      [0, 5_900, "Débité le 24 décembre 2026 : 0,00 € TTC (59 € moins 59 € d’achats déjà payés)"],
-      [
-        4_000,
-        1_900,
-        "Payé le 24 décembre 2026 : 40,00 € TTC (59 € moins 19 € d’achats déjà payés)",
-      ],
-      [5_900, 0, "Payé le 24 décembre 2026 : 59,00 € TTC"],
+      [0, 1_800, "Débité le 24 décembre 2026 : 0,00 € TTC (18 € moins 18 € d’achats déjà payés)"],
+      [900, 900, "Payé le 24 décembre 2026 : 9,00 € TTC (18 € moins 9 € d’achats déjà payés)"],
+      [1_800, 0, "Payé le 24 décembre 2026 : 18,00 € TTC"],
     ])("facturé %i centimes, remise %i", async (paid, discount, expected) => {
       const { text, html } = await send(invoice(paid, discount));
 
@@ -362,37 +358,37 @@ describe("sendCommercialConfirmation", () => {
       expect(lines).toContain(NEXT);
       expect(html).toContain(expected);
       expect(html).toContain(NEXT);
-      expect(text).toContain("Tarif : 59,00 € chaque mois");
+      expect(text).toContain("Tarif : 18,00 € chaque mois");
       expect(text).toContain("L’abonnement est conclu sans durée limitée");
       expect(text).not.toContain("Premier prélèvement prévu");
     });
 
     it("avoir du client chez Stripe : le montant payé, sans l'expliquer par des achats", async () => {
-      const { text } = await send(invoice(4_000, 1_900, { amount_paid: 1_000 }));
-      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 10,00 € TTC");
+      const { text } = await send(invoice(900, 900, { amount_paid: 500 }));
+      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 5,00 € TTC");
     });
 
     it.each([
       ["sans bon des achats à l'unité", {}],
       [
         "plus grande que le bon des achats à l'unité",
-        { unit_purchase_deduction_coupon: "coupon_1", unit_purchase_deduction_cents: "900" },
+        { unit_purchase_deduction_coupon: "coupon_1", unit_purchase_deduction_cents: "400" },
       ],
     ])("remise %s : le montant payé, sans parenthèse", async (_label, metadata) => {
-      const { text, html } = await send({ ...invoice(4_000, 1_900), metadata });
-      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 40,00 € TTC");
+      const { text, html } = await send({ ...invoice(900, 900), metadata });
+      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 9,00 € TTC");
       expect(text + html).not.toContain("achats déjà payés");
     });
 
     it.each([
       ["Stripe ne répond pas", new Error("stripe down")],
-      ["la facture n'est pas réglée", invoice(5_900, 0, { status: "open", amount_paid: 0 })],
+      ["la facture n'est pas réglée", invoice(1_800, 0, { status: "open", amount_paid: 0 })],
       ["la session n'a pas de facture", { subscription: "sub_1", invoice: null }],
     ])("%s : aucun montant payé n'est affirmé, l'email part", async (_label, session) => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const { text } = await send(session);
       expect(text).not.toMatch(/^(Payé|Débité) le/m);
-      expect(text).toContain("Tarif : 59,00 € chaque mois");
+      expect(text).toContain("Tarif : 18,00 € chaque mois");
     });
 
     it.each([
@@ -401,7 +397,7 @@ describe("sendCommercialConfirmation", () => {
       ["un autre abonnement a remplacé celui-ci", { ...row(), stripe_subscription_id: "sub_2" }],
       ["abonnement illisible", null],
     ])("%s : aucun prélèvement suivant n'est annoncé", async (_label, subscription) => {
-      const { text } = await send(invoice(5_900, 0), subscription);
+      const { text } = await send(invoice(1_800, 0), subscription);
       expect(text).not.toContain("Prélèvement suivant");
       expect(text).toContain("Payé le 24 décembre 2026");
     });
@@ -510,7 +506,7 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
         return table({
           data: {
             offer_code: "sale_unlock_unit",
-            amount_cents: 1900,
+            amount_cents: 900,
             currency: "eur",
             evidence: { sale_id: SALE_ID, withdrawal_waiver_acknowledged: true },
             terms_version: LEGAL_DOCUMENTS.terms.version,
@@ -554,7 +550,7 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
       requestId: "req_1",
       userAgent: "Vitest",
       priceId: "price_unit",
-      amountCents: 1900,
+      amountCents: 900,
       saleId: SALE_ID,
       purchaseId: "44444444-4444-4444-8444-444444444444",
     });
@@ -564,7 +560,7 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
       id: ACCEPTANCE_ID,
       purpose: "sale_unlock_purchase",
       offer_code: "sale_unlock_unit",
-      amount_cents: 1900,
+      amount_cents: 900,
       currency: "eur",
       immediate_performance_requested: true,
       checkout_session_id: "cs_unit",
@@ -590,7 +586,7 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
     const { subject, text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
     expect(subject).toMatch(/achat/i);
     expect(text).toContain(`https://immojudis.example/sales/${SALE_ID}`);
-    expect(text).toMatch(/19,00\s€/);
+    expect(text).toMatch(/9,00\s€/);
     expect(text).toContain("TVA non applicable, art. 293 B du CGI");
     expect(text).toMatch(/renoncé expressément à votre droit de rétractation/);
     expect(text).toMatch(/un crédit a été ajouté à votre compte/);

@@ -26,10 +26,10 @@ describe("échéancier de l'abonnement", () => {
       const { todayAmount, deduction } = subscriptionSchedule(new Date(), cents);
       return [plain(todayAmount), plain(deduction)];
     };
-    expect(amounts(0)).toEqual(["59 € TTC", null]);
-    expect(amounts(1_900)).toEqual(["40 € TTC", "59 € moins 19 € d’achats déjà payés"]);
-    expect(amounts(5_700)).toEqual(["2 € TTC", "59 € moins 57 € d’achats déjà payés"]);
-    expect(amounts(7_600)[0]).toBe("0 € TTC");
+    expect(amounts(0)).toEqual(["18 € TTC", null]);
+    expect(amounts(900)).toEqual(["9 € TTC", "18 € moins 9 € d’achats déjà payés"]);
+    expect(amounts(1_600)).toEqual(["2 € TTC", "18 € moins 16 € d’achats déjà payés"]);
+    expect(amounts(2_700)[0]).toBe("0 € TTC");
     expect(amounts(null)).toEqual([null, null]);
   });
 });

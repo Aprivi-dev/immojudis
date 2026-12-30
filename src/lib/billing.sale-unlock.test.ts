@@ -184,7 +184,7 @@ function paidSession(overrides: Partial<Stripe.Checkout.Session> = {}): Stripe.C
     object: "checkout.session",
     mode: "payment",
     payment_status: "paid",
-    amount_total: 1_900,
+    amount_total: 900,
     currency: "eur",
     payment_intent: "pi_unit",
     customer: "cus_existing",
@@ -235,7 +235,7 @@ beforeEach(() => {
     active: true,
     type: "one_time",
     currency: "eur",
-    unit_amount: 1_900,
+    unit_amount: 900,
     tax_behavior: "inclusive",
   });
   mocks.sessionsCreate.mockResolvedValue({
@@ -250,28 +250,29 @@ beforeEach(() => {
   mocks.sendCommercialConfirmation.mockResolvedValue("sent");
   mocks.paymentIntentsRetrieve.mockResolvedValue({
     metadata: {},
-    latest_charge: { amount: 1_900, amount_refunded: 0 },
+    latest_charge: { amount: 900, amount_refunded: 0 },
   });
 });
 
 describe("prix de l'achat à l'unité", () => {
-  it("vaut en TypeScript ce que la base fixe (1 900 centimes, plafond de déduction 5 900, code d'offre)", () => {
-    const migration = readFileSync(
-      resolve("supabase/migrations/20261122100000_sale_unlock_purchases.sql"),
-      "utf8",
-    );
+  it("vaut en TypeScript ce que la base fixe (900 centimes, plafond de déduction 1 800, code d'offre)", () => {
+    const migration = (name: string) =>
+      readFileSync(resolve(`supabase/migrations/${name}.sql`), "utf8");
+    const prices = migration("20270105001500_sale_unlock_and_analyse_prices");
     const body = (name: string) =>
-      new RegExp(`function app_private\\.${name}\\(\\)[\\s\\S]*?select (\\d+);`).exec(migration);
+      new RegExp(`function app_private\\.${name}\\(\\)[\\s\\S]*?select (\\d+);`).exec(prices);
     const amount = body("sale_unlock_purchase_amount_cents");
     const cap = body("unit_purchase_deduction_cap_cents");
     expect(Number(amount?.[1])).toBe(SALE_UNLOCK_PRICE_CENTS);
     expect(Number(cap?.[1])).toBe(ANALYSIS_RECURRING_PRICE_CENTS);
-    expect(migration).toContain(`'${SALE_UNLOCK_OFFER_CODE}'`);
+    expect(migration("20261122100000_sale_unlock_purchases")).toContain(
+      `'${SALE_UNLOCK_OFFER_CODE}'`,
+    );
   });
 });
 
 describe("création de la session d'achat", () => {
-  it("crée une session de paiement unique de 19 €, métadonnées sur la session et le PaymentIntent", async () => {
+  it("crée une session de paiement unique de 9 €, métadonnées sur la session et le PaymentIntent", async () => {
     const result = await createSaleUnlockCheckoutSession({
       auth: authContext(),
       origin: "https://immojudis.test",
@@ -314,7 +315,7 @@ describe("création de la session d'achat", () => {
       p_commercial_acceptance_id: metadata.commercial_acceptance_id,
     });
     expect(mocks.recordSaleUnlockAcceptance).toHaveBeenCalledWith(
-      expect.objectContaining({ saleId: SALE_ID, purchaseId: PURCHASE_ID, amountCents: 1_900 }),
+      expect.objectContaining({ saleId: SALE_ID, purchaseId: PURCHASE_ID, amountCents: 900 }),
     );
   });
 
@@ -388,12 +389,12 @@ describe("création de la session d'achat", () => {
     expect(mocks.sessionsCreate.mock.calls[0]![0]).toMatchObject({ customer: "cus_previous" });
   });
 
-  it("refuse un Price qui n'est pas un paiement unique de 19 € en EUR, avant toute réservation", async () => {
+  it("refuse un Price qui n'est pas un paiement unique de 9 € en EUR, avant toute réservation", async () => {
     mocks.pricesRetrieve.mockResolvedValue({
       active: true,
       type: "recurring",
       currency: "eur",
-      unit_amount: 1_900,
+      unit_amount: 900,
       tax_behavior: "inclusive",
     });
 
@@ -409,7 +410,7 @@ describe("création de la session d'achat", () => {
     });
     await expect(
       createSaleUnlockCheckoutSession({ auth: authContext(), saleId: SALE_ID, consent }),
-    ).rejects.toThrow(/19 €/);
+    ).rejects.toThrow(/9 €/);
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
@@ -634,7 +635,7 @@ describe("webhook : achat payé", () => {
       p_sale_id: SALE_ID,
       p_checkout_session_id: "cs_unit",
       p_payment_intent_id: "pi_unit",
-      p_amount_cents: 1_900,
+      p_amount_cents: 900,
       p_currency: "eur",
       p_event_id: "evt_checkout.session.completed",
       p_paid_at: new Date(1_800_000_500 * 1000).toISOString(),
@@ -702,8 +703,8 @@ describe("webhook : achat payé", () => {
 
   it.each([
     ["paiement non encaissé", { payment_status: "unpaid" }],
-    ["montant différent de 1 900", { amount_total: 1_800 }],
-    ["montant de l'abonnement", { amount_total: 5_900 }],
+    ["montant différent de 900", { amount_total: 1_900 }],
+    ["montant de l'abonnement", { amount_total: 1_800 }],
     ["autre devise", { currency: "usd" }],
     ["session d'abonnement", { mode: "subscription" }],
   ] as Array<[string, Partial<Stripe.Checkout.Session>]>)(
@@ -741,13 +742,13 @@ describe("webhook : achat payé", () => {
     const events = ["checkout.session.completed", "checkout.session.async_payment_succeeded"];
     const chargedWith = (amountRefunded: number) =>
       mocks.paymentIntentsRetrieve.mockResolvedValue({
-        latest_charge: { amount: 1_900, amount_refunded: amountRefunded },
+        latest_charge: { amount: 900, amount_refunded: amountRefunded },
       });
 
     it.each(events)(
       "%s d'un paiement remboursé en totalité : ni accès, ni email, événement accusé",
       async (type) => {
-        chargedWith(1_900);
+        chargedWith(900);
 
         const result = await deliver(type, paidSession());
 
@@ -763,7 +764,7 @@ describe("webhook : achat payé", () => {
               p_sale_id: SALE_ID,
               p_checkout_session_id: "cs_unit",
               p_payment_intent_id: "pi_unit",
-              p_amount_cents: 1_900,
+              p_amount_cents: 900,
               p_currency: "eur",
               p_event_id: `evt_${type}`,
               p_paid_at: new Date(1_800_000_500 * 1000).toISOString(),
@@ -777,7 +778,7 @@ describe("webhook : achat payé", () => {
     );
 
     it("paiement remboursé en partie : l'achat est accordé et confirmé", async () => {
-      chargedWith(900);
+      chargedWith(400);
 
       const result = await deliver("checkout.session.completed", paidSession());
 
@@ -805,7 +806,7 @@ describe("webhook : achat payé", () => {
     describe("paiement contesté", () => {
       const disputedWith = (...statuses: string[]) => {
         mocks.paymentIntentsRetrieve.mockResolvedValue({
-          latest_charge: { amount: 1_900, amount_refunded: 0, disputed: true },
+          latest_charge: { amount: 900, amount_refunded: 0, disputed: true },
         });
         mocks.disputesList.mockResolvedValue({
           data: statuses.map((status, index) => ({ id: `dp_${index}`, status })),
@@ -904,7 +905,7 @@ describe("webhook : achat payé", () => {
     );
 
     it("refus définitif de la base pour un paiement remboursé : événement ignoré, sans rejeu", async () => {
-      chargedWith(1_900);
+      chargedWith(900);
       stubDatabase({
         record_reversed_sale_unlock_purchase: {
           data: null,
@@ -961,8 +962,8 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
   function charge(overrides: Record<string, unknown> = {}) {
     return {
       id: "ch_1",
-      amount: 1_900,
-      amount_refunded: 1_900,
+      amount: 900,
+      amount_refunded: 900,
       payment_intent: "pi_1",
       customer: "cus_existing",
       metadata: {},
@@ -1018,7 +1019,7 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
   it("un remboursement partiel d'un achat à l'unité ne change rien", async () => {
     mocks.paymentIntentsRetrieve.mockResolvedValue(unitPaymentIntent);
 
-    const result = await deliver("charge.refunded", charge({ amount_refunded: 900 }));
+    const result = await deliver("charge.refunded", charge({ amount_refunded: 400 }));
 
     expect(result.handled).toBe(false);
     expect(rpcCalls("record_sale_unlock_payment_state")).toHaveLength(0);
@@ -1176,7 +1177,7 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
 
     const result = await deliver(
       "charge.refunded",
-      charge({ amount: 5_900, amount_refunded: 5_900, metadata: { user_id: USER_ID } }),
+      charge({ amount: 1_800, amount_refunded: 1_800, metadata: { user_id: USER_ID } }),
     );
 
     expect(result.handled).toBe(true);

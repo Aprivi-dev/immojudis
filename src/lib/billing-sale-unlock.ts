@@ -6,6 +6,7 @@ import {
   ANALYSIS_CHECKOUT_EXPIRY_MINUTES,
   SALE_UNLOCK_CURRENCY,
   SALE_UNLOCK_PRICE_CENTS,
+  SALE_UNLOCK_PRICE_LABEL,
   VAT_EXEMPTION_INVOICE_MENTION,
 } from "@/lib/analysis-offer";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
@@ -71,7 +72,7 @@ export function handleSaleUnlockCheckoutExpired(
 }
 
 /**
- * Achat du déblocage d'une vente à l'unité (19 € TTC, paiement unique). La session ne débloque
+ * Achat du déblocage d'une vente à l'unité (paiement unique). La session ne débloque
  * rien : seul le webhook (`handleSaleUnlockCheckoutCompleted`) accorde la vente, après paiement.
  *
  * Ordre : garde d'ouverture (503 sans aucune écriture), contrôle du Price chez Stripe, réservation
@@ -249,7 +250,7 @@ function buildSaleUnlockCheckoutSessionParams({
 
 /**
  * Le Price de l'achat à l'unité, relu chez Stripe avant chaque session : actif, paiement unique,
- * 19 € en EUR, comportement fiscal « inclusive » (prix final, franchise de TVA), comme celui de
+ * au prix de l'offre en EUR, comportement fiscal « inclusive » (prix final, franchise de TVA), comme celui de
  * l'abonnement (`resolveConfiguredAnalysisPrice`).
  */
 async function resolveConfiguredSaleUnlockPrice(
@@ -265,7 +266,7 @@ async function resolveConfiguredSaleUnlockPrice(
     price.tax_behavior !== "inclusive"
   ) {
     throw new ConfigurationError(
-      "Le Price Stripe de l’achat à l’unité doit être actif, en paiement unique, à 19 € en EUR et « inclusive ».",
+      `Le Price Stripe de l’achat à l’unité doit être actif, en paiement unique, en EUR, à ${SALE_UNLOCK_PRICE_LABEL} et « inclusive ».`,
     );
   }
   return price;
@@ -273,7 +274,7 @@ async function resolveConfiguredSaleUnlockPrice(
 
 /**
  * Session d'achat d'une vente à l'unité payée. Le déblocage n'est accordé qu'ici, jamais au retour
- * du navigateur : paiement encaissé, 19 € en EUR, ni remboursé en totalité ni contesté chez Stripe, puis
+ * du navigateur : paiement encaissé, au prix de l'offre, ni remboursé en totalité ni contesté chez Stripe, puis
  * la base accorde la vente (ou un crédit si elle n'est plus débloquable) une seule fois par achat, quel
  * que soit le nombre d'événements. Contesté : l'achat est enregistré sans accès ni confirmation, et la fin
  * du litige en décide (`recordSaleUnlockDispute`).
@@ -346,7 +347,7 @@ async function stripePaymentPurpose(charge: Stripe.Charge): Promise<string | nul
 
 /**
  * Remboursement ou litige d'un achat à l'unité : seul l'achat est mis à jour. Ni `user_subscriptions`,
- * ni l'abonnement Stripe du compte ne sont touchés (un remboursement de 19 € ne coupe pas un abonné).
+ * ni l'abonnement Stripe du compte ne sont touchés (rembourser un achat ne coupe pas un abonné).
  * Litige clos sans perte (`paid`) : l'accès est ouvert, et la confirmation de commande part si elle n'était
  * pas encore partie (achat déjà contesté quand il a été enregistré).
  */

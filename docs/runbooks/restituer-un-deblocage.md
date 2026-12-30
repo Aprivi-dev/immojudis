@@ -15,7 +15,7 @@ publié (voir `legalValue(publisher.contactEmail)` dans
 ## Déblocage acheté ou ouvert par un crédit
 
 Depuis la migration `20261122100000_sale_unlock_purchases.sql` (lot 3), un compte gratuit qui a utilisé son
-déblocage gratuit peut acheter le déblocage d'une autre vente (19 € TTC). La colonne
+déblocage gratuit peut acheter le déblocage d'une autre vente (9 € TTC). La colonne
 `user_sale_unlocks.source` distingue `free` (le déblocage gratuit), `purchase` (vente achetée) et `credit`
 (vente ouverte par un crédit) ; `purchase_id` renvoie à `public.sale_unlock_purchases`. **Cette procédure ne
 s'applique qu'aux lignes `free`** : `release_sale_unlock` refuse les autres (`outcome: not_free`) et ne

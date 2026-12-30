@@ -204,7 +204,7 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
     ).toEqual([expect.objectContaining({ kind: "unknown_price" })]);
     expect(
       compareStripeWithDatabase({
-        stripeSubscriptions: [stripeSub({ priceAmountCents: 5_900 })],
+        stripeSubscriptions: [stripeSub({ priceAmountCents: 1_800 })],
         rows: [row()],
         acceptedPriceIds: ["price_a"],
         currentPriceId: "price_a",
