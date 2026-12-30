@@ -130,6 +130,23 @@ test.describe("ventes aux profils variés", () => {
   });
 });
 
+test.describe("la fiche servie, sans JavaScript", () => {
+  // Stockage vide : sans JavaScript, Firefox ne peut pas y poser la réponse aux cookies et se bloque.
+  test.use({ javaScriptEnabled: false, storageState: { cookies: [], origins: [] } });
+
+  test("montre l'illustration et tous ses blocs, à leur place", async ({ page }) => {
+    await openSale(page, ids.tribunal);
+    const main = page.locator("main");
+    await expect(main.getByRole("list", { name: "Pièces et sources" })).toBeVisible();
+    await expect(main.getByRole("list", { name: "Déroulement de la vente" })).toBeVisible();
+    await expect(main.getByRole("region", { name: "Pour aller plus loin" })).toBeVisible();
+    await expect(
+      main.getByRole("region", { name: "Être prévenu des nouvelles ventes" }),
+    ).toBeVisible();
+    await expect(main.getByRole("img", { name: /^Illustration générique/ })).toBeVisible();
+  });
+});
+
 test.describe("repère « Pépite » de la fiche publique", () => {
   test("avec les critères : pastille, « Pourquoi ? » vers le bloc, et bloc verrouillé pour un visiteur", async ({
     page,

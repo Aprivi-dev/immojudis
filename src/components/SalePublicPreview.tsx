@@ -9,6 +9,7 @@ import { Terme } from "@/components/ceiling/Terme";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import { PepiteBlockLazy } from "@/components/sale-detail/PepiteBlockLazy";
 import { ListingPhoto } from "@/components/ListingPhoto";
+import { PropertyIllustration, illustrationKind } from "@/components/PropertyIllustration";
 import { PhotoCredit } from "@/components/PhotoCredit";
 import { SalePublicSignupBar } from "@/components/SalePublicSignupBar";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
@@ -18,6 +19,13 @@ import {
   SalePublicCeilingCascade,
 } from "@/components/SalePublicCeilingCascade";
 import { SalePublicToc, type SalePublicTocItem } from "@/components/SalePublicToc";
+// Les blocs de la fiche sont importés directement : rendus par le serveur, ils retiendraient l'hydratation de
+// toute la page, menu compris, s'ils étaient chargés à part ; avec un `loading`, ils seraient servis masqués.
+import { SalePublicChecks } from "@/components/SalePublicChecks";
+import { SalePublicFurther } from "@/components/SalePublicFurther";
+import { SalePublicRentalMarket } from "@/components/SalePublicRentalMarket";
+import { SalePublicSaleSteps } from "@/components/SalePublicSaleSteps";
+import { SectorAlertCta } from "@/components/SectorAlertCta";
 import { contactReportPath } from "@/lib/contact-message";
 import { departmentFromCode } from "@/lib/department-pages";
 import { photoCredit } from "@/lib/photo-credit";
@@ -96,45 +104,9 @@ import frame from "./SalePageFrame.module.css";
 import styles from "./SalePublicPreview.module.css";
 import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 
-/**
- * « Marché local » chargé à part, rendu par le serveur comme le reste de la fiche ; le rendement y
- * arrive déjà calculé (`rentalYield`) : le calcul des frais d'acquisition reste hors du navigateur
- * (budget de JavaScript client, voir `check-build-budgets.mjs`).
- */
-const SalePublicRentalMarketLazy = dynamic(() =>
-  import("@/components/SalePublicRentalMarket").then((module) => module.SalePublicRentalMarket),
-);
-
-/**
- * Frise et déroulement de la section « La vente », chargés à part : du texte
- * sous la ligne de flottaison, rendu par le serveur comme le reste (budget de JavaScript client).
- */
-const SalePublicSaleStepsLazy = dynamic(() =>
-  import("@/components/SalePublicSaleSteps").then((module) => module.SalePublicSaleSteps),
-);
-
-/** Section « Pièces et vérifications » : niveau de vérification, points à vérifier, pièces. */
-const SalePublicChecksLazy = dynamic(() =>
-  import("@/components/SalePublicChecks").then((module) => module.SalePublicChecks),
-);
-/** Son ancre : cible aussi du lien « Où consulter le cahier » des mentions de l'avocat poursuivant. */
+/** Ancre de la section « Pièces et vérifications » : cible aussi du lien « Où consulter le cahier » des mentions de l'avocat poursuivant. */
 const PIECES_SECTION_ID = "pieces-et-verifications";
 const PIECES_SECTION_HREF = `#${PIECES_SECTION_ID}`;
-
-/** « Pour aller plus loin » et la suite de la recherche, en bas de fiche. */
-const SalePublicFurtherLazy = dynamic(() =>
-  import("@/components/SalePublicFurther").then((module) => module.SalePublicFurther),
-);
-
-/** Alerte du secteur, en bas de fiche (le formulaire des comptes reste lui-même chargé à la demande). */
-const SectorAlertCtaLazy = dynamic(() =>
-  import("@/components/SectorAlertCta").then((module) => module.SectorAlertCta),
-);
-
-/** Illustration du type de bien (sans photo), chargée à part. */
-const SalePublicIllustrationLazy = dynamic(() =>
-  import("@/components/SalePublicIllustration").then((module) => module.SalePublicIllustration),
-);
 
 /** L'échéance ne se calcule que dans le navigateur (heure locale) : rien à rendre côté serveur. */
 const SalePublicDeadlineLazy = dynamic(
@@ -727,7 +699,7 @@ export function SalePublicPreview({
               fetchPriority="high"
             />
           ) : (
-            <SalePublicIllustrationLazy propertyType={preview.property_type ?? null} />
+            <PropertyIllustration kind={illustrationKind(preview.property_type)} />
           )}
           {/* Sans photo : l'illustration du type de bien, toujours signalée (docs/design/fondations.md). */}
           {photo?.url ? null : (
@@ -833,7 +805,7 @@ export function SalePublicPreview({
           titleId="public-checks-title"
           className={styles.half}
         >
-          <SalePublicChecksLazy
+          <SalePublicChecks
             preview={preview}
             procedure={procedure}
             saleId={saleId}
@@ -843,7 +815,7 @@ export function SalePublicPreview({
       </div>
 
       <PreviewSection id="la-vente" title="La vente" titleId="public-sale-steps-title">
-        <SalePublicSaleStepsLazy
+        <SalePublicSaleSteps
           procedure={procedure}
           hearingLabel={
             hearingMoment
@@ -858,7 +830,7 @@ export function SalePublicPreview({
       {/* Marché locatif de la commune : seulement s'il a quelque chose à dire. */}
       {showMarket ? (
         <PreviewSection id="marche-local" title="Marché local" titleId="public-market-title">
-          <SalePublicRentalMarketLazy
+          <SalePublicRentalMarket
             reference={rentReference}
             tension={housingTension}
             yieldValue={rentalYield}
@@ -869,14 +841,14 @@ export function SalePublicPreview({
       <div className={styles.closing}>
         {showAlert ? (
           <div id="etre-prevenu" data-testid="public-sector-alert">
-            <SectorAlertCtaLazy
+            <SectorAlertCta
               criteria={{ department: preview.department as string }}
               className="lg:grid-cols-1"
               intro="Cette vente vous intéresse ? Recevez les nouvelles ventes du même département."
             />
           </div>
         ) : null}
-        <SalePublicFurtherLazy returnTo={returnTo} links={furtherLinks} />
+        <SalePublicFurther returnTo={returnTo} links={furtherLinks} />
       </div>
 
       {/* La mise à prix et l'inscription restent à portée, tant que le bouton d'inscription du haut de

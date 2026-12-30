@@ -151,10 +151,9 @@ describe("tableau de /sales", () => {
 });
 
 describe("carte de /sales : repère « Annonce bien renseignée »", () => {
-  it("s'affiche sur une annonce du palier haut, avec sa réserve et le lien vers le classement", async () => {
+  it("s'affiche sur une annonce du palier haut, avec sa réserve et le lien vers le classement", () => {
     renderCard(vi.fn(), { ...aixSale, completeness_tier: 1 });
-    // Pastille chargée à part (`next/dynamic`) : elle arrive après le premier rendu du test.
-    expect(await screen.findByText("Annonce bien renseignée")).toBeTruthy();
+    expect(screen.getByText("Annonce bien renseignée")).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "À propos du repère « Annonce bien renseignée »" }),
     );
