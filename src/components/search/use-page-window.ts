@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { writeAddressNow } from "./page-address";
 import type { HistoryMode } from "./search-page-state";
 import { useWindowHistoryEntry } from "./use-window-history-entry";
 
@@ -6,18 +7,23 @@ import { useWindowHistoryEntry } from "./use-window-history-entry";
  * Fenêtre de la page (filtres ou comparateur), une seule à la fois. Avec `closedByBack`, l'ouvrir ajoute
  * une entrée à l'historique et « Retour » la referme en gardant les critères choisis dedans : ils
  * remplacent l'adresse de cette entrée tant que la fenêtre est ouverte, et deviennent une étape de
- * l'historique à sa fermeture. Toute écriture de l'adresse passe donc par `writePageAddress`.
+ * l'historique à sa fermeture. Un changement de critère s'écrit donc par `writePageAddress` ; les retouches
+ * de l'adresse sans critère (forme canonique, `comparer`, demande d'alerte) n'y passent pas.
+ * `applyPending` : écrit le critère encore en attente, pour qu'une fermeture ne le perde pas.
  */
-export function usePageWindow<Name extends string>(closedByBack: boolean) {
+export function usePageWindow<Name extends string>(
+  closedByBack: boolean,
+  applyPending: () => void,
+) {
   const [openedWindow, setOpened] = useState<Name | null>(null);
   const entry = useWindowHistoryEntry();
-  const addressRef = useRef({ before: "", now: "" });
+  const addressRef = useRef({ before: "", now: "", left: false });
 
   const openWindow = useCallback(
     (name: Name) => {
       if (closedByBack && !entry.isOwn()) {
         const address = `${window.location.pathname}${window.location.search}`;
-        addressRef.current = { before: address, now: address };
+        addressRef.current = { before: address, now: address, left: false };
         entry.add(() => window.history.pushState(null, ""));
       }
       setOpened(name);
@@ -26,16 +32,17 @@ export function usePageWindow<Name extends string>(closedByBack: boolean) {
   );
 
   const closeWindow = useCallback(() => {
+    applyPending();
     setOpened(null);
     if (addressRef.current.now === addressRef.current.before) entry.undo();
     else entry.release();
-  }, [entry]);
+  }, [applyPending, entry]);
 
   const writePageAddress = useCallback(
     (url: string, mode: HistoryMode) => {
-      if (entry.isOwn()) addressRef.current.now = url;
-      if (mode === "push" && !entry.isOwn()) window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
+      if (!entry.isOwn()) return writeAddressNow(url, mode);
+      addressRef.current.now = url;
+      if (!addressRef.current.left) writeAddressNow(url, "replace");
     },
     [entry],
   );
@@ -43,14 +50,18 @@ export function usePageWindow<Name extends string>(closedByBack: boolean) {
   useEffect(() => {
     const closeOnBack = () => {
       if (!entry.isOwn()) return;
+      // L'entrée de la fenêtre est déjà quittée : le critère en attente se retient, sans s'écrire ici.
+      addressRef.current.left = true;
+      applyPending();
       entry.release();
       setOpened(null);
       const { before, now } = addressRef.current;
-      if (now !== before) window.history.pushState(null, "", now);
+      if (now !== before) writeAddressNow(now, "push");
     };
-    window.addEventListener("popstate", closeOnBack);
-    return () => window.removeEventListener("popstate", closeOnBack);
-  }, [entry]);
+    // Avant l'écouteur du routeur, qui lirait sinon l'adresse d'avant les critères choisis.
+    window.addEventListener("popstate", closeOnBack, true);
+    return () => window.removeEventListener("popstate", closeOnBack, true);
+  }, [applyPending, entry]);
 
   return { openedWindow, openWindow, closeWindow, writePageAddress };
 }

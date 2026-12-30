@@ -12,6 +12,8 @@ import type { AuctionSale } from "@/lib/types";
  */
 const state = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
+  /** Requête que le routeur rend encore quand il n'a pas suivi l'adresse (transition en cours). */
+  lateRouterQuery: null as string | null,
   auth: { user: null as null | { id: string }, loading: false },
   fetchSearchResults: vi.fn(),
   fetchSearchCount: vi.fn(),
@@ -41,7 +43,7 @@ vi.mock("next/navigation", () => ({
         state.listeners.add(listener);
         return () => state.listeners.delete(listener);
       },
-      () => window.location.search,
+      () => state.lateRouterQuery ?? window.location.search,
       () => "",
     );
     return new URLSearchParams(search);
@@ -148,6 +150,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  state.lateRouterQuery = null;
   vi.useRealTimers();
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
@@ -298,6 +301,29 @@ describe("/sales sur téléphone : « Retour » referme les filtres et le compar
     expect(window.location.search).toBe("");
   });
 
+  it.each([
+    ["seul", []],
+    ["après un critère déjà écrit", ["Au tribunal"]],
+  ])("garde le critère choisi juste avant « Retour » (%s)", async (_label, writtenBefore) => {
+    renderSales("/sales", { desktop: false });
+    await openFilters();
+    const inWindow = within(filtersDialog()!);
+    for (const name of writtenBefore) {
+      fireEvent.click(inWindow.getByRole("button", { name }));
+      await waitFor(() => expect(window.location.search).not.toBe(""));
+    }
+    fireEvent.click(inWindow.getByRole("button", { name: "Maison" }));
+    await goBack();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(filtersDialog()).toBeNull();
+    expect(new URLSearchParams(window.location.search).get("homeTypes")).toBe("house");
+    expect(window.location.search.includes("saleType=tribunal")).toBe(writtenBefore.length > 0);
+    await goBack();
+    expect(window.location.search).toBe("");
+  });
+
   it("« Fermer » défait l'entrée ajoutée, sauf si des critères ont changé", async () => {
     renderSales("/sales", { desktop: false });
     const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
@@ -346,6 +372,102 @@ describe("/sales : ville tapée sans la valider", () => {
         state.fetchSearchResults.mock.calls.filter(([args]) => args.search.city === "Bordeaux"),
       ).toHaveLength(1),
     );
+  });
+
+  /** La ville tapée, puis le clic qui fait sortir du champ. */
+  function typeCityThenClick(target: HTMLElement) {
+    const place = screen.getByRole("textbox", { name: "Ville, département ou région" });
+    fireEvent.change(place, { target: { value: "Bordeaux" } });
+    fireEvent.blur(place);
+    fireEvent.click(target);
+  }
+  const pause = () => act(async () => void (await new Promise((r) => setTimeout(r, 400))));
+
+  it("la carte ouverte aussitôt garde la ville, et « Liste » la referme", async () => {
+    renderSales("/sales", { desktop: false });
+    typeCityThenClick(screen.getByRole("button", { name: "Voir sur la carte" }));
+    await pause();
+    expect(pushStateCalls()).toEqual(["/sales?city=Bordeaux", "/sales?city=Bordeaux&map=true"]);
+
+    const map = await screen.findByRole("dialog", { name: "Carte des ventes" });
+    const landed = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    await act(async () => {
+      fireEvent.click(within(map).getByRole("button", { name: "Liste" }));
+      await landed;
+      state.listeners.forEach((listener) => listener());
+    });
+    expect(window.location.search).toBe("?city=Bordeaux");
+    expect(screen.queryByRole("dialog", { name: "Carte des ventes" })).toBeNull();
+  });
+
+  it("un critère retiré aussitôt garde la ville", async () => {
+    state.fetchSearchResults.mockResolvedValue([]);
+    state.fetchSearchCount.mockResolvedValue(0);
+    renderSales("/sales?homeTypes=house&minPrice=100000");
+    typeCityThenClick(
+      await screen.findByRole("button", { name: "Retirer le critère : Maison" }, { timeout: 5000 }),
+    );
+    await pause();
+    const query = new URLSearchParams(window.location.search);
+    expect(Object.fromEntries(query)).toEqual({ city: "Bordeaux", minPrice: "100000" });
+  });
+
+  it.each(["Créer une alerte", "Exporter en CSV (offre Analyse)"])(
+    "« %s » part vers la connexion avec la ville, sans rien écrire ensuite",
+    async (name) => {
+      renderSales("/sales");
+      // Le routeur n'a pas encore suivi l'adresse quand le clic agit.
+      state.lateRouterQuery = "";
+      typeCityThenClick(screen.getByRole("button", { name }));
+      expect(state.router.push).toHaveBeenCalledTimes(1);
+      const login = new URL(state.router.push.mock.calls[0][0], "https://immojudis.test");
+      expect(decodeURIComponent(login.search)).toContain("city=Bordeaux");
+      const writes = pushStateCalls().length + replaceStateCalls().length;
+      await pause();
+      expect(pushStateCalls().length + replaceStateCalls().length).toBe(writes);
+    },
+  );
+
+  it("compte connecté : la carte de vente cliquée reste en place, et le clic agit", async () => {
+    state.auth = { user: { id: "user-a" }, loading: false };
+    state.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", hasAnalysisAccess: true, features: {} },
+    });
+    renderSales("/sales");
+    await waitFor(() => expect(state.fetchSearchResults).toHaveBeenCalled());
+    await pause();
+    state.fetchSearchResults.mockReturnValue(new Promise(() => undefined));
+    // Un prix que la vente cliquée dépasse : le second passage local l'écarte.
+    fireEvent.change(screen.getByLabelText("Prix maximum"), { target: { value: "1000" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /^Comparer Appartement/ })[0]);
+    expect(await screen.findByText(/^1\/\d biens sélectionnés/)).toBeTruthy();
+    // Les lignes de la recherche précédente se filtrent ensuite, en attendant les nouvelles.
+    await waitFor(() => expect(screen.queryAllByRole("article")).toHaveLength(0));
+  });
+
+  it("un tri choisi aussitôt au clavier (sans clic) garde la ville", async () => {
+    renderSales("/sales");
+    const place = screen.getByRole("textbox", { name: "Ville, département ou région" });
+    fireEvent.change(place, { target: { value: "Bordeaux" } });
+    fireEvent.blur(place);
+    fireEvent.change(screen.getByRole("combobox", { name: "Tri" }), {
+      target: { value: "price_asc" },
+    });
+    await pause();
+    const query = new URLSearchParams(window.location.search);
+    expect(Object.fromEntries(query)).toEqual({ city: "Bordeaux", sort: "price_asc" });
+  });
+
+  it("deux critères choisis très vite restent tous les deux", async () => {
+    renderSales("/sales");
+    const types = within(screen.getByRole("group", { name: "Type de vente" }));
+    typeCityThenClick(types.getByRole("button", { name: "Au tribunal" }));
+    fireEvent.click(types.getByRole("button", { name: "Chez le notaire" }));
+    await pause();
+    expect(window.location.search).toBe("?saleType=notary&city=Bordeaux");
+    expect(pushStateCalls()).toHaveLength(3);
   });
 });
 
