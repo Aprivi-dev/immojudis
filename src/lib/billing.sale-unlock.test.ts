@@ -1102,6 +1102,42 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
       expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
     });
 
+    it.each([
+      [
+        "une erreur de Stripe",
+        () =>
+          mocks.disputesList.mockRejectedValue(
+            Object.assign(new Error("Refus pour personne@example.test"), {
+              type: "StripeConnectionError",
+            }),
+          ),
+        { type: "StripeConnectionError", statusCode: null, code: null },
+      ],
+      [
+        "aucun litige rendu par Stripe",
+        () => mocks.disputesList.mockResolvedValue({ data: [] }),
+        { type: null, statusCode: null, code: "dispute_not_found" },
+      ],
+    ])(
+      "litige ouvert, %s : le journal dit la cause, jamais le message",
+      async (_l, fail, cause) => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        fail();
+
+        await deliver("charge.dispute.created", {
+          id: "dp_1",
+          status: "needs_response",
+          charge: charge(),
+        });
+
+        expect(warn).toHaveBeenCalledWith(
+          "[billing] sale unlock dispute read failed: access suspended",
+          { event: expect.any(String), ...cause },
+        );
+        expect(JSON.stringify(warn.mock.calls)).not.toContain("example.test");
+      },
+    );
+
     it("litige gagné : rien n'est rouvert, l'événement est à rejouer", async () => {
       await expect(
         deliver("charge.dispute.closed", { id: "dp_1", status: "won", charge: charge() }),

@@ -18,6 +18,7 @@ import { adminPageMeta, type AdminPageMeta } from "@/lib/admin-pagination";
 import { withManualGrant } from "@/lib/admin-subscriptions";
 import { signupTrialDateLabel } from "@/lib/launch-offer";
 import { readLaunchOfferState } from "@/lib/launch-offer.server";
+import { databaseErrorFields, errorCode } from "@/lib/log-error-code";
 import { isPlanPeriodActive, TRIAL_EXTENSION_SOURCE } from "@/lib/plans";
 
 /**
@@ -385,10 +386,8 @@ async function writeTrialExtension({
   note: string;
   now: Date;
 }): Promise<"written" | "changed" | "failed"> {
-  const fail = (step: string, error: { message: string }) => {
-    console.error(
-      JSON.stringify({ scope: "admin.trial-extension", userId, step, error: error.message }),
-    );
+  const fail = (step: string, fields: { code: string; status?: number }) => {
+    console.error(JSON.stringify({ scope: "admin.trial-extension", userId, step, ...fields }));
     return "failed" as const;
   };
 
@@ -415,9 +414,9 @@ async function writeTrialExtension({
     p_metadata: metadata,
     p_expected_updated_at: subscription?.updated_at ?? undefined,
   });
-  if (extended.error) return fail("extend", extended.error);
+  if (extended.error) return fail("extend", databaseErrorFields(extended));
   if (extended.data === "written" || extended.data === "changed") return extended.data;
-  return fail("extend", { message: "Réponse inattendue de extend_trial_with_note." });
+  return fail("extend", { code: "unexpected_response" });
 }
 
 /** L'accès du compte à cet instant, avec la même priorité que les droits en base. */
@@ -702,13 +701,19 @@ async function readTrialEnds(userIds: string[]): Promise<Map<string, TrialInfo>>
 async function readTrialInfo(userId: string): Promise<TrialInfo> {
   const unknown: TrialInfo = { endsAt: null, gateOpen: null };
   const trialWindow = await supabaseAdmin.rpc("get_signup_trial", { p_user_id: userId });
-  if (trialWindow.error) return logTrialReadError(userId, trialWindow.error, unknown);
+  if (trialWindow.error) return logTrialReadError(userId, trialWindow, unknown);
   const row = Array.isArray(trialWindow.data) ? trialWindow.data[0] : null;
   return { endsAt: row?.ends_at || null, gateOpen: row ? row.gate_open === true : null };
 }
 
-function logTrialReadError(userId: string, error: { message: string }, fallback: TrialInfo) {
-  console.error(JSON.stringify({ scope: "admin.signups.trial", userId, error: error.message }));
+function logTrialReadError(
+  userId: string,
+  response: { error: unknown; status: number },
+  fallback: TrialInfo,
+) {
+  console.error(
+    JSON.stringify({ scope: "admin.signups.trial", userId, ...databaseErrorFields(response) }),
+  );
   return fallback;
 }
 
@@ -724,17 +729,12 @@ async function readSignupUsage(): Promise<Map<
   try {
     result = await supabaseAdmin.rpc("admin_signup_usage");
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        scope: "admin.signups.usage",
-        error: error instanceof Error ? error.message : "lecture impossible",
-      }),
-    );
+    console.error(JSON.stringify({ scope: "admin.signups.usage", code: errorCode(error) }));
     return null;
   }
   const { data, error } = result;
   if (error) {
-    console.error(JSON.stringify({ scope: "admin.signups.usage", error: error.message }));
+    console.error(JSON.stringify({ scope: "admin.signups.usage", ...databaseErrorFields(result) }));
     return null;
   }
   if (!Array.isArray(data)) return null;
