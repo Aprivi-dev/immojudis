@@ -1,21 +1,17 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { AuthProvider } from "@/components/AuthProvider";
 import { PendingAlertRunner } from "@/components/PendingAlertRunner";
 import { LazyToaster } from "@/components/LazyToaster";
+// Import direct (1,5 Ko de plus par page) : chargée à part sans `loading`, la barre retiendrait
+// l'hydratation de toute la page, menu compris ; avec `loading`, le serveur l'enverrait masquée.
+import { SiteTabBar } from "@/components/SiteTabBar";
 import { retryUnlessRefused } from "@/lib/query-retry";
 import { getWithdrawnSources, loadWithdrawnSourcesOncePerSession } from "@/lib/withdrawn-sources";
 import { createWithdrawnSourcesClient } from "@/lib/withdrawn-sources-client";
-
-// Barre d'onglets mobile : rendue par le serveur, mais son code est chargé à part, comme la cloche
-// de l'en-tête, pour ne pas alourdir le JavaScript initial commun à toutes les pages.
-const SiteTabBar = dynamic(() =>
-  import("@/components/SiteTabBar").then((module) => module.SiteTabBar),
-);
 
 /** Délai au bout duquel la lecture part même si le navigateur reste occupé. */
 export const WITHDRAWN_SOURCES_IDLE_TIMEOUT_MS = 3_000;

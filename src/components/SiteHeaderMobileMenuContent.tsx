@@ -28,8 +28,13 @@ import {
 } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
-const AlertNotificationCenter = dynamic(() =>
-  import("@/components/AlertNotificationCenter").then((module) => module.AlertNotificationCenter),
+// `loading` donne à la cloche sa propre frontière Suspense : sans lui, la session qui arrive menu
+// ouvert masque tout le menu, croix de fermeture comprise, le temps du téléchargement.
+const AlertNotificationCenter = dynamic(
+  () =>
+    import("@/components/AlertNotificationCenter").then((module) => module.AlertNotificationCenter),
+  // La hauteur du bouton « Notifications ».
+  { loading: () => <span className="min-h-12" aria-hidden /> },
 );
 
 /**
