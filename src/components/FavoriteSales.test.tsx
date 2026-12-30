@@ -794,16 +794,15 @@ describe("FavoriteSales : changements des ventes suivies", () => {
     });
   });
 
-  it("place « Mon démarrage » sous la liste, et l'omet d'une page vide", async () => {
+  it("place « Mon démarrage » sous la consigne d'une page vide, sous la liste sinon", async () => {
     setup();
     mocks.fetchFavoriteSales.mockResolvedValue({ ...favoritesResponse(), favorites: [] });
     const { unmount } = renderPage();
 
-    await screen.findByText("Aucun favori pour le moment");
-    // L'état vide dit déjà quoi faire : pas de seconde consigne.
-    expect(screen.queryByTestId("mon-demarrage-stub")).toBeNull();
+    const emptyText = await screen.findByText("Aucun favori pour le moment");
     const follows = (first: Element, second: Element) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(emptyText, screen.getByTestId("mon-demarrage-stub"))).toBe(true);
 
     unmount();
     mocks.fetchFavoriteSales.mockResolvedValue(favoritesResponse());

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { RightsPage } from "./rights-page";
 
@@ -11,7 +12,9 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <AuthGate>
-      <RightsPage />
+      <Suspense fallback={null}>
+        <RightsPage />
+      </Suspense>
     </AuthGate>
   );
 }

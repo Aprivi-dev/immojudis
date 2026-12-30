@@ -413,14 +413,15 @@ describe("valeurs absentes du rapport", () => {
       "Frais estimés",
       "Coût complet",
       "Documents",
-      "Occupation",
-      "Surface",
       "Priorité travaux",
       "Urgence",
       "Visites",
     ]) {
       expect(text, label).not.toContain(`|${label}|`);
     }
+    // Une occupation ou une surface inconnue change la décision : elle est dite.
+    expect(text).toContain("|Occupation|Non renseignée|");
+    expect(text).toContain("|Surface|Non renseignée|");
     // Quand une raison est enregistrée, elle est dite.
     expect(text).toContain("|Rentabilité|Non calculée (bien occupé)|");
     expect(text).not.toMatch(

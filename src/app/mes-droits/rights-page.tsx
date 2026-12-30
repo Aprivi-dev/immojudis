@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { formatDate } from "@/lib/format/dates";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
@@ -23,9 +24,8 @@ import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 
 /** La nature demandée par l'adresse (« Demander la suppression de mon compte »), sinon l'accès. */
-function requestedType(): RightsFormRequestType {
-  // Lue dans le navigateur : AuthGate n'affiche cette page qu'une fois le compte reconnu.
-  const asked = new URLSearchParams(window.location.search).get(RIGHTS_REQUEST_TYPE_PARAM);
+function requestedType(params: URLSearchParams): RightsFormRequestType {
+  const asked = params.get(RIGHTS_REQUEST_TYPE_PARAM);
   return requestOptions.find((option) => option.value === asked)?.value ?? "access";
 }
 
@@ -33,7 +33,8 @@ const LINK = "font-semibold underline underline-offset-4";
 
 export function RightsPage() {
   const queryClient = useQueryClient();
-  const [requestType, setRequestType] = useState(requestedType);
+  const searchParams = useSearchParams();
+  const [requestType, setRequestType] = useState(() => requestedType(searchParams));
   const [message, setMessage] = useState("");
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: queryKeys.privacyRequests(),

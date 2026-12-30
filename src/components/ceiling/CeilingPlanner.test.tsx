@@ -514,6 +514,12 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
     );
     expect(screen.getByRole("button", { name: /^Plafond · / }).className).toMatch(TOUCH_TARGET);
   });
+
+  it("garde le focus dans le bloc quand « Revenir aux hypothèses Immojudis » disparaît", () => {
+    renderPlanner({ choices: { fpt: 4_200 } });
+    fireEvent.click(screen.getByRole("button", { name: "Revenir aux hypothèses Immojudis" }));
+    expect(document.activeElement?.id).toBe("ceiling-planner-title");
+  });
 });
 
 describe("CeilingPlanner : simulateur d'enchère", () => {

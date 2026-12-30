@@ -43,7 +43,7 @@ describe("le curseur", () => {
     const slider = screen.getByRole("slider", { name: "Votre enchère" });
     expect(plain(slider.getAttribute("aria-valuetext"))).toBe("95 000 €");
 
-    fireEvent.change(slider, { target: { value: "41" } });
+    fireEvent.input(slider, { target: { value: "41" } });
     expect(plain(slider.getAttribute("aria-valuetext"))).toBe("136 000 €");
     expect(plain(screen.getByRole("status").textContent)).toBe("136 000 €");
     expect(plain(document.body.textContent)).toContain("C’est votre plafond.");
@@ -59,5 +59,8 @@ describe("le curseur", () => {
     render(<HomeBalance example={example} />, { container, hydrate: true });
     expect(plain(slider.getAttribute("aria-valuetext"))).toBe("180 000 €");
     expect(plain(screen.getByRole("status").textContent)).toBe("180 000 €");
+
+    fireEvent.input(slider, { target: { value: "0" } });
+    expect(plain(screen.getByRole("status").textContent)).toBe("95 000 €");
   });
 });

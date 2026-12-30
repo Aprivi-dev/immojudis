@@ -9,7 +9,7 @@ export function saleVenueLabel(venueType: SaleVenueType): string {
   return {
     tribunal: "Vente au tribunal",
     notary: "Vente notariale",
-    state: "Vente domaniale",
+    state: "Vente de l’État",
     online: "Organisateur à confirmer",
     unknown: "Type de vente à confirmer",
   }[venueType];
@@ -87,7 +87,7 @@ export function saleLegalFrameworkLabel(framework: SaleLegalFramework): string {
     judicial_partition: "Licitation ou partage judiciaire",
     insolvency: "Liquidation ou procédure collective",
     voluntary_notarial: "Vente notariale volontaire",
-    state_sale: "Vente domaniale",
+    state_sale: "Vente de l’État",
     unknown: "Cadre juridique à confirmer",
   }[framework];
 }

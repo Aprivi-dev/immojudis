@@ -246,6 +246,17 @@ describe("annuaire des avocats", () => {
     );
   });
 
+  it("dit la source d'un profil qui ne vient pas de l'annuaire du CNB, et d'aucun autre", async () => {
+    renderDirectory([
+      profile({ id: "a", displayName: "Maître Référencé" }),
+      profile({ id: "cnb:123", displayName: "Maître Officiel", source: "cnb" }),
+    ]);
+    const listed = (await screen.findByText("Maître Référencé")).closest("article") as HTMLElement;
+    expect(within(listed).getByText("Référencé par Immojudis")).toBeTruthy();
+    const official = screen.getByText("Maître Officiel").closest("article") as HTMLElement;
+    expect(within(official).queryByText("Source")).toBeNull();
+  });
+
   it("nomme le barreau une seule fois, que la source écrive « Barreau de » ou non", async () => {
     renderDirectory([
       profile({

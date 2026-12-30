@@ -67,7 +67,7 @@ export function HomeBalance({ example }: { example: HomeExample }) {
     };
   });
 
-  // Un curseur déplacé avant l'hydratation garde sa place, et n'envoie plus rien s'il est déjà en bout de course.
+  // L'enchère choisie avant l'hydratation est dans le champ, pas encore dans l'état.
   useLayoutEffect(() => {
     if (slider.current) setPosition(slider.current.valueAsNumber);
   }, []);
@@ -100,11 +100,13 @@ export function HomeBalance({ example }: { example: HomeExample }) {
             min={0}
             max={lastNotch}
             step={1}
-            value={position}
+            // Le champ garde sa valeur : contrôlé par React, un geste fait avant l'hydratation lui ferait
+            // ignorer le suivant.
+            defaultValue={0}
             aria-valuetext={formatPrice(bid)}
-            onChange={(event) => {
+            onInput={(event) => {
               setTouched(true);
-              setPosition(event.target.valueAsNumber);
+              setPosition(event.currentTarget.valueAsNumber);
             }}
           />
           <span

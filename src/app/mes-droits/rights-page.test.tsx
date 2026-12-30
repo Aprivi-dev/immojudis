@@ -12,6 +12,11 @@ vi.mock("@/lib/client-api", () => ({
   fetchPrivacyRequests: mocks.fetchPrivacyRequests,
   createPrivacyRequestClient: mocks.createPrivacyRequestClient,
 }));
+// L'adresse vient du routeur : pendant une navigation interne, `window.location` est encore l'ancienne.
+const address = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(address.search),
+}));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { ACCOUNT_REMOVAL_REQUEST_HREF } from "@/lib/privacy-request-types";
@@ -102,14 +107,14 @@ describe("/mes-droits (repasse n° 6 et 14)", () => {
     renderPage();
     expect(chosen()).toBe("access");
     cleanup();
-    window.history.replaceState(null, "", ACCOUNT_REMOVAL_REQUEST_HREF);
+    address.search = new URL(ACCOUNT_REMOVAL_REQUEST_HREF, "https://example.test").search;
     renderPage();
     expect(chosen()).toBe("erasure");
     cleanup();
-    window.history.replaceState(null, "", "/mes-droits?demande=inconnue");
+    address.search = "?demande=inconnue";
     renderPage();
     expect(chosen()).toBe("access");
-    window.history.replaceState(null, "", "/");
+    address.search = "";
   });
 });
 

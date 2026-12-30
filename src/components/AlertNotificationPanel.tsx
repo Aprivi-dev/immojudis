@@ -175,7 +175,7 @@ function NotificationItem({
             ))}
             {notification.marketDiscountPct != null ? (
               <span className="text-success">
-                {formatPercent(notification.marketDiscountPct)} sous la valeur estimée
+                {formatPercent(notification.marketDiscountPct)} sous la valeur estimée (base DVF)
               </span>
             ) : null}
           </div>

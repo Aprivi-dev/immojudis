@@ -217,10 +217,9 @@ export function FavoriteSales() {
   const unlocksFailed = unlocksSales && unlocksQuery.isLoadingError;
   const waiting = query.isPending || loading || (followed === 0 && unlocksPending);
   const empty = Boolean(data) && followed === 0 && !unlocksPending && !unlocksFailed;
+  const savedCount = data ? data.favorites.length + (data.unavailableSaleIds?.length ?? 0) : 0;
   const quota =
-    data && limit != null
-      ? `${data.favorites.length + (data.unavailableSaleIds?.length ?? 0)} favoris sur ${limit}`
-      : null;
+    data && limit != null ? `${savedCount} favori${savedCount > 1 ? "s" : ""} sur ${limit}` : null;
   const seeAlso = accountLinksFor(data ? isAnalysis : undefined).filter(
     ({ href }) => href !== MY_SALES_TAB.href && MY_SALES_TAB.paths.includes(href),
   );
@@ -285,7 +284,12 @@ export function FavoriteSales() {
               onRetry={() => void query.refetch()}
             />
           ) : null}
-          {empty ? <NothingYet /> : null}
+          {empty ? (
+            <>
+              <NothingYet />
+              <MonDemarrage className="mt-10" />
+            </>
+          ) : null}
           {unlocksFailed ? (
             <LoadErrorNotice
               className="mb-10"

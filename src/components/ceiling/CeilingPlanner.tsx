@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw.js";
@@ -99,6 +99,7 @@ export function CeilingPlanner({
   const customised = Object.values(choices).some((choice) => choice != null);
   useCeilingViewEvent(plan.available);
   const hypothesesPanelId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const confidence = ceilingConfidence(hypotheses);
   // Textes du régime de frais de la vente (ceux du tribunal sans régime).
   const regimeLabels = labelsOf(hypotheses);
@@ -121,7 +122,7 @@ export function CeilingPlanner({
     <section aria-labelledby="ceiling-planner-title" className="@container">
       <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2">
         <div>
-          <h3 id="ceiling-planner-title" className="title-row">
+          <h3 id="ceiling-planner-title" ref={titleRef} tabIndex={-1} className="title-row">
             {labels.title}
           </h3>
           <p className="mt-2 max-w-[60ch] leading-relaxed text-ink-soft">{labels.intro}</p>
@@ -132,6 +133,8 @@ export function CeilingPlanner({
             onClick={() => {
               clearHypothesesDrafts();
               onReset();
+              // Le bouton disparaît avec les choix : le focus reste dans le bloc.
+              titleRef.current?.focus();
             }}
             className="text-action"
           >
@@ -468,20 +471,18 @@ function ConfidenceNote({
  * détail à la demande. Une ancre vers le bloc (`#why-this-ceiling`) l'ouvre (`revealAnchor`).
  */
 function PlannerFold({
-  id,
   titleId,
   title,
   meta,
   children,
 }: {
-  id?: string;
   titleId: string;
   title: ReactNode;
   meta: string;
   children: ReactNode;
 }) {
   return (
-    <details id={id} className="scroll-mt-2 last-of-type:border-b last-of-type:border-rule">
+    <details className="scroll-mt-2 last-of-type:border-b last-of-type:border-rule">
       <summary className="ruled-link">
         <span className="min-w-0">
           <h3 id={titleId} className="[font:inherit] tracking-normal">

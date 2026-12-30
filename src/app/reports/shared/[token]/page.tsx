@@ -317,9 +317,12 @@ export default async function SharedReportPage({ params }: PageParams) {
           />
           <SharedMetric
             label="Occupation"
-            value={textOrNull(occupancyAnalysis.summary) ?? textOrNull(sale.occupancy)}
+            // Une inconnue qui change la décision se dit ; les autres faits sans donnée sont omis.
+            value={
+              textOrNull(occupancyAnalysis.summary) ?? textOrNull(sale.occupancy) ?? NOT_PROVIDED
+            }
           />
-          <SharedMetric label="Surface" value={reportSurfaceLabel(sale)} />
+          <SharedMetric label="Surface" value={reportSurfaceLabel(sale) ?? NOT_PROVIDED} />
           <SharedMetric label="Type" value={textOrNull(sale.propertyType)} />
           <SharedMetric label={wording.venueLabel} value={textOrNull(sale.tribunal)} />
           <SharedMetric
@@ -704,6 +707,8 @@ export default async function SharedReportPage({ params }: PageParams) {
     </PageShell>
   );
 }
+
+const NOT_PROVIDED = "Non renseignée";
 
 const FACTS =
   "grid gap-x-10 border-b border-rule pb-8 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-8";

@@ -4,7 +4,7 @@ import type { SaleVenueType } from "@/lib/types";
 export const SALE_TYPE_OPTIONS = [
   { value: "tribunal", label: "Au tribunal" },
   { value: "notary", label: "Chez le notaire" },
-  { value: "state", label: "Domaniales" },
+  { value: "state", label: "De l’État" },
   { value: "unknown", label: "À préciser" },
 ] as const;
 

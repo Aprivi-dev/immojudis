@@ -71,7 +71,7 @@ describe("AlertNotificationPanel : libellés", () => {
 
   it("écrit « N % sous la valeur estimée » et non « décote »", () => {
     renderPanel([notification({ marketDiscountPct: 24.6 })]);
-    expect(screen.getByText("25 % sous la valeur estimée")).toBeTruthy();
+    expect(screen.getByText("25 % sous la valeur estimée (base DVF)")).toBeTruthy();
     expect(document.body.textContent).not.toContain("décote");
   });
 });

@@ -180,7 +180,7 @@ export function saleTypeBadgeLabel(sale: AuctionSale): string {
   return {
     tribunal: "Au tribunal",
     notary: "Chez le notaire",
-    state: "Vente domaniale",
+    state: "Vente de l’État",
     online: "En ligne",
     unknown: "Type de vente à préciser",
   }[getSaleProcedure(sale).venueType];

@@ -8,6 +8,7 @@ import { pathWithSearch } from "@/lib/navigation";
 import {
   publicTribunalTotals,
   tribunalPriceFigure,
+  tribunalSampleLabel,
   type PublicTribunalActivity,
   type TribunalPriceFigure,
 } from "@/lib/public-tribunal-activity";
@@ -38,12 +39,20 @@ function mix(item: PublicTribunalActivity): string {
 
 /** La mise à prix d'un tribunal : « — » sous 5 ventes chiffrées, fourchette de 5 à 9, médiane dès 10. */
 function PriceCell({ figure }: { figure: TribunalPriceFigure }) {
-  if (figure.kind === "median") return <>{formatPrice(figure.median)}</>;
+  const sample = tribunalSampleLabel(figure.sampleSize);
+  if (figure.kind === "median") {
+    return (
+      <>
+        {formatPrice(figure.median)}
+        <span className="block text-sm font-normal text-ink-soft">sur {sample}</span>
+      </>
+    );
+  }
   if (figure.kind === "range") {
     return (
       <>
         {formatPrice(figure.min)} – {formatPrice(figure.max)}
-        <span className="block text-sm font-normal text-ink-soft">fourchette observée</span>
+        <span className="block text-sm font-normal text-ink-soft">fourchette sur {sample}</span>
       </>
     );
   }

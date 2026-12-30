@@ -22,7 +22,7 @@ export function ArticleList({ articles }: { articles: readonly ResourceSummary[]
             <p className="text-note leading-relaxed text-ink-soft">
               {keepPunctuation(article.description)}
             </p>
-            <p className="text-note text-ink-soft tabular-nums lg:text-right">
+            <p className="text-note text-ink-soft tabular-nums md:col-start-2 lg:col-start-auto lg:text-right">
               {article.readingMinutes} min de lecture
             </p>
             <span className="sr-only">Lire l’article</span>

@@ -67,18 +67,26 @@ const DOCUMENT_TYPES = [
   "Plans ou annexes",
 ] as const;
 
-type RequiredField = "title" | "location" | "description" | "startingPrice" | "documents";
+type CheckedField =
+  | "title"
+  | "location"
+  | "description"
+  | "startingPrice"
+  | "hearingDate"
+  | "documents";
 
-/** Ce qui manque à une demande, dans l'ordre du formulaire. */
+/** Ce qui manque à une demande ou ne se lit pas, dans l'ordre du formulaire. */
 function missingFields(
   draft: PublishDraft,
   fileCount: number,
   startingPriceError: string | null,
-): Partial<Record<RequiredField, string>> {
+  hearingDateIncomplete: boolean,
+): Partial<Record<CheckedField, string>> {
   return {
     ...(draft.title.trim() ? {} : { title: "Donnez un titre à l’annonce." }),
     ...(draft.location.trim() ? {} : { location: "Indiquez une adresse ou un secteur." }),
     ...(startingPriceError ? { startingPrice: startingPriceError } : {}),
+    ...(hearingDateIncomplete ? { hearingDate: "Date incomplète : jour, mois et année." } : {}),
     ...(draft.description.trim() ? {} : { description: "Décrivez le bien." }),
     ...(draft.selectedDocuments.length || fileCount
       ? {}
@@ -90,6 +98,8 @@ export function PublishPage() {
   const { user, profile, loading } = useAuth();
   const [draft, setDraft] = useState<PublishDraft>(INITIAL_DRAFT);
   const [files, setFiles] = useState<File[]>([]);
+  /** Une date à moitié saisie laisse `value` vide : seul le navigateur le sait. */
+  const [hearingDateIncomplete, setHearingDateIncomplete] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -100,12 +110,12 @@ export function PublishPage() {
   const { typing, track } = useTypingField<"startingPrice">();
   /** Un envoi a été refusé : ce qui manque se lit sous chaque champ, jusqu'à ce qu'il soit rempli. */
   const [refused, setRefused] = useState(false);
-  const missing = missingFields(draft, files.length, startingPriceError);
+  const missing = missingFields(draft, files.length, startingPriceError, hearingDateIncomplete);
   const shownErrors = refused ? missing : { startingPrice: missing.startingPrice };
-  const errorId = (field: RequiredField) => `${formId}-${field}-error`;
-  const errorOf = (field: RequiredField) =>
+  const errorId = (field: CheckedField) => `${formId}-${field}-error`;
+  const errorOf = (field: CheckedField) =>
     (field === "startingPrice" && typing ? null : shownErrors[field]) ?? null;
-  const fieldA11y = (field: RequiredField) => ({
+  const fieldA11y = (field: CheckedField) => ({
     "aria-invalid": errorOf(field) ? true : undefined,
     "aria-describedby": errorOf(field) ? errorId(field) : undefined,
   });
@@ -176,10 +186,10 @@ export function PublishPage() {
 
       await queryClient.invalidateQueries({ queryKey: queryKeys.publicationRequestsAll() });
       toast.success("Demande envoyée. Elle attend maintenant la validation de l'équipe Immojudis.");
+      // L'envoi reste bloqué jusqu'au changement de page : un second clic créerait une demande en double.
       router.push(PROFESSIONAL_WORKSPACE_HREF);
     } catch (error) {
       toast.error(userMessage(error, "Impossible d'enregistrer la demande de publication."));
-    } finally {
       setSubmitting(false);
     }
   };
@@ -257,14 +267,20 @@ export function PublishPage() {
               </Field>
               <FieldError id={errorId("startingPrice")} message={errorOf("startingPrice")} />
             </div>
-            <Field label="Date de vente">
-              <input
-                value={draft.hearingDate}
-                onChange={(event) => updateDraft("hearingDate", event.target.value)}
-                className="field-line"
-                type="date"
-              />
-            </Field>
+            <div>
+              <Field label="Date de vente">
+                <input
+                  value={draft.hearingDate}
+                  onChange={(event) => updateDraft("hearingDate", event.target.value)}
+                  onBlur={(event) => setHearingDateIncomplete(event.target.validity.badInput)}
+                  data-field="hearingDate"
+                  {...fieldA11y("hearingDate")}
+                  className="field-line"
+                  type="date"
+                />
+              </Field>
+              <FieldError id={errorId("hearingDate")} message={errorOf("hearingDate")} />
+            </div>
             <Field label="Tribunal">
               <input
                 value={draft.court}

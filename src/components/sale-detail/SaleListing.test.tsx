@@ -653,6 +653,11 @@ describe("readable listing sections", () => {
     // Le rôle porte sa définition, celle du lexique du guide (repasse n° 26).
     expect(screen.getByRole("button", { name: "Définition : avocat poursuivant" })).toBeTruthy();
   });
+  it("mène du nom du tribunal à sa page", () => {
+    render(<ListingPracticalDetails sale={item({ tribunal_code: "justice_tj_33063" })} />);
+    const court = screen.getByText("Tribunal").nextElementSibling as HTMLElement;
+    expect(court.querySelector("a")?.getAttribute("href")).toBe("/tribunaux/justice-tj-33063");
+  });
   it("does not call a notarial event a court hearing", () => {
     const { container } = render(<ListingPracticalDetails sale={notary()} />);
     expect(screen.getByRole("heading").textContent).toBe("La séance notariale et les visites");
@@ -672,7 +677,7 @@ describe("readable listing sections", () => {
         })}
       />,
     );
-    expect(screen.getByText(/^Cession domaniale · /)).toBeTruthy();
+    expect(screen.getByText(/^Vente de l’État · /)).toBeTruthy();
     expect(screen.getByText(/Prix non publié/)).toBeTruthy();
     expect(container.textContent).not.toContain("Prix de départ, hors frais");
     expect(screen.getByRole("link", { name: /procédure de cession/ }).getAttribute("href")).toBe(

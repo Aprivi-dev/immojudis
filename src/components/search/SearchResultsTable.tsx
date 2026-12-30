@@ -272,6 +272,8 @@ const ListingRow = memo(function ListingRow({
 
   return (
     <tr
+      // Toute la ligne prépare le lien : un clic hors de lui garde aussi le retour vers la recherche.
+      {...detailLink.armProps}
       onClick={openFromRow}
       onMouseEnter={() => onHover(sale.id)}
       onMouseLeave={() => onHover(null)}
@@ -284,7 +286,6 @@ const ListingRow = memo(function ListingRow({
           data-row-link=""
           id={`sale-card-${sale.id}`}
           href={detailLink.href}
-          {...detailLink.armProps}
           prefetch={false}
           onClick={() => onSelect(sale.id)}
           aria-label={facts.linkLabel}

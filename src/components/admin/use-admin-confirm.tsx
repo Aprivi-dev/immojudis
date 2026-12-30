@@ -24,14 +24,15 @@ type ConfirmRequest = {
 
 /** Demande de confirmation avant une action coûteuse ou irréversible : rien ne part sans un second clic. */
 export function useAdminConfirm(): [(request: ConfirmRequest) => void, ReactElement] {
+  // La demande reste affichée pendant que la fenêtre se referme.
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const [open, setOpen] = useState(false);
+  const ask = (next: ConfirmRequest) => {
+    setRequest(next);
+    setOpen(true);
+  };
   const dialog = (
-    <Dialog
-      open={request !== null}
-      onOpenChange={(open) => {
-        if (!open) setRequest(null);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{request?.title}</DialogTitle>
@@ -48,7 +49,7 @@ export function useAdminConfirm(): [(request: ConfirmRequest) => void, ReactElem
             className={request?.danger ? "admin-button-danger" : "admin-button-primary"}
             onClick={() => {
               request?.onConfirm();
-              setRequest(null);
+              setOpen(false);
             }}
           >
             {request?.confirmLabel}
@@ -57,5 +58,5 @@ export function useAdminConfirm(): [(request: ConfirmRequest) => void, ReactElem
       </DialogContent>
     </Dialog>
   );
-  return [setRequest, dialog];
+  return [ask, dialog];
 }

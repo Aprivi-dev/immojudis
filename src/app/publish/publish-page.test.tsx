@@ -131,6 +131,8 @@ describe("demande incomplète", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     send();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/espace-pro"));
+    // La page suivante se charge : un second envoi créerait une demande en double.
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Envoi/ }).disabled).toBe(true);
     expect(submitPublicationRequestClient).toHaveBeenCalledTimes(1);
   });
 });

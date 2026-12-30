@@ -131,7 +131,9 @@ test.describe("à 1024 px : l'en-tête tient sur une ligne", () => {
           }),
         ).toBeHidden();
       } else {
-        await expect(page.getByRole("link", { name: "Créer un compte" })).toBeVisible();
+        await expect(
+          page.getByRole("banner").getByRole("link", { name: "Créer un compte" }),
+        ).toBeVisible();
       }
       // Le vrai en-tête a remplacé celui de secours : seul le vrai relie ses boutons à leur volet.
       await expect(

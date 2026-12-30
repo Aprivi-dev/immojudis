@@ -335,16 +335,7 @@ function NextSale({
       </div>
       <div className="px-(--page-gutter) pt-9 pb-12 lg:w-[56%] lg:pr-14 lg:pb-16">
         <div className="grid items-end gap-x-12 gap-y-6 xl:grid-cols-[auto_minmax(0,1fr)]">
-          <p
-            className={cn(
-              "figure tracking-[-0.04em]",
-              entry.daysUntil > 0
-                ? "text-[clamp(112px,14.5vw,216px)] leading-[0.84]"
-                : "text-[clamp(64px,7vw,104px)]",
-            )}
-          >
-            {days}
-          </p>
+          <p className="figure text-[clamp(64px,7vw,104px)] tracking-[-0.04em]">{days}</p>
           <div className="xl:pb-3">
             <p className="font-semibold">{description.when}</p>
             <h2 className="title-section mt-2.5">

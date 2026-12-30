@@ -111,8 +111,8 @@ export function AccountPage() {
 
       <SplitSection id="acc-investor" title="Mon profil d’investisseur" compact>
         <p className="text-ink-soft">
-          Facultatif. Ces hypothèses préremplissent le calcul de l’enchère plafond ; vous les
-          modifiez ensuite vente par vente.
+          Facultatif. Ces hypothèses préremplissent le calcul de l’enchère plafond, une simulation
+          sans garantie de prix ; vous les modifiez ensuite vente par vente.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">
           Donnée financière personnelle : elle n’est visible que de vous, jamais envoyée par email

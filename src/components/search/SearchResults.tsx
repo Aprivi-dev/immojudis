@@ -286,7 +286,7 @@ export const ListingCard = memo(function ListingCard({
   );
   // Sans jour à montrer, le texte se suffit (« Vente passée », « Procédure à venir ») : pas de « Vente le ».
   const dayShown = !stateListing && date.narrowDay != null;
-  const dateLead = blocked.date ? "Vente" : date.closing ? "Clôture le" : "Vente le";
+  const dateLead = blocked.date || !dayShown ? "Vente" : date.closing ? "Clôture le" : "Vente le";
   const accessLine = listingAccessLine(sale, {
     analysisLocked,
     unlocked,

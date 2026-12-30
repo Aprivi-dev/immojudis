@@ -593,6 +593,10 @@ function LawyerRow({
           {lawyer.languages.length ? (
             <DirectoryFact label="Langues">{lawyer.languages.slice(0, 4).join(", ")}</DirectoryFact>
           ) : null}
+          {/* La source de la liste est l'annuaire du CNB : seule l'exception est dite. */}
+          {!sponsored && lawyer.source === "immojudis" ? (
+            <DirectoryFact label="Source">Référencé par Immojudis</DirectoryFact>
+          ) : null}
           {sponsored ? (
             <DirectoryFact label="Enchères">
               Accepte les ventes judiciaires

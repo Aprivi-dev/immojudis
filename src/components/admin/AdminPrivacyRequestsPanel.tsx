@@ -221,22 +221,25 @@ const PURCHASE_STATE_LABELS: Record<string, string> = {
 
 type IdentityStatus = "authenticated" | "additional_verification_required" | "verified";
 
-/** Emails de la demande qui ne sont pas partis ; un envoi réussi ne se signale pas. */
+/** Emails attendus qui ne sont pas partis ; un envoi réussi ne se signale pas. */
 function undeliveredNotifications(
   notifications: PrivacyRequestAdminSummary["notifications"],
+  closed: boolean,
 ): string[] {
   return (
     [
-      ["Email à l’exploitation", notifications?.operator],
-      ["Accusé de réception", notifications?.acknowledgement],
-      ["Email de clôture", notifications?.closure],
+      ["Email à l’exploitation", notifications?.operator, true],
+      ["Accusé de réception", notifications?.acknowledgement, true],
+      ["Email de clôture", notifications?.closure, closed],
     ] as const
-  ).flatMap(([label, status]) =>
+  ).flatMap(([label, status, expected]) =>
     status === "failed"
       ? [`${label} : envoi en échec`]
       : status === "pending"
         ? [`${label} : pas encore parti`]
-        : [],
+        : status == null && expected
+          ? [`${label} : jamais envoyé`]
+          : [],
   );
 }
 
@@ -277,8 +280,8 @@ function PrivacyRequestEditor({
 
   const terminal = status === "completed" || status === "rejected";
   const closed = request.status === "completed" || request.status === "rejected";
+  const undelivered = undeliveredNotifications(request.notifications, closed);
   // Le refus est motivé dans l'email de clôture : exigé seulement au moment de clore.
-  const undelivered = undeliveredNotifications(request.notifications);
   const missingResponse = status === "rejected" && !closed && !response.trim();
 
   return (

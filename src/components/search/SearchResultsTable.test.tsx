@@ -222,6 +222,9 @@ describe("vue « tableau » des résultats", () => {
     links[1].addEventListener("click", (event) => event.preventDefault());
     fireEvent.click(links[1]);
     expect(onSelect).toHaveBeenCalledWith("sale-b");
+    // Un clic ailleurs sur la ligne ouvre la même adresse : approcher la ligne suffit.
+    fireEvent.pointerEnter(screen.getAllByRole("row")[2]);
+    expect(links[1].getAttribute("href")).toContain("/sales/sale-b?from=");
   });
 
   it("dit « Mise à prix » et « Audience » au tribunal", () => {

@@ -66,6 +66,7 @@ import {
   saleSession,
   saleWindow,
 } from "@/lib/sale-window";
+import { tribunalCodePagePath } from "@/lib/tribunal-code-path";
 import type { AuctionSale } from "@/lib/types";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import frame from "@/components/SalePageFrame.module.css";
@@ -428,7 +429,7 @@ export function ListingOverview({
                   : stateSaleMethodLabel(procedure)}
               </strong>
               <span className={band.note}>
-                {notary ? "Vente notariale" : "Cession domaniale"}
+                {notary ? "Vente notariale" : "Vente de l’État"}
                 {" · "}
                 {notary
                   ? participationModeLabel(procedure.participationMode)
@@ -777,7 +778,15 @@ export function ListingPracticalDetails({
                     : "Lieu"}
             </dt>
             <dd>
-              {(state ? (procedure.organizerName ?? procedure.venueName) : procedure.venueName) ||
+              {tribunal && procedure.venueName && sale.tribunal_code ? (
+                <Link
+                  href={tribunalCodePagePath(sale.tribunal_code)}
+                  className="underline underline-offset-4"
+                >
+                  {procedure.venueName}
+                </Link>
+              ) : (
+                (state ? (procedure.organizerName ?? procedure.venueName) : procedure.venueName) ||
                 `${
                   tribunal
                     ? "Tribunal"
@@ -786,7 +795,8 @@ export function ListingPracticalDetails({
                       : state
                         ? "Service vendeur"
                         : "Lieu"
-                } non renseigné`}
+                } non renseigné`
+              )}
               {procedure.venueAddress ? (
                 <p className={`${styles.muted} mt-1 font-normal`}>{procedure.venueAddress}</p>
               ) : null}
