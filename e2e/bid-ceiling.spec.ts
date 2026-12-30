@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { clickUntilVisible, holdScripts } from "./support/hydration";
 
 // Parcours du calcul de l'enchère plafond sur l'annonce exemple : elle est rendue sans compte ni
 // appel réseau (annonce fictive, estimation DVF d'exemple), donc stable en CI.
@@ -15,17 +16,6 @@ async function openCalculation(page: Page) {
   await expect(page.getByRole("heading", { name: "Votre enchère plafond" })).toBeVisible();
   await expect(calculation).toContainText(/Enchère plafond \(simulation\) · Équilibré/);
   return calculation;
-}
-
-/**
- * Clique jusqu'à voir l'effet : un clic qui précède l'hydratation est perdu, ou tombe à côté quand la page
- * revient à l'ancre. Pas de second clic quand l'effet est là : il refermerait un volet.
- */
-async function clickUntilVisible(control: Locator, effect: Locator) {
-  await expect(async () => {
-    if (!(await effect.isVisible())) await control.click({ timeout: 1000 });
-    await expect(effect).toBeVisible({ timeout: 1000 });
-  }).toPass();
 }
 
 test("l'enchère plafond de l'exemple est chiffrée, avec ses lignes dépliables et ses définitions", async ({
@@ -61,15 +51,7 @@ test("l'enchère plafond de l'exemple est chiffrée, avec ses lignes dépliables
 });
 
 test("la fiche déjà affichée reste en place quand la page se met à répondre", async ({ page }) => {
-  // Scripts retenus : la page ne montre que le HTML du serveur.
-  let releaseScripts = () => {};
-  const scriptsReleased = new Promise<void>((resolve) => {
-    releaseScripts = resolve;
-  });
-  await page.route("**/_next/static/chunks/**/*.js*", async (route) => {
-    await scriptsReleased;
-    await route.continue();
-  });
+  const releaseScripts = await holdScripts(page);
   await page.goto("/annonce-exemple#calculation", { waitUntil: "commit" });
   // Le titre visible : la fiche a remplacé son gabarit de chargement. Sur téléphone, le calcul est encore replié.
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

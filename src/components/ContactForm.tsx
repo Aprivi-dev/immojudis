@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useLayoutEffect, useRef } from "react";
 import { sendContactMessage } from "@/app/contact/actions";
 import {
   CONTACT_LIMITS,
@@ -33,6 +33,13 @@ export function ContactForm({
   }, [state]);
   const errors: ContactFieldErrors = state.fieldErrors ?? {};
   const values = state.values ?? {};
+  // React n'applique le `defaultValue` d'un `<select>` qu'au montage : un sujet de départ qui change ensuite
+  // (préremplissage, envoi refusé) se pose ici, sauf si la personne en a choisi un autre.
+  const startingSubject = values.subject ?? prefill?.subject ?? "";
+  const subjectRef = useRef<HTMLSelectElement>(null);
+  useLayoutEffect(() => {
+    if (subjectRef.current) setStartingOption(subjectRef.current, startingSubject);
+  }, [startingSubject]);
   const publisher = publicLegalPublisher();
   const controller = publisher.entityName ?? "Immojudis";
   const contactEmail = publisher.contactEmail;
@@ -110,10 +117,11 @@ export function ContactForm({
 
       <Field label="Sujet" name="subject" error={errors.subject}>
         <select
+          ref={subjectRef}
           id="contact-subject"
           name="subject"
           required
-          defaultValue={values.subject ?? prefill?.subject ?? ""}
+          defaultValue={startingSubject}
           aria-invalid={Boolean(errors.subject)}
           aria-describedby={errors.subject ? "contact-subject-error" : undefined}
           className="field-line cursor-pointer"
@@ -203,6 +211,15 @@ export function ContactForm({
       </Button>
     </form>
   );
+}
+
+/** Change l'option de départ d'une liste, celle que rétablit aussi la remise à zéro du formulaire. */
+function setStartingOption(select: HTMLSelectElement, value: string) {
+  const options = [...select.options];
+  const untouched = options.find((option) => option.defaultSelected)?.value === select.value;
+  const shown = untouched ? value : select.value;
+  for (const option of options) option.defaultSelected = option.value === value;
+  select.value = shown;
 }
 
 function Field({
