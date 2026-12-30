@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left.js";
@@ -48,31 +48,21 @@ const NO_SEARCH: DirectorySearch = {};
 const LAWYER_PUBLISH_HREF = "/publish";
 
 /**
- * The page is prerendered once for every visitor (static, cached by the CDN): the heading, the
- * explanation of the ranking and the search form are in the HTML itself. The filters of the URL
- * (`?bar=…&saleId=…`) are read in the browser under a Suspense boundary, as on `/sales`; until
- * they are known, the HTML shows the page as it is without any filter, and the directory request
- * only starts once the filters are.
+ * The page is prerendered once for every visitor (static, cached by the CDN), and that HTML is
+ * kept: the heading, the texts and the search form stay outside any Suspense boundary, with what
+ * was typed before the scripts arrived. Only the reading of the URL (`?bar=…&saleId=…`) needs a
+ * boundary. Until it is read, the page is the one without any filter, and the directory request
+ * only starts afterwards.
  */
 export function LawyerDirectoryPage() {
-  return (
-    <Suspense fallback={<DirectoryLayout search={NO_SEARCH} results={<DirectorySkeleton />} />}>
-      <LawyerDirectoryFromUrl />
-    </Suspense>
-  );
-}
-
-function LawyerDirectoryFromUrl() {
-  const searchParams = useSearchParams();
-  const queryString = searchParams.toString();
+  const [address, setAddress] = useState<string | null>(null);
   const search = useMemo(
-    () => validateDirectorySearch(searchParamsToRecord(new URLSearchParams(queryString))),
-    [queryString],
+    () =>
+      address === null
+        ? NO_SEARCH
+        : validateDirectorySearch(searchParamsToRecord(new URLSearchParams(address))),
+    [address],
   );
-  return <LawyerDirectoryWithResults search={search} />;
-}
-
-function LawyerDirectoryWithResults({ search }: { search: DirectorySearch }) {
   const searching = hasDirectoryCriteria(search);
   const directoryQuery = useQuery({
     queryKey: queryKeys.lawyerDirectory(search.saleId, search.bar, search.city, search.department),
@@ -88,41 +78,59 @@ function LawyerDirectoryWithResults({ search }: { search: DirectorySearch }) {
     (search.saleId ? data?.barAssociation : null) ?? search.bar ?? search.city ?? null;
 
   return (
-    <DirectoryLayout
-      search={search}
-      barValue={searchedBar ?? data?.barAssociation ?? ""}
-      results={
-        !searching ? (
-          <DirectoryInvitation />
-        ) : directoryQuery.isLoading ? (
-          <DirectorySkeleton />
-        ) : directoryQuery.isError ? (
-          <DirectoryError message={errorMessage} />
-        ) : (
-          <DirectoryResults
-            lawyers={[...(data?.lawyers ?? []), ...more.lawyers]}
-            total={more.pagination?.total ?? data?.pagination?.total ?? null}
-            barAssociation={data?.barAssociation ?? search.bar ?? search.city ?? null}
-            sectorLabel={
-              data?.sectorLabel ?? search.bar ?? search.city ?? search.department ?? null
-            }
+    <>
+      <Suspense fallback={null}>
+        <AddressReader onRead={setAddress} />
+      </Suspense>
+      <DirectoryLayout
+        search={search}
+        searchForm={
+          <DirectorySearchForm
+            address={address}
             saleId={search.saleId}
-            isDemo={data?.isDemo ?? false}
-            officialSource={data?.officialSource ?? null}
-            more={
-              (more.pagination ?? data?.pagination)?.hasMore || more.error ? (
-                <LoadMoreLawyers
-                  loading={more.loading}
-                  error={more.error}
-                  onLoad={() => void more.load()}
-                />
-              ) : null
-            }
+            barValue={searchedBar ?? data?.barAssociation ?? ""}
           />
-        )
-      }
-    />
+        }
+        results={
+          address === null || directoryQuery.isLoading ? (
+            <DirectorySkeleton />
+          ) : !searching ? (
+            <DirectoryInvitation />
+          ) : directoryQuery.isError ? (
+            <DirectoryError message={errorMessage} />
+          ) : (
+            <DirectoryResults
+              lawyers={[...(data?.lawyers ?? []), ...more.lawyers]}
+              total={more.pagination?.total ?? data?.pagination?.total ?? null}
+              barAssociation={data?.barAssociation ?? search.bar ?? search.city ?? null}
+              sectorLabel={
+                data?.sectorLabel ?? search.bar ?? search.city ?? search.department ?? null
+              }
+              saleId={search.saleId}
+              isDemo={data?.isDemo ?? false}
+              officialSource={data?.officialSource ?? null}
+              more={
+                (more.pagination ?? data?.pagination)?.hasMore || more.error ? (
+                  <LoadMoreLawyers
+                    loading={more.loading}
+                    error={more.error}
+                    onLoad={() => void more.load()}
+                  />
+                ) : null
+              }
+            />
+          )
+        }
+      />
+    </>
   );
+}
+
+/** Lit l'adresse, sans rien afficher. Avant le premier affichage : un lien interne arrive déjà rempli. */
+function AddressReader({ onRead }: { onRead: (address: string) => void }) {
+  const address = useSearchParams().toString();
+  useLayoutEffect(() => onRead(address), [address, onRead]);
+  return null;
 }
 
 /**
@@ -201,12 +209,11 @@ function LoadMoreLawyers({
 
 function DirectoryLayout({
   search,
-  barValue = search.bar ?? search.city ?? "",
+  searchForm,
   results,
 }: {
   search: DirectorySearch;
-  /** Valeur du champ « Rechercher un barreau » : le barreau cherché, une fois connu. */
-  barValue?: string;
+  searchForm: React.ReactNode;
   results: React.ReactNode;
 }) {
   return (
@@ -231,34 +238,7 @@ function DirectoryLayout({
             payante (ou en période d'essai de cette offre) sont signalés séparément.
           </p>
           {/* Le formulaire précède directement les résultats, sur mobile aussi. */}
-          <form action="/avocats" method="get" className="mt-auto pt-10 lg:pt-14">
-            {search.saleId ? <input type="hidden" name="saleId" value={search.saleId} /> : null}
-            <label htmlFor="lawyer-bar" className="font-semibold">
-              Rechercher un barreau
-            </label>
-            <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-4 sm:flex-nowrap sm:border-b-2 sm:border-current sm:pb-3">
-              <input
-                // Remonté quand le barreau cherché est connu : la valeur par défaut le reprend.
-                key={barValue}
-                id="lawyer-bar"
-                name="bar"
-                defaultValue={barValue}
-                placeholder="Bordeaux, Paris, Lyon…"
-                autoComplete="address-level2"
-                className="figure min-h-12 w-full min-w-0 bg-transparent text-[clamp(30px,3.2vw,46px)]! leading-[1.1] placeholder:text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-light max-sm:border-b-2 max-sm:border-current"
-              />
-              <button
-                type="submit"
-                className={buttonClasses({
-                  variant: "primary",
-                  size: "lg",
-                  className: "shrink-0 max-sm:w-full",
-                })}
-              >
-                Rechercher
-              </button>
-            </div>
-          </form>
+          {searchForm}
         </div>
         <div className="relative min-h-76 max-lg:order-first [&>img]:object-cover [&>img]:object-[50%_30%]">
           <HomePainting
@@ -346,6 +326,55 @@ function DirectoryLayout({
         </div>
       </aside>
     </main>
+  );
+}
+
+/**
+ * Le champ montre `barValue`, qui peut changer après l'affichage, tant que la personne n'y a rien écrit :
+ * le navigateur ne remplace pas une saisie par une nouvelle valeur par défaut.
+ */
+function DirectorySearchForm({
+  address,
+  saleId,
+  barValue,
+}: {
+  address: string | null;
+  saleId?: string;
+  barValue: string;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  // Une saisie vaut pour l'adresse où elle a été faite : quitter une adresse déjà lue l'oublie.
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (address !== null) return () => form?.reset();
+  }, [address]);
+  return (
+    <form ref={formRef} action="/avocats" method="get" className="mt-auto pt-10 lg:pt-14">
+      {saleId ? <input type="hidden" name="saleId" value={saleId} /> : null}
+      <label htmlFor="lawyer-bar" className="font-semibold">
+        Rechercher un barreau
+      </label>
+      <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-4 sm:flex-nowrap sm:border-b-2 sm:border-current sm:pb-3">
+        <input
+          id="lawyer-bar"
+          name="bar"
+          defaultValue={barValue}
+          placeholder="Bordeaux, Paris, Lyon…"
+          autoComplete="address-level2"
+          className="figure min-h-12 w-full min-w-0 bg-transparent text-[clamp(30px,3.2vw,46px)]! leading-[1.1] placeholder:text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-light max-sm:border-b-2 max-sm:border-current"
+        />
+        <button
+          type="submit"
+          className={buttonClasses({
+            variant: "primary",
+            size: "lg",
+            className: "shrink-0 max-sm:w-full",
+          })}
+        >
+          Rechercher
+        </button>
+      </div>
+    </form>
   );
 }
 
