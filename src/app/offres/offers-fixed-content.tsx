@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
+import { FREE_ANALYSIS_FEATURE } from "@/lib/sale-unlock-visitor-texts";
 
 /*
  * Les contenus de /offres qui ne dépendent ni du compte, ni de l'essai, ni de l'état de la
@@ -33,7 +34,7 @@ export function offersFixedContent(open?: readonly FeeRegimeKey[]): OffersFixedC
   return {
     openFeeRegimes: open,
     discoveryFeatures: [
-      "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
+      FREE_ANALYSIS_FEATURE,
       "Fiches complètes : adresse, photos, description, occupation, visites et contact",
       `Une alerte avec un email récapitulatif par semaine, ${PLAN_LIMITS.decouverte.favoriteSales} favoris`,
       "Simulateur de financement, risques de la commune et annuaire des avocats",

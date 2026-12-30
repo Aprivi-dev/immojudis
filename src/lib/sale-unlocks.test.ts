@@ -11,7 +11,6 @@ import {
   FIRST_OPENED_SALE_TEXT,
   FREE_ACCESS_LINE,
   FREE_SALE_UNLOCKS,
-  FREE_UNLOCK_LABEL,
   FREE_UNLOCK_TEXT,
   UNLOCK_CALL_TO_ACTION_LABEL,
   UNLOCK_HIGHLIGHTS_INLINE_TEXT,
@@ -52,9 +51,6 @@ describe("single source of the free unlock", () => {
     expect(FREE_UNLOCK_TEXT).toBe(
       "le déblocage de la première fiche que vous ouvrez une fois connecté",
     );
-    expect(FREE_UNLOCK_LABEL).toBe(
-      "Le déblocage de la première fiche que vous ouvrez une fois connecté",
-    );
     expect(ACCOUNT_UNLOCK_TEXT).toBe("une vente à débloquer");
   });
 
@@ -83,7 +79,6 @@ describe("single source of the free unlock", () => {
     // `sale-unlocks.ts` reprend ces textes tels quels : un seul endroit les écrit.
     expect(FIRST_OPENED_SALE_TEXT).toBe(visitorTexts.FIRST_OPENED_SALE_TEXT);
     expect(FREE_UNLOCK_TEXT).toBe(visitorTexts.FREE_UNLOCK_TEXT);
-    expect(FREE_UNLOCK_LABEL).toBe(visitorTexts.FREE_UNLOCK_LABEL);
     expect(FREE_ACCESS_LINE).toBe(visitorTexts.FREE_ACCESS_LINE);
     // La fiche publique d'une vente lit la ligne d'accès sans `sale-unlocks.ts` ni `plans.ts`
     // (budget de JavaScript client de la fiche, `scripts/check-build-budgets.mjs`).

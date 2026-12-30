@@ -357,23 +357,6 @@ describe("login page", () => {
     expect(mocks.track).toHaveBeenCalledWith("signup_submitted", { entry: "exemple" });
   });
 
-  it("explains the detour from the fees simulator and counts it as the origin of the sign-up", async () => {
-    mocks.search = { mode: "investor", reason: "simulateur" };
-    mocks.signUp.mockResolvedValue({ error: null });
-    render(<LoginPage />);
-    expect(screen.getByText(/pour appliquer ce calcul de frais à une vente réelle/)).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
-      target: { value: "nouvel.utilisateur@example.test" },
-    });
-    fireEvent.change(passwordField(), {
-      target: { value: "un-mot-de-passe-solide" },
-    });
-    fillName();
-    fireEvent.click(screen.getByRole("button", { name: /Créer mon compte gratuit/ }));
-    await waitFor(() => expect(mocks.track).toHaveBeenCalledTimes(1));
-    expect(mocks.track).toHaveBeenCalledWith("signup_submitted", { entry: "simulateur" });
-  });
-
   describe("« S'inscrire » de l'en-tête : la fiche consultée dans l'onglet (sessionStorage)", () => {
     const SALE = "/sales/0f8c3b9e-6a1d-4c2e-9b7a-2d5e8f1a3c4b";
 
@@ -814,21 +797,6 @@ describe("login page", () => {
     render(<LoginPage />);
     expect(screen.getByTestId("login-reason").textContent).toBe(
       "Connectez-vous pour retrouver vos alertes.",
-    );
-  });
-
-  it("explique le détour depuis le simulateur de frais", () => {
-    mocks.search = { mode: "investor", reason: "simulateur" };
-    const { unmount } = render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
-    );
-    unmount();
-
-    mocks.search = { reason: "simulateur" };
-    render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Connectez-vous pour appliquer ce calcul de frais à une vente réelle.",
     );
   });
 

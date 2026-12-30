@@ -48,7 +48,6 @@ const ADMIN_SECURITY_HREF = "/admin/securite";
 /** En-tête et contenu d'une vue, à rendre dans le cadre que pose le layout /admin. */
 export function AdminShell({
   title,
-  description,
   searchValue,
   searchPlaceholder = "Rechercher…",
   onSearchChange,
@@ -58,7 +57,6 @@ export function AdminShell({
   children,
 }: {
   title: string;
-  description?: string;
   searchValue?: string;
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -76,9 +74,6 @@ export function AdminShell({
             <h1 className="font-display text-[clamp(2.35rem,4vw,3.25rem)] font-medium leading-[0.98] text-brand-navy">
               {title}
             </h1>
-            {description ? (
-              <p className="mt-2 text-sm text-ink-soft sm:text-base">{description}</p>
-            ) : null}
           </div>
         </div>
 

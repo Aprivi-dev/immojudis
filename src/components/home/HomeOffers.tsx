@@ -8,13 +8,14 @@ import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { launchOfferText } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
+import { FREE_ANALYSIS_FEATURE } from "@/lib/sale-unlock-visitor-texts";
 import { HomeSignupLink } from "./HomeActions";
 import styles from "./HomePage.module.css";
 
 const DISCOVERY_FEATURES = [
   "Les ventes, sur la carte et en liste",
   "Les informations essentielles de chaque vente",
-  "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
+  FREE_ANALYSIS_FEATURE,
   `Jusqu’à ${PLAN_LIMITS.decouverte.favoriteSales} favoris`,
 ] as const;
 

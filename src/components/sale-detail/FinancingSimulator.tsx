@@ -148,23 +148,14 @@ export type FinancingSimulatorProps = {
    * price, while `null` leaves a free amount for the user to enter.
    */
   projectPriceOverride?: number | null;
-  /** Optional starting values for an embedded scenario; persistence stays with the parent. */
-  initialDownPayment?: number | null;
-  initialAnnualRate?: number;
-  initialTermYears?: number;
   /** Providing this value also enables the optional insurance row initially. */
   initialInsuranceRate?: number | null;
-  /** Optional starting values for costs that are explicitly included in the financed cost. */
-  initialBankFees?: number | null;
-  initialGuaranteeFees?: number | null;
   /** Optional numeric snapshot restored once when the simulator mounts; a linked cost wins for price. */
   initialDraft?: Partial<FinancingDraft> | null;
   /** Receives the current numeric inputs so a parent can restore them after unmounting. */
   onDraftChange?: (draft: FinancingDraft) => void;
   /** Receives the current estimate, or null while an input is invalid. */
   onResultChange?: (result: FinancingResult | null) => void;
-  /** Useful when a page renders more than one simulator. */
-  idPrefix?: string;
   /** Review rows for the published starting price. */
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus?: AiReviewRequestStatus;
@@ -182,28 +173,18 @@ function normalizeTerm(value: number | undefined): number {
   return DEFAULT_TERM_YEARS;
 }
 
-function normalizeFee(value: number | null | undefined): number {
-  return value != null && Number.isFinite(value) && value >= 0 ? value : 0;
-}
-
 export function FinancingSimulator({
   sale,
   projectPriceOverride,
-  initialDownPayment,
-  initialAnnualRate = DEFAULT_ANNUAL_RATE,
-  initialTermYears = DEFAULT_TERM_YEARS,
   initialInsuranceRate,
-  initialBankFees,
-  initialGuaranteeFees,
   initialDraft = null,
   onDraftChange,
   onResultChange,
-  idPrefix = "financing-simulator",
   aiReviewProjections = null,
   aiReviewStatus = "ready",
 }: FinancingSimulatorProps) {
   const reactId = useId();
-  const componentId = `${idPrefix}-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const componentId = `financing-simulator-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
     "sale.starting_price_eur",
@@ -215,29 +196,14 @@ export function FinancingSimulator({
   const projectPriceIsLinked = linkedProjectPrice != null;
   const normalizedInitialPrice =
     projectPriceOverride === undefined ? listingPrice : linkedProjectPrice;
-  const requestedInitialDownPayment =
-    initialDownPayment != null && Number.isFinite(initialDownPayment)
-      ? initialDownPayment
-      : normalizedInitialPrice == null
-        ? 0
-        : Math.round(normalizedInitialPrice * DEFAULT_DOWN_PAYMENT_RATE);
-  const normalizedInitialDownPayment = clamp(
-    requestedInitialDownPayment,
-    0,
-    normalizedInitialPrice ?? Number.MAX_SAFE_INTEGER,
-  );
-  const normalizedInitialRate = clamp(
-    Number.isFinite(initialAnnualRate) ? initialAnnualRate : DEFAULT_ANNUAL_RATE,
-    0,
-    MAX_ANNUAL_RATE,
-  );
-  const normalizedInitialTerm = normalizeTerm(initialTermYears);
+  const defaultDownPayment =
+    normalizedInitialPrice == null
+      ? 0
+      : Math.round(normalizedInitialPrice * DEFAULT_DOWN_PAYMENT_RATE);
   const normalizedInitialInsurance =
     initialInsuranceRate != null && Number.isFinite(initialInsuranceRate)
       ? clamp(initialInsuranceRate, 0, MAX_INSURANCE_RATE)
       : null;
-  const normalizedInitialBankFees = normalizeFee(initialBankFees);
-  const normalizedInitialGuaranteeFees = normalizeFee(initialGuaranteeFees);
   const staleScenarioPrice =
     projectPriceOverride === null && initialDraft?.projectPriceSource === "scenario";
   const initialProjectPrice = projectPriceIsLinked
@@ -247,19 +213,6 @@ export function FinancingSimulator({
       : initialDraft?.projectPrice !== undefined
         ? initialDraft.projectPrice
         : normalizedInitialPrice;
-  const initialDraftDownPayment =
-    initialDraft?.downPayment !== undefined
-      ? initialDraft.downPayment
-      : normalizedInitialDownPayment;
-  const initialDraftAnnualRate =
-    initialDraft?.annualRate !== undefined ? initialDraft.annualRate : normalizedInitialRate;
-  const initialDraftTerm = normalizeTerm(initialDraft?.termYears ?? normalizedInitialTerm);
-  const initialDraftBankFees =
-    initialDraft?.bankFees !== undefined ? initialDraft.bankFees : normalizedInitialBankFees;
-  const initialDraftGuaranteeFees =
-    initialDraft?.guaranteeFees !== undefined
-      ? initialDraft.guaranteeFees
-      : normalizedInitialGuaranteeFees;
   const initialDraftInsuranceRate =
     initialDraft?.insuranceRate !== undefined
       ? initialDraft.insuranceRate
@@ -267,13 +220,21 @@ export function FinancingSimulator({
 
   const [projectPriceInput, setProjectPriceInput] = useState(() => inputValue(initialProjectPrice));
   const [downPaymentInput, setDownPaymentInput] = useState(() =>
-    inputValue(initialDraftDownPayment),
+    inputValue(
+      initialDraft?.downPayment !== undefined ? initialDraft.downPayment : defaultDownPayment,
+    ),
   );
-  const [annualRateInput, setAnnualRateInput] = useState(() => inputValue(initialDraftAnnualRate));
-  const [termYears, setTermYears] = useState(initialDraftTerm);
-  const [bankFeesInput, setBankFeesInput] = useState(() => inputValue(initialDraftBankFees));
+  const [annualRateInput, setAnnualRateInput] = useState(() =>
+    inputValue(
+      initialDraft?.annualRate !== undefined ? initialDraft.annualRate : DEFAULT_ANNUAL_RATE,
+    ),
+  );
+  const [termYears, setTermYears] = useState(() => normalizeTerm(initialDraft?.termYears));
+  const [bankFeesInput, setBankFeesInput] = useState(() =>
+    inputValue(initialDraft?.bankFees !== undefined ? initialDraft.bankFees : 0),
+  );
   const [guaranteeFeesInput, setGuaranteeFeesInput] = useState(() =>
-    inputValue(initialDraftGuaranteeFees),
+    inputValue(initialDraft?.guaranteeFees !== undefined ? initialDraft.guaranteeFees : 0),
   );
   const [insuranceEnabled, setInsuranceEnabled] = useState(
     initialDraft?.insuranceEnabled ?? normalizedInitialInsurance != null,
@@ -292,59 +253,13 @@ export function FinancingSimulator({
     onResultChangeRef.current = onResultChange;
   }, [onResultChange]);
 
-  const previousInitialValues = useRef({
-    price: normalizedInitialPrice,
-    downPayment: normalizedInitialDownPayment,
-    annualRate: normalizedInitialRate,
-    term: normalizedInitialTerm,
-    insurance: normalizedInitialInsurance,
-    bankFees: normalizedInitialBankFees,
-    guaranteeFees: normalizedInitialGuaranteeFees,
-  });
+  const previousInitialPrice = useRef(normalizedInitialPrice);
 
   useEffect(() => {
-    const previous = previousInitialValues.current;
-    const priceChanged = previous.price !== normalizedInitialPrice;
-    const changed =
-      priceChanged ||
-      previous.downPayment !== normalizedInitialDownPayment ||
-      previous.annualRate !== normalizedInitialRate ||
-      previous.term !== normalizedInitialTerm ||
-      previous.insurance !== normalizedInitialInsurance ||
-      previous.bankFees !== normalizedInitialBankFees ||
-      previous.guaranteeFees !== normalizedInitialGuaranteeFees;
-    previousInitialValues.current = {
-      price: normalizedInitialPrice,
-      downPayment: normalizedInitialDownPayment,
-      annualRate: normalizedInitialRate,
-      term: normalizedInitialTerm,
-      insurance: normalizedInitialInsurance,
-      bankFees: normalizedInitialBankFees,
-      guaranteeFees: normalizedInitialGuaranteeFees,
-    };
-    if (!changed) return;
-
-    if (priceChanged) {
-      setProjectPriceInput(inputValue(normalizedInitialPrice));
-      return;
-    }
-
-    setDownPaymentInput(inputValue(normalizedInitialDownPayment));
-    setAnnualRateInput(inputValue(normalizedInitialRate));
-    setTermYears(normalizedInitialTerm);
-    setBankFeesInput(inputValue(normalizedInitialBankFees));
-    setGuaranteeFeesInput(inputValue(normalizedInitialGuaranteeFees));
-    setInsuranceEnabled(normalizedInitialInsurance != null);
-    setInsuranceRateInput(inputValue(normalizedInitialInsurance ?? DEFAULT_INSURANCE_RATE));
-  }, [
-    normalizedInitialBankFees,
-    normalizedInitialDownPayment,
-    normalizedInitialGuaranteeFees,
-    normalizedInitialInsurance,
-    normalizedInitialPrice,
-    normalizedInitialRate,
-    normalizedInitialTerm,
-  ]);
+    if (previousInitialPrice.current === normalizedInitialPrice) return;
+    previousInitialPrice.current = normalizedInitialPrice;
+    setProjectPriceInput(inputValue(normalizedInitialPrice));
+  }, [normalizedInitialPrice]);
 
   const projectPrice = parseInput(projectPriceInput);
   const downPayment = parseInput(downPaymentInput);

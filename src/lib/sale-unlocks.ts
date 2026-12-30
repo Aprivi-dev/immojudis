@@ -23,7 +23,6 @@ export const FREE_SALE_UNLOCKS = PLAN_LIMITS.decouverte.saleUnlocks;
 export {
   FIRST_OPENED_SALE_TEXT,
   FREE_ACCESS_LINE,
-  FREE_UNLOCK_LABEL,
   FREE_UNLOCK_TEXT,
 } from "@/lib/sale-unlock-visitor-texts";
 

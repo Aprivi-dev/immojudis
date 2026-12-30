@@ -17,13 +17,7 @@ export const DEPARTMENT_ALERT_LABEL = "Être prévenu des ventes de mon départe
  * une personne connectée la crée ici même. Rien n'est envoyé par email sans la case dédiée, jamais
  * pré-cochée (`SectorAlertForm`).
  */
-export function DepartmentAlertProposal({
-  className,
-  title = DEPARTMENT_ALERT_LABEL,
-}: {
-  className?: string;
-  title?: string;
-}) {
+export function DepartmentAlertProposal({ className }: { className?: string }) {
   const selectId = useId();
   const hintId = useId();
   const { user, loading } = useAuth();
@@ -35,8 +29,8 @@ export function DepartmentAlertProposal({
       aria-labelledby={`${selectId}-title`}
       className={cn("grid gap-x-20 gap-y-8 lg:grid-cols-[1fr_1.25fr]", className)}
     >
-      <h2 id={`${selectId}-title`} className="title-section text-[clamp(32px,3.2vw,50px)]">
-        {title}
+      <h2 id={`${selectId}-title`} className="title-section">
+        {DEPARTMENT_ALERT_LABEL}
       </h2>
       <div className="min-w-0">
         <label htmlFor={selectId} className="block text-sm font-semibold">

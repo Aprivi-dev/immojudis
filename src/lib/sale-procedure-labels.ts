@@ -163,10 +163,6 @@ export function overbidLabel(procedure: SaleProcedurePresentation): string {
   return parts.join(" · ") || "Possible";
 }
 
-export function saleEventLabel(venueType: SaleVenueType): string {
-  return venueType === "tribunal" ? "Audience" : "Vente";
-}
-
 /**
  * Le rendez-vous qui fait la vente selon son lieu : l'audience (tribunal), la séance (notaire),
  * l'échéance (cession domaniale) ; aucun pour une vente en ligne ou d'un lieu à confirmer. Règle

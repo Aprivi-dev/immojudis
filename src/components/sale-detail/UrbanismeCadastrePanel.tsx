@@ -45,7 +45,6 @@ export type UrbanismeCadastrePanelProps = {
   officialLandEnabled?: boolean;
   /** « Actualiser les sources » du dossier PLU et risques : nouvelle consultation forcée. */
   officialLandRefresh?: boolean;
-  className?: string;
 };
 
 type Coordinates = CadastralNeighborhoodPoint;
@@ -78,7 +77,6 @@ export function UrbanismeCadastrePanel({
   urbanPlanningSignals = [],
   officialLandEnabled = false,
   officialLandRefresh = true,
-  className,
 }: UrbanismeCadastrePanelProps) {
   const cadastral = useMemo(
     () => buildCadastralAnalysis(sale, cadastralParcels),
@@ -106,13 +104,12 @@ export function UrbanismeCadastrePanel({
     [landReport],
   );
 
-  const rootClassName = [styles.panel, className].filter(Boolean).join(" ");
   const addressSummary = locationSummary(sale);
   const primaryAction = firstNextAction(cadastral, urbanPlanning);
 
   return (
     // Sans titre propre : celui du bloc replié qui le contient (« Urbanisme et cadastre ») le nomme.
-    <section className={rootClassName} aria-label="Urbanisme et cadastre">
+    <section className={styles.panel} aria-label="Urbanisme et cadastre">
       {/* Once the official report is read, its summary says where the parcel comes from. */}
       {landReport ? null : (
         <div className={styles.compactSummary}>
@@ -244,7 +241,7 @@ export function UrbanismeCadastrePanel({
                 <DocumentsBlock documents={cadastral.documents} />
               </div>
             </div>
-            <ActionList heading="À vérifier" actions={cadastral.nextActions} />
+            <ActionList actions={cadastral.nextActions} />
           </section>
 
           <section className={styles.section} aria-labelledby="urbanisme-cadastre-plu">
@@ -273,7 +270,7 @@ export function UrbanismeCadastrePanel({
               </EmptyState>
             )}
             {urbanPlanning.missingChecks.length > 0 ? (
-              <ActionList heading="À vérifier" actions={urbanPlanning.missingChecks} />
+              <ActionList actions={urbanPlanning.missingChecks} />
             ) : null}
           </section>
 
@@ -539,14 +536,13 @@ function DocumentsBlock({ documents }: { documents: CadastralAnalysis["documents
   );
 }
 
-function ActionList({ heading, actions }: { heading: string; actions: string[] }) {
+function ActionList({ actions }: { actions: string[] }) {
   const uniqueActions = uniqueStrings(actions);
   if (uniqueActions.length === 0) return null;
   return (
     <div>
       <h5 className={styles.subheading}>
-        <SearchCheck size={17} aria-hidden="true" />
-        {heading}
+        <SearchCheck size={17} aria-hidden="true" />À vérifier
       </h5>
       <ul>
         {uniqueActions.map((action) => (

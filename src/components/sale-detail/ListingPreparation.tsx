@@ -125,24 +125,14 @@ const POINT_INFORMATION_IDS: Record<string, readonly string[]> = {
  */
 export function ListingPreparation({
   publicDemo = false,
-  onNavigate,
   compactSources = false,
   ...props
 }: ListingInformationProps & {
   publicDemo?: boolean;
-  onNavigate?: (href: string) => void;
   /** Sources en icône à côté de chaque valeur, au lieu du nom de la pièce sous la valeur. */
   compactSources?: boolean;
 }) {
   const information = useListingInformation(props);
-
-  const navigateTo = (href: string) => {
-    if (onNavigate) {
-      onNavigate(href);
-      return;
-    }
-    if (typeof window !== "undefined") window.location.hash = href.slice(1);
-  };
 
   return (
     <section
@@ -158,14 +148,7 @@ export function ListingPreparation({
             Les informations de l’annonce et des documents disponibles, avec leur origine.
           </p>
         </div>
-        <a
-          className="text-action"
-          href="#documents"
-          onClick={(event) => {
-            event.preventDefault();
-            navigateTo("#documents");
-          }}
-        >
+        <a className="text-action" href="#documents">
           <FileText className="size-4" aria-hidden="true" /> Documents et sources
         </a>
       </div>

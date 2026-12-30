@@ -53,9 +53,7 @@ export default function SaleComparisonDialog({
         }}
       >
         <DialogHeader className="space-y-0 px-4 pb-3 pr-14 pt-4 text-left sm:px-6">
-          <DialogTitle className="title-row text-[clamp(26px,2.4vw,34px)]">
-            Comparer les biens
-          </DialogTitle>
+          <DialogTitle className="title-item">Comparer les biens</DialogTitle>
           {unlockOffered ? <p className="text-sm text-ink-soft">{ACCOUNT_ACCESS_LINE}</p> : null}
           {items.length < 2 ? (
             <p className="text-sm text-ink-soft">

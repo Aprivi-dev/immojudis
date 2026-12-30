@@ -21,7 +21,7 @@ function renderShell(pathname: string) {
   mocks.pathname = pathname;
   render(
     <AdminFrame>
-      <AdminShell title="Vue" description="Description">
+      <AdminShell title="Vue">
         <p>Contenu</p>
       </AdminShell>
     </AdminFrame>,

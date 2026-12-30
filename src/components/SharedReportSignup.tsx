@@ -23,7 +23,7 @@ export function SharedReportSignup({ state }: { state: SharedReportState }) {
       aria-labelledby="shared-report-signup-title"
       className="mt-12 border-t border-rule pt-8"
     >
-      <h2 id="shared-report-signup-title" className="title-section text-[clamp(32px,3.2vw,50px)]">
+      <h2 id="shared-report-signup-title" className="title-section">
         Suivre vos propres ventes
       </h2>
       <p className="mt-4 max-w-xl leading-relaxed text-ink-soft">

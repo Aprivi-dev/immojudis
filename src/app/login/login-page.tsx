@@ -150,12 +150,6 @@ function reasonCopy(
           "Créez votre compte gratuit, sans carte bancaire, pour suivre des ventes et être prévenu des nouvelles annonces.",
         login: "Connectez-vous pour suivre des ventes et retrouver vos alertes.",
       };
-    case "simulateur":
-      return {
-        signup:
-          "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
-        login: "Connectez-vous pour appliquer ce calcul de frais à une vente réelle.",
-      };
     case "renoncer": {
       const copy = (
         <>
@@ -186,7 +180,7 @@ const modeCopy: Record<
   },
   investor: {
     title: "Créer un compte gratuit",
-    // Le titre dit déjà « gratuitement » et la ligne qui suit (téléphone) « sans carte bancaire » : un
+    // Le titre dit déjà « gratuit » et la ligne qui suit (téléphone) « sans carte bancaire » : un
     // seul chapô, sans doublon (voir le rendu).
     description: "Compte Découverte : consultez les fiches et préparez votre première recherche.",
     submit: "Créer mon compte gratuit",

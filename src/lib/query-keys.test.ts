@@ -66,7 +66,6 @@ describe("queryKeys", () => {
       "u1",
     ]);
     expect(queryKeys.courtAuctionSummaries()).toEqual(["court-auction-summaries"]);
-    expect(queryKeys.billingOffer("u1")).toEqual(["billing-offer", "u1"]);
     expect(queryKeys.publicationRequestsWorkspace("u1")).toEqual([
       "publication-requests",
       "workspace",
