@@ -12,8 +12,7 @@ import {
 } from "@/lib/navigation";
 
 /**
- * Onglets de la barre mobile (`SiteTabBar`). À part de `navigation.ts`, qui est dans le JavaScript
- * initial de chaque page : ce module n'est chargé qu'avec la barre.
+ * Onglets de la barre mobile (`SiteTabBar`), composés à partir des rubriques de `navigation.ts`.
  */
 
 function sectionTab(section: SiteSection): SiteTab {

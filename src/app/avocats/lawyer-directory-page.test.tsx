@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { LawyerDirectoryProfile, LawyerDirectoryResponse } from "@/lib/lawyer-directory";
 
 const mocks = vi.hoisted(() => ({
@@ -10,10 +13,15 @@ const mocks = vi.hoisted(() => ({
   fetchAccessPlan: vi.fn(),
   user: null as { id: string } | null,
   query: "bar=Bordeaux",
+  prerendering: false,
 }));
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(mocks.query),
+  useSearchParams: () => {
+    // Comme Next : au prérendu, l'adresse est inconnue et la frontière Suspense est laissée au navigateur.
+    if (mocks.prerendering) throw new Error("BAILOUT_TO_CLIENT_SIDE_RENDERING");
+    return new URLSearchParams(mocks.query);
+  },
 }));
 
 vi.mock("@/lib/client-api", () => ({
@@ -502,6 +510,132 @@ describe("annuaire des avocats", () => {
 
       expect(await screen.findByRole("heading", { name: "Bouches-du-Rhône (13)" })).toBeTruthy();
       expect(mocks.fetchLawyerDirectory).toHaveBeenCalledWith({ department: "13" });
+    });
+  });
+
+  describe("champ « Rechercher un barreau » : ce que la personne y écrit", () => {
+    const SALE = "11111111-1111-4111-8111-111111111111";
+    const field = () => screen.getByRole("textbox", { name: "Rechercher un barreau" });
+    const fieldValue = () => (field() as HTMLInputElement).value;
+    const type = (value: string) => fireEvent.change(field(), { target: { value } });
+
+    /** L'annuaire répond par le barreau demandé ; pour une annonce, par celui de son tribunal. */
+    function answerWithSearchedBar() {
+      mocks.fetchLawyerDirectory.mockImplementation(
+        async ({ saleId, bar }: { saleId?: string; bar?: string }) => {
+          const barAssociation = saleId ? "Bordeaux" : (bar ?? null);
+          return {
+            lawyers: [profile({ id: "a" })],
+            sectorLabel: `Barreau de ${barAssociation}`,
+            barAssociation,
+            isDemo: false,
+            officialSource: null,
+          } satisfies LawyerDirectoryResponse;
+        },
+      );
+    }
+
+    function directory(client = new QueryClient()) {
+      return (
+        <QueryClientProvider client={client}>
+          <LawyerDirectoryPage />
+        </QueryClientProvider>
+      );
+    }
+
+    /** Affiche la page servie, laisse la personne agir, puis fait arriver les scripts. */
+    async function hydrateAfter(query: string, before: () => void) {
+      answerWithSearchedBar();
+      mocks.query = query;
+      mocks.prerendering = true;
+      const container = document.body.appendChild(document.createElement("div"));
+      container.innerHTML = renderToString(directory());
+      mocks.prerendering = false;
+      before();
+      const served = { title: screen.getByRole("heading", { level: 1 }), field: field() };
+      const errors: string[] = [];
+      const root = await act(async () =>
+        hydrateRoot(container, directory(), {
+          onRecoverableError: (error) => errors.push(String(error)),
+        }),
+      );
+      // Seul l'abandon voulu de la frontière au prérendu : tout autre signale un écart serveur/navigateur.
+      expect(errors).toEqual([expect.stringContaining("BAILOUT_TO_CLIENT_SIDE_RENDERING")]);
+      onTestFinished(async () => {
+        await act(async () => root.unmount());
+        container.remove();
+      });
+      return served;
+    }
+
+    it("garde le texte et le focus antérieurs aux scripts, sans recréer la page servie", async () => {
+      const served = await hydrateAfter("bar=Pau", () => {
+        field().focus();
+        type("Lyon");
+      });
+      expect(await screen.findByRole("heading", { name: /Barreau de Pau$/ })).toBeTruthy();
+      expect(screen.getByRole("heading", { level: 1 })).toBe(served.title);
+      expect(field()).toBe(served.field);
+      expect(document.activeElement).toBe(served.field);
+      expect(fieldValue()).toBe("Lyon");
+    });
+
+    it("complète la page servie avec l'annonce de l'adresse, sans toucher au texte écrit", async () => {
+      await hydrateAfter(`saleId=${SALE}`, () => type("Lyon"));
+      await screen.findByRole("heading", { name: /Barreau de Bordeaux$/ });
+      expect(screen.getByRole("link", { name: "Retour à l'annonce" }).getAttribute("href")).toBe(
+        `/sales/${SALE}`,
+      );
+      expect(document.querySelector('input[name="saleId"]')?.getAttribute("value")).toBe(SALE);
+      expect(fieldValue()).toBe("Lyon");
+    });
+
+    it("remplit le champ resté vide avec le barreau de l'annonce, en gardant le focus", async () => {
+      const served = await hydrateAfter(`saleId=${SALE}`, () => field().focus());
+      await waitFor(() => expect(fieldValue()).toBe("Bordeaux"));
+      expect(document.activeElement).toBe(served.field);
+    });
+
+    it("garde le texte écrit pendant que l'annuaire cherche le barreau de l'annonce", async () => {
+      let answer = (_: LawyerDirectoryResponse) => {};
+      mocks.fetchLawyerDirectory.mockReturnValue(
+        new Promise<LawyerDirectoryResponse>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      mocks.query = `saleId=${SALE}`;
+      render(directory());
+      type("Lyon");
+      answer({
+        lawyers: [profile({ id: "a" })],
+        sectorLabel: "Barreau de Bordeaux",
+        barAssociation: "Bordeaux",
+        isDemo: false,
+        officialSource: null,
+      });
+      await screen.findByRole("heading", { name: /Barreau de Bordeaux$/ });
+      expect(fieldValue()).toBe("Lyon");
+    });
+
+    it("suit l'adresse d'un filtre à l'autre, même après une saisie", async () => {
+      answerWithSearchedBar();
+      const client = new QueryClient();
+      mocks.query = "bar=Pau";
+      const { rerender } = render(directory(client));
+      const goTo = (query: string) => {
+        mocks.query = query;
+        rerender(directory(client));
+      };
+      expect(fieldValue()).toBe("Pau");
+      type("Lyon");
+      goTo(`saleId=${SALE}`);
+      await waitFor(() => expect(fieldValue()).toBe("Bordeaux"));
+      type("Lyon");
+      goTo("");
+      expect(fieldValue()).toBe("");
+      goTo("bar=Pau");
+      expect(fieldValue()).toBe("Pau");
+      await screen.findByRole("heading", { name: /Barreau de Pau$/ });
     });
   });
 

@@ -173,8 +173,8 @@ export function navigationAudience(
 }
 
 /**
- * Onglet de la barre mobile (la liste par compte est dans `site-tabs.ts`, chargée avec la barre
- * seulement) : `paths`, les pages où il est marqué courant.
+ * Onglet de la barre mobile (la liste par compte est dans `site-tabs.ts`) : `paths`, les pages où
+ * il est marqué courant.
  */
 export interface SiteTab {
   readonly id: SiteSectionId | "mes-ventes" | "publications" | "annuaire" | "compte" | "connexion";

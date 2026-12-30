@@ -79,10 +79,11 @@ describe("pages that crawlers must read", () => {
     expect(output).toContain('name="bar"');
     expect(output).not.toContain('name="saleId"');
     expect(output).toContain('href="/sales"');
-    // The filters were asked for inside the Suspense boundary, which the prerender abandons for
-    // the browser: the HTML carries the fallback (the same page, with the loading skeleton).
+    // The filters were asked for inside a Suspense boundary, which the prerender abandons for the
+    // browser. The boundary holds nothing else: the page is outside it, so the browser keeps it.
     expect(mocks.useSearchParams).toHaveBeenCalled();
     expect(output).toContain("Chargement de l&#x27;annuaire");
+    expect(output.match(/<!--\$!-->.*?<!--\/\$-->/s)?.[0]).not.toMatch(/<(main|h1|form)/);
   });
 
   it.each([

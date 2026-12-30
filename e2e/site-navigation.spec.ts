@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { clickUntilVisible } from "./support/hydration";
 
 /**
  * Barre de navigation en pilule : bascule entre le menu (1023 px) et la navigation du bureau
@@ -171,10 +172,7 @@ test.describe("à 1023 px : le menu", () => {
   }) => {
     await page.goto("/offres");
     const opener = menuButton(page);
-    await expect(async () => {
-      await opener.click();
-      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1500 });
-    }).toPass();
+    await clickUntilVisible(opener, page.getByRole("dialog"));
     await expect(opener).toHaveAttribute("aria-expanded", "true");
     await expect
       .poll(() => page.evaluate(() => !!document.activeElement?.closest("[role=dialog]")))
@@ -196,10 +194,7 @@ test.describe("à 1023 px : le menu", () => {
 
   test("un lien du menu ferme le menu et « Retour » ne le rouvre pas", async ({ page }) => {
     await page.goto("/offres");
-    await expect(async () => {
-      await menuButton(page).click();
-      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1500 });
-    }).toPass();
+    await clickUntilVisible(menuButton(page), page.getByRole("dialog"));
     await page.getByRole("dialog").getByRole("link", { name: "Tribunaux", exact: true }).click();
     await expect(page).toHaveURL(/\/tribunaux/);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -239,8 +234,6 @@ test.describe("à 1024 px : les sous-pages d'une rubrique", () => {
     });
     const response = await page.goto("/offres");
     const served = await response!.text();
-    // Un seul en-tête servi : une frontière Suspense autour de lui en ferait envoyer deux.
-    expect(served.match(/aria-label="Navigation principale"/g)).toHaveLength(1);
     for (const href of ["/tribunaux", "/avocats", "/ressources"]) {
       expect(served, href).toContain(`href="${href}"`);
     }
@@ -263,6 +256,51 @@ test.describe("à 1024 px : les sous-pages d'une rubrique", () => {
     await page.goto("/offres");
     await expect(mainNavigation(page)).toBeVisible();
     await expect(tabBar(page)).toBeHidden();
+  });
+});
+
+test.describe("à 390 px : la page servie, sans JavaScript", () => {
+  // Stockage vide : sans JavaScript, Firefox ne peut pas y poser la réponse aux cookies et se bloque.
+  test.use({
+    viewport: { width: 390, height: 844 },
+    javaScriptEnabled: false,
+    storageState: { cookies: [], origins: [] },
+  });
+
+  // Sous une frontière Suspense, React peut envoyer l'en-tête ou la barre dans un bloc masqué, qu'un
+  // script met ensuite en place : l'élément est alors absent de l'écran jusque-là, ou en double.
+  for (const path of ["/offres", "/sales"]) {
+    test(`montre un seul en-tête et une seule barre d'onglets sur ${path}`, async ({ page }) => {
+      await page.goto(path);
+      for (const selector of ["header[data-site-header]", "[data-site-tab-bar]"]) {
+        await expect(page.locator(selector)).toHaveCount(1);
+        await expect(page.locator(selector)).toBeVisible();
+      }
+    });
+  }
+});
+
+test.describe("à 390 px : le menu sur un réseau lent", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("s'ouvre avant l'arrivée des fichiers chargés à part", async ({ page }) => {
+    const initialScripts = new Set<string>();
+    let held = 0;
+    await page.route("**/offres", async (route) => {
+      const response = await route.fetch();
+      for (const [, src] of (await response.text()).matchAll(/<script[^>]* src="([^"?]+)/g)) {
+        initialScripts.add(src);
+      }
+      await route.fulfill({ response });
+    });
+    // Seuls les scripts écrits dans la page arrivent ; les autres restent en attente.
+    await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+      if (initialScripts.has(new URL(route.request().url()).pathname)) return route.continue();
+      held += 1;
+    });
+    await page.goto("/offres", { waitUntil: "commit" });
+    await clickUntilVisible(menuButton(page), page.getByRole("dialog"));
+    expect(held).toBeGreaterThan(0);
   });
 });
 
