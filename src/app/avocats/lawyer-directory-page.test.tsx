@@ -590,6 +590,24 @@ describe("annuaire des avocats", () => {
       expect(fieldValue()).toBe("Lyon");
     });
 
+    it.each([
+      ["un autre barreau", "Lyon", false],
+      ["le même barreau", "Bordeaux", true],
+      ["le même barreau, écrit autrement", " bordeaux ", true],
+      ["un champ vidé", "", true],
+    ])("depuis une annonce, cherche %s : « %s », annonce gardée %s", async (_, bar, keepsSale) => {
+      await hydrateAfter(`saleId=${SALE}`, () => type("Pau"));
+      await screen.findByRole("heading", { name: /Barreau de Bordeaux$/ });
+      const form = field().closest("form") as HTMLFormElement;
+      // Un premier envoi vers un autre barreau ne décide pas du suivant (retour arrière du navigateur).
+      fireEvent.submit(form);
+      type(bar);
+      fireEvent.submit(form);
+      expect(Object.fromEntries(new FormData(form))).toEqual(
+        keepsSale ? { saleId: SALE, bar } : { bar },
+      );
+    });
+
     it("remplit le champ resté vide avec le barreau de l'annonce, en gardant le focus", async () => {
       const served = await hydrateAfter(`saleId=${SALE}`, () => field().focus());
       await waitFor(() => expect(fieldValue()).toBe("Bordeaux"));

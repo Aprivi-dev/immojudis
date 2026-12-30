@@ -81,6 +81,24 @@ test("depuis une annonce, le champ laissé vide reçoit le barreau du tribunal e
   await expect(barField(page)).toBeFocused();
 });
 
+test("depuis une annonce, seule la recherche d'un autre barreau quitte l'annonce", async ({
+  page,
+}) => {
+  await mockDirectory(page);
+  await page.goto(`/avocats?saleId=${SALE}`);
+  await expect(barField(page)).toHaveValue("Bordeaux");
+  const search = page.getByRole("button", { name: "Rechercher", exact: true });
+  await search.click();
+  await expect(page).toHaveURL(`/avocats?saleId=${SALE}&bar=Bordeaux`);
+  await expect(barField(page)).toHaveValue("Bordeaux");
+
+  await barField(page).fill("Lyon");
+  await search.click();
+  await expect(page).toHaveURL("/avocats?bar=Lyon");
+  await expect(resultsFor(page, "Lyon")).toBeVisible();
+  await expect(barField(page)).toHaveValue("Lyon");
+});
+
 test("une recherche envoyée avant l'arrivée des scripts aboutit", async ({ page }) => {
   const releaseScripts = await openServedPage(page, "/avocats");
   await barField(page).fill("Lyon");
