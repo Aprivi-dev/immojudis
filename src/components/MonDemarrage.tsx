@@ -50,7 +50,7 @@ function StepMark({ done }: { done: boolean }) {
  * données existantes (favoris, « Mon dossier », consentement aux rappels d'audience) : aucune table
  * en plus. La fermeture est mémorisée par compte dans le navigateur. Rien ne s'affiche tant que les
  * lectures ne sont pas revenues, et rien en cas d'échec : une aide qui se trompe vaut moins que pas
- * d'aide.
+ * d'aide. Sur téléphone, la carte tient en une ligne, dépliable au toucher.
  */
 export function MonDemarrage({ className = "" }: { className?: string }) {
   const { user, loading } = useAuth();
@@ -66,6 +66,7 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
   }, [userId]);
   const closed = stored.userId !== userId || stored.closed;
   const active = Boolean(userId) && !loading && !closed;
+  const [unfolded, setUnfolded] = useState(false);
 
   const favoritesQuery = useQuery({
     queryKey: queryKeys.accountStart(userId),
@@ -88,6 +89,7 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
   });
   if (startComplete(steps)) return null;
 
+  const doneCount = steps.filter((step) => step.done).length;
   const status = (id: "follow" | "dossier" | "reminder") =>
     steps.find((step) => step.id === id)?.done ?? false;
 
@@ -95,12 +97,22 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
     <section
       aria-labelledby="mon-demarrage-title"
       data-testid="mon-demarrage"
-      className={`border-y border-rule py-8 ${className}`}
+      className={`border-y border-rule py-3 md:py-8 ${className}`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 md:items-start">
         <h2 id="mon-demarrage-title" className="title-row">
           Mon démarrage
         </h2>
+        <button
+          type="button"
+          aria-expanded={unfolded}
+          aria-controls="mon-demarrage-etapes"
+          aria-describedby="mon-demarrage-title"
+          onClick={() => setUnfolded((value) => !value)}
+          className="text-action ml-auto md:hidden"
+        >
+          {unfolded ? "Replier" : `${doneCount} sur ${steps.length} : voir`}
+        </button>
         <button
           type="button"
           aria-label="Fermer « Mon démarrage »"
@@ -114,7 +126,11 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
         </button>
       </div>
 
-      <ul className="mt-6 grid gap-x-16 gap-y-6 md:auto-cols-fr md:grid-flow-col">
+      {/* Repliée par CSS, pas retirée : au-dessus de `md`, les étapes sont toujours visibles. */}
+      <ul
+        id="mon-demarrage-etapes"
+        className={`${unfolded ? "" : "max-md:hidden"} mt-6 grid gap-x-16 gap-y-6 max-md:pb-5 md:auto-cols-fr md:grid-flow-col`}
+      >
         <li className="flex items-start gap-3">
           <StepMark done={status("follow")} />
           <div>

@@ -373,7 +373,7 @@ export function FavoriteSales() {
             >
               {SEARCH_MORE_LABEL}
             </Link>
-            <MonDemarrage className="border-b-0 pb-0" />
+            <MonDemarrage className="border-b-0 pb-0 md:pb-0" />
           </>
         ) : null}
         {data && (data.favorites.length > 0 || data.withdrawnSales?.length) ? (
