@@ -4,7 +4,12 @@ import { NotFoundError } from "@/lib/api-errors";
 /** `mocks.estimate` rend cette valeur pour une vente dont l'annonce mentionne un droit partiel. */
 const PARTIAL_RIGHTS = "PARTIAL_RIGHTS";
 
+/** `getStoredSaleMarketContext` sans aucune ligne d'estimation. */
+const NO_ROW = { estimate: null, code: null, status: "queued", computedAt: null };
+
 const mocks = vi.hoisted(() => ({
+  /** Ce que la ligne d'estimation change au contexte. */
+  context: {} as Record<string, unknown>,
   auth: vi.fn(),
   enforce: vi.fn(),
   saleFeatureDoor: vi.fn(),
@@ -27,9 +32,8 @@ vi.mock("@/lib/sale-publication-guard", () => ({
 vi.mock("@/lib/sale-market-estimates", () => ({
   getStoredSaleMarketContext: async (id: string) => {
     const value = await mocks.estimate(id);
-    return value === PARTIAL_RIGHTS
-      ? { estimate: null, code: value }
-      : { estimate: value, code: null };
+    if (value === PARTIAL_RIGHTS) return { estimate: null, code: value };
+    return { ...NO_ROW, estimate: value, ...(value ? { status: "ready" } : {}), ...mocks.context };
   },
 }));
 
@@ -46,6 +50,9 @@ const estimate = {
   sampleSize: 14,
   radiusM: 600,
 };
+
+/** La base répond, sans niveau. */
+const NO_BAND = { data: null, error: null };
 
 function accountSeeing(
   views: Record<string, boolean>,
@@ -85,6 +92,7 @@ function expectNoValueFigure(body: Record<string, unknown>) {
 describe("GET /api/sales/[id]/value-preview", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.context = {};
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     mocks.enforce.mockResolvedValue(1);
     mocks.estimate.mockResolvedValue(estimate);
@@ -158,7 +166,12 @@ describe("GET /api/sales/[id]/value-preview", () => {
 
     const body = await (await call()).json();
 
-    expect(body).toEqual({ access: "teaser", band: "partial_rights", comparables: null });
+    expect(body).toEqual({
+      access: "teaser",
+      band: "partial_rights",
+      comparables: null,
+      notEstimated: false,
+    });
   });
 
   it("serves a free account without the unlock only the band and the size of the sample", async () => {
@@ -174,6 +187,7 @@ describe("GET /api/sales/[id]/value-preview", () => {
       access: "teaser",
       band: "under",
       comparables: { count: 14, radiusM: 600 },
+      notEstimated: false,
     });
     expectNoValueFigure(body);
     // Not kept by the browser: after an unlock, the next read is the full one.
@@ -208,6 +222,7 @@ describe("GET /api/sales/[id]/value-preview", () => {
       access: "teaser",
       band: null,
       comparables: { count: 14, radiusM: 600 },
+      notEstimated: false,
     });
   });
 
@@ -220,6 +235,29 @@ describe("GET /api/sales/[id]/value-preview", () => {
       access: "teaser",
       band: null,
       comparables: null,
+      notEstimated: true,
+    });
+  });
+
+  it.each([
+    ["the band cannot be read", null, {}, { data: null, error: { code: "57014" } }],
+    ["the band is outside the contract", null, {}, { data: "bogus", error: null }],
+    // Vente sans mise à prix : la base ne rend aucun niveau. Médiane de repli : aucun échantillon.
+    ["an estimate is stored without a band", { ...estimate, sampleSize: null }, {}, NO_BAND],
+    ["a stored estimate is out of date", null, { computedAt: "2026-12-01T00:00:00.000Z" }, NO_BAND],
+    ["the data was not sufficient", null, { status: "insufficient_data" }, NO_BAND],
+  ])("does not say « not estimated » when %s", async (_, stored, context, band) => {
+    mocks.saleFeatureDoor.mockResolvedValue(null);
+    mocks.estimate.mockResolvedValue(stored);
+    mocks.context = context;
+    accountSeeing({ v_auction_sales_discovery: true }, band);
+
+    const body = await (await call()).json();
+    expect(body).toEqual({
+      access: "teaser",
+      band: null,
+      comparables: null,
+      notEstimated: false,
     });
   });
 

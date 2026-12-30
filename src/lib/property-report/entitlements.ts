@@ -19,6 +19,10 @@ import { buildUrbanPlanningAnalysis } from "@/lib/urban-planning-analysis";
 import type { ActiveComparableSales } from "../property-reports";
 import { asRecord } from "@/lib/guards";
 import type { AuctionSale } from "@/lib/types";
+
+/** Ce que dit chaque libellé d'une analyse que l'offre n'ouvre pas. */
+export const LOCKED_ANALYSIS_LABEL = "Réservé à l’offre Analyse";
+
 export function buildPlanEntitlements(
   plan: PlanCode,
   currentPeriodEnd: string | null = null,
@@ -383,7 +387,7 @@ export function assertEntitlementIncluded(
 
 export function emptyActiveComparableSales(): ActiveComparableSales {
   return {
-    scopeLabel: "Réservé à l’offre Analyse",
+    scopeLabel: LOCKED_ANALYSIS_LABEL,
     sales: [],
   };
 }
@@ -448,7 +452,7 @@ export function lockedUrbanPlanningAnalysis(): ReturnType<typeof buildUrbanPlann
     available: false,
     status: "missing",
     confidence: "low",
-    confidenceLabel: "Réservé à l’offre Analyse",
+    confidenceLabel: LOCKED_ANALYSIS_LABEL,
     items: [],
     missingChecks: [],
     summary: "Fonctionnalité réservée à l’offre Analyse.",
@@ -462,10 +466,10 @@ export function lockedStreetFacadeAnalysis(): ReturnType<typeof buildStreetFacad
   return {
     available: false,
     status: "missing",
-    label: "Réservé à l’offre Analyse",
+    label: LOCKED_ANALYSIS_LABEL,
     locationQuality: "missing",
     confidence: "low",
-    confidenceLabel: "Réservé à l’offre Analyse",
+    confidenceLabel: LOCKED_ANALYSIS_LABEL,
     addressLabel: null,
     coordinates: null,
     mapUrl: null,
@@ -482,13 +486,13 @@ export function lockedNeighborhoodAnalysis(): ReturnType<typeof buildNeighborhoo
   return {
     available: false,
     status: "missing",
-    label: "Réservé à l’offre Analyse",
+    label: LOCKED_ANALYSIS_LABEL,
     confidence: "low",
-    confidenceLabel: "Réservé à l’offre Analyse",
+    confidenceLabel: LOCKED_ANALYSIS_LABEL,
     dimensions: [],
-    marketPositionLabel: "Réservé à l’offre Analyse",
-    serviceCoverageLabel: "Réservé à l’offre Analyse",
-    locationQualityLabel: "Réservé à l’offre Analyse",
+    marketPositionLabel: LOCKED_ANALYSIS_LABEL,
+    serviceCoverageLabel: LOCKED_ANALYSIS_LABEL,
+    locationQualityLabel: LOCKED_ANALYSIS_LABEL,
     signals: [],
     summary: "Fonctionnalité réservée à l’offre Analyse.",
     decisionImpact: "Débloquez l'analyse pour croiser marché, services, rue et signaux source.",
@@ -504,8 +508,8 @@ export function lockedActiveComparablesAnalysis(): ReturnType<
     available: false,
     status: "missing",
     confidence: "low",
-    confidenceLabel: "Réservé à l’offre Analyse",
-    scopeLabel: "Réservé à l’offre Analyse",
+    confidenceLabel: LOCKED_ANALYSIS_LABEL,
+    scopeLabel: LOCKED_ANALYSIS_LABEL,
     items: [],
     summary: "Fonctionnalité réservée à l’offre Analyse.",
     decisionImpact: "Débloquez l'analyse pour comparer les biens encore en vente.",

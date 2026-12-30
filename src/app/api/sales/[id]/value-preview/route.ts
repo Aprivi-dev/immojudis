@@ -44,7 +44,7 @@ export const GET = apiRoute<{ id: string }>(
       starting_price_eur: number | null;
       occupancy_status: string | null;
     }>(auth, saleId, door, "id, starting_price_eur, occupancy_status");
-    const { estimate, code } = await getStoredSaleMarketContext(saleId);
+    const { estimate, code, status, computedAt } = await getStoredSaleMarketContext(saleId);
     const partialRights = code === "PARTIAL_RIGHTS" ? PARTIAL_RIGHTS_BAND : null;
     if (door) {
       const body: ValuePreviewResponse = {
@@ -63,11 +63,15 @@ export const GET = apiRoute<{ id: string }>(
         },
       });
     }
+    // La base le dit aussi, mais après le recalcul pour un bien occupé ou une estimation insuffisante.
+    const band = partialRights ?? (await publicMarketGapBand(auth, saleId));
     const body: ValuePreviewResponse = {
       access: "teaser",
-      // La base le dit aussi, mais après le recalcul pour un bien occupé ou une estimation insuffisante.
-      band: partialRights ?? (await publicMarketGapBand(auth, saleId)),
+      band: band ?? null,
       comparables: valuePreviewComparables(estimate),
+      // Une estimation périmée garde sa date de calcul.
+      notEstimated:
+        band === null && estimate === null && computedAt === null && status !== "insufficient_data",
     };
     // Not kept by the browser: once the account unlocks the sale, the next read must be the full one.
     return NextResponse.json(body, { headers: { "cache-control": "private, no-store" } });
@@ -75,13 +79,14 @@ export const GET = apiRoute<{ id: string }>(
 );
 
 /**
- * The band of the public page (`get_public_sale_market_gap_band`), or `null`: nothing reliable to
- * say, an answer outside the contract, or an error (logged; a missing band never becomes a figure).
+ * The band of the public page (`get_public_sale_market_gap_band`), `null` when the database has none,
+ * `undefined` when it could not be read: an answer outside the contract, or an error (logged; a
+ * missing band never becomes a figure).
  */
 async function publicMarketGapBand(
   auth: SupabaseAuthContext,
   saleId: string,
-): Promise<PublicMarketGapBand | null> {
+): Promise<PublicMarketGapBand | null | undefined> {
   const { data, error } = await auth.supabase.rpc("get_public_sale_market_gap_band", {
     p_sale_id: saleId,
   });
@@ -95,7 +100,8 @@ async function publicMarketGapBand(
         code: error.code ?? null,
       }),
     );
-    return null;
+    return undefined;
   }
-  return isPublicMarketGapBand(data) ? data : null;
+  if (data === null) return null;
+  return isPublicMarketGapBand(data) ? data : undefined;
 }

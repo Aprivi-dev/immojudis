@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import SharedReportPage from "./page";
 import { SharedReportUnavailableError } from "@/lib/property-report/share-unavailable";
 import { NotFoundError } from "@/lib/api-errors";
+import { lockedUrbanPlanningAnalysis } from "@/lib/property-report/entitlements";
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 vi.mock("@/lib/property-reports", () => ({ getSharedPropertyReport: mocks.report }));
 
@@ -768,6 +769,12 @@ describe("confidence and reserves of the shared analyses", () => {
     });
     expect(known).toContain("Confiance : Indice à confirmer");
     expect(await analysisMarkup({ [name]: analysis })).not.toContain("Confiance :");
+  });
+
+  it("gives no confidence for an analysis the plan does not open", async () => {
+    const locked = await analysisMarkup({ urbanPlanningAnalysis: lockedUrbanPlanningAnalysis() });
+    expect(locked).toContain("Urbanisme, permis et servitudes");
+    expect(locked).not.toContain("Confiance :");
   });
 
   it("closes « À vérifier » with the reserve of the review, saved or default", async () => {

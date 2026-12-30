@@ -115,6 +115,11 @@ export type ValuePreviewResponse =
       access: "teaser";
       band: PublicMarketGapBand | null;
       comparables: { count: number; radiusM: number } | null;
+      /**
+       * The sale has no estimate yet, as far as the server knows for sure. `false` in any doubt: the
+       * band could not be read, or an estimate was attempted or stored without a band.
+       */
+      notEstimated: boolean;
     };
 
 /**

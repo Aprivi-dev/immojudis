@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useHasHydrated } from "@/hooks/use-has-hydrated";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { CEILING_LIMITS, type CeilingWorksKey } from "@/lib/bid-ceiling-engine";
 import {
@@ -165,11 +166,7 @@ export function useCeilingChoices(
 ) {
   const key = ceilingStorageKey(ownerId, saleId);
   const profileSignature = JSON.stringify(profile);
-  const storageReadable = useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  );
+  const storageReadable = useHasHydrated();
   const initialState = (): ChoicesState => {
     const start = { ...profile, ...defaults };
     return {
@@ -244,8 +241,6 @@ type ChoicesState = {
 };
 
 const NO_DEFAULTS: CeilingUserChoices = {};
-
-const subscribeToNothing = () => () => undefined;
 
 function readChoices(key: string): CeilingUserChoices {
   try {

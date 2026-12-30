@@ -2030,7 +2030,12 @@ describe("integrated listing", () => {
 
   it("shows no comparables line to a free account when their count is unknown", async () => {
     mocks.authUser = { id: "free-account" };
-    mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "teaser",
+      band: null,
+      comparables: null,
+      notEstimated: true,
+    });
     renderDetail("discovery");
     openSection("prix");
     expect(await screen.findByText("Pas encore d’estimation")).toBeTruthy();
@@ -2042,19 +2047,19 @@ describe("integrated listing", () => {
   it.each([
     [
       "ne promet pas d'estimation à une vente annulée",
-      { access: "teaser", band: null, comparables: null },
+      { access: "teaser", band: null, comparables: null, notEstimated: true },
       { status: "cancelled" },
       "Pas d’estimation",
     ],
     [
-      "ne dit rien d'un niveau absent quand des ventes comparables existent",
-      { access: "teaser", band: null, comparables: { count: 12, radiusM: 500 } },
+      "ne dit rien d'un niveau absent quand le serveur a un doute",
+      { access: "teaser", band: null, comparables: null, notEstimated: false },
       {},
       null,
     ],
     [
       "ne dit rien à la place d'un niveau connu",
-      { access: "teaser", band: "insufficient_surface", comparables: null },
+      { access: "teaser", band: "insufficient_surface", comparables: null, notEstimated: false },
       {},
       null,
     ],
