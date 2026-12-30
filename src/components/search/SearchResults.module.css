@@ -5,7 +5,6 @@
  */
 .lot {
   position: relative;
-  container: lot / inline-size;
   border-top: 1px solid var(--rule);
   transition: background-color var(--dur-base) ease;
 }
@@ -13,6 +12,14 @@
 .lot:hover,
 .lot[data-active] {
   background: var(--surface);
+}
+
+/*
+ * Conteneur à part de `.lot` : Firefox (vérifié en version 157) ignore `contain-intrinsic-size` quand
+ * `content-visibility: auto` et `container-type` sont sur le même élément.
+ */
+.frame {
+  container: lot / inline-size;
 }
 
 .row {

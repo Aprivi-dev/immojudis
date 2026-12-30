@@ -221,7 +221,7 @@ const reservedTitleShown = () =>
 const firstHeart = () => screen.getAllByRole("button", { name: /favoris/i })[0]!;
 /** Cartes squelettes de la liste (8 quand la liste se charge sans rien à montrer). */
 const skeletonShown = () =>
-  document.querySelectorAll('[aria-hidden="true"] > .animate-pulse').length > 0;
+  document.querySelectorAll('[aria-hidden="true"] .animate-pulse').length > 0;
 /** Le compteur de l'en-tête annonce « Recherche en cours… » tant que le total n'est pas connu. */
 const countLoading = () => screen.queryByText("Recherche en cours…") !== null;
 const errorShown = () => screen.queryByRole("alert") !== null;

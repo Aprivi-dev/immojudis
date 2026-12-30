@@ -241,6 +241,19 @@ test.describe("fiche ouverte depuis la recherche : vente précédente et suivant
   });
 });
 
+test("la liste garde sa longueur : une annonce pas encore à l'écran occupe déjà sa place", async ({
+  page,
+}) => {
+  await mockCatalogue(page);
+  await page.goto("/sales");
+  const listings = page.locator("article").filter({ has: page.locator('[id^="sale-card-"]') });
+  await expect(listings).toHaveCount(PAGE_SIZE);
+  const heights = await listings.evaluateAll((cards) =>
+    cards.map((card) => Math.round(card.getBoundingClientRect().height)),
+  );
+  expect(heights.filter((height) => height < 100)).toEqual([]);
+});
+
 test.describe("liens d'évitement de /sales", () => {
   test("mènent aux résultats, à la pagination et à la carte, dans cet ordre au clavier", async ({
     page,
