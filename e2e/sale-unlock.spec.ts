@@ -570,7 +570,7 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
   });
   // Avant tout clic : le déblocage gratuit reste l'action, les prix de la suite sont dits.
   await expect(card.getByTestId("unlock-next-sale")).toHaveText(
-    /^Ensuite, chaque autre vente s’ouvre à l’unité pour 19\s€\sTTC, ou toutes avec l’offre Analyse \(59\s€\s\/\smois, sans engagement\)\. Voir les tarifs$/,
+    /^Ensuite, chaque autre vente s’ouvre à l’unité pour 9\s€\sTTC, ou toutes avec l’offre Analyse \(18\s€\s\/\smois, sans engagement\)\. Voir les tarifs$/,
   );
   await expect(card.getByRole("link", { name: "Voir les tarifs" })).toHaveAttribute(
     "href",
@@ -610,7 +610,7 @@ test("achat à l'unité ouvert : le prix, le consentement, puis le paiement simu
 
   // Le prix de cette vente et celui de l'abonnement, lus dans l'offre, en une phrase.
   await expect(card.getByTestId("sale-purchase-offer")).toHaveText(
-    /^19\s€\sTTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 59\s€\s\/\smois, résiliable à tout moment, qui ouvre toutes les ventes \(contenu selon la vente\)\.$/,
+    /^9\s€\sTTC pour cette vente, en paiement unique, ou l’abonnement Analyse à 18\s€\s\/\smois, résiliable à tout moment, qui ouvre toutes les ventes \(contenu selon la vente\)\.$/,
   );
   await expect(card.getByText("Recommandée")).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Voir l’offre Analyse" })).toHaveAttribute(
