@@ -2,6 +2,7 @@ import { activeMinYield } from "@/lib/min-yield";
 import { YIELD_CRITERIA_SCOPE } from "@/lib/yield-criteria";
 import { ignoredAlertQuery } from "@/lib/alert-place";
 import { formatDate, formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
+import { lowerFirst } from "@/lib/format/text";
 import { currentFilterValue } from "@/lib/legacy-filter-values";
 import { pathWithSearch } from "@/lib/navigation";
 import { PEPITE_ALERT_LABEL } from "@/lib/pepite-copy";
@@ -62,7 +63,7 @@ export function alertCriteriaSummary(
     criteria.push(`Autour de ${around}${radius ? ` (${radius} km)` : ""}`);
   }
   const saleType = parseSaleType(advanced.sale_type);
-  if (saleType) criteria.push(`Vente : ${saleTypeFilterLabel(saleType).toLowerCase()}`);
+  if (saleType) criteria.push(`Vente : ${lowerFirst(saleTypeFilterLabel(saleType))}`);
   const tribunal = text(advanced.tribunal);
   if (tribunal) criteria.push(`Tribunal : ${tribunal}`);
   if (alert.property_type) criteria.push(`Bien : ${propertyTypeLabel(alert.property_type)}`);

@@ -41,6 +41,12 @@ describe("alertCriteriaSummary", () => {
     ]);
   });
 
+  it("garde la majuscule de « État » dans le type de vente", () => {
+    expect(alertCriteriaSummary({ ...base, advanced_criteria: { sale_type: "state" } })).toEqual([
+      "Vente : de l’État",
+    ]);
+  });
+
   it("n'invente aucun critère quand l'alerte est ouverte", () => {
     expect(alertCriteriaSummary(base)).toEqual([]);
   });

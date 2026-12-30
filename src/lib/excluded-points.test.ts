@@ -99,7 +99,7 @@ describe("licitation", () => {
     ["judicial_seizure", "Type de vente relevé : saisie immobilière"],
     ["insolvency", "Type de vente relevé : liquidation ou procédure collective"],
     ["voluntary_notarial", "Type de vente relevé : vente notariale volontaire"],
-    ["state_sale", "Type de vente relevé : vente domaniale"],
+    ["state_sale", "Type de vente relevé : vente de l’État"],
   ] as const)("un autre type de vente (%s) : inconnu, avec le type relevé", (framework, reason) => {
     expect(judge("judicial_partition", procedure(framework))).toEqual({ state: "unknown", reason });
   });

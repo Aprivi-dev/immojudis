@@ -155,7 +155,7 @@ describe("carte Analyse de l'accueil", () => {
     expect(card.textContent).toContain("7 jours offerts");
     expect(screen.getByTestId("home-launch-offer").textContent).toBe(LAUNCH_OFFER_VISITOR_TEXT);
     expect(card.querySelector("button, a")).toBeNull();
-    const signups = screen.getAllByRole("link", { name: /Créer mon compte gratuit/ });
+    const signups = screen.getAllByRole("link", { name: /Créer un compte/ });
     expect(signups).toHaveLength(1);
     expect(card.contains(signups[0])).toBe(false);
     expect(signups[0].getAttribute("href")).toBe("/login?mode=investor");
@@ -167,7 +167,7 @@ describe("carte Analyse de l'accueil", () => {
     mocks.user = { id: "u1" };
     render(<HomeOffers />);
     expect(screen.getByTestId("home-launch-offer").textContent).toBe(LAUNCH_OFFER_ACCOUNT_TEXT);
-    expect(screen.queryByRole("link", { name: /Créer mon compte gratuit/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Créer un compte/ })).toBeNull();
     expect(
       within(analysisCard()).getByRole("link", { name: /Voir le tarif et les conditions/ }),
     ).toBeTruthy();
