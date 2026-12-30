@@ -3,7 +3,7 @@
 -- d'acquéreur ni de compte dans le résultat.
 begin;
 
-select plan(14);
+select plan(16);
 
 -- Structure and privileges ----------------------------------------------------------------------
 select ok(
@@ -166,6 +166,65 @@ select is(
       and attribute.attnum > 0 and not attribute.attisdropped),
   array['lawyer_id', 'display_name', 'firm_name', 'impressions', 'cta_clicks', 'referral_requests_sent'],
   'the statement has only the lawyer identity and three counts: no requester, message or phone'
+);
+
+-- Requests sent: the email trace decides, whatever the status -----------------------------------------
+insert into public.referenced_lawyers (id, status, display_name, firm_name, email)
+values
+  ('c6400000-3000-4000-8000-000000000001', 'active', 'Statement traces', null, 'traces@example.test');
+
+create temporary table pgtap_640_traces (label text, status text, metadata jsonb, counted boolean)
+on commit drop;
+insert into pgtap_640_traces values
+  ('no trace', 'sent_to_lawyer', '{}', true),
+  ('null trace', 'sent_to_lawyer', '{"lawyer_email_delivery":null}', true),
+  ('sent to this lawyer', 'sent_to_lawyer',
+   '{"lawyer_email_delivery":{"status":"sent","lawyer_id":"c6400000-3000-4000-8000-000000000001"}}', true),
+  ('sent, no lawyer in the trace', 'sent_to_lawyer', '{"lawyer_email_delivery":{"status":"sent"}}', true),
+  ('sent, closed since', 'closed',
+   '{"lawyer_email_delivery":{"status":"sent","lawyer_id":"c6400000-3000-4000-8000-000000000001"}}', true),
+  ('sent to another lawyer', 'sent_to_lawyer',
+   '{"lawyer_email_delivery":{"status":"sent","lawyer_id":"c6400000-1000-4000-8000-000000000001"}}', false),
+  ('pending', 'sent_to_lawyer',
+   '{"lawyer_email_delivery":{"status":"pending","lawyer_id":"c6400000-3000-4000-8000-000000000001"}}', false),
+  ('failed', 'sent_to_lawyer',
+   '{"lawyer_email_delivery":{"status":"failed","lawyer_id":"c6400000-3000-4000-8000-000000000001"}}', false),
+  ('skipped', 'sent_to_lawyer', '{"lawyer_email_delivery":{"status":"skipped","lawyer_id":null}}', false),
+  ('failed, closed since', 'closed',
+   '{"lawyer_email_delivery":{"status":"failed","lawyer_id":"c6400000-3000-4000-8000-000000000001"}}', false),
+  ('failed, back to new', 'new',
+   '{"lawyer_email_delivery":{"status":"failed","lawyer_id":"c6400000-3000-4000-8000-000000000001"}}', false);
+
+-- One request at a time, each in its own month: the figure of the month is the verdict on that request.
+create temporary table pgtap_640_trace_months on commit drop as
+select label, status, metadata, counted,
+       (date '2028-01-01' + (row_number() over (order by label) * interval '1 month'))::date as month
+  from pgtap_640_traces;
+
+insert into public.lawyer_referral_requests (
+  requester_id, requester_email, requested_lawyer_id, status, metadata, sent_at
+)
+select 'c6400000-0000-4000-8000-000000000001', 'statement-buyer@example.test',
+       'c6400000-3000-4000-8000-000000000001', status, metadata, month + interval '14 days'
+  from pgtap_640_trace_months;
+
+select is(
+  (select array_agg(trace.label order by trace.label)
+     from pgtap_640_trace_months trace
+     cross join lateral public.admin_lawyer_monthly_statement(trace.month) statement
+    where statement.lawyer_id = 'c6400000-3000-4000-8000-000000000001'
+      and statement.referral_requests_sent = 1),
+  (select array_agg(label order by label) from pgtap_640_traces where counted),
+  'a request counts when its email went to the assigned lawyer, or when it predates the traces'
+);
+select is(
+  (select array_agg(trace.label order by trace.label)
+     from pgtap_640_trace_months trace
+     cross join lateral public.admin_lawyer_monthly_statement(trace.month) statement
+    where statement.lawyer_id = 'c6400000-3000-4000-8000-000000000001'
+      and statement.referral_requests_sent = 0),
+  (select array_agg(label order by label) from pgtap_640_traces where not counted),
+  'a request whose email did not go to the assigned lawyer never counts, even closed or reopened'
 );
 
 select * from finish();

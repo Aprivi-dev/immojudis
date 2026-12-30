@@ -26,7 +26,7 @@ type LawyerStatementRow = {
   impressions: number;
   /** Clics sur le bouton de la mise en avant (même règle). */
   ctaClicks: number;
-  /** Demandes de mise en relation transmises à l'avocat pendant le mois. */
+  /** Demandes de mise en relation dont l'email est parti à l'avocat pendant le mois. */
   referralRequestsSent: number;
 };
 
