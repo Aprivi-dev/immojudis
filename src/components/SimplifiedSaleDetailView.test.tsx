@@ -1082,8 +1082,8 @@ describe("integrated listing", () => {
     ["tribunal", "L’audience"],
     ["notary", "La séance"],
     ["state", "L’échéance"],
-    ["online", "Démarches"],
-    ["unknown", "Démarches"],
+    ["online", "Les démarches"],
+    ["unknown", "Les démarches"],
   ] as const)("names the last step after the appointment of a %s sale", (venue, name) => {
     renderDetail("analysis", {
       ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
@@ -1093,6 +1093,8 @@ describe("integrated listing", () => {
     } as AuctionSale);
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
     expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe("#demarches");
+    // La partie s'intitule comme dans le sommaire.
+    expect(document.getElementById("demarches-title")?.textContent).toBe(name);
   });
 
   it("gives the focus to the title of the part after a click in the contents list", async () => {

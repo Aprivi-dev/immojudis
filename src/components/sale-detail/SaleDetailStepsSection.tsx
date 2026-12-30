@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { SaleProcedurePanel } from "@/components/SaleProcedurePanel";
 import { BlockLoadBoundary } from "@/components/sale-detail/BlockLoadBoundary";
 import { DetailPart, Fold, Folds } from "@/components/sale-detail/SaleDetailLayout";
+import { partLabel } from "@/components/sale-detail/sale-detail-anchors";
 import { SalePreparationSteps } from "@/components/sale-detail/SalePreparationSteps";
 import { SalePreparationStepsForAccount } from "@/components/sale-detail/SalePreparationStepsForAccount";
 import { VisitChecklist } from "@/components/sale-detail/VisitChecklist";
@@ -56,7 +57,7 @@ if (hasSupabaseAuthHint()) void loadTribunalSaleSignedInBlocks().catch(() => und
 const REPORT_TITLE = "Conserver votre analyse";
 
 /**
- * Partie « Les démarches » de la fiche : les étapes de la vente, les rendez-vous, « Mon dossier » (compte
+ * Partie « L’audience » de la fiche (« La séance », « L’échéance ») : les étapes de la vente, les rendez-vous, « Mon dossier » (compte
  * connecté), puis, repliés, la liste pour la visite, le calendrier de libération, la tenue de la vente
  * et les frais préalables (tribunal), les questions pour l'avocat et les conditions ; enfin l'avocat et
  * le rapport.
@@ -108,7 +109,7 @@ export function SaleDetailStepsSection({
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
   onWorksPostAdd: (items: WorksBreakdownItem[]) => void;
 }) {
-  const legalFramework = getSaleProcedure(displaySale).legalFramework;
+  const { legalFramework, venueType } = getSaleProcedure(displaySale);
   const visitChecklistProps = {
     sale: displaySale,
     ceiling,
@@ -119,7 +120,7 @@ export function SaleDetailStepsSection({
     onWorksPostAdd,
   };
   return (
-    <DetailPart id="demarches" title="Les démarches">
+    <DetailPart id="demarches" title={partLabel("demarches", venueType)}>
       {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
       {fileCard != null ? (
         <SalePreparationStepsForAccount

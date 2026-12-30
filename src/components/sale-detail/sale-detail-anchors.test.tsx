@@ -259,8 +259,8 @@ describe("les cinq parties de la fiche", () => {
     expect(partLabel("demarches", "tribunal")).toBe("L’audience");
     expect(partLabel("demarches", "notary")).toBe("La séance");
     expect(partLabel("demarches", "state")).toBe("L’échéance");
-    expect(partLabel("demarches", "online")).toBe("Démarches");
-    expect(partLabel("demarches", "unknown")).toBe("Démarches");
+    expect(partLabel("demarches", "online")).toBe("Les démarches");
+    expect(partLabel("demarches", "unknown")).toBe("Les démarches");
   });
 
   it("sectionForAnchor : le bloc de chaque ancre, anciennes adresses comprises", () => {

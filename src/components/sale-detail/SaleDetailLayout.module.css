@@ -37,7 +37,7 @@
 
 @media (min-width: 1024px) {
   .columns {
-    grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 400px);
+    grid-template-columns: minmax(0, 1fr) clamp(344px, 28vw, 400px);
     grid-template-rows: auto 1fr;
     column-gap: clamp(32px, 4vw, 64px);
     padding: 96px var(--page-gutter) 104px;

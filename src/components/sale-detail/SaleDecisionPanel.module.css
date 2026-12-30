@@ -183,6 +183,7 @@
   /* Dans une fenêtre basse, les lignes défilent entre le plafond et l'action, toujours visible. */
   .actions {
     position: sticky;
+    z-index: 20; /* au-dessus des « ? » des lignes, sous leur définition ouverte (`Terme`) */
     bottom: 0;
     margin-top: -20px;
     background: var(--brand-navy-soft);

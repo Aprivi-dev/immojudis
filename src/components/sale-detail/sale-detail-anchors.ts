@@ -16,7 +16,7 @@ export const SALE_DETAIL_PARTS: ReadonlyArray<{
   { id: "prix", label: "Le prix" },
   { id: "bien", label: "Le bien" },
   { id: "dossier", label: "Le dossier" },
-  { id: "demarches", label: "Démarches" },
+  { id: "demarches", label: "Les démarches" },
 ];
 
 /** Les blocs repliés de la partie « Le dossier ». */
@@ -45,7 +45,7 @@ export function partTitleId(part: SaleDetailPart): string {
 
 /**
  * Le libellé d'une partie dans le sommaire. Les démarches portent le nom du rendez-vous de la vente
- * (« L'audience », « La séance », « L'échéance ») ; sans rendez-vous connu, « Démarches ».
+ * (« L'audience », « La séance », « L'échéance ») ; sans rendez-vous connu, « Les démarches ».
  */
 export function partLabel(part: SaleDetailPart, venueType: SaleVenueType): string {
   const eventKind = part === "demarches" ? saleEventKind(venueType) : null;
