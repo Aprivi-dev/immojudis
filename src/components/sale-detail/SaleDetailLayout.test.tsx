@@ -2,6 +2,7 @@
 
 import { lazy, Suspense } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { WhenNear } from "./SaleDetailLayout";
 
@@ -33,5 +34,15 @@ describe("WhenNear", () => {
 
     expect(screen.getByText("Bloc chargé")).toBeTruthy();
     expect(screen.queryByText("Scénarios d’enchères…")).toBeNull();
+  });
+
+  it("réserve la place au premier rendu, le même que celui du serveur", () => {
+    const served = renderToString(
+      <WhenNear placeholder="Scénarios d’enchères…">
+        <p>Bloc chargé</p>
+      </WhenNear>,
+    );
+    expect(served).toContain("Scénarios d’enchères…");
+    expect(served).not.toContain("Bloc chargé");
   });
 });
