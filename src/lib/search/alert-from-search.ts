@@ -1,5 +1,6 @@
 import { DPE_CLASSES, type DpeClass } from "@/lib/dpe";
-import { geocodeAddress, type GeoPoint } from "@/lib/geo";
+import type { GeoPoint } from "@/lib/geo";
+import { geocodeAddress } from "@/lib/geocoding";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import type { WatchedZoneInput } from "@/lib/watched-zones";
 

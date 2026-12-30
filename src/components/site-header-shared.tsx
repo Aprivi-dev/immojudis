@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Barre flottante en pilule des autres pages (décision du 25/10/2026) : fixée à 24 px du haut,
- * centrée, à la largeur de son contenu, en verre dépoli. Partagée avec l'en-tête de secours
- * (`NavigationFallback` de `providers.tsx`) et le menu mobile, qui la reproduisent à la même place.
+ * centrée, à la largeur de son contenu, en verre dépoli. Partagée avec le menu
+ * mobile, qui la reproduit à la même place.
  */
 export const SITE_HEADER_PILL_SHELL_CLASSES =
   "pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]";

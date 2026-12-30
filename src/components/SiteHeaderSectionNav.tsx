@@ -23,12 +23,11 @@ const FOCUS_RING =
  * de menu). Le volet se ferme à Échap, quand le focus en sort, au toucher ailleurs ou au choix
  * d'une page. Une seule rubrique est marquée courante.
  *
- * `panels` : les volets sont écrits dans le HTML, fermés (`hidden`), pour que les moteurs lisent
- * les liens de chaque rubrique ; masqués, ils ne sont ni atteignables au clavier ni préchargés
- * (`<Link>` ne précharge qu'à l'entrée dans l'écran). L'en-tête de secours (`SitePillFallback`),
- * remplacé avant d'être utilisable, ne les écrit pas : le HTML ne les porte qu'une fois.
+ * Les volets sont écrits dans le HTML, fermés (`hidden`), pour que les moteurs lisent les liens de
+ * chaque rubrique ; masqués, ils ne sont ni atteignables au clavier ni préchargés (`<Link>` ne
+ * précharge qu'à l'entrée dans l'écran).
  */
-export function SectionNav({ pathname, panels }: { pathname: string | null; panels: boolean }) {
+export function SectionNav({ pathname }: { pathname: string | null }) {
   const current = currentItem(pathname, SITE_SECTIONS, sectionPaths);
   return (
     <nav aria-label="Navigation principale" className="hidden lg:block">
@@ -39,7 +38,6 @@ export function SectionNav({ pathname, panels }: { pathname: string | null; pane
             section={section}
             pathname={pathname}
             active={section === current}
-            panel={panels}
           />
         ))}
       </ul>
@@ -51,12 +49,10 @@ function SectionItem({
   section,
   pathname,
   active,
-  panel,
 }: {
   section: SiteSection;
   pathname: string | null;
   active: boolean;
-  panel: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const itemRef = useRef<HTMLLIElement>(null);
@@ -112,7 +108,7 @@ function SectionItem({
             ref={buttonRef}
             type="button"
             aria-expanded={open}
-            aria-controls={panel ? panelId : undefined}
+            aria-controls={panelId}
             aria-label={`Pages de la rubrique ${section.label}`}
             onClick={() => setOpen((value) => !value)}
             className={cn(
@@ -125,23 +121,21 @@ function SectionItem({
               aria-hidden
             />
           </button>
-          {panel ? (
-            <ul
-              id={panelId}
-              hidden={!open}
-              className="absolute left-0 top-full z-[70] mt-2 w-72 rounded-lg border border-border bg-white p-1.5 text-sm text-foreground shadow-xl"
-            >
-              {section.links.map((link) => (
-                <SectionPanelLink
-                  key={link.href}
-                  link={link}
-                  pathname={pathname}
-                  current={link === currentLink}
-                  onNavigate={() => setOpen(false)}
-                />
-              ))}
-            </ul>
-          ) : null}
+          <ul
+            id={panelId}
+            hidden={!open}
+            className="absolute left-0 top-full z-[70] mt-2 w-72 rounded-lg border border-border bg-white p-1.5 text-sm text-foreground shadow-xl"
+          >
+            {section.links.map((link) => (
+              <SectionPanelLink
+                key={link.href}
+                link={link}
+                pathname={pathname}
+                current={link === currentLink}
+                onNavigate={() => setOpen(false)}
+              />
+            ))}
+          </ul>
         </>
       ) : null}
     </li>

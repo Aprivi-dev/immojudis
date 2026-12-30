@@ -8,7 +8,7 @@ import { PageShell } from "@/components/PageShell";
 import { buttonClasses } from "@/components/ui/primitives";
 import { publicAlertCriteria } from "@/lib/discovery-alerts";
 import { searchParamsToRecord } from "@/lib/navigation";
-import { countActiveSearchFilters } from "@/lib/search/search-filters";
+import { countActiveSearchFilters } from "@/lib/search/active-search-filters";
 
 /**
  * Page où l'on confirme une alerte demandée depuis une page publique (département, tribunaux) :

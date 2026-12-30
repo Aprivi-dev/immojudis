@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type Ref } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import {
   HeaderLogo,
@@ -33,14 +33,20 @@ import {
 import { isDesktopHeader, onOpenNotificationsRequest } from "@/lib/notification-center-events";
 import { cn } from "@/lib/utils";
 
-const AlertNotificationCenter = dynamic(() =>
-  import("@/components/AlertNotificationCenter").then((module) => module.AlertNotificationCenter),
+// `loading` donne à la cloche et à la pastille leur propre frontière Suspense : sans lui, leur
+// chargement (à la connexion) suspend tout ce qui les entoure, jusqu'à la page entière.
+const AlertNotificationCenter = dynamic(
+  () =>
+    import("@/components/AlertNotificationCenter").then((module) => module.AlertNotificationCenter),
+  // La place de la cloche : la pilule, centrée, ne change pas de largeur à son arrivée.
+  { loading: () => <span className="size-11" aria-hidden /> },
 );
 
 // Pastille de non-lus du bouton du menu mobile : chargée à part, comme la cloche, pour ne pas
 // alourdir le JavaScript commun avec la requête des notifications.
-const MobileMenuUnreadBadge = dynamic(() =>
-  import("@/components/MobileMenuUnreadBadge").then((module) => module.MobileMenuUnreadBadge),
+const MobileMenuUnreadBadge = dynamic(
+  () => import("@/components/MobileMenuUnreadBadge").then((module) => module.MobileMenuUnreadBadge),
+  { loading: () => null },
 );
 
 // Radix Popover (menu « Mon compte ») n'est chargé que pour une personne connectée. Radix Dialog
@@ -91,82 +97,47 @@ export function SiteHeader({ className }: { className?: string }) {
     ...(admin ? [{ href: "/admin", label: "Administration" }] : []),
   ];
 
-  const sectionNav = <SectionNav pathname={pathname} panels />;
-  const accountActions =
-    audience === "visitor" ? (
-      <VisitorActions />
-    ) : (
-      <SignedInActions
-        personal={personalTab(audience)}
-        pathname={pathname}
-        accountLinks={accountLinks}
-      />
-    );
-  const menuButton = (
-    <>
-      <MenuButton
-        buttonRef={menuButtonRef}
-        open={menuOpen}
-        signedIn={signedIn}
-        onOpen={() => setMenuOpen(true)}
-      />
-      <MobileMenuDialog
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
-        triggerRef={menuButtonRef}
-        signedIn={signedIn}
-        accountLinks={accountLinks}
-        pathname={pathname}
-        openNotifications={notificationsRequested}
-      />
-    </>
-  );
-
-  return (
-    <SitePill
-      className={className}
-      nav={sectionNav}
-      actions={accountActions}
-      signup={!signedIn}
-      menu={menuButton}
-    />
-  );
-}
-
-/**
- * La pilule elle-même (logo, navigation, actions ; sous « lg », inscription et bouton de menu),
- * partagée par l'en-tête et par son en-tête de secours, et l'espace qu'elle laisse dans la page.
- */
-function SitePill({
-  className,
-  nav,
-  actions,
-  signup,
-  menu,
-}: {
-  className?: string;
-  nav: ReactNode;
-  actions: ReactNode;
-  signup: boolean;
-  menu: ReactNode;
-}) {
   return (
     <>
       <header data-site-header className={cn(SITE_HEADER_PILL_SHELL_CLASSES, className)}>
         <div className={SITE_HEADER_PILL_CLASSES}>
           <HeaderLogo />
-          {nav}
-          <div className="hidden items-center gap-2 lg:flex">{actions}</div>
+          <SectionNav pathname={pathname} />
+          <div className="hidden items-center gap-2 lg:flex">
+            {audience === "visitor" ? (
+              <VisitorActions />
+            ) : (
+              <SignedInActions
+                personal={personalTab(audience)}
+                pathname={pathname}
+                accountLinks={accountLinks}
+              />
+            )}
+          </div>
           <div className="flex items-center gap-2 lg:hidden">
             {/* Sous 360 px (320 px : agrandissement de 400 %), « S’inscrire » ferait sortir le bouton du
                 menu de la pilule et défiler la page en largeur : il reste dans le menu (« Créer un
                 compte »). */}
-            {signup ? (
+            {signedIn ? null : (
               <span data-site-pill-signup className="contents max-[359px]:hidden">
                 <SignupLink />
               </span>
-            ) : null}
-            {menu}
+            )}
+            <MenuButton
+              buttonRef={menuButtonRef}
+              open={menuOpen}
+              signedIn={signedIn}
+              onOpen={() => setMenuOpen(true)}
+            />
+            <MobileMenuDialog
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              triggerRef={menuButtonRef}
+              signedIn={signedIn}
+              accountLinks={accountLinks}
+              pathname={pathname}
+              openNotifications={notificationsRequested}
+            />
           </div>
         </div>
       </header>
@@ -251,26 +222,6 @@ function MenuButton({
       <MenuBars open={open} />
       {signedIn ? <MobileMenuUnreadBadge /> : null}
     </button>
-  );
-}
-
-/**
- * En-tête de secours, le temps que le vrai se charge : la même pilule, à la même place, avec les
- * liens et les actions d'un visiteur (le cas le plus fréquent), pour que la barre ne change ni de
- * place ni de largeur à l'arrivée du vrai en-tête.
- */
-export function SitePillFallback() {
-  return (
-    <SitePill
-      nav={<SectionNav pathname={null} panels={false} />}
-      actions={<VisitorActions />}
-      signup
-      menu={
-        <span className="inline-grid size-11 place-items-center" aria-hidden>
-          <MenuBars />
-        </span>
-      }
-    />
   );
 }
 

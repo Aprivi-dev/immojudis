@@ -24,7 +24,7 @@ import {
   alertPlaceFromSearch,
   countAlertableSearchFilters,
   unfollowedAlertNote,
-} from "@/lib/search/search-filters";
+} from "@/lib/search/alert-criteria";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import { userMessage } from "@/lib/user-messages";
 import { yieldOccupancyConflict } from "@/lib/yield-criteria";

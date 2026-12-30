@@ -3,7 +3,8 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { extractDpe } from "@/lib/dpe";
 import { formatDate } from "@/lib/format";
-import { geocodeAddress, salePricePerM2 } from "@/lib/geo";
+import { salePricePerM2 } from "@/lib/geo";
+import { geocodeAddress } from "@/lib/geocoding";
 import { createRentLookupSession } from "@/lib/rent-reference.server";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";

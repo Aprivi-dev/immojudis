@@ -6,7 +6,7 @@ const geo = vi.hoisted(() => ({
   geocodeAddress: vi.fn(),
   geocodeAdministrativeArea: vi.fn(),
 }));
-vi.mock("@/lib/geo", () => geo);
+vi.mock("@/lib/geocoding", () => geo);
 
 import { useLocationCenter } from "./use-location-center";
 

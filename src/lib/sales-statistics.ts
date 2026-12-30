@@ -1,5 +1,5 @@
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
-import { geocodeAddress } from "@/lib/geo";
+import { geocodeAddress } from "@/lib/geocoding";
 import { createRentLookupSession } from "@/lib/rent-reference.server";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
