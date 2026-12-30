@@ -244,8 +244,8 @@ test.describe("admin configuration", () => {
     await expect(budget).toHaveValue("12");
     await expect(page.getByText("Modifications non enregistrées", { exact: true })).toBeVisible();
 
-    // Sur téléphone, le message passager recouvre « Annuler » : arrivé pendant le clic, il le ferait perdre.
-    await expect(page.locator("[data-sonner-toast]")).toBeVisible();
+    // L'erreur est dite dans la page : aucun message passager ne recouvre « Annuler » sur téléphone.
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
     await page.getByRole("button", { name: "Annuler les modifications" }).click();
     await expect(budget).toHaveValue("5");
     await expect(page.getByText("Modifications non enregistrées", { exact: true })).toHaveCount(0);
