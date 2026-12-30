@@ -207,21 +207,43 @@ test.describe("critères saisis au clavier", () => {
     await expect(to).toBeFocused();
     // Où vont les touches, dit par l'échec : le 30/12/2026, le champ est resté vide sur le seul
     // mobile-chromium de la CI, sans se reproduire ailleurs avec la même image.
-    const journal = await page.evaluateHandle(() => {
+    const journal = await to.evaluateHandle((field: HTMLInputElement) => {
       const lines: string[] = [];
-      for (const type of ["focusin", "keydown", "input"]) {
-        document.addEventListener(
-          type,
-          ({ target }) => {
-            const field = target as HTMLInputElement;
-            const name = field.getAttribute("aria-label") ?? field.nodeName;
-            lines.push(`${Math.round(performance.now())} ${type} ${name} « ${field.value ?? ""} »`);
-          },
-          true,
-        );
+      const add = (line: string) => lines.push(`${Math.round(performance.now())} ${line}`);
+      add(`${navigator.language} ${navigator.userAgent}`);
+      for (const type of ["focusin", "focusout", "keydown", "keypress", "input"]) {
+        window.addEventListener(type, (event) => {
+          const same = event.target === field ? "champ" : (event.target as Element).nodeName;
+          const key = event instanceof KeyboardEvent ? event.key : "";
+          add(
+            `${type} ${key} ${same} « ${field.value} »${event.defaultPrevented ? " bloqué" : ""}`,
+          );
+        });
       }
+      new MutationObserver((changes) => {
+        for (const { attributeName, oldValue } of changes) {
+          const value = field.getAttribute(attributeName!);
+          if (value !== oldValue) add(`attribut ${attributeName} : ${oldValue} → ${value}`);
+        }
+      }).observe(field, { attributes: true, attributeOldValue: true });
       return lines;
     });
+    const cdp = testInfo.project.name.endsWith("chromium")
+      ? await page.context().newCDPSession(page)
+      : null;
+    /** Mois, jour et année que le champ montre, lus dans l'arbre d'accessibilité. */
+    const noteParts = async () => {
+      if (!cdp) return;
+      const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+      const parts = nodes
+        .filter((node) => node.role?.value === "spinbutton")
+        .map((node) => {
+          const focused = node.properties?.some((p) => p.name === "focused" && p.value.value);
+          return `${node.name?.value}=${node.value?.value ?? ""}${focused ? "*" : ""}`;
+        });
+      await journal.evaluate((lines, line) => lines.push(line), `    ${parts.join(" | ")}`);
+    };
+    await noteParts();
     // Entre deux chiffres, plus que l'attente avant l'écriture de l'adresse : chaque étape de l'année y passerait.
     const delay = 400;
     if (testInfo.project.name.endsWith("webkit")) {
@@ -233,7 +255,10 @@ test.describe("critères saisis au clavier", () => {
       }
     } else {
       // Le 2 février se tape pareil quel que soit l'ordre jour et mois, celui de la langue du navigateur.
-      await page.keyboard.type("02022027", { delay });
+      for (const digit of "02022027") {
+        await page.keyboard.press(digit, { delay });
+        await noteParts();
+      }
     }
     const typed = (await journal.jsonValue()).join("\n");
     await expect(to, `Frappe :\n${typed}`).toHaveValue("2027-02-02");
