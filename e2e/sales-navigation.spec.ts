@@ -204,15 +204,39 @@ test.describe("critères saisis au clavier", () => {
     }).toPass();
 
     await to.focus();
-    // Le 2 février se tape pareil quel que soit l'ordre jour et mois, celui de la langue du navigateur.
-    // Plus lent que l'écriture différée de l'adresse : chaque étape de l'année y passerait.
-    await page.keyboard.type("02022027", { delay: 400 });
-    // WebKit de Playwright hors macOS : le champ date y est un champ de texte, sans jour à taper.
-    test.skip(
-      testInfo.project.name.endsWith("webkit") && (await to.inputValue()) === "02022027",
-      "Champ date sans saisie par segments",
-    );
-    await expect(to).toHaveValue("2027-02-02");
+    await expect(to).toBeFocused();
+    // Où vont les touches, dit par l'échec : le 30/12/2026, le champ est resté vide sur le seul
+    // mobile-chromium de la CI, sans se reproduire ailleurs avec la même image.
+    const journal = await page.evaluateHandle(() => {
+      const lines: string[] = [];
+      for (const type of ["focusin", "keydown", "input"]) {
+        document.addEventListener(
+          type,
+          ({ target }) => {
+            const field = target as HTMLInputElement;
+            const name = field.getAttribute("aria-label") ?? field.nodeName;
+            lines.push(`${Math.round(performance.now())} ${type} ${name} « ${field.value ?? ""} »`);
+          },
+          true,
+        );
+      }
+      return lines;
+    });
+    // Entre deux chiffres, plus que l'attente avant l'écriture de l'adresse : chaque étape de l'année y passerait.
+    const delay = 400;
+    if (testInfo.project.name.endsWith("webkit")) {
+      // Le WebKit de Playwright hors macOS n'accepte aucune date au clavier, même sur une page vide : le
+      // champ reçoit une à une les valeurs que donne la frappe de l'année.
+      for (const year of ["0002", "0020", "0202", "2027"]) {
+        await to.fill(`${year}-02-02`);
+        await page.waitForTimeout(delay);
+      }
+    } else {
+      // Le 2 février se tape pareil quel que soit l'ordre jour et mois, celui de la langue du navigateur.
+      await page.keyboard.type("02022027", { delay });
+    }
+    const typed = (await journal.jsonValue()).join("\n");
+    await expect(to, `Frappe :\n${typed}`).toHaveValue("2027-02-02");
     await expect(page.getByLabel("Date de vente minimum")).toHaveValue("2027-01-05");
     await expect(page).toHaveURL(/minSaleDate=2027-01-05&maxSaleDate=2027-02-02/);
   });
