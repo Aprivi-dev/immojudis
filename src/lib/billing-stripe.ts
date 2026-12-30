@@ -6,6 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { VAT_EXEMPTION_INVOICE_MENTION } from "@/lib/analysis-offer";
 import { ConfigurationError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
+import { asRecordOrNull, numberValue, stringValue } from "@/lib/guards";
 import { resolveSiteOrigin } from "@/lib/site-url";
 import { isUuid } from "@/lib/uuid";
 
@@ -143,6 +144,19 @@ export async function getUserSubscription(
  */
 export function isStripeResourceMissing(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === "resource_missing";
+}
+
+/**
+ * Champs d'une erreur Stripe qui disent sa cause sans recopier le message : type, statut HTTP, code
+ * (`name` vaut toujours « Error »).
+ */
+export function stripeErrorFields(error: unknown) {
+  const record = asRecordOrNull(error);
+  return {
+    type: stringValue(record?.type),
+    statusCode: numberValue(record?.statusCode),
+    code: stringValue(record?.code),
+  };
 }
 
 /**
@@ -286,7 +300,11 @@ export async function readDisputedPaymentState(
     PAYMENT_READ_OPTIONS,
   );
   if (disputes.length === 0) {
-    throw new Error(`Stripe payment ${paymentIntentId}: disputed charge without dispute.`);
+    // Un code, comme les erreurs de Stripe : les journaux ne gardent pas le message (`stripeErrorFields`).
+    throw Object.assign(
+      new Error(`Stripe payment ${paymentIntentId}: disputed charge without dispute.`),
+      { code: "dispute_not_found" },
+    );
   }
   const known =
     announced && !disputes.some(({ id }) => id === announced.id)

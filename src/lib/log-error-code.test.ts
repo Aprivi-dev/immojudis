@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorCode } from "@/lib/log-error-code";
+import { databaseErrorFields, errorCode } from "@/lib/log-error-code";
 
 describe("errorCode", () => {
   it.each([
@@ -19,5 +19,15 @@ describe("errorCode", () => {
   ])("ne recopie jamais « %s », en code comme en nom", (personal) => {
     const error = Object.assign(new Error(personal), { code: personal, name: personal });
     expect(errorCode(error)).toBe("unknown");
+  });
+});
+
+describe("databaseErrorFields", () => {
+  it.each([
+    ["une erreur SQL : son code et le statut", "57014", 500, { code: "57014", status: 500 }],
+    ["une base injoignable : le statut 0", "", 0, { code: "unknown", status: 0 }],
+  ])("donne %s, jamais le message", (_label, code, status, expected) => {
+    const error = { code, message: "personne@example.test introuvable" };
+    expect(databaseErrorFields({ error, status })).toEqual(expected);
   });
 });

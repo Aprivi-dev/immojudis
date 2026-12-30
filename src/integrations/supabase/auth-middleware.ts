@@ -3,6 +3,7 @@ import type { AccountTier, UserRole } from "@/lib/account";
 import { isAdminMfaRequired, sessionAssuranceLevel } from "@/lib/admin-mfa";
 import { AuthRequiredError, PublicApiError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
+import { databaseErrorFields } from "@/lib/log-error-code";
 import { supabaseConfigurationError } from "@/lib/supabase-configuration-error";
 import type { Database } from "./types";
 
@@ -80,28 +81,24 @@ export async function requireSupabaseAuthContext(token: string): Promise<Supabas
     throw new AuthRequiredError("Unauthorized: No user ID found in token");
   }
 
-  const { data: profile, error: profileError } = await supabase
+  const profileRead = await supabase
     .from("user_profiles")
     .select("account_tier,user_role")
     .eq("user_id", claims.sub)
     .maybeSingle();
 
-  if (profileError) {
-    // Keep the database detail in the server logs. The token is valid: a failed read of the
+  if (profileRead.error) {
+    // Only the error code and the HTTP status reach the server logs. The token is valid: a failed read of the
     // profile is an outage (503, retryable), not an expired session (401) that would sign the
     // user out.
-    console.error(
-      JSON.stringify({
-        scope: "auth.profile",
-        error: profileError.message ?? String(profileError),
-      }),
-    );
+    console.error(JSON.stringify({ scope: "auth.profile", ...databaseErrorFields(profileRead) }));
     throw new PublicApiError(
       "Service temporairement indisponible. Réessayez dans un instant.",
       503,
     );
   }
 
+  const profile = profileRead.data;
   const accountTier: AccountTier = profile?.account_tier === "premium" ? "premium" : "free";
   const userRole: UserRole = profile?.user_role === "admin" ? "admin" : "user";
 

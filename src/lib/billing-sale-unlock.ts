@@ -20,6 +20,7 @@ import {
   readDisputedPaymentState,
   readStripePaymentState,
   resolveBillingOrigin,
+  stripeErrorFields,
   stripeObjectId,
   type StripePaymentState,
 } from "@/lib/billing-stripe";
@@ -315,6 +316,7 @@ export async function handleSaleUnlockCheckoutCompleted(
     if (!(error instanceof SaleUnlockGrantRefusedError)) throw error;
     console.error("[billing] sale unlock payment refused by the database", {
       session: session.id,
+      // Motif fixe, écrit dans nos fonctions SQL.
       reason: error.message,
     });
     return false;
@@ -399,7 +401,7 @@ export async function recordSaleUnlockDispute(
       if (announced === "paid") throw error;
       console.warn("[billing] sale unlock dispute read failed: access suspended", {
         event: event.id,
-        reason: error instanceof Error ? error.message : String(error),
+        ...stripeErrorFields(error),
       });
     }
   }
