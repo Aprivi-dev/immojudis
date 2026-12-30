@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchInvestorProfile } from "@/lib/client-api";
 import { EXAMPLE_SALE_RECORDS } from "@/lib/example-sale";
 import { buildCeilingHypotheses } from "@/lib/bid-ceiling-defaults";
+import { formatPrice } from "@/lib/format";
 import { parseNumericInput } from "@/lib/parse-numeric-input";
 import { computeAcquisitionCosts, estimateWorksBudget } from "@/lib/profitability";
 import { ceilingStorageKey } from "@/components/ceiling/use-ceiling-choices";
@@ -637,6 +638,72 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
 
     openSection("works");
     await waitFor(() => expect(screen.queryByDisplayValue("4321")).toBeNull());
+  });
+
+  it("dit sur quel projet porte la mensualité, avec les montants du simulateur", async () => {
+    renderDetail();
+    openSection("financing");
+    const downPayment = await screen.findByLabelText(/Apport personnel/);
+    const row = () =>
+      within(screen.getByRole("region", { name: "Synthèse de la vente" }))
+        .getByText("Mensualité estimée")
+        .closest("div")!
+        .textContent!.replace(/\s/g, " ");
+    const { totalCost } = computeAcquisitionCosts({
+      price: sale.starting_price_eur!,
+      works: 0,
+      ...buildCeilingHypotheses(sale, null).fees,
+    });
+    const euros = (value: number) => formatPrice(Math.round(value)).replace(/\s/g, " ");
+    fireEvent.change(downPayment, { target: { value: "60000" } });
+    await waitFor(() =>
+      expect(row()).toContain(
+        `Pour un projet de ${euros(totalCost)} à la mise à prix, dont ${euros(60_000)} d’apport.`,
+      ),
+    );
+    fireEvent.change(screen.getByLabelText(/Frais de dossier bancaires/), {
+      target: { value: "1000" },
+    });
+    fireEvent.change(downPayment, { target: { value: "0" } });
+    await waitFor(() =>
+      expect(row()).toMatch(
+        new RegExp(`Pour un projet de ${euros(totalCost + 1_000)} à la mise à prix\\.$`),
+      ),
+    );
+  });
+
+  it("ne propose de revenir aux hypothèses que si l'une d'elles, hors travaux, a changé", async () => {
+    vi.mocked(fetchInvestorProfile).mockResolvedValue({
+      profile: {
+        downPaymentEur: null,
+        targetMarginPct: null,
+        worksPerM2Eur: null,
+        strategy: "louer",
+        excludedPoints: [],
+      },
+    });
+    renderDetail();
+    openSection("prix");
+    const radio = (group: string, name: RegExp) =>
+      within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name });
+    const back = () => screen.queryByRole("button", { name: "Revenir aux hypothèses Immojudis" });
+    const checked = (element: HTMLElement) => element.getAttribute("aria-checked");
+    await waitFor(() => expect(checked(radio("Votre projet", /Louer/))).toBe("true"));
+    expect(back()).toBeNull();
+
+    fireEvent.click(radio("Travaux", /Rénovation confort/));
+    expect(back()).toBeNull();
+    fireEvent.click(radio("Niveau de prudence", /Prudent/));
+    expect(back()).not.toBeNull();
+    // Le niveau de départ, choisi à la main : plus rien à annuler.
+    fireEvent.click(radio("Niveau de prudence", /Équilibré/));
+    expect(back()).toBeNull();
+
+    fireEvent.click(radio("Votre projet", /Habiter/));
+    fireEvent.click(back()!);
+    expect(back()).toBeNull();
+    expect(checked(radio("Votre projet", /Louer/))).toBe("true");
+    expect(checked(radio("Travaux", /Rénovation confort/))).toBe("true");
   });
 
   describe("profil d'investisseur du compte", () => {

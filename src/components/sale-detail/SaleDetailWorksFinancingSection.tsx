@@ -149,7 +149,11 @@ export function SaleDetailWorksFinancingSection({
         title="Financement et location"
         summary={
           monthlyDebtService != null
-            ? `Mensualité estimée : ${formatPrice(monthlyDebtService)}`
+            ? `Mensualité estimée : ${formatPrice(monthlyDebtService)}${
+                acquisitionCost != null
+                  ? ` pour un projet de ${formatPrice(Math.round(acquisitionCost))}`
+                  : ""
+              }`
             : "Mensualité, apport et rendement, avec vos chiffres"
         }
       >

@@ -41,6 +41,7 @@ const estimate = {
 function renderPlanner({
   saleOverride = sale,
   choices = {},
+  customised = false,
   market = estimate,
   tweak,
   valueReason,
@@ -49,6 +50,7 @@ function renderPlanner({
 }: {
   saleOverride?: AuctionSale;
   choices?: CeilingUserChoices;
+  customised?: boolean;
   market?: MarketEstimate | null;
   tweak?: (hypotheses: CeilingHypotheses) => CeilingHypotheses;
   valueReason?: string;
@@ -62,6 +64,7 @@ function renderPlanner({
       hypotheses={hypotheses}
       plan={computeCeilingPlan(hypotheses)}
       choices={choices}
+      customised={customised}
       onChoicesChange={() => undefined}
       onReset={() => undefined}
       valueReason={valueReason}
@@ -132,6 +135,7 @@ describe("CeilingPlanner prix au m² saisi sans estimation", () => {
         hypotheses={hypotheses}
         plan={computeCeilingPlan(hypotheses)}
         choices={choices}
+        customised={false}
         onChoicesChange={setChoices}
         onReset={() => setChoices({})}
       />
@@ -331,6 +335,7 @@ describe("CeilingPlanner headline", () => {
           hypotheses={hypotheses}
           plan={computeCeilingPlan(hypotheses)}
           choices={{}}
+          customised={false}
           onChoicesChange={() => undefined}
           onReset={() => undefined}
         />
@@ -513,7 +518,7 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
     // Rien à annuler tant qu'aucune hypothèse n'a changé.
     expect(screen.queryByRole("button", { name: "Revenir aux hypothèses Immojudis" })).toBeNull();
     cleanup();
-    renderPlanner({ choices: { fpt: 4_200 } });
+    renderPlanner({ choices: { fpt: 4_200 }, customised: true });
     expect(
       screen.getByRole("button", { name: "Revenir aux hypothèses Immojudis" }).className,
     ).toMatch(TOUCH_TARGET);
@@ -524,9 +529,37 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
   });
 
   it("garde le focus dans le bloc quand « Revenir aux hypothèses Immojudis » disparaît", () => {
-    renderPlanner({ choices: { fpt: 4_200 } });
+    renderPlanner({ choices: { fpt: 4_200 }, customised: true });
     fireEvent.click(screen.getByRole("button", { name: "Revenir aux hypothèses Immojudis" }));
     expect(document.activeElement?.id).toBe("ceiling-planner-title");
+  });
+
+  it("dit que les travaux sont gardés par le retour aux hypothèses, seulement quand il y en a", () => {
+    const kept = "Vos travaux sont gardés.";
+    const works = { key: "confort", amount: 72_000 } as const;
+    renderPlanner({ choices: { fpt: 4_200, works }, customised: true });
+    const button = screen.getByRole("button", { name: "Revenir aux hypothèses Immojudis" });
+    const note = document.getElementById(button.getAttribute("aria-describedby")!);
+    expect(note?.textContent).toBe(kept);
+    cleanup();
+    renderPlanner({ choices: { fpt: 4_200 }, customised: true });
+    expect(screen.queryByText(kept)).toBeNull();
+    cleanup();
+    renderPlanner({ choices: { works } });
+    expect(screen.queryByText(kept)).toBeNull();
+  });
+
+  it("garde les mots et les montants entiers dans les tableaux du calcul", () => {
+    const { container } = renderPlanner({ choices: { works: { key: "confort", amount: 72_000 } } });
+    // La fiche coupe les mots n'importe où (`overflow-wrap: anywhere`) : le bloc revient aux mots entiers.
+    expect(screen.getByRole("region", { name: "Vos hypothèses" }).className).toContain(
+      "wrap-break-word",
+    );
+    const amounts = [...container.querySelectorAll("dd, td, ol > li > span:last-child")].filter(
+      (cell) => /€$/.test(cell.textContent ?? ""),
+    );
+    expect(amounts.length).toBeGreaterThan(15);
+    for (const cell of amounts) expect(cell.className, cell.textContent!).toContain("nowrap");
   });
 });
 
@@ -597,6 +630,7 @@ describe("CeilingPlanner : ventes notariales", () => {
         hypotheses={hypotheses}
         plan={computeCeilingPlan(hypotheses)}
         choices={choices}
+        customised={false}
         onChoicesChange={() => undefined}
         onReset={() => undefined}
       />,
@@ -714,6 +748,7 @@ describe("CeilingPlanner : coût d'un dépassement du plafond", () => {
         hypotheses={buildCeilingHypotheses(sale, estimate, {})}
         plan={computeCeilingPlan(buildCeilingHypotheses(sale, estimate, {}))}
         choices={{}}
+        customised={false}
         onChoicesChange={() => undefined}
         onReset={() => undefined}
         marketLoading
@@ -770,6 +805,7 @@ describe("CeilingPlanner accessibilité", () => {
         hypotheses={hypotheses}
         plan={computeCeilingPlan(hypotheses)}
         choices={{}}
+        customised={false}
         onChoicesChange={(change) => calls.push(change({}))}
         onReset={() => undefined}
       />,
@@ -898,7 +934,7 @@ describe("CeilingPlanner : un bouton efface l'erreur d'une saisie abandonnée", 
     ["button", "Revenir aux hypothèses Immojudis"],
     ["radio", /^Équilibré/],
   ] as const)("%s « %s » efface celui des hypothèses", (role, name) => {
-    renderPlanner({ choices: { fpt: 4_200 } });
+    renderPlanner({ choices: { fpt: 4_200 }, customised: true });
     fireEvent.click(screen.getByRole("button", { name: "Modifier les hypothèses" }));
     const fees = () => screen.getByLabelText(/^Frais préalables \(/);
     fireEvent.change(fees(), { target: { value: "cinq mille" } });

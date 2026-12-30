@@ -83,9 +83,11 @@ describe("blocs repliés du dossier", () => {
   const FINANCING = "Financement et location";
 
   it("disent le budget retenu et la mensualité sans être ouverts", () => {
-    renderSection(120_000, { monthlyDebtService: 812 });
+    renderSection(120_000, { monthlyDebtService: 812, acquisitionCost: 144_200 });
     expect(closedLine(WORKS)).toMatch(/Budget retenu : 10\s000\s€/);
-    expect(closedLine(FINANCING)).toMatch(/Mensualité estimée : 812\s€/);
+    expect(closedLine(FINANCING)).toMatch(
+      /Mensualité estimée : 812\s€ pour un projet de 144\s200\s€$/,
+    );
   });
 
   it("sans budget ni mensualité : ne donnent aucun montant", () => {

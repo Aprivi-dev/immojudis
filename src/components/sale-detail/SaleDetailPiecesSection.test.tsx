@@ -101,7 +101,7 @@ describe("SaleDetailPiecesSection : où consulter le cahier", () => {
 describe("SaleDetailPiecesSection : ce que dit le bloc replié", () => {
   it("pièces reçues par le compte : leur nombre", () => {
     renderSection({}, false);
-    const count = list().querySelectorAll("a").length;
+    const count = list().querySelectorAll("li").length;
     expect(count).toBeGreaterThan(1);
     expect(section()).toHaveProperty("open", false);
     expect(conclusion()).toContain(`${count} pièces, leur lecture et les écarts avec l’annonce`);

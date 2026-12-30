@@ -92,6 +92,7 @@ function Planner() {
       hypotheses={hypotheses}
       plan={computeCeilingPlan(hypotheses)}
       choices={{}}
+      customised={false}
       onChoicesChange={() => undefined}
       onReset={() => undefined}
     />

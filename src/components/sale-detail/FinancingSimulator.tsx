@@ -424,7 +424,9 @@ export function FinancingSimulator({
                       <strong className="font-semibold text-gold-text">
                         Scénario de l’annonce
                       </strong>{" "}
-                      · coût partagé avec l’analyse : {formatPrice(normalizedInitialPrice)}.
+                      · coût partagé avec l’analyse : {formatPrice(normalizedInitialPrice)}. Calculé
+                      au prix de départ, frais et travaux compris, sans les imprévus de chantier, la
+                      libération du bien ni le portage.
                     </>
                   ) : (
                     <>

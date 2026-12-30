@@ -471,17 +471,30 @@ function SaleDetailWorkspace({
   const detailedMarketEstimate =
     fullData && isDetailedMarketEstimate(listingMarketEstimate) ? listingMarketEstimate : null;
   // Hypothèses et plan du plafond : la chaîne de `computeSaleCeiling`, la même que celle du rapport.
-  const ceiling = useMemo(
-    () =>
+  const { ceiling, ceilingCustomised } = useMemo(() => {
+    const ceilingFor = (choices: CeilingUserChoices) =>
       computeSaleCeiling({
         assessed: ceilingInputs,
         estimate: marketEstimate,
         fullData,
         rentReference,
-        choices: ceilingChoices.choices,
-      }),
-    [ceilingChoices.choices, ceilingInputs, fullData, marketEstimate, rentReference],
-  );
+        choices,
+      });
+    const current = ceilingFor(ceilingChoices.choices);
+    // Les hypothèses retenues, pas les choix : resaisir la valeur de départ d'un choix ne compte pas.
+    const start = ceilingFor(ceilingChoices.resetChoices);
+    return {
+      ceiling: current,
+      ceilingCustomised: JSON.stringify(current.hypotheses) !== JSON.stringify(start.hypotheses),
+    };
+  }, [
+    ceilingChoices.choices,
+    ceilingChoices.resetChoices,
+    ceilingInputs,
+    fullData,
+    marketEstimate,
+    rentReference,
+  ]);
   const { enabled: ceilingEnabled, hypotheses: ceilingHypotheses, plan: ceilingPlan } = ceiling;
   // Vente par offres : le prix de départ est la « première offre possible ».
   const byOffers = feeRegime?.labels.byOffers === true;
@@ -786,6 +799,17 @@ function SaleDetailWorkspace({
       ? evaluateBid(ceilingHypotheses, ceilingPlan, shownCeiling).totalCost
       : null;
   const monthlyDebtService = activeFinancingResult?.monthlyPayment ?? null;
+  // La mensualité porte sur le projet du simulateur, pas sur le coût au plafond affiché au-dessus.
+  const financedAtStartPrice = financingDraft?.projectPriceSource === "scenario" && feeRegime;
+  const financedProjectNote = activeFinancingResult
+    ? `Pour un projet de ${formatPrice(Math.round(activeFinancingResult.totalProjectCost))}${
+        financedAtStartPrice ? ` à la ${feeRegime.labels.referencePriceTerm}` : ""
+      }${
+        activeFinancingResult.downPayment > 0
+          ? `, dont ${formatPrice(Math.round(activeFinancingResult.downPayment))} d’apport`
+          : ""
+      }.`
+    : null;
 
   return (
     <ClosedForSaleProvider value={freeLockedSale ? { linked: unlockOpening !== null } : null}>
@@ -861,7 +885,7 @@ function SaleDetailWorkspace({
                     </DecisionRow>
                   ) : null}
                   {monthlyDebtService != null ? (
-                    <DecisionRow label="Mensualité estimée">
+                    <DecisionRow label="Mensualité estimée" note={financedProjectNote}>
                       {formatPrice(monthlyDebtService)}
                     </DecisionRow>
                   ) : null}
@@ -955,6 +979,7 @@ function SaleDetailWorkspace({
             ceilingHypotheses={ceilingHypotheses}
             ceilingPlan={ceilingPlan}
             ceilingChoices={ceilingChoices}
+            ceilingCustomised={ceilingCustomised}
             onEditWorks={editWorks}
             surface={surface}
             surfaceEnteredByUser={surfaceEnteredByUser}

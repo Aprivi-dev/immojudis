@@ -522,3 +522,28 @@ describe("valeurs transmises par l'avocat poursuivant", () => {
     expect(result.items.some((fact) => fact.lawyerSource)).toBe(false);
   });
 });
+
+it.each([
+  ["heating_mode", "collective", "Collectif"],
+  ["heating_energy", "electricity", "Électrique"],
+  ["heating_energy", "fuel_oil", "Fioul"],
+  ["heating_energy", "heat_pump", "Pompe à chaleur"],
+  ["heating_energy", "solar", "Solaire"],
+  ["heating_distribution", "radiators", "Radiateurs"],
+  ["heating_distribution", "boiler", "Chaudière"],
+  ["heating_distribution", "convectors", "Convecteurs"],
+  ["heating_distribution", "underfloor", "Plancher chauffant"],
+  // Valeur que la collecte ne normalise pas : telle qu'écrite dans l'annonce.
+  ["heating_energy", "réseau de chaleur", "réseau de chaleur"],
+])("écrit le chauffage en français : %s « %s »", (field, value, shown) => {
+  const result = getListingPublicInformation(
+    sale({
+      source_blocks: {
+        listing_completeness: {
+          source_property_features: { [field]: observedFeature(field, value) },
+        },
+      },
+    }),
+  );
+  expect(item(result, "heating_mode")?.value).toBe(shown);
+});

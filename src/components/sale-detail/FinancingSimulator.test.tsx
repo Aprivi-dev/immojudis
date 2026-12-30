@@ -117,6 +117,15 @@ describe("FinancingSimulator", () => {
     expect(screen.queryByText("Voir le détail de l’estimation")).toBeNull();
   });
 
+  it("dit ce que le coût du scénario ne compte pas, et rien pour un montant libre", () => {
+    const omitted = /sans les imprévus de chantier, la libération du bien ni le portage/;
+    render(<FinancingSimulator sale={sale} projectPriceOverride={144_200} />);
+    expect(screen.getByText(omitted)).toBeTruthy();
+    cleanup();
+    render(<FinancingSimulator sale={sale} projectPriceOverride={null} />);
+    expect(screen.queryByText(omitted)).toBeNull();
+  });
+
   it("accepts a scenario override, restores a draft, and reports updates", () => {
     const drafts: FinancingDraft[] = [];
     const results: Array<FinancingResult | null> = [];

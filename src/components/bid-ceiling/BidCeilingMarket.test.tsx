@@ -171,4 +171,26 @@ describe("MarketPriceDistribution (n° 24)", () => {
     expect(text).not.toMatch(/min 0|zone retenue|la moitié des ventes/);
     expect(text).toContain("Historique de l'adresse");
   });
+
+  it("garde entiers les montants de l'historique de l'adresse", () => {
+    const { container } = render(
+      <MarketPriceDistribution
+        estimate={estimate({
+          addressHistory: [
+            { date: "2024-09-12", totalPrice: 226_000, surface: 67, pricePerM2: 3_373 },
+          ] as MarketEstimate["addressHistory"],
+        })}
+      />,
+    );
+    const line = container.querySelector("li")!;
+    expect(plain(line.textContent)).toMatch(/226.000 € · 67 m²/);
+    const whole = [...line.querySelectorAll(".whitespace-nowrap")].map((part) =>
+      plain(part.textContent),
+    );
+    expect(whole).toEqual([
+      expect.stringMatching(/^226.000 €$/),
+      "· 67 m²",
+      expect.stringMatching(/^3.373 €\/m²$/),
+    ]);
+  });
 });
