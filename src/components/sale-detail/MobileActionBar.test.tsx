@@ -244,7 +244,7 @@ describe("barres du bas et bandeau des cookies (P3)", () => {
     // Un seul calcul, en CSS, à partir des hauteurs publiées : rien ne s'écrit en ligne sur `html`,
     // où la barre et le bandeau s'écrasaient l'un l'autre.
     expect(readFileSync("src/styles.css", "utf8")).toMatch(
-      /:root \{\s*scroll-padding-bottom: calc\(\s*var\(--cookie-banner-height, 0px\) \+ var\(--site-tab-bar-height\) \+\s*var\(--sale-mobile-bar-height, 0px\)\s*\);/,
+      /:root \{\s*scroll-padding-bottom: calc\(\s*var\(--cookie-banner-height, 0px\) \+ var\(--site-tab-bar-height\) \+\s*var\(--sale-mobile-bar-height, 0px\) \+ var\(--map-toggle-height, 0px\)\s*\);/,
     );
     // Chaque barre publie sa hauteur tant qu'elle est là : 72 px de barre, sa marge, et la zone sûre.
     const overview = readFileSync("src/components/sale-detail/SaleOverview.module.css", "utf8");

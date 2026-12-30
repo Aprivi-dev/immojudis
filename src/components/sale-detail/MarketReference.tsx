@@ -23,12 +23,13 @@ import { VisitorSignupInvite } from "./VisitorSignupInvite";
  * (`/api/value-preview`). Bien occupé ou d'occupation inconnue : la phrase de `describeMarketGap` ;
  * écart aberrant : ce qui est à vérifier dans l'annonce (`MarketGapPlausibilityNotice`). Un compte
  * gratuit, sur une vente qu'il n'a pas débloquée, ne lit que le niveau d'écart (`band`), sans montant.
- * Un visiteur voit l'invitation à créer un compte.
+ * Vente sans estimation : `missing` le dit. Un visiteur voit l'invitation à créer un compte.
  */
 export function MarketReference({
   startingPrice,
   preview,
   band = null,
+  missing = null,
   loading = false,
   signupHref = null,
   startLabel = "La mise à prix",
@@ -42,6 +43,8 @@ export function MarketReference({
   preview: ValuePreview | null;
   /** Compte gratuit, vente non débloquée : le niveau d'écart seul, à la place de la fourchette. */
   band?: PublicMarketGapBand | null;
+  /** Compte gratuit, vente non débloquée et sans estimation : ce qui se lit à la place ; `null` : rien. */
+  missing?: string | null;
   loading?: boolean;
   /** Visiteur : lien d'inscription à la place de la fourchette. */
   signupHref?: string | null;
@@ -66,7 +69,14 @@ export function MarketReference({
     );
   }
   if (!preview?.available || preview.lowEur == null || preview.highEur == null) {
-    if (!band) return null;
+    if (!band) {
+      return missing ? (
+        <div className={styles.marketReference}>
+          <p className="font-semibold">Repère marché</p>
+          <p className={styles.muted}>{missing}</p>
+        </div>
+      ) : null;
+    }
     return (
       <div className={styles.marketReference} data-testid="market-reference" data-band={band}>
         <p className="font-semibold">Repère marché</p>
