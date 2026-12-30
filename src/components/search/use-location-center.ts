@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { geocodeAddress, geocodeAdministrativeArea, type GeoPoint } from "@/lib/geo";
+import type { GeoPoint } from "@/lib/geo";
+import { geocodeAddress, geocodeAdministrativeArea } from "@/lib/geocoding";
 import { departmentSearchValues, resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 
 /**

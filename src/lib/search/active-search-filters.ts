@@ -1,0 +1,36 @@
+import type { SalesSearchParams } from "./search-url-state";
+
+export function countActiveSearchFilters(search: SalesSearchParams): number {
+  return [
+    search.minSaleDate || search.maxSaleDate,
+    search.city,
+    search.department,
+    search.tribunal,
+    search.saleType,
+    search.query,
+    search.minPrice,
+    search.maxPrice,
+    search.minBeds,
+    search.minBaths,
+    search.minSqft,
+    search.maxSqft,
+    search.homeTypes?.length,
+    search.status?.length,
+    search.keywords,
+    search.transactionType && search.transactionType !== "for_sale",
+    search.occupancy,
+    search.dpeClasses?.length,
+    search.minScore,
+    search.maxPricePerM2,
+    search.minYield,
+    search.minMarketDiscount,
+    search.houseWithLand,
+    search.aroundAddress,
+    search.yearBuilt,
+    search.openHouse,
+    search.belowRange,
+    search.noPointsToVerify,
+    search.pepite,
+    search.visitSoon,
+  ].filter(Boolean).length;
+}

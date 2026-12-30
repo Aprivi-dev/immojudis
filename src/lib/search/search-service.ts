@@ -7,7 +7,7 @@ import {
 } from "@/lib/queries";
 import { getSupabase } from "@/integrations/supabase/lazy";
 import { readJson } from "@/lib/client-api-core";
-import { geocodeAddress } from "@/lib/geo";
+import { geocodeAddress } from "@/lib/geocoding";
 import { readPagedRows } from "@/lib/paged-read";
 import {
   PHOTO_MIRROR_BROWSER_TIMEOUT_MS,

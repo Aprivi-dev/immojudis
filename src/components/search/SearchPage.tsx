@@ -24,17 +24,17 @@ import {
   pathWithSearch,
 } from "@/lib/navigation";
 import { withAlertRequest, withoutAlertRequest } from "@/lib/alert-request";
-import { geocodeAddress, type GeoPoint } from "@/lib/geo";
+import type { GeoPoint } from "@/lib/geo";
+import { geocodeAddress } from "@/lib/geocoding";
 import type { AiReviewRequestStatus } from "@/lib/ai-review-guard";
+import { countActiveSearchFilters } from "@/lib/search/active-search-filters";
+import { countAlertableSearchFilters, unfollowedAlertNote } from "@/lib/search/alert-criteria";
 import {
   DEFAULT_SEARCH_LIMIT,
   applyClientSearchFilters,
-  countActiveSearchFilters,
   hasCoordinates,
   sortClientSearchResults,
   visibleSearchSort,
-  countAlertableSearchFilters,
-  unfollowedAlertNote,
 } from "@/lib/search/search-filters";
 import {
   effectiveResultsView,

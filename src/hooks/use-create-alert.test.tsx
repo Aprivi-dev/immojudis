@@ -39,8 +39,8 @@ vi.mock("@/lib/alert-queries", () => ({
 }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 vi.mock("@/hooks/use-billing-offer", () => ({ isAnalysisOfferOpen: mocks.offerOpen }));
-vi.mock("@/lib/geo", async (original) => ({
-  ...(await original<typeof import("@/lib/geo")>()),
+vi.mock("@/lib/geocoding", async (original) => ({
+  ...(await original<typeof import("@/lib/geocoding")>()),
   geocodeAddress: mocks.geocode,
 }));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
