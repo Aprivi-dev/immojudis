@@ -147,7 +147,8 @@ test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
       .getByRole("group", { name: "Filtres rapides" })
       .getByRole("button", { name: /^Filtres/ });
     await expect(async () => {
-      await openFilters.click();
+      // Déjà ouverte, encore en chargement : le bouton est recouvert, ne pas y revenir.
+      if (!(await filters.isVisible())) await openFilters.click();
       await expect(filters.getByRole("button", { name: "Fermer" })).toBeVisible({ timeout: 1000 });
     }).toPass();
     await page.goBack();
@@ -183,6 +184,21 @@ test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
     await page.goBack();
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page).toHaveURL(/\/sales$/);
+  });
+});
+
+test.describe("filtres rapides sur téléphone", () => {
+  test("les critères choisis n'élargissent pas la page", async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith("mobile"), "Rangée propre au téléphone");
+    await mockCatalogue(page);
+    await page.goto("/sales?minSaleDate=2027-01-05&maxPrice=100000&homeTypes=house");
+    await expect(page.getByRole("group", { name: "Filtres rapides" })).toBeVisible();
+    // Une page trop large fait dézoomer le téléphone et sortir la barre du bas de l'écran.
+    const { content, screen } = await page.evaluate(() => ({
+      content: document.documentElement.scrollWidth,
+      screen: document.documentElement.clientWidth,
+    }));
+    expect(content).toBe(screen);
   });
 });
 

@@ -88,7 +88,8 @@ export function MobileFilterChips({
       <div
         role="group"
         aria-label="Filtres rapides"
-        className="-mx-(--page-gutter) flex w-screen gap-2 overflow-x-auto px-(--page-gutter) -mt-1 -mb-0.5 py-1 [scrollbar-width:none] lg:hidden"
+        // `relative` : sans lui, les textes `sr-only` des puces hors écran élargissent la page.
+        className="relative -mx-(--page-gutter) flex w-screen gap-2 overflow-x-auto px-(--page-gutter) -mt-1 -mb-0.5 py-1 [scrollbar-width:none] lg:hidden"
       >
         {onOpenFilters ? (
           <button
