@@ -38,11 +38,9 @@ function serveReminders(available: boolean, enabled = false) {
   });
 }
 
-function renderCard() {
+function renderCard(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MonDemarrage />
     </QueryClientProvider>,
   );
@@ -146,6 +144,41 @@ describe("MonDemarrage", () => {
     expect(screen.getByTestId("mon-demarrage").textContent).toContain(
       "Recevoir un rappel d’audience",
     );
+  });
+
+  it("est repliée au départ sur téléphone, se déplie puis se replie au toucher", async () => {
+    renderCard();
+
+    const toggle = await screen.findByRole("button", {
+      name: "0 sur 2 : voir",
+      description: "Mon démarrage",
+    });
+    const steps = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(steps.textContent).toContain("Ajouter une vente aux favoris");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // jsdom n'applique pas Tailwind : on vérifie la classe qui replie, pas la visibilité.
+    expect(steps.classList.contains("max-md:hidden")).toBe(true);
+
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Replier");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(steps.classList.contains("max-md:hidden")).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("0 sur 2 : voir");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(steps.classList.contains("max-md:hidden")).toBe(true);
+  });
+
+  it("compte les étapes faites, y compris celle accomplie pendant l'affichage", async () => {
+    serveReminders(true);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderCard(client);
+    expect(await screen.findByRole("button", { name: "0 sur 3 : voir" })).toBeTruthy();
+
+    serveFavorites([{ sale_id: "sale-1", personal_status: null, bid_ceiling_eur: null }]);
+    await client.invalidateQueries();
+    expect(await screen.findByRole("button", { name: "1 sur 3 : voir" })).toBeTruthy();
   });
 
   it("disparaît quand tout est fait", async () => {

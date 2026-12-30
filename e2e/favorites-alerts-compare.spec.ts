@@ -390,6 +390,37 @@ test.describe("compte gratuit connecté", () => {
     );
   });
 
+  test("« Mon démarrage » tient en une ligne dépliable sur téléphone, ouverte sur ordinateur", async ({
+    page,
+  }, testInfo) => {
+    await page.route("**/api/notification-preferences", (route) =>
+      route.fulfill({
+        status: 200,
+        json: { preferences: { alertEmailEnabled: false, consentSource: "settings" } },
+      }),
+    );
+    await page.goto("/sales?city=Lyon");
+
+    const card = page.getByRole("region", { name: "Mon démarrage" });
+    const step = card.getByText("Ajouter une vente aux favoris", { exact: true });
+    await expect(card).toBeVisible();
+    if (!testInfo.project.name.startsWith("mobile-")) {
+      await expect(step).toBeVisible();
+      await expect(card.getByRole("button", { name: /voir$/ })).toBeHidden();
+      return;
+    }
+
+    const unfold = card.getByRole("button", { name: "0 sur 2 : voir" });
+    await expect(unfold).toHaveAttribute("aria-expanded", "false");
+    expect((await unfold.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+    await expect(step).toBeHidden();
+
+    await unfold.click();
+    await expect(step).toBeVisible();
+    await card.getByRole("button", { name: "Replier" }).click();
+    await expect(step).toBeHidden();
+  });
+
   test("la création d'une alerte propose un email hebdomadaire, jamais pré-coché", async ({
     page,
   }) => {
