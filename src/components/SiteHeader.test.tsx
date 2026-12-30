@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestOpenNotifications } from "@/lib/notification-center-events";
 import { Navbar } from "./Navbar";
-import { SiteHeader, SitePillFallback } from "./SiteHeader";
+import { SiteHeader } from "./SiteHeader";
 
 const state = vi.hoisted(() => ({
   pathname: "/avocats",
@@ -130,16 +130,6 @@ describe("SiteHeader", () => {
       link.getAttribute("href"),
     );
     for (const href of ["/tribunaux", "/avocats", "/ressources"]) expect(hrefs).toContain(href);
-  });
-
-  it("n'écrit pas les volets dans l'en-tête de secours : le HTML ne les porte qu'une fois", () => {
-    const { container } = render(<SitePillFallback />);
-    const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));
-    expect(nav.getAllByRole("button")).toHaveLength(3);
-    for (const button of nav.getAllByRole("button")) {
-      expect(button.hasAttribute("aria-controls")).toBe(false);
-    }
-    expect(container.querySelector('a[href="/tribunaux"]')).toBeNull();
   });
 
   it("donne aux rubriques et à leurs boutons 44 px de haut (32 px de large : 44 ne tient pas à 1024 px)", () => {
@@ -443,7 +433,7 @@ describe("SiteHeader : notifications sur mobile", () => {
 
 describe("Navbar", () => {
   it("laisse le catalogue et la console d'administration afficher leur propre en-tête", () => {
-    for (const pathname of ["/sales", "/admin", "/admin/quality"]) {
+    for (const pathname of ["/sales", "/sales/", "/admin", "/admin/quality"]) {
       state.pathname = pathname;
       const { container, unmount } = render(<Navbar />);
       expect(container.querySelector("header")).toBeNull();

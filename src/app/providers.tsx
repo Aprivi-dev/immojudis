@@ -2,10 +2,8 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { Suspense, useEffect, useState } from "react";
-import { Navbar, showsNavbar } from "@/components/Navbar";
-import { SitePillFallback } from "@/components/SiteHeader";
-import { usePublicPathname } from "@/hooks/use-public-pathname";
+import { useEffect, useState } from "react";
+import { Navbar } from "@/components/Navbar";
 import { AuthProvider } from "@/components/AuthProvider";
 import { PendingAlertRunner } from "@/components/PendingAlertRunner";
 import { LazyToaster } from "@/components/LazyToaster";
@@ -82,9 +80,7 @@ export function AppProviders({
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <div className="min-h-screen bg-background">
-          <Suspense fallback={<NavigationFallback />}>
-            <Navbar />
-          </Suspense>
+          <Navbar />
           {children}
           {footer}
           <SiteTabBar />
@@ -94,15 +90,4 @@ export function AppProviders({
       </AuthProvider>
     </QueryClientProvider>
   );
-}
-
-/**
- * En-tête de secours le temps que le vrai se charge : la pilule, à la place exacte de la vraie (même
- * position, même largeur, même espace réservé dans la page) ; le catalogue et l'administration n'en
- * ont pas (leur propre barre). Un espace laissé là où le vrai en-tête n'en laisse pas décalait la
- * page à son arrivée (CLS 0,078).
- */
-export function NavigationFallback() {
-  if (!showsNavbar(usePublicPathname())) return null;
-  return <SitePillFallback />;
 }

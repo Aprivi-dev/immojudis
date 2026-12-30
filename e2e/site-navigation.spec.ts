@@ -92,10 +92,7 @@ async function signIn(page: Page, accountType: "b2c" | "b2b") {
 /** Libellés de la pilule qui passent à la ligne, faute de place (un texte sur deux lignes). */
 const wrappedPillLabels = (page: Page) =>
   page.evaluate(() => {
-    // L'en-tête visible : le HTML porte aussi celui de secours, ou le vrai dans un bloc masqué.
-    const pill = [...document.querySelectorAll("header[data-site-header]")].find((header) =>
-      header.checkVisibility(),
-    )!;
+    const pill = document.querySelector("header[data-site-header]")!;
     const walker = document.createTreeWalker(pill, NodeFilter.SHOW_TEXT);
     const wrapped: string[] = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -133,12 +130,8 @@ test.describe("à 1024 px : l'en-tête tient sur une ligne", () => {
       } else {
         await expect(page.getByRole("link", { name: "Créer un compte" })).toBeVisible();
       }
-      // Le vrai en-tête a remplacé celui de secours : seul le vrai relie ses boutons à leur volet.
-      await expect(
-        mainNavigation(page).getByRole("button", { name: "Pages de la rubrique Chercher" }),
-      ).toHaveAttribute("aria-controls", /.+/);
       expect(await wrappedPillLabels(page)).toEqual([]);
-      const pill = await page.locator("header[data-site-header]:visible > div").boundingBox();
+      const pill = await page.locator("header[data-site-header] > div").boundingBox();
       expect(pill!.x).toBeGreaterThanOrEqual(0);
       expect(pill!.x + pill!.width).toBeLessThanOrEqual(1024);
       expect(
@@ -244,6 +237,8 @@ test.describe("à 1024 px : les sous-pages d'une rubrique", () => {
     });
     const response = await page.goto("/offres");
     const served = await response!.text();
+    // Un seul en-tête servi : une frontière Suspense autour de lui en ferait envoyer deux.
+    expect(served.match(/aria-label="Navigation principale"/g)).toHaveLength(1);
     for (const href of ["/tribunaux", "/avocats", "/ressources"]) {
       expect(served, href).toContain(`href="${href}"`);
     }
