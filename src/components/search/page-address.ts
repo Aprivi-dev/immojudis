@@ -8,10 +8,16 @@ let written: string | null = null;
 
 const currentAddress = () => `${window.location.pathname}${window.location.search}`;
 
+/**
+ * « Retour » compte aussi : fait avant que le routeur ait suivi une écriture, il le ramène à la requête
+ * qu'il rend déjà. Le routeur ne rend alors rien, et la page garderait l'adresse quittée.
+ */
 function subscribe(reader: () => void) {
   readers.add(reader);
+  window.addEventListener("popstate", reader);
   return () => {
     readers.delete(reader);
+    window.removeEventListener("popstate", reader);
   };
 }
 
