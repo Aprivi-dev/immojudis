@@ -62,6 +62,29 @@ describe("isSaleInCommune", () => {
     });
   });
 
+  it.each([
+    ["Paris 11e et 12e", "paris", [11, 12]],
+    ["Paris (11e et 12e)", "paris", [11, 12]],
+    ["Paris 11ème et 12ème", "paris", [11, 12]],
+    ["Paris 11ᵉ et 12ᵉ", "paris", [11, 12]],
+    ["Paris 11e ou 12e", "paris", [11, 12]],
+    ["Paris 11 et 12e", "paris", [11, 12]],
+    ["Paris 10e, 11e et 12e", "paris", [10, 11, 12]],
+    ["Paris 11e et 12e arrondissements", "paris", [11, 12]],
+    ["Lyon 3e et 6e", "lyon", [3, 6]],
+    ["Marseille 1er et 2nd", "marseille", [1, 2]],
+    ["Paris 11e, 12e", "paris", [11, 12]],
+    ["Paris 12e et Vincennes", "paris et vincennes", []],
+    ["Paris et Lyon", "paris et lyon", []],
+    ["Bois-Colombes et Colombes", "bois colombes et colombes", []],
+    ["Paris 12e (2e étage)", "paris etage", []],
+    ["Marseille (13)", "marseille", []],
+    ["Marseille 8e 13", "marseille", [8]],
+    ["Lyon 69 3e", "lyon", [3]],
+  ])("lit « %s » : « %s », arrondissements %j", (city, name, arrondissements) => {
+    expect(readCommuneLabel(city)).toMatchObject({ name, arrondissements });
+  });
+
   it("garde le département après un code postal : « 13000 Marseille (13) » est la ville entière", () => {
     expect(readCommuneLabel("13000 Marseille (13)").arrondissements).toEqual([]);
   });
@@ -143,6 +166,9 @@ describe("splitWrittenArrondissement", () => {
     "Paris (16 et 17)",
     "Lyon (1er ou 2e)",
     "Paris (11e, 12e)",
+    "Paris 11e et 12e",
+    "Marseille (12e et 13)",
+    "Paris (11e et 12e arrondissements)",
     "Paris (XVIe, XVIIe)",
     "Paris (75011, 12e)",
     "Paris (2e étage)",
