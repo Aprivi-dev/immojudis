@@ -2,7 +2,7 @@ begin;
 
 set local lock_timeout = '5s';
 
--- 20270105001500 : le relevé mensuel des avocats ne compte que les demandes dont l'email est parti.
+-- 20270105001600 : le relevé mensuel des avocats ne compte que les demandes dont l'email est parti.
 --
 -- RÈGLE. sent_at est enregistré avec le statut, avant l'envoi de l'email : il ne prouve pas l'envoi. La trace de
 -- l'envoi (metadata.lawyer_email_delivery) le dit. Une demande est transmise si sa trace vaut « sent » pour l'avocat
