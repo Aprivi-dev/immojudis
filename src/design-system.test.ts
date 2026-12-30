@@ -116,6 +116,25 @@ describe("système visuel", () => {
     expect(total).toBeLessThanOrEqual(TINY_TEXT_CSS_MAX);
   });
 
+  it("ne reprend l'ancien habillage (liquid-…, glass-…) nulle part", () => {
+    // Seuls le gardent la double authentification de l'administration et les textes sous empreinte, que
+    // `LegalDocument.module.css` rhabille.
+    const kept =
+      /^src\/(components\/admin\/AdminMfaGate|routes\/(legal|conditions-generales|privacy))\.tsx$/;
+    const offenders = productionFiles()
+      .map((path) => relative(ROOT, path))
+      .filter((path) => !kept.test(path))
+      .filter((path) => /\b(?:liquid|glass)-[a-z]/.test(readFileSync(join(ROOT, path), "utf8")));
+    expect(offenders).toEqual([]);
+  });
+
+  it("met tous les champs à 16 px sur téléphone : iOS zoome la page en dessous", () => {
+    const css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
+    expect(css).toMatch(
+      /@media \(max-width: 1023px\) \{\s*input,\s*select,\s*textarea \{\s*font-size: 16px;/,
+    );
+  });
+
   it("garde 44 px de haut aux actions en texte souligné", () => {
     const css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
     for (const name of ["text-action", "point-tab", "field-line"]) {

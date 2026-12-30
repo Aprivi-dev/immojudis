@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
-import { Card, PageShell } from "@/components/ui/primitives";
+import { PageHeader } from "@/components/PageShell";
+import { readingContents, ReadingLayout, ReadingSection } from "@/components/reading/ReadingLayout";
 import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
 import { pageMetadata } from "@/lib/page-metadata";
 
@@ -42,6 +44,15 @@ const KNOWN_ISSUES = [
   },
 ] as const;
 
+/** Les parties de la page, dans l'ordre du sommaire. */
+const SECTIONS = {
+  etat: { id: "etat", title: "État de conformité : non évalué" },
+  contenus: { id: "contenus", title: "Contenus que nous savons non accessibles" },
+  contact: { id: "contact", title: "Signaler un défaut ou demander une alternative" },
+  recours: { id: "recours", title: "Voies de recours" },
+  references: { id: "references", title: "Références" },
+} as const;
+
 export default function Page() {
   return (
     <>
@@ -56,94 +67,81 @@ function PageContent() {
   const contactEmail = legalValue(publisher.contactEmail);
 
   return (
-    <PageShell
-      eyebrow="Accessibilité"
-      title="Déclaration d’accessibilité"
-      description="Cette page dit où en est Immojudis sur l’accessibilité de son site aux personnes en situation de handicap : ce qui a été vérifié, ce que nous savons ne pas fonctionner, et comment nous écrire."
-      width="narrow"
-    >
-      <p className="mb-5 text-sm text-ink-soft">
-        Déclaration établie le {ACCESSIBILITY_STATEMENT_DATE}, mise à jour le{" "}
-        {ACCESSIBILITY_LAST_UPDATED}. Elle porte sur le site immojudis.com.
-      </p>
-
-      <div className="grid gap-6">
-        <Card as="section" aria-labelledby="etat">
-          <h2 id="etat" className="font-display text-2xl font-semibold">
-            État de conformité : non évalué
-          </h2>
-          <p className="mt-2 leading-relaxed text-ink-soft">
+    <main id="contenu">
+      <PageHeader
+        breadcrumb={<Breadcrumb current="Déclaration d’accessibilité" />}
+        title="Déclaration d’accessibilité"
+        description="Cette page dit où en est Immojudis sur l’accessibilité de son site aux personnes en situation de handicap : ce qui a été vérifié, ce que nous savons ne pas fonctionner, et comment nous écrire."
+        meta={
+          <>
+            Déclaration établie le {ACCESSIBILITY_STATEMENT_DATE}, mise à jour le{" "}
+            {ACCESSIBILITY_LAST_UPDATED}. Elle porte sur le site immojudis.com.
+          </>
+        }
+      />
+      <ReadingLayout contents={readingContents(Object.values(SECTIONS))}>
+        <ReadingSection {...SECTIONS.etat}>
+          <p>
             Aucun audit complet n’a été réalisé à ce jour. Le site n’a pas été évalué au regard du
             RGAA, le référentiel général d’amélioration de l’accessibilité (version 4.1.2), qui
             décline les règles internationales WCAG. Immojudis ne peut donc affirmer ni que le site
             est conforme, ni qu’il l’est partiellement.
           </p>
-          <p className="mt-3 leading-relaxed text-ink-soft">
+          <p>
             Quelques vérifications existent déjà : la langue de la page est déclarée, un lien permet
             de passer directement au contenu, et la plupart des fenêtres et des onglets suivent les
             modèles d’interaction recommandés (WAI-ARIA). Elles ne remplacent pas un audit : elles
             ne couvrent qu’une partie des critères.
           </p>
-        </Card>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="contenus">
-          <h2 id="contenus" className="font-display text-2xl font-semibold">
-            Contenus que nous savons non accessibles
-          </h2>
-          <p className="mt-2 leading-relaxed text-ink-soft">
+        <ReadingSection {...SECTIONS.contenus}>
+          <p>
             Voici les défauts relevés lors de notre vérification interne du 7 décembre 2026 : test
             automatique de 17 pages, navigation au clavier, affichage sur un écran de 320 pixels et
             lecture du code. Leur correction est prévue, et cette liste sera mise à jour à chaque
             correction. Elle n’est pas complète, puisqu’aucun audit complet n’a eu lieu.
           </p>
-          <ul className="mt-4 grid gap-4">
+          <ul>
             {KNOWN_ISSUES.map((issue) => (
               <li key={issue.title}>
-                <h3 className="font-semibold">{issue.title}</h3>
-                <p className="mt-1 leading-relaxed text-ink-soft">{issue.text}</p>
+                <h3 className="mt-0 font-sans text-[length:inherit] leading-snug font-semibold">
+                  {issue.title}
+                </h3>
+                <p className="mt-1">{issue.text}</p>
               </li>
             ))}
           </ul>
-          <h3 className="mt-6 font-semibold">Contenus non évalués</h3>
-          <p className="mt-1 leading-relaxed text-ink-soft">
+          <h3>Contenus non évalués</h3>
+          <p>
             Les cartes interactives et les pièces des dossiers (cahier des conditions de vente,
             procès-verbaux, diagnostics), publiées par les tribunaux ou les professionnels sous
             forme de documents PDF, n’ont pas été évaluées. Ce sont des documents de tiers : ils
             peuvent ne pas être accessibles.
           </p>
-        </Card>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="contact">
-          <h2 id="contact" className="font-display text-2xl font-semibold">
-            Signaler un défaut ou demander une alternative
-          </h2>
-          <p className="mt-2 leading-relaxed text-ink-soft">
+        <ReadingSection {...SECTIONS.contact}>
+          <p>
             Si un contenu du site vous est inaccessible, écrivez-nous à {contactEmail} ou depuis la{" "}
-            <Link href="/contact" className="font-semibold text-gold-text underline">
-              page Contact
-            </Link>
-            . Indiquez l’adresse de la page, le problème rencontré et, si vous le souhaitez, l’outil
-            que vous utilisez (lecteur d’écran, navigation au clavier, agrandissement). Nous
-            chercherons une solution, par exemple en vous transmettant l’information sous une autre
-            forme.
+            <Link href="/contact">page Contact</Link>. Indiquez l’adresse de la page, le problème
+            rencontré et, si vous le souhaitez, l’outil que vous utilisez (lecteur d’écran,
+            navigation au clavier, agrandissement). Nous chercherons une solution, par exemple en
+            vous transmettant l’information sous une autre forme.
           </p>
-        </Card>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="recours">
-          <h2 id="recours" className="font-display text-2xl font-semibold">
-            Voies de recours
-          </h2>
-          <p className="mt-2 leading-relaxed text-ink-soft">
+        <ReadingSection {...SECTIONS.recours}>
+          <p>
             Cette procédure est à utiliser dans le cas suivant : vous avez signalé au responsable du
             site un défaut d’accessibilité qui vous empêche d’accéder à un contenu ou à un service,
             et vous n’avez pas obtenu de réponse satisfaisante. Vous pouvez alors :
           </p>
-          <ul className="mt-3 grid list-disc gap-2 pl-6 text-ink-soft">
+          <ul>
             <li>
               écrire un message au{" "}
               <a
                 href="https://www.defenseurdesdroits.fr/nous-contacter-355"
-                className="font-semibold text-gold-text underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -156,7 +154,6 @@ function PageContent() {
               contacter le{" "}
               <a
                 href="https://www.defenseurdesdroits.fr/carte-des-delegues"
-                className="font-semibold text-gold-text underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -170,17 +167,14 @@ function PageContent() {
               71120, 75342 Paris CEDEX 07.
             </li>
           </ul>
-        </Card>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="references" className="bg-surface-muted">
-          <h2 id="references" className="font-display text-xl font-semibold">
-            Références
-          </h2>
-          <ul className="mt-3 grid list-disc gap-2 pl-6 text-ink-soft">
+        <ReadingSection {...SECTIONS.references}>
+          <ul>
             <li>
               <a
                 href="https://accessibilite.numerique.gouv.fr/obligations/declaration-accessibilite/"
-                className="font-semibold text-gold-text underline wrap-anywhere"
+                className="font-semibold wrap-anywhere underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -191,7 +185,6 @@ function PageContent() {
             <li>
               <a
                 href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000809647/"
-                className="font-semibold text-gold-text underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -200,8 +193,8 @@ function PageContent() {
               </a>
             </li>
           </ul>
-        </Card>
-      </div>
-    </PageShell>
+        </ReadingSection>
+      </ReadingLayout>
+    </main>
   );
 }

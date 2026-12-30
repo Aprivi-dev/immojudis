@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Heart from "lucide-react/dist/esm/icons/heart.js";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useSaleUnlocks } from "@/hooks/use-sale-unlocks";
@@ -18,7 +17,10 @@ import {
 import { buildPlanning, plannedSales } from "@/lib/favorite-planning";
 import { accountLinksFor, personalTab } from "@/lib/navigation";
 import { userMessage } from "@/lib/user-messages";
-import { Badge, Button, Card, Notice, PageShell, buttonClasses } from "@/components/ui/primitives";
+import { PageTitle } from "@/components/PageShell";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+import { buttonClasses } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
 import { ListingCard } from "@/components/search/SearchResults";
 import { describeDossierContent, restoreRemovedFavorite } from "./favorite-removal";
 import { FavoriteDossierLine } from "./FavoriteDossierLine";
@@ -38,16 +40,18 @@ const MY_SALES_TAB = personalTab("investor");
 
 function NothingYet({ title }: { title: string }) {
   return (
-    <Card className="flex flex-col items-center gap-3 py-12 text-center">
-      <Heart className="size-8 text-gold-text" aria-hidden />
-      <p className="font-display text-2xl font-semibold">{title}</p>
-      <p className="max-w-md text-ink-soft">
+    <div className="py-6">
+      <p className="title-section">{title}</p>
+      <p className="mt-5 max-w-md text-lg text-ink-soft">
         Touchez le cœur sur une annonce du catalogue pour la retrouver ici.
       </p>
-      <Link href="/sales" className={buttonClasses({ variant: "primary" })}>
+      <Link
+        href="/sales"
+        className={buttonClasses({ variant: "primary", size: "lg", className: "mt-7" })}
+      >
         Voir les ventes
       </Link>
-    </Card>
+    </div>
   );
 }
 
@@ -57,13 +61,7 @@ const TABS: ReadonlyArray<{ id: View; label: string; tabId: string; panelId: str
   { id: "favoris", label: "Mes favoris", tabId: "favorites-tab", panelId: "favorites-panel" },
 ];
 
-function SearchMoreLink({ className }: { className: string }) {
-  return (
-    <Link href="/sales" className={buttonClasses({ variant: "dark", className })}>
-      Rechercher d’autres ventes
-    </Link>
-  );
-}
+const SEARCH_MORE_LABEL = "Rechercher d’autres ventes";
 
 export function FavoriteSales() {
   const { user, loading } = useAuth();
@@ -224,9 +222,9 @@ export function FavoriteSales() {
     data && limit != null ? (
       <>
         {" "}
-        <Badge tone="gold">
+        <strong className="font-semibold whitespace-nowrap text-brand-navy">
           {data.favorites.length + (data.unavailableSaleIds?.length ?? 0)} sur {limit}
-        </Badge>
+        </strong>
       </>
     ) : null;
   const seeAlso = accountLinksFor(data ? isAnalysis : undefined).filter(
@@ -234,200 +232,237 @@ export function FavoriteSales() {
   );
 
   return (
-    <PageShell
-      eyebrow="Mon espace"
-      title={MY_SALES_TAB.label}
-      description={unlocksSales ? "Vos ventes suivies et débloquées." : "Vos ventes suivies."}
-      actions={<SearchMoreLink className="hidden sm:inline-flex" />}
-    >
-      {waiting ? (
-        <p role="status" className="text-ink-soft">
-          Chargement de vos ventes…
-        </p>
-      ) : null}
-      {query.isError ? (
-        <Card role="alert">
-          <p className="font-semibold">Impossible de charger vos ventes pour le moment.</p>
-          <p className="mt-1 text-sm text-ink-soft">{userMessage(query.error)}</p>
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className={buttonClasses({ className: "mt-3" })}
-          >
-            Réessayer
-          </button>
-        </Card>
-      ) : null}
-      {empty ? (
-        <>
-          <MonDemarrage className="mb-6" />
-          <NothingYet title="Aucune vente suivie pour le moment" />
-        </>
-      ) : null}
-      {unlocksFailed ? (
-        <Notice role="alert" tone="danger" className="mb-5">
-          <p>Vos ventes débloquées n’ont pas pu être chargées.</p>
-          <Button variant="danger" className="mt-3" onClick={() => void unlocksQuery.refetch()}>
-            Réessayer
-          </Button>
-        </Notice>
-      ) : null}
-      {data && followed > 0 ? (
-        <>
-          <div role="tablist" aria-label="Affichage de vos ventes" className="mb-5 flex gap-2">
-            {TABS.map(({ id, label, tabId, panelId }, index) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                id={tabId}
-                aria-selected={view === id}
-                aria-controls={shownPanel === id ? panelId : undefined}
-                tabIndex={view === null || view === id ? 0 : -1}
-                onClick={() => chooseView(id)}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                  event.preventDefault();
-                  // Deux onglets : chaque flèche mène à l'autre.
-                  const other = TABS[1 - index];
-                  chooseView(other.id);
-                  document.getElementById(other.tabId)?.focus();
-                }}
-                className={`min-h-11 rounded-md px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft ${
-                  view === id
-                    ? "bg-ink-black text-white"
-                    : "border border-line bg-white text-brand-navy hover:bg-surface-tint"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+    <main id="contenu" className="[--my-sales-header:16rem]">
+      {/* La prochaine vente du planning prolonge ce champ, sa photo monte à sa droite : sa hauteur est
+          fixe sur un grand écran. */}
+      <header
+        data-under-header
+        className="on-dark bg-brand-navy-soft pt-27 lg:h-(--my-sales-header) lg:pt-29"
+      >
+        <div className="px-(--page-gutter) lg:w-[56%] lg:pr-10">
+          <div className="flex flex-wrap items-baseline gap-x-7 gap-y-2">
+            <PageTitle className="title-section leading-none">{MY_SALES_TAB.label}</PageTitle>
+            <p className="text-ink-soft">
+              {unlocksSales ? "Vos ventes suivies et débloquées." : "Vos ventes suivies."}
+            </p>
           </div>
-          {shownPanel === null ? (
-            <p role="status" className="text-ink-soft">
+          <div className="mt-5 flex flex-wrap items-center gap-x-7 pb-3 lg:mt-4">
+            {data && followed > 0 ? (
+              <div role="tablist" aria-label="Affichage de vos ventes" className="flex gap-7">
+                {TABS.map(({ id, label, tabId, panelId }, index) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={tabId}
+                    aria-selected={view === id}
+                    aria-controls={shownPanel === id ? panelId : undefined}
+                    tabIndex={view === null || view === id ? 0 : -1}
+                    onClick={() => chooseView(id)}
+                    onKeyDown={(event) => {
+                      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                      event.preventDefault();
+                      // Deux onglets : chaque flèche mène à l'autre.
+                      const other = TABS[1 - index];
+                      chooseView(other.id);
+                      document.getElementById(other.tabId)?.focus();
+                    }}
+                    className="point-tab"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <Link href="/sales" className="text-action max-sm:hidden lg:ml-auto">
+              {SEARCH_MORE_LABEL}
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {waiting || query.isError || empty || unlocksFailed || (followed > 0 && !shownPanel) ? (
+        <div className="px-(--page-gutter) pt-14 lg:pt-20">
+          {waiting ? (
+            <p role="status" className="text-lg text-ink-soft">
+              Chargement de vos ventes…
+            </p>
+          ) : null}
+          {query.isError ? (
+            <LoadErrorNotice
+              className="mb-10"
+              title="Impossible de charger vos ventes pour le moment."
+              detail={userMessage(query.error)}
+              onRetry={() => void query.refetch()}
+            />
+          ) : null}
+          {empty ? (
+            <>
+              <MonDemarrage className="mb-10" />
+              <NothingYet title="Aucune vente suivie pour le moment" />
+            </>
+          ) : null}
+          {unlocksFailed ? (
+            <LoadErrorNotice
+              className="mb-10"
+              title="Vos ventes débloquées n’ont pas pu être chargées."
+              onRetry={() => void unlocksQuery.refetch()}
+            />
+          ) : null}
+          {followed > 0 && shownPanel === null ? (
+            <p role="status" className="text-lg text-ink-soft">
               Vérification des dates en cours…
             </p>
           ) : null}
-          {shownPanel === "planning" ? (
-            <FavoritePlanning planning={planning} postponed={postponed} reviewOf={reviewOf} />
+        </div>
+      ) : null}
+
+      {data && followed > 0 && shownPanel === "planning" ? (
+        <FavoritePlanning planning={planning} postponed={postponed} reviewOf={reviewOf} />
+      ) : null}
+      {data && followed > 0 && shownPanel === "favoris" ? (
+        <div
+          id="favorites-panel"
+          role="tabpanel"
+          aria-labelledby="favorites-tab"
+          className="pt-14 [--lot-end:var(--page-gutter)] [--lot-start:var(--page-gutter)] lg:pt-20"
+        >
+          <div className="px-(--page-gutter)">
+            <h2 className="title-section">Mes favoris</h2>
+            <p className="mt-4 max-w-2xl text-ink-soft">
+              Retrouvez ici les ventes que vous avez ajoutées aux favoris, sur tous vos appareils.
+              L’offre Découverte permet {PLAN_LIMITS.decouverte.favoriteSales} favoris ; l’offre
+              Analyse n’a pas de limite.
+              {quota}
+            </p>
+            {data.favorites.length + postponed.length === 0 ? (
+              <div className="mt-10 border-t border-rule pt-8">
+                <NothingYet title="Aucun favori pour le moment" />
+              </div>
+            ) : null}
+          </div>
+          {data.favorites.length > 0 ? (
+            <ul className="mt-10 border-b border-rule">
+              {data.favorites.map((favorite) => {
+                const { saleId, sale } = favorite;
+                return (
+                  <li key={saleId}>
+                    <ListingCard
+                      sale={sale}
+                      returnTo="/favoris"
+                      locked={false}
+                      analysisLocked={!isAnalysis}
+                      freeUnlockAvailable={freeUnlockAvailable}
+                      active={false}
+                      onHover={NOOP}
+                      onSelect={NOOP}
+                      aiReviewProjections={aiReviewBySaleId[saleId]}
+                      aiReviewStatus={aiReviewStatus}
+                      favoriteScope={user?.id ?? null}
+                      initialFavorite
+                      onFavoriteChange={handleFavoriteChange}
+                    />
+                    <FavoriteDossierLine
+                      favorite={favorite}
+                      className="px-(--page-gutter) pb-4 sm:pl-[calc(var(--page-gutter)+214px)]"
+                    />
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
-          {shownPanel === "favoris" ? (
-            <div id="favorites-panel" role="tabpanel" aria-labelledby="favorites-tab">
-              <h2 className="sr-only">Mes favoris</h2>
-              <p className="max-w-2xl text-ink-soft">
-                Retrouvez ici les ventes que vous avez ajoutées aux favoris, sur tous vos appareils.
-                L’offre Découverte permet {PLAN_LIMITS.decouverte.favoriteSales} favoris ; l’offre
-                Analyse n’a pas de limite.
-                {quota}
-              </p>
-              {data.favorites.length + postponed.length === 0 ? (
-                <div className="mt-4">
-                  <NothingYet title="Aucun favori pour le moment" />
-                </div>
-              ) : null}
-              {data.favorites.length > 0 ? (
-                <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {data.favorites.map((favorite) => {
-                    const { saleId, sale } = favorite;
-                    return (
-                      <li key={saleId} className="min-w-0">
-                        <ListingCard
-                          sale={sale}
-                          returnTo="/favoris"
-                          locked={false}
-                          analysisLocked={!isAnalysis}
-                          freeUnlockAvailable={freeUnlockAvailable}
-                          active={false}
-                          onHover={NOOP}
-                          onSelect={NOOP}
-                          aiReviewProjections={aiReviewBySaleId[saleId]}
-                          aiReviewStatus={aiReviewStatus}
-                          favoriteScope={user?.id ?? null}
-                          initialFavorite
-                          onFavoriteChange={handleFavoriteChange}
-                        />
-                        <FavoriteDossierLine favorite={favorite} />
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {postponed.length > 0 ? (
-                <ul className="mt-4 grid gap-4 lg:grid-cols-2">
-                  {postponed.map((sale) => (
-                    <li key={sale.saleId} className="min-w-0">
-                      <KeptSaleCard sale={sale} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+          {postponed.length > 0 ? (
+            <ul className="mx-(--page-gutter) divide-y divide-rule border-b border-rule">
+              {postponed.map((sale) => (
+                <li key={sale.saleId} className="py-7">
+                  <KeptSaleCard sale={sale} />
+                </li>
+              ))}
+            </ul>
           ) : null}
-        </>
+        </div>
       ) : null}
-      {!waiting && !empty ? (
-        <>
-          <SearchMoreLink className="mt-6 sm:hidden" />
-          <MonDemarrage className="mt-8" />
-        </>
-      ) : null}
-      {data && (data.favorites.length > 0 || data.withdrawnSales?.length) ? (
-        <FavoriteSaleChanges
-          userId={user?.id}
-          favorites={data.favorites}
-          withdrawnSales={data.withdrawnSales}
-          isAnalysis={isAnalysis}
-          aiReviewBySaleId={aiReviewBySaleId}
-          aiReviewStatus={aiReviewStatus}
-        />
-      ) : null}
-      {/* Ventes suivies dont la date est passée : encore gardées, puis en instantané 6 mois au plus. */}
-      {waiting ? null : <PastFollowedSales kept={passed} />}
-      {data?.unavailableSaleIds?.length ? (
-        <section className="mt-10">
-          <h2 className="font-display text-2xl font-semibold">Annonces retirées du catalogue</h2>
-          <p className="mt-1 text-sm text-ink-soft">
-            Ces ventes ne sont plus publiées. Retirez-les pour libérer une place de favori.
-            {quota}
-          </p>
-          <ul className="mt-4 grid gap-3">
-            {data.unavailableSaleIds.map((saleId) => (
-              <li key={saleId}>
-                <WithdrawnSaleCard
-                  saleId={saleId}
-                  sale={data.withdrawnSales?.find((sale) => sale.saleId === saleId)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {waiting ? null : (
-        <nav aria-labelledby="see-also-title" className="mt-10">
-          <h2 id="see-also-title" className="font-display text-2xl font-semibold">
-            Voir aussi
-          </h2>
-          <ul className="mt-1 flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-6">
-            {seeAlso.map(({ href, label }) => (
-              <li key={href}>
-                <Link
-                  href={href}
-                  className="inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"
-                >
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      <p className="mt-10 text-sm text-ink-soft">
-        Pour être prévenu de nouvelles ventes, créez une{" "}
-        <Link href="/alertes" className="font-semibold text-gold-text underline">
-          alerte
-        </Link>
-        .
-      </p>
-    </PageShell>
+
+      <div className="grid gap-y-14 px-(--page-gutter) pt-14 pb-20 lg:gap-y-20 lg:pt-20 lg:pb-28">
+        {!waiting && !empty ? (
+          <>
+            <Link
+              href="/sales"
+              className={buttonClasses({
+                variant: "primary",
+                size: "lg",
+                className: "justify-self-start sm:hidden",
+              })}
+            >
+              {SEARCH_MORE_LABEL}
+            </Link>
+            <MonDemarrage className="border-b-0 pb-0" />
+          </>
+        ) : null}
+        {data && (data.favorites.length > 0 || data.withdrawnSales?.length) ? (
+          <FavoriteSaleChanges
+            userId={user?.id}
+            favorites={data.favorites}
+            withdrawnSales={data.withdrawnSales}
+            isAnalysis={isAnalysis}
+            aiReviewBySaleId={aiReviewBySaleId}
+            aiReviewStatus={aiReviewStatus}
+          />
+        ) : null}
+        {/* Ventes suivies dont la date est passée : encore gardées, puis en instantané 6 mois au plus. */}
+        {waiting ? null : <PastFollowedSales kept={passed} />}
+        {data?.unavailableSaleIds?.length ? (
+          <SplitSection
+            id="withdrawn-sales-title"
+            title="Annonces retirées du catalogue"
+            className="pb-0 lg:pb-0"
+          >
+            <p className="text-ink-soft">
+              Ces ventes ne sont plus publiées. Retirez-les pour libérer une place de favori.
+              {quota}
+            </p>
+            <ul className="mt-7 divide-y divide-rule border-y border-rule">
+              {data.unavailableSaleIds.map((saleId) => (
+                <li key={saleId} className="py-5">
+                  <WithdrawnSaleCard
+                    saleId={saleId}
+                    sale={data.withdrawnSales?.find((sale) => sale.saleId === saleId)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </SplitSection>
+        ) : null}
+        {waiting ? null : (
+          <nav
+            aria-labelledby="see-also-title"
+            className="grid gap-x-20 gap-y-5 border-t border-rule pt-10 lg:grid-cols-[1fr_1.25fr]"
+          >
+            <h2 id="see-also-title" className="title-row">
+              Voir aussi
+            </h2>
+            <ul className="border-b border-rule">
+              {seeAlso.map(({ href, label }) => (
+                <li key={href}>
+                  <Link href={href} className="ruled-link">
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        <p className="text-ink-soft">
+          Pour être prévenu de nouvelles ventes, créez une{" "}
+          <Link
+            href="/alertes"
+            className="font-semibold text-brand-navy underline underline-offset-4"
+          >
+            alerte
+          </Link>
+          .
+        </p>
+      </div>
+    </main>
   );
 }

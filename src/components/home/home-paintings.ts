@@ -21,12 +21,15 @@ export type HomePaintingName =
   | "retable-quartier"
   | "retable-alertes"
   | "balance"
+  | "balance-pesee"
   | "06-bougies"
   | "flamme"
   | "audience"
   | "audience-salle"
+  | "audience-regards"
   | "08-cle"
   | "cle"
+  | "cle-tendue"
   | "09-frise";
 
 /** Fichier d'origine d'une peinture. */

@@ -31,8 +31,8 @@ export function AlertEmailRecapToggle({
   return (
     <label className={className}>
       <span>
-        <span className="block font-semibold text-foreground">{consentText.label}</span>
-        <span className="block text-xs text-muted-foreground">
+        <span className="block font-semibold">{consentText.label}</span>
+        <span className="mt-1 block text-sm text-ink-soft">
           {emailEnabled
             ? hasAnalysisAccess
               ? "Consentement actif"
@@ -55,7 +55,7 @@ export function AlertEmailRecapToggle({
               : { alertEmailEnabled: false, consentSource: "settings" },
           )
         }
-        className="h-4 w-4 accent-[var(--gold)]"
+        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
       />
     </label>
   );

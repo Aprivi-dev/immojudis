@@ -1,8 +1,9 @@
 import Link from "next/link";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import CheckCircle2 from "lucide-react/dist/esm/icons/check-circle-2.js";
+import { PageHeader } from "@/components/PageShell";
+import { Breadcrumb } from "@/components/Breadcrumb";
+import { ReadingAnswer, ReadingLayout } from "@/components/reading/ReadingLayout";
 import { SaleTypesOverview } from "@/components/SaleTypesOverview";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
+import { buttonClasses } from "@/components/ui/primitives";
 import {
   DEPARTMENT_PAGES_PATH,
   departmentFromCode,
@@ -421,203 +422,135 @@ const FAQ_JSON_LD = {
 
 export function ResourcesPage() {
   return (
-    <main id="contenu" className="liquid-page min-h-screen bg-background pb-24 text-foreground">
+    <main id="contenu" data-flush-footer>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdString(FAQ_JSON_LD) }}
       />
 
-      <article className="mx-auto max-w-5xl px-4 pt-10 sm:px-6">
-        <Link
-          href="/ressources"
-          className="mb-6 inline-flex text-sm text-gold-text underline underline-offset-4"
-        >
-          ← Tous les articles du blog
-        </Link>
-        {/* ── Hero ─────────────────────────────────────────────────────── */}
-        <header className="glass-shell rounded-lg p-6 sm:p-9">
-          <p className="text-xs font-semibold text-gold-text">
-            Immojudis · Ressources ventes judiciaires
-          </p>
-          <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.08] text-foreground sm:text-5xl md:text-6xl">
-            Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant
-            d'enchérir
-          </h1>
-          <p
-            data-guide-in-brief
-            className="mt-5 max-w-2xl rounded-lg border-l-4 border-gold bg-gold/[0.07] px-5 py-4 text-base leading-relaxed text-foreground"
-          >
-            <strong>En bref</strong> {GUIDE_IN_BRIEF}
-          </p>
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Les ventes aux enchères judiciaires immobilières se tiennent au tribunal, sous le
-            contrôle d'un juge. Acheter un bien lors d'une vente immobilière judiciaire peut être
-            une opportunité. Mais ce n'est jamais un achat immobilier classique. Avant d'enchérir,
-            il faut comprendre la procédure, lire les pièces, évaluer les risques, intégrer les
-            frais et fixer une limite à ne pas dépasser.
-          </p>
-          <p className="mt-4 text-xs text-muted-foreground">
-            Mis à jour le{" "}
-            <time dateTime={GUIDE_LAST_UPDATED}>{formatNumericDate(GUIDE_LAST_UPDATED)}</time>
-            <span aria-hidden> · </span>
-            <span data-reading-time>Temps de lecture : environ {GUIDE_READING_MINUTES} min</span>
-          </p>
+      <article>
+        <PageHeader
+          breadcrumb={
+            <Breadcrumb
+              trail={[{ label: "Ressources", href: "/ressources" }]}
+              current="Ventes immobilières judiciaires"
+            />
+          }
+          title="Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant d'enchérir"
+          description={
+            <p>
+              Les ventes aux enchères judiciaires immobilières se tiennent au tribunal, sous le
+              contrôle d'un juge. Acheter un bien lors d'une vente immobilière judiciaire peut être
+              une opportunité. Mais ce n'est jamais un achat immobilier classique. Avant d'enchérir,
+              il faut comprendre la procédure, lire les pièces, évaluer les risques, intégrer les
+              frais et fixer une limite à ne pas dépasser.
+            </p>
+          }
+          meta={
+            <>
+              Mis à jour le{" "}
+              <time dateTime={GUIDE_LAST_UPDATED}>{formatNumericDate(GUIDE_LAST_UPDATED)}</time>
+              <span aria-hidden> · </span>
+              <span data-reading-time>Temps de lecture : environ {GUIDE_READING_MINUTES} min</span>
+            </>
+          }
+        />
+        <ReadingAnswer title="En bref">{GUIDE_IN_BRIEF}</ReadingAnswer>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            <IntroCard title="Annonces centralisées">
+        <div className="px-(--page-gutter) pt-14 lg:pt-20">
+          <div className="grid gap-x-14 gap-y-8 md:grid-cols-3">
+            <IntroPoint title="Annonces centralisées">
               Repérez les ventes judiciaires à venir par localisation, tribunal, type de bien, date
               d'audience et mise à prix.
-            </IntroCard>
-            <IntroCard title="Analyse du dossier">
+            </IntroPoint>
+            <IntroPoint title="Analyse du dossier">
               Identifiez les éléments clés : occupation, cahier des conditions de vente,
               diagnostics, frais, travaux et contraintes.
-            </IntroCard>
-            <IntroCard title="Enchère plafond">
+            </IntroPoint>
+            <IntroPoint title="Enchère plafond">
               Décidez avec méthode grâce à une approche en coût complet, intégrant les frais, les
               risques et la valeur de marché.
-            </IntroCard>
+            </IntroPoint>
           </div>
-        </header>
+          <GuideActions id="actions-debut" />
+        </div>
 
-        <GuideActions id="actions-debut" />
+        <ReadingLayout contents={{ label: "Sommaire", title: "Sommaire", items: TOC }}>
+          <section aria-labelledby="definitions-en-bref">
+            <h2 id="definitions-en-bref">Enchères judiciaires&nbsp;: définitions en bref</h2>
+            <dl>
+              {BRIEF_DEFINITION_TERMS.map((term) => {
+                const entry = LEXIQUE.find((item) => item.term === term);
+                if (!entry) return null;
+                return (
+                  <div key={term}>
+                    <dt>
+                      <a href={`#${lexiqueAnchor(term)}`}>{entry.term}</a>
+                    </dt>
+                    <dd>{entry.def}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p className="text-note text-ink-soft">
+              Extraits du <a href="#lexique">lexique</a> ci-dessous, qui reprend tous les termes.
+            </p>
+          </section>
 
-        {/* ── Définitions en bref ──────────────────────────────────────── */}
-        <section
-          aria-labelledby="definitions-en-bref"
-          className="liquid-panel mt-6 rounded-lg p-5 sm:p-6"
-        >
-          <h2 id="definitions-en-bref" className="font-display text-xl text-foreground">
-            Enchères judiciaires : définitions en bref
-          </h2>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-            {BRIEF_DEFINITION_TERMS.map((term) => {
-              const entry = LEXIQUE.find((item) => item.term === term);
-              if (!entry) return null;
-              return (
-                <div key={term}>
-                  <dt className="text-sm font-semibold text-foreground">
-                    <a
-                      href={`#${lexiqueAnchor(term)}`}
-                      className="underline-offset-4 hover:text-gold-text hover:underline"
-                    >
-                      {entry.term}
-                    </a>
-                  </dt>
-                  <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    {entry.def}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Extraits du{" "}
-            <a href="#lexique" className="text-gold-text underline underline-offset-4">
-              lexique
-            </a>{" "}
-            ci-dessous, qui reprend tous les termes.
-          </p>
-        </section>
-
-        {/* ── Frise de la procédure ────────────────────────────────────── */}
-        <section
-          aria-labelledby="frise-procedure"
-          className="liquid-panel mt-6 rounded-lg p-5 sm:p-6"
-        >
-          <h2 id="frise-procedure" className="font-display text-xl text-foreground">
-            La vente à la barre du tribunal en 5 étapes
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Cette frise décrit une saisie immobilière jugée au tribunal. Chez un notaire ou pour une
-            vente de l’État, les règles diffèrent : voir{" "}
-            <a
-              href="#differences"
-              className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-            >
-              «&nbsp;Tribunal, notaire ou État : quelle différence&nbsp;?&nbsp;»
-            </a>
-            .
-          </p>
-          <ol className="mt-4 grid list-none gap-3 p-0 lg:grid-cols-5 lg:gap-4">
-            {PROCEDURE_STEPS.map((step, index) => (
-              <li
-                key={step.title}
-                className="liquid-panel-soft flex gap-3 rounded-lg p-4 lg:flex-col"
-              >
-                <span
-                  aria-hidden
-                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gold text-xs font-semibold text-brand-navy"
+          <section aria-labelledby="frise-procedure">
+            <h2 id="frise-procedure">La vente à la barre du tribunal en 5 étapes</h2>
+            <p>
+              Cette frise décrit une saisie immobilière jugée au tribunal. Chez un notaire ou pour
+              une vente de l’État, les règles diffèrent : voir{" "}
+              <a href="#differences">
+                «&nbsp;Tribunal, notaire ou État : quelle différence&nbsp;?&nbsp;»
+              </a>
+              .
+            </p>
+            <ol className="mt-9 max-w-none gap-x-7 gap-y-8 xl:grid-cols-5">
+              {PROCEDURE_STEPS.map((step, index) => (
+                <li
+                  key={step.title}
+                  className="relative grid content-start gap-x-5 border-t border-rule pt-5 before:absolute before:-top-1 before:left-0 before:size-2 before:bg-gold max-xl:grid-cols-[2.5rem_minmax(0,1fr)]"
                 >
-                  {index + 1}
-                </span>
-                <div>
-                  <a
-                    href={step.href}
-                    className="text-base font-semibold text-foreground underline-offset-4 hover:text-gold-text hover:underline"
-                  >
-                    {step.title}
-                  </a>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{step.text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
+                  <StepNumber>{index + 1}</StepNumber>
+                  <div>
+                    <a href={step.href}>{step.title}</a>
+                    <p className="mt-2 text-note leading-relaxed text-ink-soft">{step.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-        {/* ── Sommaire ─────────────────────────────────────────────────── */}
-        <nav aria-labelledby="sommaire" className="liquid-panel mt-6 rounded-lg p-5 sm:p-6">
-          <h2 id="sommaire" className="font-display text-xl text-foreground">
-            Sommaire
-          </h2>
-          <ul className="mt-4 grid gap-x-8 gap-y-2 sm:grid-cols-2">
-            {TOC.map((item) => (
-              <li key={item.href}>
-                <a
-                  href={item.href}
-                  className="text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-gold-text hover:underline"
-                >
-                  {item.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        {/* ── Corps ────────────────────────────────────────────────────── */}
-        <div className="mt-10 space-y-2">
           <Section id="differences" title="Tribunal, notaire ou État : quelle différence ?">
-            <P>
+            <p>
               Immojudis ne se limite pas aux ventes au tribunal. Le catalogue rassemble les ventes
               judiciaires et les enchères notariales référencées ; les ventes domaniales disposent
               aussi de leur catégorie, selon les annonces disponibles.
-            </P>
-            <SaleTypesOverview detailed />
-            <div className="mt-5 rounded-md border border-brand-navy/15 bg-white p-5">
-              <h3 className="font-semibold text-brand-navy">
-                Trois informations à ne pas confondre
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-brand-navy/80">
-                <li>
-                  <strong>L’organisateur :</strong> tribunal, office notarial ou organisme de
-                  l’État.
-                </li>
-                <li>
-                  <strong>Le cadre juridique :</strong> saisie, partage judiciaire, liquidation ou
-                  vente volontaire, selon le dossier.
-                </li>
-                <li>
-                  <strong>La participation :</strong> sur place, en ligne ou les deux. « En ligne »
-                  n’est pas un type de vente.
-                </li>
-              </ul>
-            </div>
-            <P>
+            </p>
+            <SaleTypesOverview />
+            <h3>Trois informations à ne pas confondre</h3>
+            <ul>
+              <li>
+                <strong>L’organisateur :</strong> tribunal, office notarial ou organisme de l’État.
+              </li>
+              <li>
+                <strong>Le cadre juridique :</strong> saisie, partage judiciaire, liquidation ou
+                vente volontaire, selon le dossier.
+              </li>
+              <li>
+                <strong>La participation :</strong> sur place, en ligne ou les deux. « En ligne »
+                n’est pas un type de vente.
+              </li>
+            </ul>
+            <p>
               Toutes les enchères ne sont donc pas judiciaires. Inversement, une vente organisée par
               un notaire peut avoir une origine judiciaire. Les règles de représentation, de
               garantie, de financement et de paiement doivent être vérifiées dans les conditions
               propres à la vente.
-            </P>
-            <P>
+            </p>
+            <p>
               Sources officielles :{" "}
               <Ext href="https://www.justice.fr/fiche/saisie-immobiliere">
                 Justice.fr — saisie immobilière
@@ -631,78 +564,78 @@ export function ResourcesPage() {
                 Ministère de l’Économie — ventes publiques
               </Ext>
               .
-            </P>
-            <P>La suite de ce guide détaille les ventes judiciaires à la barre du tribunal.</P>
+            </p>
+            <p>La suite de ce guide détaille les ventes judiciaires à la barre du tribunal.</p>
             <TerritoryLinks lead="Pour voir les ventes référencées, quel que soit leur organisateur, par territoire :" />
           </Section>
 
           <Section id="definition" title="Qu'est-ce qu'une vente immobilière judiciaire ?">
-            <P>
+            <p>
               Une vente immobilière judiciaire est une vente aux enchères d'un bien immobilier
               organisée dans un cadre judiciaire. Ce guide traite des ventes à la barre du tribunal,
               sous le contrôle du juge ; certaines ventes d’origine judiciaire sont organisées par
               un notaire.
-            </P>
-            <P>
+            </p>
+            <p>
               Selon les annonces, on parle aussi de ventes aux enchères judiciaires immobilières,
               d'enchères judiciaires, de ventes à la barre du tribunal ou de ventes par adjudication
               : ces expressions désignent la même vente.
-            </P>
-            <P>
+            </p>
+            <p>
               Le bien est attribué au plus offrant. Cette attribution s'appelle l'adjudication.
               L'acheteur qui remporte l'enchère devient l'adjudicataire, sous réserve notamment de
               l'absence de surenchère dans le délai légal.
-            </P>
-            <P>
+            </p>
+            <p>
               Les ventes judiciaires peuvent concerner de nombreux types de biens : appartement,
               maison, immeuble, local commercial, terrain, cave, parking, garage, lot de copropriété
               ou actif immobilier issu d'une procédure collective.
-            </P>
-            <P>
+            </p>
+            <p>
               Contrairement à une vente classique, l'acheteur ne signe pas un compromis avec un
               vendeur. Il participe à une procédure encadrée, avec des règles strictes, des délais
               courts et des conséquences importantes en cas de mauvaise préparation.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour consulter le cadre général de la saisie immobilière, vous pouvez vous référer à
               la page officielle de Service-Public :{" "}
               <Ext href="https://www.service-public.gouv.fr/particuliers/vosdroits/F16987">
                 Saisie immobilière – Service-Public.fr
               </Ext>
               .
-            </P>
+            </p>
           </Section>
 
           <Section id="origine" title="Pourquoi un bien est-il vendu aux enchères judiciaires ?">
-            <P>
+            <p>
               Un bien immobilier peut être vendu judiciairement dans plusieurs situations. La plus
               connue est la saisie immobilière. Lorsqu'un débiteur ne paie pas sa dette, un
               créancier peut engager une procédure visant à faire vendre le bien afin de récupérer
               tout ou partie des sommes dues.
-            </P>
-            <P>
+            </p>
+            <p>
               Une vente judiciaire peut aussi intervenir dans le cadre d'une liquidation judiciaire,
               d'un partage judiciaire entre indivisaires, d'une succession conflictuelle, d'un
               divorce ou d'une décision de justice ordonnant la vente d'un immeuble.
-            </P>
-            <P>
+            </p>
+            <p>
               Dans tous les cas, l'acheteur doit comprendre que la vente est liée à une procédure.
               Cela explique la présence du tribunal, des avocats, du greffe, du commissaire de
               justice et de documents juridiques spécifiques.
-            </P>
+            </p>
           </Section>
 
           <Section id="immojudis" title="Immojudis : décider avant d'enchérir">
-            <P>
+            <p>
               Immojudis est conçu pour les acheteurs qui veulent aller plus loin qu'une simple
               annonce. Une annonce de vente judiciaire donne des informations de base : adresse du
               bien, mise à prix, date d'audience, tribunal compétent, avocat poursuivant, modalités
               de visite. Mais elle ne suffit pas pour décider.
-            </P>
-            <P>
+            </p>
+            <p>
               Ce qui compte réellement, c'est l'analyse du dossier. Immojudis aide à structurer
               cette analyse autour de plusieurs questions essentielles.
-            </P>
+            </p>
             <Checklist
               items={[
                 "Le bien est-il libre ou occupé ?",
@@ -725,76 +658,76 @@ export function ResourcesPage() {
             id="recherche"
             title="Où trouver les ventes aux enchères judiciaires immobilières ?"
           >
-            <P>
+            <p>
               Les ventes immobilières judiciaires font l'objet de publicités obligatoires. Elles
               peuvent être publiées dans des journaux d'annonces légales, affichées au tribunal,
               relayées par des avocats, par certains sites spécialisés ou par des plateformes de
               référencement.
-            </P>
-            <P>
+            </p>
+            <p>
               En pratique, l'information est souvent fragmentée. Une vente peut être connue
               localement, mais difficile à repérer pour un acheteur qui surveille plusieurs
               départements ou plusieurs tribunaux.
-            </P>
-            <P>
+            </p>
+            <p>
               Immojudis centralise les annonces et facilite la recherche par critères :
               localisation, tribunal, date d'audience, type de bien, mise à prix, surface,
               occupation ou niveau de risque.
-            </P>
-            <P>
+            </p>
+            <p>
               L'objectif est de permettre une veille efficace sur les ventes judiciaires à venir,
               sans perdre de temps à consulter manuellement des sources dispersées.
-            </P>
-            <P>
+            </p>
+            <p>
               Notre article{" "}
               <ArticleLink slug="ou-trouver-ventes-encheres-judiciaires-immobilieres">
                 Où trouver les annonces de ventes aux enchères judiciaires immobilières
               </ArticleLink>{" "}
               détaille chaque source d'annonces, ce qu'un avis de vente contient et le calendrier de
               sa parution.
-            </P>
+            </p>
             <TerritoryLinks lead="Pour parcourir les ventes à venir par territoire :" />
           </Section>
 
           <Section id="deroulement" title="Comment se déroule une vente immobilière judiciaire ?">
-            <P>
+            <p>
               La vente immobilière judiciaire se déroule en trois temps : l'analyse avant la vente,
               l'audience d'adjudication, puis les formalités après l'enchère.
-            </P>
+            </p>
             <KeyPoints part="déroulement" items={KEY_POINTS.deroulement} />
 
-            <SubTitle>1. Avant la vente : analyser le dossier</SubTitle>
-            <P>
+            <h3>1. Avant la vente : analyser le dossier</h3>
+            <p>
               La phase préparatoire est la plus importante. C'est avant l'audience que se prépare la
               décision d'enchérir.
-            </P>
+            </p>
 
-            <SubTitle>Lire l'annonce de vente</SubTitle>
-            <P>
+            <h3>Lire l'annonce de vente</h3>
+            <p>
               L'annonce permet d'identifier rapidement le bien et les principales informations
               pratiques : adresse, désignation sommaire, mise à prix, date et heure d'audience,
               tribunal, avocat poursuivant, visites, références du dossier.
-            </P>
-            <P>
+            </p>
+            <p>
               La mise à prix doit être interprétée avec prudence. Elle correspond au prix de départ
               des enchères, pas à la valeur de marché du bien. Une mise à prix faible peut attirer
               de nombreux enchérisseurs. Elle peut aussi traduire des contraintes : occupation,
               travaux lourds, procédure complexe, faible liquidité ou incertitude juridique.
-            </P>
+            </p>
 
-            <SubTitle>Consulter le cahier des conditions de vente</SubTitle>
-            <P>
+            <h3>Consulter le cahier des conditions de vente</h3>
+            <p>
               Le cahier des conditions de vente est le document central d'une vente judiciaire. Il
               décrit le bien, les conditions de la vente, l'origine de propriété, les éventuelles
               servitudes, les inscriptions, les diagnostics, la situation d'occupation, les
               informations d'urbanisme, les frais et les règles applicables à l'adjudication.
-            </P>
-            <P>
+            </p>
+            <p>
               Il peut être consulté au greffe du tribunal judiciaire ou auprès de l'avocat
               poursuivant. Dans certains dossiers, des extraits ou documents associés peuvent être
               accessibles en ligne.
-            </P>
-            <P>
+            </p>
+            <p>
               Immojudis accorde une importance particulière à ce document, car il contient souvent
               les informations qui changent complètement la lecture d'une opportunité : bail en
               cours, occupation incertaine, procédure d'expulsion à prévoir, servitude, copropriété
@@ -802,36 +735,36 @@ export function ResourcesPage() {
               d’utiliser le bien et d’en percevoir les loyers) ou charges particulières. Pour une
               copropriété, repérez aussi les tantièmes, c’est-à-dire la part de parties communes
               attachée à chaque lot, qui sert notamment à répartir les charges.
-            </P>
-            <P>
+            </p>
+            <p>
               Notre article{" "}
               <ArticleLink slug="cahier-des-conditions-de-vente">
                 Lire un cahier des conditions de vente
               </ArticleLink>{" "}
               détaille la lecture rubrique par rubrique.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour consulter les textes applicables à la vente par adjudication, vous pouvez vous
               référer à Légifrance :{" "}
               <Ext href="https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000025024948/LEGISCTA000025939111/">
                 Code des procédures civiles d'exécution – Vente par adjudication
               </Ext>
               .
-            </P>
+            </p>
 
-            <SubTitle>Étudier l'occupation du bien</SubTitle>
-            <P>
+            <h3>Étudier l'occupation du bien</h3>
+            <p>
               L'occupation est l'un des points les plus sensibles. Un bien peut être libre, loué,
               occupé par son propriétaire, occupé par un tiers, ou faire l'objet d'une situation peu
               claire.
-            </P>
-            <P>
+            </p>
+            <p>
               L'impact est majeur : délai de prise de possession, possibilité de louer, coût d'une
               procédure, baisse de valeur, stratégie de revente ou de travaux. Un appartement occupé
               avec un bail opposable (un droit que l’acheteur doit respecter) ne se valorise pas
               comme un appartement libre.
-            </P>
-            <P>
+            </p>
+            <p>
               Le jugement d’adjudication constitue un titre d’expulsion contre le débiteur saisi
               (art. L. 322-13 du Code des procédures civiles d’exécution). L’adjudicataire peut
               aussi l’invoquer contre les occupants de son chef qui n’ont aucun droit opposable,
@@ -842,82 +775,77 @@ export function ResourcesPage() {
                 Acheter un bien occupé aux enchères
               </ArticleLink>
               .
-            </P>
-            <P>
+            </p>
+            <p>
               Avant toute enchère, il faut donc vérifier précisément la situation d'occupation dans
               les pièces du dossier, et ne pas se contenter d'une simple mention dans l'annonce.
-            </P>
+            </p>
 
-            <SubTitle id="visite">Visiter le bien</SubTitle>
-            <P>
+            <h3 id="visite">Visiter le bien</h3>
+            <p>
               Les visites sont généralement organisées avant l'audience, sur un ou plusieurs
               créneaux. Elles sont souvent collectives et encadrées par un commissaire de justice.
-            </P>
-            <P>
+            </p>
+            <p>
               Les photos et descriptifs ne remplacent pas la visite. Lors de la visite, il faut
               observer l'état général, les travaux visibles, les installations, les traces
               d'humidité, la luminosité, les accès, les parties communes, le voisinage immédiat et
               les contraintes pratiques.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour les biens à rénover, il peut être utile de se faire accompagner par un
               professionnel du bâtiment. Une estimation trop optimiste des travaux peut transformer
               une enchère intéressante en mauvaise opération.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour mieux comprendre le rôle des commissaires de justice, vous pouvez consulter le
               site institutionnel de la profession :{" "}
               <Ext href="https://commissaire-justice.fr/">
                 Chambre nationale des commissaires de justice
               </Ext>
               .
-            </P>
+            </p>
 
-            <SubTitle>Évaluer le marché local</SubTitle>
-            <P>
+            <h3>Évaluer le marché local</h3>
+            <p>
               Une vente judiciaire doit être comparée au marché réel. La bonne question n'est pas :
               « la mise à prix est-elle basse ? » mais : « à quel prix total ce bien reste-t-il
               intéressant, compte tenu des frais, travaux et risques ? »
-            </P>
-            <P>
+            </p>
+            <p>
               Pour une vue d’ensemble, l’
-              <Link
-                href={OBSERVATORY_PATH}
-                className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-              >
-                {OBSERVATORY_TITLE}
-              </Link>{" "}
-              compare, année par année, le prix au m² des logements adjugés à celui des ventes
-              ordinaires de la même commune. Ces chiffres ne disent rien du prix d’une vente donnée.
-            </P>
-            <P>
+              <Link href={OBSERVATORY_PATH}>{OBSERVATORY_TITLE}</Link> compare, année par année, le
+              prix au m² des logements adjugés à celui des ventes ordinaires de la même commune. Ces
+              chiffres ne disent rien du prix d’une vente donnée.
+            </p>
+            <p>
               Immojudis raisonne en coût complet. Le prix d'adjudication n'est qu'un élément du
               calcul. Il faut ajouter les frais préalables (ou frais taxés, dont le juge a fixé le
               montant), droits de mutation, émoluments (la rémunération tarifée des avocats),
               honoraires d’avocat, frais de publication, débours (les sommes que l’avocat avance
               pour votre compte), travaux, charges, portage (intérêts, taxe foncière et charges tant
               que le bien ne rapporte rien), financement et marge de sécurité.
-            </P>
-            <P>
+            </p>
+            <p>
               Cette approche permet de fixer une enchère plafond rationnelle avant l’audience. Voir{" "}
               <ArticleLink slug="prix-plafond-encheres-immobilieres">
                 Fixer son enchère plafond : raisonner par le coût complet avant d’enchérir
               </ArticleLink>
               .
-            </P>
+            </p>
 
-            <SubTitle>Préparer le financement</SubTitle>
-            <P>
+            <h3>Préparer le financement</h3>
+            <p>
               L'achat aux enchères judiciaires ne fonctionne pas comme une vente classique avec
               condition suspensive d'obtention de prêt. Si vous remportez l'enchère, vous êtes
               engagé.
-            </P>
-            <P>
+            </p>
+            <p>
               Il est donc nécessaire de sécuriser son financement avant l'audience : accord bancaire
               solide, apport disponible, capacité à payer les frais et délai de déblocage compatible
               avec les exigences de la procédure.
-            </P>
-            <P>
+            </p>
+            <p>
               Un refus de prêt après adjudication ne permet pas de se désengager simplement. Le
               défaut de paiement entraîne la remise en vente du bien et peut coûter la garantie
               versée avant l’audience ainsi que la différence de prix (art. L. 322-12 et R. 322-41).
@@ -926,27 +854,27 @@ export function ResourcesPage() {
                 Financer un achat aux enchères : prêt, délais, pas de condition suspensive
               </ArticleLink>
               .
-            </P>
+            </p>
 
-            <SubTitle>Être représenté par un avocat</SubTitle>
-            <P>
+            <h3>Être représenté par un avocat</h3>
+            <p>
               Pour enchérir lors d'une vente immobilière judiciaire, l'acheteur doit être représenté
               par un avocat inscrit au barreau du tribunal compétent, qui ne peut porter qu’un seul
               mandat (art. R. 322-40). L’acheteur ne porte pas lui-même les enchères.
-            </P>
-            <P>
+            </p>
+            <p>
               Avant l'audience, l'avocat prépare le pouvoir d'enchérir, vérifie les garanties
               financières, porte les enchères à la barre et accompagne l'adjudicataire dans les
               formalités après la vente.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour trouver un avocat ou vérifier les informations institutionnelles relatives à la
               profession, vous pouvez consulter le site du Conseil national des barreaux :{" "}
               <Ext href="https://www.cnb.avocat.fr/">Conseil national des barreaux</Ext>.
-            </P>
+            </p>
 
-            <SubTitle id="garanties">Prévoir les garanties et frais avant l'audience</SubTitle>
-            <P>
+            <h3 id="garanties">Prévoir les garanties et frais avant l'audience</h3>
+            <p>
               Avant de porter les enchères, l’avocat se fait remettre par son client, contre
               récépissé, une garantie : une caution bancaire irrévocable ou un chèque de banque
               représentant 10&nbsp;% de la mise à prix, avec un minimum de 3&#8239;000&nbsp;€. C’est
@@ -954,33 +882,33 @@ export function ResourcesPage() {
               des conditions de vente précise seulement à l’ordre de qui le chèque est rédigé
               (séquestre ou Caisse des dépôts). Pour un immeuble d’habitation, l’avocat reçoit aussi
               une attestation sur l’honneur (art. R. 322-41-1).
-            </P>
-            <P>
+            </p>
+            <p>
               Ces éléments doivent être préparés avant l’audience. Sans dossier complet, l’avocat ne
               pourra pas porter les enchères. La garantie est restituée à l’enchérisseur qui ne
               gagne pas.
-            </P>
-            <P>
+            </p>
+            <p>
               Le détail des autres frais doit être demandé à l’avocat. Il est indispensable de les
               intégrer dans l’enchère plafond (voir la section « Quels frais prévoir ? » plus bas).
-            </P>
+            </p>
 
-            <SubTitle id="audience">2. Le jour de l'audience : enchérir au tribunal</SubTitle>
-            <P>
+            <h3 id="audience">2. Le jour de l'audience : enchérir au tribunal</h3>
+            <p>
               L'audience d'adjudication se tient au tribunal judiciaire. Elle est publique, mais les
               enchères sont portées par les avocats.
-            </P>
-            <P>
+            </p>
+            <p>
               Le juge rappelle la vente, la mise à prix et les éléments essentiels du dossier. Les
               avocats portent ensuite les enchères pour leurs clients. Chaque enchère engage
               l'enchérisseur.
-            </P>
-            <P>
+            </p>
+            <p>
               Les enchères sont arrêtées lorsque quatre-vingt-dix secondes se sont écoulées depuis
               la dernière : celle-ci emporte l’adjudication (art. R. 322-45). Le dernier
               enchérisseur est déclaré adjudicataire.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour un premier achat, il peut être utile d'assister à une audience sans enchérir.
               Cela permet de comprendre le rythme, la procédure, le rôle des avocats et l'ambiance
               de la salle de vente. Voir{" "}
@@ -988,15 +916,15 @@ export function ResourcesPage() {
                 Le jour de l’audience : déroulé et rôle de l’avocat
               </ArticleLink>
               .
-            </P>
+            </p>
 
-            <SubTitle id="apres-adjudication">
+            <h3 id="apres-adjudication">
               3. Après l'adjudication : surenchère, paiement et propriété
-            </SubTitle>
-            <P>
+            </h3>
+            <p>
               Remporter l'audience ne signifie pas toujours que l'achat est immédiatement définitif.
-            </P>
-            <P>
+            </p>
+            <p>
               Après l’adjudication, une surenchère peut être formée dans le délai légal de dix
               jours. Elle doit respecter les conditions prévues par les textes, notamment être
               déposée par acte d’avocat au greffe du juge de l’exécution et porter sur au moins un
@@ -1023,19 +951,19 @@ export function ResourcesPage() {
               clause de 10&nbsp;% en 10 jours que seul le cahier des charges peut prévoir (Notaires
               de France la décrit pour la vente « à la bougie »). Dans une vente domaniale, tout
               dépend du cahier des charges. Lisez-le avant d’enchérir.
-            </P>
-            <P>
+            </p>
+            <p>
               Vous pouvez consulter le texte officiel sur Légifrance :{" "}
               <Ext href="https://www.legifrance.gouv.fr/codes/id/LEGISCTA000025939177">
                 Code des procédures civiles d'exécution – Surenchère
               </Ext>
               .
-            </P>
-            <P>
+            </p>
+            <p>
               Si aucune surenchère n'est formée, l'adjudication devient définitive. L'adjudicataire
               doit alors payer le prix et les frais dans les délais prévus.
-            </P>
-            <P>
+            </p>
+            <p>
               Dans le cadre d’une vente forcée, l’adjudicataire verse le prix sur un compte
               séquestre ou le consigne auprès de la Caisse des dépôts et consignations (art. L.
               322-9). Si le prix ou les frais ne sont pas payés dans les délais, le bien est remis
@@ -1046,8 +974,8 @@ export function ResourcesPage() {
                 Caisse des Dépôts – Saisie immobilière et consignations
               </Ext>
               .
-            </P>
-            <P>
+            </p>
+            <p>
               Le titre de vente réunit le cahier des conditions de vente, muni de la formule
               exécutoire, et le jugement d’adjudication transcrit à sa suite. Il est délivré par le
               greffe puis publié au fichier immobilier selon les formalités applicables. Voir les{" "}
@@ -1059,13 +987,13 @@ export function ResourcesPage() {
                 Après l’adjudication : surenchère, paiement, consignation et titre de vente
               </ArticleLink>
               .
-            </P>
+            </p>
 
-            <SubTitle>Ce qui vous engage quand vous enchérissez</SubTitle>
-            <P>
+            <h3>Ce qui vous engage quand vous enchérissez</h3>
+            <p>
               Une enchère n'est pas un simple essai. Avant d'enchérir, retenez ces règles qui
               s'imposent à l'acheteur :
-            </P>
+            </p>
             <Checklist
               items={[
                 "en saisie immobilière, une surenchère d’au moins un dixième du prix principal peut être formée dans les 10 jours qui suivent l’adjudication (délai reporté au premier jour ouvrable suivant s’il expire un samedi, un dimanche ou un jour férié) : l’adjudication n’est définitive qu’à l’expiration de ce délai ;",
@@ -1075,20 +1003,20 @@ export function ResourcesPage() {
                 "l’avocat qui porte les enchères doit être inscrit au barreau du tribunal judiciaire où se tient la vente (art. R. 322-40).",
               ]}
             />
-            <P>
+            <p>
               Ces règles résument les textes consultés le 13/10/2026 (calcul du délai de surenchère
               revérifié le 23/10/2026). Elles ne remplacent pas le cahier des conditions de vente du
               dossier ni l'avis de votre avocat, qui confirmera les montants et les délais de votre
               vente.
-            </P>
+            </p>
           </Section>
 
           <Section id="frais" title="Quels frais prévoir lors d'une vente immobilière judiciaire ?">
             <KeyPoints part="frais" items={KEY_POINTS.frais} />
-            <P>
+            <p>
               Le budget d'une vente judiciaire ne doit jamais être limité au prix d'adjudication. Il
               faut généralement prévoir :
-            </P>
+            </p>
             <Checklist
               items={[
                 "les frais préalables de vente ;",
@@ -1103,7 +1031,7 @@ export function ResourcesPage() {
                 "une marge de sécurité.",
               ]}
             />
-            <P>
+            <p>
               Trois termes à connaître : les frais taxés sont ceux dont le juge a fixé le montant
               avant les enchères ; les émoluments sont la rémunération des avocats fixée par un
               barème ; les débours sont les sommes que l’avocat avance pour votre compte et vous
@@ -1113,68 +1041,62 @@ export function ResourcesPage() {
                 Frais d’une vente aux enchères judiciaire
               </ArticleLink>
               .
-            </P>
-            <P>
+            </p>
+            <p>
               Pour chiffrer ces frais selon votre département, essayez le{" "}
-              <Link
-                href="/simulateur-frais-encheres"
-                className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-              >
-                simulateur de frais d’enchères
-              </Link>
-              .
-            </P>
-            <P>
+              <Link href="/simulateur-frais-encheres">simulateur de frais d’enchères</Link>.
+            </p>
+            <p>
               Immojudis met l'accent sur cette logique de coût complet. Un bien adjugé sous le prix
               du marché peut rester une mauvaise opération si les frais, travaux ou délais de
               libération sont sous-estimés.
-            </P>
+            </p>
           </Section>
 
           <Section
             id="avantages"
             title="Quels sont les avantages des ventes immobilières judiciaires ?"
           >
-            <P>
+            <p>
               Les ventes immobilières judiciaires peuvent donner accès à des biens peu visibles sur
               le marché classique. Certaines ventes présentent une mise à prix attractive, des biens
               à rénover, des emplacements recherchés ou des opportunités adaptées à une stratégie
               d'investissement.
-            </P>
-            <P>
+            </p>
+            <p>
               La procédure est publique et encadrée. Tous les enchérisseurs participent selon les
               mêmes règles. Le prix final se forme en audience, par confrontation directe entre les
               offres.
-            </P>
-            <P>
+            </p>
+            <p>
               Pour un investisseur préparé, ce marché peut donc offrir des opportunités. Mais la
               préparation doit être méthodique.
-            </P>
+            </p>
           </Section>
 
           <Section id="risques" title="Quels sont les risques ?">
             <KeyPoints part="risques" items={KEY_POINTS.risques} />
-            <P>
+            <p>
               Les risques sont réels. Le premier risque est de se focaliser sur la mise à prix. Une
               mise à prix basse ne garantit pas un prix final bas.
-            </P>
-            <P>
+            </p>
+            <p>
               Le deuxième risque est de mal lire le dossier. Une servitude, une occupation, une
               procédure en cours, une copropriété fragile ou un diagnostic défavorable peuvent
               modifier fortement la valeur du bien.
-            </P>
-            <P>
+            </p>
+            <p>
               Le troisième risque est financier. Si le financement n'est pas sécurisé,
               l'adjudicataire peut se retrouver dans l'incapacité de payer le prix.
-            </P>
-            <P>
+            </p>
+            <p>
               Le quatrième risque concerne les travaux. Une visite rapide ne permet pas toujours
               d'identifier précisément le coût de remise en état.
-            </P>
-            <P>
+            </p>
+            <p>
               Le cinquième risque est émotionnel. En audience, la concurrence peut pousser à
               dépasser son enchère plafond. C'est précisément ce qu'il faut éviter.
-            </P>
+            </p>
             <Callout>
               Immojudis a été pensé pour aider à repérer ces risques en donnant une lecture
               structurée du dossier avant l'enchère ; il ne les supprime pas.
@@ -1182,31 +1104,32 @@ export function ResourcesPage() {
           </Section>
 
           <Section id="methode" title="La méthode Immojudis pour analyser une vente judiciaire">
-            <P>Pour chaque opportunité, l'analyse doit suivre une méthode rigoureuse.</P>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <p>Pour chaque opportunité, l'analyse doit suivre une méthode rigoureuse.</p>
+            <ol className="mt-9 max-w-none gap-x-14 gap-y-0 md:grid-cols-2">
               {METHOD.map((step) => (
-                <div key={step.n} className="liquid-panel-soft rounded-lg p-5">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gold text-xs font-semibold text-brand-navy">
-                      {step.n}
-                    </span>
-                    <h3 className="text-base font-semibold text-foreground">{step.title}</h3>
+                <li
+                  key={step.n}
+                  className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-5 border-t border-rule py-6"
+                >
+                  <StepNumber>{step.n}</StepNumber>
+                  <div>
+                    <h3 className="mt-0">{step.title}</h3>
+                    <p className="mt-2 text-note leading-relaxed text-ink-soft">{step.text}</p>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.text}</p>
-                </div>
+                </li>
               ))}
-            </div>
-            <P className="mt-6">
+            </ol>
+            <p>
               C'est le cœur de l'approche Immojudis : analyser, décider, enchérir — dans cet ordre.
-            </P>
+            </p>
           </Section>
 
           <Section id="articles-associes" title="Pour aller plus loin : nos articles">
-            <P>
+            <p>
               Chaque étape de ce guide a son article détaillé. Ils s’appuient sur des textes
               officiels et sont à confronter au cahier des conditions de vente de votre dossier.
-            </P>
-            <ul className="mt-4 grid gap-2.5">
+            </p>
+            <ul>
               {RELATED_SLUGS.map((slug) => {
                 const article = getResourceArticle(slug);
                 return article ? (
@@ -1219,13 +1142,13 @@ export function ResourcesPage() {
           </Section>
 
           <Section id="lexique" title="Lexique des ventes immobilières judiciaires">
-            <nav aria-label="Index alphabétique du lexique" className="mt-2">
-              <ul className="flex flex-wrap gap-1.5">
+            <nav aria-label="Index alphabétique du lexique" className="mt-6">
+              <ul className="m-0 flex flex-wrap gap-0 *:p-0 *:before:hidden">
                 {LEXIQUE_INDEX.map((item) => (
                   <li key={item.letter}>
                     <a
                       href={`#${item.anchor}`}
-                      className="grid h-8 w-8 place-items-center rounded-md border border-white/10 text-sm font-semibold text-gold-text transition-colors hover:bg-gold/10"
+                      className="figure grid size-11 place-items-center text-xl underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-gold-soft"
                     >
                       {item.letter}
                     </a>
@@ -1233,27 +1156,27 @@ export function ResourcesPage() {
                 ))}
               </ul>
             </nav>
-            <dl className="mt-4 divide-y divide-white/10 border-y border-white/10">
+            <dl className="mt-5 max-w-none">
               {LEXIQUE.map((entry) => (
-                <div key={entry.term} className="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
-                  <dt
-                    id={lexiqueAnchor(entry.term)}
-                    className="scroll-mt-24 font-semibold text-foreground"
-                  >
+                <div
+                  key={entry.term}
+                  className="grid gap-x-8 gap-y-1 md:grid-cols-[14rem_minmax(0,1fr)]"
+                >
+                  <dt id={lexiqueAnchor(entry.term)} className="scroll-mt-2">
                     {entry.term}
                   </dt>
-                  <dd className="text-sm leading-relaxed text-muted-foreground">{entry.def}</dd>
+                  <dd className="mt-0">{entry.def}</dd>
                 </div>
               ))}
             </dl>
           </Section>
 
           <Section id="liens-institutionnels" title="Liens institutionnels utiles">
-            <P>
+            <p>
               Pour compléter votre compréhension des ventes immobilières judiciaires, voici les
               principaux sites institutionnels à consulter.
-            </P>
-            <ul className="mt-4 grid gap-2.5">
+            </p>
+            <ul>
               {INSTITUTIONAL_LINKS.map((link) => (
                 <li key={link.href}>
                   <Ext href={link.href}>{link.label}</Ext>
@@ -1263,29 +1186,22 @@ export function ResourcesPage() {
           </Section>
 
           <Section id="faq" title="Questions fréquentes sur les ventes immobilières judiciaires">
-            <div className="mt-2 divide-y divide-white/10 border-y border-white/10">
+            <div className="mt-7 max-w-[68ch] border-b border-rule">
               {FAQ.map((item) => (
-                <details key={item.q} className="group py-4">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-foreground">
-                    {item.q}
-                    <span className="text-gold-text transition-transform group-open:rotate-45">
-                      +
-                    </span>
-                  </summary>
-                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{item.a}</p>
+                <details key={item.q}>
+                  <summary className="ruled-link">{item.q}</summary>
+                  <p className="mt-0 pb-6 text-ink-soft">{item.a}</p>
                 </details>
               ))}
             </div>
           </Section>
-        </div>
+        </ReadingLayout>
 
-        {/* ── CTA ──────────────────────────────────────────────────────── */}
-        <section className="liquid-panel relative mt-12 overflow-hidden rounded-lg p-7 sm:p-9">
-          <span className="absolute -top-px left-9 h-px w-16 bg-gold" />
-          <h2 className="font-display text-2xl text-foreground sm:text-3xl">
+        <section className="on-dark bg-brand-navy-soft px-(--page-gutter) py-14 lg:py-22">
+          <h2 className="title-section max-w-[14em]">
             Consultez les ventes judiciaires avec Immojudis
           </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-6 max-w-[68ch] leading-relaxed text-ink-soft">
             Immojudis vous aide à repérer les ventes immobilières judiciaires, lire les informations
             utiles, identifier les risques et construire votre enchère plafond avant l'audience.
             Avant d'enchérir, ne vous arrêtez pas à la mise à prix : analysez le dossier, vérifiez
@@ -1294,9 +1210,9 @@ export function ResourcesPage() {
           </p>
           <Link
             href="/sales"
-            className="liquid-button mt-6 inline-flex items-center gap-2 rounded-lg px-5 py-3 text-xs font-semibold transition hover:brightness-105"
+            className={buttonClasses({ variant: "primary", size: "lg", className: "mt-9" })}
           >
-            Accéder aux ventes référencées <ArrowRight className="h-4 w-4" />
+            Accéder aux ventes référencées
           </Link>
         </section>
       </article>
@@ -1313,21 +1229,17 @@ function GuideActions({ id }: { id: string }) {
     <div
       id={id}
       data-guide-actions
-      className="mt-6 flex flex-col gap-3 sm:flex-row"
+      className="mt-9 flex flex-wrap gap-3"
       role="group"
       aria-label="Passer à la pratique"
     >
       <Link
         href="/annonce-exemple"
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-gold px-5 text-sm font-semibold text-brand-navy transition-colors hover:bg-gold-light"
+        className={buttonClasses({ variant: "primary", size: "lg", className: "max-sm:w-full" })}
       >
         Voir une vente analysée
-        <ArrowRight className="h-4 w-4" aria-hidden />
       </Link>
-      <Link
-        href="/sales"
-        className="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-navy"
-      >
+      <Link href="/sales" className={buttonClasses({ size: "lg", className: "max-sm:w-full" })}>
         Explorer les ventes
       </Link>
     </div>
@@ -1340,46 +1252,36 @@ function GuideActions({ id }: { id: string }) {
  */
 function TerritoryLinks({ lead }: { lead: string }) {
   return (
-    <P>
-      {lead}{" "}
-      <Link
-        href={DEPARTMENT_PAGES_PATH}
-        className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-      >
-        ventes par département
-      </Link>{" "}
-      ou{" "}
-      <Link
-        href="/tribunaux"
-        className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-      >
-        tribunaux et leur activité
-      </Link>
-      . Par exemple :{" "}
+    <p>
+      {lead} <Link href={DEPARTMENT_PAGES_PATH}>ventes par département</Link> ou{" "}
+      <Link href="/tribunaux">tribunaux et leur activité</Link>. Par exemple :{" "}
       {GUIDE_DEPARTMENTS.map((department, index) => (
         <span key={department.code}>
           {index > 0 ? ", " : null}
-          <Link
-            href={department.path}
-            className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-          >
-            {department.name}
-          </Link>
+          <Link href={department.path}>{department.name}</Link>
         </span>
       ))}
       .
-    </P>
+    </p>
   );
 }
 
-function IntroCard({ title, children }: { title: string; children: React.ReactNode }) {
+function IntroPoint({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    // Not a heading: these three cards sit between the h1 and the first h2 ("Sommaire"), and an
-    // h3 there would skip a level in the outline of the page.
-    <div className="liquid-panel-soft rounded-lg p-5">
-      <p className="text-base font-semibold text-foreground">{title}</p>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{children}</p>
+    // Not a heading: these three points sit between two h2 and belong to neither.
+    <div className="border-t border-rule pt-5">
+      <p className="title-row">{title}</p>
+      <p className="mt-3 text-note leading-relaxed text-ink-soft">{children}</p>
     </div>
+  );
+}
+
+/** Rang d'une étape : les cinq étapes de la vente et celles de la méthode se suivent vraiment. */
+function StepNumber({ children }: { children: React.ReactNode }) {
+  return (
+    <span aria-hidden className="figure text-[2.75rem] text-gold-text">
+      {children}
+    </span>
   );
 }
 
@@ -1393,43 +1295,24 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24 py-8">
-      <header className="mb-4 flex items-baseline gap-4">
-        <span className="liquid-hairline h-px w-8 shrink-0 translate-y-[-0.4rem]" />
-        <h2 className="font-display text-2xl text-foreground sm:text-3xl">{title}</h2>
-      </header>
-      <div className="max-w-3xl">{children}</div>
+    <section id={id} className="scroll-mt-2">
+      <h2>{title}</h2>
+      {children}
     </section>
   );
 }
 
-function P({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <p className={`mt-4 text-sm leading-relaxed text-muted-foreground ${className ?? ""}`}>
-      {children}
-    </p>
-  );
-}
-
-function SubTitle({ id, children }: { id?: string; children: React.ReactNode }) {
-  return (
-    <h3 id={id} className="mt-8 scroll-mt-24 text-lg font-semibold text-gold-text">
-      {children}
-    </h3>
-  );
-}
-
-/** Encadré « À retenir » : 3 à 4 lignes qui reprennent ce que la partie dit plus bas. */
+/** « À retenir » : 3 à 4 lignes qui reprennent ce que la partie dit plus bas. */
 function KeyPoints({ part, items }: { part: string; items: readonly string[] }) {
   return (
     <div
       role="note"
       aria-label={`À retenir : ${part}`}
       data-key-points={part}
-      className="mt-4 rounded-lg border-l-4 border-gold bg-gold/[0.07] px-5 py-4"
+      className="mt-7 max-w-[68ch] border-y border-rule py-6"
     >
-      <p className="text-sm font-semibold text-gold-text">À retenir</p>
-      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground">
+      <p className="title-row mt-0">À retenir</p>
+      <ul>
         {items.map((item) => (
           <li key={item}>{item}</li>
         ))}
@@ -1440,49 +1323,26 @@ function KeyPoints({ part, items }: { part: string; items: readonly string[] }) 
 
 function Checklist({ items }: { items: string[] }) {
   return (
-    <ul className="mt-4 grid gap-2.5">
+    <ul>
       {items.map((item) => (
-        <li
-          key={item}
-          className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground"
-        >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold-text" />
-          <span>{item}</span>
-        </li>
+        <li key={item}>{item}</li>
       ))}
     </ul>
   );
 }
 
 function Callout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mt-5 rounded-lg border-l-4 border-gold bg-gold/[0.07] px-5 py-4 text-sm leading-relaxed text-foreground">
-      {children}
-    </div>
-  );
+  return <p className="title-row mt-9 max-w-[26em] leading-tight">{children}</p>;
 }
 
 function ArticleLink({ slug, children }: { slug: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={`/ressources/${slug}`}
-      className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-    >
-      {children}
-    </Link>
-  );
+  return <Link href={`/ressources/${slug}`}>{children}</Link>;
 }
 
 function Ext({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
-    >
-      {children}
-      <ExternalLink className="h-4 w-4 shrink-0" />
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}&nbsp;<span aria-hidden>↗</span>
     </a>
   );
 }

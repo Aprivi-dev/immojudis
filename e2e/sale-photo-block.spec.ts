@@ -113,7 +113,7 @@ test.describe("visuel de tête de la fiche", () => {
     // La colonne du texte (titre, verdict, actions) devient beaucoup plus haute qu'aucun visuel :
     // l'image ne la suit pas.
     const columnHeight = await photo.evaluate((element) => {
-      const side = element.closest("[data-sale-hero]")?.firstElementChild as HTMLElement | null;
+      const side = element.closest("[data-under-header]")?.firstElementChild as HTMLElement | null;
       if (!side) return 0;
       side.style.minHeight = "2000px";
       return side.getBoundingClientRect().height;

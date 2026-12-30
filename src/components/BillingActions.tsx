@@ -5,6 +5,7 @@ import Settings from "lucide-react/dist/esm/icons/settings.js";
 import { LoadBoundary } from "@/components/ui/load-boundary";
 import { toast } from "@/lib/toast";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
+import { buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useBillingOffer, type BillingOfferSource } from "@/hooks/use-billing-offer";
 import { useCheckoutReturn, type CheckoutReturn } from "@/hooks/use-checkout-return";
@@ -197,7 +198,7 @@ export function BillingActions({
         <p
           ref={bannerRef}
           role="status"
-          className="mb-3 rounded-lg border border-border bg-muted/35 p-3 text-sm leading-relaxed text-brand-navy"
+          className="mb-6 border-y border-rule py-4 leading-relaxed text-brand-navy"
         >
           <strong>{checkoutBanner.title}</strong> {checkoutBanner.text}
           {checkoutBanner.activated ? (
@@ -221,7 +222,7 @@ export function BillingActions({
             onClick={openPortal}
             ref={checkoutTriggerRef}
             disabled={loading || Boolean(busy)}
-            className="ij-signup-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            className={buttonClasses({ variant: "primary", size: "lg" })}
           >
             <CreditCard className="h-4 w-4" />
             {portalLabel}
@@ -231,7 +232,7 @@ export function BillingActions({
               type="button"
               onClick={openPortal}
               disabled={loading || Boolean(busy)}
-              className="ij-login-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+              className={buttonClasses({ size: "lg" })}
             >
               <Settings className="h-4 w-4" />
               {busy === "portal" ? "Ouverture..." : (expiryLabel ?? "Voir mes paiements")}
@@ -242,7 +243,7 @@ export function BillingActions({
               type="button"
               onClick={openCancellation}
               disabled={loading || Boolean(busy)}
-              className="ij-login-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+              className={buttonClasses({ size: "lg" })}
             >
               <CircleX className="h-4 w-4" aria-hidden />
               {busy === "cancel" ? "Ouverture..." : "Résilier mon abonnement"}
@@ -255,14 +256,11 @@ export function BillingActions({
             <button
               type="button"
               onClick={retryActivation}
-              className="ij-signup-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold"
+              className={buttonClasses({ variant: "primary", size: "lg" })}
             >
               Actualiser
             </button>
-            <Link
-              href="/contact"
-              className="ij-login-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold"
-            >
+            <Link href="/contact" className={buttonClasses({ size: "lg" })}>
               Écrire au support
             </Link>
           </div>
@@ -280,7 +278,10 @@ export function BillingActions({
           aria-label="Chargement de l’offre"
           className={`flex flex-col gap-2 sm:flex-row ${className}`}
         >
-          <div aria-hidden className="h-11 w-full animate-pulse rounded-md bg-muted sm:w-64" />
+          <div
+            aria-hidden
+            className="h-12 w-full animate-pulse rounded-full bg-current opacity-15 sm:w-64"
+          />
         </div>
       ) : offer.status === "error" ? (
         <div role="alert" className="text-sm leading-relaxed text-brand-navy/80">
@@ -288,7 +289,7 @@ export function BillingActions({
           <button
             type="button"
             onClick={reloadOffer}
-            className="ij-login-button mt-2 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold"
+            className={buttonClasses({ className: "mt-3" })}
           >
             Réessayer
           </button>
@@ -302,7 +303,7 @@ export function BillingActions({
                 onClick={openCheckoutReview}
                 ref={checkoutTriggerRef}
                 disabled={loading || Boolean(busy)}
-                className="ij-signup-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                className={buttonClasses({ variant: "primary", size: "lg" })}
               >
                 <CreditCard className="h-4 w-4" />
                 Souscrire à Analyse, {ANALYSIS_MONTHLY_PRICE_TEXT} par mois
@@ -337,7 +338,7 @@ export function BillingActions({
           type="button"
           onClick={openPortal}
           disabled={loading || Boolean(busy)}
-          className="ij-login-button mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+          className={buttonClasses({ className: "mt-3" })}
         >
           {busy === "portal" ? "Ouverture..." : "Voir mes factures"}
         </button>
@@ -370,7 +371,7 @@ function CheckoutReviewUnavailable() {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="ij-login-button mt-2 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold"
+        className={buttonClasses({ className: "mt-3" })}
       >
         Recharger la page
       </button>
@@ -388,7 +389,7 @@ function TrialAccountNotice({ openingSource }: { openingSource?: OfferOpeningCon
     <div
       role="status"
       data-testid="launch-offer-notice"
-      className="rounded-lg border border-gold/30 bg-gold/10 p-3 text-sm leading-relaxed text-brand-navy"
+      className="border-y border-rule py-4 leading-relaxed text-brand-navy"
     >
       <p>{LAUNCH_OFFER_ACCOUNT_TEXT}</p>
       {openingSource ? <OfferOpeningRequest source={openingSource} className="mt-3" /> : null}

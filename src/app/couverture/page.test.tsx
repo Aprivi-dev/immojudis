@@ -31,6 +31,7 @@ describe("page « Couverture et fraîcheur des données »", () => {
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent);
     expect(titles).toEqual([
+      "Sommaire",
       "D’où viennent les annonces",
       "Les données ajoutées aux annonces",
       "Quels tribunaux",

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HighlightedFigure } from "@/components/departments/HighlightedFigure";
 import { SaleLandingSection, SaleLandingView } from "@/components/sale-landing/SaleLandingView";
 import { BuyingSteps } from "@/components/sale-landing/BuyingSteps";
 import { SALE_LANDING_PAGES, saleLandingMetadata } from "@/lib/sale-landing-pages";
@@ -40,7 +39,7 @@ function Heading({ total }: { total: number | null }) {
   }
   return (
     <>
-      <HighlightedFigure>{count.format(total)}</HighlightedFigure>{" "}
+      {count.format(total)}{" "}
       {total > 1
         ? "maisons en vente aux enchères ou sur offres, à venir."
         : "maison en vente aux enchères ou sur offres, à venir."}

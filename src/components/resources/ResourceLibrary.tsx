@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import type { ResourceSummary } from "@/lib/resource-articles";
-import { ResourceCard } from "./ResourceCard";
-import styles from "./Resources.module.css";
+import { ArticleList } from "./ArticleList";
 
 export function ResourceLibrary({ articles }: { articles: ResourceSummary[] }) {
   const [category, setCategory] = useState("Tous");
@@ -12,21 +11,29 @@ export function ResourceLibrary({ articles }: { articles: ResourceSummary[] }) {
     category === "Tous" ? articles : articles.filter((article) => article.category === category);
 
   return (
-    <section className={styles.library} id="articles" aria-labelledby="articles-title">
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.eyebrow}>La bibliothèque Immojudis</p>
-          <h2 id="articles-title">À chaque question, une lecture.</h2>
-        </div>
-        <p className={styles.articleCount} role="status">
+    <section
+      id="articles"
+      aria-labelledby="articles-title"
+      className="scroll-mt-2 px-(--page-gutter) pt-16 pb-20 lg:pt-26 lg:pb-26"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-14 gap-y-3">
+        <h2 id="articles-title" className="title-section">
+          À chaque question, une&nbsp;lecture.
+        </h2>
+        <p role="status" className="text-ink-soft">
           {visible.length} article{visible.length > 1 ? "s" : ""}
         </p>
       </div>
-      <div className={styles.filters} role="group" aria-label="Filtrer les articles par thème">
+      <div
+        role="group"
+        aria-label="Filtrer les articles par thème"
+        className="mt-7 mb-6 flex flex-wrap gap-x-7"
+      >
         {categories.map((item) => (
           <button
             key={item}
             type="button"
+            className="point-tab"
             aria-pressed={item === category}
             onClick={() => setCategory(item)}
             aria-controls="resource-results"
@@ -35,10 +42,8 @@ export function ResourceLibrary({ articles }: { articles: ResourceSummary[] }) {
           </button>
         ))}
       </div>
-      <div id="resource-results" className={styles.grid}>
-        {visible.map((article, index) => (
-          <ResourceCard key={article.slug} article={article} eager={index < 3} />
-        ))}
+      <div id="resource-results">
+        <ArticleList articles={visible} />
       </div>
     </section>
   );

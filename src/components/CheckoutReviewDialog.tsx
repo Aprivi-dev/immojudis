@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { buttonClasses } from "@/components/ui/primitives";
 import type { BillingOfferState } from "@/hooks/use-billing-offer";
 import { startAnalyseCheckout } from "@/lib/client-billing";
 import { formatDate } from "@/lib/format/dates";
@@ -209,19 +210,14 @@ export function CheckoutReviewDialog({
         ) : null}
 
         <DialogFooter>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className="ij-login-button inline-flex items-center justify-center px-4 py-2 text-sm font-semibold disabled:opacity-60"
-          >
+          <button type="button" onClick={onClose} disabled={busy} className={buttonClasses()}>
             Annuler
           </button>
           <button
             type="button"
             onClick={confirmCheckout}
             disabled={!canOrder}
-            className="ij-signup-button inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+            className={buttonClasses({ variant: "primary" })}
           >
             <CreditCard className="h-4 w-4" />
             {busy ? "Redirection…" : "Commander avec obligation de paiement"}

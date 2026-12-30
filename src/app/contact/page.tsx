@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import ArrowUpRight from "lucide-react/dist/esm/icons/arrow-up-right.js";
 import { ContactForm } from "@/components/ContactForm";
 import { ContactPrefilledForm } from "@/components/ContactPrefilledForm";
-import { Card, PageShell } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
 import { CONTACT_RESPONSE_DELAY } from "@/lib/contact-message";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
@@ -31,66 +30,64 @@ function PageContent() {
   const publisher = publicLegalPublisher();
   return (
     <PageShell
-      eyebrow="Contact"
       title="Une question sur une vente, un accès ou vos données ?"
       description={`Écrivez-nous : nous répondons par email, ${CONTACT_RESPONSE_DELAY}. Si votre question concerne une annonce, indiquez son adresse ou son identifiant pour accélérer la réponse.`}
-      width="wide"
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <Card as="section" aria-labelledby="contact-form-title">
-          <h2 id="contact-form-title" className="font-display text-2xl font-semibold">
+      <div className="grid gap-x-24 gap-y-16 border-t border-rule pt-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:pt-16">
+        <section aria-labelledby="contact-form-title">
+          <h2 id="contact-form-title" className="title-section">
             Envoyer un message
           </h2>
-          <div className="mt-4">
+          <div className="mt-8">
             {/* `useSearchParams` demande une frontière Suspense ; le formulaire habituel sert de repli. */}
             <Suspense fallback={<ContactForm />}>
               <ContactPrefilledForm />
             </Suspense>
           </div>
-        </Card>
+        </section>
 
-        <div className="grid gap-4">
-          <Card as="section" aria-labelledby="contact-direct">
-            <h2 id="contact-direct" className="font-display text-xl font-semibold">
+        <div className="*:border-t *:border-rule *:py-8 *:first:border-0 *:first:pt-0">
+          <section aria-labelledby="contact-direct">
+            <h2 id="contact-direct" className="title-row">
               Par email ou par téléphone
             </h2>
             {publisher.contactEmail ? (
-              <p className="mt-2 text-sm">
+              <p className="mt-3">
                 <a
-                  className="font-semibold text-gold-text underline"
+                  className="font-semibold underline underline-offset-4"
                   href={`mailto:${publisher.contactEmail}?subject=${encodeURIComponent("Question sur Immojudis")}`}
                 >
                   {publisher.contactEmail}
                 </a>
               </p>
             ) : (
-              <p className="mt-2 text-sm text-ink-soft">
+              <p className="mt-3 leading-relaxed">
                 Les coordonnées directes seront publiées ici avant l’ouverture des achats Analyse.
                 Le formulaire reste le moyen le plus simple de nous écrire.
               </p>
             )}
             {publisher.contactPhone ? (
-              <p className="mt-2 text-sm">
+              <p className="mt-3">
                 Téléphone :{" "}
                 <a
-                  className="font-semibold text-gold-text underline"
+                  className="font-semibold underline underline-offset-4"
                   href={`tel:${publisher.contactPhone.replace(/[^+\d]/g, "")}`}
                 >
                   {publisher.contactPhone}
                 </a>
               </p>
             ) : null}
-          </Card>
+          </section>
 
-          <Card as="section" aria-labelledby="contact-rights">
-            <h2 id="contact-rights" className="font-display text-xl font-semibold">
+          <section aria-labelledby="contact-rights">
+            <h2 id="contact-rights" className="title-row">
               Exercer vos droits
             </h2>
-            <p data-testid="contact-withdrawal" className="mt-2 text-sm text-ink-soft">
+            <p data-testid="contact-withdrawal" className="mt-3 leading-relaxed">
               Pour vous rétracter d’un abonnement ou d’un achat, utilisez «{" "}
               <Link
                 href={WITHDRAWAL_PAGE_LINK.href}
-                className="font-semibold text-gold-text underline"
+                className="font-semibold underline underline-offset-4"
               >
                 {WITHDRAWAL_PAGE_LINK.label}
               </Link>{" "}
@@ -100,7 +97,7 @@ function PageContent() {
                 <>
                   Envoyez votre rétractation par email à{" "}
                   <a
-                    className="font-semibold text-gold-text underline"
+                    className="font-semibold underline underline-offset-4"
                     href={`mailto:${publisher.contactEmail}`}
                   >
                     {publisher.contactEmail}
@@ -112,33 +109,27 @@ function PageContent() {
               )}{" "}
               en indiquant vos prénom et nom, l’adresse de votre compte et le contrat concerné, avec
               sa date. Pour une demande sur vos données personnelles, utilisez{" "}
-              <Link href="/mes-droits" className="font-semibold text-gold-text underline">
+              <Link href="/mes-droits" className="font-semibold underline underline-offset-4">
                 Mes droits
               </Link>
               .
             </p>
-            <Link
-              href="/mes-droits"
-              className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-gold-text underline"
-            >
-              Ouvrir Mes droits <ArrowUpRight className="size-4" aria-hidden />
+            <Link href="/mes-droits" className="text-action mt-2">
+              Ouvrir Mes droits
             </Link>
-          </Card>
+          </section>
 
-          <Card as="section" aria-labelledby="contact-pro">
-            <h2 id="contact-pro" className="font-display text-xl font-semibold">
+          <section aria-labelledby="contact-pro">
+            <h2 id="contact-pro" className="title-row">
               Vous êtes professionnel ?
             </h2>
-            <p className="mt-2 text-sm text-ink-soft">
+            <p className="mt-3 leading-relaxed">
               L’espace professionnel permet de préparer une annonce et ses pièces.
             </p>
-            <Link
-              href="/publish"
-              className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-gold-text underline"
-            >
-              Préparer une annonce <ArrowUpRight className="size-4" aria-hidden />
+            <Link href="/publish" className="text-action mt-2">
+              Préparer une annonce
             </Link>
-          </Card>
+          </section>
         </div>
       </div>
     </PageShell>

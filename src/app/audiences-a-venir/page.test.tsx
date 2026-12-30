@@ -45,8 +45,7 @@ vi.mock("@/lib/public-tribunal-activity.server", () => ({
 }));
 
 import { PUBLIC_TRIBUNAL_ACTIVITY_REVALIDATE_SECONDS } from "@/lib/public-tribunal-activity.server";
-import { Card } from "@/components/ui/primitives";
-import { CARD_CLASS, HearingsListing } from "./hearings-list";
+import { HearingsListing } from "./hearings-list";
 import { listHearings } from "./hearings-rows";
 import Page, { generateMetadata, revalidate } from "./page";
 
@@ -471,7 +470,11 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
     for (const city of ["Bobigny", "Pantin", "Bordeaux", "Pau"]) expect(html).toContain(city);
     const fallback = renderToString(
       <HearingsListing
-        listing={listHearings(windowHearings(dedupeHearings(mapHearingRows(MIXED())), NOW), {})}
+        listing={listHearings(
+          windowHearings(dedupeHearings(mapHearingRows(MIXED())), NOW),
+          {},
+          NOW,
+        )}
         departments={[{ code: "33", label: "Gironde (33)", count: 1 }]}
         department={null}
       />,
@@ -497,8 +500,27 @@ describe("/audiences-a-venir : filtre par département et jours repliables", () 
     expect(details[3].textContent).toContain("Mise à prix");
   });
 
-  it("garde pour ses cartes les classes de Card (sans charger tailwind-merge dans le navigateur)", () => {
-    const card = render(<Card as="section" />).container.firstElementChild;
-    expect(card?.getAttribute("class")).toBe(CARD_CLASS);
+  it("dessine les 30 jours en points : un jour qui a des audiences mène à sa liste et l'ouvre", async () => {
+    serve([
+      row({ sale_date: "2026-10-20T12:00:00Z" }),
+      row({ sale_date: "2026-11-05T12:00:00Z" }),
+      row({ sale_date: "2026-11-05T12:00:00Z" }),
+    ]);
+    render(await Page());
+    const calendar = screen
+      .getAllByRole("list")
+      .find((list) => list.tagName === "OL" && list.children.length === 30)!;
+    const links = within(calendar).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+      "mardi 20 octobre 2026 : 1 audience",
+      "jeudi 5 novembre 2026 : 2 audiences",
+    ]);
+    expect(links[1]!.getAttribute("href")).toBe("#jour-2026-11-05");
+    const day = screen
+      .getByRole("region", { name: /jeudi 5 novembre 2026/ })
+      .querySelector("details")!;
+    expect(day.open).toBe(false);
+    fireEvent.click(links[1]!);
+    expect(day.open).toBe(true);
   });
 });

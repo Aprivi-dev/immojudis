@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "@/lib/toast";
+import { buttonClasses } from "@/components/ui/primitives";
 import { updateOfferOpeningSurvey } from "@/lib/client-billing";
 import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
 import {
@@ -84,9 +85,9 @@ export function OfferOpeningSurvey({
       onSubmit={submit}
       aria-label="Questions facultatives sur l’offre Analyse"
       data-testid="offer-opening-survey"
-      className={`${className} grid gap-3 rounded-lg border border-border bg-white p-3 text-left text-sm`}
+      className={`${className} mt-5 grid gap-5 border-t border-rule pt-5 text-left`}
     >
-      <p className="text-xs text-muted-foreground">{OFFER_OPENING_SURVEY_INTRO}</p>
+      <p className="text-sm text-ink-soft">{OFFER_OPENING_SURVEY_INTRO}</p>
 
       <label className="grid gap-1">
         <span className="font-semibold">Vous êtes plutôt…</span>
@@ -96,7 +97,7 @@ export function OfferOpeningSurvey({
             setProfile(event.target.value as OfferOpeningSurveyProfile | "");
             setSaved(false);
           }}
-          className="form-input"
+          className="field-line [&>option]:text-ink-black"
         >
           <option value="">Je ne souhaite pas répondre</option>
           {OFFER_OPENING_SURVEY_PROFILES.map((option) => (
@@ -119,7 +120,7 @@ export function OfferOpeningSurvey({
             setSales(event.target.value);
             setSaved(false);
           }}
-          className="form-input"
+          className="field-line"
         />
       </label>
 
@@ -137,7 +138,7 @@ export function OfferOpeningSurvey({
               setTooExpensive(event.target.value);
               setSaved(false);
             }}
-            className="form-input"
+            className="field-line"
           />
         </label>
         <label className="grid gap-1">
@@ -152,14 +153,14 @@ export function OfferOpeningSurvey({
               setCheap(event.target.value);
               setSaved(false);
             }}
-            className="form-input"
+            className="field-line"
           />
         </label>
       </fieldset>
 
       {interviewOffered ? (
         <>
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 leading-relaxed">
+          <label className="flex cursor-pointer items-start gap-3 leading-relaxed">
             <input
               type="checkbox"
               checked={interview}
@@ -172,7 +173,7 @@ export function OfferOpeningSurvey({
             />
             <span>
               <span className="font-semibold">{OFFER_OPENING_INTERVIEW_TEXT}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">
+              <span className="mt-1 block text-sm text-ink-soft">
                 {OFFER_OPENING_INTERVIEW_HELP}
               </span>
             </span>
@@ -180,7 +181,7 @@ export function OfferOpeningSurvey({
           <div
             id="offer-opening-interview-notice"
             data-testid="offer-opening-interview-notice"
-            className="grid gap-1 text-xs leading-relaxed text-muted-foreground"
+            className="grid gap-1 text-sm leading-relaxed text-ink-soft"
           >
             {interviewNotice.map((line) => (
               <p key={line}>{line}</p>
@@ -195,15 +196,11 @@ export function OfferOpeningSurvey({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={busy}
-          className="ij-login-button inline-flex min-h-11 items-center justify-center px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className={buttonClasses()}>
           {busy ? "Enregistrement…" : OFFER_OPENING_SURVEY_SUBMIT_LABEL}
         </button>
         {saved ? (
-          <span role="status" className="text-xs font-medium text-muted-foreground">
+          <span role="status" className="text-sm font-medium text-ink-soft">
             Réponses enregistrées.
           </span>
         ) : null}

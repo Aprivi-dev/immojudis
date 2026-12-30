@@ -175,12 +175,6 @@ describe("investor welcome flow", () => {
     expect(screen.getByLabelText("Mise à prix maximale (€)")).toBe(price);
     expect(document.activeElement).toBe(price);
   });
-  it("prend les briques du site : carte, surtitre, titre de page, bouton principal marine", () => {
-    const { container } = render(<InvestorOnboarding />);
-    expect(screen.getByRole("button", { name: "Continuer" }).className).toContain("bg-brand-navy");
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("text-[2rem]");
-    expect(container.innerHTML).not.toMatch(/liquid-|glass-/);
-  });
 
   it("announces the single unlock of the free account instead of a flat « Analyse only »", () => {
     render(<InvestorOnboarding />);

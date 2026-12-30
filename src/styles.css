@@ -121,19 +121,15 @@
     var(--font-cormorant), var(--font-cormorant-others), "Cormorant Garamond", Georgia,
     "Times New Roman", serif;
   --font-sans: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --font-brand: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
   --radius: 0.25rem;
   /* Titres : hauteur d'œil de Cormorant ramenée à celle d'une linéale (voir en tête). */
   --font-display-adjust: 0.47;
-  /* Accueil (maquette du 25/10/2026) : dégradé du titre, textes du bandeau du dernier écran. */
-  --title-gradient-from: #000000;
-  --title-gradient-to: #666666;
+  /* Accueil (maquette du 25/10/2026) : textes du bandeau du dernier écran. */
   --band-dark-fg: #f4eddd;
   --band-dark-soft: #d9c7b0;
-  --gold-light-hover: #f2dcc4;
 
   /* Immojudis core. Palette « pierre et bordeaux » depuis la refonte du 24/11/2026 : les jetons
      gardent leurs noms d'origine (`brand-navy` est l'encre bordeaux, `gold` la terracotta). */
@@ -148,6 +144,8 @@
   --gold-text: #8f4526;
   /* Or clair pour les fonds sombres (accueil, bandeaux marine) */
   --gold-light: #e9c9a8;
+  /* L'or des cadres : grands chiffres et points sur un aplat sombre, jamais du texte sur fond clair. */
+  --gilt: #d8b76a;
   --brand-navy-soft: #56251e;
   /* Neutres de l'interface : encres, filets et fonds */
   --ink-strong: #5a3a30;
@@ -240,7 +238,6 @@
   --shadow-float: 0 8px 24px rgb(23 17 15 / 6%);
   --dur-fast: 160ms;
   --dur-base: 240ms;
-  --dur-slow: 420ms;
 }
 
 /*
@@ -384,6 +381,7 @@ html:has([data-sale-tabs]) [data-site-header] {
    */
   .title-page,
   .title-section,
+  .title-item,
   .title-row,
   .figure {
     font-family: var(--font-display);
@@ -401,6 +399,12 @@ html:has([data-sale-tabs]) [data-site-header] {
 
   .title-section {
     font-size: clamp(36px, 3.9vw, 62px);
+  }
+
+  /* Un élément qui a sa propre section dans une liste : une alerte, une vente comparée, un chapitre. */
+  .title-item {
+    font-size: clamp(28px, 2.7vw, 42px);
+    line-height: 1.04;
   }
 
   .title-row {
@@ -732,9 +736,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     }
   }
 
-  /* Fond « papier » du site, comme l'accueil et les fiches : ni ciel, ni nuages, ni quadrillage
-     (docs/design/fondations.md : « le ciel n'est plus utilisé »). Les pages qui portent encore
-     cette classe (connexion, mentions légales, espace pro…) rejoignent ainsi le reste du site. */
+  /* Double authentification de l'administration : seul écran qui garde l'ancienne carte sur fond papier. */
   .liquid-page {
     position: relative;
     overflow-x: clip;
@@ -746,39 +748,6 @@ html:has([data-sale-tabs]) [data-site-header] {
     z-index: 1;
   }
 
-  .app-navbar {
-    background: rgb(255 252 245 / 78%);
-    box-shadow: var(--shadow-float);
-    backdrop-filter: blur(26px) saturate(140%);
-    -webkit-backdrop-filter: blur(26px) saturate(140%);
-  }
-
-  .cinematic-grid {
-    background:
-      linear-gradient(rgb(69 32 26 / 7%) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(69 32 26 / 5%) 1px, transparent 1px);
-    background-size: 36px 36px;
-    mask-image: linear-gradient(180deg, transparent 0%, black 20%, black 70%, transparent 100%);
-  }
-
-  /* Carte blanche à filet, sans ombre ni flou : la carte des écrans refaits. */
-  .glass-shell {
-    background: var(--surface);
-    border: 1px solid var(--line);
-  }
-
-  .signal-chip {
-    border: 1px solid rgb(207 135 96 / 24%);
-    background: var(--surface);
-  }
-
-  .signal-chip,
-  .liquid-panel,
-  .liquid-panel-soft,
-  .glass-shell {
-    transform: translateZ(0);
-  }
-
   .liquid-panel {
     background: var(--surface);
     border: 1px solid rgb(69 32 26 / 9%);
@@ -786,47 +755,6 @@ html:has([data-sale-tabs]) [data-site-header] {
       border-color 180ms ease,
       box-shadow 180ms ease,
       transform 180ms ease;
-  }
-
-  .liquid-panel-soft {
-    background: var(--surface);
-    border: 1px solid rgb(69 32 26 / 8%);
-    transition:
-      border-color 180ms ease,
-      background-color 180ms ease,
-      box-shadow 180ms ease,
-      transform 180ms ease;
-  }
-
-  /* Pages juridiques (src/app/{privacy,legal,conditions-generales}/page.tsx) : leurs sections très hautes gardent
-     .liquid-panel-soft (le fichier de chaque document est soumis à son empreinte), sans flou d'arrière-plan ni calque
-     forcé : sur des calques aussi hauts, le flou d'arrière-plan gèle le rendu de WebKit (Safari, 23 s sans image sur
-     /privacy en CI). Fond plus opaque, lisible sans flou ; bordure et ombre inchangées. L'enveloppe ne change pas la
-     mise en page (display: contents). */
-  .legal-document {
-    display: contents;
-  }
-
-  .legal-document .liquid-panel-soft {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    transform: none;
-  }
-
-  a.liquid-panel-soft:hover,
-  button.liquid-panel-soft:hover,
-  .liquid-panel-soft.group:hover {
-    border-color: rgb(207 135 96 / 32%);
-  }
-
-  .liquid-media {
-    background: rgb(245 241 230 / 82%);
-    border: 1px solid rgb(69 32 26 / 8%);
-    box-shadow: var(--shadow-float);
-  }
-
-  .liquid-hairline {
-    background: linear-gradient(90deg, transparent, rgb(69 32 26 / 18%), transparent);
   }
 
   .liquid-button {
@@ -840,8 +768,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     box-shadow: var(--shadow-float);
   }
 
-  .form-input,
-  .form-textarea {
+  .form-input {
     width: 100%;
     border-radius: var(--radius);
     /* Bordure du champ : marine à 55 %, soit 3,5:1 à 3,7:1 sur le blanc et le fond du site
@@ -862,67 +789,15 @@ html:has([data-sale-tabs]) [data-site-header] {
     font-size: 0.875rem;
   }
 
-  .form-textarea {
-    min-height: 6.5rem;
-    resize: vertical;
-    padding: 0.75rem;
-    font-size: 0.875rem;
-    line-height: 1.6;
-  }
-
-  .form-input::placeholder,
-  .form-textarea::placeholder {
+  .form-input::placeholder {
     color: var(--muted-foreground);
   }
 
   /* Focus : contour doré foncé de 2 px (le halo de 14 % ne se voyait pas), la bordure garde son contraste. */
-  .form-input:focus,
-  .form-textarea:focus {
+  .form-input:focus {
     background: rgb(245 241 230 / 92%);
     outline: 2px solid var(--gold-soft);
     outline-offset: 2px;
-  }
-
-  .form-dropzone,
-  .choice-card {
-    display: flex;
-    border-radius: var(--radius);
-    border: 1px solid rgb(69 32 26 / 10%);
-    background: rgb(245 241 230 / 72%);
-    color: var(--foreground);
-    transition:
-      border-color 160ms ease,
-      background-color 160ms ease,
-      transform 160ms ease;
-  }
-
-  .form-dropzone {
-    min-height: 2.75rem;
-    cursor: pointer;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0.625rem 0.75rem;
-    font-size: 0.875rem;
-  }
-
-  .choice-card {
-    cursor: pointer;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.875rem;
-    font-size: 0.875rem;
-    line-height: 1.45;
-  }
-
-  .form-dropzone:hover,
-  .choice-card:hover {
-    border-color: rgb(207 135 96 / 38%);
-    background: rgb(207 135 96 / 8%);
-  }
-
-  .choice-card:has(input:checked) {
-    border-color: rgb(207 135 96 / 52%);
-    background: rgb(207 135 96 / 12%);
   }
 }
 
@@ -938,49 +813,7 @@ html:has([data-sale-tabs]) [data-site-header] {
   }
 }
 
-/* ── Signal chips ─────────────────────────────────────────────────────────
-   Small status pills built on the functional palette. Colour is always paired
-   with a label in markup, so meaning never depends on colour alone. */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--chip-color, var(--border)) 32%, transparent);
-  background: color-mix(in srgb, var(--chip-color, var(--border)) 12%, transparent);
-  color: var(--chip-color, var(--muted-foreground));
-  padding: 0.25rem 0.6rem;
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: 1.2;
-}
-.chip-dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: currentColor;
-}
-.chip-opportunity {
-  --chip-color: var(--signal-opportunity);
-}
-.chip-watch {
-  --chip-color: var(--signal-watch);
-}
-.chip-risk {
-  --chip-color: var(--signal-risk);
-}
-.chip-verified {
-  --chip-color: var(--signal-verified);
-}
-.chip-neutral {
-  --chip-color: var(--signal-missing);
-}
-
-/* ── Boutons « Connexion » / « Créer un compte » (ij-login-button, ij-signup-button) ────────────
-   Les seules classes `ij-*` encore utilisées : l'ancien habillage de l'accueil (`ij-*`, `hx-*`) a
-   été retiré, l'accueil porte ses styles dans `HomePage.module.css`. */
-.ij-login-button,
+/* ── Bouton des demandes de droits (espace d'administration) ─────────────────────────────── */
 .ij-signup-button {
   display: inline-flex;
   align-items: center;
@@ -992,18 +825,6 @@ html:has([data-sale-tabs]) [data-site-header] {
     border-color 180ms var(--ease-out-soft),
     box-shadow 180ms var(--ease-out-soft),
     background-color 180ms var(--ease-out-soft);
-}
-
-.ij-login-button {
-  min-height: 3rem;
-  border: 1px solid rgb(69 32 26 / 10%);
-  background: rgb(245 241 230 / 58%);
-  padding: 0.72rem 1.28rem;
-  color: var(--brand-navy);
-  font-size: 0.96rem;
-  font-weight: 500;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 
 .ij-signup-button {
@@ -1018,7 +839,6 @@ html:has([data-sale-tabs]) [data-site-header] {
 }
 
 /* Bouton inactif : gris lisible (≥ 4,5:1) plutôt qu'une opacité qui faisait descendre le texte sous 3:1 */
-.ij-login-button:disabled,
 .ij-signup-button:disabled,
 .liquid-button:disabled {
   border: 1px solid var(--line);
@@ -1029,19 +849,16 @@ html:has([data-sale-tabs]) [data-site-header] {
   transform: none;
 }
 
-.ij-login-button:hover,
 .ij-signup-button:hover {
   transform: translateY(-1px);
 }
 
-.ij-login-button:focus-visible,
 .ij-signup-button:focus-visible {
   outline: 2px solid var(--gold-soft);
   outline-offset: 3px;
 }
 
 @media (max-width: 1400px) {
-  .ij-login-button,
   .ij-signup-button {
     padding-inline: 1rem;
     font-size: 0.9rem;
@@ -1402,8 +1219,8 @@ body {
   border-top: 6rem solid transparent;
 }
 
-/* Fiche d'une vente : le visuel monte sous la pilule. */
-[data-site-pill-spacer] ~ main:has([data-sale-hero]) {
+/* Un premier champ à fond perdu (fiche d'une vente, simulateur) monte sous la pilule. */
+[data-site-pill-spacer] ~ main:has([data-under-header]) {
   border-top: 0;
 }
 

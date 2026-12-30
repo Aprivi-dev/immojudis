@@ -482,8 +482,8 @@ describe("page d'un tribunal : contenu", () => {
     expect(figures.textContent).toContain("Ventes à venir12");
     expect(figures.textContent).toContain("Prochaine audience10 novembre 2026");
     expect(figures.textContent).toMatch(/40\s500\s€/);
-    expect(figures.textContent).toContain("Maisons 2");
-    expect(figures.textContent).toContain("Appartements 9");
+    expect(figures.textContent).toMatch(/Maisons\s*2/);
+    expect(figures.textContent).toMatch(/Appartements\s*9/);
   });
 
   it("transmet l'origine à la fiche dans le navigateur seulement (« Retour au tribunal »)", async () => {
@@ -518,7 +518,8 @@ describe("page d'un tribunal : contenu", () => {
       "/sales/c",
       "/ventes-encheres-immobilieres/seine-saint-denis",
     ]);
-    expect(list.textContent).toContain("audience le 10 novembre 2026");
+    expect(list.textContent).toContain("Semaine du 9 novembre");
+    expect(list.textContent).toContain("10nov.");
     expect(list.textContent).toContain("Mise à prix");
     // Aucune adresse exacte : la commune seulement.
     expect(list.textContent).toContain("Bobigny");

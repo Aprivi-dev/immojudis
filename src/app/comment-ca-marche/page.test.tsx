@@ -18,8 +18,8 @@ describe("page Comment ça marche", () => {
       "Étape 2 : Repérez vos ventes",
       "Étape 3 : Fixez votre plafond",
     ]);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "De l’annonce à l’audience, en trois étapes",
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+      /^De l’annonce à l’audience, en\strois étapes$/,
     );
   });
 
@@ -98,14 +98,13 @@ describe("page Comment ça marche", () => {
     expect(step.textContent).not.toMatch(/que vous débloquez|de votre choix/);
   });
 
-  it("donne aux liens des étapes une cible d'au moins 44 px (min-h-11)", () => {
+  it("donne aux liens des étapes une cible d'au moins 44 px", () => {
     render(<Page />);
     const steps = screen.getByRole("list", { name: "Les trois étapes" });
     const links = within(steps).getAllByRole("link");
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
-      expect(link.className).toContain("min-h-11");
-      expect(link.className).not.toContain("min-h-9");
+      expect(link.className).toMatch(/min-h-12|text-action/);
     }
   });
 

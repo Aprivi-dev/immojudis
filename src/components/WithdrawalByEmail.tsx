@@ -7,7 +7,7 @@ import Link from "next/link";
  */
 
 /** Lien dans le texte des pages de rétractation : le recours par email et les liens qui l'entourent. */
-export const withdrawalLinkClass = "font-semibold text-gold-text underline underline-offset-4";
+export const withdrawalLinkClass = "font-semibold underline underline-offset-4";
 
 function ContactPageLink() {
   return (

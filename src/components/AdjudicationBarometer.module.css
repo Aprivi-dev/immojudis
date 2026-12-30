@@ -1,7 +1,7 @@
 .barometer {
   --ink: var(--brand-navy);
   --muted: var(--ink-soft);
-  --ab-line: var(--line-soft);
+  --ab-line: var(--rule);
   color: var(--ink);
   margin-top: 1.75rem;
 }
@@ -10,10 +10,9 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.6rem;
-  padding: 1rem 1.2rem;
-  background: var(--surface-muted);
-  border-radius: var(--radius);
-  font-size: 0.8rem;
+  border-block: 1px solid var(--ab-line);
+  padding: 1rem 0;
+  font-size: 0.9375rem;
   color: var(--muted);
 }
 .nav {
@@ -24,7 +23,6 @@
   padding: 1rem 0;
 }
 .nav a {
-  font-size: 0.85rem;
   font-weight: 600;
   padding: 0.6rem 0;
   text-decoration: none;
@@ -35,7 +33,7 @@
   text-underline-offset: 0.35rem;
 }
 .section {
-  padding: 2.5rem 0;
+  padding: 4rem 0;
   border-bottom: 1px solid var(--ab-line);
   scroll-margin-top: 7rem;
 }
@@ -44,15 +42,20 @@
   padding-bottom: 0;
 }
 .section h3 {
-  font-family: var(--font-display, Georgia, serif);
-  font-size: clamp(1.5rem, 3vw, 2rem);
-  line-height: 1.2;
-  font-weight: 600;
-  margin: 0.5rem 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.1vw, 3.125rem);
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1;
+  text-wrap: balance;
   scroll-margin-top: 7rem;
 }
 .section h4 {
-  font-weight: 650;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0;
   margin-bottom: 0.45rem;
 }
 .sectionHeading {
@@ -63,40 +66,33 @@
 }
 .sectionHeading > div > p:last-child,
 .description {
-  color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.7;
+  margin: 1rem 0 1.75rem;
 }
 .description {
   margin: 0.75rem 0 1.4rem;
   max-width: 56rem;
 }
-.eyebrow {
-  color: var(--gold-text);
-  font-size: 0.7rem;
-  font-weight: 600;
+.kicker {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin: 0.75rem 0;
 }
 .control {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
   min-width: 0;
-  font-size: 0.75rem;
-  font-weight: 650;
+  font-size: 0.875rem;
   color: var(--muted);
 }
 .control select,
 .control input {
   width: 100%;
   max-width: 100%;
-  min-height: 2.8rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  min-height: 2.75rem;
+  background: transparent;
+  border-bottom: 1px solid var(--color-field-border);
   color: var(--ink);
-  padding: 0.65rem 0.7rem;
-  font-size: 0.85rem;
-  font-weight: 400;
+  font-size: 1.125rem;
 }
 .sectionHeading > .control {
   width: 22rem;
@@ -115,57 +111,40 @@
   max-width: 100%;
 }
 .sample {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   color: var(--muted);
   padding-bottom: 0.6rem;
 }
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--ab-line);
-  border-radius: 0.65rem;
-  overflow: hidden;
-  background: var(--surface-muted);
+  gap: 0 2.5rem;
 }
 .metric {
-  padding: 1.4rem;
-  border-bottom: 1px solid var(--ab-line);
-  border-right: 1px solid var(--ab-line);
-}
-.metric:nth-child(-n + 3) {
-  background: var(--ink);
-  color: white;
-  border-color: color-mix(in srgb, var(--white) 13%, transparent);
-}
-.metric:nth-child(3n) {
-  border-right: 0;
-}
-.metric:nth-last-child(-n + 3) {
-  border-bottom: 0;
+  border-top: 1px solid var(--ab-line);
+  padding: 1rem 0 2rem;
 }
 .metric dt {
-  font-size: 0.75rem;
-  font-weight: 550;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .metric dd:not(.metricDetail) {
-  font-family: var(--font-display, Georgia, serif);
-  font-size: clamp(1.8rem, 3vw, 2.6rem);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  margin: 0.65rem 0 0.4rem;
-  line-height: 1.15;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3vw, 2.75rem);
+  font-size-adjust: 0.386;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  margin: 0.5rem 0;
+  line-height: 1;
 }
 .metricDetail {
-  font-size: 0.7rem;
-  opacity: 0.78;
-  line-height: 1.5;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .interpretation {
-  border-left: 3px solid var(--gold);
-  padding: 0.1rem 0 0.1rem 1rem;
-  margin-top: 1.4rem;
-  font-size: 0.85rem;
-  line-height: 1.7;
+  border-top: 1px solid var(--ab-line);
+  padding-top: 1.25rem;
+  max-width: 48rem;
 }
 .interpretation p {
   margin-top: 0.4rem;
@@ -176,12 +155,12 @@
 }
 .distributionRow {
   display: grid;
-  grid-template-columns: minmax(12rem, 1.2fr) minmax(4rem, 1fr) 4.5rem 9rem;
+  grid-template-columns: minmax(12rem, 1fr) minmax(4rem, 1.6fr) 4.5rem 9rem;
   align-items: center;
-  gap: 1rem;
+  gap: 1.5rem;
   padding: 0.9rem 0;
-  border-bottom: 1px solid var(--surface-tint);
-  font-size: 0.8rem;
+  border-top: 1px solid var(--ab-line);
+  font-size: 0.9375rem;
 }
 .distributionRow strong,
 .binCount {
@@ -192,50 +171,44 @@
   color: var(--muted);
 }
 .track {
-  height: 0.65rem;
-  background: var(--info-tint);
-  border-radius: 0.15rem;
   overflow: hidden;
 }
 .track > div {
-  background: var(--info);
-  height: 100%;
-  border-radius: 0.15rem;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 9px, transparent 9px 13px);
 }
 .distributionRow:last-child .track > div {
-  background: var(--gold-soft);
+  background: repeating-linear-gradient(90deg, var(--gold) 0 9px, transparent 9px 13px);
 }
 .footnote {
   color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.7;
-  margin-top: 0.9rem;
+  font-size: 0.875rem;
+  margin-top: 1.25rem;
+  max-width: 48rem;
 }
 .tableScroll {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--ab-line);
-  border-radius: var(--radius);
+  border-bottom: 1px solid var(--ab-line);
   margin-top: 1rem;
 }
 .tableScroll table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: 0.9375rem;
   text-align: right;
 }
 .tableScroll th,
 .tableScroll td {
-  padding: 0.9rem 1rem;
+  padding: 0.9rem 1.5rem 0.9rem 0;
   border-bottom: 1px solid var(--ab-line);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .tableScroll thead th {
-  background: var(--surface-muted);
   color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 400;
 }
 .tableScroll th:first-child {
   text-align: left;
@@ -245,14 +218,13 @@
 }
 .tableScroll tbody tr:hover > *,
 .tableScroll tr[aria-selected="true"] > * {
-  background: var(--surface-tint);
+  background: var(--surface);
 }
 .tableScroll button {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: var(--info);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 .tableScroll button:hover {
@@ -260,7 +232,7 @@
 }
 .rowDetail {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
   margin-top: 0.3rem;
   color: var(--muted);
   font-weight: 400;
@@ -273,32 +245,29 @@
 }
 .export {
   display: inline-flex;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.7rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: 0.75rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
 }
 .export:hover {
-  background: var(--surface-muted);
+  background: var(--surface);
 }
 .export:disabled {
   opacity: 0.45;
   cursor: default;
 }
 .notice {
-  padding: 1.25rem;
-  background: var(--surface-muted);
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
+  border-block: 1px solid var(--ab-line);
+  padding: 1.25rem 0;
   margin-top: 1.5rem;
   color: var(--muted);
-  line-height: 1.7;
-  font-size: 0.875rem;
 }
 .notice button {
   text-decoration: underline;
@@ -308,35 +277,25 @@
 .methodGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1.6rem 2.5rem;
-  margin: 1.5rem 0;
-  font-size: 0.85rem;
+  gap: 1.6rem 4rem;
+  margin: 1.75rem 0;
 }
 .methodGrid p,
 .marketNote p,
 .faq p {
   color: var(--muted);
-  line-height: 1.75;
+  max-width: 48rem;
 }
 .marketNote {
-  background: var(--surface);
-  border: 1px solid var(--sand);
-  padding: 1.3rem;
-  border-radius: var(--radius);
-  font-size: 0.85rem;
+  border-top: 1px solid var(--ab-line);
+  padding-top: 1.25rem;
   margin: 1.5rem 0;
 }
-.faq {
-  padding: 1.1rem 0;
+.faq:last-of-type {
   border-bottom: 1px solid var(--ab-line);
-  font-size: 0.875rem;
-}
-.faq summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 .faq p {
-  margin-top: 0.75rem;
+  padding-bottom: 1.25rem;
 }
 .srOnly {
   position: absolute;
@@ -375,28 +334,7 @@
 @media (max-width: 600px) {
   .metrics {
     grid-template-columns: 1fr 1fr;
-  }
-  .metric {
-    padding: 1rem;
-  }
-  .metric:nth-child(-n + 3) {
-    background: var(--surface-muted);
-    color: var(--ink);
-    border-color: var(--ab-line);
-  }
-  .metric:nth-child(-n + 2) {
-    background: var(--ink);
-    color: white;
-    border-color: color-mix(in srgb, var(--white) 13%, transparent);
-  }
-  .metric:nth-child(3n) {
-    border-right: 1px solid var(--ab-line);
-  }
-  .metric:nth-child(2n) {
-    border-right: 0;
-  }
-  .metric:nth-last-child(3) {
-    border-bottom: 1px solid var(--ab-line);
+    gap: 0 1.25rem;
   }
   .scopeTools {
     flex-direction: column;
@@ -424,7 +362,6 @@
   .distributionRow .binCount {
     grid-column: 2;
     grid-row: 2;
-    font-size: 0.7rem;
   }
   .methodGrid {
     grid-template-columns: 1fr;
@@ -432,13 +369,10 @@
   .nav {
     gap: 0 1rem;
   }
-  .nav a {
-    font-size: 0.75rem;
-  }
   .filters {
     grid-template-columns: 1fr;
   }
   .section {
-    padding: 2rem 0;
+    padding: 3rem 0;
   }
 }

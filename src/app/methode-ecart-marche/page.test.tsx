@@ -63,8 +63,10 @@ function scopeThreshold(level: "commune" | "epci"): number {
 
 afterEach(cleanup);
 
+const plain = (text: string) => text.replace(/\u00a0/g, " ");
+
 function section(name: string) {
-  return screen.getByRole("region", { name });
+  return screen.getByRole("region", { name: (label) => plain(label) === name });
 }
 
 describe("page « Comment est calculé l’écart avec le marché ? »", () => {
@@ -81,9 +83,9 @@ describe("page « Comment est calculé l’écart avec le marché ? »", () => {
   it("porte le contenu principal #contenu et un seul titre de niveau 1", () => {
     const { container } = render(<Page />);
     expect(container.querySelector("main#contenu")).not.toBeNull();
-    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
-      "Comment est calculé l’écart avec le marché ?",
-    ]);
+    expect(
+      screen.getAllByRole("heading", { level: 1 }).map((h) => plain(h.textContent ?? "")),
+    ).toEqual(["Comment est calculé l’écart avec le marché ?"]);
   });
 
   it("donne la formule du code et le sens du signe", () => {

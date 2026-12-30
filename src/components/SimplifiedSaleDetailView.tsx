@@ -1095,7 +1095,7 @@ function SaleDetailWorkspace({
         onClickCapture={handleSectionLink}
         data-flush-footer=""
       >
-        <div className={frame.hero} data-sale-hero="">
+        <div className={frame.hero} data-under-header="">
           <div className={frame.heroText}>
             {topNotice}
             <SaleDetailTopbar

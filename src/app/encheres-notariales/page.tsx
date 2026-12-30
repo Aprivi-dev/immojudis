@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HighlightedFigure } from "@/components/departments/HighlightedFigure";
 import { SaleLandingSection, SaleLandingView } from "@/components/sale-landing/SaleLandingView";
 import { getResourceArticle } from "@/lib/resource-articles";
 import { SALE_LANDING_PAGES, saleLandingMetadata } from "@/lib/sale-landing-pages";
@@ -48,8 +47,7 @@ function Heading({ total }: { total: number | null }) {
   }
   return (
     <>
-      Enchères et ventes interactives des notaires :{" "}
-      <HighlightedFigure>{count.format(total)}</HighlightedFigure>{" "}
+      Enchères et ventes interactives des notaires : {count.format(total)}{" "}
       {total > 1 ? "ventes immobilières à venir." : "vente immobilière à venir."}
     </>
   );

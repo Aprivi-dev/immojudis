@@ -39,10 +39,12 @@ function OffersPage({
   return <OffersPageView {...props} content={offersFixedContent(openFeeRegimes)} />;
 }
 
+const plain = (text: string | null | undefined) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
+
 /** La question de la FAQ dont l'intitulé contient `question`, réponse comprise. */
 function faqItem(container: HTMLElement, question: string): HTMLElement {
   const item = Array.from(container.querySelectorAll("details")).find((node) =>
-    node.querySelector("summary")?.textContent?.includes(question),
+    plain(node.querySelector("summary")?.textContent).includes(question),
   );
   if (!item) throw new Error(`Question absente de la FAQ : ${question}`);
   return item;
@@ -106,7 +108,7 @@ describe("page Offres", () => {
     const { container } = render(<OffersPage />);
     const questions = Array.from(
       container.querySelectorAll('section[aria-labelledby="faq"] details > summary'),
-    ).map((node) => node.textContent?.trim());
+    ).map((node) => plain(node.textContent));
     expect(questions).toEqual([
       "Comment résilier ?",
       "Y a-t-il un essai gratuit ?",
@@ -477,7 +479,7 @@ describe("page Offres", () => {
       "Le plafond des ventes au tribunal ou chez le notaire, avant de choisir celles qui méritent une visite.",
     );
     // Sous les deux cartes, la phrase pour qui étudie beaucoup de ventes.
-    expect(screen.getByTestId("offers-heavy-use-note").textContent).toBe(
+    expect(plain(screen.getByTestId("offers-heavy-use-note").textContent)).toBe(
       "Vous étudiez plusieurs ventes, ou vous suivez plusieurs secteurs ? C’est l’usage pour lequel l’offre Analyse est faite : toutes les ventes ouvertes, jusqu’à 25 alertes, export CSV.",
     );
     expect(PLAN_LIMITS.analyse.saleUnlocks).toBeNull();
@@ -583,8 +585,6 @@ describe("page Offres", () => {
 });
 
 describe("page Offres : achat d'une vente à l'unité", () => {
-  const plain = (text: string | null | undefined) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
-
   it("achat fermé : la page actuelle, sans ligne ni phrase ni ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,

@@ -1,12 +1,6 @@
 import "server-only";
 import type { ReactNode } from "react";
-import BadgeEuro from "lucide-react/dist/esm/icons/badge-euro.js";
-import Bell from "lucide-react/dist/esm/icons/bell.js";
-import Building2 from "lucide-react/dist/esm/icons/building-2.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import Wrench from "lucide-react/dist/esm/icons/wrench.js";
+import { PointStrip } from "@/components/PointStrip";
 import type { TermeKey } from "@/components/ceiling/Terme";
 import {
   ceilingTermIndefiniteText,
@@ -14,21 +8,21 @@ import {
   ceilingTermWithScopeText,
 } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
+import { cn } from "@/lib/utils";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import { FREE_UNLOCK_LABEL, unlockedItemsText } from "@/lib/sale-unlocks";
 
 /*
  * Les contenus de /offres qui ne dépendent ni du compte, ni de l'essai, ni de l'état de la
  * souscription : seulement des régimes de frais ouverts, connus du serveur. Ils sont calculés et
- * rendus par `page.tsx`, puis passés au composant client `OffersPage` : leurs textes et leurs icônes
- * ne partent pas dans le JavaScript de la page. Ce qui dépend du navigateur reste dans `OffersPage`,
+ * rendus par `page.tsx`, puis passés au composant client `OffersPage` : leurs textes ne partent
+ * pas dans le JavaScript de la page. Ce qui dépend du navigateur reste dans `OffersPage`,
  * de même que la bulle `Terme` des avantages.
  */
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-export type Benefit = {
-  icon: ReactNode;
+type Benefit = {
   title: string;
   text: string;
   /** Terme du titre à définir : la bulle « ? » suit le titre. */
@@ -47,7 +41,7 @@ export type OffersFixedContent = {
   unlockedItems: string;
   discoveryFeatures: readonly string[];
   analysisFeatures: readonly string[];
-  /** Le schéma « valeur estimée − marge − frais − travaux = enchère plafond », en tête de page. */
+  /** Le schéma « valeur estimée − marge − frais − travaux = enchère plafond », sous l'en-tête. */
   decisionEquation: ReactNode;
   /** Sous le comparatif : d'où viennent les scénarios et les statistiques. */
   comparisonNote: ReactNode;
@@ -65,18 +59,15 @@ export function offersFixedContent(open?: readonly FeeRegimeKey[]): OffersFixedC
     openFeeRegimes: open,
     benefits: [
       {
-        icon: <BadgeEuro className="size-6" aria-hidden />,
         title: `${capitalized(ceilingTermIndefiniteText(open))} chiffrée`,
         term: "enchere-plafond",
         text: "Valeur estimée, frais, travaux et marge de sécurité : vous voyez d’où vient votre limite et vous l’ajustez selon votre projet.",
       },
       {
-        icon: <Bell className="size-6" aria-hidden />,
         title: "Des alertes sur les nouvelles ventes",
         text: "Fixez vos critères une fois : un email récapitulatif quotidien vous signale les ventes qui correspondent (hebdomadaire avec le compte gratuit).",
       },
       {
-        icon: <Building2 className="size-6" aria-hidden />,
         title: "Des comparables de ventes réelles",
         text: "L’estimation du bien s’appuie sur des ventes comparables réellement conclues autour du bien, avec leur source.",
       },
@@ -105,65 +96,67 @@ export function offersFixedContent(open?: readonly FeeRegimeKey[]): OffersFixedC
   };
 }
 
-function DecisionEquation() {
-  const items = [
-    { icon: <Building2 className="size-7" />, label: "Valeur estimée", sign: "−" },
-    { icon: <ShieldCheck className="size-7" />, label: "Marge de sécurité", sign: "−" },
-    { icon: <FileText className="size-7" />, label: "Frais", sign: "−" },
-    {
-      icon: <Wrench className="size-7" />,
-      label: "Travaux inclus par défaut",
-      sign: "=",
-      accent: true,
-    },
-    { icon: <BadgeEuro className="size-8" />, label: "Enchère plafond (simulation)", result: true },
-  ];
+/**
+ * L'équation du plafond en points à compter : des colonnes de cinq, donc une largeur par ligne. Les
+ * proportions sont celles d'un exemple, le schéma le dit (« Schéma indicatif »).
+ */
+const EQUATION_ROWS = 5;
+const EQUATION = [
+  { label: "Enchère plafond (simulation)", columns: 27, color: "text-(--gilt)" },
+  { label: "Travaux inclus par défaut", columns: 7, color: "text-surface" },
+  { label: "Frais", columns: 5, color: "text-(--gold)" },
+  { label: "Marge de sécurité", columns: 5, color: "text-surface/45" },
+];
 
+function DecisionEquation() {
   return (
-    <div>
-      <p className="sr-only">
+    <section
+      aria-labelledby="formule"
+      className="on-dark bg-brand-navy-soft px-(--page-gutter) py-14 lg:py-20"
+    >
+      <h2 id="formule" className="title-section max-w-[25em] text-[clamp(32px,3.3vw,52px)]">
         Enchère plafond = valeur estimée moins marge de sécurité moins frais et travaux.
-      </p>
-      <div className="grid grid-cols-5 items-start gap-2" aria-hidden>
-        {items.map((item) => (
-          <div key={item.label} className="relative text-center">
-            <span
-              className={`mx-auto grid size-12 place-items-center rounded-full border min-[400px]:size-14 sm:size-16 ${
-                item.result
-                  ? "border-brand-navy bg-brand-navy text-white"
-                  : "border-white bg-white text-brand-navy shadow-sm"
-              }`}
-            >
-              {item.icon}
-            </span>
-            <p
-              className={`mt-3 hyphens-auto break-words text-xs font-semibold leading-tight sm:text-sm ${
-                item.accent ? "text-gold-text" : "text-brand-navy"
-              }`}
-            >
-              {item.label}
-            </p>
-            {item.sign ? (
-              <span className="absolute -right-2 top-4 text-2xl font-semibold text-gold-text">
-                {item.sign}
-              </span>
-            ) : null}
-          </div>
-        ))}
-      </div>
-      <div className="mt-7 border-t border-gold pt-6 text-center">
-        <p className="text-sm font-medium leading-relaxed sm:text-base">
-          Schéma indicatif : ajustez les frais et les travaux selon les pièces disponibles et la
-          visite du bien.
+      </h2>
+      <div aria-hidden className="mt-10 lg:mt-12">
+        <p className="title-row border-x border-t border-current/60 px-3 pt-3.5 pb-4 text-center">
+          Valeur estimée
         </p>
+        <PointStrip
+          grid={{ rows: EQUATION_ROWS, size: 14, gap: 6 }}
+          segments={EQUATION.map(({ columns, color }) => ({
+            points: columns * EQUATION_ROWS,
+            className: color,
+          }))}
+          className="h-auto w-full"
+        />
+        <div className="mt-5 grid gap-y-3.5 lg:mt-4 lg:grid-cols-[27fr_7fr_5fr_5fr]">
+          {EQUATION.map(({ label, color }, index) => (
+            <p
+              key={label}
+              className={cn(
+                "title-row flex items-baseline gap-3 break-words hyphens-auto",
+                index === 0
+                  ? "text-[clamp(30px,3.3vw,52px)] text-(--gilt)"
+                  : "lg:border-l lg:border-rule lg:pt-1 lg:pr-3 lg:pb-3 lg:pl-3.5",
+              )}
+            >
+              <span className={cn("size-2.5 shrink-0 self-center bg-current lg:hidden", color)} />
+              {label}
+            </p>
+          ))}
+        </div>
       </div>
-    </div>
+      <p className="mt-7 max-w-[68ch] text-note leading-relaxed text-ink-soft">
+        Schéma indicatif : ajustez les frais et les travaux selon les pièces disponibles et la
+        visite du bien.
+      </p>
+    </section>
   );
 }
 
 function ComparisonNote() {
   return (
-    <p className="mt-4 text-sm text-ink-soft">
+    <p className="mt-8 max-w-[90ch] text-note leading-relaxed text-ink-soft">
       Les scénarios d’enchères s’appuient sur les adjudications des trois dernières années publiées
       par Licitor (source tierce, non officielle) et sur les prix DVF ; les statistiques de prix
       d’adjudication portent sur la période publiée indiquée sur la fiche. Ils ne sont affichés que
@@ -177,8 +170,7 @@ function ComparisonNote() {
 
 function Disclaimer() {
   return (
-    <p className="mt-8 flex items-start gap-3 text-sm text-ink-soft">
-      <Scale className="mt-0.5 size-4 shrink-0 text-gold-text" aria-hidden />
+    <p className="mt-6 max-w-[90ch] text-note leading-relaxed text-ink-soft">
       Les estimations et simulations sont des aides à la décision : elles ne constituent ni une
       expertise, ni un conseil juridique ou financier.
     </p>

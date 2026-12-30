@@ -38,8 +38,8 @@ export function MarketingEmailsToggle({
   return (
     <label className={className}>
       <span>
-        <span className="block font-semibold text-foreground">Nouveautés et offres</span>
-        <span className="block text-foreground">{MARKETING_EMAILS_CONSENT_TEXT}</span>
+        <span className="block font-semibold">Nouveautés et offres</span>
+        <span className="block">{MARKETING_EMAILS_CONSENT_TEXT}</span>
       </span>
       <input
         type="checkbox"
@@ -54,7 +54,7 @@ export function MarketingEmailsToggle({
             consentSource: "settings",
           });
         }}
-        className="h-4 w-4 accent-[var(--gold)]"
+        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
       />
     </label>
   );

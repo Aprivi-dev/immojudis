@@ -47,7 +47,7 @@ describe("article page", () => {
     expect(metadata.twitter).toMatchObject({ title: "Frais d’une vente aux enchères : le détail" });
 
     const html = renderToStaticMarkup(await Page({ params }));
-    expect(html).toMatch(/<h1>Frais d’une vente aux enchères judiciaire<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Frais d’une vente aux enchères judiciaire<\/h1>/);
     expect(structuredData(html)["@graph"][0].headline).toBe(
       "Frais d’une vente aux enchères judiciaire",
     );
@@ -88,8 +88,8 @@ describe("article page", () => {
 
   it("ends the visible breadcrumb with the title, like the BreadcrumbList", async () => {
     const html = renderToStaticMarkup(await Page({ params }));
-    const nav = /<nav[^>]*aria-label="Fil d’Ariane">(.*?)<\/nav>/.exec(html)![1];
-    const visible = [...nav.matchAll(/<(?:a|span)\b[^>]*>([^<]+)<\/(?:a|span)>/g)]
+    const nav = /<nav[^>]*aria-label="Fil d’Ariane"[^>]*>(.*?)<\/nav>/.exec(html)![1];
+    const visible = [...nav.matchAll(/<(?:a|span|li)\b[^>]*>([^<]+)<\/(?:a|span|li)>/g)]
       .map((match) => match[1])
       .filter((text) => text !== "/");
     const listed = structuredData(html)["@graph"][1].itemListElement.map(

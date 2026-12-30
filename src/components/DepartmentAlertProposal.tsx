@@ -6,11 +6,7 @@ import { FEES_SIMULATOR_DEPARTMENTS } from "@/components/fees-simulator/departme
 import { Button, buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { alertCreationLoginPath, alertCreationPath } from "@/lib/discovery-alerts";
-
-// Même aspect que les champs du simulateur ; recopié ici car `fields.tsx` importe le moteur de frais
-// (`profitability`), trop lourd pour le JavaScript initial de l'annonce exemple.
-const FIELD_CLASSES =
-  "min-h-11 w-full min-w-0 rounded-lg border border-line bg-white px-3 text-base focus-visible:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
+import { cn } from "@/lib/utils";
 
 export const DEPARTMENT_ALERT_LABEL = "Être prévenu des ventes de mon département";
 
@@ -35,39 +31,40 @@ export function DepartmentAlertProposal({
   const connected = Boolean(user) && !loading;
 
   return (
-    <section aria-labelledby={`${selectId}-title`} className={className}>
-      <div className="grid gap-4 border-t border-rule pt-8">
-        <h2 id={`${selectId}-title`} className="title-row">
-          {title}
-        </h2>
-        <p className="max-w-[78ch] leading-relaxed text-ink-soft">
+    <section
+      aria-labelledby={`${selectId}-title`}
+      className={cn("grid gap-x-20 gap-y-8 lg:grid-cols-[1fr_1.25fr]", className)}
+    >
+      <h2 id={`${selectId}-title`} className="title-section text-[clamp(32px,3.2vw,50px)]">
+        {title}
+      </h2>
+      <div className="min-w-0">
+        <label htmlFor={selectId} className="block text-sm font-semibold">
+          Département
+        </label>
+        <select
+          id={selectId}
+          value={department}
+          onChange={(event) => setDepartment(event.target.value)}
+          className="field-line figure mt-1 min-h-14 text-[1.625rem]! lg:text-[1.75rem]! leading-tight [&>option]:bg-surface [&>option]:font-sans [&>option]:text-base [&>option]:text-ink-black"
+        >
+          <option value="">Choisir un département</option>
+          {FEES_SIMULATOR_DEPARTMENTS.map((item) => (
+            <option key={item.code} value={item.code}>
+              {item.code} – {item.name}
+            </option>
+          ))}
+        </select>
+        <p className="mt-5 max-w-[78ch] text-note leading-relaxed text-ink-soft">
           Choisissez votre département : l’alerte vous prévient, dans votre compte, des nouvelles
           ventes référencées dans ce département. L’email récapitulatif est facultatif : il n’est
           activé que si vous cochez la case prévue à cet effet (décochée par défaut) ; il est
           hebdomadaire avec l’offre Découverte, quotidien avec l’offre Analyse. Si vous l’avez déjà
           activé dans votre compte, il s’applique aussi à cette alerte.
         </p>
-        <div className="grid max-w-sm gap-1">
-          <label htmlFor={selectId} className="font-semibold">
-            Département
-          </label>
-          <select
-            id={selectId}
-            value={department}
-            onChange={(event) => setDepartment(event.target.value)}
-            className={FIELD_CLASSES}
-          >
-            <option value="">Choisir un département</option>
-            {FEES_SIMULATOR_DEPARTMENTS.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.code} – {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
         {loading ? null : (
           <>
-            <div>
+            <div className="mt-6">
               {department ? (
                 <Link
                   href={
@@ -85,7 +82,7 @@ export function DepartmentAlertProposal({
                 </Button>
               )}
             </div>
-            <p id={hintId} className="text-note text-ink-soft">
+            <p id={hintId} className="mt-3 text-note text-ink-soft">
               {!department
                 ? "Choisissez d’abord un département."
                 : connected

@@ -414,70 +414,11 @@
 
 .slider {
   --thumb-width: 52px;
-  --thumb: var(--ink-black) radial-gradient(circle, var(--surface) 1.2px, transparent 1.6px) 1px 0 /
-    8px 8px;
+  --slider-focus: var(--home-focus);
   position: relative;
   margin-top: 14px;
   padding-bottom: 30px;
   font-size: 14px;
-}
-
-.slider input {
-  display: block;
-  width: 100%;
-  height: 48px;
-  margin: 0;
-  background: transparent;
-  cursor: grab;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.slider input:active {
-  cursor: grabbing;
-}
-
-.slider input::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--surface);
-}
-
-.slider input::-moz-range-track {
-  height: 2px;
-  background: var(--surface);
-}
-
-.slider input::-webkit-slider-thumb {
-  width: var(--thumb-width);
-  height: 36px;
-  margin-top: -17px;
-  border: 1px solid var(--surface);
-  border-radius: 5px;
-  background: var(--thumb);
-  -webkit-appearance: none;
-}
-
-.slider input::-moz-range-thumb {
-  box-sizing: border-box;
-  width: var(--thumb-width);
-  height: 36px;
-  border: 1px solid var(--surface);
-  border-radius: 5px;
-  background: var(--thumb);
-}
-
-.slider input:focus-visible {
-  outline: none;
-}
-
-.slider input:focus-visible::-webkit-slider-thumb {
-  outline: 3px solid var(--home-focus);
-  outline-offset: 3px;
-}
-
-.slider input:focus-visible::-moz-range-thumb {
-  outline: 3px solid var(--home-focus);
-  outline-offset: 3px;
 }
 
 .ceilingMark {

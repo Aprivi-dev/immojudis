@@ -242,7 +242,7 @@ describe("anneau de focus (ring-ring, --ring)", () => {
 
 describe("bordure des champs hors .form-input (border-field-border)", () => {
   const formInputBorder = () => {
-    const base = css.match(/\.form-input,\s*\.form-textarea \{([^}]*)\}/)![1];
+    const base = css.match(/\.form-input \{([^}]*)\}/)![1];
     return /border: 1px solid (rgb\(\d+ \d+ \d+ \/ \d+%\))/.exec(base)![1];
   };
 
@@ -252,20 +252,21 @@ describe("bordure des champs hors .form-input (border-field-border)", () => {
     expect(token![1]).toBe(formInputBorder());
   });
 
-  it("est posée sur les champs du simulateur, de la recherche et de l'activité des tribunaux", () => {
-    const fields = [
-      "src/components/fees-simulator/fields.tsx",
-      "src/components/search/SearchHeader.tsx",
-      "src/components/TribunalJudicialActivityExplorer.tsx",
-    ];
-    for (const file of fields) {
-      expect(readFileSync(join(process.cwd(), file), "utf8"), file).toContain(
-        "border-field-border",
-      );
+  it("est posée sur les champs de la recherche, et par .field-line sur l'activité des tribunaux", () => {
+    const source = (file: string) =>
+      readFileSync(join(process.cwd(), "src/components", file), "utf8");
+    expect(source("search/SearchHeader.tsx")).toContain("border-field-border");
+    expect(source("TribunalJudicialActivityExplorer.tsx")).toContain("field-line");
+  });
+
+  it("cède la place à un trait plein, plus marqué, sous les champs du simulateur", () => {
+    for (const file of ["fields.tsx", "hypotheses.tsx"]) {
+      expect(
+        readFileSync(join(process.cwd(), "src/components/fees-simulator", file), "utf8"),
+        file,
+      ).toContain("border-b-2 border-brand-navy");
     }
-    // L'ancienne bordure de 1,54:1 ne reste pas sur le champ du simulateur.
-    const simulator = readFileSync(join(process.cwd(), fields[0]), "utf8");
-    expect(simulator).not.toMatch(/FIELD_CLASSES =\s*"[^"]*border-line/);
+    expect(contrastRatio(token("brand-navy"), token("background"))).toBeGreaterThanOrEqual(3);
   });
 
   it("souligne les champs sans cadre (.field-line), avec le focus en or foncé et l'erreur en rouge", () => {
@@ -297,7 +298,7 @@ describe("champs de formulaire (.form-input)", () => {
   };
 
   it("a une bordure d'au moins 3:1 sur le blanc, le fond du site et la crème (WCAG 1.4.11)", () => {
-    const base = css.match(/\.form-input,\s*\.form-textarea \{([^}]*)\}/)![1];
+    const base = css.match(/\.form-input \{([^}]*)\}/)![1];
     const border = /border: 1px solid rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)/.exec(base);
     expect(border, "bordure en rgb(r g b / a%)").not.toBeNull();
     const rgba: [number, number, number, number] = [

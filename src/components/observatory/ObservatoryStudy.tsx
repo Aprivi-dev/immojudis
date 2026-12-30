@@ -6,8 +6,9 @@ import {
   type ObservatoryChart,
   observatoryCharts,
 } from "@/components/observatory/observatory-charts";
+import { StudyDrawing } from "@/components/observatory/ObservatoryDrawings";
 import { observatoryTable } from "@/components/observatory/observatory-tables";
-import { Card, buttonClasses } from "@/components/ui/primitives";
+import { buttonClasses } from "@/components/ui/primitives";
 import { typeset } from "@/lib/french-typesetting";
 import {
   OBSERVATORY_DATA_PATH,
@@ -216,7 +217,7 @@ function StudyBlock({ block, charts }: { block: Block; charts: readonly Observat
   switch (block.kind) {
     case "subheading":
       return (
-        <h3 id={block.id}>
+        <h3 id={block.id} className="title-row">
           <InlineContent content={block.content} />
         </h3>
       );
@@ -249,7 +250,7 @@ function StudyBlock({ block, charts }: { block: Block; charts: readonly Observat
           {block.copyable ? (
             <CopyCitationButton
               text={block.paragraphs.map(inlineText).join("\n\n")}
-              className={`${buttonClasses({ size: "sm" })} ${styles.screenOnly}`}
+              className={`${buttonClasses({ variant: "primary" })} ${styles.screenOnly}`}
             />
           ) : null}
         </blockquote>
@@ -271,6 +272,8 @@ function StudyBlock({ block, charts }: { block: Block; charts: readonly Observat
       if (!chart) throw new Error(`etude.md : graphique inconnu « ${block.id} »`);
       return <ChartFigure chart={chart} />;
     }
+    case "dessin":
+      return <StudyDrawing id={block.id} />;
     case "tableau":
       return <StudyTableFigure id={block.id} />;
     case "bloc":
@@ -280,22 +283,67 @@ function StudyBlock({ block, charts }: { block: Block; charts: readonly Observat
   }
 }
 
-function Section({
-  section,
-  charts,
-  className,
-}: {
-  section: StudySection;
-  charts: readonly ObservatoryChart[];
-  className?: string;
-}) {
+type BlocksProps = { blocks: readonly Block[]; charts: readonly ObservatoryChart[] };
+
+function StudyBlocks({ blocks, charts }: BlocksProps) {
+  return blocks.map((block, index) => <StudyBlock key={index} block={block} charts={charts} />);
+}
+
+/** Coupe une suite de blocs devant chaque bloc de ce genre ; ce qui précède le premier vient en tête. */
+function splitBefore(blocks: readonly Block[], kind: Block["kind"]): Block[][] {
+  const groups: Block[][] = [[]];
+  for (const block of blocks) {
+    if (block.kind === kind && groups.at(-1)!.length > 0) groups.push([]);
+    groups.at(-1)!.push(block);
+  }
+  return groups;
+}
+
+/** Le résumé : ses phrases en grand, chacune avec son dessin, puis ses sous-parties en aplats. */
+function Summary({ section, charts }: { section: StudySection; charts: BlocksProps["charts"] }) {
+  const [lead, ...parts] = splitBefore(section.blocks, "subheading");
+  const [opening, ...statements] = splitBefore(lead, "paragraph");
   return (
-    <Card as="section" aria-labelledby={section.id} className={className}>
-      <h2 id={section.id}>{section.title}</h2>
-      {section.blocks.map((block, index) => (
-        <StudyBlock key={index} block={block} charts={charts} />
-      ))}
-    </Card>
+    <section aria-labelledby={section.id}>
+      <div className={`on-dark ${styles.opening}`}>
+        <h2 id={section.id} className="title-section">
+          {section.title}
+        </h2>
+        <div className={styles.statement}>
+          <StudyBlocks blocks={opening} charts={charts} />
+        </div>
+      </div>
+      <div className={styles.statements}>
+        {statements.map((blocks, index) => (
+          <div key={index} className={styles.statement}>
+            <StudyBlocks blocks={blocks} charts={charts} />
+          </div>
+        ))}
+      </div>
+      {parts.map(([heading, ...blocks], index) => {
+        const citation = blocks.some((block) => block.kind === "quote" && block.copyable);
+        return (
+          <div key={index} className={citation ? `on-dark ${styles.citation}` : styles.summaryPart}>
+            <StudyBlock block={heading} charts={charts} />
+            <div>
+              <StudyBlocks blocks={blocks} charts={charts} />
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/** Une partie : son titre reste à gauche du texte pendant la lecture, sur un écran large. */
+function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className={styles.part}>
+      <h2 id={id} className="title-section">
+        {title}
+      </h2>
+      <div className={styles.text}>{children}</div>
+    </section>
   );
 }
 
@@ -305,30 +353,35 @@ export function ObservatoryStudy({ study }: { study: Study }) {
   const [summary, ...parts] = study.sections;
   return (
     <article className={styles.study}>
-      <Section section={summary} charts={charts} className={styles.summary} />
-      <Card as="nav" aria-labelledby="sommaire" className={styles.contents}>
-        <h2 id="sommaire">Sommaire</h2>
+      <Summary section={summary} charts={charts} />
+      <nav aria-labelledby="sommaire" className={styles.contents}>
+        <h2 id="sommaire" className="title-section">
+          Sommaire
+        </h2>
         <ul>
           {parts.map(({ id, title }) => (
             <li key={id}>
-              <a href={`#${id}`}>{title}</a>
+              <a href={`#${id}`} className="ruled-link">
+                {title}
+              </a>
             </li>
           ))}
         </ul>
-      </Card>
-      {parts.map((section) => (
-        <Section key={section.id} section={section} charts={charts} />
+      </nav>
+      {parts.map(({ id, title, blocks }) => (
+        <Part key={id} id={id} title={title}>
+          <StudyBlocks blocks={blocks} charts={charts} />
+        </Part>
       ))}
-      <Card as="section" aria-labelledby="notes" className={styles.notes}>
-        <h2 id="notes">Notes</h2>
-        <ol>
+      <Part id="notes" title="Notes">
+        <ol className={styles.notes}>
           {study.notes.map(({ id, content }) => (
             <li key={id} id={`note-${id}`}>
               <InlineContent content={content} />
             </li>
           ))}
         </ol>
-      </Card>
+      </Part>
     </article>
   );
 }

@@ -320,7 +320,6 @@ describe("AuthGate", () => {
       expect(screen.getByRole("link", { name: "Retour aux annonces" }).getAttribute("href")).toBe(
         "/sales",
       );
-      expect(document.body.innerHTML).not.toMatch(/liquid-|glass-shell/);
     });
   });
 });

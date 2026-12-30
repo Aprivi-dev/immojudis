@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Bell from "lucide-react/dist/esm/icons/bell.js";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useTypingField } from "@/hooks/use-typing-field";
 import { useAuth } from "@/hooks/use-auth";
@@ -36,8 +35,12 @@ import {
   parseNumericInput,
 } from "@/lib/parse-numeric-input";
 import { userMessage } from "@/lib/user-messages";
+import { cn } from "@/lib/utils";
 import { FieldError } from "@/components/ui/field-error";
-import { Badge, Button, Card, PageShell, buttonClasses } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { SplitSection } from "@/components/SplitSection";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+import { Button, buttonClasses } from "@/components/ui/primitives";
 import * as queryKeys from "@/lib/query-keys";
 import { requestOpenNotifications } from "@/lib/notification-center-events";
 
@@ -217,7 +220,6 @@ function AccountAlerts({ userId }: { userId: string }) {
   const alertList = alerts.data ?? [];
   return (
     <PageShell
-      eyebrow="Mon espace"
       title="Mes alertes"
       description={
         <>
@@ -229,7 +231,7 @@ function AccountAlerts({ userId }: { userId: string }) {
         </>
       }
       actions={
-        <Link href="/sales" className={buttonClasses({ variant: "dark" })}>
+        <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
           Créer une alerte depuis le catalogue
         </Link>
       }
@@ -240,38 +242,36 @@ function AccountAlerts({ userId }: { userId: string }) {
         </p>
       )}
       {(alerts.isError || zones.isError) && (
-        <Card role="alert" className="mb-6">
-          <p className="font-semibold">Impossible de charger vos alertes pour le moment.</p>
-          <Button
-            className="mt-3"
-            onClick={() => {
-              void alerts.refetch();
-              void zones.refetch();
-            }}
-          >
-            Réessayer
-          </Button>
-        </Card>
+        <LoadErrorNotice
+          className="mb-10"
+          title="Impossible de charger vos alertes pour le moment."
+          onRetry={() => {
+            void alerts.refetch();
+            void zones.refetch();
+          }}
+        />
       )}
       {alerts.data && (
         <section aria-label="Alertes enregistrées">
-          <h2 className="font-display text-2xl font-semibold">Alertes enregistrées</h2>
+          <h2 className="title-section">Alertes enregistrées</h2>
           {alertList.length === 0 && (
-            <Card className="mt-4 flex flex-col items-center gap-3 py-10 text-center">
-              <Bell className="size-8 text-gold-text" aria-hidden />
-              <p className="font-semibold">Aucune alerte enregistrée.</p>
-              <p className="max-w-md text-ink-soft">
+            <div className="mt-9 border-t border-rule pt-7">
+              <p className="title-row">Aucune alerte enregistrée.</p>
+              <p className="mt-2 max-w-md text-ink-soft">
                 Réglez vos filtres dans le catalogue, puis choisissez « Créer une alerte ».
               </p>
-              <Link href="/sales" className={buttonClasses({ variant: "primary" })}>
+              <Link
+                href="/sales"
+                className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
+              >
                 Voir les ventes
               </Link>
-            </Card>
+            </div>
           )}
-          <ul className="mt-4 grid gap-4">
+          <ul className="mt-9 divide-y divide-rule border-y border-rule empty:hidden">
             {alertList.map((alert) => (
               <li key={alert.id}>
-                <AlertCard
+                <AlertRow
                   alert={alert}
                   busy={mutation.isPending}
                   hasAnalysisAccess={hasAnalysisAccess}
@@ -284,11 +284,11 @@ function AccountAlerts({ userId }: { userId: string }) {
             ))}
           </ul>
           {alertList.some((a) => a.is_active) && (
-            <div className="mt-5">
-              <Button disabled={evaluation.isPending} onClick={() => evaluation.mutate()}>
+            <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3">
+              <Button size="lg" disabled={evaluation.isPending} onClick={() => evaluation.mutate()}>
                 {evaluation.isPending ? "Recherche en cours…" : "Chercher les ventes maintenant"}
               </Button>
-              <p className="mt-2 text-sm text-ink-soft">
+              <p className="text-ink-soft">
                 Les nouvelles ventes sont aussi recherchées automatiquement chaque jour.
               </p>
             </div>
@@ -296,23 +296,29 @@ function AccountAlerts({ userId }: { userId: string }) {
         </section>
       )}
       {zones.data && (
-        <section className="mt-10" aria-label="Zones surveillées">
-          <h2 className="font-display text-2xl font-semibold">Zones surveillées</h2>
-          {zones.data.zones.length === 0 && (
-            <p className="mt-3 text-ink-soft">Aucune zone enregistrée.</p>
-          )}
-          <ul className="mt-4 grid gap-4">
-            {zones.data.zones.map((zone) => (
-              <li key={zone.id}>
-                <Card className="flex flex-wrap items-center justify-between gap-3">
+        <SplitSection
+          id="watched-zones"
+          title="Zones surveillées"
+          className="mt-16 pb-0 lg:mt-24 lg:pb-0"
+        >
+          {zones.data.zones.length === 0 ? (
+            <p className="text-ink-soft">Aucune zone enregistrée.</p>
+          ) : (
+            <ul className="divide-y divide-rule border-y border-rule">
+              {zones.data.zones.map((zone) => (
+                <li
+                  key={zone.id}
+                  className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5"
+                >
                   <div>
-                    <h3 className="font-semibold">{zone.name}</h3>
-                    <p className="text-sm text-ink-soft">
+                    <h3 className="title-row">{zone.name}</h3>
+                    <p className="mt-1.5 text-ink-soft">
                       Supprimer la zone met en pause les alertes qui lui sont liées.
                     </p>
                   </div>
-                  <Button
-                    variant="danger"
+                  <button
+                    type="button"
+                    className={DELETE_ACTION}
                     disabled={mutation.isPending}
                     onClick={() =>
                       mutation.mutate({
@@ -323,16 +329,19 @@ function AccountAlerts({ userId }: { userId: string }) {
                     }
                   >
                     Supprimer la zone
-                  </Button>
-                </Card>
-              </li>
-            ))}
-          </ul>
-        </section>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SplitSection>
       )}
     </PageShell>
   );
 }
+
+const ROW_ACTION = "text-action disabled:cursor-not-allowed disabled:opacity-60";
+const DELETE_ACTION = `${ROW_ACTION} text-danger`;
 
 /** Ce que devient une alerte active dont le seul lieu est un texte ignoré ; `null` tant que l'offre du compte n'est pas lue. */
 function ignoredQueryNote(alert: UserAlert, hasAnalysisAccess: boolean | undefined): string | null {
@@ -343,7 +352,7 @@ function ignoredQueryNote(alert: UserAlert, hasAnalysisAccess: boolean | undefin
   return `Cette alerte ${effect} : le texte « ${query} » n’est pas lu comme un lieu. Supprimez-la et recréez-la avec une ville, un code postal ou un département.`;
 }
 
-function AlertCard({
+function AlertRow({
   alert,
   busy,
   hasAnalysisAccess,
@@ -365,22 +374,30 @@ function AlertCard({
   const frequency = normalizeAlertFrequency(alert.alert_frequency);
   const queryNote = ignoredQueryNote(alert, hasAnalysisAccess);
   return (
-    <Card as="article" aria-label={alert.name}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-display text-xl font-semibold">{alert.name}</h3>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge tone={alert.is_active ? "success" : "neutral"}>
-              {alert.is_active ? "Active" : "En pause"}
-            </Badge>
-            <Badge tone="gold">{ALERT_FREQUENCY_LABELS[frequency]}</Badge>
-          </div>
-        </div>
-        <label className="text-sm">
-          <span className="mb-1 block font-semibold">Fréquence</span>
+    <article
+      aria-label={alert.name}
+      className="grid gap-x-20 gap-y-7 py-9 lg:grid-cols-[1fr_1.25fr] lg:py-12"
+    >
+      <div>
+        <h3 className="title-item">{alert.name}</h3>
+        <p className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
+          <span className="font-semibold">
+            <span
+              aria-hidden
+              className={cn(
+                "mr-2.5 inline-block size-2.5 border-[1.5px] border-current",
+                alert.is_active && "border-gold bg-gold",
+              )}
+            />
+            {alert.is_active ? "Active" : "En pause"}
+          </span>
+          <span className="text-ink-soft">{ALERT_FREQUENCY_LABELS[frequency]}</span>
+        </p>
+        <label className="mt-6 block max-w-80 text-sm font-semibold">
+          Fréquence
           <select
             aria-label={`Fréquence de l’alerte ${alert.name}`}
-            className="form-input min-h-11 pr-8"
+            className="field-line font-normal"
             value={frequency}
             disabled={busy}
             onChange={(event) =>
@@ -400,70 +417,73 @@ function AlertCard({
         </label>
       </div>
 
-      <div className="mt-4">
-        <p className="text-sm font-semibold">Critères</p>
+      <div className="min-w-0">
+        <p className="font-semibold">Critères</p>
         {criteria.length ? (
-          <ul className="mt-2 flex flex-wrap gap-2">
+          <ul className="mt-3 grid gap-x-10 border-b border-rule sm:grid-cols-2">
             {criteria.map((criterion) => (
-              <li key={criterion}>
-                <Badge>{criterion}</Badge>
+              <li key={criterion} className="border-t border-rule py-2.5">
+                {criterion}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-sm text-ink-soft">Toutes les nouvelles ventes.</p>
+          <p className="mt-1 text-ink-soft">Toutes les nouvelles ventes.</p>
         )}
-        {yieldConflict ? <p className="mt-2 text-sm font-semibold">{yieldConflict}</p> : null}
-        {queryNote ? <p className="mt-2 text-sm break-words text-ink-soft">{queryNote}</p> : null}
+        {yieldConflict ? <p className="mt-4 font-semibold">{yieldConflict}</p> : null}
+        {queryNote ? <p className="mt-4 break-words text-ink-soft">{queryNote}</p> : null}
         {/* Seuls ces deux critères comptent la surface présumée d'une vente (`alertMatchesSale`). */}
         {alert.min_surface_m2 != null || activeMinYield(alert.min_yield_pct) != null ? (
-          <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
             {PRESUMED_SURFACE_CRITERIA_NOTE}
           </p>
         ) : null}
         {alert.last_evaluated_at ? (
-          <p className="mt-3 text-sm text-ink-soft">
+          <p className="mt-4 text-ink-soft">
             Dernière recherche : {formatDate(alert.last_evaluated_at)} ·{" "}
             {alert.last_match_count === 0
               ? "aucune vente trouvée"
               : `${alert.last_match_count} vente${alert.last_match_count > 1 ? "s" : ""} trouvée${alert.last_match_count > 1 ? "s" : ""}`}
           </p>
         ) : null}
-      </div>
 
-      {editing ? (
-        <AlertEditForm
-          alert={alert}
-          busy={busy}
-          hasAnalysisAccess={hasAnalysisAccess}
-          onCancel={onCancelEdit}
-          onSubmit={(patch) => onAction({ kind: "edit", alert, patch })}
-        />
-      ) : (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href={alertSalesPath(alert)} className={buttonClasses({ variant: "primary" })}>
-            Voir les ventes de cette alerte
-            <span className="sr-only"> : {alert.name}</span>
-          </Link>
-          <Button disabled={busy} onClick={onEdit}>
-            Modifier
-          </Button>
-          <Button
-            disabled={busy}
-            onClick={() => onAction({ kind: alert.is_active ? "pause" : "resume", id: alert.id })}
-          >
-            {alert.is_active ? "Mettre en pause" : "Réactiver"}
-          </Button>
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() => onAction({ kind: "delete", alert })}
-          >
-            Supprimer l’alerte
-          </Button>
-        </div>
-      )}
-    </Card>
+        {editing ? (
+          <AlertEditForm
+            alert={alert}
+            busy={busy}
+            hasAnalysisAccess={hasAnalysisAccess}
+            onCancel={onCancelEdit}
+            onSubmit={(patch) => onAction({ kind: "edit", alert, patch })}
+          />
+        ) : (
+          <div className="mt-7 flex flex-wrap items-center gap-x-7 gap-y-2">
+            <Link href={alertSalesPath(alert)} className={buttonClasses({ variant: "primary" })}>
+              Voir les ventes de cette alerte
+              <span className="sr-only"> : {alert.name}</span>
+            </Link>
+            <button type="button" className={ROW_ACTION} disabled={busy} onClick={onEdit}>
+              Modifier
+            </button>
+            <button
+              type="button"
+              className={ROW_ACTION}
+              disabled={busy}
+              onClick={() => onAction({ kind: alert.is_active ? "pause" : "resume", id: alert.id })}
+            >
+              {alert.is_active ? "Mettre en pause" : "Réactiver"}
+            </button>
+            <button
+              type="button"
+              className={DELETE_ACTION}
+              disabled={busy}
+              onClick={() => onAction({ kind: "delete", alert })}
+            >
+              Supprimer l’alerte
+            </button>
+          </div>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -506,25 +526,22 @@ function AlertEditForm({
     });
   }
   return (
-    <form
-      onSubmit={submit}
-      className="mt-4 grid gap-3 rounded-lg border border-line bg-surface-tint p-4"
-    >
+    <form onSubmit={submit} className="mt-8 grid gap-6 border-t-2 border-brand-navy pt-6">
       <label className="grid gap-1 text-sm font-semibold">
         Nom de l’alerte
         <input
-          className="form-input"
+          className="field-line font-normal"
           value={name}
           maxLength={120}
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-x-8 gap-y-6 sm:grid-cols-3">
         <div className="grid content-start gap-1">
           <label className="grid gap-1 text-sm font-semibold">
             Mise à prix maximale (€)
             <input
-              className="form-input"
+              className="field-line font-normal"
               inputMode="decimal"
               value={maxPrice}
               placeholder="Sans limite"
@@ -540,7 +557,7 @@ function AlertEditForm({
           <label className="grid gap-1 text-sm font-semibold">
             Surface minimale (m²)
             <input
-              className="form-input"
+              className="field-line font-normal"
               inputMode="decimal"
               value={minSurface}
               placeholder="Sans minimum"
@@ -555,7 +572,7 @@ function AlertEditForm({
         <label className="grid gap-1 text-sm font-semibold">
           Fréquence
           <select
-            className="form-input"
+            className="field-line font-normal"
             value={frequency}
             onChange={(event) => setFrequency(event.target.value as AlertFrequency)}
           >
@@ -566,8 +583,8 @@ function AlertEditForm({
           </select>
         </label>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="dark" disabled={busy}>
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" variant="primary" disabled={busy}>
           Enregistrer
         </Button>
         <Button onClick={onCancel}>Annuler</Button>

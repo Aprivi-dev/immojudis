@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SaleComparisonTable } from "@/components/search/SaleComparisonTable";
-import { Eyebrow, PageTitle } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { buttonClasses } from "@/components/ui/primitives";
 import { formatDate } from "@/lib/format";
 import { getSharedSaleComparison } from "@/lib/sale-analysis-sets";
 
@@ -24,22 +25,22 @@ export default async function SharedSaleComparisonPage({
   if (!comparison) notFound();
 
   return (
-    <main id="contenu" className="min-h-screen bg-surface-muted px-3 py-8 text-brand-navy sm:px-6">
-      <article className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-line-soft bg-white shadow-sm">
-        <header className="border-b border-line-soft px-4 py-5 sm:px-6">
-          <Eyebrow>Comparaison partagée Immojudis</Eyebrow>
-          <PageTitle className="mt-2">{comparison.name}</PageTitle>
-          <p className="mt-2 text-sm text-ink-soft">
-            Instantané mis à jour le {formatDate(comparison.updatedAt)} · lien valable jusqu’au{" "}
-            {formatDate(comparison.expiresAt)}
-          </p>
-        </header>
-
+    <PageShell
+      title={comparison.name}
+      description={<p className="font-semibold">Comparaison partagée Immojudis</p>}
+      meta={
+        <>
+          Instantané mis à jour le {formatDate(comparison.updatedAt)} · lien valable jusqu’au{" "}
+          {formatDate(comparison.expiresAt)}
+        </>
+      }
+    >
+      <div className="-mx-(--page-gutter) border-y border-rule bg-surface [--table-gutter:var(--page-gutter)]">
         {comparison.withdrawnCount > 0 ? (
           <p
             role="status"
             data-testid="withdrawn-sales-notice"
-            className="border-b border-line-soft bg-surface-muted px-4 py-3 text-sm text-ink-soft sm:px-6"
+            className="bg-warning-tint px-(--page-gutter) py-4"
           >
             {comparison.withdrawnCount === 1
               ? "1 vente retirée du catalogue depuis le partage de cette comparaison."
@@ -53,8 +54,10 @@ export default async function SharedSaleComparisonPage({
           returnTo={`/comparaisons/${token}`}
           viewer={{ kind: "shared" }}
         />
+      </div>
 
-        <footer className="space-y-2 border-t border-line-soft bg-white px-4 py-4 text-xs leading-relaxed text-ink-soft sm:px-6">
+      <div className="mt-14 grid gap-x-20 gap-y-8 lg:mt-20 lg:grid-cols-[1.25fr_1fr]">
+        <div className="grid max-w-[78ch] gap-4 leading-relaxed text-ink-soft">
           <p>
             Cet instantané contient seulement des informations publiques du catalogue. Il n’inclut
             ni score d’investissement, ni adresse détaillée, ni donnée personnelle.
@@ -65,23 +68,17 @@ export default async function SharedSaleComparisonPage({
             l’ouverture.
           </p>
           <p>Vérifiez les pièces officielles et la disponibilité des biens avant toute décision.</p>
-          <a
-            href="/sales"
-            className="inline-flex min-h-11 items-center font-semibold text-brand-navy underline underline-offset-2"
-          >
+        </div>
+        <div>
+          <a href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
             Explorer le catalogue
           </a>
-          <p>
-            Cette comparaison a été préparée avec Immojudis.{" "}
-            <Link
-              href="/annonce-exemple"
-              className="inline-flex min-h-11 items-center font-semibold text-brand-navy underline underline-offset-2"
-            >
-              Voir une analyse exemple
-            </Link>
-          </p>
-        </footer>
-      </article>
-    </main>
+          <p className="mt-8">Cette comparaison a été préparée avec Immojudis.</p>
+          <Link href="/annonce-exemple" className="text-action">
+            Voir une analyse exemple
+          </Link>
+        </div>
+      </div>
+    </PageShell>
   );
 }

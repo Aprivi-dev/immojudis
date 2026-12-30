@@ -1,0 +1,227 @@
+/*
+ * Un texte long : guides, méthodes, textes légaux. Les éléments n'ont pas de classe, parce que le contenu vient
+ * de fichiers de données ou de documents figés ; `:where` laisse une classe Tailwind l'emporter.
+ */
+@layer components {
+  .text {
+    min-width: 0;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    overflow-wrap: break-word;
+  }
+
+  .text :where(p, ul, ol, dl) {
+    max-width: 68ch;
+    margin-top: 1.2rem;
+    text-wrap: pretty;
+  }
+
+  .text :where(h2, h3) {
+    max-width: 24em;
+    font-family: var(--font-display);
+    font-size-adjust: 0.386;
+    font-variant-numeric: lining-nums;
+    font-weight: 500;
+    letter-spacing: -0.012em;
+    scroll-margin-top: 0.5rem;
+    text-wrap: balance;
+  }
+
+  .text :where(h2) {
+    margin-top: clamp(3.75rem, 6.2vw, 5.75rem);
+    font-size: clamp(32px, 3vw, 46px);
+    line-height: 1;
+  }
+
+  .text :where(h3) {
+    margin-top: 2.75rem;
+    font-size: clamp(25px, 1.95vw, 30px);
+    line-height: 1.04;
+  }
+
+  .text > :where(:first-child),
+  .text > :where(section:first-child) > :where(:first-child) {
+    margin-top: 0;
+  }
+
+  .text :where(ul, ol) {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .text :where(ul > li) {
+    position: relative;
+    padding-left: 1.6rem;
+  }
+
+  .text :where(ul > li)::before {
+    position: absolute;
+    top: 0.58em;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    background: var(--gold);
+    content: "";
+  }
+
+  .text :where(ol:not([class])) {
+    padding-left: 2.1rem;
+    list-style: decimal;
+  }
+
+  .text :where(ol:not([class]) > li) {
+    padding-left: 0.5rem;
+  }
+
+  .text :where(ol:not([class]) > li)::marker {
+    color: var(--gold-text);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-variant-numeric: lining-nums;
+  }
+
+  .text :where(a:not([class])) {
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
+  .text :where(a:not([class])):hover {
+    text-decoration-thickness: 2px;
+  }
+
+  .text :where(a:not([class]), summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--gold-soft);
+    outline-offset: 2px;
+  }
+
+  .text :where(dl > div) {
+    border-top: 1px solid var(--rule);
+    padding-block: 1.1rem;
+  }
+
+  .text :where(dt) {
+    font-weight: 600;
+  }
+
+  .text :where(dd) {
+    margin-top: 0.25rem;
+    color: var(--ink-soft);
+  }
+
+  /* Un tableau : des filets, la première colonne en titre. Sur téléphone, chaque ligne s'empile et chaque
+     cellule reprend l'intitulé de sa colonne (`data-label`). */
+  .text :where(table) {
+    width: 100%;
+    margin-top: 2rem;
+    border-collapse: collapse;
+    font-size: 1rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .text :where(th) {
+    padding: 0 1.5rem 0.75rem 0;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-align: left;
+    vertical-align: bottom;
+  }
+
+  .text :where(td) {
+    border-top: 1px solid var(--rule);
+    padding: 1.1rem 1.5rem 1.1rem 0;
+    vertical-align: top;
+  }
+
+  .text :where(td, th):last-child {
+    padding-right: 0;
+  }
+
+  .text :where(td):first-child {
+    width: 27%;
+    font-weight: 600;
+  }
+
+  @media (width < 48rem) {
+    .text :where(thead) {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+
+    .text :where(table, tbody, tr, td) {
+      display: block;
+    }
+
+    .text :where(tr) {
+      border-top: 1px solid var(--rule);
+      padding-block: 1rem;
+    }
+
+    .text :where(td),
+    .text :where(td):first-child {
+      width: auto;
+      border: 0;
+      padding: 0;
+    }
+
+    .text :where(td:not(:first-child)) {
+      margin-top: 0.75rem;
+    }
+
+    .text :where(td:not(:first-child))::before {
+      display: block;
+      color: var(--ink-soft);
+      content: attr(data-label);
+      font-size: 0.875rem;
+    }
+  }
+
+  /* Le sommaire suit la lecture : un point par partie, plein pour celle que l'on lit. */
+  .contents {
+    scroll-target-group: auto;
+  }
+
+  .contents :where(a) {
+    display: grid;
+    grid-template-columns: 8px 1fr;
+    gap: 0.75rem;
+    border-top: 1px solid var(--rule);
+    padding-block: 0.75rem;
+    color: var(--ink-soft);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .contents :where(a)::before {
+    width: 8px;
+    height: 8px;
+    margin-top: 0.4em;
+    border: 1.5px solid currentColor;
+    content: "";
+  }
+
+  .contents :where(a):hover {
+    color: var(--brand-navy);
+  }
+
+  .contents :where(a):focus-visible {
+    outline: 2px solid var(--gold-soft);
+    outline-offset: 2px;
+  }
+
+  .contents :where(a):target-current {
+    color: var(--brand-navy);
+    font-weight: 600;
+  }
+
+  .contents :where(a):target-current::before {
+    border-color: var(--gold);
+    background: var(--gold);
+  }
+}

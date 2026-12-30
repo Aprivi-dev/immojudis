@@ -33,16 +33,16 @@ export function SaleResultsToggle({ userId, className }: { userId: string; class
   return (
     <label className={className}>
       <span>
-        <span className="block font-semibold text-foreground">
+        <span className="block font-semibold">
           Me prévenir du résultat ou de la remise en vente
         </span>
-        <span className="block text-foreground">
+        <span className="block">
           Quand une vente que je suis a eu lieu, est retirée ou est remise en vente
         </span>
-        <span className="mt-1 block text-foreground">
+        <span className="mt-1 block">
           Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
         </span>
-        <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+        <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
           {enabled
             ? data.saleResultsAvailable
               ? "Alertes de résultat activées. "
@@ -65,7 +65,7 @@ export function SaleResultsToggle({ userId, className }: { userId: string; class
             consentSource: "settings",
           });
         }}
-        className="h-4 w-4 accent-[var(--gold)]"
+        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
       />
     </label>
   );

@@ -12,7 +12,10 @@ import { MarketingEmailsToggle } from "@/components/MarketingEmailsToggle";
 import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
 import { SaleResultsToggle } from "@/components/SaleResultsToggle";
 import { WeeklyDigestToggle } from "@/components/WeeklyDigestToggle";
-import { Card, Notice, PageShell, buttonClasses } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+import { SplitSection } from "@/components/SplitSection";
+import { Notice, buttonClasses } from "@/components/ui/primitives";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useSaleUnlocksOverview } from "@/hooks/use-sale-unlocks";
@@ -27,8 +30,7 @@ import {
 import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 import { unlockCreditsLine, unlockUsageLine } from "@/lib/sale-unlocks";
 
-const TOGGLE_CLASS =
-  "mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm";
+const TOGGLE_CLASS = "flex items-start justify-between gap-8 border-t border-rule py-5";
 
 /** Ce que l'on retrouve derrière chaque entrée de « Mon espace ». */
 const SPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
@@ -76,122 +78,99 @@ export function AccountPage() {
 
   return (
     <PageShell
-      eyebrow="Mon espace"
       title="Mon compte"
       description="Gérez votre abonnement, votre moyen de paiement et vos données personnelles."
-      width="narrow"
     >
-      <Card as="section" aria-labelledby="acc-id">
-        <h2 id="acc-id" className="text-lg font-semibold text-foreground">
-          Connexion
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Adresse email : <strong className="text-foreground">{user?.email ?? "—"}</strong>
+      <SplitSection id="acc-id" title="Connexion" compact>
+        <p className="text-ink-soft">
+          Adresse email : <strong className="text-brand-navy">{user?.email ?? "—"}</strong>
         </p>
-      </Card>
+      </SplitSection>
 
-      <Card as="section" className="mt-6" aria-labelledby="acc-space">
-        <h2 id="acc-space" className="text-lg font-semibold text-foreground">
-          Mon espace
-        </h2>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+      <SplitSection id="acc-space" title="Mon espace" compact>
+        <ul className="border-b border-rule">
           {spaceLinks.map((link, index) => (
             <li key={link.href}>
               <Link
                 href={link.href}
                 aria-labelledby={`space-label-${index}`}
                 aria-describedby={`space-description-${index}`}
-                className="block h-full rounded-lg border border-border px-4 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+                className="ruled-link py-4"
               >
-                <span
-                  id={`space-label-${index}`}
-                  className="block text-sm font-semibold text-foreground"
-                >
-                  {link.label}
-                </span>
-                <span
-                  id={`space-description-${index}`}
-                  className="mt-0.5 block text-xs leading-relaxed text-muted-foreground"
-                >
-                  {spaceDescriptions[link.href]}
+                <span>
+                  <span id={`space-label-${index}`} className="title-row block">
+                    {link.label}
+                  </span>
+                  <span
+                    id={`space-description-${index}`}
+                    className="mt-1 block font-normal text-ink-soft"
+                  >
+                    {spaceDescriptions[link.href]}
+                  </span>
                 </span>
               </Link>
             </li>
           ))}
         </ul>
-      </Card>
+      </SplitSection>
 
       {user ? <AccountShareLinks userId={user.id} fallbackFocus={notificationsHeading} /> : null}
 
-      <Card as="section" className="mt-6" aria-labelledby="acc-notifications">
-        <h2
-          id="acc-notifications"
-          ref={notificationsHeading}
-          tabIndex={-1}
-          className="text-lg font-semibold text-foreground outline-none"
-        >
-          Notifications
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+      <SplitSection
+        id="acc-notifications"
+        title="Notifications"
+        headingRef={notificationsHeading}
+        compact
+      >
+        <p className="text-ink-soft">
           Les nouvelles ventes de vos alertes s’affichent dans la cloche de l’en-tête. L’email
           récapitulatif n’est envoyé que si vous l’activez ici ou depuis la cloche.
         </p>
         {user ? (
-          <>
+          <div className="mt-7 border-b border-rule">
             <AlertEmailRecapToggle userId={user.id} className={TOGGLE_CLASS} />
             <SaleRemindersToggle userId={user.id} className={TOGGLE_CLASS} />
             <SaleResultsToggle userId={user.id} className={TOGGLE_CLASS} />
             <WeeklyDigestToggle userId={user.id} className={TOGGLE_CLASS} />
             <MarketingEmailsToggle userId={user.id} className={TOGGLE_CLASS} />
-          </>
+          </div>
         ) : null}
-      </Card>
+      </SplitSection>
 
-      <Card as="section" className="mt-6" aria-labelledby="acc-investor">
-        <h2 id="acc-investor" className="text-lg font-semibold text-foreground">
-          Mon profil d’investisseur
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+      <SplitSection id="acc-investor" title="Mon profil d’investisseur" compact>
+        <p className="text-ink-soft">
           Facultatif. Ces hypothèses préremplissent le calcul de l’enchère plafond de chaque vente ;
           vous les modifiez ensuite vente par vente. Ce sont des simulations : elles ne garantissent
           aucun prix d’adjudication.
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
           Donnée financière personnelle : elle n’est visible que de vous, jamais envoyée par email
           ni communiquée à des tiers (seul notre hébergeur, Supabase, la stocke). Elle est effacée
           avec votre compte, ou dès que vous cliquez sur « Effacer mon profil ». Voir la{" "}
-          <Link href="/privacy" className="text-gold-text underline">
+          <Link
+            href="/privacy"
+            className="font-semibold text-brand-navy underline underline-offset-4"
+          >
             politique de confidentialité
           </Link>
           .
         </p>
         {user ? <InvestorProfileForm userId={user.id} /> : null}
-      </Card>
+      </SplitSection>
 
       {user ? <ExcludedPointsForm userId={user.id} /> : null}
 
-      <Card as="section" className="mt-6" aria-labelledby="acc-sub">
-        <h2 id="acc-sub" className="text-lg font-semibold text-foreground">
-          Abonnement
-        </h2>
+      <SplitSection id="acc-sub" title="Abonnement" compact>
         {planQuery.isError ? (
-          <>
-            <p role="alert" className="mt-2 text-sm text-danger">
-              Impossible de lire votre abonnement pour le moment. Réessayez dans un instant.
-            </p>
-            <button
-              type="button"
-              disabled={planQuery.isFetching}
-              onClick={() => void planQuery.refetch()}
-              className={buttonClasses({ className: "mt-3 w-full sm:w-auto" })}
-            >
-              Réessayer
-            </button>
-          </>
+          <LoadErrorNotice
+            title="Impossible de lire votre abonnement pour le moment. Réessayez dans un instant."
+            onRetry={() => void planQuery.refetch()}
+            retrying={planQuery.isFetching}
+          />
         ) : (
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 text-ink-soft">
             Offre actuelle :{" "}
-            <strong className="text-foreground">
+            <strong className="text-brand-navy">
               {plan
                 ? launchOffer
                   ? `${plan.label} · essai gratuit${plan.trialExtension ? " prolongé" : ""}`
@@ -214,33 +193,25 @@ export function AccountPage() {
           </p>
         )}
         {renewal && periodEnd ? (
-          <p data-testid="account-renewal" className="mt-1 text-sm font-medium text-foreground">
+          <p data-testid="account-renewal" className="mt-2 font-semibold text-brand-navy">
             {renewal.kind === "renews"
               ? `Prochain prélèvement : ${formatEuroCents(renewal.amountCents)} TTC le ${periodEnd}.`
               : `Résiliation enregistrée. Accès ouvert jusqu’au ${periodEnd}, aucun autre prélèvement.`}
           </p>
         ) : null}
         {launchOffer ? (
-          <p
-            role="status"
-            data-testid="account-launch-offer"
-            className="mt-3 rounded-lg border border-gold/30 bg-gold/10 p-3 text-sm leading-relaxed text-foreground"
-          >
+          <Notice tone="neutral" role="status" data-testid="account-launch-offer" className="mt-5">
             {trialStatus ?? LAUNCH_OFFER_ACCOUNT_TEXT}
-          </p>
+          </Notice>
         ) : trialStatus && !subscriptionNotice ? (
           // Abonné suspendu ou en impayé : la fin de son essai ne le concerne plus.
-          <p
-            role="status"
-            data-testid="account-trial-ended"
-            className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-sm leading-relaxed text-foreground"
-          >
+          <Notice tone="neutral" role="status" data-testid="account-trial-ended" className="mt-5">
             {trialStatus}
-          </p>
+          </Notice>
         ) : null}
         {subscriptionNotice}
         {plan && !plan.hasAnalysisAccess ? (
-          <div className="mt-3 text-sm text-muted-foreground" data-testid="account-unlocks">
+          <div className="mt-3 text-ink-soft" data-testid="account-unlocks">
             {unlocksQuery.isError ? (
               <p role="alert" className="text-danger">
                 Le suivi de votre déblocage est indisponible pour le moment.
@@ -259,9 +230,9 @@ export function AccountPage() {
             )}
           </div>
         ) : null}
-        <BillingActions openingSource="account_page" className="mt-4" hideHelper />
+        <BillingActions openingSource="account_page" className="mt-6" hideHelper />
         {portal.manage ? (
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
             « Gérer mon abonnement » ouvre le portail sécurisé Stripe : vous y changez de carte et
             téléchargez vos factures.
             {!portal.cancel
@@ -269,36 +240,36 @@ export function AccountPage() {
               : " « Résilier mon abonnement » ouvre directement le formulaire de résiliation, à tout moment. La résiliation prend effet à la fin de la période mensuelle en cours."}
           </p>
         ) : portal.pastInvoices ? (
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
             « Voir mes factures » ouvre le portail sécurisé Stripe, où vous téléchargez les factures
             de votre ancien abonnement.
           </p>
         ) : null}
         {liveSubscription ? (
-          <div className="mt-5 border-t border-border pt-4" data-testid="account-withdrawal">
-            <h3 className="text-base font-semibold text-foreground">
+          <div className="mt-9 border-t border-rule pt-6" data-testid="account-withdrawal">
+            <h3 className="title-row">
               {cancelled ? "Renoncer à l’abonnement" : "Arrêter l’abonnement ou y renoncer"}
             </h3>
             {cancelled ? null : (
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                <strong className="text-foreground">Résilier</strong> : vous arrêtez les prochains
+              <p className="mt-3 leading-relaxed text-ink-soft">
+                <strong className="text-brand-navy">Résilier</strong> : vous arrêtez les prochains
                 prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.
               </p>
             )}
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              <strong className="text-foreground">Renoncer au contrat</strong> : vous exercez votre
+            <p className="mt-3 leading-relaxed text-ink-soft">
+              <strong className="text-brand-navy">Renoncer au contrat</strong> : vous exercez votre
               droit de rétractation, dans le délai de 14 jours prévu à l’article 6 des conditions
               générales.
             </p>
             <Link
               href={WITHDRAWAL_PAGE_LINK.href}
-              className={buttonClasses({ variant: "secondary", className: "mt-3" })}
+              className={buttonClasses({ variant: "secondary", className: "mt-5" })}
             >
               {WITHDRAWAL_PAGE_LINK.label}
             </Link>
           </div>
         ) : null}
-      </Card>
+      </SplitSection>
 
       {launchOffer && !liveSubscription ? (
         <AccountLaunchOfferEnd
@@ -307,21 +278,21 @@ export function AccountPage() {
         />
       ) : null}
 
-      <Card as="section" className="mt-6" aria-labelledby="acc-data">
-        <h2 id="acc-data" className="text-lg font-semibold text-foreground">
-          Mes données
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+      <SplitSection id="acc-data" title="Mes données" compact>
+        <p className="text-ink-soft">
           Demandez l’accès, la rectification ou l’effacement de vos données.
         </p>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-ink-soft">
           Ce que nous faisons de vos données, dont votre profil d’investisseur, est expliqué dans la{" "}
-          <Link href="/privacy" className="text-gold-text underline">
+          <Link
+            href="/privacy"
+            className="font-semibold text-brand-navy underline underline-offset-4"
+          >
             politique de confidentialité
           </Link>
           .
         </p>
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/mes-droits" className={buttonClasses()}>
             Exercer mes droits
           </Link>
@@ -329,7 +300,7 @@ export function AccountPage() {
             Demander la suppression de mon compte
           </Link>
         </div>
-      </Card>
+      </SplitSection>
     </PageShell>
   );
 }
@@ -350,7 +321,7 @@ function subscriptionProblem(
       <Notice
         role="status"
         tone="warning"
-        className="mt-3"
+        className="mt-5"
         data-testid="account-dispute-suspension"
       >
         <strong className="block">Abonnement suspendu</strong> Votre banque nous a informés de la
@@ -365,7 +336,7 @@ function subscriptionProblem(
   if (billing?.status === "past_due") {
     const graceEnd = billing.graceEndsAt ? formatDate(billing.graceEndsAt) : null;
     return (
-      <Notice role="status" tone="warning" className="mt-3">
+      <Notice role="status" tone="warning" className="mt-5">
         {hasAnalysisAccess ? (
           <>
             Votre dernier paiement a échoué. Mettez à jour votre moyen de paiement
@@ -388,7 +359,7 @@ function subscriptionProblem(
   }
   if (billing?.status === "paused" && !hasAnalysisAccess) {
     return (
-      <Notice role="status" tone="warning" className="mt-3" data-testid="account-suspension">
+      <Notice role="status" tone="warning" className="mt-5" data-testid="account-suspension">
         <strong className="block">Abonnement suspendu</strong> Votre accès aux outils Analyse est
         suspendu : un paiement n’a pas abouti, ou l’abonnement a été mis en pause.{" "}
         {portal.manage

@@ -74,6 +74,8 @@ function saleRows(
     venueType: getSaleProcedure(sale).venueType,
     status: postponed.has(sale.id) ? "postponed" : "scheduled",
     postponedNewDate: newDates.get(sale.id),
+    ...(sale.latitude != null &&
+      sale.longitude != null && { position: [sale.latitude, sale.longitude] as const }),
   }));
 }
 
@@ -190,10 +192,10 @@ async function readDepartmentCatalogue(): Promise<DepartmentCatalogue> {
 // « v2 » : les noms d'arrondissements y sont normalisés (`normalizeDepartmentCity`) ; un catalogue
 // mis en cache avant ne l'est pas. « v3 » : le fuseau des ventes d'outre-mer.
 // « v4 » : la nouvelle date des ventes reportées. « v5 » : les types de vente présents.
-// « v6 » : la clôture des ventes ouvertes plusieurs jours.
+// « v6 » : la clôture des ventes ouvertes plusieurs jours. « v7 » : le lieu des ventes.
 const cachedDepartmentCatalogue = unstable_cache(
   readDepartmentCatalogue,
-  ["department-pages", "catalogue", "v6"],
+  ["department-pages", "catalogue", "v7"],
   {
     revalidate: DEPARTMENT_CATALOGUE_REVALIDATE_SECONDS,
     tags: [DEPARTMENT_CATALOGUE_CACHE_TAG],

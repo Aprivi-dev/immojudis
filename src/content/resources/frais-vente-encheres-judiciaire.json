@@ -67,6 +67,7 @@
         "Le barème ci-dessous est celui de l’article A. 444-102, 1°, hors taxe, dans sa version en vigueur le 31 octobre 2026 (Légifrance), la même que celle appliquée par le simulateur Immojudis."
       ],
       "table": {
+        "points": { "value": 0.25, "unit": "%" },
         "headers": ["Tranche du prix", "Taux hors taxe"],
         "rows": [
           ["De 0 à 6 500 €", "7,256 %"],
@@ -98,6 +99,7 @@
         "Voici d’abord le détail pour un bien adjugé 150 000 €, avec les hypothèses par défaut du simulateur Immojudis : émoluments selon le barème ci-dessus (TVA de 20 %), droits de mutation de 6,32 % du prix, contribution de sécurité immobilière de 0,10 % du prix, 5 000 € de frais préalables (payés en plus du prix, hors assiette des droits) et 1 500 € d’honoraires. Les 5 000 € de frais préalables sont une hypothèse prudente, pas un tarif : le montant réel est annoncé à l’audience et figure dans le cahier des conditions de vente. Ces hypothèses sont modifiables et ne correspondent à aucun dossier précis."
       ],
       "table": {
+        "points": { "value": 1000, "unit": "€", "sum": true },
         "headers": ["Poste", "Calcul", "Montant"],
         "rows": [
           ["Prix d’adjudication", "Prix auquel le bien est attribué", "150 000 €"],
@@ -134,6 +136,7 @@
         "Le tableau applique les mêmes hypothèses à quatre prix. Les montants sont arrondis."
       ],
       "table": {
+        "points": { "value": 1, "unit": "%" },
         "headers": ["Prix d’adjudication", "Frais estimés", "Part du prix"],
         "rows": [
           ["50 000 €", "environ 11 400 €", "environ 23 %"],

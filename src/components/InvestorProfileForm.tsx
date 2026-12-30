@@ -40,7 +40,7 @@ export function InvestorProfileForm({ userId }: { userId: string }) {
   const { profile, loading, failed, retry, retrying } = useInvestorProfile(userId);
   if (loading) {
     return (
-      <p role="status" className="mt-3 text-sm text-muted-foreground">
+      <p role="status" className="mt-6 text-ink-soft">
         Chargement de votre profil…
       </p>
     );
@@ -132,14 +132,19 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
   }
 
   return (
-    <form onSubmit={submit} noValidate className="mt-4 grid gap-4 sm:grid-cols-2" aria-busy={busy}>
+    <form
+      onSubmit={submit}
+      noValidate
+      className="mt-8 grid gap-x-10 gap-y-7 sm:grid-cols-2"
+      aria-busy={busy}
+    >
       <div>
-        <label htmlFor={ids.strategy} className="text-sm font-semibold text-foreground">
+        <label htmlFor={ids.strategy} className="text-sm font-semibold">
           Stratégie
         </label>
         <select
           id={ids.strategy}
-          className="form-input mt-1 min-h-11 w-full"
+          className="field-line mt-1 min-h-14"
           value={strategy}
           onChange={(event) => setStrategy(event.target.value as InvestorStrategy | "")}
         >
@@ -179,7 +184,7 @@ function ProfileFields({ userId, profile }: { userId: string; profile: InvestorP
         describedBy={error ? errorId : undefined}
       />
       {error ? (
-        <p id={errorId} role="alert" className="text-sm font-semibold text-red-700 sm:col-span-2">
+        <p id={errorId} role="alert" className="text-sm font-semibold text-danger sm:col-span-2">
           {error}
         </p>
       ) : null}
@@ -229,10 +234,10 @@ function NumberField({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-semibold text-foreground">
+      <label htmlFor={id} className="text-sm font-semibold">
         {label}
       </label>
-      <div className="mt-1 flex items-center gap-2">
+      <div className="mt-1 flex items-baseline gap-2">
         <input
           id={id}
           type="text"
@@ -242,9 +247,9 @@ function NumberField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-describedby={describedBy}
-          className="form-input min-h-11 w-full min-w-0 tabular-nums"
+          className="field-line figure min-h-14 text-[1.625rem]! lg:text-[1.75rem]! leading-tight"
         />
-        <span aria-hidden className="shrink-0 text-sm text-muted-foreground">
+        <span aria-hidden className="shrink-0 text-ink-soft">
           {unit}
         </span>
       </div>

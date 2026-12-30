@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import { FeesSimulator } from "@/components/fees-simulator/FeesSimulator";
 import { formatScaleDate } from "@/components/fees-simulator/scale-date";
-import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { buttonClasses } from "@/components/ui/primitives";
 import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposalLazy";
 import { ceilingAccessTextFromEnv } from "@/lib/fee-regime.server";
 import { loginPathWithRedirect } from "@/lib/navigation";
@@ -32,71 +32,73 @@ export default function Page() {
 
 function PageContent() {
   return (
-    <PageShell
-      eyebrow="Simulateur de frais"
-      title="Combien coûte vraiment un bien adjugé ?"
-      description={
-        <>
-          <p>Saisissez vos hypothèses : le coût total se met à jour en direct.</p>
-          <details className="mt-3 text-sm">
-            <summary className="min-h-11 cursor-pointer py-2 font-semibold text-foreground">
-              Ce qui est inclus
-            </summary>
-            <p className="mt-1">
-              Le prix d’adjudication n’est qu’une partie de la dépense. S’y ajoutent les émoluments
-              proportionnels de vente (répartis entre l’avocat poursuivant et l’avocat de
-              l’adjudicataire), les droits de mutation, les frais préalables de la procédure, les
-              honoraires de votre avocat et, le cas échéant, les travaux. Vous pouvez aussi partir
-              de votre budget pour trouver le prix d’adjudication maximal, ou calculer une
-              surenchère du dixième.
+    <main id="contenu">
+      <FeesSimulator
+        header={
+          <>
+            <Breadcrumb current="Simulateur de frais" />
+            <h1 className="title-page mt-5 text-[clamp(41px,5.4vw,86px)]">
+              Combien coûte vraiment un bien adjugé&nbsp;?
+            </h1>
+            <p className="mt-6 text-lg leading-relaxed text-pretty">
+              Saisissez vos hypothèses : le coût total se met à jour en direct.
             </p>
-          </details>
-        </>
-      }
-    >
-      <Card as="section" aria-label="Précisions sur l’estimation" className="mb-6 bg-surface-muted">
-        <p className="font-semibold">
-          {`Barème au ${formatScaleDate(EMOLUMENT_SCALE_DATE)}`}
-          <span className="font-normal text-ink-soft"> ({EMOLUMENT_SCALE_REFERENCE})</span>
-        </p>
-        <p className="mt-2 text-ink-soft">
-          Estimation indicative : les frais préalables réels figurent dans le cahier des conditions
-          de vente ; faites vérifier le montant par l’avocat.
-        </p>
-      </Card>
+          </>
+        }
+        surenchereReminder={getSurenchereReminder()}
+      />
 
-      <FeesSimulator surenchereReminder={getSurenchereReminder()} />
+      <div className="grid gap-x-20 gap-y-14 px-(--page-gutter) py-14 lg:grid-cols-2 lg:py-24">
+        <section aria-labelledby="suites">
+          <h2 id="suites" className="title-section">
+            Et ensuite&nbsp;?
+          </h2>
+          <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-pretty">
+            Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie
+            vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère
+            à ne pas dépasser. {ceilingAccessTextFromEnv()}
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
+              Trouver une vente
+            </Link>
+            <Link href="/annonce-exemple" className={buttonClasses({ size: "lg" })}>
+              Essayer l’enchère plafond sur un exemple
+            </Link>
+            <Link
+              href={loginPathWithRedirect("/sales", { reason: "simulateur" })}
+              className={buttonClasses({ size: "lg" })}
+            >
+              Créer mon compte gratuit
+            </Link>
+          </div>
+        </section>
+        <section aria-labelledby="inclus" className="max-w-[68ch] leading-relaxed text-ink-soft">
+          <h2 id="inclus" className="title-row mb-5 text-brand-navy">
+            Ce qui est inclus
+          </h2>
+          <p>
+            Le prix d’adjudication n’est qu’une partie de la dépense. S’y ajoutent les émoluments
+            proportionnels de vente (répartis entre l’avocat poursuivant et l’avocat de
+            l’adjudicataire), les droits de mutation, les frais préalables de la procédure, les
+            honoraires de votre avocat et, le cas échéant, les travaux. Vous pouvez aussi partir de
+            votre budget pour trouver le prix d’adjudication maximal, ou calculer une surenchère du
+            dixième.
+          </p>
+          <p className="mt-6 border-t border-rule pt-6">
+            <strong className="font-semibold text-brand-navy">
+              {`Barème au ${formatScaleDate(EMOLUMENT_SCALE_DATE)}`}
+            </strong>{" "}
+            ({EMOLUMENT_SCALE_REFERENCE})
+          </p>
+          <p className="mt-2">
+            Estimation indicative : les frais préalables réels figurent dans le cahier des
+            conditions de vente&nbsp;; faites vérifier le montant par l’avocat.
+          </p>
+        </section>
+      </div>
 
-      <section aria-labelledby="suites" className="mt-8">
-        <h2 id="suites" className="font-display text-2xl font-semibold">
-          Et ensuite ?
-        </h2>
-        <p className="mt-2 max-w-2xl text-ink-soft">
-          Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie
-          vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à
-          ne pas dépasser. {ceilingAccessTextFromEnv()}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/sales" className={buttonClasses({ variant: "primary", size: "md" })}>
-            Trouver une vente
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-          <Link
-            href="/annonce-exemple"
-            className={buttonClasses({ variant: "secondary", size: "md" })}
-          >
-            Essayer l’enchère plafond sur un exemple
-          </Link>
-          <Link
-            href={loginPathWithRedirect("/sales", { reason: "simulateur" })}
-            className={buttonClasses({ variant: "secondary", size: "md" })}
-          >
-            Créer mon compte gratuit
-          </Link>
-        </div>
-      </section>
-
-      <DepartmentAlertProposal className="mt-8" />
-    </PageShell>
+      <DepartmentAlertProposal className="border-t border-rule px-(--page-gutter) py-14 lg:py-24" />
+    </main>
   );
 }

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Search from "lucide-react/dist/esm/icons/search.js";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import {
   DepartmentDirectory,
   type DepartmentDirectoryRow,
 } from "@/components/departments/DepartmentDirectory";
 import { DepartmentFranceMap } from "@/components/departments/DepartmentFranceMap";
-import { HighlightedFigure } from "@/components/departments/HighlightedFigure";
-import { Card, Eyebrow, PageTitle, buttonClasses } from "@/components/ui/primitives";
+import { PointCounts } from "@/components/PointCounts";
+import { buttonClasses } from "@/components/ui/primitives";
 import {
   DEPARTMENT_INDEX_TITLE,
   DEPARTMENT_PAGES_PATH,
@@ -18,6 +20,7 @@ import { DEPARTMENT_REGIONS, departmentRegionName } from "@/lib/department-geogr
 import { tryLoadDepartmentCatalogue } from "@/lib/department-pages.server";
 import { pageMetadata } from "@/lib/page-metadata";
 import { SALE_LANDING_PAGES, visibleSaleLandingKeys } from "@/lib/sale-landing-pages";
+import { cn } from "@/lib/utils";
 
 // Rendue à l'avance (le build n'a pas toujours la base) puis rafraîchie : sans valeur explicite,
 // un rendu fait pendant une panne serait gardé jusqu'au prochain déploiement. 5 minutes, comme
@@ -43,17 +46,16 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /** « 833 ventes immobilières aux enchères à venir, dans 86 départements. » */
-function IndexTitle({ total, active }: { total: number | null; active: number }) {
-  if (total == null) return <>{DEPARTMENT_INDEX_TITLE}</>;
-  if (total === 0) return <>Aucune vente immobilière aux enchères à venir pour le moment.</>;
-  return (
-    <>
-      <HighlightedFigure>{count.format(total)}</HighlightedFigure>{" "}
-      {total > 1 ? "ventes immobilières" : "vente immobilière"} aux enchères à venir, dans{" "}
-      <HighlightedFigure>{count.format(active)}</HighlightedFigure>{" "}
-      {active > 1 ? "départements" : "département"}.
-    </>
-  );
+function indexTitle(total: number | null, active: number): string {
+  if (total == null) return DEPARTMENT_INDEX_TITLE;
+  if (total === 0) return "Aucune vente immobilière aux enchères à venir pour le moment.";
+  return [
+    count.format(total),
+    total > 1 ? "ventes immobilières" : "vente immobilière",
+    "aux enchères à venir, dans",
+    count.format(active),
+    active > 1 ? "départements." : "département.",
+  ].join(" ");
 }
 
 function TopDepartments({
@@ -61,48 +63,36 @@ function TopDepartments({
 }: {
   departments: ReadonlyArray<{ code: string; name: string; path: string; count: number }>;
 }) {
-  const max = departments[0]?.count ?? 1;
   return (
-    <Card as="section" aria-labelledby="plus-actifs">
-      <h2 id="plus-actifs" className="font-display text-xl font-semibold">
-        Les départements les plus actifs
-      </h2>
-      <p className="mt-1 text-sm text-ink-soft">
-        Nombre de ventes à venir dans le catalogue public.
-      </p>
-      <ol className="mt-3.5 grid gap-0.5">
-        {departments.map((department, index) => (
-          <li key={department.code}>
+    <section
+      aria-labelledby="plus-actifs"
+      className="on-dark grid gap-x-20 gap-y-8 bg-ink-black px-(--page-gutter) py-16 lg:grid-cols-[1fr_1.6fr] lg:py-24"
+    >
+      <div>
+        <h2 id="plus-actifs" className="title-section">
+          Les départements les plus actifs
+        </h2>
+        <p className="mt-5 text-ink-soft">Nombre de ventes à venir dans le catalogue public.</p>
+      </div>
+      <PointCounts
+        ranked
+        className="gap-y-3 sm:gap-y-1"
+        width={440}
+        unit={(value) => `${value > 1 ? "ventes" : "vente"} à venir`}
+        items={departments.map((department) => ({
+          key: department.code,
+          count: department.count,
+          label: (
             <Link
               href={department.path}
-              className="grid min-h-11 grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md px-1.5 py-2 hover:bg-surface-muted"
+              className="flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
             >
-              <span className="text-caption tabular-nums text-ink-soft">{index + 1}</span>
-              <span className="min-w-0 font-semibold">
-                {department.name}{" "}
-                <span className="font-medium text-ink-soft">({department.code})</span>
-              </span>
-              <span className="font-semibold tabular-nums">
-                {count.format(department.count)}
-                <span className="sr-only">
-                  {" "}
-                  {department.count > 1 ? "ventes" : "vente"} à venir
-                </span>
-              </span>
-              <span
-                aria-hidden
-                className="col-start-2 col-end-4 h-1.5 overflow-hidden rounded-full bg-line-soft"
-              >
-                <span
-                  className="block h-full rounded-full bg-brand-navy"
-                  style={{ width: `${((department.count / max) * 100).toFixed(1)}%` }}
-                />
-              </span>
+              {department.name} ({department.code})
             </Link>
-          </li>
-        ))}
-      </ol>
-    </Card>
+          ),
+        }))}
+      />
+    </section>
   );
 }
 
@@ -136,88 +126,78 @@ export default async function Page() {
       <BreadcrumbJsonLd
         trail={[{ name: "Ventes aux enchères par département", path: DEPARTMENT_PAGES_PATH }]}
       />
-      <main id="contenu" className="mx-auto w-full max-w-7xl px-4 pb-12 sm:px-6">
-        <section className="pt-6 pb-2 sm:pt-11">
-          <Eyebrow>Ventes aux enchères · Par département</Eyebrow>
-          <PageTitle className="mt-3 max-w-[56rem] leading-snug">
-            <IndexTitle total={total} active={active} />
-          </PageTitle>
-          <p className="mt-3 max-w-[41rem] text-base text-ink-soft">
-            Au tribunal, chez le notaire et ventes de l’État. Choisissez un département pour voir
-            ses ventes, sa prochaine date de vente et la mise à prix médiane des ventes au tribunal.
-          </p>
-          {catalogue == null ? (
-            <p role="status" className="mt-4 text-ink-soft">
-              Les chiffres par département sont momentanément indisponibles ; les pages restent
-              accessibles.
-            </p>
-          ) : null}
-        </section>
-
+      <main id="contenu">
         <DepartmentDirectory
           rows={rows}
           regions={DEPARTMENT_REGIONS.map((region) => region.name)}
+          intro={
+            <>
+              <Breadcrumb current="Ventes par département" />
+              <h1 className="title-page mt-6 lg:mt-8">{indexTitle(total, active)}</h1>
+              <p className="mt-6 max-w-[41rem] text-lg text-ink-soft">
+                Au tribunal, chez le notaire et ventes de l’État. Choisissez un département pour
+                voir ses ventes, sa prochaine date de vente et la mise à prix médiane des ventes au
+                tribunal.
+              </p>
+              {catalogue == null ? (
+                <p role="status" className="mt-4 text-ink-soft">
+                  Les chiffres par département sont momentanément indisponibles ; les pages restent
+                  accessibles.
+                </p>
+              ) : null}
+            </>
+          }
           action={
-            <Link href="/sales" className={buttonClasses({ variant: "secondary", size: "lg" })}>
+            <Link
+              href="/sales"
+              className={cn(buttonClasses({ variant: "secondary", size: "lg" }), "mt-8")}
+            >
               Voir toutes les ventes sur la carte
             </Link>
           }
           searchIcon={
-            <svg
+            <Search
               aria-hidden
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-ink-soft"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-4-4" />
-            </svg>
+              className="pointer-events-none absolute top-1/2 left-0 size-5 -translate-y-1/2 text-ink-soft"
+            />
           }
-          overview={
+          map={
             withCounts && total ? (
-              <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-                <Card as="section" aria-labelledby="carte-ventes">
-                  <h2 id="carte-ventes" className="font-display text-xl font-semibold">
-                    Où se trouvent les ventes
-                  </h2>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    Un rond par département, proportionnel au nombre de ventes à venir.
-                  </p>
-                  <DepartmentFranceMap departments={withCounts} />
-                </Card>
-                <TopDepartments departments={top} />
-              </div>
+              <section aria-labelledby="carte-ventes">
+                <DepartmentFranceMap departments={withCounts} />
+                <h2 id="carte-ventes" className="mt-6 font-sans text-base font-semibold">
+                  Où se trouvent les ventes
+                </h2>
+                <p className="text-note text-ink-soft">
+                  Un carré par département, proportionnel au nombre de ventes à venir.
+                </p>
+              </section>
             ) : null
           }
+          ranking={withCounts && total ? <TopDepartments departments={top} /> : null}
         />
 
-        <p className="mt-7 text-sm text-ink-soft">
-          Vous préférez chercher par tribunal ?{" "}
-          <Link href="/tribunaux" className="font-semibold text-gold-text underline">
-            Voir les tribunaux et leur activité
-          </Link>
-          .
-        </p>
-        <nav
-          aria-label="Ventes par type de bien ou de vente"
-          className="mt-3 text-sm text-ink-soft"
-        >
-          <p>Ou par type de bien ou de vente :</p>
-          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            {visibleSaleLandingKeys().map((key) => (
-              <li key={key}>
-                <Link
-                  href={SALE_LANDING_PAGES[key].path}
-                  className="font-semibold text-gold-text underline"
-                >
-                  {SALE_LANDING_PAGES[key].label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <div className="mx-(--page-gutter) grid gap-x-20 gap-y-8 border-t border-rule py-14 lg:grid-cols-[1fr_1.25fr]">
+          <p className="text-ink-soft">
+            Vous préférez chercher par tribunal ?{" "}
+            <Link href="/tribunaux" className="font-semibold text-gold-text underline">
+              Voir les tribunaux et leur activité
+            </Link>
+            .
+          </p>
+          <nav aria-label="Ventes par type de bien ou de vente">
+            <p className="pb-3 text-ink-soft">Ou par type de bien ou de vente :</p>
+            <ul className="border-b border-rule">
+              {visibleSaleLandingKeys().map((key) => (
+                <li key={key}>
+                  <Link href={SALE_LANDING_PAGES[key].path} className="ruled-link">
+                    {SALE_LANDING_PAGES[key].label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
       </main>
     </>
   );

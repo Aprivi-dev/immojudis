@@ -13,7 +13,7 @@ describe("page /simulateur-frais-encheres", () => {
   it("rend côté serveur un seul h1 et la mention de barème datée", () => {
     const html = renderToString(<Page />);
     expect(html.match(/<h1/g)).toHaveLength(1);
-    expect(html).toContain("Combien coûte vraiment un bien adjugé ?");
+    expect(html).toMatch(/Combien coûte vraiment un bien adjugé\s\?/);
     expect(html).toContain(`Barème au ${formatScaleDate(EMOLUMENT_SCALE_DATE)}`);
     expect(html).toContain("Estimation indicative");
     expect(html).toContain("cahier des conditions de vente");
@@ -35,9 +35,9 @@ describe("page /simulateur-frais-encheres", () => {
     expect(html).not.toContain("Voir les offres");
   });
 
-  it("replie l'introduction derrière « Ce qui est inclus » et garde le texte complet", () => {
+  it("détaille sous le simulateur « Ce qui est inclus »", () => {
     const html = renderToString(<Page />).replaceAll("<!-- -->", "");
-    expect(html).toMatch(/<details[^>]*>\s*<summary[^>]*>Ce qui est inclus<\/summary>/);
+    expect(html).toMatch(/<h2[^>]*>Ce qui est inclus<\/h2>/);
     expect(html).toContain("les émoluments proportionnels de vente");
     expect(html).toContain("les droits de mutation");
   });
@@ -67,7 +67,7 @@ describe("page /simulateur-frais-encheres", () => {
 
   it("propose les trois calculs, le calcul direct étant celui du rendu serveur", () => {
     const html = renderToString(<Page />);
-    expect(html).toContain("Que voulez-vous calculer ?");
+    expect(html).toMatch(/Que voulez-vous calculer\s\?/);
     expect(html).toContain("Budget vers prix maximal");
     expect(html).toContain("Surenchère du dixième");
     expect(html).toMatch(/<input(?=[^>]*value="cost")(?=[^>]*checked)[^>]*>/);

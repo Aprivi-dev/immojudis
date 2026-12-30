@@ -33,7 +33,7 @@ export function CourtAuctionSummaryTable() {
   // Une erreur n'est pas une absence de données : on le dit et on propose de réessayer.
   if (query.isError) {
     return (
-      <div className="mt-10" id="moyennes-tribunaux" role="alert">
+      <div className="mt-14" id="moyennes-tribunaux" role="alert">
         <p className="text-sm font-semibold text-brand-navy">
           Les statistiques du tribunal n’ont pas pu être chargées.
         </p>
@@ -51,17 +51,15 @@ export function CourtAuctionSummaryTable() {
     : courts;
 
   return (
-    <div className="mt-10" id="moyennes-tribunaux">
-      <h3 className="font-display text-2xl font-semibold text-brand-navy">
-        Médianes par tribunal sur trois ans
-      </h3>
-      <p className="mt-2 max-w-4xl text-sm leading-relaxed text-brand-navy/70">
+    <div className="mt-14" id="moyennes-tribunaux">
+      <h3 className="title-section">Médianes par tribunal sur trois ans</h3>
+      <p className="mt-4 max-w-3xl text-ink-soft">
         Mise à prix et prix d’adjudication médians des ventes adjugées (Licitor, avant éventuelle
         surenchère, hors frais), part des ventes adjugées à au moins 2 fois la mise à prix, et
         nombre d’adjudications enregistrées par l’administration fiscale dans le ressort du tribunal
         (DVF).
       </p>
-      <label className="mt-4 block text-sm font-semibold text-brand-navy" htmlFor="court-filter">
+      <label className="mt-8 block text-sm text-ink-soft" htmlFor="court-filter">
         Rechercher un tribunal
       </label>
       <input
@@ -69,11 +67,11 @@ export function CourtAuctionSummaryTable() {
         type="search"
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
-        className="mt-1 w-full max-w-sm rounded-lg border border-brand-navy/20 px-3 py-2 text-sm"
+        className="field-line max-w-sm"
         placeholder="Ex. Bobigny"
       />
       {visible.length === 0 ? (
-        <p className="mt-4 text-sm text-brand-navy/70" role="status">
+        <p className="mt-4 text-sm text-ink-soft" role="status">
           Aucun tribunal ne correspond à « {filter.trim()} ».
         </p>
       ) : (
@@ -81,69 +79,69 @@ export function CourtAuctionSummaryTable() {
           role="region"
           tabIndex={0}
           aria-label="Médianes par tribunal, défilement horizontal"
-          className="mt-4 overflow-x-auto outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-gold-soft"
+          className="mt-6 overflow-x-auto border-b border-rule outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-gold-soft"
         >
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-note">
             <caption className="sr-only">
               Médianes par tribunal sur trois ans : ventes adjugées, mise à prix et prix
               d’adjudication médians, part des ventes adjugées à au moins 2 fois la mise à prix et
               adjudications DVF
             </caption>
-            <thead className="text-xs text-ink-soft">
+            <thead className="text-sm text-ink-soft">
               <tr>
-                <th scope="col" className="sticky left-0 z-10 bg-white py-2 pr-4">
+                <th scope="col" className="font-normal sticky left-0 z-10 bg-background py-3 pr-4">
                   Tribunal
                 </th>
-                <th scope="col" className="py-2 pr-4">
+                <th scope="col" className="font-normal py-3 pr-4">
                   Ventes adjugées
                 </th>
-                <th scope="col" className="py-2 pr-4">
+                <th scope="col" className="font-normal py-3 pr-4">
                   Mise à prix médiane
                 </th>
-                <th scope="col" className="py-2 pr-4">
+                <th scope="col" className="font-normal py-3 pr-4">
                   Prix d’adjudication médian
                 </th>
-                <th scope="col" className="py-2 pr-4">
+                <th scope="col" className="font-normal py-3 pr-4">
                   Prix d’adjudication / mise à prix (médiane)
                 </th>
-                <th scope="col" className="py-2 pr-4">
+                <th scope="col" className="font-normal py-3 pr-4">
                   Adjugées à au moins 2 fois la mise à prix
                 </th>
-                <th scope="col" className="py-2">
+                <th scope="col" className="font-normal py-3">
                   Adjudications DVF
                 </th>
               </tr>
             </thead>
             <tbody>
               {visible.map((court) => (
-                <tr key={court.courtCode} className="border-t border-brand-navy/10">
+                <tr key={court.courtCode} className="border-t border-rule">
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 bg-white py-2 pr-4 font-semibold text-brand-navy"
+                    className="sticky left-0 z-10 bg-background py-3 pr-4 font-semibold text-brand-navy"
                   >
                     {court.courtName}
                   </th>
-                  <td className="py-2 pr-4">
+                  <td className="py-3 pr-4">
                     {court.licitor ? number.format(court.licitor.sample) : "—"}
                   </td>
-                  <td className="py-2 pr-4">{formatEuro(court.licitor?.medianStartingPrice)}</td>
-                  <td className="py-2 pr-4">{formatEuro(court.licitor?.medianHammerPrice)}</td>
-                  <td className="py-2 pr-4">{formatRatio(court.licitor?.medianRatio)}</td>
-                  <td className="py-2 pr-4">
+                  <td className="py-3 pr-4">{formatEuro(court.licitor?.medianStartingPrice)}</td>
+                  <td className="py-3 pr-4">{formatEuro(court.licitor?.medianHammerPrice)}</td>
+                  <td className="py-3 pr-4">{formatRatio(court.licitor?.medianRatio)}</td>
+                  <td className="py-3 pr-4">
                     {formatShareAsPercent(court.licitor?.atLeastDoubleRate)}
                   </td>
-                  <td className="py-2">{court.dvf ? number.format(court.dvf.sample) : "—"}</td>
+                  <td className="py-3">{court.dvf ? number.format(court.dvf.sample) : "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <p className="mt-3 text-xs text-ink-soft">
+      <p className="mt-3 text-sm text-ink-soft">
         Valeurs du milieu (médianes), que quelques ventes très disputées ne tirent pas vers le haut.
         Un tribunal apparaît à partir de 10 ventes.
       </p>
-      <p className="mt-2 max-w-4xl text-xs leading-relaxed text-brand-navy/70" id="moyennes-caveat">
+      <p className="mt-2 max-w-4xl text-sm text-ink-soft" id="moyennes-caveat">
         Statistiques sur les ventes adjugées uniquement (ni reports, ni ventes sans enchérisseur),
         issues de données tierces non vérifiées auprès du greffe. Fréquences observées dans le
         passé, qui ne constituent pas une probabilité pour une vente donnée. Sources : historique

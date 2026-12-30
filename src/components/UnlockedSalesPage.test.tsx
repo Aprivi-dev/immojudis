@@ -316,7 +316,6 @@ describe("UnlockedSalesPage", () => {
     expect(alert.className).toContain("bg-danger-tint");
     expect(screen.getByRole("button", { name: "Réessayer" }).className).toContain("text-danger");
     const title = screen.getByRole("heading", { level: 1, name: "Mes ventes débloquées" });
-    expect(title.previousElementSibling?.textContent).toBe("Mon espace");
     expect(title.closest("main")!.className).not.toMatch(/pt-28/);
     expect(container.innerHTML).not.toMatch(/\b(?:text|bg|border)-(?:red|amber|emerald)-\d/);
   });

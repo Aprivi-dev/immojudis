@@ -11,5 +11,5 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function Page() {
-  return <PageContentView content={COVERAGE_PAGE} eyebrow="Transparence" />;
+  return <PageContentView content={COVERAGE_PAGE} />;
 }

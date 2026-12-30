@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
+import { buttonClasses } from "@/components/ui/primitives";
 import { OfferOpeningSurvey } from "@/components/OfferOpeningSurvey";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -162,16 +163,16 @@ export function OfferOpeningRequest({
         type="button"
         onClick={() => changeOpeningRequest(source)}
         disabled={openingBusy || loading}
-        className={`${
-          primary
-            ? "ij-signup-button px-5 py-3 font-semibold"
-            : "ij-login-button px-4 py-2 font-semibold"
-        } inline-flex w-full items-center justify-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-60`}
+        className={buttonClasses({
+          variant: primary ? "primary" : "secondary",
+          size: primary ? "lg" : "md",
+          className: "max-sm:w-full",
+        })}
       >
         <Bell className="h-4 w-4" aria-hidden />
         Me prévenir de l’ouverture
       </button>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-3 text-sm leading-relaxed text-ink-soft">
         {user ? OFFER_OPENING_CONSENT_TEXT : ANONYMOUS_HELP}
       </p>
     </div>

@@ -11,7 +11,7 @@ import {
   type ContactState,
   type ContactSubject,
 } from "@/lib/contact-message";
-import { Button } from "@/components/ui/primitives";
+import { Button, Notice } from "@/components/ui/primitives";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 
 const INITIAL: ContactState = { status: "idle" };
@@ -39,10 +39,10 @@ export function ContactForm({
 
   if (state.status === "sent") {
     return (
-      <div role="status" className="rounded-lg border border-success/30 bg-success-tint p-5">
-        <p className="font-display text-2xl font-semibold text-brand-navy">Message envoyé</p>
-        <p className="mt-2 text-sm text-ink-strong">{state.message}</p>
-      </div>
+      <Notice role="status" tone="success">
+        <p className="title-row">Message envoyé</p>
+        <p className="mt-2">{state.message}</p>
+      </Notice>
     );
   }
 
@@ -51,15 +51,12 @@ export function ContactForm({
       ref={formRef}
       action={formAction}
       noValidate
-      className="grid gap-4"
+      className="grid max-w-2xl gap-8"
       aria-label="Formulaire de contact"
     >
-      <p className="text-sm text-ink-soft">Tous les champs sont obligatoires.</p>
+      <p className="text-ink-soft">Tous les champs sont obligatoires.</p>
       {state.status === "error" && state.message ? (
-        <p
-          role="alert"
-          className="rounded-md border border-danger/30 bg-danger-tint p-3 text-sm text-danger"
-        >
+        <Notice role="alert" tone="danger">
           {state.message}
           {state.delivery === "failed" ? (
             <span className="mt-2 block">
@@ -68,7 +65,7 @@ export function ContactForm({
                   Vous pouvez aussi nous écrire directement à{" "}
                   <a
                     href={`mailto:${contactEmail}`}
-                    className="font-semibold text-gold-text underline"
+                    className="font-semibold underline underline-offset-4"
                   >
                     {contactEmail}
                   </a>
@@ -79,7 +76,7 @@ export function ContactForm({
               )}
             </span>
           ) : null}
-        </p>
+        </Notice>
       ) : null}
 
       <Field label="Nom" name="name" error={errors.name}>
@@ -92,7 +89,7 @@ export function ContactForm({
           defaultValue={values.name}
           aria-invalid={Boolean(errors.name)}
           aria-describedby={errors.name ? "contact-name-error" : undefined}
-          className="form-input h-11"
+          className="field-line"
         />
       </Field>
 
@@ -107,7 +104,7 @@ export function ContactForm({
           defaultValue={values.email}
           aria-invalid={Boolean(errors.email)}
           aria-describedby={errors.email ? "contact-email-error" : undefined}
-          className="form-input h-11"
+          className="field-line"
         />
       </Field>
 
@@ -119,7 +116,7 @@ export function ContactForm({
           defaultValue={values.subject ?? prefill?.subject ?? ""}
           aria-invalid={Boolean(errors.subject)}
           aria-describedby={errors.subject ? "contact-subject-error" : undefined}
-          className="form-input h-11 cursor-pointer"
+          className="field-line cursor-pointer"
         >
           <option value="" disabled>
             Choisissez un sujet
@@ -152,7 +149,7 @@ export function ContactForm({
           ]
             .filter(Boolean)
             .join(" ")}
-          className="form-textarea"
+          className="field-line min-h-40 py-2"
         />
       </Field>
 
@@ -164,27 +161,30 @@ export function ContactForm({
         </label>
       </div>
 
-      <p id="contact-response-delay" className="text-sm text-ink-strong">
+      <p id="contact-response-delay" className="font-semibold">
         Nous répondons par email, {CONTACT_RESPONSE_DELAY}.
       </p>
 
-      <p id="contact-privacy-notice" className="text-xs leading-relaxed text-ink-soft">
+      <p id="contact-privacy-notice" className="text-sm leading-relaxed text-ink-soft">
         {controller} utilise votre nom, votre email et votre message pour répondre à votre demande
         et, le cas échéant, corriger la fiche concernée (intérêt légitime à répondre aux messages
         reçus). Ils sont conservés dans la boîte de réception de l’éditeur, 12 mois après le dernier
         échange, puis supprimés ; en cas de litige ou de réclamation, le temps de la procédure puis,
         en archive à accès restreint, 5 ans au plus. Voir la{" "}
-        <Link href="/privacy" className="font-semibold text-gold-text underline">
+        <Link href="/privacy" className="font-semibold underline underline-offset-4">
           politique de confidentialité
         </Link>{" "}
         et{" "}
-        <Link href="/mes-droits" className="font-semibold text-gold-text underline">
+        <Link href="/mes-droits" className="font-semibold underline underline-offset-4">
           Mes droits
         </Link>
         {contactEmail ? (
           <>
             . Sans compte, écrivez à{" "}
-            <a href={`mailto:${contactEmail}`} className="font-semibold text-gold-text underline">
+            <a
+              href={`mailto:${contactEmail}`}
+              className="font-semibold underline underline-offset-4"
+            >
               {contactEmail}
             </a>
           </>
@@ -194,10 +194,10 @@ export function ContactForm({
 
       <Button
         type="submit"
-        variant="dark"
+        variant="primary"
         size="lg"
         disabled={pending}
-        className="w-full sm:w-auto"
+        className="w-full sm:w-auto sm:justify-self-start"
       >
         {pending ? "Envoi en cours…" : "Envoyer le message"}
       </Button>
@@ -219,13 +219,13 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-1.5">
-      <label htmlFor={`contact-${name}`} className="text-sm font-semibold text-brand-navy">
+    <div className="grid gap-1">
+      <label htmlFor={`contact-${name}`} className="font-semibold">
         {label}
       </label>
       {children}
       {hint ? (
-        <p id={`contact-${name}-hint`} className="text-xs text-ink-soft">
+        <p id={`contact-${name}-hint`} className="text-sm text-ink-soft">
           {hint}
         </p>
       ) : null}
