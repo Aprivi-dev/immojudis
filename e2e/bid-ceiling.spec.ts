@@ -136,7 +136,10 @@ test("un prix au m² ou un loyer à 0 compte pour « non saisi »", async ({ pag
 
 test("un choix enregistré revient au rechargement, sans erreur de page", async ({ page }) => {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    // Une requête que le rechargement interrompt : WebKit en fait une erreur de page.
+    if (!error.message.endsWith("due to access control checks.")) errors.push(error.message);
+  });
   const calculation = await openCalculation(page);
   const rent = calculation.getByRole("radio", { name: /Louer/, checked: true });
   await clickUntilVisible(calculation.getByRole("radio", { name: /Louer/ }), rent);
