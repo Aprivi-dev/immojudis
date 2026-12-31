@@ -26,6 +26,9 @@ const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
   expired: "Expiré",
 };
 
+/** Colonnes de l'en-tête et des lignes : « Découverte » et la date tiennent en entier sur un téléphone. */
+const ACCESS_COLUMNS = "grid grid-cols-[1.1fr_0.82fr_0.8fr_0.82fr] gap-2 sm:gap-3";
+
 type SubscriptionFormState = {
   target: string;
   planCode: PlanCode;
@@ -153,7 +156,9 @@ export function AdminSubscriptionsPanel() {
         </form>
 
         <div className="overflow-hidden rounded-lg border border-brand-navy/10">
-          <div className="grid grid-cols-[1.1fr_0.75fr_0.7fr_0.8fr] gap-3 bg-surface-muted px-3 py-2 text-xs font-semibold text-ink-soft">
+          <div
+            className={`${ACCESS_COLUMNS} bg-surface-muted px-3 py-2 text-xs font-semibold text-ink-soft`}
+          >
             <span>Compte</span>
             <span>Plan</span>
             <span>Statut</span>
@@ -193,7 +198,7 @@ export function AdminSubscriptionsPanel() {
 function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSummary }) {
   const shown = shownAccess(subscription);
   return (
-    <div className="grid grid-cols-[1.1fr_0.75fr_0.7fr_0.8fr] items-center gap-3 px-3 py-3 text-sm">
+    <div className={`${ACCESS_COLUMNS} items-center px-3 py-3 text-sm`}>
       <div className="min-w-0">
         <div className="truncate font-semibold text-foreground">
           {subscription.email ?? "Email inconnu"}
