@@ -81,6 +81,10 @@ class Statement:
         return self.status in INTERRUPTED
 
     @property
+    def announces_a_hearing(self) -> bool:
+        return not self.interrupted and self.status not in {"adjudicated", "quarantined"} and not_passed(self)
+
+    @property
     def may_be_replaced_once_passed(self) -> bool:
         return self.sale_date is not None and self.status not in {"cancelled", "withdrawn"}
 
@@ -118,13 +122,26 @@ def disagree(first: Statement, second: Statement) -> bool:
     return timed and first.sale_date != second.sale_date
 
 
-# La surenchère se déclare dans les dix jours de l'adjudication et la nouvelle audience vient bien après : deux audiences
-# passées séparées de moins de dix jours sont une même audience, mal datée par une source.
-_OUTBID_DAYS = 10
+# Une nouvelle audience vient bien après la première (la surenchère, déjà, se déclare dans les dix jours de l'adjudication) :
+# deux dates séparées de moins de dix jours sont une même audience, mal datée par une source.
+_SAME_HEARING_DAYS = 10
+
+
+def _are_close(first: date, second: date) -> bool:
+    return abs((first - second).days) < _SAME_HEARING_DAYS
+
+
+def _is_same_hearing(first: Statement, second: Statement) -> bool:
+    """Deux jours proches, ou un créneau de vente en ligne qui couvre l'autre jour."""
+    if first.day is None or second.day is None:
+        return False
+    if _are_close(first.day, second.day):
+        return True
+    return holds_day(first.window, second.day) or holds_day(second.window, first.day)
 
 
 def _is_same_passed_hearing(day: date, other: Statement) -> bool:
-    return not not_passed(other) and abs((other.day - day).days) < _OUTBID_DAYS
+    return not not_passed(other) and _are_close(other.day, day)
 
 
 def _concerns_a_former_hearing(interruption: Statement, other: Statement) -> bool:
@@ -132,6 +149,33 @@ def _concerns_a_former_hearing(interruption: Statement, other: Statement) -> boo
     if interruption.day is None or other.day is None or interruption.day >= other.day or not_passed(interruption):
         return False
     return not _is_same_passed_hearing(interruption.day, other)
+
+
+def _leaves_a_later_hearing(interruption: Statement, held: Statement, history: History) -> bool:
+    """La source interrompt la date qu'elle donnait déjà ; une autre annonce toujours, bien plus tard, celle de la vente."""
+    previous = history.previous
+    if not history.still_announced or previous is None or interruption.day is None or previous.day != interruption.day:
+        return False
+    return interruption.day < held.day and not _is_same_hearing(interruption, held)
+
+
+def interruption_back(
+    chosen: Statement, stored: Statement, others: Sequence[Statement], *, abandoned: bool
+) -> Statement | None:
+    """L'interruption qu'une autre source annonce toujours, quand l'audience plus tardive qui la laissait de côté ne tient plus.
+
+    La vente revient au jour interrompu, ou plus aucune source n'annonce son audience (``abandoned``).
+    """
+    if not chosen.announces_a_hearing or stored.day is None:
+        return None
+    dated = [other for other in others if other.interrupted and other.day]
+    if chosen.day < stored.day:
+        # Après un report, une date un peu plus tardive est la nouvelle audience ; après une annulation, un désaccord.
+        return next((
+            other for other in dated
+            if _is_same_hearing(other, chosen) and (other.status != "postponed" or chosen.day <= other.day)
+        ), None)
+    return next((other for other in dated if abandoned and other.day < chosen.day), None)
 
 
 @dataclass(frozen=True)
@@ -145,6 +189,8 @@ class History:
     reread: bool = True
     # Interruption annoncée par la dernière lecture d'une autre source.
     announced_elsewhere: Statement | None = None
+    # La dernière lecture d'une autre source annonce, à venir, la date de la vente.
+    still_announced: bool = False
     # Les dernières lectures de toutes les autres sources sont connues.
     others_known: bool = False
     # La page n'avait encore jamais contribué à la vente.
@@ -159,7 +205,9 @@ def settle(held: Statement, heard: Statement, history: History, *, prevails: boo
     if heard.status == "quarantined":
         return heard.dated_like(held) if prevails else held
     if heard.interrupted:
-        if not held.interrupted and _concerns_a_former_hearing(heard, held):
+        if not held.interrupted and (
+            _concerns_a_former_hearing(heard, held) or _leaves_a_later_hearing(heard, held, history)
+        ):
             return held
         heard = heard.dated_like(history.previous)
         return heard if _interrupts(held, heard, history) else held

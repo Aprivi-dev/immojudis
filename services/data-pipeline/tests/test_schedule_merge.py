@@ -140,6 +140,57 @@ def test_a_source_that_first_appears_with_another_date_does_not_lift_a_cancellat
     assert _schedule(catalogue.read(page(BETA, sale_date=NEW))) == ("cancelled", OLD_DAY)
 
 
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+@pytest.mark.parametrize("new_date_first", [True, False])
+def test_an_interruption_leaves_the_much_later_hearing_another_source_still_announces(status, new_date_first):
+    catalogue = Catalogue()
+    for url in (ALPHA, BETA):
+        catalogue.read(page(url))
+    readings = [page(BETA, sale_date=NEW), page(ALPHA, status=status)]
+    for _ in range(2):
+        for reading in readings if new_date_first else readings[::-1]:
+            schedule = _schedule(catalogue.read(reading))
+        assert schedule == ("upcoming", NEW_DAY)
+
+
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn"])
+@pytest.mark.parametrize("days", [31, 39])
+def test_an_interruption_stands_when_the_dates_only_disagree(status, days):
+    catalogue = Catalogue()
+    catalogue.read(page(BETA))
+    catalogue.read(page(ALPHA, sale_date=hearing(days)))
+    assert catalogue.read(page(BETA, status=status)).status == status
+    assert _schedule(catalogue.read(page(ALPHA))) == (status, OLD_DAY)
+
+
+def test_a_source_that_postpones_then_cancels_the_same_hearing_interrupts_the_sale():
+    catalogue = Catalogue()
+    catalogue.read(page(ALPHA))
+    catalogue.read(page(BETA, sale_date=hearing(31)))
+    catalogue.read(page(BETA, status="postponed"))
+    assert _schedule(catalogue.read(page(BETA, status="cancelled"))) == ("cancelled", OLD_DAY)
+
+
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn"])
+def test_an_interruption_returns_when_no_source_announces_the_later_hearing_any_more(status):
+    catalogue = Catalogue()
+    for reading in (page(ALPHA), page(BETA, sale_date=NEW), page(ALPHA, status=status)):
+        catalogue.read(reading)
+    assert _schedule(catalogue.read(page(BETA, status="postponed"))) == (status, OLD_DAY)
+
+
+@pytest.mark.parametrize(("status", "days"), [
+    ("cancelled", 30), ("withdrawn", 30), ("postponed", 30), ("cancelled", 33), ("withdrawn", 33),
+])
+def test_an_interruption_returns_with_the_hearing_it_is_about(status, days):
+    catalogue = Catalogue()
+    for reading in (page(ALPHA), page(BETA, sale_date=NEW), page(ALPHA, status=status)):
+        catalogue.read(reading)
+    for _ in range(2):
+        assert _schedule(catalogue.read(page(BETA, sale_date=hearing(days)))) == (status, OLD_DAY)
+        assert _schedule(catalogue.read(page(ALPHA, status=status))) == (status, OLD_DAY)
+
+
 def test_a_cancellation_newer_than_a_postponement_wins_when_it_is_about_the_new_hearing():
     catalogue = _announced("postponed", NEW)
     assert _schedule(catalogue.read(page(BETA, status="cancelled"))) == ("postponed", NEW_DAY)
