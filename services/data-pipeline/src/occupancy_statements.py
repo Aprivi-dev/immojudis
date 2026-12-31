@@ -287,6 +287,13 @@ def _fold_statement(sentence: str) -> str:
     return fold(re.sub(r"\bexpirée?s?\b", "a expire", sentence, flags=re.IGNORECASE))
 
 
+def _without_past_leases(folded: str) -> tuple[str, bool, bool]:
+    """Le texte sans les baux finis, anciens ou en projet ; en porte-t-il un, et dit-il la fin du bail lui-même ?"""
+    text, former = _NO_LEASE_YET_OR_ANY_MORE.subn(" ", folded)
+    text, ended = _ENDED_LEASE.subn(" ", text)
+    return text, bool(former or ended), bool(ended)
+
+
 def _compiled(patterns: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(pattern) for pattern in patterns)
 
@@ -350,15 +357,14 @@ def read_occupancy_statement(sentence: str) -> OccupancyReading | None:
     at_sale = bool(_hits(text, _AT_SALE))
     if not at_sale:
         text = _PROMISED_FREEDOM.sub(" ", text)
-    text, former_leases = _NO_LEASE_YET_OR_ANY_MORE.subn(" ", text)
-    text, ended_leases = _ENDED_LEASE.subn(" ", text)
+    text, past_lease, _ = _without_past_leases(text)
     text = _NEGATED_OCCUPANCY.sub(" inoccupe ", NOT_AN_OCCUPANT.sub(" ", text))
     found: dict[str, list[re.Match[str]]] = {}
     for status, patterns in _STATUS_PATTERNS:
         hits = _hits(text, patterns)
         if status == RENTED and (
             _RENTED_NEGATION.search(text)  # « aucun bail », « interdiction de mise en location »
-            or ((former_leases or ended_leases) and not _RENTED_NOW.search(text))
+            or (past_lease and not _RENTED_NOW.search(text))
         ):
             hits = []
         if hits:
@@ -417,7 +423,7 @@ def read_occupancy_statements(*texts: object) -> list[OccupancyReading]:
     for text in texts:
         sentences = split_sentences(str(text or ""))
         read = [reading for sentence in sentences if (reading := read_occupancy_statement(sentence)) is not None]
-        if any(_ENDED_LEASE.search(_NO_LEASE_YET_OR_ANY_MORE.sub(" ", _fold_statement(sentence))) for sentence in sentences):
+        if any(_without_past_leases(_fold_statement(sentence))[2] for sentence in sentences):
             # « Bail d'habitation au profit d'un tiers. Ce bail a été résilié. » ; la fin d'un précédent bail ne dit rien
             # de l'actuel.
             read = [item for item in read if item.status != RENTED or _RENTED_NOW.search(fold(item.evidence))]
