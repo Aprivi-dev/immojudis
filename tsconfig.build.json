@@ -2,6 +2,11 @@
   // `next build` : les fichiers de test ne sont pas livrés, leurs types sont contrôlés à part par
   // `npx tsc --noEmit` (tâche « typecheck » de la CI). Les inclure ici approche la limite de mémoire de Node.
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Un cache d'une version précédente (`.next/cache`, repris par la CI et par Vercel) fait relire presque tout
+    // le code avec le calcul des signatures : plusieurs fois la mémoire d'un contrôle complet.
+    "incremental": false
+  },
   "include": [
     "next-env.d.ts",
     ".next/types/**/*.ts",
