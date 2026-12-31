@@ -213,9 +213,15 @@ function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSum
   );
 }
 
+/** Une ligne garde ces statuts après sa date de fin : les afficher tels quels annoncerait un accès fermé. */
+const ENDED_STATUS_LABELS: Partial<Record<PlanStatus, string>> = {
+  active: "Accès terminé",
+  trialing: "Essai terminé",
+};
+
 /**
- * L'offre que le compte a aujourd'hui. Une ligne garde « trialing » ou « active » après sa date de fin
- * (essais prolongés à la main) : l'accès est pourtant fermé et le compte est en Découverte.
+ * L'offre que cette ligne ouvre aujourd'hui, selon la règle d'accès du site. Un compte premium ou
+ * administrateur a l'accès complet sans elle.
  */
 function shownAccess({
   planCode,
@@ -226,18 +232,14 @@ function shownAccess({
   statusLabel: string;
   tone: AdminPillTone;
 } {
-  const statusLabel = PLAN_STATUS_LABELS[status];
-  if (status !== "active" && status !== "trialing") {
-    return { planCode, statusLabel, tone: "warning" };
-  }
-  if (planCode === "analyse" && !isPlanPeriodActive(status, currentPeriodEnd)) {
-    return {
-      planCode: "decouverte",
-      statusLabel: status === "trialing" ? "Essai terminé" : "Accès terminé",
-      tone: "neutral",
-    };
-  }
-  return { planCode, statusLabel, tone: "success" };
+  const closed = planCode === "analyse" && !isPlanPeriodActive(status, currentPeriodEnd);
+  const endedLabel = closed ? ENDED_STATUS_LABELS[status] : undefined;
+  if (endedLabel) return { planCode: "decouverte", statusLabel: endedLabel, tone: "neutral" };
+  return {
+    planCode: closed ? "decouverte" : planCode,
+    statusLabel: PLAN_STATUS_LABELS[status],
+    tone: status === "active" || status === "trialing" ? "success" : "warning",
+  };
 }
 
 function emptySubscriptionForm(): SubscriptionFormState {

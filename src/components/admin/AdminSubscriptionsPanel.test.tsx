@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminPageMeta } from "@/lib/admin-pagination";
 import type {
@@ -97,48 +97,36 @@ describe("AdminSubscriptionsPanel", () => {
     expect(screen.queryByText("active")).toBeNull();
   });
 
+  const PERIOD_ENDS = {
+    lointaine: "2099-12-31T23:59:59.000Z",
+    "la veille": new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    ancienne: "2026-11-15T11:03:16.000Z",
+    absente: null,
+  };
+
   it.each([
-    {
-      cas: "essai en cours",
-      row: { status: "trialing", currentPeriodEnd: "2099-12-31T23:59:59.000Z" },
-      attendu: "AnalyseEssai",
-    },
-    {
-      cas: "essai fini",
-      row: { status: "trialing", currentPeriodEnd: "2026-11-15T11:03:16.000Z" },
-      attendu: "DécouverteEssai terminé",
-    },
-    {
-      cas: "accès attribué fini",
-      row: { status: "active", currentPeriodEnd: "2026-11-15T11:03:16.000Z" },
-      attendu: "DécouverteAccès terminé",
-    },
-    {
-      cas: "accès sans date de fin, qui n'ouvre rien",
-      row: { status: "active", currentPeriodEnd: null },
-      attendu: "DécouverteAccès terminé",
-    },
-    {
-      cas: "paiement en retard, abonnement encore vivant",
-      row: { status: "past_due", currentPeriodEnd: "2026-11-15T11:03:16.000Z" },
-      attendu: "AnalysePaiement en retard",
-    },
-    {
-      cas: "compte replacé en Découverte",
-      row: { planCode: "decouverte", status: "active", currentPeriodEnd: null },
-      attendu: "DécouverteActif",
-    },
-  ] satisfies { cas: string; row: Partial<AdminSubscriptionSummary>; attendu: string }[])(
-    "affiche l'offre que le compte a aujourd'hui : $cas",
-    async ({ row, attendu }) => {
+    ["trialing", "lointaine", "Analyse", "Essai", true],
+    ["trialing", "ancienne", "Découverte", "Essai terminé", false],
+    ["active", "lointaine", "Analyse", "Actif", true],
+    ["active", "ancienne", "Découverte", "Accès terminé", false],
+    // Sans date de fin, une ligne n'ouvre aucun accès.
+    ["active", "absente", "Découverte", "Accès terminé", false],
+    // Un paiement en retard garde l'accès quelques jours, puis le perd.
+    ["past_due", "la veille", "Analyse", "Paiement en retard", false],
+    ["past_due", "ancienne", "Découverte", "Paiement en retard", false],
+    ["cancelled", "lointaine", "Découverte", "Résilié", false],
+  ] as const)(
+    "accès Analyse %s, fin %s : affiche %s, « %s »",
+    async (status, periodEnd, plan, statusLabel, green) => {
       mocks.list.mockResolvedValue({
         ...page({}),
-        subscriptions: [{ ...subscription(0), ...row }],
+        subscriptions: [{ ...subscription(0), status, currentPeriodEnd: PERIOD_ENDS[periodEnd] }],
       });
       renderPanel();
 
-      const email = await screen.findByText("client0@exemple.fr");
-      expect(email.closest(".grid")?.textContent).toContain(`client0@exemple.fr${attendu}`);
+      const row = (await screen.findByText("client0@exemple.fr")).closest<HTMLElement>(".grid");
+      expect(within(row!).getByText(plan)).toBeTruthy();
+      expect(within(row!).getByText(statusLabel).className.includes("text-success")).toBe(green);
     },
   );
 
