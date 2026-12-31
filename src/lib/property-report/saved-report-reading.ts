@@ -2,7 +2,7 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { asRecord } from "@/lib/guards";
 import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./ceiling-switch";
 import { analysisForMarketSnapshot, analysisForWithheldGap } from "./market-snapshot-reading";
-import { analysisInSaleWording, inSaleWording } from "./notarial-wording";
+import { analysisInSaleWording, inSaleWording } from "./out-of-court-wording";
 import { outOfCourtWording } from "./report-wording";
 import { inCurrentWording } from "./saved-wording";
 import { analysisForUnknownFees } from "./unknown-fees-reading";
@@ -14,7 +14,7 @@ import { analysisForUnknownFees } from "./unknown-fees-reading";
  * tirés d'une estimation non fiable (`analysisForMarketSnapshot`), ni écart dans l'audit quand il est
  * volontairement non indiqué (`analysisForWithheldGap`), ni frais, ni rendement, ni renvoi au plafond
  * pour une vente sans régime de frais (`analysisForUnknownFees`). Les mots du type de vente viennent en
- * dernier (`notarial-wording.ts`) : les étapes précédentes reconnaissent leurs propres phrases.
+ * dernier (`out-of-court-wording.ts`) : les étapes précédentes reconnaissent leurs propres phrases.
  */
 export function savedReportForDisplay({
   analysis,

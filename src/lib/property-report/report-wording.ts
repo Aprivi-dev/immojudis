@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/format";
  * (`ceiling_snapshot.regime`) ou, à défaut, pour une vente chez le notaire (`snapshot.sale.venueType`)
  * dont l'annonce ne dit pas le mode, l'adjudication, la formulation la plus neutre.
  */
-export function wordingRegime(regimeKey: unknown, venueType: unknown): FeeRegime | null {
+function wordingRegime(regimeKey: unknown, venueType: unknown): FeeRegime | null {
   if (typeof regimeKey === "string" && Object.hasOwn(FEE_REGIMES, regimeKey)) {
     return FEE_REGIMES[regimeKey as FeeRegimeKey] ?? null;
   }
@@ -29,9 +29,9 @@ export function outOfCourtWording(
 /**
  * Vocabulaire des rapports enregistrés (PDF, dossier de financement, page partagée), choisi d'après
  * le régime de `wordingRegime`. Sans lui (rapport antérieur aux régimes, vente sans plafond), c'est
- * le vocabulaire du tribunal, celui d'origine : « mise à
- * prix », « enchère », « frais de poursuite ». Une vente notariale par offres n'a ni mise à prix ni
- * enchère : « première offre possible », « offre plafond ».
+ * le vocabulaire du tribunal, celui d'origine (« mise à prix », « enchère », « frais de poursuite »),
+ * sauf le lieu et le moment d'une cession de l'État (`outOfCourtWording`). Une vente notariale par
+ * offres n'a ni mise à prix ni enchère : « première offre possible », « offre plafond ».
  */
 export type ReportWording = {
   /** « Mise à prix » ou « Première offre possible ». */
