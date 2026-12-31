@@ -8,9 +8,14 @@ import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 
 /**
  * Un texte lu, et le champ des blocs source dont il vient, s'il vient d'un bloc. `displayText` : ce que l'écran
- * en montre, quand le texte porte un chemin de champ, un code ou le nom de fichier d'une pièce.
+ * en montre, quand le texte porte un chemin de champ, un code ou le nom de fichier d'une pièce. `lines` : le
+ * texte avec ses retours à la ligne, quand la description en a (`text` les remplace par des espaces).
  */
-export type SaleTextCandidate = TextCandidate & { field?: FlattenedValue; displayText?: string };
+export type SaleTextCandidate = TextCandidate & {
+  field?: FlattenedValue;
+  displayText?: string;
+  lines?: string;
+};
 
 /**
  * L'extrait et la provenance d'un candidat à l'écran. À poser après les doublons et les comptes, qui se
@@ -53,7 +58,13 @@ export function collectSaleTextCandidates(
   const candidates: SaleTextCandidate[] = [];
   const add = (value: unknown, source: string) => {
     const text = cleanTextDeep(value);
-    if (text) candidates.push({ text, source });
+    if (!text) return;
+    const lines = typeof value === "string" ? value.trim().split(/\r?\n/) : [];
+    candidates.push(
+      lines.length > 1
+        ? { text, source, lines: lines.map((line) => cleanTextDeep(line) ?? "").join("\n") }
+        : { text, source },
+    );
   };
 
   if (sources.descriptions === "each") {

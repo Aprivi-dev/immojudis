@@ -1,4 +1,4 @@
-import { normalizeText } from "@/lib/analysis-text";
+import { normalizeText, splitSentences } from "@/lib/analysis-text";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { knownDocumentTypeLabel } from "@/lib/format/documents";
 import { occupancyClass } from "@/lib/occupancy-status";
@@ -8,23 +8,26 @@ import type { AuctionSale } from "@/lib/types";
 /**
  * Un bail ou un locataire cité pour un bien annoncé libre. L'alerte met en doute l'annonce : elle n'est
  * écrite que pour une location affirmée au présent (`AFFIRMED`), jamais dans le doute (`DOUBTFUL`). Les
- * motifs de l'analyse d'occupation (`occupation-analysis.ts`) sont plus larges : elle confronte des
+ * motifs de l'analyse d'occupation (`occupancy-reading.ts`) sont plus larges : elle confronte des
  * indices, elle ne contredit pas une annonce. Les motifs lisent un texte passé par `normalizeText`.
  */
 
-const LEASE = String.raw`bail(?:\s+(?:commercial|professionnel|d\s+habitation|mixte|rural|meuble))?`;
+/** « bail », avec sa sorte. Lu aussi par l'analyse d'occupation, comme `PREMISES`. */
+export const LEASE = String.raw`bail(?:\s+(?:commercial|professionnel|d\s+habitation|mixte|rural|meuble))?`;
 const RENTED = "louee?s?";
-const NOW = String.raw`(?:(?:actuellement|toujours|encore|deja|entierement|partiellement)\s+)`;
-const PREMISES =
-  "(?:biens?|lots?|logements?|appartements?|maisons?|studios?|pavillons?|villas?|local|locaux|immeubles?|lieux|il|elle|ils|elles)";
+export const NOW = String.raw`(?:(?:actuellement|toujours|encore|deja|entierement|partiellement)\s+)`;
+/** Ce que vend la vente. */
+export const PREMISES =
+  "(?:biens?|lots?|logements?|appartements?|maisons?|studios?|pavillons?|villas?|local|locaux|immeubles?|lieux)";
+const PREMISES_OR_PRONOUN = `(?:${PREMISES}|il|elle|ils|elles)`;
 /** Ce qui suit « loué » quand il ouvre la phrase : « loué à un tiers », « loué depuis 2019 ». */
 const RENTED_DETAILS = String.raw`(?:suivant|selon|depuis|moyennant|en\s+vertu|par\s+bail|a\s+(?:une?|des)\b|\d)`;
 
 const AFFIRMED = [
   // « le logement est loué », « l'appartement du 3e étage est actuellement loué »
-  String.raw`\b${PREMISES}\b(?:\s+[^\s,;:]+){0,4}?\s+(?:est|sont)\s+${NOW}*${RENTED}\b`,
+  String.raw`\b${PREMISES_OR_PRONOUN}\b(?:\s+[^\s,;:]+){0,4}?\s+(?:est|sont)\s+${NOW}*${RENTED}\b`,
   // « appartement loué », « logements loués meublés », « bien vendu loué »
-  String.raw`\b${PREMISES}\s+(?:(?:vendue?s?|meublee?s?)\s+)?${NOW}*${RENTED}\b`,
+  String.raw`\b${PREMISES_OR_PRONOUN}\s+(?:(?:vendue?s?|meublee?s?)\s+)?${NOW}*${RENTED}\b`,
   String.raw`\b(?:actuellement|toujours|encore)\s+${RENTED}\b`,
   String.raw`\b${RENTED}\s+(?:meublee?s?|vides?|nue?s?)\b`,
   String.raw`\b${RENTED}\b.*\bmoyennant\s+(?:un\s+)?loyer\b`,
@@ -55,8 +58,11 @@ const DATED = String.raw`(?<!depuis\s(?:\w+\s){0,3})\b(?:19|20)\d\d\b`;
 /** Hypothèse, futur, estimation, clause générale. */
 const SUPPOSED = String.raw`pou(?:v|rr)\w+|peu(?:t|vent)|potentiel\w*|envisag\w+|eventuel\w*|estim\w+|possib\w+|probabl\w+|presum\w+|sembl\w+|apparemment|si|s\s+il|est\s+il|ser(?:a|ont|ait|aient)|aur(?:a|ont|ait|aient)|soi(?:t|ent)|futur\w*|prochain\w*|ulterieur\w*|destine\w*|ideal\w*|parfait\w*|propice|pour\s+(?:etre|son|sa|ses)|a\s+louer|en\s+vue|susceptib\w+|vocation|permet\w*|proj\w+|hypothe\w+|simul\w+|theorique\w*|valeur\s+locative|rentabilite|rendement|moyenne|investisseurs?|devra|doi(?:t|vent)|(?:en|au|le)\s+cas|lorsqu\w*|quand|afin|tout|toute|confirmer|verifier|preciser|ignor\w+|inconnu\w*|declar\w+|preemption|emphyteo\w+|bail\s+a\s+(?:construction|rehabilitation)|adjudicataire|acquereur|acheteur|marche|comme|exemple|une\s+fois|erreur|fictiv\w+|frauduleu\w+|ou|en\s+cours\s+de?`;
 
+/** Annexe ou équipement : sa location ne dit pas celle du bien vendu (lu aussi par l'analyse d'occupation). */
+export const ANNEX_OR_EQUIPMENT = String.raw`parkings?|garages?|box|stationnements?|emplacements?|caves?|celliers?|velos?|chaudieres?|compteurs?|cuves?|citernes?|ballons?|chauffe|climatis\w+|panneaux?|photovolt\w+|fibre|antennes?|adoucisseurs?|alarmes?|extincteurs?|vehicules?|mobilier|meubles\s+meublants|materiels?|equipements?|appareils?`;
+
 /** Autre objet que le bien vendu : annexe, voisin, équipement. */
-const OTHER_OBJECT = String.raw`parkings?|garages?|box|stationnements?|emplacements?|caves?|celliers?|terrains?|parcelles?|jardins?|voisin\w*|mitoyen\w*|contigu\w*|attenant\w*|autres?|a\s+cote|en\s+face|dessus|dessous|une?\s+des|partie\s+en|gardien\w*|velos?|residence|copropriete|syndicat|quartier|secteur|commune|rue|rez\s+de\s+chaussee|chaudieres?|compteurs?|cuves?|citernes?|ballons?|chauffe|climatis\w+|panneaux?|photovolt\w+|fibre|operateurs?|telephonie|antennes?|toitures?|toits?|facades?|adoucisseurs?|alarmes?|extincteurs?|vehicules?|mobilier|meubles\s+meublants|materiels?|equipements?|appareils?|installations?|cuisine|charges?`;
+const OTHER_OBJECT = String.raw`${ANNEX_OR_EQUIPMENT}|terrains?|parcelles?|jardins?|voisin\w*|mitoyen\w*|contigu\w*|attenant\w*|autres?|a\s+cote|en\s+face|dessus|dessous|une?\s+des|partie\s+en|gardien\w*|residence|copropriete|syndicat|quartier|secteur|commune|rue|rez\s+de\s+chaussee|operateurs?|telephonie|toitures?|toits?|facades?|installations?|cuisine|charges?`;
 
 const DOUBTFUL = [
   ...[FREE, DENIED, ENDED, PAST, SUPPOSED, OTHER_OBJECT].map(
@@ -74,10 +80,8 @@ const CONTRADICTED_NEXT = new RegExp(
   String.raw`\b(?:${FREE}|${ENDED}|${PAST}|n\s+(?:est|sont|y\s+a)\s+plus)\b`,
 );
 
-/** Phrases d'un texte ; un simple retour à la ligne au milieu d'une phrase (PDF) ne la coupe pas. */
 function sentences(text: string): string[] {
-  return text
-    .split(/(?<=[.;!?])\s+|\n\s*\n|\n(?=\s*[-•*\p{Lu}])/u)
+  return splitSentences(text)
     .map((sentence) =>
       normalizeText(sentence.replace(/[-–—/()«»"_]/g, " ")).replace(/[.;!,:]+$/, ""),
     )

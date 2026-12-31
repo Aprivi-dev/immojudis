@@ -23,22 +23,19 @@ const risk = {
 } as unknown as SaleRisk;
 
 describe("riskTexts", () => {
-  it("lit par défaut le libellé, les preuves, l'explication du modèle et les extraits", () => {
+  it("lit le libellé, les preuves et les extraits, jamais l'explication rédigée par la collecte", () => {
     expect(riskTexts(risk)).toEqual([
       "Servitude d’alignement",
       "Arrêté du 3 mars 2020",
       "parcelle AB 123 frappée d’alignement",
-      "Le modèle estime un recul de 2 m",
-      "Constructibilité réduite",
-      "Demander le certificat d’urbanisme",
       "Cahier des conditions de vente",
       "ccv",
       "section AB",
     ]);
   });
 
-  it("met le code du risque en tête, s'en tient aux extraits et ajoute les termes repérés sur demande", () => {
-    expect(riskTexts(risk, { withType: true, excerptsOnly: true, matchedTerms: true })).toEqual([
+  it("met le code du risque en tête et ajoute les termes repérés sur demande", () => {
+    expect(riskTexts(risk, { withType: true, matchedTerms: true })).toEqual([
       "urbanisme",
       "Servitude d’alignement",
       "Arrêté du 3 mars 2020",

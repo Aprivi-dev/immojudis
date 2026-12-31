@@ -5,16 +5,14 @@ import { cleanTextDeep } from "@/lib/clean-text";
 export type RiskTextOptions = {
   /** Le code du risque (`risk_type`) en tête, pour les analyses qui cherchent un thème par mot. */
   withType?: boolean;
-  /**
-   * Seulement ce que disent les pièces : sans l'explication rédigée par le modèle (`reasoning`,
-   * `why_it_matters`, `next_action`). Les analyses qui relèvent des montants, des références
-   * cadastrales ou des règles d'urbanisme ne lisent que les extraits, pas un texte généré.
-   */
-  excerptsOnly?: boolean;
   /** Les termes repérés dans chaque occurrence (`matched_terms`), lus par l'analyse cadastrale. */
   matchedTerms?: boolean;
 };
 
+/**
+ * Ce que disent les pièces. L'explication rédigée par la collecte (`reasoning`, `why_it_matters`,
+ * `next_action`) n'y entre jamais : une phrase type sur le thème du risque n'est pas un constat sur le bien.
+ */
 export function riskTexts(risk: SaleRisk, options: RiskTextOptions = {}): string[] {
   const texts: unknown[] = [
     ...(options.withType ? [risk.risk_type] : []),
@@ -23,11 +21,7 @@ export function riskTexts(risk: SaleRisk, options: RiskTextOptions = {}): string
   ];
   const evidence = risk.evidence_json;
   if (evidence && typeof evidence === "object") {
-    const record = evidence as Record<string, unknown>;
-    texts.push(record.excerpt);
-    if (!options.excerptsOnly) {
-      texts.push(record.reasoning, record.why_it_matters, record.next_action);
-    }
+    texts.push((evidence as Record<string, unknown>).excerpt);
   }
   for (const occurrence of risk.occurrences ?? []) {
     texts.push(occurrence.document_label, occurrence.document_type, occurrence.excerpt);

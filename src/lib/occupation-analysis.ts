@@ -1,7 +1,9 @@
 import { occupancyLabel } from "@/lib/format";
 import { counted } from "@/lib/format/counted";
 import { listingOccupation } from "@/lib/listing-evidence";
-import { occupancyClass, type OccupancyClass } from "@/lib/occupancy-status";
+import { LEASE } from "@/lib/lease-mention";
+import { readOccupancy, type OccupancyReading } from "@/lib/occupancy-reading";
+import { occupancyClass, occupancyDetail, type OccupancyClass } from "@/lib/occupancy-status";
 import type { AuctionSale } from "@/lib/types";
 import {
   asShown,
@@ -45,112 +47,14 @@ export type OccupancyAnalysis = {
 const OCCUPANCY_KEY =
   /occup|occupation|occupancy|bail|locataire|locative|tenant|rented|lease|vacant|libre/i;
 
-/** Ce que vend la vente : « libre », « vide » ou « vacant » qui le suivent disent son occupation. */
-const PREMISES =
-  "(?:bien|lot|logement|appartement|maison|studio|pavillon|villa|local|locaux|immeuble)s?";
-/**
- * « libre de » ne dit l'occupation que suivi d'elle (premier motif) : « libre de toute
- * inscription » ou « libre d'hypothèque » parlent des charges du bien.
- */
-const NOT_FREE_OF = String.raw`(?!\s+(?:de|du|d)\s)`;
-/** « aucun logement libre », « aucun bail en cours », « pas de loyer perçu » disent le contraire. */
-const NOT_DENIED = String.raw`(?<!\b(?:aucun|pas\s+de|sans)\s+)`;
-/**
- * « part des logements vacants », « taxe sur les logements vacants » : une statistique de la
- * commune (lue par `demographic-analysis.ts`), pas l'occupation du bien.
- */
-const NOT_STATISTIC = String.raw`(?<!\b(?:part|taux|nombre|taxe\s+sur)\s+(?:de\s+|des\s+|les\s+)?)`;
-
-// « libre », « vide » et « vacant » seuls disent aussi un accès, un parking visiteurs, un vide
-// sanitaire ou un terrain vacant : ils ne comptent que dans une phrase d'occupation. Un texte qui
-// n'en a pas reste « À confirmer ».
-const FREE_PATTERNS = [
-  /\b(?:libre|vide)s?\s+(?:de\s+tout(?:e|s|es)?\s+|d\s+)(?:occupation|occupant|location|bail)/i,
-  new RegExp(
-    String.raw`${NOT_DENIED}${NOT_STATISTIC}\b${PREMISES}\s+` +
-      String.raw`(?:(?:est|sont|sera|seront|actuellement|desormais)\s+){0,2}` +
-      String.raw`(?:libre|vide|vacante?)s?\b${NOT_FREE_OF}`,
-    "i",
-  ),
-  new RegExp(
-    String.raw`\b(?:il|elle)s?\s+(?:est|sont|sera|seront)\s+(?:(?:actuellement|desormais)\s+)?` +
-      String.raw`libres?\b${NOT_FREE_OF}`,
-    "i",
-  ),
-  new RegExp(String.raw`\bvendue?s?\s+libres?\b${NOT_FREE_OF}`, "i"),
-  // Champ de la source nommé d'après l'occupation (« occupation: Libre », « situationLocative:
-  // LIBRE », « occupancy_status: vacant »). « free » ne compte que là : dans un texte, il dit aussi
-  // l'opérateur Free (« fibre Orange, Free, SFR »).
-  /(?:occup|locative)[\w.[\]]*\s*:\s*(?:libres?|free|vacant)\b/i,
-  /\bnon\s+occup(?:e|ee|é|ée)\b/i,
-  /\binoccup(?:e|ee|é|ée)\b/i,
-];
-
-/** Sortes de bail qui peuvent suivre « bail » (« bail commercial », « bail d'habitation »). */
-const LEASE_KIND = String.raw`(?:\s+(?:commercial|professionnel|d\s+habitation|mixte|rural|meuble))?`;
-/** Désignation d'un bail : « Bail », « Bail commercial », « Contrat de bail d'habitation ». */
-const LEASE_DESIGNATION = String.raw`(?:contrat\s+de\s+)?bail${LEASE_KIND}`;
-
-// « bail » et « loyer » dans une phrase disent aussi un bail passé ou absent (« bail à construction
-// expiré », « aucun bail annexé ») ou un loyer estimé (« loyer de marché estimé », « loyer
-// potentiel ») : ils ne comptent que dans une phrase de location en cours, ou seuls comme désignation
-// d'un bail (texte, valeur d'un champ, pièce du dossier). Un texte qui n'en a pas reste « À confirmer ».
-const RENTED_PATTERNS = [
-  /\blou(?:e|ee|é|ée)\b/i,
-  /\blocataire\b/i,
-  // Un texte qui n'est que la désignation d'un bail (« Bail commercial. »).
-  new RegExp(String.raw`^${LEASE_DESIGNATION}\s*\.?$`, "i"),
-  // Champ de la source nommé d'après l'occupation ou le bail, dont la valeur est un bail
-  // (« bail: Bail commercial ») ou un locataire (« occupancy: tenant »). « tenant » ne compte que
-  // là : dans un texte français, il dit « en tenant compte de ».
-  new RegExp(
-    String.raw`(?:occup|locative|bail)[\w.[\]]*\s*:\s*(?:${LEASE_DESIGNATION}|tenant)\b`,
-    "i",
-  ),
-  new RegExp(String.raw`${NOT_DENIED}\bbail${LEASE_KIND}\s+en\s+cours\b`, "i"),
-  /\b(?:suivant|selon|en\s+vertu\s+d\s+un|titulaire\s+d\s+un|donnee?s?\s+a)\s+bail\b/i,
-  // Loyer chiffré : « loyer mensuel de 650 € », « loyer actuel : 520 € », « loyer 500 euros ».
-  /\bloyers?\s+(?:(?:mensuel|annuel|trimestriel|actuel)s?\s+)?(?:de\s+|:\s*)?\d/i,
-  new RegExp(
-    String.raw`${NOT_DENIED}\bloyers?\s+(?:percus?|encaisses?|payes?|regles?|verses?|en\s+cours)\b`,
-    "i",
-  ),
-  /\bmoyennant\s+(?:un\s+)?loyer\b/i,
-  /\brented\b/i,
-  /\blease\b/i,
-];
-
 /** Pièce du dossier qui est un bail : son type (`bail`) ou son libellé (« Bail commercial du… »). */
-const LEASE_DOCUMENT = new RegExp(String.raw`^${LEASE_DESIGNATION}\b`, "i");
-
-const OCCUPIED_PATTERNS = [
-  /\boccup(?:e|ee|ant|ante|ants|é|ée)\b/i,
-  /\bpresence\s+(?:d\s+|de\s+|des\s+)(?:un\s+|une\s+)?(?:occupants?|locataires?|habitants?|personnes?)\b/i,
-  /\bhabite\b/i,
-  /\bse\s+declarant\s+occupant\b/i,
-];
-
-const TO_CONFIRM_PATTERNS = [
-  /\ba\s+confirmer\b/i,
-  /\bnon\s+(?:renseigne|precise|stabilise|communique)\b/i,
-  /\binconnu\b/i,
-  /\babsence\s+de\s+bail\b/i,
-  /\bbail\s+non\s+(?:produit|communique)\b/i,
-];
-
-const EVICTION_PATTERNS = [
-  /\bexpulsion\b/i,
-  /\bliberation\b/i,
-  /\bdelai\s+de\s+sortie\b/i,
-  /\bcommandement\s+de\s+quitter\b/i,
-  /\bmaintien\s+dans\s+les\s+lieux\b/i,
-];
+const LEASE_DOCUMENT = new RegExp(String.raw`^(?:contrat\s+de\s+)?${LEASE}\b`);
 
 export function buildOccupancyAnalysis(sale: AuctionSale): OccupancyAnalysis {
-  const candidates = collectTextCandidates(sale);
+  const readings = collectReadings(sale);
   const fieldEvidence = evidenceFromOccupancyStatus(sale.occupancy_status);
   const textEvidence = [
-    ...collectTextEvidence(candidates),
+    ...collectTextEvidence(readings),
     ...leaseDocumentEvidence(sale.documents_rich),
   ];
   const allEvidence = dedupeEvidence([...fieldEvidence, ...textEvidence]);
@@ -167,12 +71,17 @@ export function buildOccupancyAnalysis(sale: AuctionSale): OccupancyAnalysis {
   ].slice(0, 8);
   const evidence = foundEvidence.map(asShown);
   const atConstat = listingOccupation(sale) === "Inoccupé au constat";
-  const resolvedStatus = resolveStatus(allEvidence);
-  const status = atConstat && resolvedStatus === "free" ? "to_confirm" : resolvedStatus;
+  const withoutLease =
+    occupancyDetail(sale.occupancy_status) !== null ||
+    readings.some(({ reading }) => reading.withoutLease);
+  const resolvedStatus = resolveStatus(allEvidence, withoutLease);
+  const doubtful = atConstat || readings.some(({ reading }) => reading.reported);
+  const status = doubtful && resolvedStatus === "free" ? "to_confirm" : resolvedStatus;
   const sources = [...new Set(evidence.map((item) => item.source))].slice(0, 8);
   const hasLeaseSignal =
-    evidence.some((item) => item.status === "rented") || hasPattern(candidates, RENTED_PATTERNS);
-  const hasEvictionSignal = hasPattern(candidates, EVICTION_PATTERNS);
+    evidence.some((item) => item.status === "rented") ||
+    readings.some(({ reading }) => reading.leaseSignal);
+  const hasEvictionSignal = readings.some(({ reading }) => reading.evictionSignal);
   const confidence = resolveConfidence({ status, evidence: foundEvidence, fieldEvidence });
 
   return {
@@ -214,7 +123,7 @@ function evidenceFromOccupancyStatus(status: AuctionSale["occupancy_status"]): O
     ];
   }
   // Le champ est un code de la base (owner_occupied, squatted…) : il se lit par sa classe, comme
-  // l'écart au marché et le plafond ; les motifs de `detectStatus` sont faits pour les textes.
+  // l'écart au marché et le plafond ; les motifs de `readOccupancy` sont faits pour les textes.
   const occupancy = occupancyClass(status);
   return [
     {
@@ -226,20 +135,16 @@ function evidenceFromOccupancyStatus(status: AuctionSale["occupancy_status"]): O
   ];
 }
 
-function collectTextEvidence(candidates: SaleTextCandidate[]): FoundItem<OccupancyEvidence>[] {
-  const evidence: FoundItem<OccupancyEvidence>[] = [];
-  for (const candidate of candidates) {
-    const detected = detectStatus(candidate.text);
-    if (!detected) continue;
-    evidence.push({
-      status: detected,
-      label: statusLabel(detected),
+function collectTextEvidence(readings: ReadCandidate[]): FoundItem<OccupancyEvidence>[] {
+  return readings.flatMap(({ candidate, reading }) =>
+    reading.statuses.map((status) => ({
+      status,
+      label: statusLabel(status),
       excerpt: excerpt(candidate.text),
       source: candidate.source,
       shown: shownCandidate(candidate),
-    });
-  }
-  return evidence;
+    })),
+  );
 }
 
 /**
@@ -261,25 +166,16 @@ function leaseDocumentEvidence(documents: AuctionSale["documents_rich"]): Occupa
     }));
 }
 
-function detectStatus(value: string): OccupancyEvidence["status"] | null {
-  const text = normalizeText(value);
-  const matches = (patterns: RegExp[]) => patterns.some((pattern) => pattern.test(text));
-  if (matches(FREE_PATTERNS)) return "free";
-  // Un doute (« bail non produit », « à confirmer ») retient « Loué », mais pas un occupant déclaré :
-  // « se déclarant occupante ; bail non produit » reste un indice « occupé ».
-  const doubt = matches(TO_CONFIRM_PATTERNS);
-  if (!doubt && matches(RENTED_PATTERNS)) return "rented";
-  if (matches(OCCUPIED_PATTERNS)) return "occupied";
-  return doubt ? "to_confirm" : null;
-}
+type ReadCandidate = { candidate: SaleTextCandidate; reading: OccupancyReading };
 
-function resolveStatus(evidence: OccupancyEvidence[]): OccupancyStatusKind {
+function resolveStatus(evidence: OccupancyEvidence[], withoutLease: boolean): OccupancyStatusKind {
   const statuses = new Set(
     evidence.map((item) => item.status).filter((status) => status !== "to_confirm"),
   );
   if (statuses.has("free") && (statuses.has("rented") || statuses.has("occupied")))
     return "conflicting";
-  if (statuses.has("rented")) return "rented";
+  // Un locataire et un occupant sont compatibles, sauf si l'occupant connu n'a pas de bail.
+  if (statuses.has("rented")) return withoutLease ? "conflicting" : "rented";
   if (statuses.has("occupied")) return "occupied";
   if (statuses.has("free")) return "free";
   return "to_confirm";
@@ -419,22 +315,18 @@ function statusLabel(status: OccupancyStatusKind): string {
   return labels[status];
 }
 
-function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
+function collectReadings(sale: AuctionSale): ReadCandidate[] {
   return collectSaleTextCandidates(sale, {
     descriptions: "each",
     sourceFields: ({ path, value }) => OCCUPANCY_KEY.test(path) || hasOccupancyText(value),
     documents: sale.documents_rich,
     risks: sale.risks,
-  }).filter((candidate) => hasOccupancyText(candidate.text));
-}
-
-function hasPattern(candidates: SaleTextCandidate[], patterns: RegExp[]): boolean {
-  return candidates.some((candidate) =>
-    patterns.some((pattern) => pattern.test(normalizeText(candidate.text))),
-  );
+  })
+    .map((candidate) => ({ candidate, reading: readOccupancy(candidate.lines ?? candidate.text) }))
+    .filter(({ reading }) => reading.statuses.length > 0);
 }
 
 function hasOccupancyText(value: unknown): boolean {
   const text = cleanText(value);
-  return Boolean(text && detectStatus(text));
+  return Boolean(text && readOccupancy(text).statuses.length);
 }

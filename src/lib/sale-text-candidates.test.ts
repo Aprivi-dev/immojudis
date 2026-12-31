@@ -53,7 +53,6 @@ describe("collectSaleTextCandidates", () => {
       "Preuves de risques | Bien occupé",
       "Preuves de risques | occupé",
       "Preuves de risques | bail en cours",
-      "Preuves de risques | texte du modèle",
     ]);
   });
 
@@ -75,6 +74,21 @@ describe("collectSaleTextCandidates", () => {
     expect(
       texts(collectSaleTextCandidates(sale({ source_description: null }), { descriptions: "one" })),
     ).toEqual(["Description source | Texte de l'annonce"]);
+  });
+
+  it("joint à une description ses retours à la ligne, sans changer le texte lu", () => {
+    const listing = sale({
+      description: "Appartement  T2\r\nLoué 450 €",
+      source_description: "Studio",
+    });
+    expect(collectSaleTextCandidates(listing, { descriptions: "each" })).toEqual([
+      {
+        text: "Appartement T2 Loué 450 €",
+        source: "Description annonce",
+        lines: "Appartement T2\nLoué 450 €",
+      },
+      { text: "Studio", source: "Description source" },
+    ]);
   });
 
   it("sans option, ne lit aucune source", () => {
@@ -105,7 +119,7 @@ describe("collectSaleTextCandidates", () => {
   it("transmet les options de lecture des risques", () => {
     const candidates = collectSaleTextCandidates(sale(), {
       risks,
-      riskOptions: { withType: true, excerptsOnly: true },
+      riskOptions: { withType: true },
     });
 
     expect(texts(candidates)).toEqual([

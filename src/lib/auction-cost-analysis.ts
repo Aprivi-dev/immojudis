@@ -624,7 +624,6 @@ function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
     descriptions: "one",
     documents: sale.documents_rich,
     risks: sale.risks,
-    riskOptions: { excerptsOnly: true },
   });
 }
 

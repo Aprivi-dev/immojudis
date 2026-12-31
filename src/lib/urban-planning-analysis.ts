@@ -372,7 +372,7 @@ function collectTextCandidates({
     sourceFields: isDedicatedSourceField,
     documents,
     risks,
-    riskOptions: { withType: true, excerptsOnly: true },
+    riskOptions: { withType: true },
   }).filter((candidate) =>
     SIGNAL_DEFINITIONS.some((definition) => matches(definition, candidate.text)),
   );
