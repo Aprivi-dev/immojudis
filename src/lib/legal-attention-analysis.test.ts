@@ -159,6 +159,36 @@ describe("legal attention analysis", () => {
     );
   });
 
+  it("garde chaque risque relevé, même quand plusieurs sont de la même famille", () => {
+    const labels = ["amiante", "termites", "plomb", "travaux", "servitude", "bail", "indivision"];
+    const risks = [...labels, "termites"].map((risk_label, index) => ({
+      risk_type: labels.indexOf(risk_label) < 4 ? "physical" : "legal",
+      risk_label,
+      // Le doublon, dernier, est plus grave que le premier relevé de « termites ».
+      severity: index === labels.length ? 3 : 1,
+      evidence: `Mention « ${risk_label} » n° ${index}.`,
+    })) as NonNullable<typeof EXAMPLE_SALE.risks>;
+    const { items } = buildLegalAttentionAnalysis({
+      sale: EXAMPLE_SALE,
+      documents: [],
+      risks,
+      cadastralAnalysis: buildCadastralAnalysis(EXAMPLE_SALE),
+      occupancyAnalysis: buildOccupancyAnalysis(EXAMPLE_SALE),
+      auctionCostAnalysis: buildAuctionCostAnalysis({
+        sale: EXAMPLE_SALE,
+        acquisition: computeAcquisitionCosts({ price: EXAMPLE_SALE.starting_price_eur ?? 0 }),
+      }),
+      hasDiagnostics: false,
+    });
+
+    const found = items.filter(({ key }) => key.startsWith("risk_"));
+    expect(found.map(({ label }) => label).sort()).toEqual([...labels].sort());
+    expect(found.find(({ label }) => label === "termites")).toMatchObject({
+      priority: "high",
+      reason: "Mention « termites » n° 7.",
+    });
+  });
+
   it("keeps completed files in review mode when operational checks remain", () => {
     const sale = {
       ...EXAMPLE_SALE,

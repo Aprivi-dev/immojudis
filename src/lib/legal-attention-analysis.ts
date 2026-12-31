@@ -56,7 +56,7 @@ export function buildLegalAttentionAnalysis({
     ...diagnosticsItems({ documents, hasDiagnostics }),
     ...riskItems(risks),
     ...saleTimingItems(sale),
-  ]).slice(0, 12);
+  ]);
   const missingDocuments = buildMissingDocuments({ documents, cadastralAnalysis, hasDiagnostics });
   const priority = highestPriority(items);
 
@@ -247,7 +247,6 @@ function diagnosticsItems({
 function riskItems(risks: SaleRisk[]): LegalAttentionItem[] {
   return risks
     .filter((risk) => cleanText(risk.risk_label) || cleanText(risk.risk_type))
-    .slice(0, 6)
     .map((risk, index) => {
       const occurrence = risk.occurrences?.[0];
       const severity = typeof risk.severity === "number" ? risk.severity : 1;
@@ -368,15 +367,17 @@ function hasDocument(documents: SaleDocumentRich[], pattern: RegExp): boolean {
   );
 }
 
+/** Le type d'un risque est une famille (« physical ») : deux risques du même type restent deux points. */
 function dedupeItems(items: LegalAttentionItem[]): LegalAttentionItem[] {
-  const byKey = new Map<string, LegalAttentionItem>();
+  const byPoint = new Map<string, LegalAttentionItem>();
   for (const item of items) {
-    const current = byKey.get(item.key);
+    const point = `${item.key} ${normalizeText(item.label)}`;
+    const current = byPoint.get(point);
     if (!current || priorityRank(item.priority) > priorityRank(current.priority)) {
-      byKey.set(item.key, item);
+      byPoint.set(point, item);
     }
   }
-  return [...byKey.values()].sort((a, b) => priorityRank(b.priority) - priorityRank(a.priority));
+  return [...byPoint.values()].sort((a, b) => priorityRank(b.priority) - priorityRank(a.priority));
 }
 
 function priorityRank(priority: LegalAttentionPriority): number {
