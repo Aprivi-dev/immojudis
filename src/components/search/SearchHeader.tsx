@@ -234,7 +234,7 @@ function GeographicSearch({
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => {
-          setTimeout(() => setOpen(false), 150);
+          setOpen(false);
           if (value.trim() !== selected) apply();
         }}
         onKeyDown={(event) => {

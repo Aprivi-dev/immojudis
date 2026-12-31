@@ -663,6 +663,14 @@ describe("SearchHeader : champ du lieu", () => {
     expect(onDraft).toHaveBeenCalledTimes(1);
   });
 
+  it("ferme la suggestion dès que le champ perd le focus", () => {
+    render(<Header city="Lyon" onDraft={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: "Lyon " } });
+    expect(screen.getByRole("button", { name: /^Lyon/ })).toBeTruthy();
+    fireEvent.blur(field());
+    expect(screen.queryByRole("button", { name: /^Lyon/ })).toBeNull();
+  });
+
   it("Échap remet la valeur appliquée", () => {
     const onDraft = vi.fn();
     render(<Header city="Lyon" onDraft={onDraft} />);
