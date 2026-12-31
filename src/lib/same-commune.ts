@@ -24,8 +24,8 @@ export type CommuneLabel = {
    * « 75012 Paris 11e ») ; aucun pour la commune entière et pour toutes les autres.
    */
   arrondissements: number[];
-  /** Le libellé nomme un arrondissement qui n'existe pas (« Lyon 12 »). */
-  unknownArrondissement: boolean;
+  /** Numéros écrits qui ne sont pas ceux d'un arrondissement de la ville (« Lyon 12 »). */
+  unknownArrondissements: number[];
 };
 
 const ORDINAL = "(?: ?(?:er|ere|e|eme))";
@@ -51,20 +51,26 @@ function collectedSpelling(text: string): string {
 }
 
 const CEDEX_NUMBER = new RegExp(`\\bcedex (\\d{1,2})\\b(?!${ORDINAL}\\b)`);
-const LONE_NUMBER = /\(\s*\d{1,2}\s*\)/g;
+/** Un quartier entre parenthèses (« Lyon 2e (Confluence) ») ; « (XIIe) » est un arrondissement. */
+const QUARTER = /(?<=\S\s*)\((?!\s*[ivx]+(?:er|ere|e|eme)?\b)[^()\d]*\)/gi;
+/** « (3) », ou « - 3 » en dernier ; pas « 11 - 12 », où rien ne dit lequel serait un lot. */
+const LOT_NUMBER = /\(\s*\d{1,2}\s*\)|(?<![\d\s])\s+[-–—]\s*\d{1,2}\s*$/g;
 const ARRONDISSEMENT = new RegExp(`\\b(?:\\d{1,2}|[ivx]{1,5})${ORDINAL}?\\b`, "g");
 
 /**
- * Les numéros écrits après le nom d'une ville à arrondissements, sans les codes postaux. Le département n'en est
- * pas un quand il est seul entre parenthèses (« Marseille (13) ») ou à côté d'un autre numéro (« Lyon 69 3e ») ; à
- * Marseille, où le 13e existe, seulement en dernier (« Marseille 8e 13 »). Un nombre seul entre parenthèses après un
- * arrondissement déjà écrit n'en est pas un second (« Paris 12e (3) »). Le numéro d'un Cedex compte à défaut d'un
- * autre, et s'il existe : « Marseille Cedex 20 » est la commune entière.
+ * Les numéros écrits après le nom d'une ville à arrondissements. Le département n'en est pas un quand il est seul
+ * entre parenthèses (« Marseille (13) ») ou à côté d'un autre numéro (« Lyon 69 3e ») ; à Marseille, où le 13e
+ * existe, seulement en dernier (« Marseille 8e 13 »). Un numéro de lot (`LOT_NUMBER`) ne compte qu'à défaut d'un
+ * arrondissement (« Paris (12) »), écrit ou donné par le code postal (`located`). Le numéro d'un Cedex compte à
+ * défaut d'un autre, et s'il existe : « Marseille Cedex 20 » est la commune entière.
  */
-function writtenArrondissements(label: string, name: string, city: ArrondissementCity): number[] {
-  const text = withoutPostalCodes(label)
-    .replace(`(${city.department})`, " ")
-    .replace(/\bcedex\s*\(/gi, "(");
+function writtenArrondissements(
+  label: string,
+  name: string,
+  city: ArrondissementCity,
+  located: boolean,
+): number[] {
+  const text = label.replace(`(${city.department})`, " ").replace(/\bcedex\s*\(/gi, "(");
   const mayBeArrondissement = arrondissementPostalCode(city, Number(city.department)) !== null;
   const numbersIn = (part: string) => {
     const words = normalizeCommuneName(collectedSpelling(part));
@@ -78,11 +84,9 @@ function writtenArrondissements(label: string, name: string, city: Arrondissemen
       )
       .map((number) => arrondissementNumber(`${name} ${number}`) ?? 0);
   };
-  const outsideLoneNumber = numbersIn(text.replace(LONE_NUMBER, " "));
-  if (outsideLoneNumber.some((number) => arrondissementPostalCode(city, number))) {
-    return outsideLoneNumber;
-  }
-  const numbers = numbersIn(text);
+  const outsideLot = numbersIn(text.replace(LOT_NUMBER, " "));
+  const certain = located || outsideLot.some((number) => arrondissementPostalCode(city, number));
+  const numbers = certain ? outsideLot : numbersIn(text);
   if (numbers.length) return numbers;
   const cedex = Number(CEDEX_NUMBER.exec(normalizeCommuneName(collectedSpelling(text)))?.[1]);
   return arrondissementPostalCode(city, cedex) ? [cedex] : [];
@@ -112,10 +116,10 @@ export function splitWrittenArrondissement(
   text: string,
 ): { city: string; postalCode: string } | null {
   const place = /^(.*)\([^()]*\)\s*$/.exec(withoutPostalCodes(text))?.[1] ?? "";
-  const { name, postalCodes, arrondissements, unknownArrondissement } = readCommuneLabel(text);
+  const { name, postalCodes, arrondissements, unknownArrondissements } = readCommuneLabel(text);
   const city = ARRONDISSEMENT_CITIES[name];
   if (!city || cityKey(place) !== name) return null;
-  if (arrondissements.length !== 1 || unknownArrondissement) return null;
+  if (arrondissements.length !== 1 || unknownArrondissements.length) return null;
   const fits = (code: string) =>
     postalCodeFits(code, city.department, arrondissementOfPostalCode(city, code).length > 0);
   const postalCode = arrondissementPostalCode(city, arrondissements[0]);
@@ -126,26 +130,28 @@ export function splitWrittenArrondissement(
 /**
  * Ce que dit le libellé d'une ville. En plus des écritures que lit la collecte (`commune-lookup-name.ts`) :
  * un code postal dans le libellé, « Arrdt », « 2nd », « Paris (12) », et le numéro d'un Cedex (« Paris Cedex 12 »).
+ * Un quartier et un numéro de lot, entre parenthèses ou entre crochets, ne font partie d'aucun nom de commune.
  */
 export function readCommuneLabel(
   label: string | null | undefined,
   salePostalCode?: string | null,
 ): CommuneLabel {
-  const text = label ?? "";
-  const postalCodes = writtenPostalCodes(text);
-  const name = communeLookupName(collectedSpelling(withoutPostalCodes(text)));
+  const written = (label ?? "").replaceAll("[", "(").replaceAll("]", ")");
+  const postalCodes = writtenPostalCodes(written);
+  const text = withoutPostalCodes(written).replace(QUARTER, " ");
+  const name = communeLookupName(collectedSpelling(text.replace(LOT_NUMBER, " ")));
   const city = ARRONDISSEMENT_CITIES[name];
-  if (!city) return { name, postalCodes, arrondissements: [], unknownArrondissement: false };
-  const written = writtenArrondissements(text, name, city);
-  const existing = written.filter((number) => arrondissementPostalCode(city, number));
+  if (!city) return { name, postalCodes, arrondissements: [], unknownArrondissements: [] };
   const fromPostalCodes = [normalizePostalCode(salePostalCode), ...postalCodes].flatMap((code) =>
     arrondissementOfPostalCode(city, code),
   );
+  const numbers = writtenArrondissements(text, name, city, fromPostalCodes.length > 0);
+  const exists = (number: number) => arrondissementPostalCode(city, number) !== null;
   return {
     name,
     postalCodes,
-    arrondissements: [...new Set([...fromPostalCodes, ...existing])],
-    unknownArrondissement: existing.length < written.length,
+    arrondissements: [...new Set([...fromPostalCodes, ...numbers.filter(exists)])],
+    unknownArrondissements: numbers.filter((number) => !exists(number)),
   };
 }
 
@@ -166,7 +172,7 @@ export function isSaleInCommune(
   const actual = readCommuneLabel(sale.city, sale.postal_code);
   return (
     wanted.name === actual.name &&
-    !wanted.unknownArrondissement &&
+    !wanted.unknownArrondissements.length &&
     (!wanted.arrondissements.length ||
       wanted.arrondissements.some((number) => actual.arrondissements.includes(number)))
   );

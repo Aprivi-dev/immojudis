@@ -39,6 +39,42 @@ describe("isSaleInCommune", () => {
     expect(isSaleInCommune(sale, "Paris 3e")).toBe(false);
   });
 
+  it.each([
+    ["75012 Paris (3)", null, "Paris 12e", "Paris 3e"],
+    ["Paris (75012) (3)", null, "Paris 12e", "Paris 3e"],
+    ["Paris (3)", "75012", "Paris 12e", "Paris 3e"],
+    ["75012 Paris - 3", null, "Paris 12e", "Paris 3e"],
+    ["Paris 12e [3]", null, "Paris 12e", "Paris 3e"],
+    ["Paris 12e - 3", null, "Paris 12e", "Paris 3e"],
+    ["Paris 12 (3)", null, "Paris 12e", "Paris 3e"],
+    ["Lyon 2e (Confluence)", null, "Lyon 2e", "Lyon 3e"],
+    ["Paris 5e (Henri IV)", null, "Paris 5e", "Paris 4e"],
+    ["Bordeaux (Chartrons)", null, "Bordeaux", "Paris"],
+    ["Bordeaux (3)", null, "Bordeaux", "Paris"],
+  ])("ni un lot ni un quartier : « %s » (%s) est dans « %s », pas « %s »", (...labels) => {
+    const [city, postal_code, wanted, other] = labels;
+    expect(isSaleInCommune({ city, postal_code }, wanted)).toBe(true);
+    expect(isSaleInCommune({ city, postal_code }, other)).toBe(false);
+  });
+
+  it.each([
+    ["Paris", "paris", []],
+    ["Paris 3e", "paris", [3]],
+    ["Paris 03", "paris", [3]],
+    ["PARIS 3EME ARRONDISSEMENT", "paris", [3]],
+    ["Lyon 3e Arrondissement", "lyon", [3]],
+    ["Lyon - 3", "lyon", [3]],
+    ["Paris (XVIe)", "paris", [16]],
+    ["Paris 11e - 12e", "paris", [11, 12]],
+    ["Paris 11 - 12", "paris 11 12", []],
+    ["75012 (Paris)", "paris", [12]],
+    ["Saint-Étienne", "saint etienne", []],
+    ["L'Haÿ-les-Roses", "l hay les roses", []],
+    ["Villeneuve-sur-Lot", "villeneuve sur lot", []],
+  ])("garde la lecture de « %s »", (city, name, arrondissements) => {
+    expect(readCommuneLabel(city)).toMatchObject({ name, arrondissements });
+  });
+
   it("retient la vente par son code postal ou par son nom quand ils se contredisent", () => {
     const sale = { city: "Paris 11e", postal_code: "75012" };
     expect(isSaleInCommune(sale, "Paris 12e")).toBe(true);
@@ -65,7 +101,7 @@ describe("isSaleInCommune", () => {
     expect(readCommuneLabel(city)).toMatchObject({
       name: readCommuneLabel(same).name,
       arrondissements: readCommuneLabel(same).arrondissements,
-      unknownArrondissement: false,
+      unknownArrondissements: [],
     });
   });
 
