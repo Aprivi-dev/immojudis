@@ -140,21 +140,24 @@ const CURRENT_PHRASES: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+/** Champs d'une analyse qui portent une provenance ; ailleurs, « Données source… » est un texte. */
+const PROVENANCE_KEY = /^sources?(?:Name)?$/;
+
 /**
  * Phrases enregistrées avec un code au milieu : seule la phrase entière, avec un code que le code
- * d'alors écrivait, est reconnue.
+ * d'alors écrivait, est reconnue. Un état de lecture et une provenance ne le sont que dans leur champ
+ * (`key`) : un extrait de l'annonce peut dire « Statut libre ».
  */
-function currentCodedPhrase(value: string): string | undefined {
+function currentCodedPhrase(value: string, key: string): string | undefined {
   const dpe = /^DPE ([A-G]) · impact (\w+) · (\d+) indices? diagnostic\.$/.exec(value);
   if (dpe && isDpeImpactLevel(dpe[2])) return dpeSummary(dpe[1], dpe[2], Number(dpe[3]));
-  const status = /^Statut ([a-z_]+)$/.exec(value);
+  const status = key === "confidenceLabel" ? /^Statut ([a-z_]+)$/.exec(value) : null;
   if (status) return documentReadingLabel(status[1]);
   const market = /^(\d+ comparables?, rayon \d+ m), mode ([a-z_]+)\.$/.exec(value);
   if (market && isComparableMode(market[2])) {
     return `${market[1]}, ${comparableModeLabel(market[2]).toLowerCase()}.`;
   }
-  const source = shownSourceName(value);
-  return source === value ? undefined : source;
+  return PROVENANCE_KEY.test(key) ? shownSourceName(value) : undefined;
 }
 
 /**
@@ -176,25 +179,28 @@ function currentNoRetainedSummary(value: string): string | undefined {
 /**
  * Un instantané enregistré (analyse, plafond) dans les mots courants : chaque texte égal à une
  * phrase de `CURRENT_PHRASES`, ou qui suit l'ancien résumé des comparables actifs, est remplacé, à
- * toute profondeur ; le reste est rendu tel quel.
+ * toute profondeur ; le reste est rendu tel quel. `key` : le champ où se trouve la valeur.
  */
-export function inCurrentWording(value: unknown): unknown {
+export function inCurrentWording(value: unknown, key = ""): unknown {
   if (typeof value === "string") {
     return (
       CURRENT_PHRASES.get(value) ??
-      currentCodedPhrase(value) ??
+      currentCodedPhrase(value, key) ??
       currentNoRetainedSummary(value) ??
       value
     );
   }
-  if (Array.isArray(value)) return value.map(inCurrentWording);
+  if (Array.isArray(value)) return value.map((item) => inCurrentWording(item, key));
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, inCurrentWording(item)]),
+      Object.entries(value).map(([name, item]) => [name, inCurrentWording(item, name)]),
     );
   }
   return value;
 }
+
+/** Le statut affiché d'un contrôle volontairement non indiqué (`withheld`), à la place du sien. */
+export const WITHHELD_CHECKPOINT_STATUS = "Non indiqué";
 
 const LEGACY_DEVIATION_CHECKPOINT_LABEL = "Décote vs marché";
 

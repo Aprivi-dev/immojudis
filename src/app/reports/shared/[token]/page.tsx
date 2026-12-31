@@ -134,7 +134,7 @@ export default async function SharedReportPage({ params }: PageParams) {
   const valuationAudit = asRecord(analysis.valuationAudit);
   const valuationCheckpoints = valuationCheckpointLines(valuationAudit.checkpoints);
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
-  const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit.riskFlags);
+  const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit);
   const valuationLimitations = normalizeStringList(valuationAudit.limitations);
   const opportunity = asRecord(analysis.opportunity);
   // Vente refusée (droit partiel) : ni prix ni échantillon à attendre, la raison à leur place.

@@ -58,6 +58,7 @@ import {
   planForSaleDoor,
   unlockedSaleProjection,
 } from "./entitlements";
+import { withoutNamesToldByFields } from "./snapshot-redaction";
 import type { ActiveComparableSales } from "../property-reports";
 import type { SaleFeatureDoor } from "@/lib/entitlements.server";
 import type { FeatureKey, PlanEntitlements } from "@/lib/plans";
@@ -285,7 +286,7 @@ export function buildReportSnapshot({
   const surface = getSaleSurface(sale);
   const risks = normalizeRisks(sale.risks).slice(0, 8);
   const documents = collectSaleDocuments(sale);
-  sale = { ...sale, documents_rich: documents };
+  sale = withoutNamesToldByFields({ ...sale, documents_rich: documents });
   const marketRefusal = partialRights ? PARTIAL_RIGHTS_MENTION : null;
   const marketComparablesAnalysis = gateMarketComparablesAnalysis(
     buildMarketComparablesAnalysis(marketEstimate, marketRefusal),

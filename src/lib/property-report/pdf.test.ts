@@ -788,7 +788,7 @@ describe("property report PDF: cadastre and valuation audit", () => {
 });
 
 describe("travaux non déduits du plafond", () => {
-  const NOTE = `Travaux non déduits de ce montant (budget indicatif : ${formatPrice(23_800)} à ${formatPrice(54_400)})`;
+  const NOTE = `Travaux non déduits du plafond (budget indicatif : ${formatPrice(23_800)} à ${formatPrice(54_400)})`;
   const fees = { key: "fees", label: "Frais", amount: -24_000, kind: "minus" };
   const linesFor = (
     ceiling: Record<string, unknown>,
@@ -815,6 +815,8 @@ describe("travaux non déduits du plafond", () => {
     ["sans étape", {}, undefined],
     ["plafond indisponible", { available: false, steps: [fees] }, undefined],
     ["sans budget de travaux", { steps: [fees] }, null],
+    ["bien en bon état", { steps: [fees] }, { lowEur: 0, highEur: 9_000 }],
+    ["bien en bon état, au m²", { steps: [fees] }, { lowPerM2: 0, highPerM2: 150 }],
   ])("n'écrit rien : %s", (_label, ceiling, budgetRange) => {
     expect(linesFor(ceiling, budgetRange).join("\n")).not.toContain("Travaux non déduits");
   });
@@ -867,12 +869,14 @@ describe("écart au marché volontairement non indiqué, rapport enregistré", (
                 action: "Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
               },
             ],
+            riskFlags: ["Décote vs marché", "Rayon de marché"],
             nextActions: ["Revoir le scénario : la mise à prix dépasse déjà la médiane DVF."],
           },
         },
       } as Json;
       const text = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
-      expect(text).toContain(`Risque | Mise à prix vs médiane DVF | ${note}`);
+      expect(text).toContain(`Non indiqué | Mise à prix vs médiane DVF | ${note}`);
+      expect(text).toContain("Points estimation à risque\n- Rayon de marché");
       expect(text).not.toMatch(/18 %|dépasse déjà/);
       expect(text).toContain("Score audit: 74/100");
     },

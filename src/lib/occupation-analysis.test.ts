@@ -33,6 +33,19 @@ describe("occupation analysis", () => {
     expect(analysis.confidenceLabel).toBe("Statut repéré, à confirmer");
   });
 
+  it("compte deux publications de la même source, montrées sous le même nom, comme deux sources", () => {
+    const analysis = buildOccupancyAnalysis({
+      ...cleanSale,
+      occupancy_status: null,
+      source_blocks_by_source: {
+        "licitor:primary": { page_text: "Appartement loué." },
+        "licitor:1": { page_text: "Appartement loué." },
+      },
+    });
+    expect(analysis.sources).toContain("Données source Licitor");
+    expect(analysis.confidence).toBe("medium");
+  });
+
   it.each(["Présence d'un meuble", "Présence d’un placard", "Présence d’une fenêtre"])(
     "does not turn a physical observation into occupation: %s",
     (description) => {

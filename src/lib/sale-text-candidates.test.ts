@@ -137,8 +137,8 @@ describe("texte montré d'un candidat", () => {
     [{ travaux: { state: "observed", value: "Toiture à refaire" } }, "Travaux : Toiture à refaire"],
     [{ travaux: "Travaux à prévoir" }, "Travaux à prévoir"],
     [{ travaux: null }, "Valeur non renseignée"],
-    [{ urbanisme: { schema_version: "urban_v1" } }, "Mention relevée dans l’annonce"],
-    [{ dpe: { score_interne: 230 } }, "Mention relevée dans l’annonce"],
+    [{ urbanisme: { schema_version: "urban_v1" } }, "Information présente dans les données source"],
+    [{ dpe: { score_interne: 230 } }, "Information présente dans les données source"],
   ])("champ %j : « %s »", (blocks, text) => {
     const texts = shown({ source_blocks: blocks });
     expect(texts).toContain(text);

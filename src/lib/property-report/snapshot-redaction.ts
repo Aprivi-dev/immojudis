@@ -1,9 +1,11 @@
+import { cleanTextDeep } from "@/lib/clean-text";
 import { asRecord } from "@/lib/guards";
 import {
   redactDocumentLabel,
   redactFileNames,
   redactPersonalText,
 } from "@/lib/personal-data-filter";
+import type { AuctionSale } from "@/lib/types";
 
 const PAGE_SUFFIX = / · page \d+$/;
 const ADDRESS_KEY = /(?:^|_)urls?$|Urls?$/;
@@ -24,6 +26,50 @@ export function redactReportSnapshot(snapshot: Record<string, unknown>): Record<
     ? { ...snapshot, sourceTraceability: { ...traceability, entries: entries.map(withNeutralId) } }
     : snapshot;
   return redactValue(read, "", labels) as Record<string, unknown>;
+}
+
+/**
+ * La vente dont un rapport analyse les blocs source, sans les noms qui se reconnaissent au champ où ils
+ * sont écrits (« locataire: Kylian DUVALLIER loué »). Les analyses montrent la valeur sans son champ :
+ * le filtre à la lecture ne les reconnaîtrait plus.
+ */
+export function withoutNamesToldByFields(sale: AuctionSale): AuctionSale {
+  const bySource = sale.source_blocks_by_source;
+  return {
+    ...sale,
+    source_blocks: redactFields(sale.source_blocks, "") as AuctionSale["source_blocks"],
+    source_blocks_by_source:
+      bySource &&
+      Object.fromEntries(
+        Object.entries(bySource).map(([name, blocks]) => [
+          name,
+          redactFields(blocks, "") as typeof blocks,
+        ]),
+      ),
+  };
+}
+
+/** Les chemins sont ceux de `flattenKeyValues` (« occupation.occupant », « lots[0].locataire »). */
+function redactFields(value: unknown, path: string): unknown {
+  if (typeof value === "string") return redactFieldValue(path, value);
+  if (Array.isArray(value))
+    return value.map((item, index) => redactFields(item, `${path}[${index}]`));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      redactFields(item, path ? `${path}.${key}` : key),
+    ]),
+  );
+}
+
+/** La valeur telle quelle quand le nom du champ n'apprend rien de plus au filtre. */
+function redactFieldValue(path: string, value: string): string {
+  const text = cleanTextDeep(value) ?? "";
+  const redacted = redactPersonalText(`${path}: ${text}`);
+  if (redacted === `${path}: ${redactPersonalText(text)}`) return value;
+  if (!redacted.startsWith(path)) return "Un particulier";
+  return redacted.slice(path.length).replace(/^[\s:,;.-]+/, "") || "Un particulier";
 }
 
 /** L'identifiant d'une entrée est composé de son libellé et de son adresse : il est reconstruit sans eux. */

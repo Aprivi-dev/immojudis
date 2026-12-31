@@ -570,8 +570,8 @@ describe("chiffres à l'enchère plafond", () => {
     expect(valueOf(lines, "Frais estimés hors travaux")).toContain(
       `${formatPrice(14_300)} à la mise à prix, ${formatPrice(24_000)} à l’enchère plafond (estimation`,
     );
-    expect(valueOf(lines, "Coût total maximal à l’enchère plafond")).toBe(
-      `${formatPrice(207_000)}, frais, libération et portage compris`,
+    expect(valueOf(lines, "Budget total maximal")).toBe(
+      `${formatPrice(207_000)}, frais, libération et portage compris (plafond arrondi)`,
     );
   });
 
@@ -581,11 +581,22 @@ describe("chiffres à l'enchère plafond", () => {
         regime: "notary_online",
       }),
     });
-    expect(valueOf(lines, "Coût total maximal à l’offre plafond")).toBe(
-      `${formatPrice(207_000)}, frais et travaux compris`,
+    expect(valueOf(lines, "Budget total maximal")).toBe(
+      `${formatPrice(207_000)}, frais et travaux compris (plafond arrondi)`,
     );
     expect(valueOf(lines, "Frais estimés hors travaux")).toContain(
       `${formatPrice(14_300)} à la première offre possible, ${formatPrice(24_000)} à l’offre plafond`,
+    );
+  });
+
+  it("cite les travaux et leurs imprévus parmi ce que le budget comprend", () => {
+    const lines = dossierLines({
+      ceiling: ceilingWith(
+        ["works", "contingency", "release", "carrying", "fees"].map((key) => step(key, -5_000)),
+      ),
+    });
+    expect(valueOf(lines, "Budget total maximal")).toContain(
+      ", frais, travaux, imprévus, libération et portage compris",
     );
   });
 
@@ -595,7 +606,7 @@ describe("chiffres à l'enchère plafond", () => {
     ["plafond indisponible", ceilingWith([step("fees", -24_000)], { available: false })],
   ])("n'ajoute rien : %s", (_label, ceiling) => {
     expect(dossierLines({ ceiling }).join("\n")).not.toMatch(
-      /€ à l’enchère plafond|Coût total maximal/,
+      /€ à l’enchère plafond|Budget total maximal/,
     );
   });
 

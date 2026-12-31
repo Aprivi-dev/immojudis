@@ -1,4 +1,5 @@
 import type { AudienceReadinessAnalysis } from "@/lib/audience-readiness-analysis";
+import { dedupeStrings } from "@/lib/dedupe-strings";
 import type { DemographicAnalysis } from "@/lib/demographic-analysis";
 import type { DpeAnalysis } from "@/lib/dpe-analysis";
 import {
@@ -15,7 +16,7 @@ import type { NeighborhoodAnalysis } from "@/lib/neighborhood-analysis";
 import type { RenovationAnalysis } from "@/lib/renovation-analysis";
 import type { UrbanPlanningItem } from "@/lib/urban-planning-analysis";
 import type { ValuationAudit } from "@/lib/valuation-audit";
-import { savedCheckpointLabel } from "./saved-wording";
+import { savedCheckpointLabel, WITHHELD_CHECKPOINT_STATUS } from "./saved-wording";
 
 /**
  * Lecture, pour la page du rapport partagé, des listes de l'analyse figée dans `report_snapshot`
@@ -121,6 +122,7 @@ function textOf(record: Record<string, unknown>, key: string): string {
   return stringOrNumberValue(record[key], "");
 }
 
+/** Une ligne par entrée ; `dedupeStrings` autour d'elle quand deux entrées peuvent se montrer pareil. */
 function lines(value: unknown, line: (record: Record<string, unknown>) => string): string[] {
   if (!Array.isArray(value)) return [];
   return value.map((item) => line(asRecord(item))).filter(Boolean);
@@ -153,34 +155,40 @@ export function locationQualityLabel(code: unknown): string | null {
 
 /** Indices d'occupation, de DPE ou de travaux : `{ label, source, excerpt }`. */
 export function evidenceLines(value: unknown): string[] {
-  return lines(value, (record) =>
-    joinParts([textOf(record, "label"), textOf(record, "source"), textOf(record, "excerpt")]),
+  return dedupeStrings(
+    lines(value, (record) =>
+      joinParts([textOf(record, "label"), textOf(record, "source"), textOf(record, "excerpt")]),
+    ),
   );
 }
 
 export function neighborhoodSignalLines(value: unknown): string[] {
-  return lines(value, (record) => {
-    const status = textOf(record, "status");
-    return joinParts([
-      labelOf(NEIGHBORHOOD_SIGNAL_STATUS_LABELS, status, status),
-      textOf(record, "label"),
-      textOf(record, "source"),
-      textOf(record, "detail"),
-    ]);
-  });
+  return dedupeStrings(
+    lines(value, (record) => {
+      const status = textOf(record, "status");
+      return joinParts([
+        labelOf(NEIGHBORHOOD_SIGNAL_STATUS_LABELS, status, status),
+        textOf(record, "label"),
+        textOf(record, "source"),
+        textOf(record, "detail"),
+      ]);
+    }),
+  );
 }
 
 export function demographicSignalLines(value: unknown): string[] {
-  return lines(value, (record) => {
-    const status = textOf(record, "status");
-    return joinParts([
-      labelOf(DEMOGRAPHIC_SIGNAL_STATUS_LABELS, status, status),
-      textOf(record, "label"),
-      textOf(record, "source"),
-      textOf(record, "detail"),
-      textOf(record, "impact"),
-    ]);
-  });
+  return dedupeStrings(
+    lines(value, (record) => {
+      const status = textOf(record, "status");
+      return joinParts([
+        labelOf(DEMOGRAPHIC_SIGNAL_STATUS_LABELS, status, status),
+        textOf(record, "label"),
+        textOf(record, "source"),
+        textOf(record, "detail"),
+        textOf(record, "impact"),
+      ]);
+    }),
+  );
 }
 
 export function legalAttentionLines(value: unknown): string[] {
@@ -195,17 +203,19 @@ export function legalAttentionLines(value: unknown): string[] {
 }
 
 export function urbanPlanningLines(value: unknown): string[] {
-  return lines(value, (record) => {
-    const status = textOf(record, "status");
-    return joinParts([
-      priorityLabel(textOf(record, "priority")),
-      labelOf(URBAN_PLANNING_STATUS_LABELS, status, status),
-      textOf(record, "label"),
-      textOf(record, "source"),
-      textOf(record, "detail"),
-      actionPart(record),
-    ]);
-  });
+  return dedupeStrings(
+    lines(value, (record) => {
+      const status = textOf(record, "status");
+      return joinParts([
+        priorityLabel(textOf(record, "priority")),
+        labelOf(URBAN_PLANNING_STATUS_LABELS, status, status),
+        textOf(record, "label"),
+        textOf(record, "source"),
+        textOf(record, "detail"),
+        actionPart(record),
+      ]);
+    }),
+  );
 }
 
 /** Transactions DVF retenues et historique de l'adresse. */
@@ -231,7 +241,9 @@ export function valuationCheckpointLines(value: unknown): string[] {
   return lines(value, (record) => {
     const status = textOf(record, "status");
     return joinParts([
-      labelOf(VALUATION_CHECKPOINT_STATUS_LABELS, status, status),
+      record.withheld === true
+        ? WITHHELD_CHECKPOINT_STATUS
+        : labelOf(VALUATION_CHECKPOINT_STATUS_LABELS, status, status),
       savedCheckpointLabel(record),
       textOf(record, "detail"),
       actionPart(record),

@@ -7,8 +7,11 @@ import {
   appSaleRowToAuctionSale,
   attachPlan,
   formatReportPercent,
+  normalizeDemographicSignals,
   normalizeEvidence,
+  normalizeNeighborhoodSignals,
   normalizeSourceTrace,
+  normalizeUrbanPlanningItems,
   opportunityScoreLabel,
   opportunitySummary,
 } from "./serialization";
@@ -116,6 +119,22 @@ describe("normalizeEvidence", () => {
     expect(lines[2]).toBe("Pièce 0");
     expect(lines).toHaveLength(8);
     expect(normalizeEvidence(null)).toEqual([]);
+  });
+});
+
+describe("lignes identiques", () => {
+  const twice = [
+    { label: "Bail", source: "Données source Licitor", excerpt: "loué", detail: "loué" },
+    { label: "Bail", source: "Données source Licitor", excerpt: "loué", detail: "loué" },
+  ];
+
+  it.each([
+    ["preuves", normalizeEvidence],
+    ["urbanisme", normalizeUrbanPlanningItems],
+    ["quartier", normalizeNeighborhoodSignals],
+    ["démographie", normalizeDemographicSignals],
+  ])("une seule ligne : %s", (_label, normalize) => {
+    expect(normalize(twice)).toEqual(["Bail | Données source Licitor | loué"]);
   });
 });
 
