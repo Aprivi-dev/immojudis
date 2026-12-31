@@ -103,6 +103,45 @@ def test_a_sale_already_online_with_two_sites_stays_one(base, new_run, first, se
         assert float(row["starting_price_eur"]) == float(change.get("starting_price_eur", 60000))
 
 
+GARAGE = {"property_type": "parking", "title": "Garage"}
+SECOND_PAGE = AVOVENTES.replace("2002", "2003")
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [
+        [page(LICITOR, **STREET), page(AVOVENTES, **STREET, **GARAGE)],
+        [page(LICITOR, **STREET), page(AVOVENTES, **STREET), page(AVOVENTES, **STREET, source_url=SECOND_PAGE)],
+    ],
+    ids=["appartement et garage", "deux pages d'un site"],
+)
+def test_a_sale_already_online_never_splits(base, new_run, pages) -> None:
+    _publish_as_one(*pages)
+    [online] = _rows(base).values()
+
+    for order in (pages, pages[::-1], pages):
+        _finish(new_run(*order))
+        [row] = _rows(base).values()
+        assert (row["id"], row["source_urls"]) == (online["id"], sorted(raw["source_url"] for raw in pages))
+
+
+@pytest.mark.parametrize("facts", [{}, SURFACE], ids=["surface inconnue", "même surface"])
+def test_two_sales_online_at_one_address_are_both_updated(base, new_run, facts) -> None:
+    second = {**BIS, "address": "14 rue Pasteur, 40100 Dax"}
+    _finish(new_run(page(LICITOR, **STREET), page(AVOVENTES, **second)))
+    base.other_writer.execute("update public.auction_sales set address = %s", (STREET["address"],))
+    online = {url: row["id"] for url, row in _rows(base).items()}
+    assert set(online) == {LICITOR, AVOVENTES}
+
+    pages = [page(url, **STREET, **facts, starting_price_eur="45000") for url in online]
+    for order in (pages, pages[::-1]):
+        _finish(new_run(*order))
+        rows = _rows(base)
+        assert {url: (row["id"], float(row["starting_price_eur"]), row["status"]) for url, row in rows.items()} == {
+            url: (identifier, 45000.0, "upcoming") for url, identifier in online.items()
+        }
+
+
 @kept_apart
 @pytest.mark.parametrize("one_already_online", [False, True])
 def test_two_listings_kept_apart_are_both_published_once_and_for_all(

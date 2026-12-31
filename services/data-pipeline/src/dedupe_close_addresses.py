@@ -6,7 +6,7 @@ approbation : une collecte ne voit pas toutes les ventes d'une audience, et réu
 Trois écarts d'adresse, dans la même commune du même département :
 
 * un numéro nommé par la plage de l'autre annonce (« 24 » et « 22/24 »), jamais un numéro compris entre ses bornes ;
-* même numéro et un mot abrégé en un début imprononçable (« Prte » pour « Porte »), donc pas un autre mot. Toute autre
+* même numéro et un mot abrégé en un début imprononçable (« Vrte » pour « Verte »), donc pas un autre mot. Toute autre
   lettre d'écart peut être une autre voie (« Pasteur » / « Pastour », « Marine » / « Marne », « Forts » / « Forêts ») ;
 * même voie, numéros voisins du même côté, seulement avec la même surface écrite au centième.
 
@@ -38,9 +38,9 @@ from src.dedupe import (
     surface_for_comparison,
     whole_euros,
 )
-from src.dedupe_streetless import GENERIC_TYPES, UNKNOWN_COURTS, types_compatible
+from src.dedupe_streetless import UNKNOWN_COURTS
 from src.models import AuctionSale
-from src.named_home import names_another_home, sale_text
+from src.named_home import GENERIC_TYPES, may_name_another_home, names_another_home, sale_text, types_compatible
 from src.occupancy_statements import CERTAIN_STATUSES, OCCUPIED, same_occupancy_family
 from src.page_identity import NUMBER_SUFFIX, PLACE_NAMES, STREET_TYPES
 from src.sale_schedule import civil_day, has_known_time
@@ -121,7 +121,9 @@ def merge_close_addresses(sales: list[AuctionSale]) -> tuple[list[AuctionSale], 
 
 
 def _same_sale_at_close_addresses(first: AuctionSale, second: AuctionSale) -> bool:
-    return _same_facts(first, second) and bool(_address_gap(first, second)) and not contradicts(first, second)
+    if may_name_another_home(first, second) or contradicts(first, second):
+        return False
+    return _same_facts(first, second) and bool(_address_gap(first, second))
 
 
 def _same_facts(first: AuctionSale, second: AuctionSale) -> bool:

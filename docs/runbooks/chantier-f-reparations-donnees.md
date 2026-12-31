@@ -124,7 +124,7 @@ select count(*) filter (where department is null or department = '') as sans_dep
   pour les paires que le propriétaire a approuvées (`approved_pairs` du workflow manuel « Dedupe sweep »), après la
   migration `20261028110000` (les favoris, notes, alertes et rapports des lignes supprimées passent à la fiche
   conservée). Un groupe de plus de 5 lignes
-  n'est jamais fusionné. Procédure : partie 23 ci-dessous. La variable `DEDUPE_RECONCILE_ENABLED` ne dispense
+  n'est jamais proposé. Procédure : partie 23 ci-dessous. La variable `DEDUPE_RECONCILE_ENABLED` ne dispense
   jamais de la liste. Une collecte ne supprime aucune fiche en double ; complète, elle publie le rapport.
   Lecture du balayage (rapport et écriture, même chemin) : pages de 25 lignes, curseur sur
   `id`. Un délai SQL dépassé (57014, 408, 504, délai
@@ -237,10 +237,10 @@ Rien de ce qui suit n'est appliqué : le code est livré, la production n'est pa
 ### 23. Doublons : approuver des paires, puis les fusionner
 
 1. Lancer le workflow « Dedupe candidates report » (lecture seule) depuis `main` et relire la liste des paires.
-2. Lancer « Dedupe sweep » depuis `main` avec `apply` coché, `confirm_target` = `production` et `approved_pairs` : la
-   première colonne des seules paires retenues, séparées par des virgules (100 au plus ; un groupe de trois lignes ou
-   plus s'approuve en entier).
-3. Si une paire n'est plus proposée à l'identique, rien n'est écrit : relire un nouveau rapport.
+2. Lancer « Dedupe sweep » depuis `main` avec `approved_pairs` seul : la première colonne des seules paires retenues,
+   séparées par des virgules (100 au plus). Le résumé donne le verdict de chaque paire, sans rien écrire.
+3. Retirer de la liste les paires refusées, puis relancer avec la même liste, `apply` coché et `confirm_target` =
+   `production`. Une seule paire refusée entre-temps, et rien n'est écrit.
 4. Le résumé du job affiche chaque ligne supprimée et la fiche qui la remplace.
 
 ### 24. Licitor multi-lots

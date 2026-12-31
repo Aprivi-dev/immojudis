@@ -138,6 +138,7 @@ def patch_publication(monkeypatch, base: FakeSaleBase) -> None:
 def patch_neighbouring_tables(monkeypatch) -> None:
     """Neutralise le registre des alias et les écritures hors ``auction_sales`` (copies, travaux, décisions)."""
     monkeypatch.setattr("src.publication_identity.load_reviewed_aliases", lambda _connection: registry_from_rows([]))
+    monkeypatch.setattr("src.dedupe_approval.load_reviewed_aliases", lambda _connection: registry_from_rows([]))
     monkeypatch.setattr(storage, "load_reviewed_aliases", lambda _connection: registry_from_rows([]))
     monkeypatch.setattr(storage, "tribunal_reference_rows", lambda _sales: [])
     monkeypatch.setattr(storage, "_write_fact_claims_postgres", lambda *_args, **_kwargs: 0)

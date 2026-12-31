@@ -88,11 +88,17 @@ CO_OWNERSHIP_LOT_WINDOW_CHARS = 30
 def sale_lot_numbers_named(text: str) -> set[int]:
     """Like :func:`lot_numbers_named`, without the numbers that a nearby word marks as co-ownership lots."""
     folded = fold(text)
-    numbers: set[int] = set()
-    for match in [*_LOT_NUMBERS.finditer(folded), *_LOT_ORDINAL.finditer(folded)]:
-        if not _is_co_ownership_lot(match):
-            numbers |= lot_numbers_named(match.group())
-    return numbers
+    return _numbers_of_the_sale(_LOT_NUMBERS, folded) | _numbers_of_the_sale(_LOT_ORDINAL, folded)
+
+
+def sale_lot_ordinals_named(text: str) -> set[int]:
+    """The lots named by their rank in the sale: « premier lot », « 2ème lot ». A co-ownership lot has a number, no rank."""
+    return _numbers_of_the_sale(_LOT_ORDINAL, fold(text))
+
+
+def _numbers_of_the_sale(pattern: re.Pattern[str], folded: str) -> set[int]:
+    matches = [match for match in pattern.finditer(folded) if not _is_co_ownership_lot(match)]
+    return set().union(*(lot_numbers_named(match.group()) for match in matches))
 
 
 # Read in the original case and only before a punctuation mark or the end of a line: « lot a usage », « LOT A VENDRE » and
@@ -121,6 +127,10 @@ def _is_co_ownership_lot(match: re.Match[str]) -> bool:
     return any(_CO_OWNERSHIP_LOT_CONTEXT.search(fold(near)) for near in (before, after))
 
 
+# Above this number, « lot n° 45 » alone is more likely a co-ownership lot than a lot of the sale.
+MOST_LOTS_OF_A_SALE = 9
+
+
 def names_another_lot(quote: str, lot: SoldLot) -> bool:
     """The quote names another lot of the sale and not the lot sold (« Le lot 2 est loué » on lot 1).
 
@@ -128,6 +138,6 @@ def names_another_lot(quote: str, lot: SoldLot) -> bool:
     is not a lot of the sale, nor a number that « copropriété », « état descriptif » or « tantièmes »
     follows or precedes closely (« lots n° 1 et 2 de l'état descriptif de division »).
     """
-    highest = lot.lot_count or 9
+    highest = lot.lot_count or MOST_LOTS_OF_A_SALE
     named = {number for number in sale_lot_numbers_named(quote) if 1 <= number <= highest}
     return bool(named) and lot.number not in named

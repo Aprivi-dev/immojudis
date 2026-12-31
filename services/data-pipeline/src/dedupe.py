@@ -12,7 +12,7 @@ from typing import Any
 from src.base_reads import was_reread
 from src.freshness import is_new_source_change
 from src.models import AuctionSale
-from src.named_home import names_another_home
+from src.named_home import may_name_another_home, names_another_home, names_the_same_lots, types_compatible
 from src.normalize import (
     clean_text,
     extract_department,
@@ -25,6 +25,7 @@ from src.reference_data.names import normalize_commune_name
 from src.sale_schedule import History, Result, Statement, apply_result, civil_day, disagree, settle
 from src.sale_schedule import apply as apply_schedule
 from src.source_text import section_name, with_source_text
+from src.source_withdrawal import sale_source_names
 from src.text_folding import to_ascii
 from src.title_surface import is_rounding_of
 from src.tribunal import LABEL_CONFLICT_KEY, TRIBUNAL_DEDUCED_FLAG
@@ -53,8 +54,10 @@ STREET_TOKEN_REPLACEMENTS = (
     (r"\b(?:r|ruee)\b", "rue"),
     (r"\b(?:all|alle)\b", "allee"),
     (r"\bimp\b", "impasse"),
-    (r"\bch\b", "chemin"),
+    (r"\b(?:ch|chem)\b", "chemin"),
     (r"\brte\b", "route"),
+    (r"\btrav\b", "traverse"),
+    (r"\bprte\b", "porte"),
     (r"\bpl\b", "place"),
     (r"\bsq\b", "square"),
     (r"\bfg\b", "faubourg"),
@@ -109,11 +112,13 @@ def merge_duplicate_sales(
     sales: Iterable[AuctionSale],
     *,
     then: Callable[[list[AuctionSale]], list[AuctionSale]] | None = None,
+    published_apart: Callable[[AuctionSale, AuctionSale], bool] = lambda _first, _second: False,
 ) -> list[AuctionSale]:
     """Fusionne les observations d'un même bien : même page, même annonce Vench / Petites Affiches, même adresse précise.
 
     ``then`` réunit d'autres paires, moins évidentes : celles d'un passage entier (``src.hearing_twin.merge_run_sales``)
     ou celles qu'un balayage propose à la relecture (``src.dedupe_streetless``).
+    ``published_apart`` : les deux ont chacune leur fiche en ligne. Réunies, elles n'en mettraient plus aucune à jour.
     """
     # Imports tardifs, ici et plus bas : ces modules s'appuient sur les clés et les gardes de celui-ci.
     from src.source_readings import apply_known_ends, set_accepted_date_aside
@@ -151,8 +156,8 @@ def merge_duplicate_sales(
     # un groupe entier de lots finit en une seule fusion trop grosse pour être appliquée.
     by_hash: dict[str, AuctionSale] = {}
     passthrough: list[AuctionSale] = []
-    distinct = _merge_by_shared_listing_id(list(by_source_url.values()))
-    apart = _kept_apart(distinct)
+    distinct = _merge_by_shared_listing_id(list(by_source_url.values()), published_apart)
+    apart = _kept_apart(distinct, published_apart)
     for sale in distinct:
         key = sale.content_hash or compute_content_hash(sale)
         if not _has_strong_dedupe_signal(sale):
@@ -555,7 +560,7 @@ def _has_strong_dedupe_signal(sale: AuctionSale) -> bool:
 
 
 def _normalize_street_text(value: str) -> str:
-    ascii_text = to_ascii(value).lower()
+    ascii_text = to_ascii(value.replace("’", "'")).lower()  # « d’Auch » : l'apostrophe sépare deux mots
     ascii_text = re.sub(r"\bfrance\b", " ", ascii_text)
     ascii_text = re.sub(r"\bcedex\b\s*\d*", " ", ascii_text)
     ascii_text = re.sub(r"\b(?:n|no|numero)\s+(\d+)\b", r"\1", ascii_text)
@@ -757,9 +762,11 @@ def _is_shortened(short: Decimal, exact: Decimal) -> bool:
     return is_rounding_of(short, exact) or exact.quantize(Decimal(1).scaleb(-decimals), ROUND_DOWN) == short
 
 
-def _same_precise_measure(first: AuctionSale, second: AuctionSale) -> bool:
+def _names_the_same_home(first: AuctionSale, second: AuctionSale) -> bool:
+    """La même surface au centième, ou les mêmes lots : de quoi désigner une annonce parmi plusieurs."""
     value = surface_for_comparison(first)
-    return bool(value) and value != value.to_integral_value() and value == surface_for_comparison(second)
+    same_measure = bool(value) and value != value.to_integral_value() and value == surface_for_comparison(second)
+    return same_measure or (names_the_same_lots(first, second) and not different_measures(first, second))
 
 
 def known_departments(sale: AuctionSale) -> set[str]:
@@ -804,20 +811,23 @@ def same_property_among(candidates: Iterable[AuctionSale], sale: AuctionSale) ->
     """Les ventes à la même adresse qui peuvent être ``sale`` ; plusieurs : rien ne dit laquelle.
 
     Une surface différente écarte une paire, jamais un candidat parmi d'autres : elle ne doit pas désigner celui qui
-    reste. Seule la même surface au centième départage.
+    reste. Seuls la même surface au centième ou les mêmes lots départagent.
     """
     partners = [candidate for candidate in candidates if _same_property(candidate, sale)]
-    same_measure = [candidate for candidate in partners if _same_precise_measure(candidate, sale)]
-    if len(same_measure) == 1:
-        return same_measure
+    same_home = [candidate for candidate in partners if _names_the_same_home(candidate, sale)]
+    if len(same_home) == 1:
+        return same_home
     return [] if all(different_measures(candidate, sale) for candidate in partners) else partners
 
 
-def _kept_apart(sales: list[AuctionSale]) -> dict[int, set[int]]:
+def _kept_apart(
+    sales: list[AuctionSale], published_apart: Callable[[AuctionSale, AuctionSale], bool]
+) -> dict[int, set[int]]:
     """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des biens différents y sont en jeu.
 
-    Dès que deux ventes d'un groupe se contredisent, seules celles qui ont la même surface au centième, et elles
-    seules, se rejoignent. Se décide avant la première fusion : l'ordre de lecture n'y change rien.
+    Dès que deux ventes d'un groupe se contredisent, viennent du même site ou ont chacune leur fiche en ligne, seules
+    celles qui ont la même surface au centième ou les mêmes lots, et elles seules, se rejoignent. Se décide avant la
+    première fusion : l'ordre de lecture n'y change rien.
     """
     by_key: dict[str, list[AuctionSale]] = {}
     for sale in sales:
@@ -842,14 +852,20 @@ def _kept_apart(sales: list[AuctionSale]) -> dict[int, set[int]]:
             waiting.extend(found)
         grouped.update(group)
         pairs = list(combinations(group.values(), 2))
-        # Deux partenaires ne nomment jamais deux biens (``_same_property``).
+        # Deux partenaires ne viennent jamais du même site, et ne nomment jamais deux biens (``_same_property``).
         others = [pair for pair in pairs if id(pair[1]) not in partners[id(pair[0])]]
-        if not any(different_measures(*pair) for pair in pairs) and not any(names_another_home(*pair) for pair in others):
+        if not any(different_measures(*pair) or published_apart(*pair) for pair in pairs) and not any(
+            two_listings_of_a_site(*pair) or may_name_another_home(*pair) for pair in others
+        ):
             continue
-        same_measure = [pair for pair in pairs if _same_precise_measure(*pair)]
-        twins = Counter(id(member) for pair in same_measure for member in pair)
+        same_home = {
+            (id(first), id(second)) for first, second in pairs
+            if id(second) in partners[id(first)] and _names_the_same_home(first, second)
+            and not published_apart(first, second)
+        }
+        twins = Counter(member for pair in same_home for member in pair)
         for first, second in pairs:
-            if not (_same_precise_measure(first, second) and twins[id(first)] == twins[id(second)] == 1):
+            if (id(first), id(second)) not in same_home or not twins[id(first)] == twins[id(second)] == 1:
                 apart[id(first)].add(id(second))
                 apart[id(second)].add(id(first))
     return apart
@@ -864,9 +880,16 @@ def _merge_at_same_address(
         apart[other].add(id(preferred))
 
 
+def two_listings_of_a_site(first: AuctionSale, second: AuctionSale) -> bool:
+    """Un site n'annonce pas deux fois un bien : deux de ses pages sont deux lots, même réunies à celles d'autres sites."""
+    if not {first.source_url, *first.source_urls}.isdisjoint({second.source_url, *second.source_urls}):
+        return False
+    sites = [sale_source_names(sale.source_name, sale.observations) for sale in (first, second)]
+    return not sites[0].isdisjoint(sites[1])
+
+
 def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
-    if first.source_name == second.source_name and first.source_url != second.source_url:
-        # Separate listings from one publisher can be separate lots in the same building.
+    if two_listings_of_a_site(first, second) or not types_compatible(first, second):
         return False
     if _distinct_shared_listings(first, second):
         return False
@@ -1020,7 +1043,9 @@ def same_shared_listing(first: AuctionSale, second: AuctionSale) -> bool:
     return same_day or same_price
 
 
-def _merge_by_shared_listing_id(sales: list[AuctionSale]) -> list[AuctionSale]:
+def _merge_by_shared_listing_id(
+    sales: list[AuctionSale], published_apart: Callable[[AuctionSale, AuctionSale], bool]
+) -> list[AuctionSale]:
     """Fusionne les paires Vench / Petites Affiches de même numéro d'annonce, lot par lot.
 
     Chaque lot d'une vente à plusieurs lots est une annonce à part, avec son numéro : les paires se font DANS
@@ -1044,7 +1069,7 @@ def _merge_by_shared_listing_id(sales: list[AuctionSale]) -> list[AuctionSale]:
             if id(sale) in merged_away or len(matches) != 1:
                 continue
             other = matches[0]
-            if id(other) in merged_away or len(partners[id(other)]) != 1:
+            if id(other) in merged_away or len(partners[id(other)]) != 1 or published_apart(sale, other):
                 continue
             preferred = _choose_primary(sale, other)
             secondary = other if preferred is sale else sale

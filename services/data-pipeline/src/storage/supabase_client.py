@@ -7,7 +7,7 @@ import os
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
@@ -46,10 +46,9 @@ from src.config import (
     supabase_configured,
 )
 from src.court_competence import tribunal_reference_rows
-from src.dedupe_approval import Pair, keep_approved
 from src.fact_claims import build_fact_claim_candidates, materialize_fact_claim_rows
 from src.freshness import document_fingerprint, documents_are_current, timestamp_is_fresh
-from src.merge_guards import MergeGuardRefused, merges_cap, require_merge_trigger
+from src.merge_guards import MergeGuardRefused, Pair, require_merge_trigger, require_under_cap
 from src.models import AuctionSale
 from src.normalize import clean_text, make_sale_signature
 from src.pdf_document_text_cache import write_document_text_cache
@@ -564,6 +563,23 @@ def upsert_sales_to_supabase(
         if sale.source_url in written_urls:
             sale.updated_at = written_at
     return result
+
+
+def pairs_free_to_join(pairs: list[tuple[AuctionSale, AuctionSale]]) -> list[tuple[AuctionSale, AuctionSale]]:
+    """Les paires qu'un passage peut réunir : sans site retiré, ni page exclue ou retirée par la rétention.
+
+    Aucune si la base ne répond pas : la publication décidera. Toutes sans base configurée : rien ne sera publié.
+    """
+    settings = load_settings()
+    if not settings["supabase_url"] or not settings["supabase_service_role_key"]:
+        return pairs
+    from src.publication_identity import is_kept_apart
+    try:
+        with _postgres_connect(direct_database_url(settings)) as connection:
+            return [pair for pair in pairs if not is_kept_apart(connection, *pair)]
+    except Exception as exc:  # noqa: BLE001 - une réunion remise à la publication ne coûte rien
+        LOGGER.warning("Listings of two sites left to the publication error=%s", type(exc).__name__)
+        return []
 
 
 def _write_sale_revisions(
@@ -2582,60 +2598,53 @@ def plan_duplicate_reconciliation(
     )
 
 
-def reconcile_duplicate_sales_in_supabase(
-    *,
-    approved_pairs: frozenset[Pair],
-    statuses: tuple[str, ...] = ("active", "upcoming", "unknown"),
-    limit: int | None = None,
-) -> int:
+def approved_pairs_verdict(approved_pairs: Sequence[Pair]) -> dict[Pair, str]:
+    """The refused pairs and why, read in the database as the merge would read them. Writes nothing."""
+    from src.dedupe_approval import read_approved_sales, refusals
+
+    with _postgres_connect(direct_database_url(load_settings())) as connection:
+        connection.execute("set transaction read only")
+        return refusals(connection, approved_pairs, read_approved_sales(connection, approved_pairs, lock=False))
+
+
+def reconcile_duplicate_sales_in_supabase(*, approved_pairs: Sequence[Pair]) -> int:
     """Merge the stored duplicate rows whose (kept id, removed id) pairs the owner approved, and nothing else.
 
-    The plan is computed again on the active/upcoming/unknown rows with the merge rules of the collection, then
-    reduced to the approved pairs (``keep_approved``). The kept rows, the deletions, the account data moved by the
-    delete triggers and the child tables are written in one transaction: any refusal leaves the database as it was.
+    The rows are locked, checked and merged as the database has them (``src.dedupe_approval``). The kept rows, the
+    deletions, the account data moved by the delete triggers and the child tables are written in one transaction: any
+    refusal leaves the database as it was.
     """
+    from src.dedupe_approval import joined_sales
+
     settings = load_settings()
     # Sans le déclencheur de report des données des comptes, une suppression effacerait favoris et notes.
     require_merge_trigger(settings)
-
-    plan = plan_duplicate_reconciliation(statuses=statuses, limit=limit, to_review=True)
-    if plan is None:
-        raise MergeGuardRefused("Supabase n'est pas configuré : les ventes n'ont pas pu être lues.")
-    plan = keep_approved(plan, approved_pairs, cap=merges_cap(settings))
+    require_under_cap(len(approved_pairs), settings)
 
     now = datetime.now(UTC).isoformat()
-    payload = []
-    for sale in plan.impacted_sales:
-        reason = quarantine_reason(sale)
-        if reason:
-            sale.raw_payload["publication_quarantine"] = reason
-            sale.status = "quarantined"
-        else:
-            sale.raw_payload.pop("publication_quarantine", None)
-        data = sale.to_storage_dict(exclude_none=False)
-        row = redact_storage_row({column: data.get(column) for column in UPSERT_COLUMNS})
-        row["updated_at"] = now
-        row["last_seen_at"] = data.get("last_seen_at") or now
-        payload.append(row)
-
     with _postgres_connect(direct_database_url(settings)) as connection:
         connection.execute("select pg_advisory_xact_lock(hashtextextended('immojudis:outcome_catalogue_bridge:v1',0))")
+        sales = joined_sales(connection, approved_pairs)
         token = _PUBLICATION_CONNECTION.set(connection)
         try:
-            _transaction_write("auction_sales", payload, "source_url")
+            _transaction_write("auction_sales", [_merged_row(sale, now) for sale in sales], "source_url")
             deletions = _delete_approved_rows(connection, approved_pairs)
-            _sync_normalized_sale_tables(plan.impacted_sales, now)
-            _upsert_asset_tables(plan.impacted_sales, now)
+            _sync_normalized_sale_tables(sales, now)
+            _upsert_asset_tables(sales, now)
         finally:
             _PUBLICATION_CONNECTION.reset(token)
     report_deletions(deletions)
     return len(deletions)
 
 
-def _delete_approved_rows(connection: Any, approved_pairs: frozenset[Pair]) -> list[tuple[str, str, str]]:
+def _merged_row(sale: AuctionSale, now: str) -> dict[str, Any]:
+    data = sale.to_storage_dict(exclude_none=False)
+    row = redact_storage_row({column: data.get(column) for column in UPSERT_COLUMNS})
+    return {**row, "updated_at": now, "last_seen_at": data.get("last_seen_at") or now}
+
+
+def _delete_approved_rows(connection: Any, approved_pairs: Sequence[Pair]) -> list[tuple[str, str, str]]:
     """Delete exactly the approved rows; raising rolls the caller's transaction back."""
-    # Re-read under the publication lock: the snapshot read for the plan is only an early filter.
-    protected_ids = load_reviewed_aliases(connection).protected_sale_ids()
     # ``kept``: the row the delete triggers will move the account data to (same choice as
     # app_private.carry_sale_user_data_to_merged_sale).
     rows = connection.execute(
@@ -2651,13 +2660,14 @@ def _delete_approved_rows(connection: Any, approved_pairs: frozenset[Pair]) -> l
         from public.auction_sales removed
         where removed.id = any(%s::uuid[])
         order by removed.id
-        for update of removed
         """,
         (sorted(removed for _kept, removed in approved_pairs),),
     ).fetchall()
-    found = {(kept_id, sale_id) for sale_id, _source_url, kept_id in rows if sale_id not in protected_ids}
-    if found != approved_pairs:
-        raise MergeGuardRefused("Une fiche à supprimer a disparu, est protégée ou n'irait pas vers la fiche approuvée.")
+    receivers = {sale_id: kept_id for sale_id, _source_url, kept_id in rows}
+    if wrong := [number for number, (kept, removed) in enumerate(approved_pairs, 1) if receivers.get(removed) != kept]:
+        raise MergeGuardRefused(
+            f"Les données des comptes n'iraient pas vers la fiche conservée : paires n° {', '.join(map(str, wrong))}."
+        )
     # Last check after every wait above.
     ensure_catalogue_lock_held()
     connection.execute(

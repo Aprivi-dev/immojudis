@@ -111,18 +111,6 @@ def _sources_not_withdrawn_by_default(monkeypatch):
     monkeypatch.setattr(source_withdrawal, "withdrawn_sources", lambda db_url=None: frozenset())
 
 
-@pytest.fixture
-def merge_trigger_present(monkeypatch):
-    """Simule la base où le déclencheur de report des données des comptes est déployé.
-
-    Les fonctions de suppression de lignes fusionnées refusent sans lui (``src.merge_guards``) ; les tests
-    du refus ne l'utilisent pas et posent eux-mêmes ``merge_trigger_deployed``.
-    """
-    from src import merge_guards
-
-    monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
-
-
 @pytest.fixture(autouse=True)
 def _no_document_prefetch_processes(monkeypatch):
     """Le vidage des pièces prépare les ventes suivantes dans des processus à part : jamais dans les tests."""

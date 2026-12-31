@@ -66,12 +66,12 @@ def _range_pair():
 
 
 def _misspelt_pair():
-    known = _house("info_encheres", "4 Rue Porte de Cers 11290 MONTREAL", city="MONTREAL", postal_code="11290")
+    known = _house("info_encheres", "4 Rue Verte de Cers 11290 MONTREAL", city="MONTREAL", postal_code="11290")
     for number, source in enumerate(("licitor", "encheres_immobilieres"), start=2):
         url = f"https://{source}.test/annonce/{number}"
         known.source_urls.append(url)
         known.observations.append({"source_name": source, "source_url": url})
-    return [known, _house("avoventes", "4 Rue Prte de Cers, 11290 Montréal, France", court=None, postal_code="11290")]
+    return [known, _house("avoventes", "4 Rue Vrte de Cers, 11290 Montréal, France", court=None, postal_code="11290")]
 
 
 def _two_numbers_pair():

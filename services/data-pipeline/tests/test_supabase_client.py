@@ -1358,8 +1358,7 @@ def test_upsert_sales_can_preserve_last_seen_during_recompute(monkeypatch) -> No
     assert captured["refresh_last_seen"] is False
 
 
-@pytest.mark.usefixtures("merge_trigger_present")
-def test_reconcile_duplicate_sales_in_supabase_merges_historical_rows(monkeypatch) -> None:
+def test_the_duplicate_plan_reads_the_published_rows_and_joins_the_two_sites(monkeypatch) -> None:
     notaires = normalize_sale(
         {
             "source_name": "notaires",
@@ -1419,43 +1418,17 @@ def test_reconcile_duplicate_sales_in_supabase_merges_historical_rows(monkeypatc
         captured["fetch_params"] = params
         return Response([] if "id" in params else rows)
 
-    def in_transaction(name):
-        def write(sales, now, **_kwargs):
-            assert supabase_client._PUBLICATION_CONNECTION.get() is not None, "child tables outside the transaction"
-            captured.setdefault(name, sales)
-        return write
-
     monkeypatch.setattr(supabase_client.httpx, "get", fake_get)
-    monkeypatch.setattr(
-        supabase_client,
-        "_transaction_write",
-        lambda table, payload, on_conflict: captured.setdefault("upsert_payload", payload),
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_approved_rows",
-        lambda _connection, pairs: [(removed, "https://example.test/removed", kept) for kept, removed in pairs],
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_postgres_connect",
-        lambda *_args, **_kwargs: nullcontext(SimpleNamespace(execute=lambda *args, **kwargs: None)),
-    )
-    monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", in_transaction("normalized_sales"))
-    monkeypatch.setattr(supabase_client, "_upsert_asset_tables", in_transaction("asset_sales"))
+    monkeypatch.setattr(supabase_client, "_fetch_reviewed_alias_registry", lambda _url, _key: registry_from_rows([]))
 
-    approved = frozenset({(rows[1]["id"], rows[0]["id"])})
-    deleted = supabase_client.reconcile_duplicate_sales_in_supabase(limit=20, approved_pairs=approved)
+    plan = supabase_client.plan_duplicate_reconciliation(limit=20)
 
-    assert deleted == 1
-    assert captured["normalized_sales"] and captured["asset_sales"]
     assert captured["fetch_endpoint"] == "https://supabase.test/rest/v1/auction_sales"
     assert captured["fetch_params"]["status"] == 'in.("active","upcoming","unknown")'
-    payload = captured["upsert_payload"]
-    assert isinstance(payload, list)
-    assert len(payload) == 1
-    assert payload[0]["dedupe_confidence"] == "address"
-    assert payload[0]["source_urls"] == [
+    [group], [sale] = plan.groups, plan.impacted_sales
+    assert (group.primary.id, [row.id for row in group.secondaries]) == (rows[1]["id"], [rows[0]["id"]])
+    assert sale.dedupe_confidence == "address"
+    assert sale.source_urls == [
         "https://www.encheres-publiques.com/encheres/immobilier/maisons/merignac-33/belle-maison_129746",
         "https://www.immo-interactif.fr/encheres-en-ligne/maison/merignac-33/2008146",
     ]

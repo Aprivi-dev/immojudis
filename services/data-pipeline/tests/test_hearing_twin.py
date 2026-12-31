@@ -10,7 +10,7 @@ from merged_sale_rounds import hearing
 
 from src import municipality_location
 from src.freshness import record_source_checks
-from src.hearing_twin import find_twin, whole_run
+from src.hearing_twin import find_twin, is_masked, is_set_aside, whole_run
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.publication_identity import resolve_publication_identities
@@ -209,7 +209,6 @@ def test_the_lots_must_be_cited_alike(first, second, joined):
         {"description": "Cadastré section AB n° 456."},
         {"description": "RG n° 26/00999"},
         {"address": "12 rue Pasteur, bâtiment C, 99100 Villeneuve"},
-        {"status": "annulée"},
     ],
     ids=lambda value: "-".join(value),
 )
@@ -225,10 +224,12 @@ def test_one_known_difference_keeps_two_sales(difference):
 
 
 @pytest.mark.parametrize("status", ["quarantined", "withdrawn", "cancelled", "adjudicated", "past", "postponed"])
-def test_a_masked_or_closed_sale_receives_nothing(status):
+def test_a_masked_or_closed_sale_is_still_the_twin(status):
     stored = _sale(LICITOR, **STRONG)
     stored.status = status
-    assert find_twin(_sale(AVOVENTES, **STRONG), [stored], []) is None
+    assert is_set_aside(stored)
+    assert find_twin(_sale(AVOVENTES, **STRONG), [stored], []) is stored
+    assert find_twin(_sale(AVOVENTES, **STRONG, description="Deuxième lot", lot_number="2"), [stored], []) is None
 
 
 @pytest.mark.parametrize(
@@ -243,11 +244,19 @@ def test_a_masked_or_closed_sale_receives_nothing(status):
     ids=lambda marker: "-".join(map(str, marker)),
 )
 def test_a_marker_sets_a_sale_aside_whatever_its_status_says(marker):
-    for masked in (LICITOR, AVOVENTES):
-        stored, incoming = _sale(LICITOR, **STRONG), _sale(AVOVENTES, **STRONG)
-        assert find_twin(incoming, [stored], []) is stored
-        (stored if masked == LICITOR else incoming).raw_payload.update(marker)
-        assert find_twin(incoming, [stored], []) is None
+    stored, incoming = _sale(LICITOR, **STRONG), _sale(AVOVENTES, **STRONG)
+    assert not is_set_aside(stored)
+    stored.raw_payload.update(marker)
+    assert is_masked(stored) and is_set_aside(stored) and find_twin(incoming, [stored], []) is stored
+
+
+def test_a_masked_listing_does_not_reach_the_sale_of_another_site():
+    base = FakeSaleBase()
+    _publish(base, _sale(LICITOR, **STRONG))
+    masked = _sale(AVOVENTES, **STRONG | {"address": "12 bis rue Pasteur, 99100 Villeneuve"}, documents=[_piece("a")])
+    masked.raw_payload["source_identity_mismatch"] = {"expected": "1"}
+    _publish(base, masked)
+    assert base.rows[LICITOR]["source_urls"] == [LICITOR]
 
 
 def test_two_lots_at_the_same_price_are_never_joined():

@@ -58,7 +58,7 @@ from src.dedupe import (
 )
 from src.models import AuctionSale
 from src.municipality_location import find_commune
-from src.named_home import names_another_home
+from src.named_home import may_name_another_home, types_compatible
 from src.normalize import clean_text
 from src.reference_data.names import commune_lookup_name
 from src.sale_schedule import INTERRUPTED, History, Statement, civil_day, settle
@@ -71,7 +71,6 @@ UNKNOWN_COURTS = frozenset({"", "other", "unknown"})
 #: Communes à arrondissements : un seul code INSEE pour des codes postaux (et des quartiers) différents.
 _ARRONDISSEMENT_COMMUNES = frozenset({"75056", "69123", "13055"})
 _ARRONDISSEMENT_NAMES = frozenset({"paris", "lyon", "marseille"})
-GENERIC_TYPES = frozenset({"", "other", "unknown", "autre", "mixed"})
 
 # Ce que l'annonce sans voie n'apporte jamais : position (un centre de commune n'est pas l'adresse) et valeurs
 # calculées à partir d'une annonce pauvre. Ces champs reprennent ceux de la vente qui a l'adresse.
@@ -153,16 +152,6 @@ def same_commune(first: AuctionSale, second: AuctionSale) -> bool:
     return bool(first_postal and first_postal == second_postal and first_name and first_name == second_name)
 
 
-def types_compatible(first: AuctionSale, second: AuctionSale) -> bool:
-    """Types identiques, ou l'un des deux vague (autre, inconnu, mixte). Un parking n'est que parking."""
-    left, right = (first.property_type or "").lower(), (second.property_type or "").lower()
-    if left == right:
-        return True
-    if "parking" in (left, right):
-        return False
-    return left in GENERIC_TYPES or right in GENERIC_TYPES
-
-
 def core_match(streetless: AuctionSale, other: AuctionSale) -> bool:
     """Les concordances (tribunal, jour, commune, mise à prix, type), sans les gardes d'exclusion."""
     day = civil_day(streetless.sale_date)
@@ -190,7 +179,9 @@ def _vetoed(streetless: AuctionSale, anchor: AuctionSale) -> bool:
         return True
     if _is_multi_lot(streetless) or _is_multi_lot(anchor):
         return True
-    if different_lots(streetless, anchor) or different_measures(streetless, anchor) or names_another_home(streetless, anchor):
+    if different_lots(streetless, anchor) or different_measures(streetless, anchor):
+        return True
+    if may_name_another_home(streetless, anchor):
         return True
     first_surface, second_surface = surface_for_comparison(streetless), surface_for_comparison(anchor)
     if first_surface and second_surface:

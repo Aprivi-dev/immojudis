@@ -130,7 +130,7 @@ def test_rows_of_one_source_sharing_a_listing_id_pair_only_when_a_lot_number_tel
         return [*vench, *petites_affiches]
 
     # Rien ne distingue les deux lots d'un même numéro : la fusion par numéro ne devine pas, aucune paire.
-    assert len(_merge_by_shared_listing_id(rows((None, None)))) == 4
+    assert len(_merge_by_shared_listing_id(rows((None, None)), lambda _first, _second: False)) == 4
     # Avec un numéro de lot de chaque côté, chaque lot retrouve le sien.
     paired = merge_duplicate_sales(rows(("1", "2")))
     assert len(paired) == 2

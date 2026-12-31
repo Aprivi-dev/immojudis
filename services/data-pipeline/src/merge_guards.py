@@ -18,6 +18,9 @@ LOGGER = logging.getLogger(__name__)
 # Plafond dur d'écriture par passage : ``DEDUPE_RECONCILE_MAX_MERGES`` peut le baisser, jamais le dépasser.
 MAX_MERGES_PER_PASS = 100
 
+# (fiche conservée, fiche supprimée), par leurs identifiants.
+Pair = tuple[str, str]
+
 MERGE_TRIGGER = "auction_sales_carry_sale_user_data"
 
 
@@ -52,6 +55,11 @@ def merges_cap(settings: dict[str, object]) -> int:
     configured = settings.get("dedupe_reconcile_max_merges")
     value = int(configured) if isinstance(configured, (int, float, str)) else MAX_MERGES_PER_PASS
     return max(0, min(value, MAX_MERGES_PER_PASS))
+
+
+def require_under_cap(pairs: int, settings: dict[str, object]) -> None:
+    if pairs > (cap := merges_cap(settings)):
+        raise MergeGuardRefused(f"{pairs} paires approuvées, au-delà du plafond de {cap} par passage.")
 
 
 def refusal_message() -> str:

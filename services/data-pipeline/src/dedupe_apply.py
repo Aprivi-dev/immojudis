@@ -7,9 +7,10 @@ C'est le seul chemin qui supprime une fiche en double : une collecte n'en suppri
 
 * ``DEDUPE_RECONCILE_MODE=candidates`` (ou ``--candidates``) : lecture seule, même rapport que
   ``python -m src.dedupe_candidates`` ; rien n'est écrit ;
-* sinon, tant que ``DEDUPE_RECONCILE_ENABLED`` n'est pas vrai : rien n'est écrit non plus ;
-* sinon, sans la liste des paires approuvées (``DEDUPE_APPROVED_PAIRS``, ``src.dedupe_approval``), si une seule n'est
-  plus proposée à l'identique, ou si les fiches supprimées ne sont pas exactement celles de la liste : tout est annulé ;
+* sinon, tant que ``DEDUPE_RECONCILE_ENABLED`` n'est pas vrai : rien n'est écrit non plus. Avec une liste de paires
+  (``DEDUPE_APPROVED_PAIRS``), dans ces deux cas, le verdict de chacune est affiché, tel que l'écriture le rendrait ;
+* sinon, sans la liste des paires approuvées, si une seule est refusée (``src.dedupe_approval``), ou si les fiches
+  supprimées ne sont pas exactement celles de la liste : tout est annulé ;
 * sinon : vérification que la migration 20261028110000 est appliquée (sans elle, la suppression d'une ligne
   effacerait favoris, notes, alertes et rapports des comptes : le balayage refuse), passerelle du catalogue
   vers le graphe des issues (préalable que la base exige avant toute suppression de fiche), puis fusion et
@@ -27,9 +28,15 @@ from pathlib import Path
 
 from src.catalogue_lock import CatalogueLockLost, CatalogueLockTimeout, catalogue_writer_lock
 from src.config import load_settings, write_step_summary
-from src.dedupe_approval import parse_approved_pairs
+from src.dedupe_approval import parse_approved_pairs, verdict_lines
 from src.dedupe_candidates import report_duplicate_candidates
-from src.merge_guards import MergeGuardRefused, merge_trigger_deployed, merges_cap, refusal_message
+from src.merge_guards import (
+    MergeGuardRefused,
+    merge_trigger_deployed,
+    merges_cap,
+    refusal_message,
+    require_under_cap,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -45,12 +52,39 @@ def _refuse(message: str) -> int:
     return 1
 
 
+def _report_verdict(settings: dict[str, object], text: str) -> int:
+    """Le verdict de chaque paire, sans rien écrire : par numéro d'ordre, le journal est public."""
+    from src.storage.supabase_client import approved_pairs_verdict
+
+    try:
+        pairs = parse_approved_pairs(text)
+        require_under_cap(len(pairs), settings)
+        refused = approved_pairs_verdict(pairs)
+    except MergeGuardRefused as exc:
+        return _refuse(str(exc))
+    lines = verdict_lines(pairs, refused)
+    for line in lines:
+        LOGGER.info("Dedupe sweep: %s", line)
+    _write_summary([
+        "### Verdict des paires approuvées (aucune écriture)",
+        f"- Acceptées : {len(pairs) - len(refused)} sur {len(pairs)}",
+        *(f"- {line}" for line in lines),
+    ])
+    if refused:
+        print(f"::error title=Dedupe sweep::{len(refused)} paires seraient refusées : rien ne serait fusionné.")
+    return 1 if refused else 0
+
+
 def apply_duplicate_sweep(*, approved_pairs: str = "", candidates_only: bool = False, output: Path | None = None) -> int:
     """Code de sortie : 0 (fait, ou volontairement sans effet), 1 (configuration ou échec)."""
     settings = load_settings()
     if not settings.get("supabase_url") or not settings.get("supabase_service_role_key"):
         LOGGER.error("Dedupe sweep: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
         return 1
+
+    read_only = settings.get("dedupe_reconcile_mode") == "candidates" or not settings.get("dedupe_reconcile_enabled")
+    if approved_pairs.strip() and read_only and not candidates_only:
+        return _report_verdict(settings, approved_pairs)
 
     if candidates_only or settings.get("dedupe_reconcile_mode") == "candidates":
         LOGGER.info("Dedupe sweep: candidates mode, nothing is written.")
