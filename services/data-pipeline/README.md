@@ -718,9 +718,7 @@ Le fichier d'état par défaut est ignoré par git dans `data/processed/`. Les
 UUID de claims sont déterministes et l'insert utilise `ON CONFLICT (id) DO
 NOTHING`; un rerun est donc idempotent et ne résout jamais un claim.
 
-En CI, les backfills IA sont volontairement bornés par petits lots et les
-prédictions Replicate démarrent avec `REPLICATE_WAIT_SECONDS=1` pour éviter
-d'ajouter le temps de génération à l'intervalle minimal entre deux requêtes.
+En CI, les backfills IA sont volontairement bornés par petits lots.
 
 Réglages de la collecte Licitor (la source est collectée normalement ; ces variables bornent le benchmark de couverture) :
 
@@ -1054,7 +1052,7 @@ Le pipeline :
 5. calcule un hash de contenu indépendant de la source ;
 6. déduplique et fusionne les doublons inter-sources en une vente canonique ;
 7. télécharge les PDF, extrait leur texte page par page et enrichit surface, occupation, type, description et risques ;
-8. enrichit via Replicate si `REPLICATE_API_TOKEN` est configuré et si le cache LLM n'est pas déjà valide ;
+8. enrichit via Anthropic si `ANTHROPIC_API_KEY` est configurée et si le cache LLM n'est pas déjà valide ;
 9. géocode via BAN si les coordonnées sont absentes ;
 10. remplit ou revalide `tribunal` depuis information explicite, ville, département ou texte brut enrichi ;
 11. normalise les actifs immobiliers en surfaces, équipements, risques et score investisseur ;
@@ -1290,50 +1288,26 @@ SUPABASE_DB_URL=… SITE_URL=https://immojudis.com CRON_SECRET=… python -m src
 - `CRON_SECRET` (secret de dépôt) et `SITE_URL` (variable de dépôt) ne sont vus que par cette étape.
   Suivi et retour arrière : `docs/runbooks/catalogue-visibility-projection.md`.
 
-## Enrichissement LLM (Anthropic, Replicate en retour arrière)
+## Enrichissement LLM (Anthropic)
 
-Depuis le 22/11/2026, les appels de texte et d'image du pipeline (faits, lecture IA des pièces, agent
-d'information) passent par l'API d'Anthropic, modèle `ANTHROPIC_TEXT_MODEL` (défaut `claude-haiku-5-5`),
-derrière l'interface `generate_json*` de `src/enrichment/llm_client.py` (`create_llm_client`, adaptateur
-`AnthropicTextClient` de `src/enrichment/anthropic_reader.py`). `LLM_PROVIDER=replicate` rend le
-comportement d'avant, à une condition depuis le 09/12/2026 : `REPLICATE_DPA_SIGNED=true`, à poser une fois signé
-l'accord de sous-traitance avec Replicate. Sans elle (absente par défaut), `create_llm_client` et tout envoi d'une
-prédiction, bancs et canaris compris, lèvent `LLMClientUnavailable` avec ce motif. `REPLICATE_MODEL` reste le modèle nommé dans les empreintes des
-faits (`config.fact_fingerprint_model`) : changer de fournisseur ne relance aucune extraction déjà faite.
+Les appels de texte et d'image du pipeline (faits, lecture IA des pièces, agent d'information) passent par l'API
+d'Anthropic, seul fournisseur, modèle `ANTHROPIC_TEXT_MODEL` (défaut `claude-haiku-5-5`), derrière l'interface
+`generate_json*` (`create_llm_client` de `src/enrichment/llm_client.py`, qui rend `AnthropicTextClient` de
+`src/enrichment/anthropic_reader.py`). Sans `ANTHROPIC_API_KEY`, aucun appel ne part.
 
-Avec `LLM_PROVIDER=replicate`, le module `src/enrichment/` utilise Replicate pour extraire les faits des annonces
-et de leurs pièces. La synthèse rédigée par le modèle (`llm_display_description`)
-a été retirée : la fiche affiche une description construite à partir des faits
-vérifiés. Les textes déjà en base restent lus, aucun n'est plus produit. Le modèle par défaut est
-`qwen/qwen3-7-plus`. Il a réussi les six cas synthétiques du comparatif du
-21 septembre 2026 avec un coût estimé inférieur à celui de l'ancien Qwen2.
-Les plafonds du pipeline réservent le coût maximal avant chaque appel autonome.
-Pour revenir à l'ancien modèle, définir explicitement `REPLICATE_MODEL` à sa
-version épinglée.
+Les empreintes des faits nomment un modèle figé (`config.FACT_FINGERPRINT_MODEL`), celui des premières extractions :
+le changer rendrait périmées toutes les extractions déjà faites et les ferait repayer. Les lignes déjà en base, et
+celles des faits, gardent pour la même raison l'ancien nom de fournisseur dans leur clé.
+
+La synthèse rédigée par le modèle (`llm_display_description`) a été retirée : la fiche affiche une description
+construite à partir des faits vérifiés. Les textes déjà en base restent lus, aucun n'est plus produit. Les plafonds du
+pipeline réservent le coût maximal avant chaque appel autonome.
 
 Configuration :
 
 ```bash
 LLM_ENABLED=true
-LLM_PROVIDER=anthropic
 ANTHROPIC_API_KEY=your-anthropic-key
-REPLICATE_API_TOKEN=your-replicate-token
-REPLICATE_MODEL=qwen/qwen3-7-plus
-REPLICATE_TEMPERATURE=0.1
-REPLICATE_MAX_TOKENS=512
-REPLICATE_TIMEOUT_SECONDS=180
-REPLICATE_WAIT_SECONDS=60
-REPLICATE_CANCEL_AFTER=5m
-REPLICATE_MAX_RETRIES=4
-REPLICATE_MAX_TOKENS=512
-REPLICATE_FACT_MAX_TOKENS=4096
-REPLICATE_RETRY_BACKOFF_SECONDS=30
-REPLICATE_RETRY_MAX_SLEEP_SECONDS=60
-REPLICATE_MIN_INTERVAL_SECONDS=11
-# Contrôles utilisés uniquement si REPLICATE_MODEL désigne un modèle Gemini
-REPLICATE_THINKING_BUDGET=0
-REPLICATE_DYNAMIC_THINKING=false
-REPLICATE_THINKING_LEVEL=low
 LLM_PROMPT_VERSION=auction_llm_v10_structured_display
 LLM_FACT_PROMPT_VERSION=auction_facts_v1
 LLM_FACT_CHUNK_CHARS=12000
@@ -1347,9 +1321,6 @@ PIPELINE_LLM_MAX_TARGETS=0
 
 Le worker manuel utilise `python -m src.queued_runner --enrichment-only`.
 
-Le provider Replicate appelle l'API HTTP officielle avec `Authorization: Bearer $REPLICATE_API_TOKEN` et l'endpoint `/v1/models/{owner}/{model}/predictions`.
-Pour Gemini via Replicate, le client envoie le prompt système dans `system_instruction` et limite la réponse à du JSON validé ensuite par Pydantic.
-Les erreurs temporaires Replicate, dont `429 Too Many Requests`, sont retentées avec backoff exponentiel et un délai minimal entre appels pour éviter les rafales en fin de run.
 Les textes PDF et les extractions LLM sont mis en cache par empreinte de document/contexte. Le run suivant réutilise les résultats inchangés, limite les documents transmis aux plus utiles et applique un timeout Docling plus court sur les PDF signés ou très lourds avant fallback.
 
 L'extraction des faits analyse les blocs et pages en segments traçables.
@@ -1368,8 +1339,7 @@ par empreinte de contenu et par étape, en complément du cache local. Une panne
 du cache distant reporte le travail au lieu de provoquer de nouveaux appels IA.
 Les réservations de budget sont atomiques et les appels sont rattachés à leur
 annonce, étape et motif. Une réponse réseau ambiguë ne déclenche pas une nouvelle
-prédiction immédiatement. L'extraction structurée dispose d'un plafond de
-4096 tokens afin de pouvoir terminer son JSON.
+prédiction immédiatement.
 
 Chaque pièce ou lot est extrait séparément avec valeur, catégorie, document,
 page et citation. Le LLM ne réalise pas l'addition : le module déterministe
@@ -1395,7 +1365,7 @@ RLS explicitement : seules les lectures abonnées passent par
 `has_analysis_access()`, tandis que la file et sa fonction de claim restent
 réservées au `service_role`.
 
-Un cache évite de rappeler Replicate quand le triplet `modèle + versions de prompts + contexte factuel complet` n'a pas changé. Cela limite le coût, accélère les relances et stabilise les extractions.
+Un cache évite de rappeler le modèle quand le triplet `modèle + versions de prompts + contexte factuel complet` n'a pas changé. Cela limite le coût, accélère les relances et stabilise les extractions.
 
 Dans le mode factuel optionnel, la passe couvre toutes les pages extraites. `LLM_FACT_CHUNK_CHARS`
 limite la taille d'un segment, tandis que `LLM_FACT_MAX_CHUNKS=0` signifie
@@ -1404,8 +1374,7 @@ qu'aucune page n'est volontairement écartée. Les métriques `llm_fact_context_
 échec. L'empreinte des faits d'une vente (`llm_fact_input_key`) est calculée sur un découpage fixe de
 10 000 caractères (`FACT_FINGERPRINT_CHUNK_CHARS`), quelle que soit `LLM_FACT_CHUNK_CHARS` : changer la
 taille des segments ne rend pas périmées les ventes déjà extraites (seuls les segments en cache changent de
-clé). `REPLICATE_FACT_MAX_TOKENS` plafonne la sortie d'un segment ; il doit monter (8192) avec des segments
-plus longs. Avant de changer la taille en production, le workflow « Fact chunk trial »
+clé). Avant de changer la taille en production, le workflow « Fact chunk trial »
 (`scripts/fact_chunk_trial.py`, lecture seule) compare une autre taille aux faits stockés.
 
 Les essais lancés à la main sur de vraies ventes (`fact_chunk_trial`, `document_reading_trial`,
@@ -1428,7 +1397,7 @@ Règle de sûreté : le LLM ne remplace pas une valeur déterministe déjà fiab
 ### Ventes exclues de la lecture automatique
 
 Une vente inscrite dans `document_reading_exclusions` (opposition, correction, autre motif) n'est envoyée à aucun
-modèle, quel que soit `LLM_PROVIDER`. La règle est dans `src/document_reading_exclusions.py` : l'URL inscrite est
+modèle. La règle est dans `src/document_reading_exclusions.py` : l'URL inscrite est
 l'URL source de la vente, ou l'une de celles qu'elle a reprises en absorbant un doublon. Elle est relue en base
 juste avant chaque envoi :
 

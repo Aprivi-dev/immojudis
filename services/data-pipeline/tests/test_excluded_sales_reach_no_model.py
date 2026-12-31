@@ -94,12 +94,10 @@ def sale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 # --- Extraction des faits -------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "replicate"])
 @pytest.mark.parametrize("listed", ["https://example.test/sale", "https://example.test/absorbed"])
-def test_the_facts_of_an_excluded_sale_are_not_extracted_by_any_provider(
-    sale: Any, exclusions: ExclusionList, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, provider: str, listed: str
+def test_the_facts_of_an_excluded_sale_are_not_extracted(
+    sale: Any, exclusions: ExclusionList, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, listed: str
 ) -> None:
-    monkeypatch.setenv("LLM_PROVIDER", provider)
     model = Model()
     monkeypatch.setattr(extraction, "create_llm_client", lambda: model)
     sale.source_urls = ["https://example.test/absorbed"]

@@ -1130,25 +1130,6 @@ def _persist_queue_claim_backoff(
         return row[0]
 
 
-def record_llm_usage_event(event: dict[str, Any]) -> None:
-    """Persist LLM telemetry without storing prompts or source documents."""
-    settings = load_settings()
-    url = settings["supabase_url"]
-    key = settings["supabase_service_role_key"]
-    if not url or not key:
-        return
-    try:
-        response = httpx.post(
-            f"{str(url).rstrip('/')}/rest/v1/llm_usage_events",
-            headers=rest_headers(str(key), prefer="return=minimal"),
-            json=event,
-            timeout=15,
-        )
-        response.raise_for_status()
-    except Exception as exc:
-        LOGGER.warning("Could not persist LLM usage telemetry: %s", exc)
-
-
 def finish_auction_enrichment_job_in_supabase(
     job_id: str,
     *,

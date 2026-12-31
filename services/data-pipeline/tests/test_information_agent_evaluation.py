@@ -7,6 +7,7 @@ import json
 import re
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -158,7 +159,7 @@ def test_budget_cap_cannot_be_raised_above_five_dollars() -> None:
 
 
 def test_full_trial_estimate_stays_under_the_cap() -> None:
-    calls, total = trial.estimate_full_run_usd("qwen/qwen3-7-plus", 1_024)
+    calls, total = trial.estimate_full_run_usd("claude-haiku-5-5", 32_000)
     assert 150 <= calls <= 260
     assert Decimal("0") < total < trial.HARD_CAP_USD
 
@@ -166,42 +167,30 @@ def test_full_trial_estimate_stays_under_the_cap() -> None:
 def test_trial_refuses_production_credentials() -> None:
     with pytest.raises(SystemExit, match="SUPABASE_SERVICE_ROLE_KEY"):
         trial.refuse_production_credentials({"SUPABASE_SERVICE_ROLE_KEY": "x"})
-    trial.refuse_production_credentials({"REPLICATE_API_TOKEN": "x"})
+    trial.refuse_production_credentials({"ANTHROPIC_API_KEY": "x"})
 
 
-class FakeReplicate:
-    """Faux client du modèle : passe par `_wait_for_output` comme le vrai, avec des compteurs de jetons."""
+class FakeClaude:
+    """Faux client du modèle : note les jetons facturés de chaque appel dans ``usage``, comme le vrai."""
 
-    model = "qwen/qwen3-7-plus"
+    model = "claude-haiku-5-5"
+    max_tokens = 32_000
 
-    def __init__(self, *, output_tokens: int = 40, input_tokens: int = 900, fail_first: int = 0, invalid_json: bool = False) -> None:
+    def __init__(self, *, output_tokens: int = 40, input_tokens: int = 900, fail_first: int = 0) -> None:
         self.calls = 0
-        self.fact_max_tokens = 4_096
-        self.max_retries = 2
+        self.usage: list[SimpleNamespace] = []
         self.output_tokens = output_tokens
         self.input_tokens = input_tokens
         self.fail_first = fail_first
-        self.invalid_json = invalid_json
-
-    def _wait_for_output(self, prediction: dict) -> object:
-        return prediction["output"]
 
     def generate_json(self, _system: str, _user: str) -> dict:
         raise AssertionError("one attempt only")
 
     def generate_json_once(self, _system: str, _user: str) -> dict:
         self.calls += 1
-        output = "pas du JSON" if self.invalid_json else '{"facts": []}'
-        prediction = {
-            "id": f"prediction-{self.calls}",
-            "version": "fixture-version",
-            "status": "succeeded",
-            "output": output,
-            "metrics": {"input_token_count": self.input_tokens, "output_token_count": self.output_tokens, "predict_time": 1.5},
-        }
-        self._wait_for_output(prediction)
-        if self.calls <= self.fail_first or self.invalid_json:
-            raise ValueError("Replicate returned invalid JSON without retry")
+        self.usage.append(SimpleNamespace(input_tokens=self.input_tokens, output_tokens=self.output_tokens))
+        if self.calls <= self.fail_first:
+            raise ValueError("invalid JSON from LLM without retry")
         return {"facts": []}
 
 
@@ -211,8 +200,8 @@ def _quiet(_line: str) -> None:
 
 def test_trial_stops_before_the_call_that_would_exceed_the_cap_and_resumes_without_paying_twice(tmp_path: Path) -> None:
     output = tmp_path / "essai.json"
-    client = FakeReplicate()
-    small_cap = Decimal("0.01")
+    client = FakeClaude()
+    small_cap = Decimal("0.1")  # un appel est compté à son plafond de sortie, environ 0,02 USD
     first = trial.run_trial(output, small_cap, client_factory=lambda: client, log=_quiet)
     assert first["stopped_reason"] == "budget"
     assert Decimal(first["spend_usd"]) <= small_cap
@@ -221,24 +210,19 @@ def test_trial_stops_before_the_call_that_would_exceed_the_cap_and_resumes_witho
     assert sum(entry["status"] == "ok" for entry in saved["outputs"].values()) == client.calls
     first_attempt = next(entry for entry in saved["outputs"].values() if entry.get("attempts"))["attempts"][0]
     assert first_attempt["input_tokens"] == 900 and first_attempt["output_tokens"] == 40
-    assert first_attempt["prediction_id"] and first_attempt["model_version"] == "fixture-version"
-    # Le worker a reçu le plafond de sortie et l'essai unique de la lecture des réponses.
-    assert client.fact_max_tokens == 1_024 and client.max_retries == 0
 
     calls_before = client.calls
-    trial.run_trial(output, Decimal("0.02"), client_factory=lambda: client, log=_quiet)
+    trial.run_trial(output, Decimal("0.2"), client_factory=lambda: client, log=_quiet)
     resumed = json.loads(output.read_text("utf-8"))
     assert client.calls > calls_before
     assert sum(entry["status"] == "ok" for entry in resumed["outputs"].values()) == client.calls
-    assert Decimal(resumed["spend_usd"]) <= Decimal("0.02")
+    assert Decimal(resumed["spend_usd"]) <= Decimal("0.2")
 
 
 def test_trial_with_claude_records_its_billed_tokens_and_keeps_its_own_output_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """LLM_PROVIDER=anthropic : le vrai client Claude (faux SDK, aucun appel payant), jetons notés par le client."""
-    from types import SimpleNamespace
-
+    """Le vrai client Claude (faux SDK, aucun appel payant), jetons notés par le client."""
     from src.enrichment import anthropic_reader
 
     for name in ("reserve_llm_request", "record_llm_request_ceiling", "record_llm_request", "record_prediction"):
@@ -260,35 +244,32 @@ def test_trial_with_claude_records_its_billed_tokens_and_keeps_its_own_output_ca
     assert result["stopped_reason"] == "pilote" and len(created) == 2
     attempt = next(entry for entry in result["outputs"].values() if entry.get("attempts"))["attempts"][0]
     assert (attempt["input_tokens"], attempt["output_tokens"]) == (700, 300)
-    # The Replicate answer cap of the reading is not applied to Claude: its answer includes its thinking.
-    assert created[0]["max_tokens"] == 32_000 and not hasattr(client, "fact_max_tokens")
+    assert created[0]["max_tokens"] == 32_000  # its answer includes its thinking
 
 
 def test_trial_charges_the_real_cost_when_it_exceeds_the_estimate_and_stops(tmp_path: Path) -> None:
     output = tmp_path / "essai.json"
     # Raisonnement facturé au-delà du plafond de sortie : 200 000 jetons de sortie par appel.
-    client = FakeReplicate(output_tokens=200_000)
+    client = FakeClaude(output_tokens=200_000)
     result = trial.run_trial(output, Decimal("0.5"), client_factory=lambda: client, log=_quiet)
     assert result["stopped_reason"] == "budget"
-    assert client.calls == 3
+    assert client.calls == 5
     attempt = next(iter(result["outputs"].values()))["attempts"][0]
     assert Decimal(attempt["charged_usd"]) == Decimal(attempt["real_usd"]) > Decimal(attempt["estimated_usd"])
-    assert result["resume"]["sortie_au_dela_du_plafond"]
 
 
 def test_pilot_stops_after_n_calls_with_a_readable_summary(tmp_path: Path) -> None:
     output = tmp_path / "essai.json"
-    client = FakeReplicate()
+    client = FakeClaude()
     result = trial.run_trial(output, Decimal("1"), max_calls=5, client_factory=lambda: client, log=_quiet)
     assert client.calls == 5
     assert result["stopped_reason"] == "pilote"
     assert result["resume"]["appels"] == 5 and result["resume"]["appels_avec_compteurs"] == 5
-    assert result["resume"]["sortie_au_dela_du_plafond"] == []
 
 
 def test_failed_piece_is_replayed_on_resume_and_each_attempt_is_charged(tmp_path: Path) -> None:
     output = tmp_path / "essai.json"
-    client = FakeReplicate(fail_first=1)
+    client = FakeClaude(fail_first=1)
     trial.run_trial(output, Decimal("1"), max_calls=2, client_factory=lambda: client, log=_quiet)
     saved = json.loads(output.read_text("utf-8"))
     failed = [key for key, entry in saved["outputs"].items() if entry["status"] == "error"]
@@ -302,20 +283,11 @@ def test_failed_piece_is_replayed_on_resume_and_each_attempt_is_charged(tmp_path
     )
 
 
-def test_invalid_json_keeps_the_raw_output(tmp_path: Path) -> None:
-    output = tmp_path / "essai.json"
-    client = FakeReplicate(invalid_json=True)
-    result = trial.run_trial(output, Decimal("1"), max_calls=1, client_factory=lambda: client, log=_quiet)
-    entry = next(entry for entry in result["outputs"].values() if entry.get("attempts"))
-    assert entry["status"] == "error"
-    assert entry["attempts"][0]["raw_output"] == "pas du JSON"
-
-
 def test_trial_output_is_replayed_by_the_bench_and_an_incomplete_trial_is_flagged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     output = tmp_path / "essai.json"
-    client = FakeReplicate()
+    client = FakeClaude()
     trial.run_trial(output, Decimal("0.05"), client_factory=lambda: client, log=_quiet)
     monkeypatch.setattr(bench, "MODEL_OUTPUTS_DIR", tmp_path)
     stage = bench.build_worker_stage("enregistrement_essai")
@@ -343,7 +315,7 @@ def test_trial_workflow_is_manual_main_only_first_attempt_confirmed_and_without_
     assert "if: github.ref == 'refs/heads/main' && github.run_attempt == 1" in workflow
     assert 'if [ "$CONFIRMATION" != "ESSAI PAYANT 5 USD" ]' in workflow
     assert "group: immojudis-information-agent-evaluation-trial" in workflow
-    assert re.findall(r"secrets\.(\w+)", workflow) == ["REPLICATE_API_TOKEN", "ANTHROPIC_API_KEY"]
+    assert re.findall(r"secrets\.(\w+)", workflow) == ["ANTHROPIC_API_KEY"]
     # Ni variable Supabase, ni d'envoi d'email (le commentaire d'en-tête peut les nommer en minuscules).
     assert not re.search(r"SUPABASE_|RESEND_|SMTP|db:migrate", workflow)
     budget = on_block.split("budget_usd:", 1)[1].split("type:", 1)[0]
@@ -357,7 +329,7 @@ def test_trial_workflow_is_manual_main_only_first_attempt_confirmed_and_without_
 def test_trial_workflow_uses_the_model_settings_of_the_evidence_worker() -> None:
     trial_env = _env((WORKFLOWS / "information-agent-evaluation-trial.yml").read_text("utf-8"))
     worker_env = _env((WORKFLOWS / "information-agent-evidence.yml").read_text("utf-8"))
-    shared = {name for name in worker_env if name.startswith(("REPLICATE_", "LLM_"))}
-    assert shared >= {"LLM_PROVIDER", "REPLICATE_MODEL", "REPLICATE_MAX_RETRIES"}
+    shared = {name for name in worker_env if name.startswith(("ANTHROPIC_", "LLM_"))}
+    assert shared >= {"LLM_ENABLED", "ANTHROPIC_MAX_CALLS_PER_HOUR"}
     for name in sorted(shared):
         assert trial_env.get(name) == worker_env[name], name

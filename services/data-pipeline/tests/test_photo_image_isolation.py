@@ -21,7 +21,7 @@ SECRETS = {
     "SUPABASE_SERVICE_ROLE_KEY": "service-role-secret-value",
     "SUPABASE_DB_URL": "postgresql://postgres:db-password@db.example.test:5432/postgres",
     "SUPABASE_URL": "https://project.supabase.example.test",
-    "REPLICATE_API_TOKEN": "r8_replicate-secret",
+    "ANTHROPIC_API_KEY": "anthropic-secret-value",
     "SOURCE_FETCH_RELAY_TOKEN": "relay-secret",
     "CRON_SECRET": "cron-secret",
     "GITHUB_TOKEN": "ghs_github-secret",

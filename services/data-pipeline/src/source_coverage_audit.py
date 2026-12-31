@@ -115,7 +115,7 @@ def run_audit(source: str, output: Path, *, details: Path | None = None, max_pag
         # hook, so an unauthorized audit cannot reach the provider at all.
         require_encheres_publiques_access(load_settings())
     # Configuration is read after clearing credentials. No enrichment runner is imported.
-    for key in ('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'REPLICATE_API_TOKEN'):
+    for key in ('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'ANTHROPIC_API_KEY'):
         os.environ[key] = ''
     os.environ.update(LLM_ENABLED='false', TARGET_DEPARTMENTS='all', REQUEST_TIMEOUT_SECONDS='30')
     module = importlib.import_module('src.sources.' + source)

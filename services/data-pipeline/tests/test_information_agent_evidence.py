@@ -1034,8 +1034,6 @@ def test_worker_checks_the_lot_and_keeps_review_reasons_on_semantic_candidates(m
 
     class FakeClient:
         model = "fixture-model"
-        fact_max_tokens = 1_024
-        max_retries = 0
 
         def generate_json(self, _system: str, _user: str):
             raise AssertionError("one attempt only")
@@ -1174,8 +1172,6 @@ def test_worker_extracts_nothing_from_an_attachment_that_addresses_a_model(monke
 
     class NoCallClient:
         model = "fixture-model"
-        fact_max_tokens = 1_024
-        max_retries = 0
 
         def generate_json(self, _system: str, _user: str):
             raise AssertionError("the model must not be called")
@@ -1266,8 +1262,6 @@ def _body_job_with_semantic(monkeypatch, content: bytes, model_facts: list[dict]
 
     class Client:
         model = "fixture-model"
-        fact_max_tokens = 1_024
-        max_retries = 0
 
         def generate_json(self, _system: str, _user: str):
             raise AssertionError("one attempt only")
@@ -2151,8 +2145,6 @@ class _WindowClient:
     (``error`` : l'exception levée), ``facts`` rend des faits pour un appel donné."""
 
     model = "fixture-model"
-    fact_max_tokens = 1_024
-    max_retries = 0
 
     def __init__(self, *, fail_from: int | None = None, error: Exception | None = None, facts=None) -> None:
         self.prompts: list[str] = []
@@ -3033,7 +3025,7 @@ def test_a_native_text_child_that_dies_spends_an_attempt_instead_of_reading_noth
 
 def test_pdf_children_receive_no_key_from_the_worker_environment(monkeypatch) -> None:
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sentinel-service-key")
-    monkeypatch.setenv("REPLICATE_API_TOKEN", "sentinel-model-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sentinel-model-key")
     launched: list[tuple[str, dict[str, str] | None]] = []
     children: dict[str, tuple[subprocess.Popen, list[str]]] = {}
     real_popen = subprocess.Popen
@@ -3085,7 +3077,7 @@ def test_pdf_children_receive_no_key_from_the_worker_environment(monkeypatch) ->
 
 def test_image_ocr_and_heif_conversion_receive_no_key_from_the_worker_environment(monkeypatch) -> None:
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sentinel-service-key")
-    monkeypatch.setenv("REPLICATE_API_TOKEN", "sentinel-model-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sentinel-model-key")
     monkeypatch.setattr(evidence_images.shutil, "which", lambda name: f"/opt/fake/{name}")
     launched: list[tuple[str, dict[str, str] | None]] = []
 

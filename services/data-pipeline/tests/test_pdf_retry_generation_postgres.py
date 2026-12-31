@@ -24,7 +24,6 @@ def test_complete_pdf_proof_rotates_failed_dependents_once(monkeypatch):
     settings = {
         "llm_prompt_version": "test-prompt",
         "llm_fact_prompt_version": "test-fact-prompt",
-        "replicate_model": "test-model",
     }
     monkeypatch.setattr(storage, "load_settings", lambda: settings)
     monkeypatch.setattr(
@@ -134,7 +133,6 @@ def test_mixed_pdf_writer_proof_rotates_dependents_once(monkeypatch, tmp_path):
     settings = {
         "llm_prompt_version": "test-prompt",
         "llm_fact_prompt_version": "test-fact-prompt",
-        "replicate_model": "test-model",
     }
     monkeypatch.setattr(storage, "load_settings", lambda: settings)
     monkeypatch.setattr(
@@ -280,7 +278,6 @@ def test_writer_marker_generation_is_idempotent_and_claims_only_new_revision(mon
     settings = {
         "llm_prompt_version": "test-prompt",
         "llm_fact_prompt_version": "test-fact-prompt",
-        "replicate_model": "test-model",
     }
     monkeypatch.setattr(storage, "load_settings", lambda: settings)
     source_url = "https://example.test/writer-marker-replay"
@@ -397,7 +394,6 @@ def test_complete_pdf_write_rotates_exhausted_fact_jobs(monkeypatch, tmp_path):
     settings = {
         "llm_prompt_version": "test-prompt",
         "llm_fact_prompt_version": "test-fact-prompt",
-        "replicate_model": "test-model",
     }
     monkeypatch.setattr(storage, "load_settings", lambda: settings)
     document_url = "https://example.test/pdf-success-dependent-pg/pv.pdf"

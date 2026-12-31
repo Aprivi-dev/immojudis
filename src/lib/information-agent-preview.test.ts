@@ -112,7 +112,7 @@ vi.mock("@/lib/email-alerts", () => ({ sendResendEmail: send }));
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { runAdminInformationAgentAction } from "@/lib/information-agent";
-import { informationAgentAiProvider } from "@/lib/information-agent-ai-provider";
+import { INFORMATION_AGENT_AI_PROVIDER } from "@/lib/information-agent-ai-provider";
 import {
   INFORMATION_AGENT_NO_QUESTION_MESSAGE,
   INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
@@ -244,10 +244,10 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
         "Si vous vous opposez depuis l’adresse de contact de votre cabinet, nous n’écrirons plus à aucune adresse de ce cabinet.",
       );
       expect(output).not.toMatch(/votre étude|votre service/);
-      // Prestataire d'IA par défaut (LLM_PROVIDER absent), libellé tiré de son entrée unique.
-      const aiProvider = informationAgentAiProvider({});
-      expect(aiProvider.id).toBe("anthropic");
-      expect(output).toContain(`${aiProvider.name} (${aiProvider.country})`);
+      // Libellé du prestataire d'IA tiré de son entrée unique.
+      expect(output).toContain(
+        `${INFORMATION_AGENT_AI_PROVIDER.name} (${INFORMATION_AGENT_AI_PROVIDER.country})`,
+      );
       expect(output).toContain("12 mois si vous ne répondez pas");
       expect(output).toContain("12 mois si vous ne répondez pas");
       expect(output).toContain("24 mois après le dernier échange");
@@ -932,14 +932,6 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
     ).rejects.toThrow("s'est opposé à être contacté");
     expect(db.writes).toEqual([]);
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it("bloque l'aperçu quand le prestataire d'IA configuré n'est pas nommé dans le pied", async () => {
-    vi.stubEnv("LLM_PROVIDER", "autre-prestataire");
-    const result = await previewAdminInformationAgentMission({ auth: ADMIN, input: content });
-    expect(result.blockers.join(" ")).toContain(
-      "Prestataire d’IA « autre-prestataire » non identifié",
-    );
   });
 
   it("refuse une adresse de juridiction, de RPVA, de l'Ordre ou technique dans l'aperçu", async () => {

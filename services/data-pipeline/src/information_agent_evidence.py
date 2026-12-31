@@ -14,7 +14,7 @@ import httpx
 import pymupdf as fitz
 
 from src import information_agent_evidence_page_filter as page_filter
-from src.config import is_true_value, llm_provider, load_settings
+from src.config import is_true_value, load_settings
 from src.information_agent_auto_publication_arbiter import run_arbitration_pass
 from src.information_agent_evidence_analysis import (
     MAX_ATTACHMENT_BYTES,
@@ -718,7 +718,7 @@ def _process_job(
             or (is_photo and bool(settings.get("information_agent_evidence_vision_enabled")))
         )
         provider_mismatch = ai_call_possible and not footer_allows_provider(
-            fetch_footer_ai_provider(client, base_url, key, str(job.get("case_id") or "")), llm_provider()
+            fetch_footer_ai_provider(client, base_url, key, str(job.get("case_id") or ""))
         )
         ocr_enabled = bool(settings.get("information_agent_evidence_ocr_enabled", True))
         if prompt_injection:

@@ -52,11 +52,6 @@ on:
         description: "Document backlog time budget in minutes (default 120, maximum 150)"
         required: false
         type: string
-      model_benchmark:
-        description: "Compare Replicate models on fixed synthetic cases without touching Supabase"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -73,7 +68,7 @@ concurrency:
   # catalogue writer lock for each pass, stops claiming as soon as a collection
   # is pending, and the collection waits for that lock before it starts
   # (services/data-pipeline/src/collection_priority.py).
-  group: ${{ inputs.model_benchmark && 'immojudis-llm-benchmark' || (inputs.publication_check && 'immojudis-publication-verification' || (inputs.documents_backlog && 'immojudis-document-backlog' || (inputs.enrichment_only && 'immojudis-enrichment-queue' || 'immojudis-data-pipeline'))) }}
+  group: ${{ inputs.publication_check && 'immojudis-publication-verification' || (inputs.documents_backlog && 'immojudis-document-backlog' || (inputs.enrichment_only && 'immojudis-enrichment-queue' || 'immojudis-data-pipeline')) }}
   cancel-in-progress: false
 
 jobs:
@@ -82,7 +77,7 @@ jobs:
     # would run that branch's code with the production secret).
     if: >-
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && !inputs.model_benchmark
+      github.event_name == 'workflow_dispatch'
     name: Run data pipeline
     runs-on: ubuntu-24.04
     # Secrets de production : lus dans l'environnement Production, restreint à main (audit du 16/11/2026).
@@ -98,48 +93,24 @@ jobs:
       # Secrets are not part of the job environment: the pip and apt steps
       # must not see them. Only the Python business steps below receive them.
       SOURCE_FETCH_RELAY_URL: ${{ vars.SOURCE_FETCH_RELAY_URL }}
-      REPLICATE_MODEL: qwen/qwen3-7-plus
       PIPELINE_ENRICH_WORKERS: 2
       PIPELINE_LLM_WORKERS: 1
       PIPELINE_PDF_MAX_TARGETS: 10
       # Remaining fact passes are persisted in the enrichment queue.
       PIPELINE_LLM_MAX_TARGETS: 10
-      # Replicate currently permits 6 prediction starts/minute with burst 1
-      # while the account credit is below $5. Leave a margin above 10 seconds.
-      REPLICATE_MIN_INTERVAL_SECONDS: 11
-      # Let Replicate keep the POST open for the normal generation window. It
-      # reduces follow-up polling in the logs; it does not change provider
-      # runtime billing or cancel a prediction.
-      REPLICATE_WAIT_SECONDS: 60
-      REPLICATE_MAX_RETRIES: 2
-      REPLICATE_MAX_CALLS_PER_HOUR: 60
       # Plafond horaire des appels de texte à Claude (src/config.py, ANTHROPIC_MAX_CALLS_PER_HOUR).
       ANTHROPIC_MAX_CALLS_PER_HOUR: "120"
-      REPLICATE_RETRY_BACKOFF_SECONDS: 30
-      REPLICATE_RETRY_MAX_SLEEP_SECONDS: 60
       # Claim two source-detail jobs per RPC, then process them sequentially.
       # Raise to 3 only after three comparable runs show
       # source_detail_max_batch_seconds < 900, zero expired claims, and no
       # provider Retry-After deferrals. The queue lease is 1,800 seconds.
       PIPELINE_ENRICHMENT_SOURCE_DETAIL_CLAIM_BATCH_SIZE: 2
-      REPLICATE_TEMPERATURE: 0.1
-      REPLICATE_MAX_TOKENS: 512
-      # Structured evidence needs room for valid JSON; summaries remain short.
-      REPLICATE_FACT_MAX_TOKENS: 4096
       LLM_PROMPT_VERSION: auction_llm_v10_structured_display
       LLM_FACT_PROMPT_VERSION: auction_facts_v1
       LLM_FACT_CHUNK_CHARS: 10000
       LLM_FACT_MAX_CHUNKS: 3
       PIPELINE_ENRICHMENT_QUEUE_BATCH_SIZE: 4
       LLM_ENABLED: true
-      # Fournisseur des appels de texte et d'image (décision du 22/11/2026 : Claude Haiku 5.5, API d'Anthropic).
-      # Retour arrière sans commit : variables de dépôt LLM_PROVIDER=replicate (réglages REPLICATE_* ci-dessus gardés)
-      # et REPLICATE_DPA_SIGNED=true, cette dernière seulement une fois signé l'accord de sous-traitance avec Replicate.
-      # Sur Vercel, LLM_PROVIDER absent ou de même valeur : le pied des messages de l'agent nomme ce fournisseur.
-      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
-      # Accord de sous-traitance avec Replicate (src/config.py) : variable de dépôt REPLICATE_DPA_SIGNED=true, à poser
-      # seulement une fois l'accord signé ; sans elle, le code refuse Replicate.
-      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
       INFORMATION_AGENT_EVIDENCE_OCR_ENABLED: "true"
       INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED: "true"
       INFORMATION_AGENT_EVIDENCE_VISION_ENABLED: "true"
@@ -300,9 +271,6 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SOURCE_FETCH_RELAY_TOKEN: ${{ secrets.SOURCE_FETCH_RELAY_TOKEN }}
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
-          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
-          REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
           REQUESTED_AUTOMATIC: ${{ inputs.automatic }}
           REQUESTED_PUBLICATION_CHECK: ${{ github.event.inputs.publication_check }}
           REQUESTED_ENRICHMENT_ONLY: ${{ github.event.inputs.enrichment_only }}
@@ -337,10 +305,9 @@ jobs:
           PIPELINE_WATCHDOG_SECONDS: "9600"
           # Clé de l'API Anthropic, donnée à cette seule étape. Le lanceur autonome ne la transmet qu'aux passages qui
           # appellent Claude : la lecture des pièces par Claude (services/data-pipeline/src/document_vision_pass.py,
-          # lot V3b-1 : « off » sans variable de dépôt, aucun champ ouvert sans DOCUMENT_VISION_FIELDS) et, quand
-          # LLM_PROVIDER vaut anthropic, les travailleurs de la file et la lecture IA des pièces. Une exécution
-          # manuelle la garde pour ses appels à Claude, sauf la vérification de publication, qui n'en fait aucun ;
-          # avec LLM_PROVIDER=replicate, elle la retire avant toute autre commande. Aucune commande ne la lit.
+          # lot V3b-1 : « off » sans variable de dépôt, aucun champ ouvert sans DOCUMENT_VISION_FIELDS), les
+          # travailleurs de la file et la lecture IA des pièces. Une exécution manuelle la garde pour ses appels à
+          # Claude, sauf la vérification de publication, qui n'en fait aucun. Aucune commande ne la lit.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DOCUMENT_VISION_MODE: ${{ vars.DOCUMENT_VISION_MODE || 'off' }}
           DOCUMENT_VISION_FIELDS: ${{ vars.DOCUMENT_VISION_FIELDS || '' }}
@@ -358,15 +325,6 @@ jobs:
             bash scripts/allow_source_warning.sh python -m src.autonomous_runner --run-id "$REQUESTED_RUN_ID" "${lane[@]}"
             exit 0
           fi
-          # Exécutions manuelles : la clé ne sert qu'aux appels de texte à Claude. Le fournisseur est lu comme en
-          # Python (src/config.py, llm_provider) : espaces retirés en tête et en fin, minuscules.
-          provider="${LLM_PROVIDER,,}"
-          provider="${provider#"${provider%%[![:space:]]*}"}"
-          provider="${provider%"${provider##*[![:space:]]}"}"
-          if [ "$provider" = "replicate" ]; then
-            unset ANTHROPIC_API_KEY
-          fi
-
           if [ "$REQUESTED_PUBLICATION_CHECK" = "true" ]; then
             unset ANTHROPIC_API_KEY
             python -m src.verify_publication
@@ -523,52 +481,3 @@ jobs:
             services/data-pipeline/data/raw/docling_texts
             services/data-pipeline/data/processed/llm_extractions
           key: immojudis-data-pipeline-${{ runner.os }}-${{ steps.date.outputs.day }}-${{ github.run_id }}
-
-  model-benchmark:
-    # Banc de modèles Replicate : seulement quand Replicate est le fournisseur (retour arrière).
-    if: github.event_name == 'workflow_dispatch' && inputs.model_benchmark && vars.LLM_PROVIDER == 'replicate'
-    name: Compare Replicate models
-    runs-on: ubuntu-24.04
-    # Secrets de production : lus dans l'environnement Production, restreint à main (audit du 16/11/2026).
-    environment: Production
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: services/data-pipeline
-    env:
-      # Banc propre à Replicate : scripts/benchmark_replicate_models.py appelle Replicate directement et ne lit pas
-      # LLM_PROVIDER. Le code le refuse sans accord de sous-traitance signé (variable de dépôt REPLICATE_DPA_SIGNED).
-      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
-      LLM_ENABLED: true
-      APP_ENV: benchmark
-      PYTHONUNBUFFERED: "1"
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: services/data-pipeline/.python-version
-          cache: pip
-          cache-dependency-path: services/data-pipeline/requirements.lock
-
-      - name: Install pipeline dependencies
-        run: python -m pip install --require-hashes -r requirements.lock
-
-      - name: Compare existing and candidate models
-        env:
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
-          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
-          REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
-        run: python -m scripts.benchmark_replicate_models --output model-benchmark.json
-
-      - name: Save model comparison
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: replicate-model-benchmark
-          path: services/data-pipeline/model-benchmark.json
-          if-no-files-found: warn

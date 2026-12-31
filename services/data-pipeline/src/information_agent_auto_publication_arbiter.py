@@ -56,7 +56,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from src.citation_grounding import grounded_span
-from src.config import is_true_value, llm_provider, load_settings
+from src.config import is_true_value, load_settings
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
 from src.information_agent_evidence_annexes import page_excluded_from_piece, source_page_in_pv_or_lease
 from src.information_agent_evidence_model import stored_page_text
@@ -364,19 +364,15 @@ def arbitrate(
 
 
 def configured_generate_json() -> tuple[Callable[[str, str], Mapping[str, object]] | None, str]:
-    """Le client du fournisseur configuré, réglé comme la lecture des réponses (un seul essai, effort « xhigh ») ; ``None``
-    si le fournisseur n'est pas configuré (clé absente)."""
-    from src.enrichment.anthropic_reader import AnthropicTextClient
+    """Le client du modèle, réglé comme la lecture des réponses (un seul essai, effort « xhigh ») ; ``None``
+    si la clé est absente."""
     from src.enrichment.llm_client import create_llm_client
 
     client = create_llm_client()
     if not client.is_available():
         return None, str(client.model or "unknown").lower()
-    if isinstance(client, AnthropicTextClient):
-        _bound_claude_for_agent(client)
-    else:
-        client.max_retries = 0
-    generate_json = getattr(client, "generate_json_once", client.generate_json)
+    _bound_claude_for_agent(client)
+    generate_json = client.generate_json_once
     return generate_json, str(client.model or "unknown").lower()
 
 
@@ -684,7 +680,7 @@ def run_arbitration_pass(
         # La réponse n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé (pied sans
         # prestataire enregistré : lu par le prestataire actuel, décision du 01/12/2026 ; footer_allows_provider).
         footer_provider = fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"]))
-        if not footer_allows_provider(footer_provider, llm_provider()):
+        if not footer_allows_provider(footer_provider):
             verdict = ArbiterVerdict("unavailable", error_code="AI_PROVIDER_MISMATCH")
         elif from_attachment and attachment is None:
             # Page source ou citation introuvable : rien à juger, le fait reste en relecture humaine.
@@ -1034,7 +1030,7 @@ def _structural_blocks(
         "property_type_unknown": sale.get("property_type") not in AUTO_PUBLICATION_CLOSED_LISTS.property_types,
         "message_not_fully_read": not message_fully_read(client, base_url, key, str(fact["message_id"])),
         "ai_provider_mismatch": not footer_allows_provider(
-            fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"])), llm_provider()
+            fetch_footer_ai_provider(client, base_url, key, str(fact["case_id"]))
         ),
     }
     return tuple(code for code in DRY_RUN_BLOCK_CODES if checks[code])

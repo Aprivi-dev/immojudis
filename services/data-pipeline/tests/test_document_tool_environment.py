@@ -14,7 +14,6 @@ from src import pdf_enrichment, pdf_word_documents
 
 SECRETS = {
     "ANTHROPIC_API_KEY": "test-key-never-shown",
-    "REPLICATE_API_TOKEN": "test-token-never-shown",
     "SUPABASE_SERVICE_ROLE_KEY": "test-service-role",
     "SUPABASE_URL": "https://example.supabase.co",
     "SUPABASE_DB_URL": "postgresql://user:secret@example.test/db",

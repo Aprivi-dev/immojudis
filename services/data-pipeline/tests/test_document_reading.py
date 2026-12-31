@@ -857,34 +857,27 @@ def test_the_reading_sends_its_prediction_within_its_own_90_second_budget(monkey
 
     La lecture se donne 90 s : chacune échouait (LLMTaskDeadlineExceeded) avant le moindre envoi.
     """
-    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
-    import httpx
+    from types import SimpleNamespace
 
-    from src.enrichment import llm_client
+    from src.enrichment import anthropic_reader
 
     quote = "Le logement est occupé par un locataire depuis le 1er mars 2021."
-    posts: list[object] = []
+    sent: list[dict[str, object]] = []
 
-    def post(*args: object, **kwargs: object) -> httpx.Response:
-        posts.append(kwargs)
+    def create(**kwargs: object) -> object:
+        sent.append(kwargs)
         answer = {"points": [{"theme": "occupation", "importance": "attention", "title": "Bien loué",
                               "document": "D1", "page": 1, "quote": quote}]}
-        return httpx.Response(
-            201,
-            json={"id": "p-1", "status": "succeeded", "output": json.dumps(answer, ensure_ascii=False),
-                  "urls": {"get": "https://api.replicate.com/v1/predictions/p-1"}},
-            request=httpx.Request("POST", "https://api.replicate.com/v1/predictions"),
+        return SimpleNamespace(
+            id="msg", stop_reason="end_turn",
+            content=[SimpleNamespace(type="text", text=json.dumps(answer, ensure_ascii=False))],
+            usage=SimpleNamespace(input_tokens=500, output_tokens=300),
         )
 
-    monkeypatch.setattr(llm_client.httpx, "post", post)
-    monkeypatch.setattr(llm_client, "reserve_llm_request", lambda **kwargs: "r-1")
-    monkeypatch.setattr(llm_client, "reserve_prediction", lambda model, **kwargs: None)
-    monkeypatch.setattr(llm_client, "record_llm_request", lambda *args, **kwargs: None)
-    monkeypatch.setattr(llm_client, "record_prediction", lambda *args, **kwargs: None)
-    monkeypatch.setattr(llm_client.ReplicateClient, "_record_usage", lambda self, *args, **kwargs: None)
-    client = llm_client.ReplicateClient(
-        api_token="token", model="qwen/qwen3-7-plus", min_interval_seconds=0, max_retries=0,
-        wait_seconds=60, timeout_seconds=180,
+    for name in ("reserve_llm_request", "record_llm_request_ceiling", "record_llm_request", "record_prediction"):
+        monkeypatch.setattr(anthropic_reader, name, lambda *_a, **_kw: "r-1")
+    client = anthropic_reader.AnthropicTextClient(
+        model=anthropic_reader.HAIKU, client=SimpleNamespace(messages=SimpleNamespace(create=create))
     )
     document = reading.ReadingDocument(
         index=1, label="PV descriptif", url=None, document_type="pv_huissier", pages={1: quote + " " + "x" * 60}
@@ -893,7 +886,7 @@ def test_the_reading_sends_its_prediction_within_its_own_90_second_budget(monkey
     result = reading.read_sale_documents([document], generate_json=client.generate_json_once, model="m")
 
     assert (result.status, result.error_code) == ("completed", None)
-    assert len(posts) == 1 and [point["title"] for point in result.points] == ["Bien loué"]
+    assert len(sent) == 1 and [point["title"] for point in result.points] == ["Bien loué"]
 
 
 # 14/11/2026 (D5 to D8, D21): the probes of prompts-llm replayed offline.

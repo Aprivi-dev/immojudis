@@ -176,7 +176,7 @@ def launch(
     public = tmp_path / "public"
     public.mkdir()
     # Restaurés par monkeypatch : l'inventaire vide ou fixe ces variables pour son processus.
-    for key in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL", "REPLICATE_API_TOKEN",
+    for key in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL", "ANTHROPIC_API_KEY",
                 "LLM_ENABLED", "TARGET_DEPARTMENTS"):  # fmt: skip
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("REQUEST_TIMEOUT_SECONDS", "30")

@@ -24,7 +24,6 @@ from src.storage.postgrest_helpers import rest_headers
 
 LOGGER = logging.getLogger(__name__)
 
-RESERVATION_KEY = "__llm_request_reservation_id"
 _RPC_TIMEOUT_SECONDS = 15.0
 _MAX_CONTEXT_VALUE_CHARS = 500
 _CONTEXT_FIELDS = ("sale_id", "job_id", "source_url", "stage", "reason")
@@ -392,35 +391,6 @@ def record_llm_request(
             _finalize_via_rest(settings, payload)
     except Exception as exc:
         LOGGER.warning("Could not persist LLM request telemetry: %s", exc)
-
-
-def finalize_llm_request(
-    reservation_id: str | None,
-    *,
-    status: str,
-    prediction_id: str | None = None,
-    succeeded: bool = False,
-    prompt_chars: int | None = None,
-    system_prompt_chars: int | None = None,
-    output_chars: int | None = None,
-    input_tokens_estimate: int | None = None,
-    output_tokens_estimate: int | None = None,
-    error_message: str | None = None,
-) -> None:
-    """Named alias for callers that prefer an explicit finalization verb."""
-
-    record_llm_request(
-        reservation_id,
-        status=status,
-        prediction_id=prediction_id,
-        succeeded=succeeded,
-        prompt_chars=prompt_chars,
-        system_prompt_chars=system_prompt_chars,
-        output_chars=output_chars,
-        input_tokens_estimate=input_tokens_estimate,
-        output_tokens_estimate=output_tokens_estimate,
-        error_message=error_message,
-    )
 
 
 def record_llm_request_ceiling(reservation_id: str | None, *, input_tokens: int, output_tokens: int) -> None:

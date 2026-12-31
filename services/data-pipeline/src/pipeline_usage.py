@@ -19,6 +19,8 @@ from src.storage.postgrest_helpers import rest_headers
 
 LOGGER = logging.getLogger(__name__)
 
+# Modèles de l'ancien prestataire : plus aucun appel ne les vise. Leurs tarifs restent, jumeaux de ceux de la base, pour
+# les lignes déjà notées dans ``llm_usage_events`` et ``auction_pipeline_usage``.
 PINNED_MODEL = 'zsxkib/qwen2-7b-instruct:5324178307f5ec0239326b429d6b64ae338cd6b51fbe234402a55537a9998ac4'
 RATE_SOURCE = 'https://replicate.com/pricing#hardware; L40S 0.000975 USD/s; checked 2026-09-12'
 TOKEN_PRICES = {
@@ -50,7 +52,7 @@ TOKEN_PRICE_INPUT_LIMITS = {
 }
 
 # Global daily LLM budget shared by the pipeline, backfills and the information
-# agent: every Replicate request is written to llm_usage_events whatever the
+# agent: every model request is written to llm_usage_events whatever the
 # execution mode, so that ledger is the single source of spend.
 # Décision du propriétaire du 29/11/2026 (effort « xhigh ») : 15 euros par jour.
 DEFAULT_LLM_DAILY_BUDGET_EUR = Decimal('15')
@@ -366,36 +368,19 @@ def reserve_prediction(
         raise
 
 
-def _token_counts(prediction: dict, metrics: dict) -> tuple[int, int] | None:
-    counts = []
-    for keys, label in (
-        (('input_token_count', 'token_input_count'), 'Input token count'),
-        (('output_token_count', 'token_output_count'), 'Output token count'),
-    ):
-        value = next((metrics[key] for key in keys if metrics.get(key) is not None), None)
-        if value is None:
-            match = re.search(rf'(?im)^\s*{re.escape(label)}:\s*(\d+)\b', str(prediction.get('logs') or ''))
-            value = int(match.group(1)) if match else None
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-            return None
-        counts.append(int(value))
-    return counts[0], counts[1]
-
-
-def _prediction_cost(model: str, prediction: dict, metrics: dict) -> tuple[Decimal | None, str | None]:
+def _prediction_cost(model: str, metrics: Mapping[str, float]) -> tuple[Decimal | None, str | None]:
     if model == PINNED_MODEL:
         seconds = metrics.get('predict_time')
         return (Decimal(str(seconds)) * Decimal('0.000975') if seconds is not None else None, RATE_SOURCE)
     prices = TOKEN_PRICES.get(model)
     if prices is None:
         return None, None
-    counts = _token_counts(prediction, metrics)
-    if counts is None:
+    if metrics.get('input_token_count') is None or metrics.get('output_token_count') is None:
         return None, prices[2]
-    metrics['input_token_count'], metrics['output_token_count'] = counts
+    input_tokens, output_tokens = int(metrics['input_token_count']), int(metrics['output_token_count'])
     tier = TOKEN_PRICE_INPUT_LIMITS.get(model)
-    input_price, output_price = (tier[1], tier[2]) if tier and counts[0] > tier[0] else (prices[0], prices[1])
-    return (Decimal(counts[0]) * input_price + Decimal(counts[1]) * output_price) / Decimal(1_000_000), prices[2]
+    input_price, output_price = (tier[1], tier[2]) if tier and input_tokens > tier[0] else (prices[0], prices[1])
+    return (Decimal(input_tokens) * input_price + Decimal(output_tokens) * output_price) / Decimal(1_000_000), prices[2]
 
 
 def record_prediction(prediction: dict, *, reservation: str | None = None, model: str | None = None) -> None:
@@ -404,11 +389,10 @@ def record_prediction(prediction: dict, *, reservation: str | None = None, model
         return
     from src.storage.supabase_client import shared_postgres_connection
     metrics = {key:value for key,value in (prediction.get('metrics') or {}).items()
-               if key in {'predict_time','total_time','input_token_count','output_token_count','image_count',
-                          'token_input_count','token_output_count'}
+               if key in {'predict_time','total_time','input_token_count','output_token_count'}
                and isinstance(value,(int,float)) and math.isfinite(value) and value>=0}
     model = model or str(prediction.get('model') or PINNED_MODEL)
-    cost, rate_source = _prediction_cost(model, prediction, metrics)
+    cost, rate_source = _prediction_cost(model, metrics)
     with shared_postgres_connection(str(load_settings()['supabase_db_url'])) as db:
         db.execute("""update public.auction_pipeline_usage set prediction_id=coalesce(%s,prediction_id),
           status=%s,metrics=%s,estimated_usd=case when model=%s then coalesce(%s::numeric,estimated_usd) else estimated_usd end,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { informationAgentAiProvider } from "../src/lib/information-agent-ai-provider";
+import { INFORMATION_AGENT_AI_PROVIDER } from "../src/lib/information-agent-ai-provider";
 import {
   informationAgentAddressOrigin,
   type InformationAgentLegalFooter,
@@ -39,7 +39,7 @@ const legalFooter: InformationAgentLegalFooter = {
   addressOrigin:
     "Votre adresse professionnelle figure dans l’annonce publique de cette vente sur Licitor (https://www.licitor.com/annonce/10/99/72/109972.html), consultée le 14/10/2026.",
   addressOriginUrl: "https://www.licitor.com/annonce/10/99/72/109972.html",
-  aiProvider: { id: "replicate", name: "Replicate", country: "États-Unis" },
+  aiProvider: { id: "anthropic", name: "Anthropic", country: "États-Unis" },
   privacyUrl: "https://immojudis.com/privacy",
   optOutUrl: "https://immojudis.com/api/information-agent/opt-out?e=YUBiLmZy&t=" + "a".repeat(64),
 };
@@ -144,7 +144,7 @@ describe("renderInformationRequestEmail", () => {
     expect(message.text).toContain("Bien cordialement");
   });
 
-  it("nomme dans le pied le prestataire d'IA de la configuration, Anthropic compris", async () => {
+  it("nomme dans le pied le prestataire d'IA qui lit les réponses", async () => {
     const message = await renderInformationRequestEmail({
       subject: "Maison à Bordeaux : précisions sur la vente",
       bodyText,
@@ -153,7 +153,7 @@ describe("renderInformationRequestEmail", () => {
       appUrl: "https://immojudis.com",
       legalFooter: {
         ...legalFooter,
-        aiProvider: informationAgentAiProvider({ LLM_PROVIDER: "anthropic" }),
+        aiProvider: INFORMATION_AGENT_AI_PROVIDER,
       },
     });
 
@@ -161,7 +161,6 @@ describe("renderInformationRequestEmail", () => {
       expect(output).toContain(
         "Anthropic (Anthropic Ireland, Limited, Irlande ; données stockées aux États-Unis), outil d’IA qui aide à lire et classer les réponses.",
       );
-      expect(output).not.toContain("Replicate");
     }
   });
 
@@ -185,7 +184,7 @@ describe("renderInformationRequestEmail", () => {
       expect(output).toContain("Pourquoi ce message");
       expect(output).toContain("la vente Maison — 33000 Bordeaux");
       expect(output).toContain("votre nom, votre fonction, votre adresse professionnelle");
-      expect(output).toContain("Replicate (États-Unis)");
+      expect(output).toContain("Anthropic (États-Unis)");
       expect(output).toContain("12 mois si vous ne répondez pas");
       expect(output).toContain("24 mois après le dernier échange");
       expect(output).toContain("accès, rectification, effacement et limitation");
@@ -400,7 +399,7 @@ describe("textes juridiques du courrier de l'agent d'information : inchangés mo
     "Recherche de l’adresse :",
     "Cette adresse a été retrouvée automatiquement par un outil d’Immojudis à partir d’une page publique (voir l’origine ci-dessus). L’outil ne conserve aucune copie de la page : seuls l’adresse, le lien de la page, la date de relevé et le critère de rapprochement utilisé sont enregistrés. Ce message a été relu et validé par un membre de l’équipe avant son envoi.",
     "Destinataires :",
-    "l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Replicate (États-Unis), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à dpo@immojudis.test ; aucun compte n’est nécessaire.",
+    "l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Anthropic (États-Unis), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à dpo@immojudis.test ; aucun compte n’est nécessaire.",
     "Conservation :",
     "12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez.",
     "Vos droits :",

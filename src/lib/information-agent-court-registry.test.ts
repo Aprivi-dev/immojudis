@@ -834,7 +834,7 @@ describe("délai de 30 jours : levé pour le greffe seulement", () => {
       contactEmail: "contact@immojudis.example",
       saleReference: null,
       addressOrigin: "Origine",
-      aiProvider: { name: "Replicate", country: "États-Unis" },
+      aiProvider: { name: "Anthropic", country: "États-Unis" },
       privacyUrl: "https://immojudis.example/privacy",
       optOutUrl: "https://immojudis.example/opt-out",
     } as unknown as Parameters<typeof informationAgentLegalFooterSections>[0];

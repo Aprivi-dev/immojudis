@@ -605,8 +605,8 @@ const INFORMATION_AGENT_COMPLAINT_STATEMENT =
 export const INFORMATION_AGENT_CNIL_COMPLAINT_URL = "https://www.cnil.fr/fr/plaintes";
 
 /**
- * Destinataires et prestataires (art. 14(1)(e)-(f) RGPD). Le prestataire d'IA vient de la
- * configuration (`informationAgentAiProvider`). Aucun mécanisme de transfert n'est affirmé tant
+ * Destinataires et prestataires (art. 14(1)(e)-(f) RGPD). Le prestataire d'IA est
+ * `INFORMATION_AGENT_AI_PROVIDER`. Aucun mécanisme de transfert n'est affirmé tant
  * qu'il n'est pas vérifié pour chaque prestataire : le destinataire peut le demander.
  */
 function informationAgentRecipientsStatement(

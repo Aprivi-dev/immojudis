@@ -3,14 +3,14 @@
 La production découpe le dossier d'une vente en morceaux de 10 000 caractères (LLM_FACT_CHUNK_CHARS dans
 .github/workflows/data-pipeline.yml). Chaque appel renvoie aussi ~10 500 caractères de règles fixes : des
 morceaux plus grands divisent ce surcoût, mais un morceau long peut faire manquer des faits. Cet essai relance
-l'extraction de N ventes à venir dont les faits sont complets, avec des morceaux de ``--chunk-chars`` et un
-plafond de sortie ``--max-tokens``, fusionne comme le pipeline (``_merge_llm_extractions``) et compare au
-résultat stocké (``raw_payload.llm_fact_extraction``, extrait à 10 000).
+l'extraction de N ventes à venir dont les faits sont complets, avec des morceaux de ``--chunk-chars``, fusionne
+comme le pipeline (``_merge_llm_extractions``) et compare au résultat stocké (``raw_payload.llm_fact_extraction``,
+extrait à 10 000).
 
 LECTURE SEULE sur la base : la connexion est ouverte en lecture seule (``read_only``), aucune vente, aucun
 cache (disque ou base) n'est écrit ; les textes restent en mémoire. Seuls les appels au modèle passent par le
-client du pipeline (``LLM_PROVIDER`` : Claude par défaut, Replicate en retour arrière), avec ses réservations et son
-budget (horaire et quotidien) : ils sont notés dans ``llm_usage_events`` sous l'étape ``facts_trial``.
+client du pipeline, avec ses réservations et son budget (horaire et quotidien) : ils sont notés dans
+``llm_usage_events`` sous l'étape ``facts_trial``.
 
 Plafond dur : ``--max-calls`` prédictions au total (une relance « JSON invalide » compte), et ``--budget-minutes``
 de durée. Au-delà, l'essai s'arrête proprement et rend le rapport des ventes déjà traitées.
@@ -22,7 +22,7 @@ Rapport Markdown sur la sortie standard et dans ``$GITHUB_STEP_SUMMARY`` s'il ex
 des types d'erreur et des signes de comparaison. Jamais une valeur lue, un texte ni l'identifiant d'une vente (les
 ventes sont numérotées dans l'ordre de l'essai).
 
-    python -m scripts.fact_chunk_trial --sales 10 --chunk-chars 25000 --max-tokens 8192 --max-calls 120
+    python -m scripts.fact_chunk_trial --sales 10 --chunk-chars 25000 --max-calls 120
 """
 
 from __future__ import annotations
@@ -34,13 +34,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 PIPELINE_ROOT = Path(__file__).resolve().parents[1]
 if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
-from src.config import ANTHROPIC_PROVIDER, REPLICATE_PROVIDER, fact_fingerprint_model, load_settings, write_step_summary  # noqa: E402
+from src.config import ANTHROPIC_PROVIDER, FACT_FINGERPRINT_MODEL, load_settings, write_step_summary  # noqa: E402
 from src.document_reading_exclusions import (  # noqa: E402
     EXCLUDED_SALE_SQL,
     ReadingExclusionsUnreadable,
@@ -59,7 +59,7 @@ from src.enrichment.extract_structured import (  # noqa: E402
     extract_source_description,
     fact_sections_for_sale,
 )
-from src.enrichment.llm_client import ReplicateClient, _is_gemini_model, _is_qwen_model, create_llm_client  # noqa: E402
+from src.enrichment.llm_client import create_llm_client  # noqa: E402
 from src.enrichment.prompts import SYSTEM_PROMPT, build_user_prompt  # noqa: E402
 from src.llm_requests import (  # noqa: E402
     LLMRequestDeterministicCooldown,
@@ -68,20 +68,17 @@ from src.llm_requests import (  # noqa: E402
 )
 from src.llm_task_deadline import LLMTaskDeadlineExceeded  # noqa: E402
 from src.models import AuctionSale  # noqa: E402
-from src.pipeline_usage import PINNED_MODEL, PipelineBudgetExhausted, _prediction_cost, _token_counts  # noqa: E402
+from src.pipeline_usage import PINNED_MODEL, PipelineBudgetExhausted  # noqa: E402
 from src.public_log import public_log  # noqa: E402
 
 DEFAULT_SALES = 10
 DEFAULT_CHUNK_CHARS = 25_000
-DEFAULT_MAX_TOKENS = 8_192
 DEFAULT_MAX_CALLS = 120
 DEFAULT_BUDGET_MINUTES = 60
 MIN_TOTAL_CHUNKS = 4
 MAX_TOTAL_CHUNKS = 40
 TRIAL_STAGE = "facts_trial"
 TRIAL_REASON = "fact_chunk_trial"
-# A response is counted as cut by the output cap when it used (almost) all of it.
-TRUNCATION_RATIO = 0.98
 # Wait between two attempts when the shared hourly request budget is exhausted.
 HOURLY_WAIT_SECONDS = 300
 
@@ -151,7 +148,7 @@ select {", ".join(f"sale.{column}" for column in SALE_COLUMNS)}, latest.result
 """
 
 # Average production fact call over 30 days (estimates are characters / 4, as recorded by the client).
-# Mesure de référence du fournisseur de l'essai seulement : les jetons de Qwen et de Claude ne se comparent pas.
+# Mesure de référence de Claude seulement : les jetons d'un autre modèle ne se comparent pas.
 USAGE_SQL = """
 select count(*), avg(input_tokens_estimate), avg(output_tokens_estimate)
   from public.llm_usage_events
@@ -179,66 +176,8 @@ class CallUsage:
     error: str | None = None
 
 
-class TrialClient(Protocol):
-    model: str | None
-    calls_made: int
-    usage: list[CallUsage]
-
-    def is_available(self) -> bool: ...
-
-    def generate_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]: ...
-
-
-class MeteredReplicateClient(ReplicateClient):
-    """The pipeline's Replicate client, with a hard call cap and per-call token capture.
-
-    Reservations, hourly and daily budgets and telemetry are those of :class:`ReplicateClient`.
-    """
-
-    def start_meter(self, max_calls: int) -> MeteredReplicateClient:
-        self.max_calls = max(0, int(max_calls))
-        self.calls_made = 0
-        self.usage: list[CallUsage] = []
-        return self
-
-    def _create_prediction(self, prompt: str, system_prompt: str | None = None, **kwargs: Any) -> dict[str, Any]:
-        if self.calls_made >= self.max_calls:
-            raise CallCapReached(f"plafond de {self.max_calls} appels atteint")
-        # Counted before the POST: a call whose outcome is unknown still counts against the cap.
-        self.calls_made += 1
-        return super()._create_prediction(prompt, system_prompt, **kwargs)
-
-    def _record_usage(self, prediction: dict[str, Any], **kwargs: Any) -> None:
-        try:
-            self.usage.append(self._call_usage(prediction, kwargs))
-        finally:
-            # The pipeline telemetry (reservation row, llm_usage_events) is recorded in every case.
-            super()._record_usage(prediction, **kwargs)
-
-    def _call_usage(self, prediction: dict[str, Any], kwargs: Mapping[str, Any]) -> CallUsage:
-        model = str(self.model or "")
-        metrics = dict(prediction.get("metrics") or {}) if isinstance(prediction, dict) else {}
-        counts = _token_counts(prediction, dict(metrics)) if isinstance(prediction, dict) else None
-        cost, _ = _prediction_cost(model, prediction, dict(metrics)) if isinstance(prediction, dict) else (None, None)
-        prompt_chars = int(kwargs.get("prompt_chars") or 0)
-        system_chars = int(kwargs.get("system_prompt_chars") or 0)
-        input_chars = prompt_chars + system_chars if _is_qwen_model(model) or _is_gemini_model(model) else prompt_chars
-        output_tokens = counts[1] if counts else None
-        cap = int(self.fact_max_tokens or self.max_tokens or 0)
-        return CallUsage(
-            succeeded=bool(kwargs.get("succeeded")),
-            input_tokens=counts[0] if counts else None,
-            output_tokens=output_tokens,
-            input_tokens_estimate=round(input_chars / 4),
-            output_tokens_estimate=round(int(kwargs.get("output_chars") or 0) / 4),
-            cost_usd=cost,
-            truncated=bool(cap and output_tokens is not None and output_tokens >= cap * TRUNCATION_RATIO),
-            error=kwargs.get("error_message"),
-        )
-
-
 class MeteredAnthropicClient(AnthropicTextClient):
-    """The pipeline's Anthropic text client, with the same hard call cap and per-call token capture.
+    """The pipeline's text client, with a hard call cap and per-call token capture.
 
     Reservations, hourly and daily budgets and telemetry are those of :class:`AnthropicTextClient`. Its own record
     of each call (``ReaderCall``) is turned into the trial's :class:`CallUsage` in ``usage``.
@@ -282,25 +221,18 @@ class MeteredAnthropicClient(AnthropicTextClient):
                 )
 
 
-def metered_client(max_calls: int, *, fact_max_tokens: int | None = None) -> MeteredReplicateClient | MeteredAnthropicClient:
-    """The trial client of the configured provider (``LLM_PROVIDER``), metered and capped at ``max_calls``.
-
-    ``fact_max_tokens`` is the Replicate answer cap of a fact chunk; Claude's cap includes its adaptive thinking and
-    stays that of the pipeline.
-    """
+def metered_client(max_calls: int) -> MeteredAnthropicClient:
+    """The pipeline's client, metered and capped at ``max_calls``."""
     client = create_llm_client()
-    if isinstance(client, AnthropicTextClient):
-        return MeteredAnthropicClient(
-            model=client.model, max_calls_per_hour=client.max_calls_per_hour, client=client.client
-        ).start_meter(max_calls)
-    return MeteredReplicateClient(fact_max_tokens=fact_max_tokens).start_meter(max_calls)
+    return MeteredAnthropicClient(
+        model=client.model, max_calls_per_hour=client.max_calls_per_hour, client=client.client
+    ).start_meter(max_calls)
 
 
 @dataclass
 class TrialOptions:
     sales: int = DEFAULT_SALES
     chunk_chars: int = DEFAULT_CHUNK_CHARS
-    max_tokens: int = DEFAULT_MAX_TOKENS
     max_calls: int = DEFAULT_MAX_CALLS
     budget_minutes: float = DEFAULT_BUDGET_MINUTES
 
@@ -412,7 +344,7 @@ def _failure_kind(exc: Exception) -> str:
 
 def trial_sale(
     row: Sequence[Any],
-    client: TrialClient,
+    client: MeteredAnthropicClient,
     *,
     options: TrialOptions,
     settings: Mapping[str, Any],
@@ -456,7 +388,7 @@ def trial_sale(
         context_10k = "\n\n".join(chunks_10k)
         result.same_input = stored_key in {
             _fact_input_cache_key(context_10k, model, prompt_version)
-            for model in (fact_fingerprint_model(settings), PINNED_MODEL)
+            for model in (FACT_FINGERPRINT_MODEL, PINNED_MODEL)
         }
     chunks = [chunk for chunk in _pack_fact_sections(sections, chunk_chars=max(3000, options.chunk_chars)) if chunk]
     result.trial_chunks = len(chunks)
@@ -524,7 +456,7 @@ def trial_sale(
 
 def run_trial(
     connection: Any,
-    client: TrialClient,
+    client: MeteredAnthropicClient,
     *,
     options: TrialOptions,
     settings: Mapping[str, Any] | None = None,
@@ -542,8 +474,7 @@ def run_trial(
     report.candidates = len(candidates)
     report.selected = pick_varied(candidates, options.sales)
     try:
-        provider = ANTHROPIC_PROVIDER if isinstance(client, AnthropicTextClient) else REPLICATE_PROVIDER
-        report.usage_10k = tuple(connection.execute(USAGE_SQL, (provider,)).fetchone() or ()) or None  # type: ignore[assignment]
+        report.usage_10k = tuple(connection.execute(USAGE_SQL, (ANTHROPIC_PROVIDER,)).fetchone() or ()) or None  # type: ignore[assignment]
     except Exception:  # noqa: BLE001 - the 10 000 estimate is optional
         report.usage_10k = None
     # Each read ends its (read-only) transaction: none stays open while the model answers.
@@ -611,8 +542,8 @@ def render_report(report: TrialReport) -> str:
     lines = [
         f"## Essai des morceaux de faits : {options.chunk_chars} caractères contre 10 000",
         "",
-        f"- Modèle : `{report.model}` ; plafond de sortie : {options.max_tokens} jetons ; "
-        f"plafond d'appels : {options.max_calls} ; durée maximale : {options.budget_minutes:g} min.",
+        f"- Modèle : `{report.model}` ; plafond d'appels : {options.max_calls} ; "
+        f"durée maximale : {options.budget_minutes:g} min.",
         f"- Ventes candidates (à venir, faits complets, {MIN_TOTAL_CHUNKS} à {MAX_TOTAL_CHUNKS} morceaux à 10 000) : "
         f"{report.candidates} ; retenues : {len(report.selected)} ; traitées : {len(results)} ; "
         f"plus lisibles : {report.unread} ; "
@@ -731,14 +662,12 @@ def parse_args(argv: Sequence[str] | None = None) -> TrialOptions:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sales", type=_bounded_int(1, 50), default=DEFAULT_SALES)
     parser.add_argument("--chunk-chars", type=_bounded_int(3000, 60_000), default=DEFAULT_CHUNK_CHARS)
-    parser.add_argument("--max-tokens", type=_bounded_int(512, 16_384), default=DEFAULT_MAX_TOKENS)
     parser.add_argument("--max-calls", type=_bounded_int(1, 500), default=DEFAULT_MAX_CALLS)
     parser.add_argument("--budget-minutes", type=_bounded_int(1, 170), default=DEFAULT_BUDGET_MINUTES)
     args = parser.parse_args(argv)
     return TrialOptions(
         sales=args.sales,
         chunk_chars=args.chunk_chars,
-        max_tokens=args.max_tokens,
         max_calls=args.max_calls,
         budget_minutes=args.budget_minutes,
     )
@@ -757,10 +686,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not db_url:
         print("SUPABASE_DB_URL est requise (lecture des ventes).", file=sys.stderr)
         return 2
-    client = metered_client(options.max_calls, fact_max_tokens=options.max_tokens)
+    client = metered_client(options.max_calls)
     if not client.is_available():
-        key = "ANTHROPIC_API_KEY" if settings["llm_provider"] == ANTHROPIC_PROVIDER else "REPLICATE_API_TOKEN"
-        print(f"{key} est requise.", file=sys.stderr)
+        print("ANTHROPIC_API_KEY est requise.", file=sys.stderr)
         return 2
     from src.storage.supabase_client import connect
 

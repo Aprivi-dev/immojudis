@@ -26,7 +26,6 @@ from src.document_reading import PRODUCTION_PROFILE, SYSTEM_PROMPT, ReadingProfi
 from src.document_reading_check import checked_check
 
 V5_VERSION = "document_reading_v5"
-V5_MAX_OUTPUT_TOKENS = 4_800
 
 _V4_ANSWER_RULE = "Réponds uniquement par un objet JSON :\n"
 _V4_QUOTE_FIELD = '"document": "D1", "page": 3, "quote": "extrait exact", '
@@ -56,7 +55,6 @@ V5_PROFILE: ReadingProfile = replace(
     PRODUCTION_PROFILE,
     version=V5_VERSION,
     system_prompt=_v5_system_prompt(),
-    max_output_tokens=V5_MAX_OUTPUT_TOKENS,
     check_rule=checked_check,
 )
 

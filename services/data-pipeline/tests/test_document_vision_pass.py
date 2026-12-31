@@ -953,12 +953,9 @@ def test_a_replaced_piece_takes_the_written_values_with_it() -> None:
 # --- Clé de l'API et workflow -----------------------------------------------------------------------------------------
 
 
-def test_only_the_reading_of_the_pieces_gets_the_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_both_readings_of_the_pieces_get_the_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[dict[str, str]] = []
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
-    # Retour arrière des appels de texte sur Replicate ; avec Claude, la lecture IA reçoit aussi la clé
-    # (tests/test_autonomous_execution.py).
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
     monkeypatch.setattr(
         autonomous_runner, "_run_optional_pass", lambda label, command, *, env, timeout: seen.append(env) or 0
     )
@@ -968,8 +965,8 @@ def test_only_the_reading_of_the_pieces_gets_the_api_key(monkeypatch: pytest.Mon
     runner_env = {key: value for key, value in job_env.items() if key != "ANTHROPIC_API_KEY"}
     autonomous_runner._run_document_vision(runner_env)
     autonomous_runner._run_document_reading(runner_env)
-    assert seen[0]["ANTHROPIC_API_KEY"] == "test-key-never-shown"
-    assert "ANTHROPIC_API_KEY" not in seen[1]
+    assert [env["ANTHROPIC_API_KEY"] for env in seen] == ["test-key-never-shown"] * 2
+    assert "ANTHROPIC_API_KEY" not in runner_env
 
 
 def test_workflow_gives_the_key_and_the_settings_to_the_runner_step_only() -> None:
@@ -986,9 +983,8 @@ def test_workflow_gives_the_key_and_the_settings_to_the_runner_step_only() -> No
     runner_step = next(step for step in steps if step.startswith("Run manually requested pipeline"))
     assert key in runner_step and mode in runner_step and fields in runner_step
     assert "python -m src.autonomous_runner" in runner_step
-    # The manual runs of the same step drop the key before any other command when the text calls go to Replicate.
-    assert runner_step.index("unset ANTHROPIC_API_KEY") > runner_step.index("python -m src.autonomous_runner")
-    assert runner_step.index('if [ "$provider" = "replicate" ]; then') < runner_step.index("python -m src.main")
+    # The manual publication check calls no model: it drops the key first.
+    assert runner_step.index("unset ANTHROPIC_API_KEY") < runner_step.index("python -m src.verify_publication")
     # Never read nor shown by a command of the workflow.
     for reading_form in ("$ANTHROPIC_API_KEY", "${ANTHROPIC_API_KEY", "env.ANTHROPIC_API_KEY"):
         assert reading_form not in text

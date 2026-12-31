@@ -27,7 +27,7 @@ from src.photo_mirror import ImageRejected
 SECRETS = {
     "SUPABASE_SERVICE_ROLE_KEY": "service-role-secret-value",
     "SUPABASE_DB_URL": "postgresql://postgres:db-password@db.example.test:5432/postgres",
-    "REPLICATE_API_TOKEN": "r8_replicate-secret",
+    "ANTHROPIC_API_KEY": "anthropic-secret-value",
 }
 
 

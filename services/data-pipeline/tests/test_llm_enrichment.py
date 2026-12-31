@@ -5,7 +5,6 @@ from decimal import Decimal
 import pytest
 
 from src.enrichment import extract_structured as extraction
-from src.enrichment import llm_client as llm_client_module
 from src.enrichment.extract_structured import (
     LLMExtraction,
     enrich_sale_with_llm,
@@ -14,12 +13,7 @@ from src.enrichment.extract_structured import (
     needs_fact_extraction,
 )
 from src.enrichment.llm_client import (
-    LLMClientUnavailable,
     LLMProviderOutputRefused,
-    ReplicateClient,
-    _retry_sleep_seconds,
-    _stringify_output,
-    _user_prompt_for_model,
     parse_json_response,
 )
 from src.enrichment.prompts import (
@@ -53,7 +47,7 @@ def quoted_evidence(user_prompt: str) -> dict[str, dict[str, str | None]]:
     return evidence
 
 
-class FakeReplicateClient:
+class FakeLlmClient:
     calls = 0
 
     def is_available(self) -> bool:
@@ -94,7 +88,7 @@ class FakeReplicateClient:
         }
 
 
-class LowConfidenceClient(FakeReplicateClient):
+class LowConfidenceClient(FakeLlmClient):
     def generate_json(self, system_prompt: str, user_prompt: str):
         payload = super().generate_json(system_prompt, user_prompt)
         payload["confidence"] = {
@@ -107,7 +101,7 @@ class LowConfidenceClient(FakeReplicateClient):
         return payload
 
 
-class InconsistentBedroomsClient(FakeReplicateClient):
+class InconsistentBedroomsClient(FakeLlmClient):
     def generate_json(self, system_prompt: str, user_prompt: str):
         payload = super().generate_json(system_prompt, user_prompt)
         payload["rooms_count"] = 2
@@ -117,7 +111,7 @@ class InconsistentBedroomsClient(FakeReplicateClient):
         return payload
 
 
-class CorroboratedLowConfidenceCountsClient(FakeReplicateClient):
+class CorroboratedLowConfidenceCountsClient(FakeLlmClient):
     def generate_json(self, system_prompt: str, user_prompt: str):
         payload = super().generate_json(system_prompt, user_prompt)
         payload["rooms_count"] = 4
@@ -127,9 +121,9 @@ class CorroboratedLowConfidenceCountsClient(FakeReplicateClient):
         return payload
 
 
-class FailingReplicateClient(FakeReplicateClient):
+class FailingClient(FakeLlmClient):
     def generate_json(self, system_prompt: str, user_prompt: str):
-        raise ValueError("Replicate returned invalid JSON after retry")
+        raise ValueError("invalid JSON from LLM after retry")
 
 
 class StructuredRoomSurfaceClient:
@@ -330,325 +324,6 @@ def test_fact_extraction_selection_requires_current_documentary_gap(monkeypatch)
     assert needs_fact_extraction(sale) is True
 
 
-def test_replicate_client_formats_output_list_and_payload() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="moonshotai/kimi-k2.5",
-        max_tokens=123,
-        temperature=0.6,
-    )
-
-    payload = client._input_payload("system\n\nuser")
-
-    assert "system_prompt" not in payload
-    assert payload["prompt"] == "system\n\nuser"
-    assert payload["max_tokens"] == 123
-    assert payload["temperature"] == 0.6
-    assert payload["top_p"] == 1
-    assert payload["presence_penalty"] == 0
-    assert payload["frequency_penalty"] == 0
-    assert parse_json_response(''.join(['{"surface_m2":', "80}"])) == {"surface_m2": 80}
-    assert _stringify_output(["", "", "{", '"surface_m2"', ":80}"]) == '{"surface_m2":80}'
-
-
-def test_replicate_client_repairs_schema_safe_output_without_retry(monkeypatch) -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="moonshotai/kimi-k2.5",
-        min_interval_seconds=0,
-    )
-    calls = 0
-
-    def fake_create_prediction(prompt: str, system_prompt: str | None = None):
-        nonlocal calls
-        calls += 1
-        return {"id": "prediction-test"}
-
-    monkeypatch.setattr(client, "_create_prediction", fake_create_prediction)
-    monkeypatch.setattr(
-        client,
-        "_wait_for_output",
-        lambda prediction: (
-            '{"surface_m2":"91,4 m²", "assets":[null], '
-            '"confidence":{"surface_m2":"0.8", "bad":"n/a"},}'
-        ),
-    )
-
-    payload = client.generate_json("MODE EXTRACTION STRICTE.", "Texte fourni")
-
-    assert calls == 1
-    assert payload == {
-        "surface_m2": 91.4,
-        "assets": [],
-        "confidence": {"surface_m2": 0.8},
-    }
-
-
-def test_replicate_client_rejects_plain_text_for_full_extraction(monkeypatch) -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="moonshotai/kimi-k2.5",
-        min_interval_seconds=0,
-    )
-    outputs = [
-        "Maison de ville comprenant plusieurs niveaux et un jardin.",
-        "Toujours pas un objet JSON valide.",
-    ]
-
-    monkeypatch.setattr(client, "_create_prediction", lambda prompt, system_prompt=None: {"id": "prediction-test"})
-    monkeypatch.setattr(client, "_wait_for_output", lambda prediction: outputs.pop(0))
-
-    with pytest.raises(ValueError, match="Replicate returned invalid JSON after retry"):
-        client.generate_json("MODE EXTRACTION STRICTE.", "Texte fourni")
-
-
-def test_replicate_client_formats_gemini_payload() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="google/gemini-2.5-flash",
-        max_tokens=8192,
-        temperature=0,
-        thinking_budget=0,
-        dynamic_thinking=False,
-    )
-
-    payload = client._input_payload("user prompt", system_prompt="system prompt")
-
-    assert payload["prompt"] == "user prompt"
-    assert payload["system_instruction"] == "system prompt"
-    assert payload["max_output_tokens"] == 8192
-    assert payload["temperature"] == 0
-    assert payload["thinking_budget"] == 0
-    assert payload["dynamic_thinking"] is False
-    assert "max_tokens" not in payload
-    assert "presence_penalty" not in payload
-
-
-def test_replicate_client_uses_gemini_3_thinking_level_without_legacy_fields() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="google/gemini-3.5-flash",
-        max_tokens=8192,
-        temperature=0,
-        thinking_level="low",
-    )
-
-    payload = client._input_payload("user prompt", system_prompt="system prompt")
-
-    assert payload["max_output_tokens"] == 8192
-    assert payload["thinking_level"] == "low"
-    assert "thinking_budget" not in payload
-    assert "dynamic_thinking" not in payload
-
-
-def test_replicate_client_formats_qwen37_payload() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="qwen/qwen3-7-plus",
-        max_tokens=8192,
-        temperature=0,
-    )
-
-    payload = client._input_payload("user prompt", system_prompt="system prompt")
-
-    assert payload == {
-        "prompt": "user prompt",
-        "system_prompt": "system prompt",
-        "max_tokens": 8192,
-        "temperature": 0,
-        "top_p": 0.8,
-        "presence_penalty": 0,
-        "frequency_penalty": 0,
-    }
-
-
-def test_qwen37_vision_payload_is_opt_in_and_uses_documented_image_field() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="qwen/qwen3-7-plus",
-        max_tokens=768,
-        temperature=0,
-    )
-
-    image = "data:image/png;base64,AA=="
-    payload = client._input_payload("describe", system_prompt="vision", image_inputs=[image])
-
-    assert payload["image"] == [image]
-    assert payload["prompt"] == "describe"
-    assert payload["system_prompt"] == "vision"
-
-
-def test_non_vision_model_rejects_image_payload_before_provider_call() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="moonshotai/kimi-k2.5",
-        max_tokens=768,
-    )
-
-    with pytest.raises(LLMClientUnavailable, match="image input contract"):
-        client._input_payload("describe", system_prompt="vision", image_inputs=["data:image/png;base64,AA=="])
-
-
-def test_versioned_qwen_model_rejects_image_payload_without_approved_contract() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="qwen/qwen3-7-plus:version-sha",
-        max_tokens=768,
-    )
-
-    with pytest.raises(LLMClientUnavailable, match="image input contract"):
-        client._input_payload("describe", system_prompt="vision", image_inputs=["data:image/png;base64,AA=="])
-
-
-def test_qwen37_generate_json_with_images_makes_one_bounded_request(monkeypatch) -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="qwen/qwen3-7-plus",
-        max_tokens=768,
-        min_interval_seconds=0,
-    )
-    calls: list[object] = []
-
-    def fake_create_prediction(prompt, system_prompt=None, *, image_inputs=None):
-        calls.append(image_inputs)
-        return {"id": "vision-prediction"}
-
-    monkeypatch.setattr(client, "_create_prediction", fake_create_prediction)
-    monkeypatch.setattr(client, "_wait_for_output", lambda _prediction: '{"description":"Une fenêtre visible"}')
-    monkeypatch.setattr(client, "_record_usage", lambda *args, **kwargs: None)
-
-    result = client.generate_json_with_images(
-        "MODE OBSERVATION PHOTO STRICTE",
-        "Observe seulement.",
-        ["data:image/png;base64,AA=="],
-    )
-
-    assert result == {"description": "Une fenêtre visible"}
-    assert calls == [["data:image/png;base64,AA=="]]
-
-
-def test_qwen37_keeps_system_and_user_prompts_separate() -> None:
-    prompt = _user_prompt_for_model(
-        "qwen/qwen3-7-plus",
-        "system prompt unique marker",
-        "user prompt",
-    )
-
-    assert prompt.startswith("user prompt")
-    assert "system prompt unique marker" not in prompt
-    assert "objet JSON valide" in prompt
-
-
-def test_replicate_client_formats_qwen2_7b_instruct_payload() -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model=(
-            "zsxkib/qwen2-7b-instruct:"
-            "5324178307f5ec0239326b429d6b64ae338cd6b51fbe234402a55537a9998ac4"
-        ),
-        max_tokens=512,
-        temperature=0,
-    )
-
-    payload = client._input_payload("user prompt", system_prompt="system prompt")
-
-    assert payload == {
-        "prompt": "user prompt",
-        "system_prompt": "system prompt",
-        "model_type": "Qwen2-7B-Instruct",
-        "max_new_tokens": 512,
-        "temperature": 0.1,
-        "top_k": 1,
-        "top_p": 1,
-        "repetition_penalty": 1,
-    }
-
-
-def test_replicate_client_uses_pinned_predictions_endpoint_for_qwen2_7b(monkeypatch) -> None:
-    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
-    model = (
-        "zsxkib/qwen2-7b-instruct:"
-        "5324178307f5ec0239326b429d6b64ae338cd6b51fbe234402a55537a9998ac4"
-    )
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model=model,
-        min_interval_seconds=0,
-    )
-    captured: dict[str, object] = {}
-
-    class FakeResponse:
-        def json(self):
-            return {
-                "id": "prediction-test",
-                "status": "starting",
-                "urls": {"get": "https://api.replicate.com/v1/predictions/prediction-test"},
-            }
-
-    def fake_post(endpoint, *, headers, payload):
-        captured["endpoint"] = endpoint
-        captured["headers"] = headers
-        captured["payload"] = payload
-        return FakeResponse()
-
-    monkeypatch.setattr(client, "_post_with_retries", fake_post)
-
-    prediction = client._create_prediction("user prompt", system_prompt="system prompt")
-
-    assert prediction["id"] == "prediction-test"
-    assert captured["endpoint"] == "https://api.replicate.com/v1/predictions"
-    assert captured["payload"]["version"] == model
-    assert captured["payload"]["input"]["model_type"] == "Qwen2-7B-Instruct"
-
-
-def test_replicate_rate_limit_tracks_prediction_starts(monkeypatch) -> None:
-    client = ReplicateClient(
-        api_token="replicate-token-test",
-        model="google/gemini-2.5-flash",
-        min_interval_seconds=10,
-    )
-    now = {"value": 100.0}
-    sleeps: list[float] = []
-
-    monkeypatch.setattr(llm_client_module, "_LAST_REPLICATE_REQUEST_AT", 0.0)
-    monkeypatch.setattr(llm_client_module.time, "monotonic", lambda: now["value"])
-
-    def fake_sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        now["value"] += seconds
-
-    monkeypatch.setattr(llm_client_module.time, "sleep", fake_sleep)
-
-    client._respect_min_interval()
-    now["value"] += 5
-    client._mark_request_finished()
-    client._respect_min_interval()
-
-    assert sleeps == [5]
-    assert llm_client_module._LAST_REPLICATE_REQUEST_AT == 110.0
-
-
-def test_replicate_retry_sleep_uses_retry_after_header() -> None:
-    class Response:
-        status_code = 503
-        headers = {"Retry-After": "7"}
-
-    assert _retry_sleep_seconds(3, Response(), backoff_seconds=20, max_sleep_seconds=180) == 7
-
-
-def test_replicate_retry_sleep_keeps_429_backoff_conservative() -> None:
-    class Response:
-        status_code = 429
-        headers = {"Retry-After": "1"}
-
-    assert _retry_sleep_seconds(1, Response(), backoff_seconds=20, max_sleep_seconds=180) == 20
-
-
-def test_replicate_retry_sleep_uses_capped_exponential_backoff() -> None:
-    assert _retry_sleep_seconds(1, None, backoff_seconds=20, max_sleep_seconds=50) == 20
-    assert _retry_sleep_seconds(3, None, backoff_seconds=20, max_sleep_seconds=50) == 50
-
-
 def test_llm_extraction_validates_values_and_confidence() -> None:
     extraction = LLMExtraction.model_validate(
         {
@@ -742,7 +417,7 @@ def test_enrich_sale_with_llm_uses_cached_pdf_text_and_preserves_reliable_fields
         encoding="utf-8",
     )
 
-    stats = enrich_sale_with_llm(sale, client=FakeReplicateClient(), output_dir=out_dir)
+    stats = enrich_sale_with_llm(sale, client=FakeLlmClient(), output_dir=out_dir)
 
     assert stats.analyzed == 1
     assert stats.valid_json == 1
@@ -755,7 +430,7 @@ def test_enrich_sale_with_llm_uses_cached_pdf_text_and_preserves_reliable_fields
     assert "llm_extraction" in sale.raw_payload
     assert (out_dir / f"{sale_storage_id(sale)}.json").exists()
 
-    second_stats = enrich_sale_with_llm(sale, client=(stats_client := FakeReplicateClient()), output_dir=out_dir)
+    second_stats = enrich_sale_with_llm(sale, client=(stats_client := FakeLlmClient()), output_dir=out_dir)
     assert second_stats.valid_json == 1
     assert stats_client.calls == 0
 
@@ -786,7 +461,7 @@ def test_enrich_sale_with_llm_writes_no_display_description_without_source_descr
         encoding="utf-8",
     )
 
-    stats = enrich_sale_with_llm(sale, client=FakeReplicateClient(), output_dir=tmp_path / "out")
+    stats = enrich_sale_with_llm(sale, client=FakeLlmClient(), output_dir=tmp_path / "out")
 
     assert stats.valid_json == 1
     assert "source_description" not in sale.raw_payload
@@ -856,7 +531,7 @@ def test_enrich_sale_with_llm_can_replace_unreliable_other_property_type(tmp_pat
         encoding="utf-8",
     )
 
-    enrich_sale_with_llm(sale, client=FakeReplicateClient(), output_dir=tmp_path / "out")
+    enrich_sale_with_llm(sale, client=FakeLlmClient(), output_dir=tmp_path / "out")
 
     assert sale.property_type == "house"
 
@@ -950,7 +625,7 @@ def test_enrich_sale_with_llm_records_failure_context(tmp_path, monkeypatch) -> 
         encoding="utf-8",
     )
 
-    stats = enrich_sale_with_llm(sale, client=FailingReplicateClient(), output_dir=tmp_path / "out")
+    stats = enrich_sale_with_llm(sale, client=FailingClient(), output_dir=tmp_path / "out")
 
     assert stats.errors == 1
     assert stats.error_messages

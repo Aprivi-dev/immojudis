@@ -1,4 +1,4 @@
-"""Le client de texte et d'image Anthropic (``LLM_PROVIDER=anthropic``), contre un faux client du SDK.
+"""Le client de texte et d'image Anthropic, contre un faux client du SDK.
 
 Aucun appel réseau, aucun appel payant : le faux client note les requêtes et rend des réponses fabriquées.
 """
@@ -28,7 +28,6 @@ from src.enrichment.llm_client import (
     JSON_RETRY_INSTRUCTION,
     LLMClientUnavailable,
     LLMProviderOutputRefused,
-    ReplicateClient,
     create_llm_client,
 )
 from src.llm_requests import LLMRequestTransportAmbiguous
@@ -123,7 +122,7 @@ def test_text_call_uses_adaptive_thinking_explicit_effort_and_no_sampling_parame
     assert sent["max_tokens"] == 32_000
     for forbidden in ("temperature", "top_p", "top_k", "budget_tokens"):
         assert forbidden not in sent and forbidden not in sent["thinking"]
-    # One user turn, no prefilled assistant turn; the JSON reminder of the Replicate prompts ends it.
+    # One user turn, no prefilled assistant turn; the JSON reminder ends it.
     assert [turn["role"] for turn in sent["messages"]] == ["user"]
     assert sent["messages"][0]["content"] == [{"type": "text", "text": f"question{JSON_FINAL_REMINDER}"}]
     # The call is bounded by a timeout; a short text is never counted by the API.
@@ -319,7 +318,6 @@ def test_invalid_images_are_refused_before_any_reservation(ledger: dict[str, lis
 
 def test_without_a_key_the_client_exists_but_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("LLM_PROVIDER", raising=False)
 
     client = create_llm_client()
 
@@ -347,17 +345,10 @@ def test_a_single_call_budget_bounds_the_request_timeout(ledger: dict[str, list[
     assert 0 < messages.created[0]["timeout"] <= 25
 
 
-# --- Réglage du fournisseur -------------------------------------------------------------------------------------------
+# --- Réglage du modèle -------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [None, "", "  ", "anthropic", " Anthropic "])
-def test_anthropic_is_the_default_provider_and_the_model_comes_from_its_setting(
-    monkeypatch: pytest.MonkeyPatch, value: str | None
-) -> None:
-    if value is None:
-        monkeypatch.delenv("LLM_PROVIDER", raising=False)
-    else:
-        monkeypatch.setenv("LLM_PROVIDER", value)
+def test_the_model_comes_from_its_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_TEXT_MODEL", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
 
@@ -369,22 +360,6 @@ def test_anthropic_is_the_default_provider_and_the_model_comes_from_its_setting(
 
     monkeypatch.setenv("ANTHROPIC_TEXT_MODEL", "claude-sonnet-5-5")
     assert create_llm_client().model == "claude-sonnet-5-5"
-
-
-def test_replicate_rollback_keeps_the_replicate_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
-    monkeypatch.setenv("LLM_PROVIDER", " Replicate ")
-    monkeypatch.delenv("REPLICATE_MODEL", raising=False)
-
-    client = create_llm_client()
-
-    assert type(client) is ReplicateClient and client.model == "qwen/qwen3-7-plus"
-
-
-def test_an_unknown_provider_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LLM_PROVIDER", "openai")
-    with pytest.raises(LLMClientUnavailable, match="openai"):
-        create_llm_client()
 
 
 # --- Aucun fichier déposé chez Anthropic, aucun service annexe (politique de confidentialité) ------------------------

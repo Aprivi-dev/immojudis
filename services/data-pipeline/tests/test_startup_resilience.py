@@ -859,7 +859,7 @@ def test_the_run_is_closed_only_by_the_modes_that_would_have_executed_it() -> No
     first_branch = re.search(r'if \[ "\$REQUESTED_([A-Z_]+)" = "true" \]', pipeline)
     assert first_branch is not None and first_branch.group(1) == "AUTOMATIC"
     own_group = set(re.findall(r"inputs\.([a-z_]+) && 'immojudis-", workflow.split("concurrency:", 1)[1].split("jobs:", 1)[0]))
-    assert own_group - {"model_benchmark"} <= without_run_id
+    assert own_group <= without_run_id
 
 
 def test_steps_that_need_python_dependencies_are_skipped_when_they_are_not_installed() -> None:

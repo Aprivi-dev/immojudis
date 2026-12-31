@@ -12,7 +12,6 @@ def _settings() -> dict[str, object]:
     return {
         "llm_enabled": True,
         "llm_prompt_version": "test-prompt",
-        "replicate_model": "test-model",
         "pipeline_llm_workers": 1,
     }
 
