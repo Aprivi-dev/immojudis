@@ -32,7 +32,7 @@ export const ONBOARDING_SUBJECT = `Votre compte ${EMAIL_BRAND_NAME} comprend le 
  * `onboarding-email.test.ts` vérifie que les deux restent identiques.
  */
 export const ONBOARDING_UNLOCK_RETURNED_TEXT =
-  "Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2).";
+  "Il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu (conditions générales, article 2).";
 
 /** La raison d'envoi, au pied du message : ce qui en fait un message de service. */
 export const ONBOARDING_REASON = `Message unique de prise en main de votre compte ${EMAIL_BRAND_NAME}.`;

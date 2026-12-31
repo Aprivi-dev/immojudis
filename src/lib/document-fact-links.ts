@@ -1,5 +1,5 @@
 /**
- * Liens des mentions « relevée automatiquement » vers les pièces (lot V3b-2). Module de la fiche des comptes seule
+ * Liens des mentions « relevée par un modèle d’IA » vers les pièces (lot V3b-2). Module de la fiche des comptes seule
  * (la fiche publique ne sert pas les pièces) : il reste hors du JavaScript initial de la page.
  */
 

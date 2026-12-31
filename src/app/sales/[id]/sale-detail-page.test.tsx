@@ -125,7 +125,7 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
   SaleAutoUnlockNotice: () => (
     <div role="status">
       L’analyse complète de cette vente est ouverte : la première dont vous ouvrez la fiche. Il vous
-      est rendu si la vente est retirée
+      est rendu si la vente est retirée ou annulée
     </div>
   ),
   AnalysisSaleDetailView: ({
@@ -1117,7 +1117,7 @@ describe("déblocage automatique de la première vente ouverte", () => {
     const notice = await screen.findByRole("status");
     expect(notice.textContent).toContain("L’analyse complète de cette vente est ouverte");
     expect(notice.textContent).toContain("la première dont vous ouvrez la fiche");
-    expect(notice.textContent).toContain("Il vous est rendu si la vente est retirée");
+    expect(notice.textContent).toContain("Il vous est rendu si la vente est retirée ou annulée");
   });
 
   it("n'affiche jamais le bouton de déblocage pendant que le déblocage automatique est en cours", async () => {

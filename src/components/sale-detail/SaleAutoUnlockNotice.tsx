@@ -14,9 +14,9 @@ export function SaleAutoUnlockNotice() {
       <p className="font-medium">L’analyse complète de cette vente est ouverte</p>
       <p>
         Votre compte gratuit comprend le déblocage d’une vente : il s’est appliqué à celle-ci, la
-        première dont vous ouvrez la fiche. Il vous est rendu si la vente est retirée avant d’avoir
-        lieu (conditions générales, article 2). Le déblocage est enregistré sur votre compte (vente
-        et date).{" "}
+        première dont vous ouvrez la fiche. Il vous est rendu si la vente est retirée ou annulée
+        avant d’avoir lieu (conditions générales, article 2). Le déblocage est enregistré sur votre
+        compte (vente et date).{" "}
         <Link href="/privacy" className="font-semibold underline underline-offset-4">
           Politique de confidentialité
         </Link>

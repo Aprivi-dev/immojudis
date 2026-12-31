@@ -75,7 +75,8 @@ export default function Page() {
 
         <p className="max-w-[80ch] border-t border-rule px-(--page-gutter) py-8 text-note leading-relaxed text-ink-soft">
           Ces étapes décrivent la démarche en général : seules les pièces officielles de chaque
-          vente font foi&nbsp;; pour une vente précise, seul un avocat peut vous conseiller.
+          vente font foi&nbsp;; pour une vente précise, seuls un avocat ou un notaire peuvent vous
+          conseiller.
         </p>
       </main>
     </>

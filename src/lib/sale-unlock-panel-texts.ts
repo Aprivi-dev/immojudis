@@ -16,7 +16,7 @@ export const UNLOCK_CHOICE_TEXT =
  * rendu. Les offres et les conditions générales (article 2) disent qu'il est définitif.
  */
 export const UNLOCK_CONFIRMATION_TEXT =
-  "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2).";
+  "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu (conditions générales, article 2).";
 
 /**
  * Comment ouvrir la vente affichée quand le déblocage a servi ailleurs. `analysisOpen` : la

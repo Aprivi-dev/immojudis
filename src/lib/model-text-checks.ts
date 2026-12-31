@@ -442,7 +442,7 @@ export function unsafeModelText(displayed: string): UnsafeModelText | null {
 
 /** La seule formule où le site emploie « conseiller ». */
 const ALLOWED_ADVICE = unicodeWordBoundaries(
-  /\bseul\s+un\s+avocat\s+peut\s+vous\s+conseiller\b/giu,
+  /\bseuls?\s+un\s+avocat\s+(?:ou\s+un\s+notaire\s+peuvent|peut)\s+vous\s+conseiller\b/giu,
 );
 /** « Conseil » qui nomme une institution ou l'avocat d'une partie, pas un avis donné au lecteur. */
 const INSTITUTION_COUNSEL = unicodeWordBoundaries(

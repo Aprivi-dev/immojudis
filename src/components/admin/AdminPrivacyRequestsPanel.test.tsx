@@ -258,7 +258,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
   it.each([
     [
       "within_margin",
-      "dans les 24 heures qui suivent ce dernier jour, à vérifier (fuseau horaire du client).",
+      "dans les 24 heures qui suivent ce dernier jour : dans le délai si, chez le client (outre-mer compris), ce jour n’était pas fini.",
     ],
     ["late", "après ce dernier jour, à vérifier."],
   ])(

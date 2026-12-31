@@ -57,6 +57,7 @@ export function reportDocument(
         acquisitionCosts: asRecord(reading.opportunity.acquisitionCosts),
         announcedGuarantee: announcedGuarantee(reading),
         worksNote: worksNotDeductedNote(reading.analysis, reading.ceiling),
+        occupancy: asRecord(reading.analysis.occupancyAnalysis),
         documentsCount: reading.analysis.documentsCount,
       }),
     ],

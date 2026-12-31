@@ -14,7 +14,7 @@ describe("bandeau du déblocage automatique", () => {
       "Votre compte gratuit comprend le déblocage d’une vente : il s’est appliqué à celle-ci, la première dont vous ouvrez la fiche.",
     );
     expect(text).toContain(
-      "Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2).",
+      "Il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu (conditions générales, article 2).",
     );
     expect(text).toContain("Le déblocage est enregistré sur votre compte (vente et date).");
     expect(

@@ -3,7 +3,7 @@ import styles from "./DocumentFactSourceNote.module.css";
 
 /**
  * Mention des valeurs d'un bloc de la fiche relevées automatiquement dans les pièces (lot V3b-2) : une phrase par
- * pièce et par page (« Surface relevée automatiquement dans la pièce « Cahier des conditions », page 12. »). La
+ * pièce et par page (« Surface relevée par un modèle d’IA dans la pièce « Cahier des conditions », page 12. »). La
  * pièce devient un lien vers le PDF, ouvert à la page citée, seulement quand `links` en donne un : la fiche des
  * comptes les calcule (`useDocumentFactLinks`) pour les pièces que sa vue sert déjà ; la fiche publique n'en a pas.
  * Rien quand aucune valeur affichée ne vient de cette lecture (la règle est `documentSourceForDisplayedValue`).

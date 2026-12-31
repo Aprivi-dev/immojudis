@@ -173,12 +173,12 @@ describe("email de l'alerte de résultat", () => {
     expect(message.text).toContain(
       "Retrouvez cette vente dans « Mes ventes », rubrique « Ventes passées ».",
     );
-    expect(message.text).toContain("Seul un avocat peut vous conseiller.");
+    expect(message.text).toContain("Seuls un avocat ou un notaire peuvent vous conseiller.");
   });
 
   it("renvoie à un avocat dans la mention de bas d'email, sans « avant tout déplacement »", () => {
     const disclaimer =
-      "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller.";
+      "Ces informations viennent des annonces collectées et peuvent évoluer. Seuls un avocat ou un notaire peuvent vous conseiller.";
     const message = build([item("result_known", { surenchere: window() }), item("withdrawn")]);
     expect(message.text).toContain(`\n${disclaimer}\n`);
     expect(message.html).toContain(`>${disclaimer}</p>`);

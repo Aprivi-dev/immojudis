@@ -173,6 +173,7 @@ describe("modelTextRejection", () => {
       "Le bail se poursuivrait avec l’acquéreur.",
       "Le dépôt de garantie est de 650 €.",
       "Seul un avocat peut vous conseiller sur ce bail.",
+      "Seuls un avocat ou un notaire peuvent vous conseiller sur ce bail.",
       "Le conseil syndical a voté des travaux.",
       "Le conseil municipal a exercé son droit.",
       "Le Conseil d'État a rejeté le recours.",
