@@ -55,7 +55,10 @@ export function LawyerReferralButton({
     staleTime: 0,
     retry: false,
   });
-  const recipientReady = recipientQuery.isSuccess && !recipientQuery.isFetching;
+  const recipient =
+    recipientQuery.isSuccess && !recipientQuery.isFetching
+      ? recipientQuery.data.recipient
+      : undefined;
 
   const referralLocked = entitlementsData?.plan.features.lawyerReferrals === "locked";
   const latestRequest = referralData?.requests[0] ?? null;
@@ -93,7 +96,12 @@ export function LawyerReferralButton({
     setBusy(true);
     try {
       const response = await requestLawyerReferral({
-        data: { saleId, lawyerId: requestedLawyerId, dataSharingConfirmed: true },
+        data: {
+          saleId,
+          lawyerId: requestedLawyerId,
+          shownLawyerId: recipient?.id,
+          dataSharingConfirmed: true,
+        },
       });
       setConfirming(false);
       setConsent(false);
@@ -139,7 +147,7 @@ export function LawyerReferralButton({
         <LawyerReferralRecap
           consent={consent}
           busy={busy}
-          recipient={recipientReady ? recipientQuery.data.recipient : undefined}
+          recipient={recipient}
           recipientError={
             recipientQuery.isError ? userMessage(recipientQuery.error, "Avocat indisponible") : null
           }
@@ -258,9 +266,9 @@ function RecipientDisclosure({
       <p className="mt-2">
         <span className="font-semibold text-brand-navy">Avocat destinataire : aucun.</span> Aucun
         avocat n'est désigné automatiquement pour cette vente. L'équipe Immojudis examine votre
-        demande et ne peut la transmettre qu'à un avocat référencé du barreau compétent bénéficiant
-        d'une mise en avant payante (ou en période d'essai) ; elle reste sans suite si aucun n'est
-        disponible. L'avocat désigné apparaît ensuite dans le suivi de votre demande.
+        demande et ne peut la transmettre qu'à un avocat référencé du barreau compétent ; elle reste
+        sans suite si aucun n'est disponible. L'avocat désigné apparaît ensuite dans le suivi de
+        votre demande.
       </p>
     );
   }

@@ -17266,6 +17266,10 @@ export type Database = {
         Args: { p_mission_id: string };
         Returns: undefined;
       };
+      next_lawyer_for_referral: {
+        Args: { p_lawyer_ids: string[] };
+        Returns: string | null;
+      };
       observe_autonomous_pipeline: { Args: { p_now?: string }; Returns: Json };
       oppose_auction_fact_claim: {
         Args: { p_claim_id: string; p_reason_code?: string };

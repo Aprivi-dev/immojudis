@@ -263,6 +263,11 @@ function DirectoryLayout({
             Aucune note, aucun avis ni critère de qualité n'entre dans ce classement.
           </p>
           <p>
+            Une mise en avant ne donne aucune priorité sur les demandes de mise en relation : votre
+            demande va à l'avocat que vous choisissez ; sans choix de votre part, elle est attribuée
+            à tour de rôle parmi les avocats référencés par Immojudis dans ce barreau.
+          </p>
+          <p>
             Une mise en avant, payante ou en période d'essai, ne constitue ni une notation, ni une
             recommandation juridique, ni une garantie de résultat. Vérifiez directement auprès de
             l'avocat sa disponibilité et les conditions de son intervention.
@@ -671,7 +676,7 @@ function LawyerRow({
       </div>
 
       <div className="flex flex-wrap content-start items-start gap-x-6 lg:flex-col lg:items-start">
-        {sponsored && saleId ? (
+        {lawyer.source === "immojudis" && saleId ? (
           <LawyerReferralButton
             saleId={saleId}
             requestedLawyerId={lawyer.id}

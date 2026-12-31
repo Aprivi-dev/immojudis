@@ -108,7 +108,10 @@ describe("LawyerReferralButton", () => {
 
     await waitFor(() => expect(recap.textContent).toContain("Avocat destinataire : aucun."));
     expect(recap.textContent).toContain("Aucun avocat n'est désigné automatiquement");
-    expect(recap.textContent).toContain("mise en avant payante (ou en période d'essai)");
+    expect(recap.textContent).toContain(
+      "ne peut la transmettre qu'à un avocat référencé du barreau compétent ;",
+    );
+    expect(recap.textContent).not.toContain("mise en avant");
   });
 
   it("n'autorise le consentement qu'une fois le destinataire connu", async () => {
@@ -129,6 +132,20 @@ describe("LawyerReferralButton", () => {
     await waitFor(() => expect(checkbox.disabled).toBe(false));
     fireEvent.click(checkbox);
     expect(send.disabled).toBe(false);
+
+    // La demande nomme l'avocat montré : le tour de rôle peut avancer avant l'envoi.
+    mocks.requestLawyerReferral.mockResolvedValue({ matchedLawyer: LAWYER });
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(mocks.requestLawyerReferral).toHaveBeenCalledWith({
+        data: {
+          saleId: "sale-1",
+          lawyerId: undefined,
+          shownLawyerId: "lawyer-1",
+          dataSharingConfirmed: true,
+        },
+      }),
+    );
   });
 
   it("bloque le consentement si le destinataire ne peut pas être déterminé", async () => {

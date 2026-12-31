@@ -32,7 +32,11 @@ vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.fetchAccessPlan 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: mocks.user, session: null, profile: null, loading: false }),
 }));
-vi.mock("@/components/LawyerReferralButton", () => ({ LawyerReferralButton: () => null }));
+vi.mock("@/components/LawyerReferralButton", () => ({
+  LawyerReferralButton: ({ requestedLawyerId }: { requestedLawyerId?: string }) => (
+    <button type="button">Demande à {requestedLawyerId}</button>
+  ),
+}));
 
 import { LawyerDirectoryPage } from "./lawyer-directory-page";
 
@@ -201,6 +205,21 @@ describe("annuaire des avocats", () => {
     expect(document.body.textContent).not.toMatch(/partenaire/i);
   });
 
+  it("propose la mise en relation avec tout avocat référencé par Immojudis, mis en avant ou non", async () => {
+    renderDirectory(
+      [
+        profile({ id: "a", isSponsored: true, placement: "active" }),
+        profile({ id: "b", displayName: "Maître Standard" }),
+        profile({ id: "c", displayName: "Maître Annuaire", source: "cnb" }),
+      ],
+      "saleId=sale-1",
+    );
+    await screen.findByText("Maître Standard");
+    expect(
+      screen.getAllByRole("button", { name: /^Demande à/ }).map((button) => button.textContent),
+    ).toEqual(["Demande à a", "Demande à b"]);
+  });
+
   it("signale une mise en avant encore en essai comme telle, sans la dire payée", async () => {
     renderDirectory([
       profile({ id: "t", displayName: "Maître Essai", isSponsored: true, placement: "trial" }),
@@ -226,6 +245,10 @@ describe("annuaire des avocats", () => {
     expect(text).toContain("niveau de priorité attribué par Immojudis");
     expect(text).toContain("ordre alphabétique");
     expect(text).toContain("annuaire officiel du CNB");
+    expect(text).toContain(
+      "Une mise en avant ne donne aucune priorité sur les demandes de mise en relation",
+    );
+    expect(text).toContain("attribuée à tour de rôle parmi les avocats référencés par Immojudis");
     expect(text).toContain("ne constitue ni une notation, ni une recommandation juridique");
     // Après les résultats, à l'ancre que visent /sales, les tribunaux et le classement des annonces.
     expect(heading.id).toBe("lawyer-ranking-title");
