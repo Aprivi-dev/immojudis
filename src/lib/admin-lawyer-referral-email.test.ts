@@ -54,11 +54,6 @@ function table(name: string) {
           id,
           display_name: id === A ? "Me A" : "Me B",
           email: id === A ? "a@example.test" : "b@example.test",
-          status: "active",
-          paid_placement_status: "active",
-          accepts_judicial_auctions: true,
-          paid_placement_starts_at: null,
-          paid_placement_ends_at: null,
         },
         error: null,
       };

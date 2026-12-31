@@ -13,7 +13,6 @@ import {
   adminLawyerReferralUpdateInputSchema,
   adminLawyerReferralUpdatePayload,
   buildLawyerReferralEmailMessage,
-  isReferencedLawyerPlacementActive,
   listAdminLawyerReferralRequests,
   shouldDispatchReferencedLawyerEmail,
   updateAdminLawyerReferralRequest,
@@ -254,46 +253,6 @@ describe("admin lawyer referral requests", () => {
     expect(message.html).toContain("Mise en relation Immojudis");
     expect(message.html).not.toContain("Me Source");
     for (const body of [message.text, message.html]) expect(body).not.toContain(note);
-  });
-
-  it("rejects a lawyer outside the paid placement window", () => {
-    const now = new Date("2026-07-06T12:00:00.000Z");
-    const base = {
-      status: "active" as const,
-      paid_placement_status: "active" as const,
-      accepts_judicial_auctions: true,
-    };
-
-    expect(
-      isReferencedLawyerPlacementActive(
-        {
-          ...base,
-          paid_placement_starts_at: "2026-07-07T00:00:00.000Z",
-          paid_placement_ends_at: null,
-        },
-        now,
-      ),
-    ).toBe(false);
-    expect(
-      isReferencedLawyerPlacementActive(
-        {
-          ...base,
-          paid_placement_starts_at: null,
-          paid_placement_ends_at: "2026-07-05T23:59:59.000Z",
-        },
-        now,
-      ),
-    ).toBe(false);
-    expect(
-      isReferencedLawyerPlacementActive(
-        {
-          ...base,
-          paid_placement_starts_at: "2026-07-01T00:00:00.000Z",
-          paid_placement_ends_at: "2026-07-31T23:59:59.000Z",
-        },
-        now,
-      ),
-    ).toBe(true);
   });
 });
 

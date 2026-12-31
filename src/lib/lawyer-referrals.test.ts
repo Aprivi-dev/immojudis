@@ -9,14 +9,15 @@ import {
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 
-const { serverFrom, dailyLimits, notifyReceived } = vi.hoisted(() => ({
+const { serverFrom, serverRpc, dailyLimits, notifyReceived } = vi.hoisted(() => ({
   notifyReceived: vi.fn(async () => undefined),
   serverFrom: vi.fn(),
+  serverRpc: vi.fn(),
   dailyLimits: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: serverFrom },
+  supabaseAdmin: { from: serverFrom, rpc: serverRpc },
 }));
 
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: dailyLimits }));
@@ -38,10 +39,16 @@ const request = new Request("https://example.test/api/lawyer-referrals", { metho
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const SALE_ID = "22222222-2222-4222-8222-222222222222";
 const LAWYER_ID = "33333333-3333-4333-8333-333333333333";
+const OTHER_LAWYER_ID = "66666666-6666-4666-8666-666666666666";
 
 describe("lawyer referrals", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Le tour de rôle de la base : ici, le premier avocat reçu.
+    serverRpc.mockImplementation(async (_name: string, args: { p_lawyer_ids: string[] }) => ({
+      data: args.p_lawyer_ids[0] ?? null,
+      error: null,
+    }));
   });
 
   it("locks referral requests for Decouverte users", async () => {
@@ -150,13 +157,11 @@ describe("lawyer referrals", () => {
     // lawyer_name is read only to exclude the prosecuting lawyer; it is never copied nor shared.
     expect(auth.calls[0]?.selected).toContain("lawyer_name");
     expect(auth.calls[0]?.selected).not.toContain("lawyer_contact");
-    expect(auth.calls[2]).toMatchObject({
+    // Ni la mise en avant payante, ni la priorité d'affichage ne filtrent ou ne rangent les avocats.
+    expect(auth.calls[2]).toEqual({
       table: "referenced_lawyers",
-      filters: {
-        status: "active",
-        paid_placement_status: ["trial", "active"],
-        accepts_judicial_auctions: true,
-      },
+      selected: expect.not.stringContaining("priority_weight"),
+      filters: { status: "active", accepts_judicial_auctions: true },
     });
     expect(auth.inserts).toHaveLength(1);
     expect(auth.inserts[0]).toMatchObject({
@@ -246,40 +251,48 @@ describe("lawyer referrals", () => {
     expect(notifyReceived).not.toHaveBeenCalled();
   });
 
-  it("does not match expired paid lawyer placements", async () => {
+  it("sans choix, donne la demande à l'avocat désigné par le tour de rôle, payant ou non", async () => {
     vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
+    serverRpc.mockResolvedValue({ data: OTHER_LAWYER_ID, error: null });
     const auth = fakeReferralAuth({
       referencedLawyerRows: [
+        referencedLawyerRow({ paid_placement_status: "active" }),
+        referencedLawyerRow({ id: "lyon", bar_association: "Lyon" }),
+        referencedLawyerRow({ id: "poursuivant", display_name: "Me Source" }),
         referencedLawyerRow({
-          paid_placement_starts_at: "2025-01-01T00:00:00.000Z",
-          paid_placement_ends_at: "2025-12-31T23:59:59.999Z",
+          id: OTHER_LAWYER_ID,
+          display_name: "Me Sans Mise En Avant",
+          paid_placement_status: "not_started",
         }),
       ],
     });
 
+    const response = await createLawyerReferralRequest({ auth, input: confirmedInput(), request });
+
+    // Seuls les avocats éligibles entrent dans le tour de rôle.
+    expect(serverRpc.mock.calls).toEqual([
+      ["next_lawyer_for_referral", { p_lawyer_ids: [LAWYER_ID, OTHER_LAWYER_ID] }],
+    ]);
+    expect(response.matchedLawyer?.id).toBe(OTHER_LAWYER_ID);
+    expect(auth.inserts[0]).toMatchObject({ requested_lawyer_id: OTHER_LAWYER_ID });
+  });
+
+  it("donne la demande à l'avocat nommé par le récapitulatif, même si le tour de rôle a avancé", async () => {
+    vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
+    serverRpc.mockResolvedValue({ data: OTHER_LAWYER_ID, error: null });
+    const auth = fakeReferralAuth();
+
     const response = await createLawyerReferralRequest({
       auth,
+      input: confirmedInput({ shownLawyerId: LAWYER_ID }),
       request,
-      input: {
-        saleId: SALE_ID,
-        preferredContactMethod: "email",
-        dataSharingConfirmed: true,
-      },
     });
 
-    expect(response).toMatchObject({
-      status: "manual_review",
-      matchingStatus: "manual_review",
-      matchedLawyer: null,
-      reusedExisting: false,
-    });
+    expect(response.matchedLawyer?.id).toBe(LAWYER_ID);
+    expect(serverRpc).not.toHaveBeenCalled();
+    // L'acheteur n'a rien choisi : la demande ne se dit pas venue de l'annuaire.
     expect(auth.inserts[0]).toMatchObject({
-      requested_lawyer_id: null,
-      matching_status: "manual_review",
-      metadata: {
-        source: "sale_detail",
-        matching_basis: "manual_review",
-      },
+      metadata: { source: "sale_detail", selected_lawyer_id: null },
     });
   });
 

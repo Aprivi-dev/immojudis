@@ -18,6 +18,7 @@ import {
 } from "@/lib/email-layout";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { PublicApiError } from "@/lib/api-errors";
+import { availableLawyers } from "@/lib/available-lawyers.server";
 import { recognizedBarKey } from "@/lib/lawyer-bar";
 import { errorCode } from "@/lib/log-error-code";
 import { resolveSaleBarAssociation } from "@/lib/sale-lawyer-bar";
@@ -42,15 +43,6 @@ type ReferencedLawyerRow = Database["public"]["Tables"]["referenced_lawyers"]["R
 type ReferencedLawyerEmailTarget = Pick<
   ReferencedLawyerRow,
   "id" | "display_name" | "firm_name" | "email" | "bar_association" | "city" | "department"
->;
-type AssignableReferencedLawyer = Pick<
-  ReferencedLawyerRow,
-  | "id"
-  | "status"
-  | "paid_placement_status"
-  | "accepts_judicial_auctions"
-  | "paid_placement_starts_at"
-  | "paid_placement_ends_at"
 >;
 
 type AdminLawyerReferralEmailDelivery = LawyerEmailTrace & {
@@ -394,46 +386,14 @@ async function getReferralRequest(id: string): Promise<LawyerReferralRow> {
 }
 
 async function listAssignableReferencedLawyers(): Promise<AdminLawyerReferralLawyerOption[]> {
-  const now = new Date().toISOString();
-  const { data, error } = await supabaseAdmin
-    .from("referenced_lawyers")
-    .select("id,display_name,firm_name,bar_association,city,department,priority_weight")
-    .eq("status", "active")
-    .in("paid_placement_status", ["trial", "active"])
-    .eq("accepts_judicial_auctions", true)
-    .or("paid_placement_starts_at.is.null,paid_placement_starts_at.lte." + now)
-    .or("paid_placement_ends_at.is.null,paid_placement_ends_at.gte." + now)
-    .order("priority_weight", { ascending: false })
+  const { data, error } = await availableLawyers(
+    "id,display_name,firm_name,bar_association,city,department",
+  )
     .order("display_name", { ascending: true })
-    .limit(100);
+    .limit(1000);
 
   if (error) throw error;
   return (data ?? []).map(referencedLawyerToOption);
-}
-
-export function isReferencedLawyerPlacementActive(
-  lawyer: Pick<
-    AssignableReferencedLawyer,
-    | "status"
-    | "paid_placement_status"
-    | "accepts_judicial_auctions"
-    | "paid_placement_starts_at"
-    | "paid_placement_ends_at"
-  >,
-  now = new Date(),
-): boolean {
-  if (
-    lawyer.status !== "active" ||
-    !["trial", "active"].includes(lawyer.paid_placement_status) ||
-    !lawyer.accepts_judicial_auctions
-  ) {
-    return false;
-  }
-  return isPlacementWindowActive(
-    lawyer.paid_placement_starts_at,
-    lawyer.paid_placement_ends_at,
-    now,
-  );
 }
 
 async function assertAssignableReferencedLawyer(lawyerId: string | null): Promise<void> {
@@ -441,40 +401,14 @@ async function assertAssignableReferencedLawyer(lawyerId: string | null): Promis
     throw new PublicApiError("Un avocat référencé éligible doit être assigné avant l'envoi.", 422);
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("referenced_lawyers")
-    .select(
-      "id,status,paid_placement_status,accepts_judicial_auctions,paid_placement_starts_at,paid_placement_ends_at",
-    )
-    .eq("id", lawyerId)
-    .maybeSingle();
+  const { data, error } = await availableLawyers("id").eq("id", lawyerId).maybeSingle();
   if (error) throw error;
-  if (!data || !isReferencedLawyerPlacementActive(data)) {
+  if (!data) {
     throw new PublicApiError(
-      "Cet avocat n'est pas éligible : fiche active, adjudications acceptées et placement payant en cours requis.",
+      "Cet avocat n'est pas éligible : fiche active et adjudications acceptées requises.",
       409,
     );
   }
-}
-
-function isPlacementWindowActive(
-  startsAt: string | null,
-  endsAt: string | null,
-  now: Date,
-): boolean {
-  const nowTime = now.getTime();
-  if (!Number.isFinite(nowTime)) return false;
-  const startsTime = parsePlacementDate(startsAt);
-  const endsTime = parsePlacementDate(endsAt);
-  if (startsAt && startsTime == null) return false;
-  if (endsAt && endsTime == null) return false;
-  return (startsTime == null || startsTime <= nowTime) && (endsTime == null || endsTime >= nowTime);
-}
-
-function parsePlacementDate(value: string | null): number | null {
-  if (!value) return null;
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? timestamp : null;
 }
 
 async function getReferencedLawyersById(
