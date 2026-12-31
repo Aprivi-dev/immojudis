@@ -83,6 +83,15 @@ def test_the_owner_decides_which_sale_is_kept_and_a_group_of_three_becomes_one(b
     assert {(str(kept_id), str(removed)) for removed, kept_id in base.other_writer.execute("select * from public.moved")} == set(pairs)
 
 
+def test_the_kept_sale_takes_the_partial_rights_of_the_other_and_not_its_copy_flag(base, new_run, online) -> None:
+    _finish(new_run({**PAGES[AVOVENTES], "title": "La moitié indivise d'une maison"}))
+    base.other_writer.execute("""update public.auction_sales set quality_flags = '["probable_duplicate"]'""")
+    _apply((online[LICITOR], online[AVOVENTES]))
+    row = _rows(base)[LICITOR]
+    assert row["raw_payload"]["property_rights"]["kinds"] == ["undivided_share"]
+    assert "probable_duplicate" not in row["quality_flags"]
+
+
 def test_each_site_still_updates_the_sale_that_joins_them(base, new_run, online) -> None:
     _apply((online[LICITOR], online[AVOVENTES]))
     for url in (LICITOR, AVOVENTES):

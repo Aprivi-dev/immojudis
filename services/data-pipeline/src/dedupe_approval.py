@@ -23,7 +23,7 @@ from src.dedupe import (
 )
 from src.dedupe_streetless import absorb_streetless
 from src.hearing_twin import is_set_aside
-from src.merge_guards import MergeGuardRefused, Pair
+from src.merge_guards import MERGEABLE_STATUSES, MergeGuardRefused, Pair
 from src.models import AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
 from src.property_rights import record_property_rights
@@ -33,7 +33,6 @@ from src.sale_schedule import civil_day
 from src.source_withdrawal import sale_source_names
 
 APPROVED_CONFIDENCE = "approved_pair"
-_ON_SALE = frozenset({"active", "upcoming", "unknown"})
 
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _PAIR_RE = re.compile(rf"({_ID}):({_ID})")
@@ -45,7 +44,7 @@ def parse_approved_pairs(text: str) -> tuple[Pair, ...]:
     if not _PAIRS_RE.fullmatch(text.strip()):
         raise MergeGuardRefused(
             "La liste des paires approuvées est vide ou mal écrite. Attendu : "
-            "<identifiant conservé>:<identifiant supprimé>, séparées par des virgules, copiées du rapport."
+            "<identifiant conservé>:<identifiant supprimé>, séparées par des virgules."
         )
     pairs = tuple(_PAIR_RE.findall(text))
     kept, removed = {pair[0] for pair in pairs}, [pair[1] for pair in pairs]
@@ -80,7 +79,7 @@ def refusals(connection: Any, approved: Sequence[Pair], sales: dict[str, Auction
             found[pair] = "une des deux fiches n'existe plus"
         elif protected.intersection(pair):
             found[pair] = "une des deux fiches est protégée par une relecture"
-        elif any(sale.status not in _ON_SALE or is_set_aside(sale) for sale in rows):
+        elif any(sale.status not in MERGEABLE_STATUSES or is_set_aside(sale) for sale in rows):
             found[pair] = "une des deux fiches est masquée, interrompue ou close"
         elif any(sale_source_names(sale.source_name, sale.observations) <= withdrawn for sale in rows):
             found[pair] = "une des deux fiches vient d'un site retiré"
@@ -116,7 +115,7 @@ def joined_sales(connection: Any, approved: Sequence[Pair]) -> list[AuctionSale]
     réunir si une seule paire est refusée."""
     sales = read_approved_sales(connection, approved, lock=True)
     if refused := refusals(connection, approved, sales):
-        lines = [line for line in verdict_lines(approved, refused) if "refusée" in line]
+        lines = [line for pair, line in zip(approved, verdict_lines(approved, refused), strict=True) if pair in refused]
         raise MergeGuardRefused(f"{len(lines)} paires refusées sur {len(approved)}. {' ; '.join(lines)}.")
     return [join_approved(sales, kept, removed) for kept, removed in _groups(approved).items()]
 

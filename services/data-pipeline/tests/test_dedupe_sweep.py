@@ -1,9 +1,8 @@
-"""Le balayage des lignes déjà publiées ; un groupe de plus de 5 lignes n'est jamais fusionné automatiquement."""
+"""Le balayage des lignes déjà publiées ; un groupe de plus de 5 lignes n'est jamais proposé."""
 
 
 from src.normalize import normalize_sale
 from src.storage import supabase_client
-from src.storage.duplicate_sweep import build_plan
 
 
 def _sale(source_name: str, source_url: str, **extra: object):
@@ -89,7 +88,7 @@ def test_the_sweep_skips_a_group_of_more_than_five_rows(monkeypatch) -> None:
     kept = plan_for(4)  # 5 lignes : encore fusionné
     assert len(kept.groups) == 1 and kept.groups[0].secondaries and kept.oversized_groups == 0
     skipped = plan_for(5)  # 6 lignes : à relire à la main
-    assert skipped.groups == [] and skipped.impacted_sales == [] and skipped.oversized_groups == 1
+    assert skipped.groups == [] and skipped.oversized_groups == 1
     assert "plus de 5 lignes" in duplicate_sweep.markdown_summary(skipped)
 
 
@@ -444,12 +443,3 @@ def test_dedupe_settings_default_to_off_and_unknown_modes_do_not_write(monkeypat
     assert load_settings()["dedupe_reconcile_mode"] == "candidates"
     monkeypatch.setenv("DEDUPE_RECONCILE_MODE", "Candidates")
     assert load_settings()["dedupe_reconcile_mode"] == "candidates"
-
-
-def test_the_kept_sale_takes_the_partial_rights_said_by_the_absorbed_one() -> None:
-    silent, speaking = _pairs()[0]
-    speaking.title = speaking.raw_payload["title"] = "La moitié indivise d'une maison"
-
-    plan = build_plan([silent, speaking], _EmptyRegistry())
-
-    assert [sale.raw_payload["property_rights"]["kinds"] for sale in plan.impacted_sales] == [["undivided_share"]]

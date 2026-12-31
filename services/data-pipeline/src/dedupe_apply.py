@@ -82,15 +82,15 @@ def apply_duplicate_sweep(*, approved_pairs: str = "", candidates_only: bool = F
         LOGGER.error("Dedupe sweep: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
         return 1
 
-    read_only = settings.get("dedupe_reconcile_mode") == "candidates" or not settings.get("dedupe_reconcile_enabled")
-    if approved_pairs.strip() and read_only and not candidates_only:
+    enabled, report_mode = settings.get("dedupe_reconcile_enabled"), settings.get("dedupe_reconcile_mode") == "candidates"
+    if approved_pairs.strip() and not candidates_only and (report_mode or not enabled):
         return _report_verdict(settings, approved_pairs)
 
-    if candidates_only or settings.get("dedupe_reconcile_mode") == "candidates":
+    if candidates_only or report_mode:
         LOGGER.info("Dedupe sweep: candidates mode, nothing is written.")
         return 0 if report_duplicate_candidates(output=output) is not None else 1
 
-    if not settings.get("dedupe_reconcile_enabled"):
+    if not enabled:
         message = (
             "DEDUPE_RECONCILE_ENABLED n'est pas « true » : rien n'a été fusionné ni supprimé. "
             "Relire le rapport « Dedupe candidates report », puis relancer avec apply, confirm_target et approved_pairs."
@@ -122,7 +122,7 @@ def apply_duplicate_sweep(*, approved_pairs: str = "", candidates_only: bool = F
 
     bridge = None
     try:
-        # Le plan de fusion est lu puis écrit sous le verrou : aucune collecte ne change les lignes entre les deux.
+        # Les fiches sont lues puis écrites sous le verrou : aucune collecte ne change les lignes entre les deux.
         with catalogue_writer_lock(label="dedupe sweep") as lock:
             # La base refuse la suppression d'une fiche non rattachée au graphe des issues.
             bridge = bridge_auction_sales_before_cleanup(settings)

@@ -7,7 +7,7 @@ from itertools import permutations
 import pytest
 
 from src.dedupe import merge_duplicate_sales
-from src.dedupe_close_addresses import CLOSE_ADDRESS_CONFIDENCE, contradicts
+from src.dedupe_close_addresses import CLOSE_ADDRESS_CONFIDENCE, contradicts, merge_close_addresses
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity
 from src.storage.duplicate_sweep import build_plan, candidate_lines, candidates_as_dicts, markdown_summary
@@ -202,7 +202,7 @@ def test_a_home_known_as_another_on_both_sides_is_never_proposed(pair, first, se
 
 @pytest.mark.parametrize("pair", [_range_pair, _misspelt_pair, _two_numbers_pair])
 def test_each_page_still_updates_the_merged_sale_at_the_next_collection(pair) -> None:
-    merged = _plan(pair()).impacted_sales[0]
+    [merged], _details = merge_close_addresses(pair())
 
     assert not any(conflicting_identity(merged, page) for page in pair())
 

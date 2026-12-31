@@ -150,7 +150,7 @@ def test_a_pair_with_a_doubt_flags_nothing() -> None:
     assert duplicate_sweep.build_plan(pair, _EmptyRegistry()).groups == []
 
 
-def test_the_kept_row_loses_the_flag_the_merge_would_have_copied_onto_it() -> None:
+def test_the_kept_row_loses_the_flag_of_an_earlier_run() -> None:
     licitor = _sale("licitor", "https://www.licitor.com/annonce/20.html", "id-licitor")
     avoventes = _sale("avoventes", "https://avoventes.fr/enchere/20", "id-avoventes")
     # Les deux lignes portaient le drapeau d'un passage précédent.
@@ -159,7 +159,6 @@ def test_the_kept_row_loses_the_flag_the_merge_would_have_copied_onto_it() -> No
 
     plan = duplicate_sweep.build_plan([licitor, avoventes], _EmptyRegistry())
 
-    assert all(PROBABLE_DUPLICATE not in sale.quality_flags for sale in plan.impacted_sales)
     primary = plan.groups[0].primary
     flagged = [
         {"id": "id-licitor", "quality_flags": [PROBABLE_DUPLICATE]},

@@ -1,8 +1,7 @@
-"""Balayage des doublons déjà publiés : lecture paginée, plan de fusion et rapport de candidats.
+"""Balayage des doublons déjà publiés : lecture paginée, paires à proposer et rapport de candidats.
 
-Ce module ne fait aucune écriture. ``supabase_client.reconcile_duplicate_sales_in_supabase`` applique les paires
-du plan que le propriétaire a approuvées (``src.dedupe_approval``) ; ``python -m src.dedupe_candidates`` en publie le
-rapport. Le journal est public : ni adresse, ni coordonnée de contact, ni compte.
+Ce module ne fait aucune écriture : ``python -m src.dedupe_candidates`` publie le rapport, et le propriétaire approuve les
+paires à réunir (``src.dedupe_approval``). Le journal est public : ni adresse, ni coordonnée de contact, ni compte.
 """
 
 from __future__ import annotations
@@ -26,8 +25,6 @@ from src.dedupe_close_addresses import merge_close_addresses
 from src.dedupe_streetless import merge_streetless_sales
 from src.hearing_twin import merge_hearing_twins
 from src.models import AuctionSale
-from src.position_quality import PROBABLE_DUPLICATE
-from src.property_rights import record_property_rights
 from src.reviewed_aliases import ReviewedAliasRegistry
 from src.storage.column_sets import DEDUPLICATION_SALE_SELECT
 from src.storage.postgrest_helpers import _postgrest_in_filter, rest_headers
@@ -40,8 +37,8 @@ LOGGER = logging.getLogger(__name__)
 PAGE_SIZE = 25
 MIN_PAGE_SIZE = 10
 _TIMEOUT = httpx.Timeout(120.0, connect=30.0)
-# Un groupe de plus de 5 lignes (la fiche conservée et ses lignes secondaires) n'est jamais fusionné
-# automatiquement : il reste à relire à la main.
+# Un groupe de plus de 5 lignes (la fiche conservée et ses lignes secondaires) n'est jamais proposé :
+# il reste à relire à la main.
 MAX_GROUP_ROWS = 5
 
 # Raisons internes (dedupe_confidence) rendues lisibles.
@@ -102,11 +99,8 @@ class DuplicateSweepPlan:
     # interrompue par une erreur HTTP). ``None`` quand ``truncated`` est faux.
     truncation_reason: str | None = None
     groups: list[DuplicateMergeGroup] = dataclass_field(default_factory=list)
-    # Lignes fusionnées à écrire (usage interne de l'application, absent du rapport).
-    impacted_sales: list[AuctionSale] = dataclass_field(default_factory=list)
     # Groupes écartés parce qu'ils dépassent MAX_GROUP_ROWS lignes (à relire à la main).
     oversized_groups: int = 0
-    reviewed_aliases: ReviewedAliasRegistry | None = None
 
     @property
     def secondary_count(self) -> int:
@@ -257,7 +251,6 @@ def build_plan(
         scanned=len(sales),
         truncated=truncated,
         truncation_reason=(truncation_reason or "read_ceiling") if truncated else None,
-        reviewed_aliases=reviewed_aliases,
     )
     if len(sales) < 2:
         return plan
@@ -287,11 +280,6 @@ def build_plan(
         if len(secondary_urls) + 1 > MAX_GROUP_ROWS:
             plan.oversized_groups += 1
             continue
-        # La fusion recopie les drapeaux de la ligne absorbée : la survivante n'est pas une copie.
-        sale.quality_flags = [flag for flag in sale.quality_flags if flag != PROBABLE_DUPLICATE]
-        # La mention d'une nue-propriété ou d'une part suit l'annonce absorbée, encore lue dans ses observations.
-        record_property_rights(sale)
-        plan.impacted_sales.append(sale)
         plan.groups.append(
             DuplicateMergeGroup(
                 primary=summaries.get(sale.source_url) or _summary(sale),
