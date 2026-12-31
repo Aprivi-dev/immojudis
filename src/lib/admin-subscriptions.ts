@@ -74,17 +74,11 @@ export type AdminSubscriptionSummary = {
   planCode: PlanCode;
   status: PlanStatus;
   currentPeriodEnd: string | null;
-  stripeCustomerId: string | null;
-  stripeSubscriptionId: string | null;
-  metadata: Json;
-  createdAt: string;
   updatedAt: string;
 };
 
 export type AdminSubscriptionListResponse = AdminPageMeta & {
   subscriptions: AdminSubscriptionSummary[];
-  activeCount: number;
-  truncated: boolean;
 };
 
 export type AdminSubscriptionGrantResponse = {
@@ -102,21 +96,13 @@ export async function listAdminSubscriptions(
 ): Promise<AdminSubscriptionListResponse> {
   await assertAdminAuth(authToken);
 
-  const [{ data, error, count }, { count: activeCount, error: activeError }] = await Promise.all([
-    supabaseAdmin
-      .from("user_subscriptions")
-      .select("*", { count: "exact" })
-      .order("updated_at", { ascending: false })
-      .range(offset, offset + limit - 1),
-    supabaseAdmin
-      .from("user_subscriptions")
-      .select("user_id", { count: "exact", head: true })
-      .eq("plan_code", "analyse")
-      .in("status", ["active", "trialing"]),
-  ]);
+  const { data, error, count } = await supabaseAdmin
+    .from("user_subscriptions")
+    .select("*", { count: "exact" })
+    .order("updated_at", { ascending: false })
+    .range(offset, offset + limit - 1);
 
   if (error) throw error;
-  if (activeError) throw activeError;
 
   const emailByUserId = await getEmailsByUserId((data ?? []).map((row) => row.user_id));
   const total = count ?? data?.length ?? 0;
@@ -124,8 +110,6 @@ export async function listAdminSubscriptions(
     subscriptions: (data ?? []).map((row) =>
       subscriptionToSummary(row, emailByUserId.get(row.user_id) ?? null),
     ),
-    activeCount: activeCount ?? 0,
-    truncated: total > (data?.length ?? 0),
     ...adminPageMeta({ offset, limit, total }),
   };
 }
@@ -316,10 +300,6 @@ function subscriptionToSummary(
     planCode: normalizePlanCode(subscription.plan_code),
     status: subscription.status as PlanStatus,
     currentPeriodEnd: subscription.current_period_end,
-    stripeCustomerId: subscription.stripe_customer_id,
-    stripeSubscriptionId: subscription.stripe_subscription_id,
-    metadata: subscription.metadata,
-    createdAt: subscription.created_at,
     updatedAt: subscription.updated_at,
   };
 }

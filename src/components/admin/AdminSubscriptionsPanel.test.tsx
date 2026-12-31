@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminPageMeta } from "@/lib/admin-pagination";
 import type {
@@ -27,11 +27,7 @@ function subscription(index: number): AdminSubscriptionSummary {
     email: `client${index}@exemple.fr`,
     planCode: "analyse",
     status: "active",
-    currentPeriodEnd: null,
-    stripeCustomerId: null,
-    stripeSubscriptionId: null,
-    metadata: {},
-    createdAt: "2026-11-01T09:00:00.000Z",
+    currentPeriodEnd: "2099-12-31T23:59:59.000Z",
     updatedAt: "2026-11-01T09:00:00.000Z",
   };
 }
@@ -40,8 +36,6 @@ function page({ offset = 0, limit = 50 }: { offset?: number; limit?: number }) {
   const count = Math.max(0, Math.min(limit, TOTAL - offset));
   return {
     subscriptions: Array.from({ length: count }, (_, index) => subscription(offset + index)),
-    activeCount: TOTAL,
-    truncated: true,
     ...adminPageMeta({ offset, limit, total: TOTAL }),
   } satisfies AdminSubscriptionListResponse;
 }
@@ -102,6 +96,39 @@ describe("AdminSubscriptionsPanel", () => {
     expect(screen.getAllByText("Actif").length).toBeGreaterThan(50);
     expect(screen.queryByText("active")).toBeNull();
   });
+
+  const PERIOD_ENDS = {
+    lointaine: "2099-12-31T23:59:59.000Z",
+    "la veille": new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    ancienne: "2026-11-15T11:03:16.000Z",
+    absente: null,
+  };
+
+  it.each([
+    ["trialing", "lointaine", "Analyse", "Essai", true],
+    ["trialing", "ancienne", "Découverte", "Essai terminé", false],
+    ["active", "lointaine", "Analyse", "Actif", true],
+    ["active", "ancienne", "Découverte", "Accès terminé", false],
+    // Sans date de fin, une ligne n'ouvre aucun accès.
+    ["active", "absente", "Découverte", "Accès terminé", false],
+    // Un paiement en retard garde l'accès quelques jours, puis le perd.
+    ["past_due", "la veille", "Analyse", "Paiement en retard", false],
+    ["past_due", "ancienne", "Découverte", "Paiement en retard", false],
+    ["cancelled", "lointaine", "Découverte", "Résilié", false],
+  ] as const)(
+    "accès Analyse %s, fin %s : affiche %s, « %s »",
+    async (status, periodEnd, plan, statusLabel, green) => {
+      mocks.list.mockResolvedValue({
+        ...page({}),
+        subscriptions: [{ ...subscription(0), status, currentPeriodEnd: PERIOD_ENDS[periodEnd] }],
+      });
+      renderPanel();
+
+      const row = (await screen.findByText("client0@exemple.fr")).closest<HTMLElement>(".grid");
+      expect(within(row!).getByText(plan)).toBeTruthy();
+      expect(within(row!).getByText(statusLabel).className.includes("text-success")).toBe(green);
+    },
+  );
 
   it("n'attribue un plan qu'après confirmation, avec le compte et le plan", async () => {
     mocks.grant.mockResolvedValue({

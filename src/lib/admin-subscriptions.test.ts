@@ -256,8 +256,7 @@ describe("admin subscriptions", () => {
       updated_at: "2026-08-01T00:00:00.000Z",
     }));
     const pageQuery = queryBuilder({ data: rows, error: null, count: 100 });
-    const activeQuery = queryBuilder({ data: null, error: null, count: 100 });
-    mocks.from.mockReturnValueOnce(pageQuery).mockReturnValueOnce(activeQuery);
+    mocks.from.mockReturnValueOnce(pageQuery);
     mocks.requireAuth.mockResolvedValue({ isAdmin: true, userId: "admin" });
     mocks.getUserById.mockImplementation(async (userId: string) => ({
       data: { user: { email: `${userId.slice(-4)}@example.test` } },
@@ -277,7 +276,6 @@ function queryBuilder(result: unknown) {
     order: vi.fn(() => query),
     range: vi.fn(() => query),
     eq: vi.fn(() => query),
-    in: vi.fn(() => query),
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(resolve(result)),
   };
   return query;

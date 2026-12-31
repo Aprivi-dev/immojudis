@@ -54,7 +54,11 @@ test.describe("admin management", () => {
       planCode: "analyse",
       status: "active",
     });
-    await expect(page.getByText("analyse", { exact: false }).first()).toBeVisible();
+    await expect(
+      page
+        .locator(".grid", { has: page.getByText("client.e2e@example.test", { exact: true }) })
+        .last(),
+    ).toContainText(/Analyse\s*Actif/);
   });
 
   test("updates a referral and saves an eligible referenced lawyer", async ({ page }) => {
@@ -517,8 +521,6 @@ function subscriptionsPayload(state: ManagementState) {
   return {
     subscriptions: state.subscriptionGranted ? [subscriptionSummary()] : [],
     total: state.subscriptionGranted ? 1 : 0,
-    activeCount: state.subscriptionGranted ? 1 : 0,
-    truncated: false,
     offset: 0,
     limit: 50,
     hasMore: false,
@@ -531,11 +533,7 @@ function subscriptionSummary() {
     email: "client.e2e@example.test",
     planCode: "analyse",
     status: "active",
-    currentPeriodEnd: "2026-10-30T00:00:00.000Z",
-    stripeCustomerId: null,
-    stripeSubscriptionId: null,
-    metadata: {},
-    createdAt: "2026-09-19T09:00:00.000Z",
+    currentPeriodEnd: "2099-12-31T23:59:59.000Z",
     updatedAt: "2026-09-19T10:00:00.000Z",
   };
 }
