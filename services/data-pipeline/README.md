@@ -625,8 +625,9 @@ DEDUPE_RECONCILE_MODE=apply
 ```
 
 Dans un passage, deux annonces de la même page, du même numéro d'annonce (Vench / Petites Affiches) ou de la même adresse
-précise à la même audience font une vente (`src/dedupe.py`), sauf si leurs types de bien se contredisent, si elles nomment
-deux lots de la vente ou deux étages différents (`src/named_home.py`), ou si un même site y annonce les deux. « Lot n° 45 »
+précise à la même audience font une vente (`src/dedupe.py`), sauf si leurs types ne peuvent pas nommer un même bien
+(`types_contradict` : un parking et une maison, un appartement et un local commercial ; pas une maison et un immeuble), si
+elles nomment deux lots de la vente ou deux étages différents (`src/named_home.py`), ou si un même site y annonce les deux. « Lot n° 45 »
 peut être un lot de la copropriété : ce doute ne sépare pas deux annonces à la même adresse, et n'en réunit aucune sans
 adresse. Toute autre réunion entre deux sites suit une seule règle (`src/hearing_twin.py`), à la
 fin de la collecte pour deux annonces nouvelles (`merge_run_sales`), à la publication pour une annonce dont la vente est
@@ -676,9 +677,10 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
    suppression est affichée.
 
    Lancé avec `approved_pairs` mais sans `apply`, le même workflow donne le verdict de chaque paire, par son numéro d'ordre
-   et sans rien écrire (tant que `DEDUPE_RECONCILE_ENABLED` n'est pas `true`).
+   et sans rien écrire.
 
-La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
+Dans ce workflow, aucune variable du dépôt ne remplace `apply` et `confirm_target`. Lancée à la main, la commande
+`python -m src.dedupe_apply` n'écrit que si `DEDUPE_RECONCILE_ENABLED=true` est dans son environnement. Une
 collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
 pages de 25 lignes (la base assemble chaque page en un seul texte JSON, sa
 mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Un groupe

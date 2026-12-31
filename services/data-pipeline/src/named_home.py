@@ -24,6 +24,11 @@ from src.sold_lot import (
 from src.text_fact_scope import select_unit_floor, unit_floor_claims
 
 GENERIC_TYPES = frozenset({"", "other", "unknown", "autre", "mixed"})
+# Deux types qui ne nomment jamais le même bien, en plus du stationnement. Les autres (maison et immeuble, maison et
+# terrain…) se confondent d'un site à l'autre.
+_NEVER_ONE_PROPERTY = frozenset(
+    map(frozenset, (("apartment", "commercial"), ("house", "commercial"), ("land", "apartment"), ("land", "commercial")))
+)
 
 # « lot deux », « lot unique », « en un seul lot » : ce que ``sold_lot`` ne lit pas.
 _LOT_WORDS = {
@@ -48,12 +53,24 @@ class _Lots(NamedTuple):
 
 def types_compatible(first: AuctionSale, second: AuctionSale) -> bool:
     """Types identiques, ou l'un des deux vague (autre, inconnu, mixte). Un parking n'est que parking."""
-    left, right = (first.property_type or "").lower(), (second.property_type or "").lower()
-    if left == right:
+    if same_type_named(first, second):
         return True
+    left, right = (first.property_type or "").lower(), (second.property_type or "").lower()
     if "parking" in (left, right):
         return False
     return left in GENERIC_TYPES or right in GENERIC_TYPES
+
+
+def same_type_named(first: AuctionSale, second: AuctionSale) -> bool:
+    return (first.property_type or "").lower() == (second.property_type or "").lower()
+
+
+def types_contradict(first: AuctionSale, second: AuctionSale) -> bool:
+    """À la même adresse précise : deux types connus qui ne peuvent pas être deux noms du même bien."""
+    kinds = frozenset((sale.property_type or "").lower() for sale in (first, second))
+    if same_type_named(first, second) or kinds & GENERIC_TYPES:
+        return False
+    return "parking" in kinds or kinds in _NEVER_ONE_PROPERTY
 
 
 def names_another_home(first: AuctionSale, second: AuctionSale) -> bool:

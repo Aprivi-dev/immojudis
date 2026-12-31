@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from copy import deepcopy
 from decimal import ROUND_DOWN, Decimal
 from itertools import combinations
@@ -12,7 +12,14 @@ from typing import Any
 from src.base_reads import was_reread
 from src.freshness import is_new_source_change
 from src.models import AuctionSale
-from src.named_home import may_name_another_home, names_another_home, names_the_same_lots, types_compatible
+from src.named_home import (
+    may_name_another_home,
+    names_another_home,
+    names_the_same_lots,
+    same_type_named,
+    types_compatible,
+    types_contradict,
+)
 from src.normalize import (
     clean_text,
     extract_department,
@@ -30,6 +37,9 @@ from src.text_folding import to_ascii
 from src.title_surface import is_rounding_of
 from src.tribunal import LABEL_CONFLICT_KEY, TRIBUNAL_DEDUCED_FLAG
 from src.visit_slots import visits_of_hearing
+
+# Pour chaque vente (``id()``), celles qui peuvent être le même bien.
+_Partners = dict[int, dict[int, AuctionSale]]
 
 _STREET_NUMBER_RE = re.compile(r"\d")
 _POSTAL_CODE_RE = re.compile(r"\b(\d{5})\b")
@@ -811,13 +821,26 @@ def same_property_among(candidates: Iterable[AuctionSale], sale: AuctionSale) ->
     """Les ventes à la même adresse qui peuvent être ``sale`` ; plusieurs : rien ne dit laquelle.
 
     Une surface différente écarte une paire, jamais un candidat parmi d'autres : elle ne doit pas désigner celui qui
-    reste. Seuls la même surface au centième ou les mêmes lots départagent.
+    reste. Seuls le même type, puis la même surface au centième ou les mêmes lots, départagent.
     """
     partners = [candidate for candidate in candidates if _same_property(candidate, sale)]
-    same_home = [candidate for candidate in partners if _names_the_same_home(candidate, sale)]
-    if len(same_home) == 1:
-        return same_home
+    if len(partners) > 1:
+        partners = [candidate for candidate in partners if types_compatible(candidate, sale)]
+        same_home = [candidate for candidate in partners if _names_the_same_home(candidate, sale)]
+        if len(same_home) == 1:
+            return same_home
     return [] if all(different_measures(candidate, sale) for candidate in partners) else partners
+
+
+def another_listing_fits(match: AuctionSale, sale: AuctionSale, others: Iterable[AuctionSale]) -> bool:
+    """Le site de l'une des deux annonce, à la même adresse, un autre bien qui pourrait aussi être l'une des deux."""
+    keys = set(_address_dedupe_keys(sale)) | set(_address_dedupe_keys(match))
+    return any(
+        not keys.isdisjoint(_address_dedupe_keys(other))
+        and (_same_property(other, match) or _same_property(other, sale))
+        and (two_listings_of_a_site(other, match) or two_listings_of_a_site(other, sale))
+        for other in others
+    )
 
 
 def _kept_apart(
@@ -825,21 +848,51 @@ def _kept_apart(
 ) -> dict[int, set[int]]:
     """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des biens différents y sont en jeu.
 
-    Dès que deux ventes d'un groupe se contredisent, viennent du même site ou ont chacune leur fiche en ligne, seules
-    celles qui ont la même surface au centième ou les mêmes lots, et elles seules, se rejoignent. Se décide avant la
-    première fusion : l'ordre de lecture n'y change rien.
+    Dès que deux ventes d'un groupe se contredisent, viennent du même site ou ont chacune leur fiche en ligne, le type
+    doit être le même ; si cela ne suffit pas, seules celles qui ont la même surface au centième ou les mêmes lots, et
+    elles seules, se rejoignent. Se décide avant la première fusion : l'ordre de lecture n'y change rien.
     """
     by_key: dict[str, list[AuctionSale]] = {}
     for sale in sales:
         for key in _address_dedupe_keys(sale):
             by_key.setdefault(key, []).append(sale)
-    partners: dict[int, dict[int, AuctionSale]] = {id(sale): {} for sale in sales}
+    partners: _Partners = {id(sale): {} for sale in sales}
     for bucket in by_key.values():
         for first, second in combinations(bucket, 2):
             if _same_property(first, second):
                 partners[id(first)][id(second)] = second
                 partners[id(second)][id(first)] = first
     apart: dict[int, set[int]] = {id(sale): set() for sale in sales}
+    for group in _linked(sales, partners):
+        if not _is_contested(group, partners, published_apart):
+            continue
+        same_type: _Partners = {
+            id(sale): {key: other for key, other in partners[id(sale)].items() if types_compatible(sale, other)}
+            for sale in group
+        }
+        joined: set[frozenset[int]] = set()
+        for part in _linked(group, same_type):
+            pairs = list(combinations(part, 2))
+            # Un type vague peut nommer n'importe lequel des biens en jeu.
+            one_type = all(same_type_named(part[0], sale) for sale in part)
+            if not one_type or _is_contested(part, same_type, published_apart):
+                same_home = [
+                    (first, second) for first, second in pairs
+                    if id(second) in same_type[id(first)] and _names_the_same_home(first, second)
+                    and not published_apart(first, second)
+                ]
+                twins = Counter(id(member) for pair in same_home for member in pair)
+                pairs = [(first, second) for first, second in same_home if twins[id(first)] == twins[id(second)] == 1]
+            joined.update(frozenset((id(first), id(second))) for first, second in pairs)
+        for first, second in combinations(group, 2):
+            if frozenset((id(first), id(second))) not in joined:
+                apart[id(first)].add(id(second))
+                apart[id(second)].add(id(first))
+    return apart
+
+
+def _linked(sales: list[AuctionSale], partners: _Partners) -> Iterator[list[AuctionSale]]:
+    """Les groupes de ventes reliées de proche en proche."""
     grouped: set[int] = set()
     for sale in sales:
         if id(sale) in grouped:
@@ -851,24 +904,19 @@ def _kept_apart(
             group.update(found)
             waiting.extend(found)
         grouped.update(group)
-        pairs = list(combinations(group.values(), 2))
-        # Deux partenaires ne viennent jamais du même site, et ne nomment jamais deux biens (``_same_property``).
-        others = [pair for pair in pairs if id(pair[1]) not in partners[id(pair[0])]]
-        if not any(different_measures(*pair) or published_apart(*pair) for pair in pairs) and not any(
-            two_listings_of_a_site(*pair) or may_name_another_home(*pair) for pair in others
-        ):
-            continue
-        same_home = {
-            (id(first), id(second)) for first, second in pairs
-            if id(second) in partners[id(first)] and _names_the_same_home(first, second)
-            and not published_apart(first, second)
-        }
-        twins = Counter(member for pair in same_home for member in pair)
-        for first, second in pairs:
-            if (id(first), id(second)) not in same_home or not twins[id(first)] == twins[id(second)] == 1:
-                apart[id(first)].add(id(second))
-                apart[id(second)].add(id(first))
-    return apart
+        yield list(group.values())
+
+
+def _is_contested(
+    group: list[AuctionSale], partners: _Partners, published_apart: Callable[[AuctionSale, AuctionSale], bool]
+) -> bool:
+    """Le groupe tient plus d'un bien, ou plus d'une fiche en ligne."""
+    pairs = list(combinations(group, 2))
+    # Deux partenaires ne viennent jamais du même site, et ne nomment jamais deux biens (``_same_property``).
+    others = [pair for pair in pairs if id(pair[1]) not in partners[id(pair[0])]]
+    return any(different_measures(*pair) or published_apart(*pair) for pair in pairs) or any(
+        two_listings_of_a_site(*pair) or types_contradict(*pair) or may_name_another_home(*pair) for pair in others
+    )
 
 
 def _merge_at_same_address(
@@ -889,7 +937,7 @@ def two_listings_of_a_site(first: AuctionSale, second: AuctionSale) -> bool:
 
 
 def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
-    if two_listings_of_a_site(first, second) or not types_compatible(first, second):
+    if two_listings_of_a_site(first, second) or types_contradict(first, second):
         return False
     if _distinct_shared_listings(first, second):
         return False

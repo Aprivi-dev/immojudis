@@ -27,7 +27,7 @@ import { saleTimeZone } from "@/lib/sale-timezone";
  * anonyme, la même fonction publique `search_auction_sales_preview_v3` (même règle de visibilité
  * que le sitemap des ventes : statut à venir, annonce encore en ligne, hors quarantaine). Aucun
  * dédoublonnage n'existe à la lecture, ni pour `/sales` ni pour le sitemap : les doublons entre
- * sources sont fusionnés en amont, par le pipeline (`DEDUPE_RECONCILE_ENABLED`). Les comptes de
+ * sources sont fusionnés en amont, par le pipeline (workflow « Dedupe sweep »). Les comptes de
  * ces pages sont donc ceux de la liste publique, à l'identifiant près.
  */
 export const DEPARTMENT_CATALOGUE_REVALIDATE_SECONDS = 3_600;

@@ -125,6 +125,13 @@ def test_a_second_listing_of_one_site_stops_the_pair() -> None:
         ({}, {"property_type": "parking", "title": "Garage"}, False),
         ({}, {"property_type": "commercial", "title": "Local commercial"}, False),
         ({}, {"property_type": None, "title": "Bien immobilier"}, True),
+        # Deux sites ne classent pas toujours un même bien sous le même type.
+        *(({"property_type": first}, {"property_type": second}, True) for first, second in (
+            ("apartment", "house"), ("apartment", "building"), ("house", "building"), ("building", "commercial"),
+            ("house", "land"), ("building", "land"), ("parking", "mixed"))),
+        *(({"property_type": first}, {"property_type": second}, False) for first, second in (
+            ("house", "commercial"), ("land", "apartment"), ("land", "commercial"), ("parking", "house"),
+            ("parking", "building"), ("parking", "land"), ("parking", "commercial"))),
     ],
 )
 def test_one_address_is_one_sale_unless_the_lot_or_the_floor_differs(first, second, joined) -> None:
@@ -162,13 +169,15 @@ def _numbered(url: str, number: int, **facts: Any) -> AuctionSale:
 
 
 FLAT, GARAGE = {"description": "Un appartement"}, {"property_type": "parking", "title": "Garage", "description": "Un garage"}
+HOUSE = {"property_type": "house", "title": "Maison", "description": "Une maison"}
+UNSAID = {"property_type": None, "title": "Bien immobilier", "description": "Un bien"}
 TWELVE, THIRTEEN = {"description": "Lot n° 12"}, {"description": "Lot n° 13"}
 
 
 @pytest.mark.parametrize(
     ("first", "second", "joined"),
-    [(FLAT, GARAGE, True), (TWELVE, THIRTEEN, True), ({"surface_m2": "40,12"}, {"surface_m2": "45,30"}, True), (FLAT, FLAT, False)],
-    ids=["types", "lots", "surfaces", "rien ne les distingue"],
+    [(FLAT, GARAGE, True), (FLAT, HOUSE, True), (TWELVE, THIRTEEN, True), ({"surface_m2": "40,12"}, {"surface_m2": "45,30"}, True), (FLAT, FLAT, False)],
+    ids=["types", "types proches", "lots", "surfaces", "rien ne les distingue"],
 )
 def test_two_properties_on_two_sites_at_one_address_never_mix(first, second, joined) -> None:
     pages = [(url, number, facts) for url in (LICITOR, AVOVENTES) for number, facts in ((1, first), (2, second))]
@@ -176,6 +185,20 @@ def test_two_properties_on_two_sites_at_one_address_never_mix(first, second, joi
         sales = merge_run_sales([_numbered(url, number, **facts) for url, number, facts in order])
         numbers = sorted(sorted(url.rstrip(".html")[-1] for url in sale.source_urls) for sale in sales)
         assert numbers == ([["1", "1"], ["2", "2"]] if joined else [["1"], ["1"], ["2"], ["2"]])
+
+
+@pytest.mark.parametrize("middle", [{"property_type": "building", "title": "Immeuble", "description": "Un immeuble"}, UNSAID])
+def test_a_type_close_to_two_others_does_not_join_them(middle) -> None:
+    shop = {"property_type": "commercial", "title": "Local commercial", "description": "Un local"}
+    pages = [{**STREET, **facts, "source_url": url} for url, facts in ((LICITOR, FLAT), (AVOVENTES, middle), (VENCH, shop))]
+    for order in permutations(pages):
+        assert len(merge_run_sales([_sale(facts["source_url"], **facts) for facts in order])) == 3
+
+
+def test_a_type_left_unsaid_beside_a_close_one_joins_nothing() -> None:
+    pages = [(LICITOR, 1, HOUSE), (LICITOR, 2, UNSAID), (AVOVENTES, 1, FLAT)]
+    for order in permutations(pages):
+        assert len(merge_run_sales([_numbered(url, number, **facts) for url, number, facts in order])) == 3
 
 
 def test_the_texts_of_one_address_are_read_once_each(monkeypatch) -> None:

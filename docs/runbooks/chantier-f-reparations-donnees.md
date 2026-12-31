@@ -124,8 +124,8 @@ select count(*) filter (where department is null or department = '') as sans_dep
   pour les paires que le propriétaire a approuvées (`approved_pairs` du workflow manuel « Dedupe sweep »), après la
   migration `20261028110000` (les favoris, notes, alertes et rapports des lignes supprimées passent à la fiche
   conservée). Un groupe de plus de 5 lignes
-  n'est jamais proposé. Procédure : partie 23 ci-dessous. La variable `DEDUPE_RECONCILE_ENABLED` ne dispense
-  jamais de la liste. Une collecte ne supprime aucune fiche en double ; complète, elle publie le rapport.
+  n'est jamais proposé. Procédure : partie 23 ci-dessous. Le workflow n'écrit qu'avec `apply` et
+  `confirm_target` = `production` ; aucune variable du dépôt ne les remplace. Une collecte ne supprime aucune fiche en double ; complète, elle publie le rapport.
   Lecture du balayage (rapport et écriture, même chemin) : pages de 25 lignes, curseur sur
   `id`. Un délai SQL dépassé (57014, 408, 504, délai
   réseau) divise la page par deux et relit la même page, jusqu'à 10 lignes ; au-delà le balayage est partiel

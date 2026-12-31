@@ -400,11 +400,12 @@ def test_dedupe_sweep_can_apply_for_one_launch_only_with_an_exact_production_con
     # Two dispatch inputs: a boolean `apply` (off by default) and a text `confirm_target` (empty by default).
     assert re.search(r"^      apply:\n        description: .*\n        type: boolean\n        default: false$", text, re.M)
     assert re.search(r"^      confirm_target:\n        description: .*\n        type: string\n        default: \"\"$", text, re.M)
-    # Writes need BOTH `apply` and the exact word; otherwise the repository variable decides, as before.
+    # Writes need BOTH `apply` and the exact word; no repository variable can replace them.
     assert (
         "DEDUPE_RECONCILE_ENABLED: ${{ (inputs.apply && inputs.confirm_target == 'production' && 'true')"
-        " || vars.DEDUPE_RECONCILE_ENABLED || 'false' }}"
+        " || 'false' }}"
     ) in text
+    assert text.count("DEDUPE_RECONCILE_ENABLED:") == 1 and "vars.DEDUPE_RECONCILE_ENABLED" not in text
     # The mode variable is untouched (candidates stays read-only) and nothing in the file schedules a launch.
     assert "DEDUPE_RECONCILE_MODE: ${{ vars.DEDUPE_RECONCILE_MODE || 'apply' }}" in text
     assert "schedule" not in text and "cron" not in text
@@ -414,7 +415,7 @@ def test_dedupe_sweep_can_apply_for_one_launch_only_with_an_exact_production_con
     assert "APPLY: ${{ inputs.apply }}" in check.text and "CONFIRM_TARGET: ${{ inputs.confirm_target }}" in check.text
     assert "${{" not in check.text.split("run:", 1)[1]
     assert '[ "$APPLY" = "true" ] && [ "$CONFIRM_TARGET" != "production" ]' in check.text and "exit 1" in check.text
-    # Whatever enables the writes, the pairs come from a third input, checked by src/dedupe_approval.py.
+    # The pairs come from a third input, checked by src/dedupe_approval.py.
     assert re.search(r"^      approved_pairs:\n        description: .*\n        type: string\n        default: \"\"$", text, re.M)
     assert '[ "$APPLY" = "true" ] && [ -z "$APPROVED_PAIRS" ]' in check.text
     sweep = next(step for step in jobs[0].steps if step.name == "Merge and delete duplicate sales")
