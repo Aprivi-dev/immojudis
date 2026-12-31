@@ -176,14 +176,15 @@ const OCCUPIED_PATTERNS = [
   SQUATTED,
 ].map(globalPattern);
 
+const STILL = String.raw`(?:(?:encore|toujours|actuellement)\s+)?`;
 /** Quelqu'un vit sur place : dit de l'habitant, jamais du reste de l'immeuble. */
 const PRESENCE_PATTERNS = [
   String.raw`(?<!\bn\s+)\by\s+(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent))(?:nt)?\b(?!\s+(?:pas|plus))`,
   String.raw`\b(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent)|occupe)(?:nt)?\s+(?:(?:encore|toujours|actuellement|personnellement)\s+)?(?:dans\s+)?(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
-  String.raw`(?<!\bdont\s+(?:l[ae]s?|l)\s+)\b${OWNER}\s+(?:(?:encore|toujours|actuellement)\s+)?(?:reside|demeure|habite|vi(?:t|vent))(?:nt)?\s+(?:(?:encore|toujours|actuellement)\s+)?sur\s+place\b`,
+  String.raw`(?<!\bdont\s+(?:l[ae]s?|l)\s+)\b${OWNER}\s+${STILL}(?:reside|demeure|habite|vi(?:t|vent))(?:nt)?\s+${STILL}sur\s+place\b`,
   String.raw`\bdeclar\w+\s+(?:y\s+)?occuper\b`,
-  String.raw`\b(?:locataires?|occupants?|squatteurs?|debiteurs?)\s+(?:est|sont)\s+(?:(?:encore|toujours|actuellement)\s+)?dans\s+les\s+lieux\b`,
-  String.raw`\b(?:debit\w+|saisie?s?|proprietaires?|locataires?)\s+(?:(?:encore|toujours|actuellement)\s+)?occupant\s+(?:(?:encore|toujours|actuellement)\s+)?(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
+  String.raw`\b(?:locataires?|occupants?|squatteurs?|debiteurs?)\s+(?:est|sont)\s+${STILL}dans\s+les\s+lieux\b`,
+  String.raw`\b(?:debit\w+|saisie?s?|proprietaires?|locataires?)\s+${STILL}occupant\s+${STILL}(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
 ].map(globalPattern);
 
 /** « l'adjudicataire qui y réside », « le gardien occupe le logement » : pas l'occupant du bien vendu. */

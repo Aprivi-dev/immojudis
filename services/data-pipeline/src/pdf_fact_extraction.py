@@ -849,15 +849,14 @@ def _extract_energy_diagnostics_with_evidence(text: str) -> dict[str, object] | 
     # Require an explicit DPE/GES signal. A bare unit such as ``kWh/m²/an``
     # also appears in heating specifications, legal thresholds, and audit
     # recommendations and is not a diagnostic by itself.
+    normalized = strip_accents(text)
     if not re.search(
-        r"\b(?:dpe|diagnostic\s+de\s+performance\s+energetique|diagnostic\s+de\s+performance\s+[ée]nerg[ée]tique|"
-        r"classe\s+(?:energie|énergie|energetique|énergétique)|[ée]tiquette\s+[ée]nerg(?:ie|[ée]tique)|"
-        r"ges|gaz\s+a\s+effet\s+de\s+serre|gaz\s+à\s+effet\s+de\s+serre)\b",
-        text,
+        r"\b(?:dpe|diagnostic\s+de\s+performance\s+energetique|(?:classe|etiquette)\s+energ(?:ie|etique)|"
+        r"ges|gaz\s+a\s+effet\s+de\s+serre)\b",
+        normalized,
         re.I,
     ):
         return None
-    normalized = strip_accents(text)
     dpe_exempt = bool(
         re.search(
             r"\b(?:dpe|diagnostic\s+de\s+performance\s+energetique)\b[^.\n]{0,100}?\b(?:non\s+(?:soumis|realisable|applicable|concerne)|exempte?|non\s+requis)\b",
