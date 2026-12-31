@@ -18,6 +18,7 @@ import {
   shouldDispatchReferencedLawyerEmail,
   updateAdminLawyerReferralRequest,
 } from "@/lib/admin-lawyer-referrals";
+import { lawyerEmailSent, readLawyerEmailTrace } from "@/lib/lawyer-referral-delivery";
 
 describe("admin lawyer referral requests", () => {
   it("normalizes update input and records assignment/sent timestamps", () => {
@@ -152,6 +153,40 @@ describe("admin lawyer referral requests", () => {
       }),
     ).toBe(true);
   });
+
+  it.each([
+    ["manual_review", null, "skipped"],
+    ["manual_review", "2026-07-06T18:05:00.000Z", "skipped"],
+    ["sent_to_lawyer", null, "pending"],
+  ] as const)(
+    "assigner un avocat au statut %s (envoi précédent : %s) écrit la trace « %s »",
+    (status, sentAt, trace) => {
+      const lawyerId = "44444444-4444-4444-8444-444444444444";
+      const payload = adminLawyerReferralUpdatePayload({
+        input: adminLawyerReferralUpdateInputSchema.parse({
+          id: "11111111-1111-4111-8111-111111111111",
+          updatedAt: "2026-07-06T17:00:00.123456+00:00",
+          status,
+          requestedLawyerId: lawyerId,
+        }),
+        updatedBy: "33333333-3333-4333-8333-333333333333",
+        existing: {
+          status: "manual_review",
+          matching_status: "manual_review",
+          requested_lawyer_id: null,
+          assigned_at: null,
+          sent_at: sentAt,
+          responded_at: null,
+          metadata: null,
+        },
+      });
+      const written = readLawyerEmailTrace(payload.metadata);
+      expect(written).toEqual({ status: trace, lawyer_id: lawyerId });
+      expect(lawyerEmailSent({ lawyerId, sentAt: payload.sent_at ?? null, trace: written })).toBe(
+        false,
+      );
+    },
+  );
 
   it("refreshes sent_at when an already sent request is reassigned", () => {
     const input = adminLawyerReferralUpdateInputSchema.parse({

@@ -11,10 +11,12 @@ import {
 } from "@/components/ui/dialog";
 import { ListingDataCoverage } from "@/components/sale-detail/ListingDataCoverage";
 import { DetailPart } from "@/components/sale-detail/SaleDetailLayout";
+import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-anchors";
 import {
   getListingPublicInformation,
   type PublicListingFact,
 } from "@/lib/listing-public-information";
+import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { riskEvidence } from "@/lib/risk-evidence";
 import {
@@ -221,7 +223,7 @@ function riskProof(proof: RiskProof, index: number) {
  */
 export function ListingChecks({
   points,
-  showRisks = false,
+  access = "discovery",
   saleId,
   ownerId = "guest-demo",
   children,
@@ -229,7 +231,7 @@ export function ListingChecks({
 }: ListingInformationProps & {
   points: readonly PointToVerify[];
   /** Points relevés dans les pièces (`sale.risks`) : réservés à l'offre Analyse ; sinon, le bloc le dit. */
-  showRisks?: boolean;
+  access?: SaleAccessMode;
   /** Avec un identifiant, un compte connecté peut dire si la liste lui est utile. */
   saleId?: string;
   ownerId?: string;
@@ -239,7 +241,7 @@ export function ListingChecks({
   const { sale } = props;
   const information = useListingInformation(props);
   const procedure = useMemo(() => getSaleProcedure(sale), [sale]);
-  const risks = showRisks ? (sale.risks ?? []) : [];
+  const risks = access === "analysis" ? (sale.risks ?? []) : [];
   // Le seul compte du bloc : celui de la liste que le bouton ouvre.
   const unresolvedCount = information.priorityItems.length;
   // Un point relevé dans les pièces sur l'occupation dit déjà ce que la pastille et la grille disent.
@@ -386,9 +388,19 @@ export function ListingChecks({
 
         <p className={styles.checksNote}>
           {POINTS_TO_VERIFY_NOTE}
-          {showRisks
-            ? null
-            : " Les points relevés dans les pièces ne figurent pas dans cette liste."}
+          {access === "discovery"
+            ? " Les points relevés dans les pièces ne figurent pas dans cette liste."
+            : null}
+          {access === "unlocked" ? (
+            <>
+              {" "}
+              Les éventuels points relevés dans les pièces sont à lire dans la partie «{" "}
+              <a href={SALE_DETAIL_PIECES_HREF} className="underline underline-offset-2">
+                Les pièces
+              </a>{" "}
+              ».
+            </>
+          ) : null}
         </p>
 
         {saleId ? <SaleSignalFeedback saleId={saleId} signal="points_to_verify" /> : null}

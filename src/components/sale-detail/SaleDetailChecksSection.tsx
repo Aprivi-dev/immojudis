@@ -51,7 +51,7 @@ export function SaleDetailChecksSection({
     <ListingChecks
       sale={displaySale}
       points={pointsToVerify(displaySale, { occupancyVisible: true })}
-      showRisks={access === "analysis"}
+      access={access}
       saleId={saleId}
       ownerId={userId ?? "guest-demo"}
       factReliabilities={factReliabilities}

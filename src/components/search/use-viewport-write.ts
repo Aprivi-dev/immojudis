@@ -5,21 +5,30 @@ const VIEWPORT_WRITE_DELAY_MS = 520;
 /**
  * Écriture de la zone de la carte dans l'adresse (« Rechercher en déplaçant la carte »), différée
  * jusqu'à la fin des déplacements : une seule en attente, remplacée par chaque nouveau déplacement.
- * Un « Retour » ou « Avancer » du navigateur (« Liste » de la carte mobile revient aussi en arrière)
- * l'abandonne : écrite après, elle réécrirait l'entrée retrouvée, ou y remettrait la recherche
- * quittée. Le démontage de la page l'abandonne aussi.
+ * Un « Retour » ou « Avancer » du navigateur l'abandonne : écrite après, elle réécrirait l'entrée
+ * retrouvée, ou y remettrait la recherche quittée. Le démontage de la page l'abandonne aussi.
+ * `applyPending` l'écrit sans attendre (« Liste » de la carte mobile).
  */
 export function useViewportWrite() {
-  const timerRef = useRef<number | null>(null);
+  const pendingRef = useRef<{ write: () => void; timer: number } | null>(null);
   const cancel = useCallback(() => {
-    if (timerRef.current != null) window.clearTimeout(timerRef.current);
+    if (pendingRef.current) window.clearTimeout(pendingRef.current.timer);
+    pendingRef.current = null;
   }, []);
+  const applyPending = useCallback(() => {
+    const pending = pendingRef.current;
+    cancel();
+    pending?.write();
+  }, [cancel]);
   const schedule = useCallback(
     (write: () => void) => {
       cancel();
-      timerRef.current = window.setTimeout(write, VIEWPORT_WRITE_DELAY_MS);
+      pendingRef.current = {
+        write,
+        timer: window.setTimeout(applyPending, VIEWPORT_WRITE_DELAY_MS),
+      };
     },
-    [cancel],
+    [applyPending, cancel],
   );
   useEffect(() => {
     window.addEventListener("popstate", cancel);
@@ -28,5 +37,5 @@ export function useViewportWrite() {
       cancel();
     };
   }, [cancel]);
-  return { schedule, cancel };
+  return { schedule, cancel, applyPending };
 }

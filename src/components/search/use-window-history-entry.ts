@@ -1,4 +1,8 @@
 import { useMemo, useRef } from "react";
+import { currentAddress } from "./page-address";
+
+/** Ce que garde la marque : l'adresse d'avant l'ouverture, et celle que l'ouverture a écrite. */
+export type WindowEntryMark = { from: string; at: string };
 
 /**
  * L'entrée d'historique qu'une fenêtre ajoute en s'ouvrant, pour que « Retour » la referme. La refermer
@@ -20,8 +24,10 @@ export function useWindowHistoryEntry(mark: string) {
       add: (write: () => void) => {
         if (resume()) return;
         ownRef.current = true;
+        const from = currentAddress();
         write();
-        window.history.replaceState({ ...window.history.state, [mark]: true }, "");
+        const written: WindowEntryMark = { from, at: currentAddress() };
+        window.history.replaceState({ ...window.history.state, [mark]: written }, "");
       },
       /** L'entrée reste dans l'historique, ou n'y est plus : elle n'est plus à défaire. */
       release: () => {

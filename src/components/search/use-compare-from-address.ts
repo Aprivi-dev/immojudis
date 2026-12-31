@@ -5,6 +5,7 @@ import {
   type ComparedSale,
   type SaleToCompare,
 } from "@/lib/search/sale-comparison";
+import { rewriteAddress } from "./page-address";
 
 /**
  * « Comparer » d'une fiche : `/sales?comparer=<id>`. Le paramètre est lu une fois, à l'arrivée sur le
@@ -34,7 +35,7 @@ export function useCompareFromAddress({
     const id = url.searchParams.get(COMPARE_SALE_PARAM);
     if (id == null) return;
     url.searchParams.delete(COMPARE_SALE_PARAM);
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
     setSaleToCompare(id);
   }, []);
 

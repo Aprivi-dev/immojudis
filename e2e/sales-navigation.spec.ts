@@ -238,9 +238,8 @@ test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
     await expect(page).toHaveURL(/\/sales$/);
   });
 
-  test("fiche ouverte depuis la carte, puis « Retour » et « Liste » : un seul « Retour » sort de la page", async ({
-    page,
-  }) => {
+  /** La carte ouverte en plein écran, « /offres » étant la page d'avant. */
+  async function openMap(page: Page) {
     await page.goto("/offres");
     await page.goto("/sales");
     await expect(async () => {
@@ -248,7 +247,37 @@ test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
       await page.getByRole("button", { name: "Voir sur la carte", exact: true }).click();
       await expect(page).toHaveURL(/[?&]map=true/, { timeout: 1000 });
     }).toPass();
-    const map = page.getByRole("dialog", { name: "Carte des ventes" });
+    return page.getByRole("dialog", { name: "Carte des ventes" });
+  }
+
+  for (const close of ["« Liste »", "« Retour »"]) {
+    test(`zone choisie sur la carte : ${close} la garde, un autre « Retour » la défait`, async ({
+      page,
+    }) => {
+      const map = await openMap(page);
+      // Sans jeton Mapbox, pas de carte à déplacer : la même écriture que « Rechercher dans cette zone ».
+      await page.evaluate(() => {
+        const { mobileMap } = window.history.state;
+        window.history.replaceState({ mobileMap }, "", "/sales?map=true&bbox=-0.7,44.7,-0.5,44.9");
+      });
+      await expect(page).toHaveURL(/bbox=/);
+      // Le temps que le routeur suive l'adresse.
+      await page.waitForTimeout(500);
+      if (close === "« Liste »") await map.getByRole("button", { name: "Liste" }).click();
+      else await page.goBack();
+      await expect(map).toBeHidden();
+      await expect(page).toHaveURL(/\/sales\?bbox=[^&]+$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/sales$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/offres$/);
+    });
+  }
+
+  test("fiche ouverte depuis la carte, puis « Retour » et « Liste » : un seul « Retour » sort de la page", async ({
+    page,
+  }) => {
+    const map = await openMap(page);
     // Sans jeton Mapbox, pas de bulle à toucher : son lien est un lien ordinaire, suivi ici de même.
     await page.evaluate((id) => {
       const link = document.createElement("a");

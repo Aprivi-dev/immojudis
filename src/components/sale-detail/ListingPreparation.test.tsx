@@ -161,7 +161,7 @@ describe("ListingPreparation", () => {
       <ListingChecks
         sale={item}
         points={[{ key: "occupancy", label: "Occupation du bien à vérifier" }]}
-        showRisks
+        access="analysis"
       />,
     );
 
@@ -206,9 +206,20 @@ describe("ListingPreparation", () => {
     expect(screen.queryByText("Travaux à chiffrer")).toBeNull();
     expect(screen.getByText(withheld)).toBeTruthy();
 
-    rerender(<ListingChecks sale={item} points={[]} showRisks />);
+    rerender(<ListingChecks sale={item} points={[]} access="analysis" />);
     expect(screen.getByText("Travaux à chiffrer")).toBeTruthy();
     expect(screen.queryByText(withheld)).toBeNull();
+  });
+
+  it("dit où lire les points des pièces d'une vente débloquée, sans promettre qu'il y en a", () => {
+    render(<ListingChecks sale={sale()} points={[]} access="unlocked" />);
+
+    const link = screen.getByRole("link", { name: "Les pièces" });
+    expect(link.getAttribute("href")).toBe("#pieces");
+    expect(link.parentElement?.textContent).toContain(
+      "Les éventuels points relevés dans les pièces sont à lire dans la partie « Les pièces ».",
+    );
+    expect(screen.queryByText(/ne figurent pas dans cette liste/)).toBeNull();
   });
 });
 
@@ -230,7 +241,7 @@ describe("preuves d'un point à vérifier", () => {
   }
 
   it("montre la première preuve et replie les autres, même s'il y en a des dizaines", () => {
-    render(<ListingChecks sale={sale({ risks: [riskWith(54)] })} points={[]} showRisks />);
+    render(<ListingChecks sale={sale({ risks: [riskWith(54)] })} points={[]} access="analysis" />);
 
     const proofs = screen.getAllByTestId("risk-proof");
     expect(proofs).toHaveLength(54);
@@ -243,7 +254,7 @@ describe("preuves d'un point à vérifier", () => {
   });
 
   it("ne propose rien à déplier pour une preuve unique", () => {
-    render(<ListingChecks sale={sale({ risks: [riskWith(1)] })} points={[]} showRisks />);
+    render(<ListingChecks sale={sale({ risks: [riskWith(1)] })} points={[]} access="analysis" />);
 
     expect(screen.getAllByTestId("risk-proof")).toHaveLength(1);
     expect(screen.queryByText(/autres? extraits?/)).toBeNull();
