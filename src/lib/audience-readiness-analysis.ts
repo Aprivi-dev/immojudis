@@ -62,7 +62,8 @@ export function buildAudienceReadinessAnalysis({
   occupancyAnalysis: OccupancyAnalysis;
   renovationAnalysis: RenovationAnalysis;
   legalAttentionAnalysis: LegalAttentionAnalysis;
-  bidCeilingAvailable: boolean;
+  /** `null` : pas de plafond pour ce type de vente, le point n'est pas écrit. */
+  bidCeilingAvailable: boolean | null;
   /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
   marketRefusal?: string | null;
   now?: Date;
@@ -85,41 +86,60 @@ export function buildAudienceReadinessAnalysis({
     visitDates,
     now,
   });
+  const progress = checklistProgress(checklist, {
+    dated: audienceDate != null,
+    daysUntilAudience,
+  });
+  const urgency = resolveUrgency({ audienceDate, daysUntilAudience });
+
+  return {
+    available: true,
+    status: progress.status,
+    label: progress.label,
+    urgency,
+    urgencyLabel: urgencyLabel(urgency, daysUntilAudience),
+    daysUntilAudience,
+    audienceDate: sale.sale_date,
+    visitDates,
+    progressPct: progress.progressPct,
+    doneCount: progress.doneCount,
+    totalCount: progress.totalCount,
+    highPriorityOpenCount: progress.highPriorityOpenCount,
+    checklist,
+    summary: progress.summary,
+    decisionImpact: progress.decisionImpact,
+    nextActions: progress.nextActions,
+    limitations: [
+      "Cette préparation est déduite des données du dossier ; elle ne confirme pas que l'utilisateur a réellement accompli chaque action.",
+      "Les modalités d'audience, de garantie et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
+    ],
+  };
+}
+
+type ProgressItem = Pick<AudienceReadinessItem, "status" | "priority" | "action">;
+
+/** Ce que la préparation déduit de sa liste de points : avancement, résumé et prochaines actions. */
+export function checklistProgress(
+  checklist: ProgressItem[],
+  { dated, daysUntilAudience }: { dated: boolean; daysUntilAudience: number | null },
+) {
   const totalCount = checklist.length;
   const doneCount = checklist.filter((item) => item.status === "done").length;
   const highPriorityOpenCount = checklist.filter(
     (item) => item.priority === "high" && item.status !== "done",
   ).length;
   const progressPct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
-  const status = resolveStatus({
-    audienceDate,
-    daysUntilAudience,
-    progressPct,
-    highPriorityOpenCount,
-  });
-  const urgency = resolveUrgency({ audienceDate, daysUntilAudience });
-
+  const status = resolveStatus({ dated, daysUntilAudience, progressPct, highPriorityOpenCount });
   return {
-    available: true,
     status,
     label: statusLabel(status),
-    urgency,
-    urgencyLabel: urgencyLabel(urgency, daysUntilAudience),
-    daysUntilAudience,
-    audienceDate: sale.sale_date,
-    visitDates,
     progressPct,
     doneCount,
     totalCount,
     highPriorityOpenCount,
-    checklist,
     summary: summary({ status, progressPct, doneCount, totalCount, highPriorityOpenCount }),
     decisionImpact: decisionImpact(status),
     nextActions: nextActions(checklist, status),
-    limitations: [
-      "Cette préparation est déduite des données du dossier ; elle ne confirme pas que l'utilisateur a réellement accompli chaque action.",
-      "Les modalités d'audience, de garantie et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
-    ],
   };
 }
 
@@ -142,7 +162,8 @@ function buildChecklist({
   occupancyAnalysis: OccupancyAnalysis;
   renovationAnalysis: RenovationAnalysis;
   legalAttentionAnalysis: LegalAttentionAnalysis;
-  bidCeilingAvailable: boolean;
+  /** `null` : pas de plafond pour ce type de vente, le point n'est pas écrit. */
+  bidCeilingAvailable: boolean | null;
   /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
   marketRefusal?: string | null;
   timeZone: string | undefined;
@@ -289,23 +310,27 @@ function buildChecklist({
         renovationAnalysis.nextActions[0] ??
         "Transformer les travaux en enveloppe basse, médiane et haute.",
     },
-    {
-      key: "bid_ceiling",
-      label: "Enchère plafond",
-      status: bidCeilingAvailable ? "done" : "to_do",
-      priority: "high",
-      source: "Calcul de plafond",
-      detail: bidCeilingAvailable
-        ? "Plafond calculable dans le rapport."
-        : marketRefusal
-          ? `Plafond non calculé : ${marketRefusal}.`
-          : "Plafond indisponible avec les données actuelles.",
-      action: bidCeilingAvailable
-        ? "Tester le plafond avec plusieurs hypothèses de travaux et frais."
-        : marketRefusal
-          ? "Saisir votre prix au m² pour chiffrer un plafond."
-          : "Compléter marché, surface, frais et travaux pour calculer le plafond.",
-    },
+    ...(bidCeilingAvailable == null
+      ? []
+      : [
+          {
+            key: "bid_ceiling",
+            label: "Enchère plafond",
+            status: bidCeilingAvailable ? "done" : "to_do",
+            priority: "high",
+            source: "Calcul de plafond",
+            detail: bidCeilingAvailable
+              ? "Plafond calculable dans le rapport."
+              : marketRefusal
+                ? `Plafond non calculé : ${marketRefusal}.`
+                : "Plafond indisponible avec les données actuelles.",
+            action: bidCeilingAvailable
+              ? "Tester le plafond avec plusieurs hypothèses de travaux et frais."
+              : marketRefusal
+                ? "Saisir votre prix au m² pour chiffrer un plafond."
+                : "Compléter marché, surface, frais et travaux pour calculer le plafond.",
+          } satisfies AudienceReadinessItem,
+        ]),
     {
       key: "legal_review",
       label: "Points juridiques",
@@ -321,17 +346,17 @@ function buildChecklist({
 }
 
 function resolveStatus({
-  audienceDate,
+  dated,
   daysUntilAudience,
   progressPct,
   highPriorityOpenCount,
 }: {
-  audienceDate: Date | null;
+  dated: boolean;
   daysUntilAudience: number | null;
   progressPct: number;
   highPriorityOpenCount: number;
 }): AudienceReadinessStatus {
-  if (!audienceDate) return "missing_date";
+  if (!dated) return "missing_date";
   if (daysUntilAudience != null && daysUntilAudience < 0) return "past";
   if (daysUntilAudience != null && daysUntilAudience <= 7 && highPriorityOpenCount > 0) {
     return "urgent";
@@ -409,10 +434,7 @@ function decisionImpact(status: AudienceReadinessStatus): string {
   return "Les points ouverts peuvent modifier le plafond, le calendrier ou la capacité à enchérir.";
 }
 
-function nextActions(
-  checklist: AudienceReadinessItem[],
-  status: AudienceReadinessStatus,
-): string[] {
+function nextActions(checklist: ProgressItem[], status: AudienceReadinessStatus): string[] {
   const urgent = checklist
     .filter((item) => item.status !== "done" && item.priority === "high")
     .map((item) => item.action);

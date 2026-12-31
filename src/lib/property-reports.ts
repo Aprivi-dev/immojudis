@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { createBlockPdf } from "@/lib/block-pdf";
 import { getEnvironmentalContext } from "@/lib/environmental-context";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
@@ -14,7 +15,6 @@ import {
   type PlanEntitlements,
 } from "@/lib/plans";
 import { enforceDailyOperationLimits } from "@/lib/rate-limit";
-import { createTextPdf } from "@/lib/simple-pdf";
 import { REPORT_COMPLIANCE_NOTICE, type SourceTraceEntry } from "@/lib/source-traceability";
 import {
   assertFeatureEntitlementVia,
@@ -42,9 +42,7 @@ import {
 } from "./property-report/entitlements";
 import { worksNotDeductedNote } from "./property-report/ceiling-notes";
 import { savedReportForDisplay } from "./property-report/saved-report-reading";
-import { inCurrentWording } from "./property-report/saved-wording";
-import { reportToPdfLines, REPORT_PDF_HEADINGS } from "./property-report/pdf";
-import { reportWording } from "./property-report/report-wording";
+import { reportDocument } from "./property-report/pdf/document";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
 import {
   SHARE_TITLE_UNAVAILABLE,
@@ -518,21 +516,13 @@ export async function exportPropertyReportPdf({
   // Compared with the sale as this door reads it: the one the report was built from.
   const { sale } = await getSaleForDoor(auth, report.sale_id, door);
   assertReportSourceCurrent(report.report_snapshot, sale);
-  const lines = reportToPdfLines(report, plan, openFeeRegimesFromEnv(), door);
-  const { title, filename } = reportPdfIdentity(report);
-  const bytes = createTextPdf({
-    title,
-    lines,
-    headings: REPORT_PDF_HEADINGS,
-    // Le régime vient du plafond enregistré : un rapport notarial par offres ne parle pas d'enchère.
-    footer: reportWording(asRecord(report.ceiling_snapshot).regime).footerSentence,
-  });
+  const bytes = createBlockPdf(reportDocument(report, plan, openFeeRegimesFromEnv(), door));
 
   await recordPdfExport(auth, report);
 
   return {
     bytes,
-    filename,
+    filename: reportPdfIdentity(report).filename,
     contentType: "application/pdf",
   };
 }
@@ -867,14 +857,15 @@ export function buildPublicSharedPropertyReport(
       "plan",
     ),
   );
-  const traceability = asRecord(snapshot.sourceTraceability);
-  const { analysis, ceiling } = savedReportForDisplay({
+  const sale = asRecord(snapshot.sale);
+  const { analysis, traceability, ceiling } = savedReportForDisplay({
     analysis: snapshot.analysis,
+    traceability: snapshot.sourceTraceability,
+    sale,
     ceiling: report.ceiling_snapshot,
     market: report.market_snapshot,
     regimes,
   });
-  const sale = asRecord(snapshot.sale);
 
   return {
     id: report.id,
@@ -896,7 +887,7 @@ export function buildPublicSharedPropertyReport(
     analysis,
     ceiling: buildPublicSharedCeiling(ceiling, analysis),
     sourceTrace: normalizeSourceTrace(traceability.entries),
-    limitations: normalizeStringList(inCurrentWording(traceability.limitations)),
+    limitations: normalizeStringList(traceability.limitations),
     disclaimer: stringOrNumberValue(traceability.complianceNotice, REPORT_COMPLIANCE_NOTICE),
   };
 }

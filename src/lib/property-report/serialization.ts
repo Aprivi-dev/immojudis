@@ -2,7 +2,6 @@ import { counted } from "@/lib/format/counted";
 import { knownDocumentTypeLabel, surfaceSourceLabel } from "@/lib/format/documents";
 import { sourceDisplayName } from "@/lib/source-names";
 import {
-  formatDate,
   formatPercent,
   formatPrice,
   formatPricePerM2,
@@ -28,16 +27,11 @@ import {
   stringOrNumberValue,
   stringValue,
 } from "@/lib/guards";
-import { dedupeStrings } from "@/lib/dedupe-strings";
 import { asJson } from "@/lib/supabase-json";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { estimatedSurfaceLabel, presumedSurfaceNote } from "@/lib/presumed-surface";
-import {
-  inCurrentWording,
-  savedCheckpointLabel,
-  WITHHELD_CHECKPOINT_STATUS,
-} from "./saved-wording";
+import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
 import { redactReportSnapshot } from "./snapshot-redaction";
 
 export function attachPlan(report: SavedReportRow, plan: PlanEntitlements): SavedPropertyReport {
@@ -269,159 +263,6 @@ export function normalizeNearbyCategoryLabels(value: unknown): string[] {
 }
 
 /**
- * Pièces justificatives d'une analyse (occupation, DPE, travaux) : « libellé | source | extrait ». Deux
- * publications de la même source se montrent sous le même nom : une ligne identique ne s'écrit qu'une
- * fois, ici et dans les autres listes d'indices ; les comptes restent ceux de l'analyse.
- */
-export function normalizeEvidence(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const lines = value
-    .map((item) => {
-      const record = asRecord(item);
-      const label = stringOrNumberValue(record.label, "");
-      const source = stringOrNumberValue(record.source, "");
-      const excerpt = stringOrNumberValue(record.excerpt, "");
-      return [label, source, excerpt].filter(Boolean).join(" | ");
-    })
-    .filter(Boolean);
-  return dedupeStrings(lines).slice(0, 8);
-}
-
-export function normalizeNeighborhoodSignals(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const lines = value
-    .map((item) => {
-      const record = asRecord(item);
-      const label = stringOrNumberValue(record.label, "");
-      const status = stringOrNumberValue(record.status, "");
-      const source = stringOrNumberValue(record.source, "");
-      const detail = stringOrNumberValue(record.detail, "");
-      return [label, status ? reportStatusLabel(status) : null, source, detail]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean);
-  return dedupeStrings(lines).slice(0, 10);
-}
-
-export function normalizeDemographicSignals(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const lines = value
-    .map((item) => {
-      const record = asRecord(item);
-      const status = stringOrNumberValue(record.status, "");
-      const label = stringOrNumberValue(record.label, "");
-      const source = stringOrNumberValue(record.source, "");
-      const detail = stringOrNumberValue(record.detail, "");
-      const impact = stringOrNumberValue(record.impact, "");
-      return [status ? reportStatusLabel(status) : null, label, source, detail, impact]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean);
-  return dedupeStrings(lines).slice(0, 10);
-}
-
-export function normalizeLegalAttentionItems(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      const record = asRecord(item);
-      const priority = stringOrNumberValue(record.priority, "");
-      const label = stringOrNumberValue(record.label, "");
-      const reason = stringOrNumberValue(record.reason, "");
-      const action = stringOrNumberValue(record.action, "");
-      return [
-        priority ? reportPriorityLabel(priority) : null,
-        label,
-        reason,
-        action ? `Action: ${action}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean);
-}
-
-export function normalizeUrbanPlanningItems(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const lines = value
-    .map((item) => {
-      const record = asRecord(item);
-      const priority = stringOrNumberValue(record.priority, "");
-      const status = stringOrNumberValue(record.status, "");
-      const label = stringOrNumberValue(record.label, "");
-      const source = stringOrNumberValue(record.source, "");
-      const detail = stringOrNumberValue(record.detail, "");
-      const action = stringOrNumberValue(record.action, "");
-      return [
-        priority ? reportPriorityLabel(priority) : null,
-        status ? reportStatusLabel(status) : null,
-        label,
-        source,
-        detail,
-        action ? `Action: ${action}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean);
-  return dedupeStrings(lines).slice(0, 10);
-}
-
-export function normalizeMarketComparableRows(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      const record = asRecord(item);
-      const date = stringOrNumberValue(record.date, "");
-      const type = stringOrNumberValue(record.type, "Bien");
-      const totalPrice = numberValue(record.totalPriceEur);
-      const pricePerM2 = numberValue(record.pricePerM2);
-      const surface = numberValue(record.surfaceM2);
-      const distance = numberValue(record.distanceM);
-      return [
-        date ? formatDate(date) : null,
-        type,
-        totalPrice != null ? formatPrice(totalPrice) : null,
-        pricePerM2 != null ? formatPricePerM2(pricePerM2) : null,
-        surface != null ? formatSurface(surface) : null,
-        distance != null ? `${Math.round(distance)} m` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean)
-    .slice(0, 10);
-}
-
-export function normalizeValuationCheckpoints(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      const record = asRecord(item);
-      const status = stringOrNumberValue(record.status, "");
-      const label = savedCheckpointLabel(record);
-      const detail = stringOrNumberValue(record.detail, "");
-      const action = stringOrNumberValue(record.action, "");
-      return [
-        record.withheld === true
-          ? WITHHELD_CHECKPOINT_STATUS
-          : status
-            ? reportStatusLabel(status)
-            : null,
-        label,
-        detail,
-        action ? `Action: ${action}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean)
-    .slice(0, 10);
-}
-
-/**
  * Points à risque de l'audit enregistré : les libellés des contrôles, sans leur clé. Un contrôle
  * volontairement non indiqué n'y est pas : son rang dirait le sens de l'écart.
  */
@@ -433,64 +274,6 @@ export function normalizeValuationRiskFlags(audit: Record<string, unknown>): str
   return normalizeStringList(audit.riskFlags)
     .map((label) => savedCheckpointLabel({ label }))
     .filter((label) => !withheld.includes(label));
-}
-
-export function normalizeActiveComparableItems(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      const record = asRecord(item);
-      const title = stringOrNumberValue(record.title, "Bien actif");
-      const city = stringOrNumberValue(record.city, "");
-      const saleDate = stringOrNumberValue(record.saleDate, "");
-      const startingPrice = numberValue(record.startingPriceEur);
-      const pricePerM2 = numberValue(record.pricePerM2);
-      const surface = numberValue(record.surfaceM2);
-      const matchLabel = stringOrNumberValue(record.matchLabel, "");
-      const matchScore = numberValue(record.matchScore);
-      return [
-        matchLabel && matchScore != null ? `${matchLabel} (${matchScore}/100)` : matchLabel,
-        title,
-        city,
-        saleDate ? formatDate(saleDate) : null,
-        startingPrice != null ? formatPrice(startingPrice) : null,
-        pricePerM2 != null ? formatPricePerM2(pricePerM2) : null,
-        surface != null ? formatSurface(surface) : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean)
-    .slice(0, 10);
-}
-
-export function normalizeAudienceChecklistItems(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const statuses: Record<string, string> = {
-    done: "Repéré",
-    watch: "À vérifier",
-    to_do: "À compléter",
-  };
-  const priorities: Record<string, string> = { high: "haute", medium: "moyenne", low: "basse" };
-  return value
-    .map((item) => {
-      const record = asRecord(item);
-      const label = stringOrNumberValue(record.label, "");
-      const status = stringOrNumberValue(record.status, "");
-      const priority = stringOrNumberValue(record.priority, "");
-      const detail = stringOrNumberValue(record.detail, "");
-      const action = stringOrNumberValue(record.action, "");
-      return [
-        status ? (statuses[status] ?? "À vérifier") : null,
-        priority ? `Priorité ${priorities[priority] ?? "à confirmer"}` : null,
-        label,
-        detail,
-        action ? `Action: ${action}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-    })
-    .filter(Boolean);
 }
 
 export function positiveNumber(value: unknown): number | null {
@@ -550,7 +333,7 @@ export function reportMarketGapDirection(discountPct: number): string | null {
   return `${amount} ${discountPct > 0 ? "sous" : "au-dessus de"} la valeur estimée`;
 }
 
-/** Valeur de la ligne « Écart avec le marché » du PDF et du lien partagé. Zéro : « 0 % ». */
+/** Valeur de la ligne d'écart avec la valeur estimée, dans le PDF et le lien partagé. Zéro : « 0 % ». */
 export function formatReportMarketGap(discountPct: number): string {
   const direction = reportMarketGapDirection(discountPct);
   return direction ? `${direction} (base DVF)` : formatReportPercent(discountPct);
@@ -609,29 +392,3 @@ export function normalizeShareExpiresAt(value: string | null | undefined): strin
 }
 
 export { shareIsExpired } from "./share-notice";
-
-function reportStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    done: "Repéré",
-    watch: "À vérifier",
-    to_do: "À compléter",
-    positive: "Favorable",
-    to_enrich: "À compléter",
-    source_signal: "Mention dans la source",
-    proxy: "Indice indirect",
-    documented: "Documenté",
-    to_verify: "À vérifier",
-    missing: "Non renseigné",
-    pass: "Vérifié",
-    fail: "Point à résoudre",
-    // Points de contrôle de l'estimation (`valuation-audit.ts`).
-    ok: "OK",
-    risk: "Risque",
-  };
-  return labels[status] ?? "À vérifier";
-}
-
-function reportPriorityLabel(priority: string): string {
-  const labels: Record<string, string> = { high: "haute", medium: "moyenne", low: "basse" };
-  return `Priorité ${labels[priority] ?? "à confirmer"}`;
-}

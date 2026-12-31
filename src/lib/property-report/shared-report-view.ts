@@ -23,8 +23,8 @@ import { savedCheckpointLabel, WITHHELD_CHECKPOINT_STATUS } from "./saved-wordin
  * (écrite par `./analysis.ts` à partir des modules `*-analysis.ts`). Les clés des tables de
  * libellés sont typées sur ces modules : un code renommé à l'écriture casse la compilation ici.
  *
- * Le PDF lit le même JSON dans `./serialization.ts` avec d'autres mots et un autre séparateur
- * (« | ») : un champ renommé à l'écriture se corrige dans les deux fichiers.
+ * Le PDF lit le même JSON dans `./pdf/`, avec d'autres mots : un champ renommé à l'écriture se corrige
+ * aux deux endroits.
  *
  * Un rapport partagé peut être ancien (le lien n'a pas toujours d'échéance et l'instantané est
  * figé à l'enregistrement) : chaque entrée est lue comme un objet quelconque, et un code absent

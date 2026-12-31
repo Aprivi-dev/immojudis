@@ -406,7 +406,7 @@ describe("valeurs absentes du rapport", () => {
 
     for (const label of [
       "Échantillon DVF",
-      "Écart avec le marché",
+      "Écart entre la mise à prix et la valeur estimée",
       "Valeur médiane estimée",
       "Rendement brut potentiel",
       "Rendement net estimé",
@@ -623,7 +623,7 @@ describe("shared report market gap", () => {
   }
 
   const gapValue = (html: string) =>
-    html.match(/>Écart avec le marché<\/p><p[^>]*>([^<]*)<\/p>/)?.[1];
+    html.match(/>Écart entre la mise à prix et la valeur estimée<\/p><p[^>]*>([^<]*)<\/p>/)?.[1];
 
   it.each([
     [20, "20 % sous la valeur estimée (base DVF)"],

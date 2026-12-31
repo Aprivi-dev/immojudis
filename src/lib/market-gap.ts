@@ -37,12 +37,12 @@ export const MARKET_GAP_NOT_SIGNIFICANT_LABEL = "écart non significatif";
 
 /**
  * Phrases à la place de l'écart pour un bien occupé ou d'occupation inconnue : la valeur estimée
- * s'appuie sur des ventes de biens libres, la comparaison avec la mise à prix n'est donc pas donnée.
+ * ne tient pas compte de l'occupation (DVF ne la donne pas), la comparaison avec la mise à prix n'est donc pas donnée.
  */
 export const MARKET_GAP_WITHHELD_OCCUPIED =
-  "Bien occupé : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur s’appuie sur des ventes de biens libres.";
+  "Bien occupé : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur ne tient pas compte de l’occupation.";
 const MARKET_GAP_WITHHELD_OCCUPANCY_UNKNOWN =
-  "Occupation du bien non précisée : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur s’appuie sur des ventes de biens libres.";
+  "Occupation du bien non précisée : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur ne tient pas compte de l’occupation.";
 
 /**
  * Décote en % (entier), ou `null` sans valeur ni mise à prix exploitable. Même formule que

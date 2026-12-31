@@ -7,11 +7,7 @@ import {
   appSaleRowToAuctionSale,
   attachPlan,
   formatReportPercent,
-  normalizeDemographicSignals,
-  normalizeEvidence,
-  normalizeNeighborhoodSignals,
   normalizeSourceTrace,
-  normalizeUrbanPlanningItems,
   opportunityScoreLabel,
   opportunitySummary,
 } from "./serialization";
@@ -99,42 +95,6 @@ describe("appSaleRowToAuctionSale", () => {
     } as unknown as AppSaleRow;
 
     expect(appSaleRowToAuctionSale(row).description).toBe(row.description);
-  });
-});
-
-describe("normalizeEvidence", () => {
-  it("écrit chaque pièce « libellé | source | extrait », sans case vide, huit au plus", () => {
-    const items = [
-      { label: "Bail", source: "Cahier des conditions", excerpt: "loué depuis 2019" },
-      { label: "DPE", source: "", excerpt: "classe E" },
-      { label: "", source: "", excerpt: "" },
-      "texte libre",
-      ...Array.from({ length: 10 }, (_, index) => ({ label: `Pièce ${index}` })),
-    ];
-
-    const lines = normalizeEvidence(items);
-
-    expect(lines[0]).toBe("Bail | Cahier des conditions | loué depuis 2019");
-    expect(lines[1]).toBe("DPE | classe E");
-    expect(lines[2]).toBe("Pièce 0");
-    expect(lines).toHaveLength(8);
-    expect(normalizeEvidence(null)).toEqual([]);
-  });
-});
-
-describe("lignes identiques", () => {
-  const twice = [
-    { label: "Bail", source: "Données source Licitor", excerpt: "loué", detail: "loué" },
-    { label: "Bail", source: "Données source Licitor", excerpt: "loué", detail: "loué" },
-  ];
-
-  it.each([
-    ["preuves", normalizeEvidence],
-    ["urbanisme", normalizeUrbanPlanningItems],
-    ["quartier", normalizeNeighborhoodSignals],
-    ["démographie", normalizeDemographicSignals],
-  ])("une seule ligne : %s", (_label, normalize) => {
-    expect(normalize(twice)).toEqual(["Bail | Données source Licitor | loué"]);
   });
 });
 

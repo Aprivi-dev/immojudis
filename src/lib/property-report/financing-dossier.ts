@@ -1,14 +1,16 @@
+import type { PdfBlock } from "@/lib/block-pdf";
 import { ruleOverPublished, SALE_GUARANTEE_SOURCE } from "@/lib/auction-cost-analysis";
 import { ruleGuarantee, type RuleGuarantee } from "@/lib/fee-regime-definitions";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
-import { numberValue, stringOrNumberValue } from "@/lib/guards";
+import { stringOrNumberValue, textValue } from "@/lib/guards";
+import { describeReportSimulation } from "@/lib/report-simulation";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { GUARANTEE_GAP_CHECK, SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
-import { PDF_PAGE_BREAK } from "@/lib/simple-pdf";
 import { acquisitionCostBasis, ceilingCosts } from "./ceiling-notes";
+import { MAX_BUDGET_LABEL, bidRoundingText, ceilingTotal } from "./max-budget";
 import { reportWording } from "./report-wording";
-import { reportSurfaceLabel } from "./serialization";
+import { positiveNumber, reportSurfaceLabel } from "./serialization";
 
 /**
  * Page « Dossier de financement » du rapport PDF : de quoi montrer à un banquier ou à un courtier
@@ -32,22 +34,11 @@ import { reportSurfaceLabel } from "./serialization";
  * Le délai de paiement dépend du cadre juridique de la vente (`legalFramework`, voir
  * `sale-procedure.ts`) : deux mois en saisie immobilière, trois mois en liquidation judiciaire
  * (art. R. 643-3 du Code de commerce) ; pour un autre cadre, ou un cadre inconnu, il n'est pas
- * affiché comme acquis. Textes de la relecture juridique du 20/10/2026, à faire valider par un
- * avocat. La page tient sur 42 lignes (`paginatePdfLines`) : un test vérifie chaque cadre.
+ * affiché comme acquis. Tout tient sur une page, détachable du rapport : un test vérifie chaque cadre.
  */
 export const FINANCING_NOT_PROVIDED = "non renseigné";
 
 export const FINANCING_DOSSIER_TITLE = "Dossier de financement";
-
-/** Intertitres de la page, mis en gras par le générateur de PDF. */
-export const FINANCING_DOSSIER_HEADINGS = [
-  FINANCING_DOSSIER_TITLE,
-  "Le bien et la vente",
-  "Chiffres du dossier",
-  "Garantie à remettre avant les enchères",
-  "Paiement du prix",
-  "Documents utiles à la banque",
-] as const;
 
 /** La règle légale du tribunal (`TRIBUNAL_CONSIGNATION_RULE`) écrite sur la page. */
 const TRIBUNAL_GUARANTEE_RULE = "Garantie de 10 % de la mise à prix, minimum 3 000 €";
@@ -70,23 +61,31 @@ export type FinancingDossierInput = {
   acquisitionCosts: Record<string, unknown>;
   /** `snapshot.analysis.auctionCostAnalysis.consignation` : le montant indiqué dans l'annonce. */
   announcedGuarantee: Record<string, unknown>;
+  /** Travaux absents du plafond (`worksNotDeductedNote`) ; `null` : rien à signaler. */
+  worksNote: string | null;
   /** `snapshot.analysis.documentsCount`. */
   documentsCount: unknown;
 };
 
-function positive(value: unknown): number | null {
-  const number = numberValue(value);
-  return number != null && number > 0 ? number : null;
-}
-
 function euros(value: unknown): string {
-  const number = positive(value);
+  const number = positiveNumber(value);
   return number == null ? FINANCING_NOT_PROVIDED : formatPrice(number);
 }
 
 function text(value: unknown): string {
   const clean = stringOrNumberValue(value, "").trim();
   return clean || FINANCING_NOT_PROVIDED;
+}
+
+/** L'adresse affichée de la vente ou, à défaut, ce que l'instantané en connaît. */
+export function reportSaleAddress(sale: Record<string, unknown>): string | null {
+  return (
+    textValue(sale.displayAddress) ??
+    ([sale.address, sale.city, sale.department]
+      .flatMap((item) => textValue(item) ?? [])
+      .join(", ") ||
+      null)
+  );
 }
 
 /** La garantie de la fiche (`saleGuarantee`), refaite sur l'instantané d'un rapport. */
@@ -111,14 +110,14 @@ export function reportGuarantee(
   sale: Record<string, unknown>,
   announcedGuarantee: Record<string, unknown>,
 ): ReportGuarantee {
-  const announced = positive(announcedGuarantee.amountEur);
-  const startingPrice = positive(sale.startingPrice);
+  const announced = positiveNumber(announcedGuarantee.amountEur);
+  const startingPrice = positiveNumber(sale.startingPrice);
   const rule = tribunalRulesApply(sale)
     ? sale.venueVerificationStatus === "pending"
       ? null
       : ruleGuarantee(TRIBUNAL_CONSIGNATION_RULE, startingPrice)
     : announced == null
-      ? ruleGuarantee(null, startingPrice, positive(sale.guaranteeRatePct))
+      ? ruleGuarantee(null, startingPrice, positiveNumber(sale.guaranteeRatePct))
       : null;
   // Un montant lu pour la vente n'est jamais écarté ; un rapport antérieur au champ `origin` le
   // reconnaît à sa source.
@@ -150,34 +149,31 @@ function tribunalRulesApply(sale: Record<string, unknown>): boolean {
   return sale.venueType === "tribunal" && sale.venueVerificationStatus !== "conflict";
 }
 
-export function financingDossierLines(input: FinancingDossierInput): string[] {
+export function financingDossierBlocks(input: FinancingDossierInput): PdfBlock[] {
   const { sale, ceiling, acquisitionCosts, announcedGuarantee } = input;
   // Vocabulaire du régime du plafond (mise à prix ou première offre possible, frais couverts).
-  const wording = reportWording(ceiling.regime);
-  const startingPrice = positive(sale.startingPrice);
+  const wording = reportWording(ceiling.regime, sale.venueType);
+  const startingPrice = positiveNumber(sale.startingPrice);
   const venue = typeof sale.venueType === "string" ? sale.venueType : null;
   const venueLabel = venue ? (VENUE_LABELS[venue] ?? null) : null;
-  const location =
-    text(sale.displayAddress) !== FINANCING_NOT_PROVIDED
-      ? text(sale.displayAddress)
-      : [sale.address, sale.city, sale.department]
-          .map((part) => stringOrNumberValue(part, "").trim())
-          .filter(Boolean)
-          .join(", ") || FINANCING_NOT_PROVIDED;
-  const schedule = reportSaleSchedule(sale).map(
-    ({ label, value }) =>
-      `${label}: ${value === "Date non renseignée" ? FINANCING_NOT_PROVIDED : value}`,
-  );
+  const schedule = reportSaleSchedule(sale).map(({ label, value }) => ({
+    label,
+    value: value === "Date non renseignée" ? FINANCING_NOT_PROVIDED : value,
+  }));
   const ceilingBid =
-    ceiling.available === true && positive(ceiling.maxBid) != null ? ceiling.maxBid : null;
+    ceiling.available === true && positiveNumber(ceiling.maxBid) != null ? ceiling.maxBid : null;
   // Sans mise à prix, les frais ne reposent sur aucun prix : ils ne sont pas annoncés.
-  const fees = startingPrice == null ? null : positive(acquisitionCosts.acquisitionFeesTotal);
+  const fees = startingPrice == null ? null : positiveNumber(acquisitionCosts.acquisitionFeesTotal);
   const atCeiling = ceilingBid == null ? null : ceilingCosts(ceiling);
   const feeFigures = [
     ...(fees == null ? [] : [`${formatPrice(fees)} ${acquisitionCostBasis(ceiling)}`]),
     ...(atCeiling ? [atCeiling.fees] : []),
   ];
-  const documents = positive(input.documentsCount);
+  const maxBudget = atCeiling?.budget;
+  const personal = describeReportSimulation(ceiling.personalSimulation) != null;
+  // Dit seulement quand l'arrondi est la seule raison de l'écart.
+  const rounding = ceilingTotal(ceiling) != null ? bidRoundingText(ceiling) : null;
+  const documents = positiveNumber(input.documentsCount);
 
   // Type de vente inconnu ou en conflit entre les sources : aucune règle du tribunal n'est appliquée.
   const venueUncertain =
@@ -193,99 +189,209 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
   const guarantee = reportGuarantee(sale, announcedGuarantee);
   const propertyType = text(sale.propertyType);
   return [
-    PDF_PAGE_BREAK,
-    FINANCING_DOSSIER_TITLE,
-    `Synthèse à remettre à votre banque ou à votre courtier${
-      input.generatedAt ? `, établie le ${formatDate(input.generatedAt)}` : ""
-    }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.`,
-    "",
-    "Le bien et la vente",
-    `Bien: ${text(input.title)} ; type: ${isQualifiedPropertyType(propertyType) ? propertyType : FINANCING_NOT_PROVIDED} ; surface: ${
-      positive(sale.surface) != null ? text(reportSurfaceLabel(sale)) : FINANCING_NOT_PROVIDED
-    }`,
-    `Localisation: ${location}`,
-    `Type de vente: ${
-      venueUncertain
-        ? `${FINANCING_NOT_PROVIDED} (inconnu ou sources en désaccord : garantie et délai à lire dans l’annonce)`
-        : (venueLabel ?? FINANCING_NOT_PROVIDED)
-    } ; ${wording.venueLabel.toLowerCase()}: ${text(sale.tribunal)}`,
-    ...schedule,
-    "",
-    "Chiffres du dossier",
-    `${wording.referencePrice}: ${euros(startingPrice)}`,
-    `${typeof ceiling.label === "string" ? ceiling.label : wording.ceilingLabel}: ${euros(ceilingBid)}${
-      ceilingBid == null ? "" : " (hypothèses d’Immojudis, pas un budget validé)"
-    }`,
-    `Frais estimés hors travaux: ${
-      feeFigures.length
-        ? `${feeFigures.join(", ")} (estimation par défaut : ${wording.feesCoverage})`
-        : FINANCING_NOT_PROVIDED
-    }`,
-    ...(atCeiling?.total ? [atCeiling.total] : []),
-    "",
-    wording.guaranteeHeading,
+    { type: "pageTitle", text: FINANCING_DOSSIER_TITLE },
+    {
+      type: "paragraph",
+      text: `Synthèse à remettre à votre banque ou à votre courtier${
+        input.generatedAt ? `, établie le ${formatDate(input.generatedAt)}` : ""
+      }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.`,
+    },
+    { type: "heading", text: "Le bien et la vente" },
+    {
+      type: "pairs",
+      rows: [
+        { label: "Bien", value: text(input.title) },
+        {
+          label: "Type",
+          value: isQualifiedPropertyType(propertyType) ? propertyType : FINANCING_NOT_PROVIDED,
+        },
+        {
+          label: "Surface",
+          value:
+            positiveNumber(sale.surface) != null
+              ? text(reportSurfaceLabel(sale))
+              : FINANCING_NOT_PROVIDED,
+        },
+        { label: "Localisation", value: text(reportSaleAddress(sale)) },
+        {
+          label: "Type de vente",
+          value: venueUncertain
+            ? `${FINANCING_NOT_PROVIDED} (inconnu ou sources en désaccord : garantie et délai à lire dans l’annonce)`
+            : (venueLabel ?? FINANCING_NOT_PROVIDED),
+        },
+        { label: wording.venueLabel, value: text(sale.tribunal) },
+        ...schedule,
+      ],
+    },
+    { type: "heading", text: "Chiffres du dossier" },
+    {
+      type: "pairs",
+      rows: [
+        { label: wording.referencePrice, value: euros(startingPrice) },
+        {
+          label: typeof ceiling.label === "string" ? ceiling.label : wording.ceilingLabel,
+          value: `${euros(ceilingBid)}${
+            ceilingBid == null
+              ? ""
+              : personal
+                ? " (simulation avec les hypothèses de l’acheteur, pas un budget validé)"
+                : " (hypothèses d’Immojudis, pas un budget validé)"
+          }`,
+        },
+        acquisitionCosts.unknownFeesReason
+          ? {
+              label: "Frais",
+              value: "à lire dans l’annonce et le cahier des conditions de vente",
+            }
+          : {
+              label: "Frais estimés hors travaux",
+              value: feeFigures.length
+                ? `${feeFigures.join(", ")} (estimation par défaut : ${wording.feesCoverage})`
+                : FINANCING_NOT_PROVIDED,
+            },
+        ...(maxBudget
+          ? [
+              {
+                label: MAX_BUDGET_LABEL,
+                value: `${formatPrice(maxBudget.amountEur)} (simulation, pas un budget validé), ${maxBudget.included} compris${
+                  rounding ? `, un peu plus que l’addition : ${rounding}` : ""
+                }.`,
+              },
+            ]
+          : []),
+      ],
+    },
+    ...(ceilingBid != null && input.worksNote
+      ? [{ type: "paragraph" as const, text: `${input.worksNote}.` }]
+      : []),
+    { type: "heading", text: wording.guaranteeHeading },
     ...(tribunalRules
       ? [
-          guarantee.amountEur != null && !guarantee.rule
-            ? `Garantie pour enchérir: ${euros(guarantee.amountEur)} (montant indiqué dans l’annonce : ${
-                confirmed ? `à confirmer dans ${SALE_CONDITIONS_BOOK}` : "modalités à confirmer"
-              })`
-            : `${TRIBUNAL_GUARANTEE_RULE} (vente au tribunal): ${euros(guarantee.amountEur)}${
-                guarantee.amountEur == null
-                  ? ""
-                  : guarantee.publishedEur != null
-                    ? ` (montant calculé ; l’annonce indique ${euros(guarantee.publishedEur)} : ${GUARANTEE_GAP_CHECK})`
-                    : ` (montant calculé : à confirmer dans ${SALE_CONDITIONS_BOOK})`
-              }`,
-          ...(!confirmed
-            ? []
-            : insolvency
-              ? [
-                  "Forme: chèque de banque ou caution bancaire irrévocable (art. R. 642-29-2 du Code de commerce, renvoi à R. 322-41 du CPCE).",
-                  "Bénéficiaire du chèque: à lire dans le cahier des conditions de vente.",
-                ]
-              : [
-                  "Forme: chèque de banque à l’ordre du séquestre (tiers qui garde les fonds) ou de la Caisse des dépôts (selon le cahier), ou caution bancaire irrévocable (art. R. 322-41 du CPCE).",
-                ]),
-          "Sur la mise à prix, non sur l’enchère. Restituée à l’issue de l’audience si vous n’êtes pas adjudicataire ; acquise aux créanciers et, le cas échéant, au débiteur si l’adjudicataire est défaillant ; la différence avec le prix de revente peut en plus être due.",
+          {
+            type: "pairs" as const,
+            rows: [
+              guarantee.amountEur != null && !guarantee.rule
+                ? {
+                    label: "Garantie pour enchérir",
+                    value: `${euros(guarantee.amountEur)} (montant indiqué dans l’annonce : ${
+                      confirmed
+                        ? `à confirmer dans ${SALE_CONDITIONS_BOOK}`
+                        : "modalités à confirmer"
+                    })`,
+                  }
+                : {
+                    label: `${TRIBUNAL_GUARANTEE_RULE} (vente au tribunal)`,
+                    value:
+                      guarantee.amountEur != null && guarantee.publishedEur == null
+                        ? `${euros(guarantee.amountEur)} (montant calculé : à confirmer dans ${SALE_CONDITIONS_BOOK})`
+                        : text(reportGuaranteeText(guarantee)),
+                  },
+              ...(!confirmed
+                ? []
+                : insolvency
+                  ? [
+                      {
+                        label: "Forme",
+                        value:
+                          "chèque de banque ou caution bancaire irrévocable (art. R. 642-29-2 du Code de commerce, renvoi à R. 322-41 du CPCE).",
+                      },
+                      {
+                        label: "Bénéficiaire du chèque",
+                        value: "à lire dans le cahier des conditions de vente.",
+                      },
+                    ]
+                  : [
+                      {
+                        label: "Forme",
+                        value:
+                          "chèque de banque à l’ordre du séquestre (tiers qui garde les fonds) ou de la Caisse des dépôts (selon le cahier), ou caution bancaire irrévocable (art. R. 322-41 du CPCE).",
+                      },
+                    ]),
+            ],
+          },
+          {
+            type: "paragraph" as const,
+            text: "Sur la mise à prix, non sur l’enchère. Restituée à l’issue de l’audience si vous n’êtes pas adjudicataire ; acquise aux créanciers et, le cas échéant, au débiteur si l’adjudicataire est défaillant ; la différence avec le prix de revente peut en plus être due.",
+          },
         ]
       : [
-          venueUncertain
-            ? `${TRIBUNAL_GUARANTEE_RULE}: ${FINANCING_NOT_PROVIDED} (le type de vente n’est pas établi ; cette règle ne vise que les ventes au tribunal).`
-            : `${TRIBUNAL_GUARANTEE_RULE}: ne vise que les ventes au tribunal (${venueLabel ?? FINANCING_NOT_PROVIDED}).`,
-          guarantee.rule
-            ? `Montant calculé sur le taux indiqué dans l’annonce (${formatPercent(guarantee.rule.ratePct, 1)} de la mise à prix): ${euros(guarantee.amountEur)} (à confirmer dans les conditions de vente)`
-            : `Montant indiqué dans l’annonce: ${euros(guarantee.amountEur)}`,
-          "Montant, forme et restitution: à lire dans l’annonce et à demander à l’organisateur de la vente.",
+          {
+            type: "pairs" as const,
+            rows: [
+              {
+                label: TRIBUNAL_GUARANTEE_RULE,
+                value: venueUncertain
+                  ? `${FINANCING_NOT_PROVIDED} (le type de vente n’est pas établi ; cette règle ne vise que les ventes au tribunal).`
+                  : `ne vise que les ventes au tribunal (${venueLabel ?? FINANCING_NOT_PROVIDED}).`,
+              },
+              guarantee.rule
+                ? {
+                    label: `Montant calculé sur le taux indiqué dans l’annonce (${formatPercent(guarantee.rule.ratePct, 1)} de la mise à prix)`,
+                    value: `${euros(guarantee.amountEur)} (à confirmer dans les conditions de vente)`,
+                  }
+                : { label: "Montant indiqué dans l’annonce", value: euros(guarantee.amountEur) },
+              {
+                label: "Montant, forme et restitution",
+                value: "à lire dans l’annonce et à demander à l’organisateur de la vente.",
+              },
+            ],
+          },
         ]),
-    "",
-    "Paiement du prix",
+    { type: "heading", text: "Paiement du prix" },
     ...(tribunalRules
       ? [
-          insolvency
-            ? "Délai: trois mois après l’adjudication, sur le compte ouvert par le liquidateur à la Caisse des dépôts, avec intérêts au taux légal (art. R. 643-3 du Code de commerce)."
-            : seizure
-              ? "Délai: deux mois après l’adjudication définitive (l’adjudication devient définitive à la fin du délai de surenchère, selon l’analyse usuelle : point de départ à confirmer avec l’avocat) pour verser le prix ou le consigner, à peine de réitération des enchères (art. R. 322-56)."
-              : `Délai: ${FINANCING_NOT_PROVIDED} (cadre juridique de la vente non établi). Deux mois après l’adjudication définitive pour une saisie immobilière (art. R. 322-56) ; autre délai possible dans les autres cas : à lire dans le cahier des conditions de vente.`,
-          insolvency
-            ? "Frais de poursuite taxés en plus du prix, selon le cahier (à confirmer avec l’avocat)."
-            : "Frais de poursuite taxés et droits de mutation en plus du prix (art. R. 322-58).",
-          "Imputation de la garantie sur le prix: non précisée par les textes, à demander à l’avocat.",
+          {
+            type: "pairs" as const,
+            rows: [
+              {
+                label: "Délai",
+                value: insolvency
+                  ? "trois mois après l’adjudication, sur le compte ouvert par le liquidateur à la Caisse des dépôts, avec intérêts au taux légal (art. R. 643-3 du Code de commerce)."
+                  : seizure
+                    ? "deux mois après l’adjudication définitive (l’adjudication devient définitive à la fin du délai de surenchère, selon l’analyse usuelle : point de départ à confirmer avec l’avocat) pour verser le prix ou le consigner, à peine de réitération des enchères (art. R. 322-56)."
+                    : `${FINANCING_NOT_PROVIDED} (cadre juridique de la vente non établi). Deux mois après l’adjudication définitive pour une saisie immobilière (art. R. 322-56) ; autre délai possible dans les autres cas : à lire dans le cahier des conditions de vente.`,
+              },
+              {
+                label: "Imputation de la garantie sur le prix",
+                value: "non précisée par les textes, à demander à l’avocat.",
+              },
+            ],
+          },
+          {
+            type: "paragraph" as const,
+            text: insolvency
+              ? "Frais de poursuite taxés en plus du prix, selon le cahier (à confirmer avec l’avocat)."
+              : "Frais de poursuite taxés et droits de mutation en plus du prix (art. R. 322-58).",
+          },
         ]
       : [
-          venueUncertain
-            ? `Délai: ${FINANCING_NOT_PROVIDED}. Le type de vente n’étant pas établi, le délai de deux mois des ventes au tribunal n’est pas appliqué ; il est fixé par l’annonce ou le cahier des conditions de vente.`
-            : `Délai: ${FINANCING_NOT_PROVIDED}. Le délai de deux mois vise les ventes au tribunal ; pour cette vente, il est fixé par l’annonce ou le cahier des conditions de vente.`,
+          {
+            type: "pairs" as const,
+            rows: [
+              {
+                label: "Délai",
+                value: venueUncertain
+                  ? `${FINANCING_NOT_PROVIDED}. Le type de vente n’étant pas établi, le délai de deux mois des ventes au tribunal n’est pas appliqué ; il est fixé par l’annonce ou le cahier des conditions de vente.`
+                  : `${FINANCING_NOT_PROVIDED}. Le délai de deux mois vise les ventes au tribunal ; pour cette vente, il est fixé par l’annonce ou le cahier des conditions de vente.`,
+              },
+            ],
+          },
         ]),
-    "",
-    "Documents utiles à la banque",
-    `- Annonce et cahier des conditions de vente (pièces repérées par Immojudis: ${
-      documents == null ? FINANCING_NOT_PROVIDED : String(documents)
-    }).`,
-    "- Pièces habituelles d’un crédit (identité, revenus, impôts, comptes): selon votre banque.",
-    "- Achat par une société ou à plusieurs: prévenir banque et avocat dès le départ.",
-    `- À demander à la banque: accord ${wording.beforeHearing}, chèque de banque ou caution irrévocable (délai, coût, contrepartie), financement du solde dans le délai de paiement du prix (deux mois pour une vente au tribunal en saisie immobilière ; à vérifier dans les autres cas).`,
-    "",
-    "Règles du Code des procédures civiles d’exécution pour les ventes au tribunal ; leur application dépend du cahier des conditions de vente : à vérifier avec votre avocat.",
+    { type: "heading", text: "Documents utiles à la banque" },
+    {
+      type: "list",
+      items: [
+        `Annonce et cahier des conditions de vente (pièces repérées par Immojudis : ${
+          documents == null ? FINANCING_NOT_PROVIDED : String(documents)
+        }).`,
+        "Pièces habituelles d’un crédit (identité, revenus, impôts, comptes) : selon votre banque.",
+        "Achat par une société ou à plusieurs : prévenir banque et avocat dès le départ.",
+        `À demander à la banque : accord ${wording.beforeHearing}, chèque de banque ou caution irrévocable (délai, coût, contrepartie), financement du solde dans le délai de paiement du prix (deux mois pour une vente au tribunal en saisie immobilière ; à vérifier dans les autres cas).`,
+      ],
+    },
+    {
+      type: "note",
+      text: "Règles du Code des procédures civiles d’exécution pour les ventes au tribunal ; leur application dépend du cahier des conditions de vente : à vérifier avec votre avocat.",
+    },
   ];
 }

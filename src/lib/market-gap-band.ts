@@ -20,7 +20,7 @@ import {
  * - `under`, `near`, `above` : la mise à prix est sous, dans ou au-dessus de la fourchette des
  *   ventes comparables (P10 à P90 de l'estimation) ;
  * - `occupied` : le bien est occupé, loué, occupé par son propriétaire ou squatté, quelle que soit la
- *   bande qu'il aurait eue : la comparaison avec des ventes de biens libres n'est pas pertinente ;
+ *   bande qu'il aurait eue : les ventes comparables ne disent pas si les biens étaient libres ;
  * - `occupancy_unknown` : l'occupation est inconnue, non renseignée ou illisible (56 % des ventes le
  *   20/10, 59,6 % le 23/10) : rien ne dit que le bien est libre, donc aucune bande sans réserve
  *   (migration 20261101190000). Une bande n'est dite que pour un bien libre ;
@@ -229,9 +229,10 @@ export const MARKET_GAP_BAND_LABELS: Record<PublicMarketGapBand, string> = {
   under: "Mise à prix inférieure à la fourchette des ventes comparables",
   near: "Mise à prix dans la fourchette des ventes comparables",
   above: "Mise à prix au-dessus de la fourchette des ventes comparables",
-  occupied: "Bien occupé : la comparaison avec les ventes de biens libres n'est pas pertinente",
+  occupied:
+    "Bien occupé : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
   occupancy_unknown:
-    "Occupation du bien non précisée : la comparaison avec les ventes de biens libres ne peut pas être située",
+    "Occupation du bien non précisée : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
   partial_rights: `${PARTIAL_RIGHTS_SENTENCE_START} : pas de repère marché, car il est calculé pour une pleine propriété`,
   insufficient_surface:
     "Surface du bien inconnue : pas de comparaison possible avec les ventes du secteur",

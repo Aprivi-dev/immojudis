@@ -11,6 +11,9 @@ import {
 const HEAVY_WORKS_IMPACT =
   "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.";
 
+const NO_RISK_FOUND =
+  "Ce rapport ne contient aucun risque relevé automatiquement dans les pièces. Cela ne veut pas dire qu’il n’y en a pas : la lecture complète des pièces reste indispensable.";
+
 /**
  * Textes qu'une version antérieure du code a enregistrés dans les rapports, et ce que le code écrit
  * à leur place aujourd'hui. Le PDF et le lien partagé les affichent dans les mots courants, sans
@@ -136,7 +139,20 @@ const CURRENT_PHRASES: ReadonlyMap<string, string> = new Map([
   ],
   [
     "Aucun risque structure n'est disponible : la revue des pieces reste indispensable.",
+    NO_RISK_FOUND,
+  ],
+  [
     "Aucun risque structuré n'est disponible : la revue des pièces reste indispensable.",
+    NO_RISK_FOUND,
+  ],
+  // Écart au marché d'un bien occupé ou d'occupation inconnue.
+  [
+    "Bien occupé : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur s’appuie sur des ventes de biens libres.",
+    "Bien occupé : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur ne tient pas compte de l’occupation.",
+  ],
+  [
+    "Occupation du bien non précisée : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur s’appuie sur des ventes de biens libres.",
+    "Occupation du bien non précisée : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur ne tient pas compte de l’occupation.",
   ],
 ]);
 
@@ -202,7 +218,7 @@ export function inCurrentWording(value: unknown, key = ""): unknown {
 /** Le statut affiché d'un contrôle volontairement non indiqué (`withheld`), à la place du sien. */
 export const WITHHELD_CHECKPOINT_STATUS = "Non indiqué";
 
-const LEGACY_DEVIATION_CHECKPOINT_LABEL = "Décote vs marché";
+export const LEGACY_DEVIATION_CHECKPOINT_LABEL = "Décote vs marché";
 
 /**
  * Libellé affiché d'un point de contrôle de l'audit enregistré : le libellé courant pour le contrôle
@@ -211,7 +227,10 @@ const LEGACY_DEVIATION_CHECKPOINT_LABEL = "Décote vs marché";
  */
 export function savedCheckpointLabel(checkpoint: Record<string, unknown>): string {
   const key = stringOrNumberValue(checkpoint.key, "");
-  if (key === DEVIATION_CHECKPOINT_KEY) return DEVIATION_CHECKPOINT_LABEL;
   const label = stringOrNumberValue(checkpoint.label, "");
-  return !key && label === LEGACY_DEVIATION_CHECKPOINT_LABEL ? DEVIATION_CHECKPOINT_LABEL : label;
+  const deviation = key === DEVIATION_CHECKPOINT_KEY;
+  return (deviation && !label) ||
+    ((deviation || !key) && label === LEGACY_DEVIATION_CHECKPOINT_LABEL)
+    ? DEVIATION_CHECKPOINT_LABEL
+    : label;
 }

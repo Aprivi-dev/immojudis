@@ -6,7 +6,7 @@ import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { buildCeilingSnapshot } from "@/lib/property-report/ceiling-snapshot";
 import { buildPlanEntitlements } from "@/lib/property-report/entitlements";
-import { reportToPdfLines } from "@/lib/property-report/pdf";
+import { reportPdfLines } from "@/test/pdf-block-lines";
 import type { SavedReportRow } from "@/lib/property-report/saved-report";
 import { applyClientSearchFilters } from "@/lib/search/search-filters";
 import type { AuctionSale } from "@/lib/types";
@@ -100,11 +100,11 @@ function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
   return {
     dpe: snapshot.analysis.dpe as { class: string | null; notice: string | null },
     missingDocuments: snapshot.analysis.legalAttentionAnalysis.missingDocuments as string[],
-    pdfLines: reportToPdfLines(row, plan),
+    pdfLines: reportPdfLines(row, plan),
     /** Le même rapport relu tel qu'enregistré avant l'ajout de `analysis.dpe.notice` (n° 47). */
     pdfLinesWithoutNotice: () => {
       delete snapshot.analysis.dpe.notice;
-      return reportToPdfLines(row, plan);
+      return reportPdfLines(row, plan);
     },
   };
 }
@@ -133,7 +133,7 @@ describe("une seule règle DPE pour la fiche, le filtre et le rapport", () => {
     expect(filteredClasses(sale)).toEqual([]);
     const { dpe, pdfLines } = report(sale, [ademe("G")]);
     expect(dpe).toMatchObject({ class: "G", notice: ADEME_NOTICE });
-    expect(pdfLines).toContain(ADEME_NOTICE);
+    expect(pdfLines.some((line) => line.includes(ADEME_NOTICE))).toBe(true);
   });
 
   it("concordants : la même classe partout, sans phrase d’écart", () => {
@@ -142,7 +142,7 @@ describe("une seule règle DPE pour la fiche, le filtre et le rapport", () => {
     expect(filteredClasses(sale)).toEqual(["F"]);
     const { dpe, pdfLines } = report(sale, [ademe("F")]);
     expect(dpe).toMatchObject({ class: "F", notice: null });
-    expect(pdfLines).toContain("Numéro DPE: 2133E0178774F");
+    expect(pdfLines.join("\n")).toContain("numéro 2133E0178774F");
   });
 
   it("contradictoires : la classe de l’annonce partout, l’écart dans le rapport", () => {
@@ -152,10 +152,9 @@ describe("une seule règle DPE pour la fiche, le filtre et le rapport", () => {
     expect(filteredClasses(sale)).toEqual(["F"]);
     const { dpe, pdfLines } = report(sale, [ademe("C")]);
     expect(dpe).toMatchObject({ class: "F", notice: gap });
-    expect(pdfLines).toContain(gap);
+    expect(pdfLines.some((line) => line.includes(gap))).toBe(true);
     // Le numéro et la classe GES du diagnostic ADEME ne sont pas attribués au bien.
-    expect(pdfLines).toContain("Numéro DPE: à confirmer");
-    expect(pdfLines).toContain("Classe GES: à confirmer");
+    expect(pdfLines).toContain("DPE: Non renseignés : classe GES, consommation, émissions, numéro");
   });
 
   it("aucun : ni classe, ni filtre retenu, ni phrase", () => {
@@ -174,7 +173,7 @@ describe("rapport : la classe de l’annonce compte comme diagnostic fourni", ()
     const { dpe, missingDocuments, pdfLines } = report(sale, []);
     expect(dpe).toMatchObject({ class: "E", notice: null });
     expect(missingDocuments).not.toContain("Diagnostics techniques");
-    expect(pdfLines.some((line) => line.startsWith("DPE / diagnostics: DPE E"))).toBe(true);
+    expect(pdfLines.some((line) => line === "Classe DPE: E")).toBe(true);
     expect(pdfLines.some((line) => line.includes(DIAGNOSTICS_NOT_QUALIFIED))).toBe(false);
   });
 
@@ -187,7 +186,7 @@ describe("rapport : la classe de l’annonce compte comme diagnostic fourni", ()
     expect(missingDocuments).toContain("Diagnostics techniques");
     expect(pdfLines.some((line) => line.includes(DIAGNOSTICS_NOT_QUALIFIED))).toBe(true);
     // « Vierge » peut figurer comme extrait de la source, jamais comme classe.
-    expect(pdfLines.some((line) => /DPE( \/ diagnostics)?:? *vierge/i.test(line))).toBe(false);
+    expect(pdfLines.some((line) => /(DPE|classe):? *vierge/i.test(line))).toBe(false);
   });
 });
 
@@ -195,7 +194,7 @@ describe("rapport enregistré avant la phrase DPE (`notice`)", () => {
   it("le PDF se lit sans la phrase, sans erreur ni « undefined »", () => {
     const { pdfLinesWithoutNotice } = report(saleWithListingDpe("F"), [ademe("C")]);
     const lines = pdfLinesWithoutNotice();
-    expect(lines.some((line) => line.startsWith("DPE / diagnostics: DPE F"))).toBe(true);
+    expect(lines.some((line) => line === "Classe DPE: F")).toBe(true);
     expect(lines.some((line) => line.includes("ADEME indique"))).toBe(false);
     expect(lines.some((line) => /undefined|null/.test(line))).toBe(false);
   });

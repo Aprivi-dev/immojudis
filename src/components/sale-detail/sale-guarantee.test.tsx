@@ -15,7 +15,8 @@ import { buildCeilingHypotheses } from "@/lib/bid-ceiling-defaults";
 import { buildCashPlan, computeCeilingPlan } from "@/lib/bid-ceiling-engine";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { NOTARY_AUCTION_FEE_REGIME, TRIBUNAL_FEE_REGIME, type FeeRegime } from "@/lib/fee-regime";
-import { financingDossierLines } from "@/lib/property-report/financing-dossier";
+import { financingDossierBlocks } from "@/lib/property-report/financing-dossier";
+import { pdfBlockLines } from "@/test/pdf-block-lines";
 import { computeAcquisitionCosts } from "@/lib/profitability";
 import { buildTribunalPilot } from "@/lib/professional-pilot-tribunal";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -145,7 +146,7 @@ function report(item: AuctionSale) {
   const consignation = findConsignation(item);
   const procedure = getSaleProcedure(item);
   const guarantee = saleGuarantee(item);
-  const lines = financingDossierLines({
+  const blocks = financingDossierBlocks({
     title: "",
     generatedAt: null,
     // Les champs que `buildPropertyReportSnapshot` enregistre pour cette page.
@@ -160,10 +161,11 @@ function report(item: AuctionSale) {
     ceiling: {},
     acquisitionCosts: {},
     announcedGuarantee: consignation ?? {},
+    worksNote: null,
     documentsCount: null,
   });
   // Hors du tribunal, la ligne qui rappelle que la règle de 10 % ne vise pas la vente est sautée.
-  const line = lines.find(
+  const line = pdfBlockLines(blocks).find(
     (text) =>
       /^(Garantie (pour enchérir|de 10 %)|Montant (indiqué|calculé))/.test(text) &&
       !text.includes("ne vise que"),

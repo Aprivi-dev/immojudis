@@ -1645,7 +1645,7 @@ describe("integrated listing", () => {
     renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
     const panel = decisionPanel();
     expect(panel.textContent).toMatch(
-      /Enchère plafond.*Mise à prix.*Valeur d’un bien libre.*Coût total au plafond.*Garantie/,
+      /Enchère plafond.*Mise à prix.*Valeur estimée, sans tenir compte de l’occupation.*Coût total au plafond.*Garantie/,
     );
     expect(
       within(panel).getByRole("link", { name: "Modifier les hypothèses" }).getAttribute("href"),
@@ -1897,11 +1897,8 @@ describe("integrated listing", () => {
       renderDetail("analysis", sale, false);
       openSection("prix");
       const panel = decisionPanel();
-      expect(panel.textContent).toContain("Valeur d’un bien libre comparable");
-      expect(panel.textContent).toContain(
-        `${reason} : cette valeur s’appuie sur des ventes de biens libres.`,
-      );
-      expect(panel.textContent).not.toContain("Valeur estimée");
+      expect(panel.textContent).toContain("Valeur estimée, sans tenir compte de l’occupation");
+      expect(panel.textContent).toContain(`${reason}.`);
       // La réglette garde la mise à prix et le plafond, sans la valeur ni sa fourchette.
       const scale = screen.getByTestId("price-scale");
       expect(scale.textContent).not.toMatch(/Valeur|Fourchette/);

@@ -121,11 +121,14 @@ export function buildCeilingSnapshot(
     steps: computed
       ? plan.steps.map(({ key, label, amount, kind }) => ({ key, label, amount, kind }))
       : [],
-    acquisition: computeAcquisitionCosts({
-      price: startingPrice,
-      works: hypotheses.works.amount,
-      ...hypotheses.fees,
-    }),
+    /** `null` sans régime : les frais des hypothèses seraient ceux du tribunal. */
+    acquisition: noRegime
+      ? null
+      : computeAcquisitionCosts({
+          price: startingPrice,
+          works: hypotheses.works.amount,
+          ...hypotheses.fees,
+        }),
   };
 }
 

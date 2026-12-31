@@ -1329,8 +1329,8 @@ async function getCachedMarketDiscount(
  * critère « décote minimale » et son résumé n'affiche aucun pourcentage. Même entier que la fiche.
  *
  * Même règle que la bande publique (`get_public_sale_market_gap_band`) : seul un bien indiqué libre
- * reçoit un écart. Pour un bien occupé ou d'occupation inconnue, la valeur estimée s'appuie sur des
- * ventes de biens libres et la comparaison ne tient pas : `null`, donc jamais « environ 62 % sous la
+ * reçoit un écart. Pour un bien occupé ou d'occupation inconnue, la valeur estimée ne tient
+ * pas compte de l'occupation et la comparaison ne tient pas : `null`, donc jamais « environ 62 % sous la
  * valeur » pour un bien que la fiche ne situe pas. De même pour un droit partiel, dont une ancienne estimation
  * peut encore être prête.
  */

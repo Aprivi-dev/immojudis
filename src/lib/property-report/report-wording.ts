@@ -1,10 +1,22 @@
-import { FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime";
+import { FEE_REGIMES, type FeeRegime, type FeeRegimeKey } from "@/lib/fee-regime";
 import { formatDate } from "@/lib/format";
 
 /**
+ * Le régime dont un rapport enregistré prend les mots : celui de son plafond
+ * (`ceiling_snapshot.regime`) ou, à défaut, pour une vente chez le notaire (`snapshot.sale.venueType`)
+ * dont l'annonce ne dit pas le mode, l'adjudication, la formulation la plus neutre.
+ */
+export function wordingRegime(regimeKey: unknown, venueType: unknown): FeeRegime | null {
+  if (typeof regimeKey === "string" && Object.hasOwn(FEE_REGIMES, regimeKey)) {
+    return FEE_REGIMES[regimeKey as FeeRegimeKey] ?? null;
+  }
+  return venueType === "notary" ? (FEE_REGIMES.notary_auction ?? null) : null;
+}
+
+/**
  * Vocabulaire des rapports enregistrés (PDF, dossier de financement, page partagée), choisi d'après
- * le régime de frais du plafond (`ceiling_snapshot.regime`). Absent ou inconnu (rapport antérieur
- * aux régimes, vente sans plafond), c'est le vocabulaire du tribunal, celui d'origine : « mise à
+ * le régime de `wordingRegime`. Sans lui (rapport antérieur aux régimes, vente sans plafond), c'est
+ * le vocabulaire du tribunal, celui d'origine : « mise à
  * prix », « enchère », « frais de poursuite ». Une vente notariale par offres n'a ni mise à prix ni
  * enchère : « première offre possible », « offre plafond ».
  */
@@ -13,12 +25,9 @@ export type ReportWording = {
   referencePrice: string;
   /** « mise à prix » ou « première offre possible ». */
   referencePriceLower: string;
+  marketGapLabel: string;
   /** Intitulé du plafond : « Enchère plafond (simulation) » ou « Offre plafond (simulation) ». */
   ceilingLabel: string;
-  /** « Frais adjudication » (tribunal) ou « Frais de la vente » / « Frais de l’opération ». */
-  feesHeading: string;
-  /** « avant enchère » ou « avant votre offre ». */
-  beforeBid: string;
   /** « avant toute enchère » ou « avant toute offre ». */
   beforeAnyBid: string;
   /** « l’enchère plafond » ou « l’offre plafond ». */
@@ -31,10 +40,6 @@ export type ReportWording = {
   venueLabel: string;
   /** « Préparation audience » (tribunal) ou « Préparation de la vente » (vente notariale). */
   audiencePreparation: string;
-  /** « Actions préparation audience » ou « Actions de préparation de la vente ». */
-  audienceActions: string;
-  /** « Urgence audience » ou « Urgence de la vente ». */
-  audienceUrgency: string;
   /** « avant l’audience » ou « avant la vente » (dossier de financement). */
   beforeHearing: string;
   /** Intertitre de la garantie du dossier de financement : « …avant les enchères » ou « …avant votre offre ». */
@@ -51,9 +56,8 @@ const NOTARY_FEES_COVERAGE: Partial<Record<FeeRegimeKey, string>> = {
     "émoluments du notaire, droits de mutation, honoraires de négociation et frais de publicité selon l’annonce",
 };
 
-export function reportWording(regimeKey: unknown): ReportWording {
-  const key = typeof regimeKey === "string" ? (regimeKey as FeeRegimeKey) : null;
-  const regime = key ? FEE_REGIMES[key] : undefined;
+export function reportWording(regimeKey: unknown, venueType?: unknown): ReportWording {
+  const regime = wordingRegime(regimeKey, venueType);
   const labels = regime?.labels;
   const notarial = regime?.kind === "notarial";
   const byOffers = labels?.byOffers === true;
@@ -61,10 +65,6 @@ export function reportWording(regimeKey: unknown): ReportWording {
   return {
     venueLabel: notarial ? "Lieu de la vente" : "Tribunal",
     audiencePreparation: notarial ? "Préparation de la vente" : "Préparation audience",
-    audienceActions: notarial
-      ? "Actions de préparation de la vente"
-      : "Actions préparation audience",
-    audienceUrgency: notarial ? "Urgence de la vente" : "Urgence audience",
     guaranteeHeading: byOffers
       ? "Garantie à remettre avant votre offre"
       : "Garantie à remettre avant les enchères",
@@ -74,13 +74,13 @@ export function reportWording(regimeKey: unknown): ReportWording {
     }.`,
     referencePrice: capitalize(referencePriceLower),
     referencePriceLower,
+    marketGapLabel: `Écart entre la ${referencePriceLower} et la valeur estimée`,
     ceilingLabel: labels?.ceilingSimulationLabel ?? "Enchère plafond (simulation)",
-    feesHeading: notarial && labels ? labels.feesStepLabel : "Frais adjudication",
     ceilingTermWithArticle: labels?.ceilingTermWithArticle ?? "l’enchère plafond",
-    beforeBid: byOffers ? "avant votre offre" : "avant enchère",
     beforeAnyBid: byOffers ? "avant toute offre" : "avant toute enchère",
+    // Les frais simulés sans régime sont ceux du tribunal, quels que soient les mots du rapport.
     feesCoverage:
-      (key ? NOTARY_FEES_COVERAGE[key] : undefined) ??
+      NOTARY_FEES_COVERAGE[regimeKey as FeeRegimeKey] ??
       "émoluments, droits de mutation, frais de poursuite, honoraires d’avocat",
     belowStartSentence: byOffers
       ? "Plafond inférieur à la première offre possible : ce scénario ne permet pas de faire une offre."

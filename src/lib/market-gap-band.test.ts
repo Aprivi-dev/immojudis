@@ -106,7 +106,7 @@ describe("band wording", () => {
 
   it("says why an occupied property is not compared, and why an estimate is not reliable", () => {
     expect(MARKET_GAP_BAND_LABELS.occupied).toBe(
-      "Bien occupé : la comparaison avec les ventes de biens libres n'est pas pertinente",
+      "Bien occupé : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
     );
     expect(MARKET_GAP_BAND_LABELS.insufficient_surface).toContain("Surface du bien inconnue");
     expect(MARKET_GAP_BAND_LABELS.insufficient_type).toContain("Type de bien non pris en charge");
@@ -216,7 +216,7 @@ describe("bien libre seulement", () => {
   it("nomme la bande « occupation inconnue » sans dire « sous », « proche » ni un chiffre", () => {
     expect(isPublicMarketGapBand("occupancy_unknown")).toBe(true);
     expect(MARKET_GAP_BAND_LABELS.occupancy_unknown).toBe(
-      "Occupation du bien non précisée : la comparaison avec les ventes de biens libres ne peut pas être située",
+      "Occupation du bien non précisée : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
     );
     expect(MARKET_GAP_BAND_LABELS.occupancy_unknown).not.toMatch(/inférieure|au-dessus|\d/);
   });

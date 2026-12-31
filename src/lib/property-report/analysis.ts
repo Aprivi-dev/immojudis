@@ -30,7 +30,7 @@ import { getSaleProcedure } from "@/lib/sale-procedure";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { getStoredSaleMarketContext } from "@/lib/sale-market-estimates";
-import { computeRentabilityScore } from "@/lib/profitability";
+import { computeRentabilityScore, UNKNOWN_FEES_REASON } from "@/lib/profitability";
 import {
   isRentApplicable,
   rentalYieldWithheldReason,
@@ -102,7 +102,13 @@ export function buildOpportunityAnalysis({
 }) {
   // Un bien qui n'est pas un logement n'a aucune référence de loyer.
   const rentApplicable = isRentApplicable(sale);
-  const yieldWithheld = rentApplicable ? (marketRefusal ?? rentalYieldWithheldReason(sale)) : null;
+  // `null` : frais inconnus pour ce type de vente, donc ni coût complet ni rendement.
+  const acquisition = ceilingSnapshot.acquisition;
+  const yieldWithheld = !acquisition
+    ? UNKNOWN_FEES_REASON
+    : rentApplicable
+      ? (marketRefusal ?? rentalYieldWithheldReason(sale))
+      : null;
   const rentReference = rentApplicable && !yieldWithheld ? givenRentReference : null;
   const startingPrice = positiveNumber(sale.starting_price_eur);
   const surface = positiveNumber(surfaceM2);
@@ -135,7 +141,7 @@ export function buildOpportunityAnalysis({
       ? Math.round(surface * p75PricePerM2)
       : null;
   // Même règle que la fiche (`buildValuePreview`) : écart borné, arrondi à l'entier et jamais donné
-  // pour un bien occupé ou d'occupation inconnue (la valeur s'appuie sur des ventes de biens libres).
+  // pour un bien occupé ou d'occupation inconnue (la valeur ne tient pas compte de l'occupation).
   const gapWithheld = marketGapWithheldReason(sale.occupancy_status);
   const marketGap = resolveMarketGap({
     estimatedValueEur: estimatedMarketValue,
@@ -172,16 +178,16 @@ export function buildOpportunityAnalysis({
   const scoreConfidence = roundPercent(
     score != null && typeof sale.score_confidence === "number" ? sale.score_confidence * 100 : null,
   );
-  const acquisition = ceilingSnapshot.acquisition;
   // `acquisition.price` vaut 0 sans mise à prix : le coût complet se réduirait aux frais fixes.
-  const priceKnown = acquisition.price > 0;
-  const totalCostPerM2 =
-    surface && priceKnown ? roundedNumber(acquisition.totalCost / surface) : null;
+  const price = acquisition ? acquisition.price || null : startingPrice;
+  const works = acquisition ? acquisition.works : ceilingSnapshot.works.amount;
+  const priced = price != null ? acquisition : null;
+  const totalCostPerM2 = surface && priced ? roundedNumber(priced.totalCost / surface) : null;
   const rentabilityScore = computeRentabilityScore({
     surface,
-    price: priceKnown ? acquisition.price : null,
-    works: acquisition.works,
-    fpt: acquisition.fpt,
+    price,
+    works,
+    fpt: acquisition?.fpt,
     // Un bien qui n'est pas un logement n'a aucun loyer de référence : « indisponible ».
     department: rentApplicable ? sale.department : null,
     rentReference,
@@ -199,7 +205,8 @@ export function buildOpportunityAnalysis({
       apparentDiscountPct,
       grossYieldPct,
       score,
-      ceilingAvailable: ceilingSnapshot.available,
+      // Sans régime, aucun plafond n'est à compléter.
+      ceilingAvailable: ceilingSnapshot.available || !acquisition,
       marketRefusal,
     }),
     startingPricePerM2,
@@ -226,13 +233,13 @@ export function buildOpportunityAnalysis({
       : null,
     rentabilityScore,
     acquisitionCosts: {
-      price: priceKnown ? acquisition.price : null,
-      acquisitionFeesTotal: priceKnown ? Math.round(acquisition.acquisitionFeesTotal) : null,
-      acquisitionFeesPct: priceKnown ? roundPercent(acquisition.acquisitionFeesPct) : null,
-      totalCost: priceKnown ? Math.round(acquisition.totalCost) : null,
+      price,
+      acquisitionFeesTotal: priced ? Math.round(priced.acquisitionFeesTotal) : null,
+      acquisitionFeesPct: priced ? roundPercent(priced.acquisitionFeesPct) : null,
+      totalCost: priced ? Math.round(priced.totalCost) : null,
       totalCostPerM2,
-      fpt: Math.round(acquisition.fpt),
-      works: Math.round(acquisition.works),
+      fpt: acquisition ? Math.round(acquisition.fpt) : null,
+      works: Math.round(works),
     },
     bidCeiling: {
       available: ceilingSnapshot.available,
@@ -375,7 +382,7 @@ export function buildReportSnapshot({
     occupancyAnalysis,
     renovationAnalysis,
     legalAttentionAnalysis,
-    bidCeilingAvailable: ceilingSnapshot.available,
+    bidCeilingAvailable: ceilingSnapshot.acquisition ? ceilingSnapshot.available : null,
     marketRefusal,
     now: new Date(generatedAt),
   });

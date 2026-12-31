@@ -1,16 +1,17 @@
+import { pdfBlockLines } from "@/test/pdf-block-lines";
 import { describe, expect, it } from "vitest";
 import type { Json } from "@/integrations/supabase/types";
 import { formatPrice } from "@/lib/format";
-import { createTextPdf, paginatePdfLines, PDF_PAGE_BREAK } from "@/lib/simple-pdf";
+import { createBlockPdf, type PdfBlock } from "@/lib/block-pdf";
 import { buildPlanEntitlements } from "./entitlements";
 import {
-  FINANCING_DOSSIER_HEADINGS,
   FINANCING_DOSSIER_TITLE,
   FINANCING_NOT_PROVIDED,
-  financingDossierLines,
+  financingDossierBlocks,
   reportGuarantee,
 } from "./financing-dossier";
-import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
+import { PAGE_BREAK_LINE, reportPdfLines } from "@/test/pdf-block-lines";
+import { reportDocument } from "./pdf/document";
 import type { SavedReportRow } from "./saved-report";
 
 type Overrides = {
@@ -70,8 +71,26 @@ const plan = buildPlanEntitlements("analyse");
 
 /** Les lignes de la page « Dossier de financement » seule (jusqu'à la fin du rapport). */
 function dossierLines(overrides?: Overrides): string[] {
-  const lines = reportToPdfLines(report(overrides), plan);
-  return lines.slice(lines.indexOf(PDF_PAGE_BREAK) + 1);
+  const lines = reportPdfLines(report(overrides), plan);
+  return lines.slice(lines.lastIndexOf(PAGE_BREAK_LINE) + 1);
+}
+
+/** Les blocs de cette page, saut compris. */
+function dossierBlocks(saved: SavedReportRow): PdfBlock[] {
+  const { blocks } = reportDocument(saved, plan);
+  return blocks.slice(blocks.map(({ type }) => type).lastIndexOf("pageBreak"));
+}
+
+/** Le nombre de pages que ces blocs occupent à eux seuls. */
+function pageCount(blocks: PdfBlock[]): number {
+  const bytes = createBlockPdf({
+    title: "",
+    firstPageHeader: "",
+    headerRight: "",
+    footer: "",
+    blocks,
+  });
+  return Number(/\/Count (\d+)/.exec(Buffer.from(bytes).toString("latin1"))?.[1]);
 }
 
 function valueOf(lines: string[], label: string): string {
@@ -119,7 +138,7 @@ describe("garantie d'un rapport enregistré (`reportGuarantee`)", () => {
   });
 
   it("un montant publié inférieur à la règle : le montant calculé, l'écart en note, page et PDF", () => {
-    const lines = reportToPdfLines(
+    const lines = reportPdfLines(
       report({
         analysis: {
           auctionCostAnalysis: {
@@ -130,9 +149,9 @@ describe("garantie d'un rapport enregistré (`reportGuarantee`)", () => {
       plan,
     );
     expect(lines).toContain(
-      `Garantie: ${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier des conditions de vente)`,
+      `Garantie à remettre: ${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier des conditions de vente)`,
     );
-    const dossier = lines.slice(lines.indexOf(PDF_PAGE_BREAK) + 1);
+    const dossier = lines.slice(lines.lastIndexOf(PAGE_BREAK_LINE) + 1);
     expect(valueOf(dossier, rule)).toBe(
       `${formatPrice(9_200)} (montant calculé ; l’annonce indique ${formatPrice(2_000)} : écart à vérifier dans le cahier des conditions de vente)`,
     );
@@ -150,9 +169,9 @@ describe("page « Dossier de financement » d'un rapport complet", () => {
   const lines = dossierLines();
 
   it("est la dernière page du rapport, introduite par un saut de page", () => {
-    const all = reportToPdfLines(report(), plan);
-    expect(all.filter((line) => line === PDF_PAGE_BREAK)).toHaveLength(1);
-    expect(all.indexOf(PDF_PAGE_BREAK)).toBeGreaterThan(all.indexOf("Avertissement"));
+    const all = reportPdfLines(report(), plan);
+    expect(all.filter((line) => line === FINANCING_DOSSIER_TITLE)).toHaveLength(1);
+    expect(all.lastIndexOf(PAGE_BREAK_LINE)).toBeGreaterThan(all.indexOf("Avertissement"));
     expect(lines[0]).toBe(FINANCING_DOSSIER_TITLE);
   });
 
@@ -242,7 +261,7 @@ describe("page « Dossier de financement » d'un rapport complet", () => {
     const text = lines.join("\n");
     expect(text).toContain("Documents utiles à la banque");
     expect(text).toContain("cahier des conditions de vente");
-    expect(text).toContain("pièces repérées par Immojudis: 3");
+    expect(text).toContain("pièces repérées par Immojudis : 3");
     expect(text).toContain("selon votre banque");
     expect(text).toContain("chèque de banque ou caution irrévocable (délai, coût, contrepartie)");
   });
@@ -300,15 +319,17 @@ describe("valeurs absentes", () => {
   });
 
   it("affiche « non renseigné » pour le type, la surface et le tribunal", () => {
-    expect(valueOf(empty, "Bien")).toMatch(/ ; type: non renseigné ; surface: non renseigné$/);
-    expect(valueOf(empty, "Type de vente")).toBe("vente au tribunal ; tribunal: non renseigné");
+    expect(valueOf(empty, "Type")).toBe(FINANCING_NOT_PROVIDED);
+    expect(valueOf(empty, "Surface")).toBe(FINANCING_NOT_PROVIDED);
+    expect(valueOf(empty, "Type de vente")).toBe("vente au tribunal");
+    expect(valueOf(empty, "Tribunal")).toBe(FINANCING_NOT_PROVIDED);
   });
 
   it("n'écrit pas un type non qualifié, mais garde le libellé enregistré d'un type qualifié", () => {
     const unqualified = dossierLines({ sale: { propertyType: "Bien à qualifier" } });
-    expect(valueOf(unqualified, "Bien")).toContain(" ; type: non renseigné ; ");
+    expect(valueOf(unqualified, "Type")).toBe(FINANCING_NOT_PROVIDED);
     const house = dossierLines({ sale: { propertyType: "Maison" } });
-    expect(valueOf(house, "Bien")).toContain(" ; type: Maison ; ");
+    expect(valueOf(house, "Type")).toBe("Maison");
   });
 
   it("n'affiche jamais 0 €, NaN ni undefined", () => {
@@ -317,7 +338,7 @@ describe("valeurs absentes", () => {
   });
 
   it("annonce zéro pièce comme non renseigné", () => {
-    expect(empty.join("\n")).toContain("pièces repérées par Immojudis: non renseigné");
+    expect(empty.join("\n")).toContain("pièces repérées par Immojudis : non renseigné");
   });
 
   it("n'annonce pas de frais sans mise à prix, même si le rapport en contient", () => {
@@ -334,22 +355,17 @@ describe("valeurs absentes", () => {
   });
 
   it("tient sur une page même vide", () => {
-    const pages = paginatePdfLines(
-      [
-        PDF_PAGE_BREAK,
-        ...financingDossierLines({
-          title: "",
-          generatedAt: null,
-          sale: {},
-          ceiling: {},
-          acquisitionCosts: {},
-          announcedGuarantee: {},
-          documentsCount: null,
-        }),
-      ],
-      FINANCING_DOSSIER_HEADINGS,
-    );
-    expect(pages).toHaveLength(1);
+    const blocks = financingDossierBlocks({
+      title: "",
+      generatedAt: null,
+      sale: {},
+      ceiling: {},
+      acquisitionCosts: {},
+      announcedGuarantee: {},
+      worksNote: null,
+      documentsCount: null,
+    });
+    expect(pageCount([{ type: "pageBreak", dense: true }, ...blocks])).toBe(1);
   });
 });
 
@@ -404,20 +420,11 @@ describe("cadre juridique de la vente au tribunal", () => {
   });
 
   it.each(["judicial_seizure", "insolvency", "judicial_partition", "unknown", undefined])(
-    "la page tient sur 42 lignes pour le cadre %s",
+    "la page est seule et tient sur une page pour le cadre %s",
     (legalFramework) => {
-      const pages = paginatePdfLines(
-        reportToPdfLines(report({ sale: { legalFramework } }), plan),
-        REPORT_PDF_HEADINGS,
-      );
-      const last = pages[pages.length - 1];
-      expect(last[0]).toEqual({ text: FINANCING_DOSSIER_TITLE, heading: true });
-      expect(last.length).toBeLessThanOrEqual(42);
-      expect(
-        pages
-          .slice(0, -1)
-          .some((page) => page.some((line) => line.text === FINANCING_DOSSIER_TITLE)),
-      ).toBe(false);
+      const blocks = dossierBlocks(report({ sale: { legalFramework } }));
+      expect(blocks[1]).toEqual({ type: "pageTitle", text: FINANCING_DOSSIER_TITLE });
+      expect(pageCount(blocks)).toBe(1);
     },
   );
 });
@@ -450,7 +457,7 @@ describe("autres types de vente", () => {
       const text = uncertain.join("\n");
       expect(valueOf(uncertain, "Type de vente")).toContain(FINANCING_NOT_PROVIDED);
       expect(valueOf(uncertain, "Type de vente")).toContain("à lire dans l’annonce");
-      expect(valueOf(uncertain, "Type de vente")).not.toContain("vente au tribunal ;");
+      expect(valueOf(uncertain, "Type de vente")).not.toMatch(/^vente au tribunal/);
       expect(valueOf(uncertain, "Garantie de 10 % de la mise à prix, minimum 3 000 €")).toContain(
         FINANCING_NOT_PROVIDED,
       );
@@ -497,48 +504,22 @@ describe("autres types de vente", () => {
 });
 
 describe("dans le PDF", () => {
-  const pdfPages = () => paginatePdfLines(reportToPdfLines(report(), plan), REPORT_PDF_HEADINGS);
+  const raw = () => Buffer.from(createBlockPdf(reportDocument(report(), plan))).toString("latin1");
 
-  it("occupe une page à lui seul, la dernière, avec ses intertitres en gras", () => {
-    const pages = pdfPages();
-    const last = pages[pages.length - 1];
-    expect(pages.length).toBeGreaterThan(1);
-    expect(last[0]).toEqual({ text: FINANCING_DOSSIER_TITLE, heading: true });
-    expect(last.filter((line) => line.heading).map((line) => line.text)).toEqual([
-      ...FINANCING_DOSSIER_HEADINGS,
-    ]);
-    // Rien du reste du rapport sur cette page, et rien de la page sur les précédentes.
-    expect(last.some((line) => line.text.startsWith("Avertissement"))).toBe(false);
+  it("a ses intertitres, dans l'ordre de la page", () => {
     expect(
-      pages.slice(0, -1).some((page) => page.some((line) => line.text === FINANCING_DOSSIER_TITLE)),
-    ).toBe(false);
-    expect(last.length).toBeLessThanOrEqual(42);
-  });
-
-  it("garde la pagination à jour : n/N sur chaque page, financement compris", () => {
-    const pages = pdfPages();
-    const text = new TextDecoder().decode(
-      createTextPdf({
-        title: "Rapport de la maison de Pau",
-        lines: reportToPdfLines(report(), plan),
-        headings: REPORT_PDF_HEADINGS,
-      }),
-    );
-    expect(text).toContain(`/Count ${pages.length}`);
-    for (let page = 1; page <= pages.length; page += 1) {
-      expect(text).toContain(`(${page}/${pages.length})`);
-    }
-    expect(text).not.toContain(`(${pages.length + 1}/`);
+      dossierBlocks(report()).flatMap((block) => (block.type === "heading" ? block.text : [])),
+    ).toEqual([
+      "Le bien et la vente",
+      "Chiffres du dossier",
+      "Garantie à remettre avant les enchères",
+      "Paiement du prix",
+      "Documents utiles à la banque",
+    ]);
   });
 
   it("écrit les accents et l'euro en WinAnsi", () => {
-    const text = new TextDecoder().decode(
-      createTextPdf({
-        title: "Rapport",
-        lines: reportToPdfLines(report(), plan),
-        headings: REPORT_PDF_HEADINGS,
-      }),
-    );
+    const text = raw();
     // « Garantie à remettre avant les enchères », « Synthèse », « € », « l’adjudication ».
     expect(text).toContain("Garantie \\340 remettre avant les ench\\350res");
     expect(text).toContain("Synth\\350se \\340 remettre");
@@ -571,7 +552,16 @@ describe("chiffres à l'enchère plafond", () => {
       `${formatPrice(14_300)} à la mise à prix, ${formatPrice(24_000)} à l’enchère plafond (estimation`,
     );
     expect(valueOf(lines, "Budget total maximal")).toBe(
-      `${formatPrice(207_000)}, frais, libération et portage compris (plafond arrondi)`,
+      `${formatPrice(207_000)} (simulation, pas un budget validé), frais, libération (départ de l’occupant) et portage (charges et coût de l’argent) compris.`,
+    );
+  });
+
+  it("dit pourquoi l'addition n'atteint pas le budget quand l'enchère est arrondie", () => {
+    const ceiling = ceilingWith([step("budget", 207_000), step("fees", -34_800)], {
+      version: 2,
+    });
+    expect(valueOf(dossierLines({ ceiling }), "Budget total maximal")).toMatch(
+      /compris, un peu plus que l’addition : l’enchère plafond est arrondie aux 500\s€ inférieurs\.$/,
     );
   });
 
@@ -582,7 +572,7 @@ describe("chiffres à l'enchère plafond", () => {
       }),
     });
     expect(valueOf(lines, "Budget total maximal")).toBe(
-      `${formatPrice(207_000)}, frais et travaux compris (plafond arrondi)`,
+      `${formatPrice(207_000)} (simulation, pas un budget validé), frais et travaux compris.`,
     );
     expect(valueOf(lines, "Frais estimés hors travaux")).toContain(
       `${formatPrice(14_300)} à la première offre possible, ${formatPrice(24_000)} à l’offre plafond`,
@@ -596,7 +586,7 @@ describe("chiffres à l'enchère plafond", () => {
       ),
     });
     expect(valueOf(lines, "Budget total maximal")).toContain(
-      ", frais, travaux, imprévus, libération et portage compris",
+      ", frais, travaux, imprévus, libération (départ de l’occupant) et portage (charges et coût de l’argent) compris",
     );
   });
 
@@ -611,17 +601,31 @@ describe("chiffres à l'enchère plafond", () => {
   });
 
   it.each(["judicial_seizure", "insolvency", "judicial_partition", undefined])(
-    "la page tient sur 42 lignes avec ces deux chiffres (%s)",
+    "la page tient sur une page avec ces deux chiffres et les textes les plus longs (%s)",
     (legalFramework) => {
       const ceiling = ceilingWith(
-        ["works", "contingency", "release", "carrying", "fees"].map((key) => step(key, -5_000)),
+        [
+          step("budget", 207_000),
+          ...["works", "contingency", "release", "carrying", "fees"].map((key) =>
+            step(key, -7_000),
+          ),
+        ],
+        { version: 2 },
       );
-      const pages = paginatePdfLines(
-        reportToPdfLines(report({ sale: { legalFramework }, ceiling }), plan),
-        REPORT_PDF_HEADINGS,
+      const saved = report({
+        sale: {
+          legalFramework,
+          title:
+            "Ensemble immobilier comprenant une maison d'habitation, ses dépendances et un terrain attenant à Pau",
+          tribunal: "Tribunal judiciaire de Pau, chambre des saisies immobilières, salle 4",
+        },
+        analysis: { auctionCostAnalysis: { consignation: { amountEur: 2_000 } } },
+        ceiling,
+      });
+      expect(pdfBlockLines(dossierBlocks(saved)).join("\n")).toContain(
+        "un peu plus que l’addition",
       );
-      expect(pages.at(-1)?.[0].text).toBe(FINANCING_DOSSIER_TITLE);
-      expect(pages.at(-1)?.length).toBeLessThanOrEqual(42);
+      expect(pageCount(dossierBlocks(saved))).toBe(1);
     },
   );
 });

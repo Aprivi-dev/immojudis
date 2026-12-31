@@ -833,7 +833,7 @@ describe("property report sharing", () => {
     } as unknown as typeof EXAMPLE_SALE;
     const ceilingSnapshot = buildCeilingSnapshot(sale, null, {}, DEFAULT_OPEN_FEE_REGIMES);
     expect(ceilingSnapshot.regime).toBe("notary_online");
-    const { acquisition } = ceilingSnapshot;
+    const acquisition = ceilingSnapshot.acquisition!;
     expect(acquisition.negotiationFees).toBeCloseTo(2_500);
     expect(acquisition.advertisingFees).toBe(1_200);
     expect(acquisition.fpt).toBe(0);

@@ -86,7 +86,7 @@ import {
 import { buildReportSnapshot } from "@/lib/property-report/analysis";
 import { buildCeilingSnapshot } from "@/lib/property-report/ceiling-snapshot";
 import { buildPlanEntitlements } from "@/lib/property-report/entitlements";
-import { reportToPdfLines } from "@/lib/property-report/pdf";
+import { reportPdfLines } from "@/test/pdf-block-lines";
 import { reportSourceFingerprint } from "@/lib/property-report/source-integrity";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -527,7 +527,7 @@ describe("the listing source inside sale_procedure, through an unlock", () => {
     expect(text).toContain("https://pieces.example/ccv.pdf");
     expect(text).toContain("data.gouv.fr");
 
-    const lines = reportToPdfLines(
+    const lines = reportPdfLines(
       {
         id: "report-1",
         report_snapshot: built,

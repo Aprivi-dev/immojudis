@@ -138,7 +138,7 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
 
 /** Le montant écrit après `label` (« Mise à prix: 87 500 € » → « 87 500 € »). */
 function amountAfter(text: string, label: string): string {
-  const match = text.match(new RegExp(`${label}\\s*:\\s*([\\d ]+ €(?:/m²)?)`));
+  const match = text.match(new RegExp(`${label}\\n\\s*([\\d ]+ €(?:/m²)?)`));
   if (!match) throw new Error(`« ${label} » absent du texte`);
   return match[1];
 }
@@ -209,18 +209,18 @@ describe("export PDF d'un rapport enregistré", () => {
     const text = await pdfText((await exportSavedReport()).bytes);
 
     expect(text).toContain("Rapport Appartement - Bordeaux Gironde");
-    expect(text).toMatch(/Mise à prix: [\d ]+ €/);
-    expect(text).toMatch(/Référence médiane: [\d ]+ €\/m²/);
+    expect(text).toMatch(/Mise à prix\n\s*[\d ]+ €/);
+    expect(text).toMatch(/Prix médian au m²\n\s*[\d ]+ €\/m²/);
   });
 
   it("n'écrit ni null, ni NaN, ni montant nul inventé, et aucune section réservée en Analyse", async () => {
     const text = await pdfText((await exportSavedReport()).bytes);
 
     expect(text).not.toMatch(/\bnull\b|undefined|NaN/);
-    expect(text).not.toMatch(/: 0 €/);
+    expect(text).not.toMatch(/(?:: |\n)-?0 €/);
     expect(text).not.toContain("réservée");
     // Une valeur absente du rapport s'écrit comme telle.
-    expect(text).toMatch(/non renseigné|à compléter|À confirmer/);
+    expect(text).toMatch(/Non renseignés : /);
   });
 
   it("n'écrit ni clé technique, ni mot anglais, ni chemin de champ, ni mot sans accent", async () => {
@@ -265,8 +265,8 @@ describe("export PDF d'un rapport enregistré", () => {
 
     const startingPrice = amountAfter(text, "Mise à prix");
     const ceiling = amountAfter(text, "Enchère plafond \\(simulation\\)");
-    const median = amountAfter(text, "Référence médiane");
-    const totalCost = amountAfter(text, "Coût complet à la mise à prix");
+    const median = amountAfter(text, "Prix médian au m²");
+    const totalCost = amountAfter(text, "Total des postes comptés");
 
     expect(startingPrice).not.toBe("0 €");
     expect(onPage("Mise à prix")).toBe(startingPrice);
@@ -279,7 +279,7 @@ describe("export PDF d'un rapport enregistré", () => {
     const { text, page, analyses } = await guaranteeWording();
 
     expect(sale.sale_venue_type).toBe("tribunal");
-    expect(text).toContain("Garantie: ");
+    expect(text).toMatch(/Garantie à remettre\n\s*9 500 €/);
     expect(misnamedConsignations(text)).toEqual([]);
     expect(page).toContain("Frais et garantie");
     expect(misnamedConsignations(page)).toEqual([]);
@@ -292,7 +292,7 @@ describe("export PDF d'un rapport enregistré", () => {
 
     expect(sale.sale_venue_type).toBe("tribunal");
     // Rien de relevé : le montant calculé sur la mise à prix, dit calculé (`reportGuarantee`).
-    expect(text).toMatch(/Garantie: 9.500 € \(montant calculé\)/);
+    expect(text).toMatch(/Garantie à remettre\n\s*9.500 € \(montant calculé\)/);
     expect(misnamedConsignations(text)).toEqual([]);
     expect(page).toContain("Frais et garantie");
     expect(misnamedConsignations(page)).toEqual([]);
@@ -317,13 +317,9 @@ describe("vente dont l'annonce mentionne un droit partiel", () => {
     const { text, page, analyses } = await guaranteeWording();
     // Le PDF coupe ses lignes : la phrase se cherche sur le texte remis à plat.
     const flat = text.replace(/\s+/g, " ");
-    for (const line of [
-      "Estimation automatique: non calculée",
-      "Fourchette de valeur: non calculée",
-      "Référence marché retenue: non calculée",
-      "Coût complet cible: non calculé",
-    ]) {
-      expect(flat, line).toContain(`${line} (${PARTIAL_RIGHTS_MENTION})`);
+    expect(flat).toContain(`Montant non calculé : ${PARTIAL_RIGHTS_MENTION}`);
+    for (const label of ["Valeur estimée", "Valeur médiane estimée"]) {
+      expect(flat, label).toContain(`${label} Non calculée (${PARTIAL_RIGHTS_MENTION})`);
     }
     expect(analyses.join("\n")).toContain(`plafond non calculé (${PARTIAL_RIGHTS_MENTION})`);
     const shown = page.replace(/<[^>]+>/g, "\n");

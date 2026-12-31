@@ -166,8 +166,8 @@ export function LockedCeilingRow({ label, action }: { label: ReactNode; action: 
 
 /**
  * La valeur du bien, au niveau que ce compte peut lire : un montant et sa fourchette, la fourchette
- * seule, le niveau d'écart sans montant. Un bien occupé ou d'occupation inconnue : la valeur est dite
- * celle d'un bien libre comparable, avec le motif (règle de `market-gap.ts`).
+ * seule, le niveau d'écart sans montant. Un bien occupé ou d'occupation inconnue : le libellé dit que
+ * la valeur n'en tient pas compte, et la note dit le motif (règle de `market-gap.ts`).
  */
 export function MarketValueRow({
   value,
@@ -195,7 +195,7 @@ export function MarketValueRow({
   ].filter(Boolean);
   return (
     <DecisionRow
-      label={withheld ? "Valeur d’un bien libre comparable" : "Valeur estimée"}
+      label={withheld ? "Valeur estimée, sans tenir compte de l’occupation" : "Valeur estimée"}
       note={
         value.kind === "signup" ? (
           <VisitorSignupInvite href={value.href} />
@@ -216,9 +216,8 @@ export function MarketValueRow({
 }
 
 const FREE_VALUE_REASON: Record<FreeValueReason, string> = {
-  occupied: "Bien occupé : cette valeur s’appuie sur des ventes de biens libres.",
-  occupancy_unknown:
-    "Occupation non précisée : cette valeur s’appuie sur des ventes de biens libres.",
+  occupied: "Bien occupé.",
+  occupancy_unknown: "Occupation non précisée.",
 };
 
 /**
