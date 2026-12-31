@@ -227,7 +227,7 @@ const businessModules = [
   "src/lib/property-reports.ts",
   "src/lib/property-report/analysis.ts",
   "src/lib/property-report/entitlements.ts",
-  "src/lib/property-report/pdf.ts",
+  "src/lib/property-report/pdf/document.ts",
   "src/lib/property-report/repository.ts",
   "src/lib/property-report/serialization.ts",
   "services/data-pipeline/src/asset_normalization.py",

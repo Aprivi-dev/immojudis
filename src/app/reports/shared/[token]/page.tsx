@@ -161,7 +161,10 @@ export default async function SharedReportPage({ params }: PageParams) {
     textOrNull(marketComparables.confidenceLabel) ?? textOrNull(valueEstimate.qualityLabel);
   const hasMarketFacts = Boolean(marketGap || medianPricePerM2 || aggregateMedianNote || sample);
   const totalCost = priceOrNull(acquisitionCosts.totalCost);
-  const estimatedFees = priceOrNull(acquisitionCosts.acquisitionFeesTotal);
+  const unknownFeesReason = textOrNull(acquisitionCosts.unknownFeesReason);
+  const estimatedFees = unknownFeesReason
+    ? `Non calculés (${unknownFeesReason})`
+    : priceOrNull(acquisitionCosts.acquisitionFeesTotal);
   const grossYield = percentOrNull(opportunity.grossYieldPct);
   const netYield = percentOrNull(rentabilityScore.netYieldPct);
   const monthlyCashflow = priceOrNull(rentabilityScore.cashflowMonthly);
@@ -241,7 +244,7 @@ export default async function SharedReportPage({ params }: PageParams) {
   const personalSimulation = describeReportSimulation(ceiling.personalSimulation);
   // Vocabulaire du régime du plafond : « mise à prix » et « enchère », ou « première offre possible »
   // et « offre » pour une vente notariale interactive.
-  const wording = reportWording(ceiling.regime);
+  const wording = reportWording(ceiling.regime, sale.venueType);
   const costBasis = acquisitionCostBasis(ceiling);
   const worksNote = textOrNull(ceiling.worksNote);
   const estimatedFeeLabels = Array.isArray(ceiling.estimatedFees)
@@ -362,13 +365,13 @@ export default async function SharedReportPage({ params }: PageParams) {
             <SharedMetrics>
               {/* Comme le PDF : sans pourcentage, la phrase qui dit pourquoi (estimation non fiable, bien
                   occupé, écart non significatif). */}
-              <SharedMetric label="Écart avec le marché" value={marketGap} />
+              <SharedMetric label={wording.marketGapLabel} value={marketGap} />
               <SharedMetric label="Prix/m² médian" value={medianPricePerM2} />
               {/* Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans échantillon
                   de ventes comparables (n° 50). */}
               <SharedMetric label="Médiane DVF agrégée" value={aggregateMedianNote} />
               <SharedMetric label="Échantillon DVF" value={sample} />
-              <SharedMetric label="Fiabilité de l’estimation" value={estimateQuality} />
+              <SharedMetric label="Qualité de l’échantillon de ventes" value={estimateQuality} />
             </SharedMetrics>
           </ReportSection>
         ) : null}

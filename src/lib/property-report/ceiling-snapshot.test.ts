@@ -52,7 +52,7 @@ describe("buildCeilingSnapshot", () => {
     // Pas de marge « au prix de départ » : elle vaudrait le budget entier d'une enchère à 0 €.
     expect(snapshot.marginTotal).toBeNull();
     expect(snapshot.marginPerM2).toBeNull();
-    expect(snapshot.acquisition.price).toBe(0);
+    expect(snapshot.acquisition?.price).toBe(0);
   });
 
   it("derives no amount from the plan of a sale without a fee regime, whatever the choices", () => {
@@ -84,6 +84,7 @@ describe("buildCeilingSnapshot", () => {
       marginPerM2: null,
       steps: [],
       estimatedFees: [],
+      acquisition: null,
     });
   });
 });

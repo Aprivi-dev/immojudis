@@ -170,7 +170,7 @@
             "Cas rare. Vérifiez d’abord la surface, le type de bien et le secteur retenus."
           ],
           [
-            "Bien occupé : la comparaison avec les ventes de biens libres n’est pas pertinente",
+            "Bien occupé : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
             "La mise à prix serait sous la fourchette, mais le bien est occupé ou loué : la fiche signale l’occupation au lieu de comparer.",
             "Ne tirez aucune conclusion du prix de départ : lisez le cahier des conditions de vente pour mesurer la contrainte d’occupation."
           ],
@@ -191,7 +191,7 @@
       "id": "bien-occupe",
       "title": "Pourquoi un bien occupé n’est pas annoncé sous la fourchette",
       "paragraphs": [
-        "Les ventes DVF ne disent pas si le bien était libre, et l’estimation ne corrige pas l’occupation. Comparer la mise à prix d’un bien occupé ou loué à la fourchette de biens vendus sans cette contrainte donnerait une image trompeuse : le prix de départ paraîtrait très bas alors que l’acheteur ne pourra pas disposer du bien tout de suite. Pour un bien occupé, loué ou occupé par son propriétaire, la fiche n’affiche donc jamais « Mise à prix inférieure à la fourchette des ventes comparables » : elle indique que la comparaison avec les ventes de biens libres n’est pas pertinente.",
+        "Les ventes DVF ne disent pas si le bien était libre, et l’estimation ne corrige pas l’occupation. Comparer la mise à prix d’un bien occupé ou loué à des ventes dont on ignore l’occupation donnerait une image trompeuse : le prix de départ paraîtrait très bas alors que l’acheteur ne pourra pas disposer du bien tout de suite. Pour un bien occupé, loué ou occupé par son propriétaire, la fiche n’affiche donc jamais « Mise à prix inférieure à la fourchette des ventes comparables » : elle ne fait pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres.",
         "Dans tous les cas, le repère est indicatif. Une bande ou un pourcentage ne remplacent ni la visite, ni la lecture du cahier des conditions de vente, ni l’avis d’un professionnel."
       ]
     },
@@ -296,7 +296,7 @@
     },
     {
       "question": "Pourquoi la fiche d’un bien occupé ne le dit-elle pas sous la fourchette ?",
-      "answer": "Parce que les ventes DVF ne disent pas si le bien était libre et que l’estimation ne corrige pas l’occupation. Comparer un bien occupé ou loué à des biens vendus sans cette contrainte donnerait une image trompeuse : la fiche indique donc que la comparaison avec les ventes de biens libres n’est pas pertinente."
+      "answer": "Parce que les ventes DVF ne disent pas si le bien était libre et que l’estimation ne corrige pas l’occupation. Comparer un bien occupé ou loué à des ventes dont on ignore l’occupation donnerait une image trompeuse : la fiche ne fait donc pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres."
     }
   ]
 }

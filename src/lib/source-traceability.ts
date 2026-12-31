@@ -331,7 +331,6 @@ function documentEntries(documents: SaleDocumentRich[]): SourceTraceEntry[] {
 function riskEntries(risks: SaleRisk[]): SourceTraceEntry[] {
   return risks
     .filter((risk) => cleanText(risk.evidence) || cleanText(risk.risk_label))
-    .slice(0, 5)
     .map((risk, index) => {
       const occurrence = bestRiskOccurrence(risk);
       const label = cleanText(risk.risk_label) ?? `Risque ${index + 1}`;
@@ -426,7 +425,7 @@ function buildLimitations({
 
   if (!sale.risks?.length) {
     limitations.add(
-      "Aucun risque structuré n'est disponible : la revue des pièces reste indispensable.",
+      "Ce rapport ne contient aucun risque relevé automatiquement dans les pièces. Cela ne veut pas dire qu’il n’y en a pas : la lecture complète des pièces reste indispensable.",
     );
   }
 

@@ -315,12 +315,13 @@ function PageContent() {
           </details>
           <p>
             Pour un bien occupé, loué ou occupé par son propriétaire, la fiche n’affiche aucune
-            bande : les ventes comparables sont surtout des biens libres, et la comparaison n’est
-            pas pertinente. Elle dit « {MARKET_GAP_BAND_LABELS.occupied} ». Il en va de même quand
-            l’occupation n’est pas connue, ce qui est fréquent dans les annonces : rien ne dit alors
-            que le bien est libre, et la fiche dit « {MARKET_GAP_BAND_LABELS.occupancy_unknown} ».
-            Seul un bien indiqué libre reçoit une bande. « {MARKET_GAP_BAND_LABELS.partial_rights} »
-            s’affiche à la place de la bande quand l’annonce cite l’un de ces droits.
+            bande : les ventes comparables ne disent pas si les biens étaient libres, et la
+            comparaison serait trompeuse. Elle dit « {MARKET_GAP_BAND_LABELS.occupied} ». Il en va
+            de même quand l’occupation n’est pas connue, ce qui est fréquent dans les annonces :
+            rien ne dit alors que le bien est libre, et la fiche dit «{" "}
+            {MARKET_GAP_BAND_LABELS.occupancy_unknown} ». Seul un bien indiqué libre reçoit une
+            bande. « {MARKET_GAP_BAND_LABELS.partial_rights} » s’affiche à la place de la bande
+            quand l’annonce cite l’un de ces droits.
           </p>
           <p>
             Quand l’estimation n’est pas assez fiable, la fiche en donne la raison : « surface du

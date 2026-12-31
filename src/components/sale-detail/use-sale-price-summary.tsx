@@ -54,7 +54,7 @@ export type PriceSummaryCeiling =
     }
   | { kind: "note"; note: string };
 
-/** Pourquoi la valeur, tirée de ventes de biens libres, n'est pas « estimée » pour ce bien. */
+/** Pourquoi la valeur, calculée sans tenir compte de l'occupation, n'est pas « estimée » pour ce bien. */
 export type FreeValueReason = "occupied" | "occupancy_unknown";
 
 /**

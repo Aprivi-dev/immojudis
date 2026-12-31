@@ -3,17 +3,18 @@ import type { Json } from "@/integrations/supabase/types";
 import { formatPrice } from "@/lib/format";
 import { asRecord } from "@/lib/guards";
 import { describeMarketGap } from "@/lib/market-gap";
-import { createTextPdf } from "../simple-pdf";
-import { buildPlanEntitlements } from "./entitlements";
-import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
-import { reportWording } from "./report-wording";
-import { reportPdfIdentity } from "./serialization";
+import { createBlockPdf } from "../../block-pdf";
+import { buildPlanEntitlements } from "../entitlements";
+import { reportPdfLines } from "@/test/pdf-block-lines";
+import { reportDocument } from "./document";
+import { reportWording } from "../report-wording";
+import { reportPdfIdentity } from "../serialization";
 import {
   buildReportRentalScenario,
   computeReportRentalScenario,
   type ReportRentalScenarioDraft,
-} from "../report-simulation";
-import type { SavedReportRow } from "./saved-report";
+} from "../../report-simulation";
+import type { SavedReportRow } from "../saved-report";
 
 function reportWithRentalScenario(
   draft: ReportRentalScenarioDraft = {
@@ -91,7 +92,7 @@ describe("property report rent source", () => {
     } as Json;
     // Without a personal scenario the yield shown is the one built on the reference rent.
     report.ceiling_snapshot = { available: true, maxBid: 80_000 } as Json;
-    return reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    return reportPdfLines(report, buildPlanEntitlements("analyse"));
   };
 
   it("credits the ANIL rent map, with its edition and the source link, next to the yield", () => {
@@ -108,7 +109,7 @@ describe("property report rent source", () => {
     );
     expect(lines[yieldIndex + 1]).toContain("mise à jour du 11 décembre 2025");
     expect(lines[yieldIndex + 2]).toBe(
-      "Source : https://www.data.gouv.fr/datasets/693aa2feed1bf4da603faa49",
+      "https://www.data.gouv.fr/datasets/693aa2feed1bf4da603faa49",
     );
   });
 
@@ -137,19 +138,6 @@ describe("property report rent source", () => {
 });
 
 describe("property report rental PDF", () => {
-  it("names the ceiling section a simulation, as a heading too", () => {
-    expect(REPORT_PDF_HEADINGS).toContain("Enchère plafond (simulation)");
-    expect(REPORT_PDF_HEADINGS).not.toContain("Enchère plafond");
-  });
-
-  it("titles the points to check in the documents, as a heading too", () => {
-    const title = "Points à vérifier dans les pièces";
-    expect(REPORT_PDF_HEADINGS).toContain(title);
-    expect(
-      reportToPdfLines(reportWithRentalScenario(), buildPlanEntitlements("analyse")),
-    ).toContain(title);
-  });
-
   it("writes « Offre plafond (simulation) » with the seller mention and the estimated fees for a sale by offers", () => {
     const report = reportWithRentalScenario();
     report.ceiling_snapshot = {
@@ -163,17 +151,15 @@ describe("property report rental PDF", () => {
       estimatedFees: [{ key: "negotiation", label: "Honoraires de négociation", amount: null }],
       steps: [],
     } as Json;
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
 
-    expect(REPORT_PDF_HEADINGS).toContain("Offre plafond (simulation)");
-    expect(lines).toContain("Offre plafond (simulation)");
     expect(lines.some((line) => line.startsWith("Offre plafond (simulation): 80"))).toBe(true);
     expect(lines).toContain("Hors débours et formalités du notaire.");
     expect(lines).toContain(
       "Le vendeur n’est pas tenu de retenir la meilleure offre ; prix de réserve inconnu.",
     );
-    expect(lines).toContain("Frais estimés, à confirmer : Honoraires de négociation");
-    expect(lines).not.toContain("Enchère plafond (simulation)");
+    expect(lines).toContain("Frais estimés, à confirmer : Honoraires de négociation.");
+    expect(lines.join("\n")).not.toContain("Enchère plafond");
   });
 
   it("uses the wording of a sale by offers: first offer, no auction, no court fees", () => {
@@ -194,12 +180,11 @@ describe("property report rental PDF", () => {
       estimatedFees: [],
       steps: [],
     } as Json;
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
     const text = lines.join("\n");
 
     expect(lines.some((line) => line.startsWith("Première offre possible: 150"))).toBe(true);
-    expect(lines).toContain("Frais de l’opération: frais et garantie à confirmer");
-    expect(lines).toContain("Coût complet à la première offre possible: non calculé");
+    expect(lines).toContain("Frais et coût à la première offre possible: Non calculés");
     expect(lines).toContain(
       "Plafond inférieur à la première offre possible : ce scénario ne permet pas de faire une offre.",
     );
@@ -219,15 +204,10 @@ describe("property report rental PDF", () => {
       estimatedFees: [],
       steps: [],
     } as Json;
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
     expect(lines.some((line) => line.startsWith("Lieu de la vente: "))).toBe(true);
-    expect(lines.some((line) => line.startsWith("Préparation de la vente: "))).toBe(true);
-    expect(lines.some((line) => line.startsWith("Urgence de la vente: "))).toBe(true);
-    expect(lines).toContain("Préparation de la vente");
-    expect(lines).not.toContain("Préparation audience");
     expect(lines.some((line) => line.startsWith("Tribunal: "))).toBe(false);
-    expect(REPORT_PDF_HEADINGS).toContain("Préparation de la vente");
-    expect(REPORT_PDF_HEADINGS).toContain("Actions de préparation de la vente");
+    expect(lines.join("\n")).not.toMatch(/audience/i);
     // Footer of the exported PDF: « offre », not « enchère ».
     expect(reportWording("notary_online").footerSentence).toBe(
       "Immojudis - rapport indicatif. Vérifiez les pièces officielles avec votre avocat ou votre notaire avant toute offre.",
@@ -240,10 +220,9 @@ describe("property report rental PDF", () => {
       ...(before.report_snapshot as Record<string, unknown>),
       analysis: { opportunity: { acquisitionCosts: { acquisitionFeesTotal: 12_000 } } },
     } as Json;
-    const lines = reportToPdfLines(before, buildPlanEntitlements("analyse"));
+    const lines = reportPdfLines(before, buildPlanEntitlements("analyse"));
     expect(lines.some((line) => line.startsWith("Mise à prix: "))).toBe(true);
-    expect(lines.some((line) => line.startsWith("Frais adjudication: "))).toBe(true);
-    expect(lines).toContain("- Relire les pièces officielles avant toute enchère.");
+    expect(lines).toContain("Relire les pièces officielles avant toute enchère.");
     expect(lines.join("\n")).toContain("frais de poursuite, honoraires d’avocat");
   });
 
@@ -271,16 +250,16 @@ describe("property report rental PDF", () => {
     } as Json;
     const plan = buildPlanEntitlements("analyse");
 
-    const open = reportToPdfLines(report, plan, ["tribunal", "notary_online"]).join("\n");
+    const open = reportPdfLines(report, plan, ["tribunal", "notary_online"]).join("\n");
     expect(open).toContain("Offre plafond (simulation): 123");
 
-    const closed = reportToPdfLines(report, plan, ["tribunal"]);
+    const closed = reportPdfLines(report, plan, ["tribunal"]);
     const text = closed.join("\n");
-    expect(closed).toContain(
-      "Offre plafond (simulation): indisponible (Plafond momentanément indisponible)",
+    expect(closed.slice(closed.indexOf("Offre plafond (simulation)"))).toContain(
+      "Plafond momentanément indisponible.",
     );
     expect(text).not.toMatch(/123\s?000|150\s?000/);
-    expect(text).not.toContain("Calcul du plafond");
+    expect(text).not.toContain("Le calcul");
     expect(text).not.toContain("Le vendeur n’est pas tenu");
     expect(text).not.toContain("Scénario personnel sauvegardé");
     // The financing dossier does not carry the amount either.
@@ -290,34 +269,36 @@ describe("property report rental PDF", () => {
   });
 
   it("keeps « Enchère plafond (simulation) » for a report saved before the regimes, with no notarial mention", () => {
-    const lines = reportToPdfLines(reportWithRentalScenario(), buildPlanEntitlements("analyse"));
-    expect(lines).toContain("Enchère plafond (simulation)");
+    const lines = reportPdfLines(reportWithRentalScenario(), buildPlanEntitlements("analyse"));
+    expect(lines.some((line) => line.startsWith("Enchère plafond (simulation): 80"))).toBe(true);
     expect(
       lines.some((line) => /Hors débours|prix de réserve|Frais estimés, à confirmer/.test(line)),
     ).toBe(false);
   });
 
   it("prints personal hypotheses and results instead of default rentability metrics", () => {
-    const lines = reportToPdfLines(reportWithRentalScenario(), buildPlanEntitlements("analyse"));
+    const lines = reportPdfLines(reportWithRentalScenario(), buildPlanEntitlements("analyse"));
 
-    expect(lines).toContain("Scénario locatif personnel");
+    expect(lines).toContain("Hypothèses de location de l’acheteur");
     expect(lines.some((line) => line.includes("Loyer hors charges: 700"))).toBe(true);
     expect(lines.some((line) => line.includes("Vacance locative: 5 %"))).toBe(true);
     expect(lines.some((line) => line.includes("Charges non récupérables: 1 200"))).toBe(true);
     expect(lines.some((line) => line.includes("Mensualité de financement: 430"))).toBe(true);
+    expect(lines.some((line) => line.includes("Rendement net d’exploitation: 6,1 %"))).toBe(true);
     expect(
-      lines.some((line) => line.includes("Rendement net d'exploitation du scénario: 6,1 %")),
+      lines.some((line) =>
+        line.startsWith("Reste mensuel après charges et crédit, avant impôts: -35"),
+      ),
     ).toBe(true);
-    expect(lines.some((line) => line.includes("Cash-flow mensuel avant impôts: -35"))).toBe(true);
     expect(lines.some((line) => line.includes("Rendement brut potentiel:"))).toBe(false);
-    expect(lines.some((line) => line.includes("Rendement net estimé :"))).toBe(false);
-    expect(lines.some((line) => line.includes("Cash-flow mensuel estimé :"))).toBe(false);
+    expect(lines.some((line) => line.includes("Rendement net estimé:"))).toBe(false);
+    expect(lines.some((line) => line.includes("Reste mensuel estimé:"))).toBe(false);
   });
 
   it("applique le filtre des textes à la lecture et garde l'adresse des pièces", () => {
     const report = reportWithRentalScenario();
     const snapshot = report.report_snapshot as { sale: Record<string, unknown> };
-    const lines = reportToPdfLines(
+    const lines = reportPdfLines(
       {
         ...report,
         report_snapshot: {
@@ -352,15 +333,16 @@ describe("property report rental PDF", () => {
 
     const text = lines.join("\n");
     expect(text).not.toMatch(/TESTEUR|PV_Testeur/);
-    expect(text).toContain("- Pièce jointe | Source | URL: https://example.test/M.Testeur.pdf");
+    expect(text).toContain("https://example.test/M.Testeur.pdf");
     expect(text).toContain("Servitude");
-    expect(text).toContain("Titre: Rapport Bien - Bordeaux 33");
+    expect(text).toMatch(/^Pièce jointe \| .*Source/m);
+    expect(lines[0]).toBe("Rapport Bien - Bordeaux 33");
   });
 
   it("prints a starting price of 0 as not communicated, never as 0 €", () => {
     const report = reportWithRentalScenario();
     const snapshot = report.report_snapshot as { sale: Record<string, unknown> };
-    const lines = reportToPdfLines(
+    const lines = reportPdfLines(
       {
         ...report,
         report_snapshot: { ...snapshot, sale: { ...snapshot.sale, startingPrice: 0 } } as Json,
@@ -373,7 +355,7 @@ describe("property report rental PDF", () => {
   });
 
   it("identifies blank expense fields while keeping an explicit zero distinguishable", () => {
-    const lines = reportToPdfLines(
+    const lines = reportPdfLines(
       reportWithRentalScenario({
         monthlyRent: "700",
         vacancyRatePct: "5",
@@ -387,7 +369,7 @@ describe("property report rental PDF", () => {
     expect(
       lines.some(
         (line) =>
-          line.includes("Postes laissés vides, comptés à 0 €") &&
+          line.includes("Postes de charges à 0 €: laissés vides, comptés à 0 €") &&
           line.includes("charges non récupérables") &&
           line.includes("taxe foncière"),
       ),
@@ -417,15 +399,15 @@ describe("titre, métadonnées et nom de fichier du PDF", () => {
   it("écrit le titre construit de la vente sur les pages et dans /Info /Title", () => {
     const report = reportOf({ city: "Bordeaux", department: "33" });
     const { title } = reportPdfIdentity(report);
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
-    const raw = Buffer.from(createTextPdf({ title, lines })).toString("latin1");
+    const input = reportDocument(report, buildPlanEntitlements("analyse"));
+    const raw = Buffer.from(createBlockPdf(input)).toString("latin1");
     // /Info /Title est écrit en UTF-16BE hexadécimal : on compare aussi sous cette forme.
     const hex = (text: string) =>
       Array.from(text, (char) => char.charCodeAt(0).toString(16).padStart(4, "0"))
         .join("")
         .toUpperCase();
 
-    expect(lines).toContain("Titre: Rapport Bien - Bordeaux 33");
+    expect(input.title).toBe(title);
     expect(raw.toUpperCase()).toContain(hex("Rapport Bien - Bordeaux 33"));
   });
 
@@ -441,7 +423,7 @@ describe("titre, métadonnées et nom de fichier du PDF", () => {
 
 describe("mention de la taxe foncière non comptée", () => {
   const lines = (ceiling: Record<string, unknown>) =>
-    reportToPdfLines(
+    reportPdfLines(
       { ...reportWithRentalScenario(), ceiling_snapshot: ceiling as Json },
       buildPlanEntitlements("analyse"),
     );
@@ -450,7 +432,7 @@ describe("mention de la taxe foncière non comptée", () => {
     const out = lines({ available: true, maxBid: 120_000, propertyTaxMissing: true });
     const ceilingIndex = out.findIndex((line) => line.startsWith("Enchère plafond (simulation):"));
     expect(ceilingIndex).toBeGreaterThan(-1);
-    expect(out.slice(ceilingIndex + 1, ceilingIndex + 3)).toContain("Taxe foncière non comptée");
+    expect(out.slice(ceilingIndex + 1, ceilingIndex + 4)).toContain("Taxe foncière non comptée.");
   });
 
   it("ne l'écrit pas quand la taxe est renseignée, absente du rapport enregistré ou le plafond indisponible", () => {
@@ -459,7 +441,7 @@ describe("mention de la taxe foncière non comptée", () => {
       { available: true, maxBid: 120_000 },
       { available: false, reason: "Aucune enchère rentable", propertyTaxMissing: true },
     ]) {
-      expect(lines(ceiling)).not.toContain("Taxe foncière non comptée");
+      expect(lines(ceiling)).not.toContain("Taxe foncière non comptée.");
     }
   });
 });
@@ -490,7 +472,7 @@ describe("rapport au snapshot clairsemé", () => {
       },
     } as Json,
   });
-  const text = () => reportToPdfLines(sparse(), buildPlanEntitlements("analyse")).join("\n");
+  const text = () => reportPdfLines(sparse(), buildPlanEntitlements("analyse")).join("\n");
 
   it("n'écrit ni null, ni undefined, ni NaN, ni « - 0 € »", () => {
     expect(text()).not.toMatch(/\bnull\b|undefined|NaN|- 0\s€/);
@@ -498,9 +480,7 @@ describe("rapport au snapshot clairsemé", () => {
 
   it("écrit « non calculé » ou « non renseigné » au lieu d'un score, d'une progression ou d'un montant inventés", () => {
     const out = text();
-    expect(out).toContain("Score audit: non calculé");
-    expect(out).toContain("Progression: non calculé");
-    expect(out).toContain("Points prioritaires ouverts: non calculé");
+    expect(out).toContain("Valeur médiane estimée: Non calculée");
     expect(out).toContain("Loyer hors charges: non renseigné");
     expect(out).toContain("Taxe foncière: non renseigné");
     expect(out).not.toMatch(/0\/100|\b0 point|Prix non communiqué \/ /);
@@ -511,38 +491,25 @@ describe("rapport au snapshot clairsemé", () => {
     expect(out).not.toContain("Marge de sécurité");
     expect(out).not.toContain("Étape sans montant");
     expect(out).not.toContain("Étape à montant nul");
-    expect(out).toContain("Étape réelle : + 12");
-  });
-
-  it("garde un zéro réel : un score d'audit et un nombre de points à 0 sont des mesures", () => {
-    const report = sparse();
-    report.report_snapshot = {
-      sale: { title: "Maison test" },
-      analysis: {
-        valuationAudit: { score: 0 },
-        audienceReadinessAnalysis: { highPriorityOpenCount: 0, progressPct: 0 },
-      },
-    } as Json;
-    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
-    expect(out).toContain("Score audit: 0/100");
-    expect(out).toContain("Points prioritaires ouverts: 0");
-    expect(out).toContain("Progression: 0 %");
+    expect(out).toContain("Étape réelle | +\u00a012");
   });
 
   it.each([
     [0, "0 vente comparable", "0 pièce"],
     [1, "1 vente comparable", "1 pièce"],
     [2, "2 ventes comparables", "2 pièces"],
-    [null, "non calculé", "non renseigné"],
+    [null, null, "Non renseigné"],
   ])("accorde l'échantillon et les documents avec leur nombre (%s)", (count, sales, documents) => {
     const report = sparse();
     report.report_snapshot = {
       sale: { title: "Maison test" },
       analysis: { documentsCount: count, valueEstimate: { sampleSize: count } },
     } as Json;
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
-    expect(lines).toContain(`Échantillon: ${sales}`);
-    expect(lines).toContain(`Documents: ${documents}`);
+    const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
+    expect(lines.find((line) => line.startsWith("Ventes comparées: "))).toBe(
+      sales ? `Ventes comparées: ${sales}` : undefined,
+    );
+    expect(lines).toContain(`Pièces repérées: ${documents}`);
   });
 
   it("dit pourquoi la décote manque au lieu d'un tiret", () => {
@@ -556,21 +523,26 @@ describe("rapport au snapshot clairsemé", () => {
         },
       },
     } as Json;
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
-    expect(lines).toContain("Écart avec le marché: Bien occupé : l’écart n’est pas indiqué.");
+    const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
+    expect(lines).toContain(
+      "Écart entre la mise à prix et la valeur estimée: Bien occupé : l’écart n’est pas indiqué.",
+    );
   });
 
   it.each([
-    [20, "Écart avec le marché: 20 % sous la valeur estimée (base DVF)"],
-    [-15, "Écart avec le marché: 15 % au-dessus de la valeur estimée (base DVF)"],
-    [0, "Écart avec le marché: 0 %"],
+    [20, "Écart entre la mise à prix et la valeur estimée: 20 % sous la valeur estimée (base DVF)"],
+    [
+      -15,
+      "Écart entre la mise à prix et la valeur estimée: 15 % au-dessus de la valeur estimée (base DVF)",
+    ],
+    [0, "Écart entre la mise à prix et la valeur estimée: 0 %"],
   ])("écrit le sens de l'écart %s, en valeur absolue", (apparentDiscountPct, line) => {
     const report = sparse();
     report.report_snapshot = {
       sale: { title: "Maison test" },
       analysis: { opportunity: { apparentDiscountPct } },
     } as Json;
-    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
     expect(lines).toContain(line);
   });
 
@@ -584,7 +556,7 @@ describe("rapport au snapshot clairsemé", () => {
             {
               key: "deviation",
               label: "Décote vs marché",
-              status: "ok",
+              status: "risk",
               detail: "30 % sous la médiane DVF.",
             },
             { key: "sample_size", label: "Taille d'échantillon", status: "ok", detail: "40." },
@@ -593,12 +565,12 @@ describe("rapport au snapshot clairsemé", () => {
         },
       },
     } as Json;
-    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
-    expect(out).toContain("OK | Mise à prix vs médiane DVF | 30 % sous la médiane DVF.");
-    expect(out).toContain("OK | Taille d'échantillon | 40.");
-    expect(out).toContain(
-      "Points estimation à risque\n- Mise à prix vs médiane DVF\n- Rayon de marché",
-    );
+    const out = reportPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+    expect(out).toContain("Risque | Mise à prix vs médiane DVF | 30 % sous la médiane DVF.");
+    // Un contrôle passé ne s'imprime pas ; un point à risque sans contrôle garde sa ligne.
+    expect(out).not.toContain("Taille d'échantillon");
+    expect(out.match(/Mise à prix vs médiane DVF/g)).toHaveLength(1);
+    expect(out).toContain("À vérifier | Rayon de marché");
     expect(out).not.toMatch(/décote/i);
   });
 
@@ -644,24 +616,18 @@ describe("rapport au snapshot clairsemé", () => {
       maxBid: 80_000,
       steps: [{ key: "rented", label: "Décote du bien loué", amount: -12_000, kind: "minus" }],
     } as Json;
-    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+    const out = reportPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
 
     expect(out).toContain(
-      "Risque | Valeurs écartées | 45 % de valeurs écartées, marché dispersé. | Action: Augmenter la marge de sécurité ou segmenter le périmètre.",
+      "Risque | Valeurs écartées | 45 % de valeurs écartées, marché dispersé. | Augmenter la marge de sécurité ou segmenter le périmètre.",
     );
     expect(out).toContain(
-      "Risque | Mise à prix vs médiane DVF | 12 % au-dessus de la médiane DVF. | Action: Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
+      "Risque | Mise à prix vs médiane DVF | 12 % au-dessus de la médiane DVF. | Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
     );
     expect(out).toContain(
-      "Impact audit: Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.",
+      "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
     );
-    expect(out).toContain(
-      "Actions audit estimation\n- Augmenter la marge de sécurité ou segmenter le périmètre.\n- Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
-    );
-    expect(out).toContain(
-      "Impact travaux: Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.",
-    );
-    expect(out).toContain("Réduction pour bien loué : - 12");
+    expect(out).toContain("Réduction pour bien loué | -\u00a012");
     expect(out).not.toMatch(/décote/i);
   });
 
@@ -676,10 +642,10 @@ describe("rapport au snapshot clairsemé", () => {
         },
       },
     } as Json;
-    const out = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+    const out = reportPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
 
     expect(out).toContain(
-      'Comparables actifs: 7 candidat(s) dans "Bordeaux - 1 km". Aucun bien retenu selon les critères de comparaison.',
+      'Biens comparables en vente: 7 candidat(s) dans "Bordeaux - 1 km". Aucun bien retenu selon les critères de comparaison.',
     );
     expect(out).not.toMatch(/recommand/i);
   });
@@ -700,11 +666,9 @@ describe("libellés des scores d'un rapport enregistré avant le 08/11/2026", ()
       },
     } as Json;
     report.ceiling_snapshot = { available: true, maxBid: 80_000 } as Json;
-    const text = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
-    expect(text).toContain(
-      "Score du dossier, distinct du scénario personnel: 84/100 - Score élevé (hypothèses à confirmer)",
-    );
-    expect(text).toContain("Score de rentabilité : 82/100 - Score élevé (hypothèses à confirmer)");
+    const text = reportPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+    expect(text).not.toMatch(/Score du dossier|84\/100/);
+    expect(text).toContain("Score de rentabilité: 82/100, score élevé (hypothèses à confirmer)");
     expect(text).not.toMatch(/Très favorable|Très rentable/);
   });
 });
@@ -719,20 +683,16 @@ it("dit « non calculé », comme la page partagée, de ce que le modèle n'a pa
     },
   } as Json;
   report.ceiling_snapshot = { available: true, maxBid: 80_000 } as Json;
-  const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+  const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
 
   expect(lines).toEqual(
     expect.arrayContaining([
-      "Rendement brut potentiel: non calculé",
-      "Score de rentabilité : non calculé (bien occupé)",
-      "Rendement net estimé : non calculé",
-      "Cash-flow mensuel estimé : non calculé",
-      "Échantillon: non calculé",
-      "Écart avec le marché: non calculé",
-      "Valeur médiane estimée: non calculé",
-      "Frais estimés hors travaux, à la mise à prix: non calculé",
-      "Coût complet à la mise à prix: non calculé",
-      "Documents: non renseigné",
+      "Valeur médiane estimée: Non calculée",
+      "Écart entre la mise à prix et la valeur estimée: Non calculé",
+      "Estimation: Non calculés : prix médian au m², fourchette de valeur",
+      "Rendement et trésorerie: Non calculés : rendement brut, rendement net, reste mensuel, score de rentabilité (bien occupé)",
+      "Frais et coût à la mise à prix: Non calculés",
+      "Pièces repérées: Non renseigné",
     ]),
   );
 });
@@ -748,10 +708,10 @@ describe("property report PDF: cadastre and valuation audit", () => {
   }
 
   it.each([
-    [["123"], "Référence cadastrale : Section AB n° 123"],
-    [["123", "124"], "Références cadastrales : Section AB n° 123, Section AB n° 124"],
+    [["123"], "Cadastre | Section AB n° 123 | "],
+    [["123", "124"], "Cadastre | Section AB n° 123, Section AB n° 124 | "],
   ])("prints the cadastral references written by the analysis: %j", (numbers, line) => {
-    const lines = reportToPdfLines(
+    const lines = reportPdfLines(
       reportWithAnalysis({
         cadastralAnalysis: {
           references: numbers.map((number) => ({
@@ -769,8 +729,8 @@ describe("property report PDF: cadastre and valuation audit", () => {
     expect(lines).toContain(line);
   });
 
-  it("prints a passed or risky valuation checkpoint as such, not « À vérifier »", () => {
-    const lines = reportToPdfLines(
+  it("prints a risky valuation checkpoint as such, not « À vérifier », and no passed one", () => {
+    const lines = reportPdfLines(
       reportWithAnalysis({
         valuationAudit: {
           checkpoints: [
@@ -782,13 +742,13 @@ describe("property report PDF: cadastre and valuation audit", () => {
       buildPlanEntitlements("analyse"),
     );
 
-    expect(lines).toContain("- OK | Échantillon");
-    expect(lines).toContain("- Risque | Écart au marché");
+    expect(lines).toContain("Risque | Écart au marché |  | ");
+    expect(lines.join("\n")).not.toContain("| Échantillon");
   });
 });
 
 describe("travaux non déduits du plafond", () => {
-  const NOTE = `Travaux non déduits du plafond (budget indicatif : ${formatPrice(23_800)} à ${formatPrice(54_400)})`;
+  const NOTE = `Travaux non déduits du plafond (budget indicatif : ${formatPrice(23_800)} à ${formatPrice(54_400)}).`;
   const fees = { key: "fees", label: "Frais", amount: -24_000, kind: "minus" };
   const linesFor = (
     ceiling: Record<string, unknown>,
@@ -800,13 +760,13 @@ describe("travaux non déduits du plafond", () => {
       analysis: { renovationAnalysis: { budgetRange } },
     } as Json;
     report.ceiling_snapshot = { available: true, maxBid: 172_000, ...ceiling } as Json;
-    return reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    return reportPdfLines(report, buildPlanEntitlements("analyse"));
   };
 
   it("le dit juste après le plafond, avec le budget indicatif", () => {
     const lines = linesFor({ steps: [fees], propertyTaxMissing: true });
     const index = lines.findIndex((line) => line.startsWith("Enchère plafond (simulation):"));
-    expect(lines.slice(index + 1, index + 3)).toEqual(["Taxe foncière non comptée", NOTE]);
+    expect(lines.slice(index + 2, index + 4)).toEqual([NOTE, "Taxe foncière non comptée."]);
   });
 
   it.each([
@@ -820,13 +780,6 @@ describe("travaux non déduits du plafond", () => {
   ])("n'écrit rien : %s", (_label, ceiling, budgetRange) => {
     expect(linesFor(ceiling, budgetRange).join("\n")).not.toContain("Travaux non déduits");
   });
-});
-
-it("n'imprime pas de ligne pour un score du dossier absent", () => {
-  const report = reportWithRentalScenario();
-  report.report_snapshot = { sale: { title: "Appartement test" }, analysis: {} } as Json;
-  const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
-  expect(lines.join("\n")).not.toContain("Score du dossier");
 });
 
 it("imprime tous les points à vérifier et toute la préparation", () => {
@@ -844,14 +797,15 @@ it("imprime tous les points à vérifier et toute la préparation", () => {
       legalAttentionAnalysis: { items: items("Point", 12) },
     },
   } as Json;
-  const text = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+  const lines = reportPdfLines(report, buildPlanEntitlements("analyse"));
+  const text = lines.slice(lines.indexOf("Points à vérifier dans les pièces")).join("\n");
   expect(text.match(/Étape n° \d+/g)).toHaveLength(14);
   expect(text.match(/Point n° \d+/g)).toHaveLength(12);
 });
 
 describe("écart au marché volontairement non indiqué, rapport enregistré", () => {
   it.each(["occupied", "occupancy_unknown"] as const)(
-    "le contrôle d'écart dit le motif, sans pourcentage ni changement de score (%s)",
+    "le motif est dit une fois, sans pourcentage (%s)",
     (gapWithheld) => {
       const note = describeMarketGap({ discountPct: null, gapWithheld });
       const report = reportWithRentalScenario();
@@ -874,11 +828,11 @@ describe("écart au marché volontairement non indiqué, rapport enregistré", (
           },
         },
       } as Json;
-      const text = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
-      expect(text).toContain(`Non indiqué | Mise à prix vs médiane DVF | ${note}`);
-      expect(text).toContain("Points estimation à risque\n- Rayon de marché");
+      const text = reportPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+      expect(text).toContain(`Écart entre la mise à prix et la valeur estimée: ${note}`);
+      // Dit une seule fois : le contrôle d'écart ne le répète pas.
+      expect(text.split(String(note))).toHaveLength(2);
       expect(text).not.toMatch(/18 %|dépasse déjà/);
-      expect(text).toContain("Score audit: 74/100");
     },
   );
 });

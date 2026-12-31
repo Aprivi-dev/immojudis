@@ -13,6 +13,8 @@ import { formatPercent, formatPrice, formatPricePerM2 } from "@/lib/format/numbe
 
 /** Raison d'un rendement indisponible faute de prix d'acquisition. */
 const RENTABILITY_PRICE_MISSING = "Prix manquant";
+/** Raison des frais, du coût complet et du rendement absents d'une vente sans régime de frais. */
+export const UNKNOWN_FEES_REASON = "frais inconnus pour ce type de vente";
 
 // ─── Barème des émoluments de l'avocat poursuivant ───────────────────────
 // Article A444-191 du Code de commerce, qui renvoie au barème proportionnel
@@ -298,9 +300,10 @@ export type RentabilityScoreInputs = AcquisitionCostOptions & {
    * Coût d'acquisition déjà calculé avec les frais du régime de la vente (barème des émoluments,
    * frais d'organisation, honoraires de négociation, publicité : `computeAcquisitionCosts` avec les
    * `fees` du plafond). Il remplace le calcul fait ici avec les options du tribunal : sans lui, le
-   * score d'une vente notariale se calculerait sur des frais qui ne sont pas les siens.
+   * score d'une vente notariale se calculerait sur des frais qui ne sont pas les siens. `null` : frais
+   * inconnus, aucun rendement (`UNKNOWN_FEES_REASON`).
    */
-  acquisition?: AcquisitionCostResult;
+  acquisition?: AcquisitionCostResult | null;
   monthlyRent?: number | null;
   /**
    * Référence de loyer de la vente (carte ANIL à la commune, lue côté serveur) ; absente, le loyer
@@ -371,6 +374,9 @@ function costOptionsOf(inputs: AcquisitionCostOptions): AcquisitionCostOptions {
 }
 
 export function computeRentabilityScore(inputs: RentabilityScoreInputs): RentabilityScoreResult {
+  if (inputs.acquisition === null) {
+    return unavailableRentabilityResult(UNKNOWN_FEES_REASON, 0, rentabilityAssumptions(inputs));
+  }
   const surface = Math.max(0, inputs.surface || 0);
   const acquisition =
     inputs.acquisition ??

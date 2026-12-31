@@ -50,18 +50,17 @@ const COST_STEP_WORDS = [
   ["fees", "frais"],
   ["works", "travaux"],
   ["contingency", "imprévus"],
-  ["release", "libération"],
-  ["carrying", "portage"],
+  ["release", "libération (départ de l’occupant)"],
+  ["carrying", "portage (charges et coût de l’argent)"],
 ] as const;
 
 /**
  * Les frais à l'enchère plafond et le budget total enregistrés (dossier de financement) ; `null` sans
- * l'étape des frais. Le budget dépasse un peu la somme de ses postes : le plafond est arrondi au multiple
- * de `BID_STEP` inférieur, dans tous les régimes. La mention est brève : la page tient sur 42 lignes.
+ * l'étape des frais. Le budget dépasse un peu la somme de ses postes (`bidRoundingText`).
  */
 export function ceilingCosts(
   ceiling: Record<string, unknown>,
-): { fees: string; total: string | null } | null {
+): { fees: string; budget: { amountEur: number; included: string } | null } | null {
   const steps = keyedStepAmounts(ceiling);
   const fees = steps.get("fees");
   if (fees == null) return null;
@@ -70,9 +69,6 @@ export function ceilingCosts(
   const list = [included.slice(0, -1).join(", "), included.at(-1)].filter(Boolean).join(" et ");
   return {
     fees: `${formatPrice(fees)} à ${reportWording(ceiling.regime).ceilingTermWithArticle}`,
-    total:
-      total != null && total > 0
-        ? `Budget total maximal: ${formatPrice(total)}, ${list} compris (plafond arrondi)`
-        : null,
+    budget: total != null && total > 0 ? { amountEur: total, included: list } : null,
   };
 }

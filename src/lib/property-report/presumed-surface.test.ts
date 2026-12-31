@@ -4,10 +4,11 @@ import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import type { AuctionSale } from "@/lib/types";
 import type { SavedReportRow } from "./saved-report";
-import { createTextPdf } from "../simple-pdf";
+import { createBlockPdf } from "../block-pdf";
+import { reportDocument } from "./pdf/document";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildPlanEntitlements } from "./entitlements";
-import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
+import { reportPdfLines } from "@/test/pdf-block-lines";
 
 vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 
@@ -79,17 +80,20 @@ describe("rapport calculé sur une surface présumée", () => {
     expect(asSale(savedReport(measured))).toMatchObject({ surface: 18, surfaceKind: "recorded" });
   });
 
-  it("le PDF le dit en tête de la lecture d'opportunité, avant la valeur, l'écart et le rendement", () => {
-    const lines = reportToPdfLines(savedReport(studio), plan);
-    const heading = lines.indexOf("Lecture opportunité");
-    expect(lines[heading + 1]).toBe(NOTE);
-    expect(lines.findIndex((line) => line.startsWith("Valeur médiane estimée"))).toBeGreaterThan(
-      heading + 1,
+  it("le PDF le dit avant la valeur, sur la première page et sur celle de l'estimation", () => {
+    const lines = reportPdfLines(savedReport(studio), plan);
+    const notes = lines.flatMap((line, index) => (line === NOTE ? [index] : []));
+    const values = lines.flatMap((line, index) =>
+      /^Valeur (médiane )?estimée/.test(line) ? [index] : [],
     );
+    // En tête de la première page, puis de la page de la valeur.
+    expect(notes).toHaveLength(2);
+    expect(values).toHaveLength(2);
+    expect(notes[0]).toBeLessThan(values[0]);
+    expect(values[0]).toBeLessThan(notes[1]);
+    expect(notes[1]).toBeLessThan(values[1]);
 
-    const text = pdfText(
-      createTextPdf({ title: "Rapport studio", lines, headings: REPORT_PDF_HEADINGS }),
-    );
+    const text = pdfText(createBlockPdf(reportDocument(savedReport(studio), plan)));
     expect(text).toContain(NOTE);
   });
 
@@ -102,24 +106,24 @@ describe("rapport calculé sur une surface présumée", () => {
   it("le PDF et son dossier de financement mettent la surface en forme à l'affichage", () => {
     const large = { ...measured, app_surface_m2: 1_250 } as AuctionSale;
     const surfaces = (report: SavedReportRow) =>
-      reportToPdfLines(report, plan).filter((line) => /^Surface retenue: |; surface: /.test(line));
+      reportPdfLines(report, plan).filter((line) => /^Type et surface: |^Surface: /.test(line));
     const [retained, financing] = surfaces(savedReport(large));
-    expect(retained).toMatch(/^Surface retenue: 1\s250\sm²$/);
-    expect(financing).toMatch(/; surface: 1\s250\sm²$/);
-    expect(surfaces(savedReport(studio))[0]).toMatch(/: 20\sm² estimés$/);
+    expect(retained).toMatch(/, 1\s250\sm²$/);
+    expect(financing).toMatch(/^Surface: 1\s250\sm²$/);
+    expect(surfaces(savedReport(studio))[0]).toMatch(/, 20\sm² estimés$/);
 
     // Rapport d'avant l'enregistrement de la nature : son texte seul dit que la surface est estimée.
     const old = savedReport(studio);
     delete (asSale(old) as Record<string, unknown>).surfaceKind;
-    expect(surfaces(old)[0]).toBe("Surface retenue: 20 m² estimés");
+    expect(surfaces(old)[0]).toMatch(/, 20 m² estimés$/);
   });
 
   it("aucune mention pour une surface mesurée", () => {
-    const lines = reportToPdfLines(savedReport(measured), plan);
+    const lines = reportPdfLines(savedReport(measured), plan);
     expect(lines.join("\n")).not.toContain("Surface provisoire");
-    expect(
-      pdfText(createTextPdf({ title: "Rapport", lines, headings: REPORT_PDF_HEADINGS })),
-    ).not.toContain("Surface provisoire");
+    expect(pdfText(createBlockPdf(reportDocument(savedReport(measured), plan)))).not.toContain(
+      "Surface provisoire",
+    );
   });
 });
 

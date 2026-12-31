@@ -74,42 +74,39 @@ export function buildAuctionCostAnalysis({
   acquisition,
 }: {
   sale: AuctionSale;
-  acquisition: AcquisitionCostResult;
+  /** `null` : frais inconnus pour ce type de vente, aucun montant simulé. */
+  acquisition: AcquisitionCostResult | null;
 }): AuctionCostAnalysis {
   const startingPriceEur =
-    positiveNumber(sale.starting_price_eur) ?? positiveNumber(acquisition.price);
-  const estimatedFeesEur = startingPriceEur ? Math.round(acquisition.acquisitionFeesTotal) : null;
-  const totalCostAtSimulatedPriceEur = positiveNumber(acquisition.price)
-    ? Math.round(acquisition.totalCost)
-    : null;
+    positiveNumber(sale.starting_price_eur) ?? positiveNumber(acquisition?.price);
+  const priced = startingPriceEur ? acquisition : null;
+  const estimatedFeesEur = priced ? Math.round(priced.acquisitionFeesTotal) : null;
+  const totalCostAtSimulatedPriceEur =
+    acquisition && positiveNumber(acquisition.price) ? Math.round(acquisition.totalCost) : null;
   const totalCostAtStartingPriceEur =
-    acquisition.price === startingPriceEur ? totalCostAtSimulatedPriceEur : null;
+    acquisition?.price === startingPriceEur ? totalCostAtSimulatedPriceEur : null;
   const consignation = findConsignation(sale);
   const guarantee = saleGuarantee(sale);
   const paymentTerms = collectPaymentTerms(sale);
   const sourceFeeSignals = collectSourceFeeSignals(sale);
   // Un montant publié que la règle légale écarte n'est pas une garantie confirmée.
-  const status = resolveStatus({
+  const state = auctionCostState({
     estimatedFeesEur,
     consignation: guarantee?.origin === "calculated" ? null : consignation,
     sourceFeeSignals,
     paymentTerms,
   });
-  const confidence = resolveConfidence(status);
 
   return {
-    available: status !== "missing",
-    status,
-    confidence,
-    confidenceLabel: confidenceLabel(status),
+    ...state,
     startingPriceEur,
     estimatedFeesEur,
-    estimatedFeesPct: roundOne(acquisition.acquisitionFeesPct),
+    estimatedFeesPct: roundOne(acquisition?.acquisitionFeesPct),
     totalCostAtStartingPriceEur,
     totalCostAtSimulatedPriceEur,
-    emolumentsTtcEur: startingPriceEur ? Math.round(acquisition.emolumentsTTC) : null,
-    registrationDutiesEur: startingPriceEur ? Math.round(acquisition.registrationDuties) : null,
-    forfaitFraisPoursuiteEur: startingPriceEur ? Math.round(acquisition.fpt) : null,
+    emolumentsTtcEur: priced ? Math.round(priced.emolumentsTTC) : null,
+    registrationDutiesEur: priced ? Math.round(priced.registrationDuties) : null,
+    forfaitFraisPoursuiteEur: priced ? Math.round(priced.fpt) : null,
     consignation,
     paymentTerms,
     sourceFeeSignals,
@@ -119,7 +116,28 @@ export function buildAuctionCostAnalysis({
       guarantee,
     }),
     nextActions: nextActions({ consignation, paymentTerms, sourceFeeSignals }),
-    limitations: limitations(status),
+    limitations: limitations(state.status),
+  };
+}
+
+type CostFacts = {
+  estimatedFeesEur: number | null;
+  /** La garantie lue ; `null` : aucune. */
+  consignation: object | null;
+  sourceFeeSignals: unknown[];
+  paymentTerms: unknown[];
+};
+
+/** Ce que l'analyse des frais dit d'elle-même, d'après ce qu'elle connaît. */
+export function auctionCostState(
+  facts: CostFacts,
+): Pick<AuctionCostAnalysis, "available" | "status" | "confidence" | "confidenceLabel"> {
+  const status = resolveStatus(facts);
+  return {
+    available: status !== "missing",
+    status,
+    confidence: resolveConfidence(status),
+    confidenceLabel: confidenceLabel(status),
   };
 }
 
@@ -128,12 +146,7 @@ function resolveStatus({
   consignation,
   sourceFeeSignals,
   paymentTerms,
-}: {
-  estimatedFeesEur: number | null;
-  consignation: ReadGuarantee | null;
-  sourceFeeSignals: string[];
-  paymentTerms: string[];
-}): AuctionCostAnalysis["status"] {
+}: CostFacts): AuctionCostAnalysis["status"] {
   if (estimatedFeesEur != null && consignation) return "costed_with_consignation";
   if (estimatedFeesEur != null) return "costed";
   if (consignation || sourceFeeSignals.length || paymentTerms.length) return "source_signals";
@@ -178,7 +191,17 @@ function summary({
       `garantie calculée ${formatMoney(guarantee.amountEur)} (l’annonce indique ${formatMoney(guarantee.publishedEur)} : ${GUARANTEE_GAP_CHECK})`,
     );
   }
-  return parts.length ? `${parts.join(" · ")}.` : "Frais et garantie à confirmer.";
+  return parts.length ? `${parts.join(" · ")}.` : NO_COST_SUMMARY;
+}
+
+const NO_COST_SUMMARY = "Frais et garantie à confirmer.";
+
+/** Le résumé enregistré, sans ses montants simulés ; la garantie reste. */
+export function summaryWithoutSimulatedFees(saved: string): string {
+  return (
+    saved.replace(/^(?:(?:frais simulés|coût complet au prix simulé) [^·]*(?: · |\.?$))+/, "") ||
+    NO_COST_SUMMARY
+  );
 }
 
 function nextActions({

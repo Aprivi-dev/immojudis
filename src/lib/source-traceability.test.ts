@@ -118,7 +118,7 @@ describe("source traceability", () => {
       expect.arrayContaining([
         "L'estimation de marché n'a pas pu être calculée, faute de localisation ou de surface exploitable.",
         "La surface retenue n'est pas encore rattachée à une preuve structurée.",
-        "Aucun risque structuré n'est disponible : la revue des pièces reste indispensable.",
+        "Ce rapport ne contient aucun risque relevé automatiquement dans les pièces. Cela ne veut pas dire qu’il n’y en a pas : la lecture complète des pièces reste indispensable.",
       ]),
     );
   });

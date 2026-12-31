@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { analysisForWithheldGap } from "./market-snapshot-reading";
+import { analysisInSaleWording, inSaleWording } from "./notarial-wording";
+import { wordingRegime } from "./report-wording";
 import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
 
 /** Phrases enregistrées par une version antérieure du code, et celle que le code écrit aujourd'hui. */
@@ -243,3 +246,69 @@ describe("textes enregistrés avec des valeurs techniques", () => {
     expect(inCurrentWording(text)).toBe(text);
   });
 });
+
+describe("mots d'une vente chez le notaire", () => {
+  const saved = {
+    legalAttentionAnalysis: {
+      items: [
+        { key: "procedure_context", label: "Procédure de saisie", action: "" },
+        { key: "consignation", action: "Identifier la garantie exigée avant audience." },
+        { reason: "Extrait : Identifier la garantie exigée avant audience." },
+      ],
+    },
+    legalAttentionPoints: ["Procédure de saisie : À lire.", "Audience"],
+    audienceReadinessAnalysis: { urgencyLabel: "14 jours avant audience" },
+  };
+
+  it("ne change rien à une vente au tribunal ni à un rapport sans régime ni type de vente", () => {
+    for (const [regime, venue] of [
+      ["tribunal", "tribunal"],
+      [null, "tribunal"],
+      [undefined, undefined],
+      ["inconnu", "domanial"],
+    ]) {
+      expect(analysisInSaleWording(saved, wordingRegime(regime, venue))).toBe(saved);
+    }
+  });
+
+  it.each([
+    ["notary_auction", undefined, "avant la vente"],
+    ["notary_online", "notary", "avant toute offre"],
+    [null, "notary", "avant la vente"],
+  ])("remplace les phrases entières, pas les extraits : %s, %s", (regime, venue, moment) => {
+    expect(analysisInSaleWording(saved, wordingRegime(regime, venue))).toEqual({
+      legalAttentionAnalysis: {
+        items: [
+          {
+            key: "consignation",
+            action: `Identifier montant, bénéficiaire et forme de paiement exigés ${moment}.`,
+          },
+          saved.legalAttentionAnalysis.items[2],
+        ],
+      },
+      legalAttentionPoints: ["Date de vente"],
+      audienceReadinessAnalysis: { urgencyLabel: "14 jours avant la vente" },
+    });
+  });
+
+  it("garde une pièce nommée « Procédure de saisie » parmi les sources", () => {
+    const sources = { entries: [{ kind: "judicial_document", label: "Procédure de saisie" }] };
+    expect(inSaleWording(sources, wordingRegime("notary_auction", "notary"))).toEqual(sources);
+  });
+});
+
+it.each(["Décote vs marché", "Mise à prix vs médiane DVF"])(
+  "retire le pourcentage d'un contrôle d'écart enregistré sans clé, avec la phrase d'alors : %s",
+  (label) => {
+    const analysis = inCurrentWording({
+      opportunity: {
+        apparentDiscountNote:
+          "Bien occupé : l’écart avec la valeur estimée n’est pas indiqué, car cette valeur s’appuie sur des ventes de biens libres.",
+      },
+      valuationAudit: { checkpoints: [{ label, status: "ok", detail: "41 % sous la médiane." }] },
+    }) as Record<string, unknown>;
+    const text = JSON.stringify(analysisForWithheldGap(analysis));
+    expect(text).toContain("ne tient pas compte de l’occupation.");
+    expect(text).not.toContain("41 %");
+  },
+);

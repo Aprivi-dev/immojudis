@@ -184,13 +184,10 @@ describe("SaleDecisionPanel : les montants", () => {
   });
 
   it.each([
-    ["occupied", "Bien occupé : cette valeur s’appuie sur des ventes de biens libres."],
-    [
-      "occupancy_unknown",
-      "Occupation non précisée : cette valeur s’appuie sur des ventes de biens libres.",
-    ],
+    ["occupied", "Bien occupé."],
+    ["occupancy_unknown", "Occupation non précisée."],
   ] as const)(
-    "ne dit pas « estimée » la valeur d'un bien occupé ou inconnu (%s)",
+    "dit que la valeur d'un bien occupé ou inconnu ne tient pas compte de l'occupation (%s)",
     (withheld, reason) => {
       render(
         <SaleDecisionPanel
@@ -203,8 +200,9 @@ describe("SaleDecisionPanel : les montants", () => {
           }
         />,
       );
-      expect(row("Valeur d’un bien libre comparable").textContent).toContain(reason);
-      expect(panel().textContent).not.toContain("Valeur estimée");
+      expect(row("Valeur estimée, sans tenir compte de l’occupation").textContent).toContain(
+        reason,
+      );
     },
   );
 

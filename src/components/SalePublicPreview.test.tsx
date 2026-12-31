@@ -625,7 +625,7 @@ describe("SalePublicPreview", () => {
       renderPreview({ sale_venue_type: "tribunal", market_gap_band: "occupied" });
       const note = screen.getByTestId("market-gap-band");
       expect(note.textContent).toContain(
-        "Bien occupé : la comparaison avec les ventes de biens libres n'est pas pertinente",
+        "Bien occupé : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
       );
       expect(note.textContent).not.toMatch(/inférieure|fourchette|volontairement basse/);
       expect(
@@ -637,7 +637,7 @@ describe("SalePublicPreview", () => {
       renderPreview({ sale_venue_type: "tribunal", market_gap_band: "occupancy_unknown" });
       const note = screen.getByTestId("market-gap-band");
       expect(note.textContent).toContain(
-        "Occupation du bien non précisée : la comparaison avec les ventes de biens libres ne peut pas être située",
+        "Occupation du bien non précisée : pas de comparaison, car les ventes du secteur ne disent pas si les biens étaient libres",
       );
       expect(note.textContent).not.toMatch(/inférieure|dans la fourchette|volontairement basse/);
       expect(

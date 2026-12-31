@@ -8,7 +8,8 @@ import {
 } from "@/lib/market-estimate-display";
 import { describeMarketGap } from "@/lib/market-gap";
 import { unreliableDeviationCheckpoint, withheldDeviationCheckpoint } from "@/lib/valuation-audit";
-import { DEVIATION_CHECKPOINT_KEY } from "@/lib/valuation-checkpoint-label";
+import { DEVIATION_CHECKPOINT_LABEL } from "@/lib/valuation-checkpoint-label";
+import { savedCheckpointLabel } from "./saved-wording";
 
 /**
  * Ce que le rapport dit, à la place d'un écart et d'une valeur du bien, quand l'estimation n'est pas
@@ -19,7 +20,7 @@ export function unreliableEstimateNotes(reason: string): { gap: string; value: s
 }
 
 /** Un objet de l'analyse remplacé seulement s'il y est : un rapport fermé par l'offre n'en gagne pas. */
-function patched(
+export function patched(
   analysis: Record<string, unknown>,
   key: string,
   patch: (value: Record<string, unknown>) => Record<string, unknown>,
@@ -27,6 +28,11 @@ function patched(
   const value = analysis[key];
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return { [key]: patch(asRecord(value)) };
+}
+
+/** Le contrôle d'écart de l'audit, à sa clé ou, dans un ancien rapport sans clé, à son libellé. */
+function isDeviationCheckpoint(checkpoint: Record<string, unknown>): boolean {
+  return savedCheckpointLabel(checkpoint) === DEVIATION_CHECKPOINT_LABEL;
 }
 
 /**
@@ -70,7 +76,7 @@ export function analysisForMarketSnapshot(
       ...audit,
       checkpoints: Array.isArray(audit.checkpoints)
         ? audit.checkpoints.map((checkpoint) =>
-            asRecord(checkpoint).key === DEVIATION_CHECKPOINT_KEY
+            isDeviationCheckpoint(asRecord(checkpoint))
               ? unreliableDeviationCheckpoint(reason)
               : checkpoint,
           )
@@ -111,7 +117,7 @@ export function analysisForWithheldGap(analysis: Record<string, unknown>): Recor
     ...analysis,
     ...patched(analysis, "valuationAudit", (audit) => {
       const checkpoints = Array.isArray(audit.checkpoints) ? audit.checkpoints.map(asRecord) : [];
-      const saved = checkpoints.find(({ key }) => key === DEVIATION_CHECKPOINT_KEY);
+      const saved = checkpoints.find(isDeviationCheckpoint);
       if (!saved) return audit;
       const shown = withheldDeviationCheckpoint(saved, note);
       return {

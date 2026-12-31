@@ -7,10 +7,9 @@ import { NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import type { MarketEstimate } from "@/lib/market-server/types";
 import type { PublicSharedPropertyReport } from "../property-reports";
 import type { SavedReportRow } from "./saved-report";
-import { createTextPdf } from "../simple-pdf";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildPlanEntitlements } from "./entitlements";
-import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
+import { reportPdfLines } from "@/test/pdf-block-lines";
 
 vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 // La page partagée lit le rapport par `getSharedPropertyReport` : il rend ici celui que la vraie
@@ -190,33 +189,30 @@ async function sharedPageText(report: SavedReportRow): Promise<string> {
   return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 }
 
-/** « Échantillon: 40 ventes comparables » (PDF), « Échantillon DVF 40 ventes comparables » (page). */
-const SAMPLE_OF_COMPARABLES = /Échantillon[^.\n]*ventes? comparables?/;
+/** « Ventes comparées: 40 ventes comparables » (PDF), « Échantillon DVF 40 ventes comparables » (page). */
+const SAMPLE_OF_COMPARABLES = /(?:Échantillon|Ventes comparées)[^.\n]*ventes? comparables?/;
 
-/** Ligne du contrôle d'écart de l'audit, distincte de la ligne « Écart avec le marché » de l'opportunité. */
+/** Ligne du contrôle d'écart de l'audit, distincte de la ligne « Écart entre la mise à prix et la valeur estimée » de l'opportunité. */
 const deviationLine = (lines: string[]) =>
   lines.find((line) => line.includes("Mise à prix vs médiane DVF"));
 
 describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
   it("le PDF donne la médiane, son échelle et ses ventes, sans intervalle ni fourchette", () => {
-    const lines = reportToPdfLines(savedReport(AGGREGATE), plan);
+    const lines = reportPdfLines(savedReport(AGGREGATE), plan);
     const text = lines.join("\n");
 
     expect(lines).toContain(SENTENCE);
     expect(text).not.toContain("P25-P75");
-    expect(lines.some((line) => line.startsWith("Échantillon:"))).toBe(false);
-    expect(lines).toContain("Fourchette de valeur: à compléter");
-    // Pas de rayon pour un repli : son échelle.
-    expect(lines).toContain("Échelle DVF: ventes de l’intercommunalité");
-    expect(text).not.toContain("Rayon DVF");
-    expect(
-      createTextPdf({ title: "Rapport", lines, headings: REPORT_PDF_HEADINGS }).length,
-    ).toBeGreaterThan(0);
+    expect(text).not.toContain("La moitié des ventes comparables");
+    expect(text).not.toMatch(SAMPLE_OF_COMPARABLES);
+    expect(text).toMatch(/^Estimation: Non calculés : .*fourchette de valeur$/m);
+    // Pas de rayon pour un repli.
+    expect(text).not.toContain("dans un rayon");
   });
 
   it("garde l'intervalle P25-P75 des ventes comparables", () => {
-    const text = reportToPdfLines(savedReport(EXAMPLE_MARKET_ESTIMATE), plan).join("\n");
-    expect(text).toContain("Prix des comparables, intervalle P25-P75:");
+    const text = reportPdfLines(savedReport(EXAMPLE_MARKET_ESTIMATE), plan).join("\n");
+    expect(text).toContain("La moitié des ventes comparables se situe entre:");
     expect(text).not.toContain("Trop peu de ventes comparables");
   });
 
@@ -240,38 +236,38 @@ describe("rapport sur un repli à la médiane DVF agrégée (n° 50)", () => {
 
   it("bien libre : aucun écart en pourcentage, ni dans l'opportunité ni dans l'audit", async () => {
     const report = savedReport(AGGREGATE);
-    const lines = reportToPdfLines(report, plan);
+    const lines = reportPdfLines(report, plan);
 
     expect(lines).toContain(
-      "Écart avec le marché: non calculé (médiane de repli, pas de ventes comparables)",
+      "Écart entre la mise à prix et la valeur estimée: Non calculé (médiane de repli, pas de ventes comparables)",
     );
     expect(lines).toContain(
-      "Valeur médiane estimée: non calculée (médiane de repli, pas de ventes comparables)",
+      "Valeur médiane estimée: Non calculée (médiane de repli, pas de ventes comparables)",
     );
-    expect(deviationLine(lines)).not.toMatch(/%|^- OK/);
-    expect(deviationLine(lines)).toContain("Non renseigné");
+    expect(deviationLine(lines)).not.toMatch(/%/);
+    expect(deviationLine(lines)).toMatch(/^Manquant/);
 
     const page = await sharedPageText(report);
     expect(page).toContain(
-      "Écart avec le marché non calculé (médiane de repli, pas de ventes comparables)",
+      "Écart entre la mise à prix et la valeur estimée non calculé (médiane de repli, pas de ventes comparables)",
     );
     expect(page).not.toMatch(/\d+ ?%\s*sous la médiane/);
   });
 
   it("idem pour une estimation par ventes comparables non fiable", async () => {
     const report = savedReport(UNRELIABLE_COMPARABLES);
-    const lines = reportToPdfLines(report, plan);
+    const lines = reportPdfLines(report, plan);
 
     expect(lines).toContain(
-      "Écart avec le marché: non calculé (estimation par ventes comparables non fiable)",
+      "Écart entre la mise à prix et la valeur estimée: Non calculé (estimation par ventes comparables non fiable)",
     );
-    expect(deviationLine(lines)).not.toMatch(/%|^- OK/);
+    expect(deviationLine(lines)).not.toMatch(/%/);
     // La fourchette d'au moins ±28 % reste : c'est le comportement actuel du moteur.
     expect(lines.join("\n")).toContain("Fourchette de valeur estimée");
 
     const page = await sharedPageText(report);
     expect(page).toContain(
-      "Écart avec le marché non calculé (estimation par ventes comparables non fiable)",
+      "Écart entre la mise à prix et la valeur estimée non calculé (estimation par ventes comparables non fiable)",
     );
   });
 });
@@ -280,7 +276,7 @@ describe("rapport enregistré avant le n° 50 sur un repli (instantané ancien)"
   const legacy = () => savedReport(LEGACY_AGGREGATE, legacyAnalysis);
 
   it("le PDF ne montre ni quartiles, ni fourchette, ni échantillon, ni pourcentage", () => {
-    const lines = reportToPdfLines(legacy(), plan);
+    const lines = reportPdfLines(legacy(), plan);
     const text = lines.join("\n");
 
     expect(text).not.toContain("P25-P75");
@@ -289,9 +285,9 @@ describe("rapport enregistré avant le n° 50 sur un repli (instantané ancien)"
     expect(text).not.toContain("47 %");
     expect(lines).toContain(SENTENCE);
     expect(lines).toContain(
-      "Écart avec le marché: non calculé (médiane de repli, pas de ventes comparables)",
+      "Écart entre la mise à prix et la valeur estimée: Non calculé (médiane de repli, pas de ventes comparables)",
     );
-    expect(deviationLine(lines)).not.toMatch(/%|^- OK/);
+    expect(deviationLine(lines)).not.toMatch(/%/);
   });
 
   it("la page partagée non plus", async () => {
@@ -316,11 +312,11 @@ describe("rapport enregistré avant le n° 50 sur un repli (instantané ancien)"
       sampleSize: 4_812,
     };
     const report = savedReport(departmental, legacyAnalysis);
-    const lines = reportToPdfLines(report, plan);
+    const lines = reportPdfLines(report, plan);
 
     expect(lines).toContain(NO_MARKET_PRICE_SENTENCE);
-    expect(lines).toContain("Référence médiane: à compléter");
-    expect(lines.join("\n")).not.toMatch(/Médiane des ventes du département|Échelle DVF|Rayon DVF/);
+    expect(lines).toContain("Estimation: Non calculés : prix médian au m², fourchette de valeur");
+    expect(lines.join("\n")).not.toMatch(/Médiane des ventes du département|dans un rayon/);
 
     const page = await sharedPageText(report);
     expect(page).toContain(NO_MARKET_PRICE_SENTENCE);
