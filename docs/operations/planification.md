@@ -48,7 +48,7 @@ reste silencieuse.
 | Suivi des changements                                                                                               | Vercel Cron        | 06:45, rattrapage 08:45                                                                      | `/api/cron/sale-change-monitor`         | oui                                                                                          | 27 h                          |
 | Rappels d'audience et avertissements graves                                                                         | Vercel Cron        | 07:15, rattrapage 09:15                                                                      | `/api/cron/sale-reminders`              | oui                                                                                          | 27 h                          |
 | Alertes de résultat ou de remise en vente                                                                           | Vercel Cron        | 10:15                                                                                        | `/api/cron/sale-results`                | oui                                                                                          | 27 h                          |
-| Ventes débloquées complétées                                                                                        | Vercel Cron        | 10:30, rattrapage 12:30                                                                      | `/api/cron/sale-completions`            | non (y entre par une migration livrée après la route)                                        | —                             |
+| Ventes débloquées complétées                                                                                        | Vercel Cron        | 10:30, rattrapage 12:30                                                                      | `/api/cron/sale-completions`            | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
 | Récapitulatif hebdomadaire « Ma semaine »                                                                           | Vercel Cron        | 11:30 (chaque jour ; l'envoi suit le jour choisi)                                            | `/api/cron/weekly-digest`               | oui                                                                                          | 8 jours                       |
 | Email de fin d'essai gratuit (J+5)                                                                                  | Vercel Cron        | 12:30, rattrapage 14:30                                                                      | `/api/cron/trial-end-email`             | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
 | Email unique de prise en main (le lendemain de l'inscription)                                                       | Vercel Cron        | 13:30, rattrapage 15:30                                                                      | `/api/cron/onboarding-email`            | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
@@ -242,7 +242,7 @@ nécessaire quand les secrets Vault sont configurés ; sans secret, l'appel ne f
 première passe horaire, à :35, prend le relais. `cron.stale` signale la tâche tant qu'elle n'a jamais réussi (voir
 « Ajouter une tâche supervisée » ci-dessous). Toute redéfinition de `app_private.evaluate_operational_health` doit
 garder `('sale-pepites', interval '3 hours')` **et** `('sale-flood-risk', interval '5 hours')` dans sa liste de tâches
-attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte dix-huit tâches depuis `20270103140000` (`trial-end-email`, `onboarding-email` et `replies-review-digest`) : voir « Ajouter une tâche supervisée ».
+attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte dix-neuf tâches depuis `20270105002301` (`sale-completions`) : voir « Ajouter une tâche supervisée ».
 
 ## Règle `pepite-v1.2` : marché local, coût énergétique, taille et copropriété (validée le 29/10/2026)
 
@@ -481,8 +481,8 @@ politique de confidentialité et du registre des traitements.
   exemple fictif « [Test interne] » par administrateur et par jour), `on`. La ligne « Complété le… » de la fiche lit le
   même relevé, quel que soit le mode et sans que la fiche l'attende : vide tant que le mode `on` n'a jamais tourné, elle
   garde ses dates après un retour à `off`. À n'ouvrir qu'après l'accord sur le texte et la mise à jour de la
-  politique de confidentialité et du registre. `cron.stale` ne la suit
-  pas encore : elle y entre par une migration livrée après la route (« Ajouter une tâche supervisée » plus bas).
+  politique de confidentialité et du registre. Supervisé par `cron.stale`
+  (27 h, migration `20270105002301`, appliquée une fois la route en ligne).
 
 - **Résumé quotidien « N réponses à relire »** (`REPLIES_REVIEW_DIGEST_MODE`, `/api/cron/replies-review-digest`,
   07:05, rattrapage 09:05 sans effet si le passage du jour a réussi) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,
