@@ -6,6 +6,7 @@ from contextlib import contextmanager, nullcontext
 
 import httpx
 import pytest
+from merged_sale_rounds import hearing
 
 from src import probable_duplicates
 from src.catalogue_lock import CatalogueLockLost
@@ -33,8 +34,9 @@ def _sale(source_name: str, source_url: str, row_id: str, **extra: object):
             "postal_code": "40440",
             "property_type": "house",
             "surface_m2": "80",
+            "lawyer_name": "Maître Claire Durand",
             "starting_price_eur": "70 000 €",
-            "sale_date": "mardi 10 novembre 2026 à 14h",
+            "sale_date": hearing(30),
             **extra,
         }
     )
@@ -61,7 +63,7 @@ def _plan(*groups: tuple[DuplicateRowSummary, tuple[DuplicateRowSummary, ...]], 
         scanned=10,
         truncated=truncated,
         truncation_reason="read_ceiling" if truncated else None,
-        groups=[DuplicateMergeGroup(primary=primary, secondaries=secondaries, reason="strict_key") for primary, secondaries in groups],
+        groups=[DuplicateMergeGroup(primary=primary, secondaries=secondaries, reason="hearing_twin") for primary, secondaries in groups],
     )
 
 
@@ -126,7 +128,7 @@ def test_a_row_without_id_or_with_garbage_flags_is_ignored() -> None:
 # --- avec le vrai plan du balayage ------------------------------------------------------------------
 
 
-def test_a_strict_key_pair_flags_only_the_copy() -> None:
+def test_a_pair_without_a_doubt_flags_only_the_copy() -> None:
     licitor = _sale("licitor", "https://www.licitor.com/annonce/20.html", "id-licitor")
     avoventes = _sale("avoventes", "https://avoventes.fr/enchere/20", "id-avoventes")
 
@@ -138,6 +140,14 @@ def test_a_strict_key_pair_flags_only_the_copy() -> None:
     updates = plan_flag_updates(plan, [])
     assert updates.add == {copy.id: [PROBABLE_DUPLICATE]}
     assert updates.remove == {}
+
+
+def test_a_pair_with_a_doubt_flags_nothing() -> None:
+    pair = [
+        _sale("licitor", "https://www.licitor.com/annonce/20.html", "id-licitor"),
+        _sale("avoventes", "https://avoventes.fr/enchere/20", "id-avoventes", lawyer_name=None),
+    ]
+    assert duplicate_sweep.build_plan(pair, _EmptyRegistry()).groups == []
 
 
 def test_the_kept_row_loses_the_flag_the_merge_would_have_copied_onto_it() -> None:

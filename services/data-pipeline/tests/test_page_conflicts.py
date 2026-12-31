@@ -15,7 +15,7 @@ from test_base_echo_postgres import base as base  # la même base jetable, table
 from test_shared_sale_facts_postgres import Passages
 
 from src import page_conflicts, publication_identity
-from src.admission import _QUARANTINE_PAYLOAD_KEYS
+from src.admission import QUARANTINE_PAYLOAD_KEYS
 from src.dedupe import merge_duplicate_sales
 from src.models import AuctionSale
 from src.normalize import normalize_sale
@@ -53,7 +53,7 @@ def _of_another_property(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def _is_visible(row: dict[str, Any]) -> bool:
-    masked = any(row["raw_payload"].get(key) for key in _QUARANTINE_PAYLOAD_KEYS)
+    masked = any(row["raw_payload"].get(key) for key in QUARANTINE_PAYLOAD_KEYS)
     return row["status"] != "quarantined" and not masked
 
 

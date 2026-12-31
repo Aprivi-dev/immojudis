@@ -123,7 +123,7 @@ select count(*) filter (where department is null or department = '') as sans_dep
   `reconcile_duplicate_sales_in_supabase` fusionne les deux lignes puis supprime la ligne secondaire, uniquement
   pour les paires que le propriétaire a approuvées (`approved_pairs` du workflow manuel « Dedupe sweep »), après la
   migration `20261028110000` (les favoris, notes, alertes et rapports des lignes supprimées passent à la fiche
-  conservée). La clé de repli stricte y est permise hors Vench / Petites Affiches, et un groupe de plus de 5 lignes
+  conservée). Un groupe de plus de 5 lignes
   n'est jamais fusionné. Procédure : partie 23 ci-dessous. La variable `DEDUPE_RECONCILE_ENABLED` ne dispense
   jamais de la liste. Une collecte ne supprime aucune fiche en double ; complète, elle publie le rapport.
   Lecture du balayage (rapport et écriture, même chemin) : pages de 25 lignes, curseur sur

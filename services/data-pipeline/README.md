@@ -624,19 +624,24 @@ DEDUPE_RECONCILE_MAX_MERGES=100
 DEDUPE_RECONCILE_MODE=apply
 ```
 
-À la publication, une annonce encore inconnue rejoint la vente déjà publiée par un autre site (`src/hearing_twin.py`)
-seulement si tout ceci est vrai ; dans le doute, les deux fiches restent :
+Dans un passage, deux annonces de la même page, du même numéro d'annonce (Vench / Petites Affiches) ou de la même adresse
+précise à la même audience font une vente (`src/dedupe.py`), sauf si elles nomment deux lots de la vente ou deux étages
+différents (`src/named_home.py`). Toute autre réunion entre deux sites suit une seule règle (`src/hearing_twin.py`), à la
+fin de la collecte pour deux annonces nouvelles (`merge_run_sales`), à la publication pour une annonce dont la vente est
+déjà en ligne (`find_twin`). Il faut que tout ceci soit vrai ; dans le doute, les deux fiches restent :
 
 - même tribunal, même jour d'audience, même mise à prix, même commune, et rien de connu qui les sépare ;
 - type de bien connu et identique, surface publiée des deux côtés à 2 % près (celle du terrain pour un terrain ; une somme
   de pièces ou une mesure partielle ne compte pas) ;
 - un indice de dossier ou d'adresse : même avocat, même numéro de rôle, même parcelle, ou même voie à un numéro compatible ;
-- les mêmes lots cités des deux côtés, ou aucun ;
+- les mêmes lots cités des deux côtés (chiffre, lettre ou ordinal), ou aucun ;
 - aucune autre annonce du passage ou de la base n'y prétend. Avant la fin de la collecte, l'annonce attend donc la
   publication suivante du même passage ;
 - aucune des deux n'est masquée, n'a un site retiré du catalogue, ni une adresse exclue ou retirée par la rétention.
 
-À cette première réunion, l'annonce ne remplit que ce que la fiche ne dit pas ; chaque écart est noté dans
+Deux annonces qu'une fiche en ligne réunit déjà restent dans cette fiche, même si la règle ne les réunirait plus.
+
+À la première réunion avec une fiche en ligne, l'annonce ne remplit que ce que la fiche ne dit pas ; chaque écart est noté dans
 `source_conflicts`. Une annonce annulée, reportée ou retirée, vue pour la première fois sur l'autre site, n'est ni réunie ni
 proposée : la fiche en ligne reste « à venir » jusqu'à ce que son propre site le dise.
 
@@ -662,12 +667,12 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
 La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
 collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
 pages de 25 lignes (la base assemble chaque page en un seul texte JSON, sa
-mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Dans ce balayage, la clé de repli
-stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)
-partagé par plus de 5 annonces ou un groupe de plus de 5 lignes n'est jamais fusionné. Lui seul propose aussi les
+mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Un groupe
+de plus de 5 lignes n'est jamais fusionné. Lui seul rattache une annonce sans voie à la vente qui a l'adresse
+(`src/dedupe_streetless.py`), et propose les
 paires « adresses proches » (`src/dedupe_close_addresses.py`) : le rapport dit ce qui diffère (« numéro 19 / numéro 23,
 même voie ») et donne le lien des deux annonces, à relire avant d'approuver. Il propose enfin les paires de même audience
-que la publication ne réunit pas seule (`src/hearing_twin.py`), avec leurs indices et ce qui a empêché de les réunir
+qu'un passage ne réunit pas seul (`src/hearing_twin.py`), avec leurs indices et ce qui a empêché de les réunir
 (« même avocat ; à vérifier : surface inconnue »). Les données des comptes (favoris, notes, alertes, rapports…) des lignes supprimées passent à la fiche conservée dans la
 base (migration `20261028110000`), qui garde aussi la correspondance ancien identifiant → fiche conservée
 (redirection 308 de `/sales/<ancien id>`).

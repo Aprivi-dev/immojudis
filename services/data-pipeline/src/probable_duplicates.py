@@ -2,10 +2,10 @@
 
 ``python -m src.probable_duplicates`` (workflow « Probable duplicate flags ») reprend, sans la refaire, la logique
 de candidats du balayage (``plan_duplicate_reconciliation`` : identifiant d'annonce commun, adresse précise, même
-contenu, clé de repli stricte commune / jour / prix) et pose ``probable_duplicate`` dans ``quality_flags`` sur les
+contenu, même audience sans aucun doute) et pose ``probable_duplicate`` dans ``quality_flags`` sur les
 lignes secondaires, celles qui seraient supprimées. La ligne conservée n'est pas marquée : c'est la copie qui
-restera. Les paires aux adresses proches (``src.dedupe_close_addresses``) n'en font pas partie : sans relecture, elles ne
-prouvent rien. Le site refuse la vue aérienne « bâtiment » d'une vente marquée (deux copies peuvent porter des points
+restera. Les paires aux adresses proches (``src.dedupe_close_addresses``) ou qu'un doute sépare (``src.hearing_twin``) n'en
+font pas partie : sans relecture, elles ne prouvent rien. Le site refuse la vue aérienne « bâtiment » d'une vente marquée (deux copies peuvent porter des points
 différents) ; la colonne n'est exposée aux comptes que par la liste blanche de
 ``app_private.public_position_quality_flags``.
 

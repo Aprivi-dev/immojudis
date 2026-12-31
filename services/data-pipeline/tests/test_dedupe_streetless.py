@@ -9,13 +9,12 @@ import pytest
 
 from src import municipality_location
 from src.dedupe import (
-    SWEEP_STRICT_EXCLUDED_SOURCES,
-    SWEEP_STRICT_MAX_GROUP,
     _merge_into,
     merge_duplicate_sales,
     street_class,
 )
-from src.dedupe_streetless import STREETLESS_CONFIDENCE, core_match
+from src.dedupe_streetless import STREETLESS_CONFIDENCE, core_match, merge_streetless_sales
+from src.hearing_twin import merge_run_sales
 from src.normalize import normalize_sale
 from src.storage.duplicate_sweep import REASON_LABELS, build_plan
 
@@ -62,10 +61,9 @@ def communes(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _merge(sales, **options: object):
-    """Passage du balayage : la clé stricte ignore Vench et Petites Affiches, seule la règle sans voie agit."""
-    options = {"strict_excluded_sources": SWEEP_STRICT_EXCLUDED_SOURCES, **options}
-    return merge_duplicate_sales(sales, **options)
+def _merge(sales):
+    """Le passage du balayage."""
+    return merge_duplicate_sales(sales, then=merge_streetless_sales)
 
 
 def _sale(source_name: str, source_url: str, **overrides: object):
@@ -179,7 +177,7 @@ def test_two_possible_sales_attach_nothing() -> None:
         "https://avoventes.fr/enchere/77",
         address="3 rue de France, 06000 Nice",
         postal_code="06000",
-        # À 0,5 % de la mise à prix de Vench, mais pas égale à celle de Licitor : la clé stricte ne les réunit pas.
+        # À 0,5 % de la mise à prix de Vench, mais pas égale à celle de Licitor.
         starting_price_eur="60 300 €",
         geocode={"provider": "ban_geoplateforme", "accepted": True, "citycode": "06088"},
     )
@@ -364,15 +362,13 @@ def test_a_petites_affiches_listing_with_another_listing_number_than_the_anchor_
     assert len(_merge([vench(), anchor])) == 2
 
 
-def test_the_rule_can_be_switched_off() -> None:
-    assert len(_merge([vench(), licitor()], streetless_fallback=False)) == 2
+def test_only_the_sweep_attaches_the_listing_a_run_keeps_it_apart() -> None:
+    assert len(merge_run_sales([vench(), licitor()])) == 2
 
 
-def test_the_strict_key_ignores_vench_in_the_sweep_and_the_new_rule_takes_over() -> None:
-    sales = [vench(), licitor()]
-
-    assert len(merge_duplicate_sales(sales, streetless_fallback=False, strict_excluded_sources=SWEEP_STRICT_EXCLUDED_SOURCES)) == 2
-    assert len(merge_duplicate_sales(sales, strict_excluded_sources=SWEEP_STRICT_EXCLUDED_SOURCES)) == 1
+def test_another_lot_or_another_floor_attaches_nothing() -> None:
+    for first, second in (("Lot n° 1", "Deuxième lot"), ("Appartement au 1er étage", "Appartement au 3ème étage")):
+        assert len(_merge([vench(description=first), licitor(description=second)])) == 2
 
 
 class _EmptyRegistry:
@@ -392,7 +388,6 @@ def test_the_sweep_plan_removes_the_listing_without_a_street_and_keeps_the_sale_
     assert group.primary.source_url == LICITOR_URL
     assert [secondary.source_url for secondary in group.secondaries] == [VENCH_URL]
     assert STREETLESS_CONFIDENCE in REASON_LABELS
-    assert SWEEP_STRICT_MAX_GROUP == 5
 
 
 @pytest.mark.parametrize("confidence", ["persisted_identity", "source_url"])

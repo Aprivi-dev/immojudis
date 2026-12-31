@@ -15,8 +15,8 @@ from src.dedupe import (
     merge_duplicate_sales,
     same_shared_listing,
     shared_listing_id,
-    strict_duplicate_key_match,
 )
+from src.hearing_twin import merge_run_sales
 from src.normalize import normalize_sale
 from src.storage import duplicate_sweep
 
@@ -101,13 +101,12 @@ def test_the_sweep_plans_one_pair_per_lot_instead_of_one_oversized_group() -> No
         assert _listing_id_of_url(group.primary.source_url) == _listing_id_of_url(secondary.source_url)
 
 
-def test_lots_with_different_listing_ids_are_not_merged_by_address_hash_or_strict_key() -> None:
+def test_lots_with_different_listing_ids_are_not_merged_by_address_nor_hearing() -> None:
     vench = _sale("vench", _vench_url(166450))
     other_lot = _sale("petites_affiches", _pa_url(166451))
 
-    assert not strict_duplicate_key_match(vench, other_lot)
     assert len(merge_duplicate_sales([vench, other_lot])) == 2
-    assert len(merge_duplicate_sales([vench, other_lot], strict_fallback=False)) == 2
+    assert len(merge_run_sales([vench, other_lot])) == 2
 
 
 def test_a_merged_lot_never_swallows_another_lot_through_the_address() -> None:

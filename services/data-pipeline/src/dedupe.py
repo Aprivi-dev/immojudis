@@ -3,9 +3,8 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from copy import deepcopy
-from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from itertools import combinations
 from typing import Any
@@ -13,6 +12,7 @@ from typing import Any
 from src.base_reads import was_reread
 from src.freshness import is_new_source_change
 from src.models import AuctionSale
+from src.named_home import names_another_home
 from src.normalize import (
     clean_text,
     extract_department,
@@ -105,29 +105,15 @@ def compute_content_hash(sale: AuctionSale) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-# Balayage des lignes déjà publiées : la clé de repli stricte n'y sert que hors Vench / Petites Affiches
-# (l'identifiant d'annonce commun prouve l'identité de ces deux sources, et leur recoupement par la clé
-# stricte n'est pas retenu), et jamais sur un jour et un prix partagés par plus de 5 annonces : ce sont
-# des lots distincts d'une même audience.
-SWEEP_STRICT_EXCLUDED_SOURCES = frozenset({"vench", "petites_affiches"})
-SWEEP_STRICT_MAX_GROUP = 5
-
-
 def merge_duplicate_sales(
     sales: Iterable[AuctionSale],
     *,
-    strict_fallback: bool = True,
-    strict_excluded_sources: frozenset[str] = frozenset(),
-    strict_max_group: int | None = None,
-    streetless_fallback: bool = True,
+    then: Callable[[list[AuctionSale]], list[AuctionSale]] | None = None,
 ) -> list[AuctionSale]:
-    """Fusionne les observations d'un même bien.
+    """Fusionne les observations d'un même bien : même page, même annonce Vench / Petites Affiches, même adresse précise.
 
-    ``strict_fallback=False`` désactive la clé de repli stricte (tribunal, jour, prix, signal fort).
-    ``streetless_fallback=False`` désactive le rattachement d'une annonce sans voie (``src.dedupe_streetless``).
-    Le balayage qui relit les lignes déjà publiées la restreint plutôt que de la couper :
-    ``strict_excluded_sources`` écarte les annonces de ces sources de la clé stricte, et
-    ``strict_max_group`` écarte les (jour, prix) partagés par plus d'annonces que ce plafond.
+    ``then`` réunit d'autres paires, moins évidentes : celles d'un passage entier (``src.hearing_twin.merge_run_sales``)
+    ou celles qu'un balayage propose à la relecture (``src.dedupe_streetless``).
     """
     # Imports tardifs, ici et plus bas : ces modules s'appuient sur les clés et les gardes de celui-ci.
     from src.source_readings import apply_known_ends, set_accepted_date_aside
@@ -191,16 +177,9 @@ def merge_duplicate_sales(
     # (numéro + voie + commune) même si la date ou le prix diffèrent légèrement —
     # cas typique de deux sources référençant le même bien. Le hash de contenu
     # ci-dessus ne les rapproche pas car il inclut date et prix.
-    # La clé de repli stricte (tribunal, jour, prix, signal fort) ne passe qu'en dernier.
     survivors = _merge_by_address([*by_hash.values(), *passthrough], apart)
-    from src.dedupe_streetless import merge_streetless_sales
-
-    if strict_fallback:
-        survivors = _merge_by_strict_key(
-            survivors, excluded_sources=strict_excluded_sources, max_group=strict_max_group
-        )
-        if streetless_fallback:
-            survivors = merge_streetless_sales(survivors)
+    if then is not None:
+        survivors = then(survivors)
     rows: dict[str, list[AuctionSale]] = {}
     for row in before:
         rows.setdefault(row.source_url, []).append(row)
@@ -835,7 +814,7 @@ def same_property_among(candidates: Iterable[AuctionSale], sale: AuctionSale) ->
 
 
 def _kept_apart(sales: list[AuctionSale]) -> dict[int, set[int]]:
-    """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des surfaces différentes y sont en jeu.
+    """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des biens différents y sont en jeu.
 
     Dès que deux ventes d'un groupe se contredisent, seules celles qui ont la même surface au centième, et elles
     seules, se rejoignent. Se décide avant la première fusion : l'ordre de lecture n'y change rien.
@@ -863,7 +842,9 @@ def _kept_apart(sales: list[AuctionSale]) -> dict[int, set[int]]:
             waiting.extend(found)
         grouped.update(group)
         pairs = list(combinations(group.values(), 2))
-        if not any(different_measures(first, second) for first, second in pairs):
+        # Deux partenaires ne nomment jamais deux biens (``_same_property``).
+        others = [pair for pair in pairs if id(pair[1]) not in partners[id(pair[0])]]
+        if not any(different_measures(*pair) for pair in pairs) and not any(names_another_home(*pair) for pair in others):
             continue
         same_measure = [pair for pair in pairs if _same_precise_measure(*pair)]
         twins = Counter(id(member) for pair in same_measure for member in pair)
@@ -910,9 +891,9 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     first_price, second_price = whole_euros(first.starting_price_eur), whole_euros(second.starting_price_eur)
     if first_price is not None and second_price is not None and first_price != second_price:
         return False
-    if first_day and second_day and first_price is not None and second_price is not None:
-        return True
-    return bool(first_surface and second_surface and round(first_surface, 1) == round(second_surface, 1))
+    same_hearing = bool(first_day and second_day and first_price is not None and second_price is not None)
+    same_surface = bool(first_surface and second_surface and round(first_surface, 1) == round(second_surface, 1))
+    return (same_hearing or same_surface) and not names_another_home(first, second)
 
 
 def whole_euros(value: Any) -> int | None:
@@ -1073,7 +1054,8 @@ def _merge_by_shared_listing_id(sales: list[AuctionSale]) -> list[AuctionSale]:
     return [replacements.get(id(sale), sale) for sale in sales if id(sale) not in merged_away]
 
 
-_STRICT_SURFACE_TOLERANCE = 0.05
+# Au-delà, deux surfaces publiées ne mesurent pas le même bien.
+SURFACE_TOLERANCE = 0.05
 
 
 def _is_multi_lot(sale: AuctionSale) -> bool:
@@ -1087,120 +1069,8 @@ def _is_multi_lot(sale: AuctionSale) -> bool:
     )
 
 
-def _court_keys(sale: AuctionSale) -> set[str]:
-    keys: set[str] = set()
-    if sale.tribunal_code:
-        keys.add(f"court:{sale.tribunal_code}")
-    geocode = sale.raw_payload.get("geocode") if isinstance(sale.raw_payload, dict) else None
-    if isinstance(geocode, dict) and geocode.get("accepted") is True and geocode.get("citycode"):
-        keys.add(f"insee:{str(geocode['citycode']).upper()}")
-    return keys
-
-
 def surface_for_comparison(sale: AuctionSale):
     return sale.app_surface_m2 or sale.habitable_surface_m2 or sale.carrez_surface_m2 or sale.surface_m2
-
-
-def _same_commune(first: AuctionSale, second: AuctionSale) -> bool:
-    first_postal, second_postal = clean_text(first.postal_code), clean_text(second.postal_code)
-    if first_postal and second_postal:
-        return first_postal == second_postal
-    first_city, second_city = _normalize_street_text(first.city or ""), _normalize_street_text(second.city or "")
-    return bool(first_city) and first_city == second_city
-
-
-def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
-    """Clé de repli stricte : même tribunal (ou code INSEE), même jour, même prix, et un signal fort.
-
-    Toutes les conditions sont nécessaires ; un seul désaccord connu écarte la paire :
-    - deux sources différentes (deux lots d'une même source ne sont jamais fusionnés) ;
-    - aucune des deux annonces n'est multi-lots, aucun numéro de lot ne diffère ;
-    - même jour civil à Paris et même mise à prix à l'euro près ;
-    - même tribunal rattaché au référentiel, ou même code INSEE géocodé, sans deux départements connus différents ;
-    - signal fort : surfaces à ±5 %, ou même type de bien (précis) ET même commune ; deux surfaces
-      connues qui divergent de plus de 5 % ou deux adresses numérotées différentes écartent la paire.
-
-    ``different_measures`` se vérifie à part, une fois la paire seule possible (``_merge_by_strict_key``).
-    """
-    if first.source_name == second.source_name:
-        return False
-    if _distinct_shared_listings(first, second):
-        return False
-    if _is_multi_lot(first) or _is_multi_lot(second):
-        return False
-    if different_lots(first, second):
-        return False
-    first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
-    if not first_day or first_day != second_day:
-        return False
-    first_price, second_price = whole_euros(first.starting_price_eur), whole_euros(second.starting_price_eur)
-    if first_price is None or first_price != second_price:
-        return False
-    if not _court_keys(first) & _court_keys(second) or _in_known_different_departments(first, second):
-        return False
-    first_keys, second_keys = set(_address_dedupe_keys(first)), set(_address_dedupe_keys(second))
-    if first_keys and second_keys and not first_keys & second_keys:
-        return False
-    first_surface, second_surface = surface_for_comparison(first), surface_for_comparison(second)
-    if first_surface and second_surface:
-        gap = abs(float(first_surface) - float(second_surface)) / max(float(first_surface), float(second_surface))
-        return gap <= _STRICT_SURFACE_TOLERANCE
-    first_type, second_type = (first.property_type or "").lower(), (second.property_type or "").lower()
-    return bool(
-        first_type
-        and first_type == second_type
-        and not is_vague("property_type", first_type)
-        and _same_commune(first, second)
-    )
-
-
-def _merge_by_strict_key(
-    sales: list[AuctionSale],
-    *,
-    excluded_sources: frozenset[str] = frozenset(),
-    max_group: int | None = None,
-) -> list[AuctionSale]:
-    """Fusionne les paires que la clé stricte désigne sans ambiguïté, de part et d'autre.
-
-    Si une annonce a deux partenaires possibles (deux lots de même prix le même jour), rien n'est
-    fusionné : on ne peut pas savoir quel lot est lequel.
-
-    ``excluded_sources`` : les annonces de ces sources ne sont jamais rapprochées par cette clé.
-    ``max_group`` : un (jour, prix) partagé par plus d'annonces (toutes sources comptées, y compris les
-    sources exclues) est ignoré en entier : ce sont des lots distincts mis à prix pareil.
-    """
-    partners: dict[int, list[AuctionSale]] = {id(sale): [] for sale in sales}
-    buckets: dict[tuple[date, int], list[AuctionSale]] = {}
-    for sale in sales:
-        day, price = civil_day(sale.sale_date), whole_euros(sale.starting_price_eur)
-        if day is not None and price is not None:
-            buckets.setdefault((day, price), []).append(sale)
-    for full_bucket in buckets.values():
-        if max_group is not None and len(full_bucket) > max_group:
-            continue
-        bucket = [sale for sale in full_bucket if sale.source_name not in excluded_sources]
-        for index, first in enumerate(bucket):
-            for second in bucket[index + 1 :]:
-                if strict_duplicate_key_match(first, second):
-                    partners[id(first)].append(second)
-                    partners[id(second)].append(first)
-    merged_away: set[int] = set()
-    replacements: dict[int, AuctionSale] = {}
-    for sale in sales:
-        if id(sale) in merged_away or id(sale) in replacements:
-            continue
-        matches = partners[id(sale)]
-        if len(matches) != 1:
-            continue
-        other = matches[0]
-        if len(partners[id(other)]) != 1 or id(other) in merged_away or different_measures(sale, other):
-            continue
-        preferred = _choose_primary(sale, other)
-        secondary = other if preferred is sale else sale
-        _merge_into(preferred, secondary, confidence="strict_key")
-        merged_away.add(id(secondary))
-        replacements[id(sale)] = replacements[id(other)] = preferred
-    return [replacements.get(id(sale), sale) for sale in sales if id(sale) not in merged_away]
 
 
 def _find_address_match(

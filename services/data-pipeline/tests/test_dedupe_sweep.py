@@ -1,14 +1,9 @@
-"""Le balayage des lignes déjà publiées fusionne sur preuve ; la clé de repli stricte y est limitée.
-
-La clé stricte ne s'y applique qu'hors Vench / Petites Affiches et hors d'un (jour, prix) partagé par
-plus de 5 annonces ; un groupe de plus de 5 lignes n'est jamais fusionné automatiquement.
-"""
+"""Le balayage des lignes déjà publiées ; un groupe de plus de 5 lignes n'est jamais fusionné automatiquement."""
 
 from contextlib import nullcontext
 from types import SimpleNamespace
 
 from src import merge_guards
-from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales
 from src.normalize import normalize_sale
 from src.storage import supabase_client
 from src.storage.duplicate_sweep import build_plan
@@ -46,13 +41,6 @@ def _pairs():
         _sale("avoventes", "https://avoventes.fr/enchere/20"),
     ]
     return by_id, by_key
-
-
-def test_sweep_mode_merges_by_listing_id_but_not_by_the_strict_key() -> None:
-    by_id, by_key = _pairs()
-
-    assert len(merge_duplicate_sales([*by_id, *by_key], strict_fallback=False)) == 3
-    assert len(merge_duplicate_sales([*by_id, *by_key])) == 2
 
 
 class _EmptyRegistry:
@@ -119,53 +107,19 @@ def _run_sweep(monkeypatch, sales):
 
 def _apply_every_pair() -> int:
     """Le propriétaire approuve tout ce que le rapport propose."""
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
     pairs = {(group.primary.id, row.id) for group in plan.groups for row in group.secondaries}
     return supabase_client.reconcile_duplicate_sales_in_supabase(approved_pairs=frozenset(pairs))
 
 
-def test_reconcile_sweep_merges_a_strict_key_pair_outside_vench_and_petites_affiches(monkeypatch) -> None:
+def test_reconcile_sweep_merges_an_approved_pair_of_the_same_hearing(monkeypatch) -> None:
     _, by_key = _pairs()
 
     deleted, captured = _run_sweep(monkeypatch, by_key)
 
     assert deleted == 1
     assert len(captured["payload"]) == 1
-    assert captured["payload"][0]["dedupe_confidence"] == "strict_key"
-
-
-def test_the_sweep_strict_key_ignores_vench_and_petites_affiches() -> None:
-    # Même tribunal, jour, mise à prix, surface : la clé stricte rapprocherait ces paires, pas le balayage.
-    for source_name, url in (
-        ("vench", "https://www.vench.fr/vente-880001-une-maison-ondres.html"),
-        (
-            "petites_affiches",
-            "https://www.petitesaffiches.fr/encheres-immobilieres/vente/immobiliere/j/une-maison-a-ondres-880002.html",
-        ),
-    ):
-        pair = [_sale("licitor", "https://www.licitor.com/annonce/30.html"), _sale(source_name, url)]
-
-        assert len(merge_duplicate_sales(pair)) == 1
-        assert len(merge_duplicate_sales(pair, strict_excluded_sources=SWEEP_STRICT_EXCLUDED_SOURCES)) == 2
-
-
-def test_the_sweep_strict_key_skips_a_day_and_price_shared_by_more_than_five_sales() -> None:
-    def lots(count: int):
-        pair = [_sale("licitor", "https://www.licitor.com/annonce/40.html"), _sale("avoventes", "https://avoventes.fr/enchere/40")]
-        # Autres lots du même jour au même prix, d'un autre tribunal : ils n'ont aucun partenaire.
-        others = []
-        for index in range(count):
-            other = _sale("notaires", f"https://www.notaires.test/lot-{index}", surface_m2=str(200 + index * 40))
-            other.tribunal_code = f"autre-{index}"
-            others.append(other)
-        return [*pair, *others]
-
-    options = {"strict_max_group": SWEEP_STRICT_MAX_GROUP}
-    assert SWEEP_STRICT_MAX_GROUP == 5
-    assert len(merge_duplicate_sales(lots(3), **options)) == 4  # 5 annonces au (jour, prix) : paire fusionnée
-    assert len(merge_duplicate_sales(lots(4), **options)) == 6  # 6 annonces : aucune fusion
-    assert len(merge_duplicate_sales(lots(5), **options)) == 7
-    assert len(merge_duplicate_sales(lots(5))) == 6  # sans plafond (collecte), la paire fusionne
+    assert captured["payload"][0]["dedupe_confidence"] == "hearing_twin"
 
 
 def test_the_sweep_skips_a_group_of_more_than_five_rows(monkeypatch) -> None:
@@ -291,7 +245,7 @@ def test_sweep_reads_past_the_old_two_thousand_row_window(monkeypatch) -> None:
     sales = [*(_filler(index) for index in range(2_300)), *_id_pair(166526)]
     paged = _configure(monkeypatch, _rows(sales), dedupe_reconcile_max_rows=20_000)
 
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
 
     assert plan is not None
     assert plan.scanned == 2_302
@@ -366,7 +320,7 @@ def test_sweep_flags_a_partial_scan_when_the_connection_drops_midway(monkeypatch
 
     monkeypatch.setattr(supabase_client.httpx, "get", dropping_second_page)
 
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
 
     assert plan is not None and plan.truncated and plan.truncation_reason == "fetch_error"
 
@@ -389,7 +343,7 @@ def test_a_statement_timeout_halves_the_page_size_and_rereads_the_same_page(monk
 
     monkeypatch.setattr(supabase_client.httpx, "get", heavy_pages)
 
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
 
     assert plan is not None
     assert plan.scanned == 130 and not plan.truncated and plan.truncation_reason is None
@@ -413,7 +367,7 @@ def test_a_read_timeout_also_halves_the_page_size(monkeypatch) -> None:
 
     monkeypatch.setattr(supabase_client.httpx, "get", flaky)
 
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
 
     assert plan is not None and plan.scanned == 60 and not plan.truncated
     assert attempts[:2] == ["25", "12"]
@@ -431,7 +385,7 @@ def test_a_timeout_below_the_minimum_page_size_ends_the_scan_as_partial(monkeypa
 
     monkeypatch.setattr(supabase_client.httpx, "get", always_timing_out)
 
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
 
     assert plan is not None and plan.scanned == 0
     assert plan.truncated and plan.truncation_reason == "fetch_error"
@@ -466,7 +420,7 @@ def test_sweep_keeps_reading_when_the_server_caps_the_page_size(monkeypatch) -> 
 
     monkeypatch.setattr(supabase_client.httpx, "get", capped)
 
-    plan = supabase_client.plan_duplicate_reconciliation()
+    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
 
     assert plan is not None
     assert plan.scanned == 702

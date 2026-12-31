@@ -2,9 +2,10 @@
 
 Vench et Petites Affiches ne donnent souvent que la commune (« UN APPARTEMENT à Nice »), alors que Licitor,
 Avoventes, Info-Enchères ou Enchères immobilières publient la même vente avec l'adresse et l'avocat. Les clés de
-``src.dedupe`` exigent une voie numérotée (adresse), ou le même tribunal, jour et prix à l'euro près avec un signal
-fort (clé stricte, que le balayage écarte pour Vench et Petites Affiches) : elles ne rapprochent presque jamais
-ces annonces.
+``src.dedupe`` exigent une voie numérotée : elles ne rapprochent jamais ces annonces.
+
+Réservé au balayage (``src.storage.duplicate_sweep``), qui propose la paire au propriétaire : une surface inconnue ou une
+mise à prix voisine ne suffisent pas à réunir sans relecture (``src.hearing_twin``).
 
 La règle ci-dessous n'agit que pour une annonce dont l'adresse se réduit à la commune (``street_class`` = ``none``)
 et seulement vers une vente d'une autre source qui a une voie. Tout doit concorder :
@@ -25,7 +26,7 @@ Tribunal inconnu d'un seul côté : la paire reste acceptée si tout le reste co
 
 Un candidat ambigu ne rapproche rien : l'annonce doit avoir un seul candidat, et la vente un seul rapprochement.
 Les gardes de ``src.dedupe`` s'appliquent en plus (annonces Vench / Petites Affiches de numéros différents,
-multi-lots, numéros de lot, surfaces très éloignées).
+multi-lots, lots ou étages différents, surfaces très éloignées).
 
 La vente qui a l'adresse garde son adresse, sa position et tous ses champs : l'annonce sans voie n'apporte que ce
 qui manque (avocat, contact, pièces, heure d'audience, ...), jamais de coordonnées ni de score.
@@ -57,6 +58,7 @@ from src.dedupe import (
 )
 from src.models import AuctionSale
 from src.municipality_location import find_commune
+from src.named_home import names_another_home
 from src.normalize import clean_text
 from src.reference_data.names import commune_lookup_name
 from src.sale_schedule import INTERRUPTED, History, Statement, civil_day, settle
@@ -188,7 +190,7 @@ def _vetoed(streetless: AuctionSale, anchor: AuctionSale) -> bool:
         return True
     if _is_multi_lot(streetless) or _is_multi_lot(anchor):
         return True
-    if different_lots(streetless, anchor) or different_measures(streetless, anchor):
+    if different_lots(streetless, anchor) or different_measures(streetless, anchor) or names_another_home(streetless, anchor):
         return True
     first_surface, second_surface = surface_for_comparison(streetless), surface_for_comparison(anchor)
     if first_surface and second_surface:

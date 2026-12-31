@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from src.admission import _QUARANTINE_PAYLOAD_KEYS
+from src.admission import QUARANTINE_PAYLOAD_KEYS
 
 MIGRATION = (
     Path(__file__).resolve().parents[3]
@@ -19,7 +19,7 @@ def test_the_database_rule_lists_exactly_the_pipeline_quarantine_keys() -> None:
     array = re.search(r"unnest\(array\[(.*?)\]\)", rule, re.S)
 
     assert array is not None
-    assert tuple(re.findall(r"'([a-z_]+)'", array.group(1))) == _QUARANTINE_PAYLOAD_KEYS
+    assert tuple(re.findall(r"'([a-z_]+)'", array.group(1))) == QUARANTINE_PAYLOAD_KEYS
 
 
 def test_both_projection_triggers_use_the_rule_and_stay_security_invoker() -> None:

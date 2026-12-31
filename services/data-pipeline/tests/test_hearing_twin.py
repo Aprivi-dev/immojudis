@@ -528,10 +528,12 @@ def test_a_listing_with_no_street_is_proposed_under_the_sale_with_the_address():
     assert group.primary.source_url == LICITOR
 
 
-def test_only_the_reviewed_report_proposes_these_pairs():
+def test_only_the_reviewed_report_proposes_a_pair_with_a_doubt():
     def pair():
         return _sale(LICITOR, **STREET), _sale(AVOVENTES, address="12 bis rue Pasteur, 99100 Villeneuve", property_type="house")
 
     assert _plan(*pair()).groups == []
+    [sure] = _plan(_sale(LICITOR, **STRONG), _sale(AVOVENTES, **BIS, **SURFACE), to_review=False).groups
+    assert (sure.reason, sure.detail) == ("hearing_twin", "même voie")
     close = _sale(LICITOR, **STREET, property_type="house"), _sale(AVOVENTES, address="12 bis rue Pasteur, 99100 Villeneuve")
     assert _plan(*close, to_review=False).groups == []

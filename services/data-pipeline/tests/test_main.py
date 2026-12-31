@@ -1701,7 +1701,7 @@ def test_prepared_batch_survives_interruption_on_next_listing(monkeypatch):
     monkeypatch.setattr(main, 'fetch_known_sale_details', lambda: {})
     monkeypatch.setattr(main, 'fetch_enriched_content_hashes', lambda *a, **kw: set())
     monkeypatch.setattr(main, '_enabled_scrapers', lambda *a, **kw: {})
-    monkeypatch.setattr(main, 'merge_duplicate_sales', lambda rows: sales)
+    monkeypatch.setattr(main, 'merge_run_sales', lambda rows, known: sales)
     committed = []
     def prepare(sale, **kw):
         if sale is sales[-1]:

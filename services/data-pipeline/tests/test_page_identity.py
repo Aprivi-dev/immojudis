@@ -7,7 +7,7 @@ import pytest
 from merged_sale_rounds import ALPHA, BETA, Catalogue, hearing, page, pdf
 
 from src import sale_finalization, source_detail
-from src.admission import _QUARANTINE_PAYLOAD_KEYS
+from src.admission import QUARANTINE_PAYLOAD_KEYS
 from src.dedupe import _normalize_street_text
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity, resolve_publication_identities, take_merge_counts
@@ -164,7 +164,7 @@ def _resolve(catalogue, raw):
 
 
 def _is_visible(sale):
-    masked = any(sale.raw_payload.get(key) for key in _QUARANTINE_PAYLOAD_KEYS)
+    masked = any(sale.raw_payload.get(key) for key in QUARANTINE_PAYLOAD_KEYS)
     return sale.status != "quarantined" and not masked and "property_identity_conflict" not in sale.quality_flags
 
 

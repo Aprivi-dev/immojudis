@@ -191,6 +191,6 @@ def test_a_full_merge_of_the_grenoble_pair_keeps_the_hour():
     timed, date_only = _grenoble_pair()
     expected = timed.sale_date
 
-    result = merge_duplicate_sales([date_only, timed], strict_fallback=False)
+    result = merge_duplicate_sales([date_only, timed])
 
     assert [sale.sale_date for sale in result] == [expected]
