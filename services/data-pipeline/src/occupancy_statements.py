@@ -177,7 +177,7 @@ _OWNER_PATTERNS = (
     r"\bproprietaires?\s+occupants?\b",
     rf"\boccupe(?:e|s|es|nt)?\s+(?:\w+\s+){{0,2}}?par\s+{_OWNER_WHO}",
     rf"(?:occupation|situation)[^:]{{0,40}}:\s*par\s+{_OWNER_WHO}",
-    r"\b(?:proprietaires?|debiteurs?|partie\s+saisie)\s+(?:\w+\s+){0,2}?(?:y\s+)?(?:vit|vivent|habite|habitent|reside"
+    r"\b(?:proprietaires?|debiteurs?|partie\s+saisie)\s+(?:(?!ne\b)\w+\s+){0,2}?(?:y\s+)?(?:vit|vivent|habite|habitent|reside"
     r"|resident|occupe|occupent)\b",
     # Le champ entier : « Occupation : propriétaire à contacter » ne dit pas qui occupe.
     rf"^(?:(?:statut|etat|situation|mode)\s+d')?occupation\s*:\s*{_OWNER_WHO}$",
@@ -227,15 +227,64 @@ _NOT_FREE_OF = re.compile(
     r"\b(?:n'|ne\s+)(?P<verb>est|sont|etait|etaient|sera|seront|serait|seraient|soit|soient)\s+(?:pas|plus)\s+"
     rf"(?:(?:encore|actuellement)\s+)?libres?\s+(?P<of>{_FREE_OF}(?:\s*(?:,|et|ou|ni)\s*{_FREE_OF})*)"
 )
-_OTHER_PREMISES_BEFORE = re.compile(
-    r"\b(?:voisine?s?|mitoyen(?:ne)?s?|parkings?|garages?|caves?|box|emplacements?|stationnements?)\b[^,;:]*$"
-)
+_ANNEX = r"(?:parkings?|garages?|caves?|box|emplacements?|stationnements?)"
+_OTHER_PREMISES_BEFORE = re.compile(rf"\b(?:voisine?s?|mitoyen(?:ne)?s?|{_ANNEX})\b[^,;:]*$")
 
 
 def _denied_freedom(match: re.Match[str]) -> str:
     if match["verb"] not in {"est", "sont"} or _OTHER_PREMISES_BEFORE.search(match.string[: match.start()]):
         return " "
     return " est occupe " if "occup" in match["of"] else " est loue "
+
+
+# « devrait être libre », « pas certain que le bien soit libre » : un doute. « Sera libre » promet sans rien constater,
+# sauf au jour de la vente (``_AT_SALE_PATTERNS``). Même règle que ``NOT_ESTABLISHED`` et ``TO_COME`` de
+# ``src/lib/occupancy-reading.ts``.
+_FREE_WORD = rf"(?:libres?|vides?|vacante?s?|inoccupee?s?|inhabitee?s?){NOT_OCCUPANCY_FREE}\b"
+_DOUBTED_FREEDOM = re.compile(
+    r"\b(?:(?:devrai(?:t|ent)|pourrai(?:t|ent))\s+(?:\w+\s+)?(?:etre|rester)|soi(?:t|ent))\s+"
+    rf"(?:(?:vendu|cede|livre|rendu|remis)\w*\s+|\w+ment\s+)?{_FREE_WORD}"
+)
+_PROMISED_FREEDOM = re.compile(rf"\b(?:sera|seront)\s+(?:\w+\s+)?{_FREE_WORD}")
+
+# Location d'un autre bien (voisin, annexe) ou finie : mêmes règles que ``OTHER_RENTAL``, ``ENDED_LEASE``,
+# ``NO_LEASE_YET_OR_ANY_MORE`` et ``RENTED_NOW`` de ``src/lib/occupancy-reading.ts``.
+_LEASE = r"(?:bail|baux|contrats?\s+de\s+(?:location|bail))"
+_LET = rf"(?:loue(?:e|s|es)?|donne(?:e|s|es)?\s+(?:a\s+bail|en\s+location)|{_LEASE})\b(?:(?!\bet\b)[^.,;:]){{0,60}}"
+_OTHER_RENTAL = re.compile(
+    # « la maison voisine est louée » ; « voisine de la gare » situe le bien vendu.
+    rf"\bvoisine?s?(?:\s+(?!(?:d[eu]s?|et)\b|d')[\w']+){{0,4}}?\s+{_LET}"
+    # « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement.
+    rf"|(?<!\bet\s)(?<!\bavec\s)(?<!\bque\s)\b(?:le|la|les)\s+{_ANNEX}(?:\s+(?!(?:et|ou)\b)\w+){{0,2}}?"
+    rf"\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?(?:l'objet\s+d'un\s+)?{_LET}"
+    # « bail portant sur le garage », « bail du parking »
+    rf"|\b{_LEASE}\b(?:(?!\bloue)[^.,;:]){{0,60}}?\s(?:sur|concernant|relatif\s+(?:a|au|aux)|du|de\s+la|des)\s+"
+    rf"(?:(?:le|la|les|une?|des)\s+|l')?(?:(?:\w+\s+)?voisine?s?|{_ANNEX})\b(?!\s+(?:et|ou|d[eu]s?)\b)"
+)
+# Entre le bail et sa fin : ni négation (« n'a pas été résilié »), ni futur, ni loyer (« à terme échu »), ni autre bail.
+_LEASE_TO_ITS_END = (
+    r"(?:(?!\b(?:pas|non|ni|ne|jamais|sans|si|etre|ser(?:a|ont|ait|aient)|loyers?|terme|loue\w*|bail|baux|contrats?"
+    r"|precedent|en\s+cours)\b|\bn')[^.;]){0,100}?"
+)
+_ENDED_LEASE = re.compile(
+    rf"(?:\bloue\w*\s+(?:suivant|selon|par|en\s+vertu\s+d'un)\s+)?\b{_LEASE}\b{_LEASE_TO_ITS_END}"
+    r"\b(?:resilie(?:e|s|es)?|echue?s?|caducs?|caduque|pris\s+fin|(?:a|ont|ayant|est|sont|etant|desormais)\s+expires?"
+    # « le bail expire le 30 juin » court encore ; « expiré » s'écrit « a expire » (``_fold_statement``).
+    r"|expires?(?!\s+(?:le|la|au|en|dans|a|fin|bientot|prochainement|\d)))\b"
+)
+_NO_LEASE_YET_OR_ANY_MORE = re.compile(
+    rf"\b(?:anciens?|precedents?|(?:projets?|promesses?)\s+(?:de|d'un))\s+{_LEASE}\b"
+    r"|\b(?:anciennement|precedemment|auparavant|autrefois|jadis)\s+loue(?:e|s|es)?\b"
+)
+_RENTED_NOW = re.compile(
+    r"\b(?:est|sont|reste|restent|demeure|demeurent|actuellement|toujours|encore)\s+(?:(?!(?:pas|plus|ni)\b)\w+\s+){0,2}"
+    rf"loue(?:e|s|es)?\b|\b{_LEASE}\b[^.;,]{{0,40}}\ben\s+cours\b(?!\s+de\b)|\bnouveau\s+(?:bail|locataire)\b"
+)
+
+
+def _fold_statement(sentence: str) -> str:
+    """La phrase pliée, où « expiré » ne se confond pas avec le présent « expire »."""
+    return fold(re.sub(r"\bexpirée?s?\b", "a expire", sentence, flags=re.IGNORECASE))
 
 
 def _compiled(patterns: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
@@ -293,28 +342,36 @@ def _hits(text: str, patterns: tuple[re.Pattern[str], ...]) -> list[re.Match[str
 
 def read_occupancy_statement(sentence: str) -> OccupancyReading | None:
     """Statut déclaré par une phrase (ou un libellé court), ``None`` si elle ne parle pas d'occupation du bien."""
-    text = _without_template_clauses(_without_foreign_vacancy(fold(sentence)).strip().rstrip(" .;:!?,"))
+    text = _without_template_clauses(_without_foreign_vacancy(_fold_statement(sentence)).strip().rstrip(" .;:!?,"))
     if not text:
         return None
-    text = _NOT_FREE_OF.sub(_denied_freedom, text)
+    text = _OTHER_RENTAL.sub(" ", _NOT_FREE_OF.sub(_denied_freedom, text))
+    text, doubted = _DOUBTED_FREEDOM.subn(" ", text)
+    at_sale = bool(_hits(text, _AT_SALE))
+    if not at_sale:
+        text = _PROMISED_FREEDOM.sub(" ", text)
+    text, former_leases = _NO_LEASE_YET_OR_ANY_MORE.subn(" ", text)
+    text, ended_leases = _ENDED_LEASE.subn(" ", text)
     text = _NEGATED_OCCUPANCY.sub(" inoccupe ", NOT_AN_OCCUPANT.sub(" ", text))
     found: dict[str, list[re.Match[str]]] = {}
     for status, patterns in _STATUS_PATTERNS:
         hits = _hits(text, patterns)
-        if status == RENTED and _RENTED_NEGATION.search(text):
-            hits = []  # « aucun bail », « interdiction de mise en location »
+        if status == RENTED and (
+            _RENTED_NEGATION.search(text)  # « aucun bail », « interdiction de mise en location »
+            or ((former_leases or ended_leases) and not _RENTED_NOW.search(text))
+        ):
+            hits = []
         if hits:
             found[status] = hits
     first_match = min((match.start() for hits in found.values() for match in hits), default=0)
     departure = bool(_hits(text, _DEPARTURE))
-    at_sale = bool(_hits(text, _AT_SALE))
     if departure or at_sale:
         found.setdefault(VACANT, [])
         # « Le locataire a quitté les lieux » clôt la location ; « sera libre au jour de l'adjudication » clôt
         # l'occupation en cours (pas un bail, qui reste une contradiction).
         found.pop(RENTED if departure else OCCUPIED, None)
     if not found:
-        return None
+        return OccupancyReading(VACANT, clean_evidence(sentence), hedged=True) if doubted else None
     if RENTED not in found and OCCUPIED in found and re.search(r"occupe\w*\b[^.]{0,150}\bresidence\s+principale", text):
         # « occupée par son compagnon et ses enfants, à titre de résidence principale » : pas un bail.
         found[OWNER_OCCUPIED] = found.pop(OCCUPIED)
@@ -358,10 +415,13 @@ def split_sentences(text: str) -> list[str]:
 def read_occupancy_statements(*texts: object) -> list[OccupancyReading]:
     readings: list[OccupancyReading] = []
     for text in texts:
-        for sentence in split_sentences(str(text or "")):
-            reading = read_occupancy_statement(sentence)
-            if reading is not None:
-                readings.append(reading)
+        sentences = split_sentences(str(text or ""))
+        read = [reading for sentence in sentences if (reading := read_occupancy_statement(sentence)) is not None]
+        if any(_ENDED_LEASE.search(_NO_LEASE_YET_OR_ANY_MORE.sub(" ", _fold_statement(sentence))) for sentence in sentences):
+            # « Bail d'habitation au profit d'un tiers. Ce bail a été résilié. » ; la fin d'un précédent bail ne dit rien
+            # de l'actuel.
+            read = [item for item in read if item.status != RENTED or _RENTED_NOW.search(fold(item.evidence))]
+        readings.extend(read)
     return readings
 
 

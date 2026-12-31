@@ -41,6 +41,9 @@
  *   après « occupé par », « habité par », « héritiers de », « propriété de », « appartenant à », « associé
  *   de », « contre », « à l'encontre de », « en présence de » et « représenté par », il l'est aussi, mais
  *   seulement s'il contient un prénom de la liste (« Pierre Martin » ; pas « Orange Business »).
+ * - Après « bail … au profit de » (sauf un bail commercial ou professionnel, dont le preneur peut être une
+ *   enseigne), le nom est retiré s'il commence par un prénom de la liste (« Pierre MARTIN » ; pas « Chez
+ *   Pierre »).
  * - « la famille Martin » et « l'indivision DUPONT » perdent leur nom, le mot reste ; pas « rue de la
  *   Famille Lambert » ni « la Sainte Famille ».
  * - Après « héritiers de » et « succession de », un nom seul est reconnu s'il est en capitales dans une phrase
@@ -313,6 +316,13 @@ const TENANT = new RegExp(
 const LEASE = new RegExp(
   `${NO_BEFORE}(?:bail(?:${SP}+[${L}'’-]+){0,4}?${SP}+consenti(?:e|s|es)?${SP}+(?:à|a|au|aux)` +
     `|lou[ée](?:e|s|es)?${SP}+(?:à|a))${SP}+`,
+  "gi",
+);
+// « bail d'habitation du 1er mars 2020 au profit de <nom> » ; pas un bail commercial ou professionnel : le preneur peut
+// être une enseigne qui porte un nom de personne.
+const LEASE_HOLDER = new RegExp(
+  `${NO_BEFORE}bail(?:${SP}+(?!commercial|professionnel)[^\\s.,;:]+){0,8}?${SP}+au${SP}+(?:profit|b[ée]n[ée]fice)` +
+    `(${SP}+(?:de${SP}+|d${APOS}))`,
   "gi",
 );
 const OWNER_AT = new RegExp(`${NO_BEFORE}appartien(?:t|nent)|${NO_BEFORE}appartenant`, "gi");
@@ -824,6 +834,16 @@ const lease: Handler = (text, match) => {
   return [start, end, "un locataire"];
 };
 
+const leaseHolder: Handler = (text, match) => {
+  // Une civilité suit la règle générale. Sans elle, le nom commence par un prénom : pas « Chez Paul ».
+  const start = matchEnd(match);
+  const first = matchAt(PERSON_SINGLE, text, start);
+  if (!first || !FIRST_NAME_SET.has(first[0].split(/[\s-]/, 1)[0])) return null;
+  const end = fieldPeopleEnd(text, start, "maybe-organization", false);
+  if (end === null) return null;
+  return [start - match[1].length, end, " d'un locataire"];
+};
+
 const ownerAt: Handler = (text, match) => {
   const tail = matchAt(OWNER_AT_TAIL, text, matchEnd(match));
   if (!tail) return null;
@@ -985,6 +1005,7 @@ const RULES: ReadonlyArray<readonly [RegExp, Handler]> = [
   [TENANT, tenant],
   [ROLE, role],
   [LEASE, lease],
+  [LEASE_HOLDER, leaseHolder],
   [OWNER_AT, ownerAt],
   [PROPERTY, property],
   [HEIRS, heirs],

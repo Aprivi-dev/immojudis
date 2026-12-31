@@ -333,6 +333,12 @@ def _occupancy_facts(text: str, page: int) -> list[EvidenceFact]:
             sentence = text[sentence_start:sentence_end]
             if is_template_clause(sentence) or is_standard_clause(sentence):
                 continue
+            # « n'est pas libre de location » : jamais « libre » ; « location » garde sa valeur « loué ». Les autres mots
+            # niés (« plus vacant ») gardent leur valeur contraire (``_MAIN_FORM_RE``).
+            if match.group().casefold().startswith("libre") and NEGATION_JUST_BEFORE_RE.search(
+                text[sentence_start : match.start()]
+            ):
+                continue
             if not _MAIN_FORM_RE.fullmatch(match.group()) and _agreed_form_skipped(text, match, value, sentence_start):
                 continue
             if pattern == plain_occupied_pattern and any(

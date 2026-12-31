@@ -581,6 +581,26 @@
       ]
     },
     {
+      "name": "bail au profit de prénom et nom en capitales",
+      "input": "Bail d'habitation du 1er mars 2020 au profit de Pierre MARTIN.",
+      "expected": "Bail d'habitation du 1er mars 2020 au profit d'un locataire.",
+      "absent": [
+        "MARTIN",
+        "Pierre"
+      ]
+    },
+    {
+      "name": "bail au bénéfice de deux personnes",
+      "input": "Bail verbal au bénéfice de Pierre Martin et Marie DURAND, loyer 600 euros.",
+      "expected": "Bail verbal au bénéfice d'un locataire, loyer 600 euros.",
+      "absent": [
+        "Martin",
+        "Pierre",
+        "DURAND",
+        "Marie"
+      ]
+    },
+    {
       "name": "loué à deux personnes en casse mixte",
       "input": "Lot 3 loué à Jean-Pierre Martin et Paul Durand.",
       "expected": "Lot 3 loué à un locataire.",
@@ -1846,6 +1866,46 @@
     {
       "name": "bail consenti à une société",
       "input": "Bail commercial consenti à la société Boulangerie Martin."
+    },
+    {
+      "name": "bail au profit d'une société au nom d'une personne",
+      "input": "Bail au profit de la SARL Pierre MARTIN."
+    },
+    {
+      "name": "bail au profit d'une agence au nom d'une personne",
+      "input": "Bail au profit de Pierre MARTIN Immobilier."
+    },
+    {
+      "name": "bail au profit d'une association",
+      "input": "Bail d'habitation au profit de l'association Marie DURAND."
+    },
+    {
+      "name": "bail au profit d'un bailleur social",
+      "input": "Bail d'habitation au profit de Partenord Habitat."
+    },
+    {
+      "name": "bail au profit d'une commune",
+      "input": "Bail au profit de Commune de Saint-Pierre."
+    },
+    {
+      "name": "bail au profit d'une enseigne",
+      "input": "Bail au profit de Chez Pierre."
+    },
+    {
+      "name": "bail commercial au profit d'un nom qui peut être une enseigne",
+      "input": "Bail commercial au profit de Pierre MARTIN."
+    },
+    {
+      "name": "bail au profit d'un avocat",
+      "input": "Bail au profit de Pierre MARTIN, avocat."
+    },
+    {
+      "name": "bail et rue au nom d'une personne",
+      "input": "Bail d'habitation portant sur un bien situé rue Pierre MARTIN."
+    },
+    {
+      "name": "servitude au profit d'un fonds",
+      "input": "Servitude de passage au profit de Pierre Martin."
     },
     {
       "name": "requête sans personne",
