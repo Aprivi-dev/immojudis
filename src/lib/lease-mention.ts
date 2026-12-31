@@ -58,8 +58,11 @@ const DATED = String.raw`(?<!depuis\s(?:\w+\s){0,3})\b(?:19|20)\d\d\b`;
 /** Hypothèse, futur, estimation, clause générale. */
 const SUPPOSED = String.raw`pou(?:v|rr)\w+|peu(?:t|vent)|potentiel\w*|envisag\w+|eventuel\w*|estim\w+|possib\w+|probabl\w+|presum\w+|sembl\w+|apparemment|si|s\s+il|est\s+il|ser(?:a|ont|ait|aient)|aur(?:a|ont|ait|aient)|soi(?:t|ent)|futur\w*|prochain\w*|ulterieur\w*|destine\w*|ideal\w*|parfait\w*|propice|pour\s+(?:etre|son|sa|ses)|a\s+louer|en\s+vue|susceptib\w+|vocation|permet\w*|proj\w+|hypothe\w+|simul\w+|theorique\w*|valeur\s+locative|rentabilite|rendement|moyenne|investisseurs?|devra|doi(?:t|vent)|(?:en|au|le)\s+cas|lorsqu\w*|quand|afin|tout|toute|confirmer|verifier|preciser|ignor\w+|inconnu\w*|declar\w+|preemption|emphyteo\w+|bail\s+a\s+(?:construction|rehabilitation)|adjudicataire|acquereur|acheteur|marche|comme|exemple|une\s+fois|erreur|fictiv\w+|frauduleu\w+|ou|en\s+cours\s+de?`;
 
+/** Annexe qui peut se vendre seule. */
+export const ANNEX = String.raw`parkings?|garages?|box|stationnements?|emplacements?|caves?|celliers?`;
+export const EQUIPMENT = String.raw`velos?|chaudieres?|compteurs?|cuves?|citernes?|ballons?|chauffe|climatis\w+|panneaux?|photovolt\w+|fibre|antennes?|adoucisseurs?|alarmes?|extincteurs?|vehicules?|mobilier|meubles\s+meublants|materiels?|equipements?|appareils?`;
 /** Annexe ou équipement : sa location ne dit pas celle du bien vendu (lu aussi par l'analyse d'occupation). */
-export const ANNEX_OR_EQUIPMENT = String.raw`parkings?|garages?|box|stationnements?|emplacements?|caves?|celliers?|velos?|chaudieres?|compteurs?|cuves?|citernes?|ballons?|chauffe|climatis\w+|panneaux?|photovolt\w+|fibre|antennes?|adoucisseurs?|alarmes?|extincteurs?|vehicules?|mobilier|meubles\s+meublants|materiels?|equipements?|appareils?`;
+export const ANNEX_OR_EQUIPMENT = `${ANNEX}|${EQUIPMENT}`;
 
 /** Autre objet que le bien vendu : annexe, voisin, équipement. */
 const OTHER_OBJECT = String.raw`${ANNEX_OR_EQUIPMENT}|terrains?|parcelles?|jardins?|voisin\w*|mitoyen\w*|contigu\w*|attenant\w*|autres?|a\s+cote|en\s+face|dessus|dessous|une?\s+des|partie\s+en|gardien\w*|residence|copropriete|syndicat|quartier|secteur|commune|rue|rez\s+de\s+chaussee|operateurs?|telephonie|toitures?|toits?|facades?|installations?|cuisine|charges?`;

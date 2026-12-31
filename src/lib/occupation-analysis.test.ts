@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { buildOccupancyAnalysis } from "@/lib/occupation-analysis";
@@ -768,7 +770,16 @@ describe("occupation analysis", () => {
   });
 
   it("lit un long texte sans ponctuation en temps raisonnable", () => {
-    for (const word of ["loue ", "occupe ", "bien libre ", "voisin loue ", "a. ", "libre, "]) {
+    for (const word of [
+      "loue ",
+      "occupe ",
+      "bien libre ",
+      "voisin loue ",
+      "a. ",
+      "libre, ",
+      "bail au ",
+      "bail résilié. ",
+    ]) {
       const description = word.repeat(Math.ceil(40_000 / word.length));
       const start = performance.now();
       buildOccupancyAnalysis({ ...cleanSale, occupancy_status: "unknown", description });
@@ -787,21 +798,30 @@ describe("occupation analysis", () => {
     expect(analysis).toMatchObject({ status: "free", hasEvictionSignal: false });
   });
 
-  it.each(["Monsieur Paul EXEMPLE", "EXEMPLE", "M. EXEMPLE et Mme MODELE"])(
-    "ne montre jamais le preneur d'un bail : %s",
-    (holder) => {
-      const analysis = buildOccupancyAnalysis({
-        ...cleanSale,
-        occupancy_status: null,
-        description: `Bail d'habitation du 1er mars 2020 au profit de ${holder}.`,
-      });
-      expect(analysis.status).toBe("rented");
-      expect(JSON.stringify(analysis)).not.toMatch(/exemple|modele/i);
-      expect(analysis.evidence.map((item) => item.excerpt)).toContain(
-        "Bail d'habitation du 1er mars 2020 au profit d'un locataire",
-      );
-    },
-  );
+  it.each([
+    "Bail commercial au profit de la SARL EXEMPLE, loyer annuel de 12 000 €.",
+    "Le bien est loué suivant bail avec droit de préemption au profit de la commune, loyer 500 €.",
+  ])("montre la phrase entière d'un bail : %s", (description) => {
+    const analysis = buildOccupancyAnalysis({ ...cleanSale, occupancy_status: null, description });
+    expect(analysis.status).toBe("rented");
+    expect(analysis.evidence.map((item) => item.excerpt)).toContain(description);
+  });
+
+  // Phrases communes avec la collecte, lues aussi par `tests/test_occupancy_statements.py`, qui vérifie que
+  // chaque statut différent est expliqué.
+  const shared = JSON.parse(
+    readFileSync(
+      path.join(
+        process.cwd(),
+        "services/data-pipeline/tests/fixtures/occupancy_statement_cases.json",
+      ),
+      "utf8",
+    ),
+  ) as { cases: { text: string; site: string }[] };
+  it.each(shared.cases)("lit la phrase commune « $text » : $site", ({ text, site }) => {
+    const sale = { ...cleanSale, occupancy_status: "unknown", description: text };
+    expect(buildOccupancyAnalysis(sale).status).toBe(site);
+  });
 
   // Statut inconnu, texte seul. Chaque règle a ses phrases : ce qui est nié, supposé ou général n'est pas
   // un constat ; ce qui est affirmé reste lu ; deux lots donnent deux constats.
@@ -809,71 +829,25 @@ describe("occupation analysis", () => {
     // « libre » nié : le bien est occupé, sans que l'on sache par qui
     ["Les lieux ne sont pas libres de toute occupation.", "occupied"],
     ["Les lieux ne sont pas libres.", "occupied"],
-    ["Le bien n'est pas libre d'occupation.", "occupied"],
     ["Le bien ne sera pas libre de toute occupation au jour de la vente.", "occupied"],
     ["Bien non libre.", "occupied"],
     ["Le bien n'est pas inoccupé.", "occupied"],
     ["L'appartement est occupé et ne sera libre qu'après expulsion.", "occupied"],
-    ["Le bien n'est pas libre de toute location ou occupation.", "occupied"],
-    // « libre de location » nié : le bien est loué
-    ["Le bien n'est pas libre de location.", "rented"],
-    ["Les lieux ne sont plus libres de tout bail.", "rented"],
-    ["Le logement est libre d'occupation mais n'est pas libre de location.", "conflicting"],
-    ["Si le bien n'est pas libre de location, l'acquéreur reprendra le bail.", "to_confirm"],
-    ["Le bien n'était pas libre de location en 2019.", "to_confirm"],
-    ["L'appartement voisin n'est pas libre de location.", "to_confirm"],
-    ["Le parking n'est pas libre de location.", "to_confirm"],
     // le champ dit qui occupe, ou autre chose du propriétaire
-    ["Occupation : par le propriétaire", "occupied"],
-    ["Occupation : propriétaire", "occupied"],
-    ["Statut d'occupation : débiteurs saisis.", "occupied"],
     ["Occupation : par le propriétaire voisin", "to_confirm"],
-    ["Occupation : propriétaire à contacter", "to_confirm"],
-    ["Occupation : propriétaire non occupant", "to_confirm"],
-    ["Indemnité d'occupation : propriétaire", "to_confirm"],
     // le débiteur vit sur place, ou « demeure » dit autre chose
-    ["Le débiteur demeure sur place.", "occupied"],
-    ["Les débiteurs demeurent toujours dans les lieux.", "occupied"],
-    ["Le débiteur ne demeure plus sur place.", "to_confirm"],
     ["Le débiteur demeurait sur place.", "to_confirm"],
-    ["Le débiteur demeurerait sur place.", "to_confirm"],
     ["Si le débiteur demeure sur place, il devra une indemnité.", "to_confirm"],
-    ["Le propriétaire voisin demeure sur place.", "to_confirm"],
-    ["Le débiteur demeure redevable des charges.", "to_confirm"],
     // bail au profit de quelqu'un : en cours, ou fini, projeté, supposé, d'un autre bien
     ["Bail d'habitation au profit d'un tiers.", "rented"],
     ["Un bail d'habitation a été consenti le 1er mars 2020 au profit d'un tiers.", "rented"],
-    ["Aucun bail d'habitation au profit d'un tiers.", "to_confirm"],
     ["Ancien bail d'habitation au profit d'un tiers.", "to_confirm"],
-    ["Bail d'habitation au profit d'un tiers. Ce bail a été résilié.", "to_confirm"],
     ["Projet de bail d'habitation au profit d'un tiers.", "to_confirm"],
-    ["Le bien était loué à un tiers, le bail est résilié.", "to_confirm"],
-    ["Le contrat de location est résilié, moyennant un loyer mensuel de 500 euros.", "to_confirm"],
-    ["Le bien est loué suivant bail résilié.", "to_confirm"],
-    ["Loué suivant bail commercial expiré le 30 juin 2023.", "to_confirm"],
-    ["Projet de bail commercial en cours de négociation.", "to_confirm"],
-    ["Le garage est loué.", "to_confirm"],
-    ["Le bien est loué à ce jour.", "rented"],
-    ["Le bien est loué, le locataire a donné congé pour le 30 juin.", "rented"],
-    ["Le bail expire le 30 juin 2028, le bien est loué.", "rented"],
-    ["Le bien est actuellement loué, l'ancien bail ayant expiré.", "rented"],
-    ["Appartement voisin de la gare, loué à un tiers.", "rented"],
-    ["Un parking loué.", "rented"],
-    ["La maison voisine est louée et le bien est loué.", "rented"],
     // occupant parti, ou qui y vit encore
-    ["Le débiteur ne réside plus dans les lieux.", "to_confirm"],
-    ["Le débiteur n'habite plus les lieux.", "to_confirm"],
-    ["Le propriétaire n'y habite plus.", "to_confirm"],
     ["La partie saisie n'occupe plus le bien.", "to_confirm"],
-    ["Le débiteur réside dans les lieux.", "occupied"],
     ["Le débiteur n'occupe plus que l'étage.", "occupied"],
-    ["Le débiteur ne travaille plus et réside dans les lieux.", "occupied"],
     // « libre » promis ou mis en doute
-    ["Le bien sera libre de location.", "to_confirm"],
     ["Il n'est pas certain que le bien soit libre de toute occupation.", "to_confirm"],
-    ["Le bien devrait être libre de toute occupation.", "to_confirm"],
-    ["Le bien est libre à la vente.", "free"],
-    ["Le bien sera vendu libre de toute occupation.", "free"],
     ["Si un bail d'habitation a été consenti au profit d'un tiers, il se poursuit.", "to_confirm"],
     [
       "L'appartement voisin fait l'objet d'un bail d'habitation au profit d'un tiers.",

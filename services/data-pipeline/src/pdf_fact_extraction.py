@@ -68,7 +68,7 @@ from src.pdf_tribunal import apply_pdf_tribunal
 from src.room_counts import extract_bedrooms_count_from_text, extract_rooms_count_from_text
 from src.sale_local_files import sale_storage_id
 from src.text_folding import strip_accents
-from src.text_property_facts import stated_energy_class_match
+from src.text_property_facts import dpe_class_match
 
 
 def enrich_sale_from_pdf_text(sale: AuctionSale, pdf_texts: list[dict[str, object]] | list[str]) -> AuctionSale:
@@ -864,7 +864,7 @@ def _extract_energy_diagnostics_with_evidence(text: str) -> dict[str, object] | 
             re.I,
         )
     )
-    dpe_match = _first_energy_class_match(
+    labelled_dpe = _first_energy_class_match(
         text,
         (
             # Direct ``DPE G`` is accepted only for an uppercase token. This
@@ -874,7 +874,8 @@ def _extract_energy_diagnostics_with_evidence(text: str) -> dict[str, object] | 
             r"\b(?:dpe|classe\s+energie|classe\s+energetique|performance\s+energetique)\s*(?::|=|-)\s*(?:classe\s*)?(?-i:([A-G]))\b",
             r"\bdiagnostic\s+de\s+performance\s+energetique[^.\n]{0,120}?\b(?:classe|etiquette)\s*(?:energie|energetique)?\s*(?::|=|-)?\s*(?-i:([A-G]))\b",
         ),
-    ) or stated_energy_class_match(text)
+    )
+    dpe_match = dpe_class_match(text, labelled_dpe)
     ges_match = _first_energy_class_match(
         text,
         (

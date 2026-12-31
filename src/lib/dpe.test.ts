@@ -179,6 +179,10 @@ describe("classe du bien ou règle générale", () => {
     "Le DPE de l'appartement voisin est de classe E.",
     "Appartement voisin : étiquette énergie E",
     "Les logements dont le DPE est de classe G sont interdits à la location.",
+    "Le locataire souhaite un DPE de classe C.",
+    "DPE de classe C obligatoire en 2034.",
+    "DPE C exigé en 2034.",
+    "DPE : D. DPE de classe E pour l'annexe.",
   ])("ne lit pas de classe dans « %s »", (text) => {
     expect(dpeClassFromText(text)).toBeNull();
   });
@@ -199,6 +203,8 @@ describe("classe du bien ou règle générale", () => {
     ["Logement DPE G, interdit à la location", "G"],
     ["Immeuble de 3 logements classe énergie E", "E"],
     ["Le DPE est de classe E.", "E"],
+    ["Le DPE est de classe E, C'est un logement ancien.", "E"],
+    ["DPE de classe E. Le locataire souhaite un DPE de classe C.", "E"],
     ["DPE en classe E, GES C", "E"],
     ["Étiquette énergie E et étiquette climat C", "E"],
     ["Étiquette énergétique : E", "E"],

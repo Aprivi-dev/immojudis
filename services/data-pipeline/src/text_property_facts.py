@@ -181,7 +181,7 @@ _STATED_ENERGY_CLASS = re.compile(
     r"\b(?:DPE\s+(?:est\s+)?(?:de|en)\s+classe|(?:[ée]tiquette|classe)\s+[ée]nerg(?:ie|[ée]tique)(?:\s+est)?)"
     r"\s*[:=-]?\s*(?:classe\s+)?(?-i:([A-G]))\b(?!['’])"
     # Une plage ou l'échelle entière (« F ou G », « A à G », « A B C »), une classe visée.
-    r"(?!\s*(?:[-,;/|]|et|ou|à)?\s*(?-i:[A-G])\b)(?!\s*,?\s*\(?(?:apr[èe]s|projet|vis[ée]e))",
+    r"(?!\s*(?:[-,;/|]|et|ou|à)?\s*(?-i:[A-G])\b(?!['’]))(?!\s*,?\s*\(?(?:apr[èe]s|projet|vis[ée]e))",
     re.IGNORECASE,
 )
 # Avant la classe, dans la même phrase : une classe visée, un autre bien, une règle sur tous les logements.
@@ -192,16 +192,35 @@ _OTHER_ENERGY_CLASS_BEFORE = re.compile(
 )
 
 
-def stated_energy_class_match(text: str) -> re.Match[str] | None:
-    """La classe DPE écrite en toutes lettres (« le DPE est de classe E », « étiquette énergie E ») ; aucune quand le
-    texte en donne deux différentes. Miroir : ``statedRatings`` (``src/lib/dpe.ts``)."""
+# Une classe souhaitée, ou obligatoire à une échéance, n'est pas celle du bien.
+_WISHED_CLASS_BEFORE = re.compile(r"\b(?:souhait|exige|impose)\w*[^.;\n]*$", re.IGNORECASE)
+_WISHED_CLASS_AFTER = re.compile(
+    r"\s*,?\s*(?:(?:est|sera|deviendra)\s+)?(?:obligatoire|exig[ée]|requis|impos[ée]|minim|d['’]ici)", re.IGNORECASE
+)
 
-    matches = [
+
+def _is_wished(match: re.Match[str]) -> bool:
+    text = match.string
+    return bool(
+        _WISHED_CLASS_BEFORE.search(text[max(0, match.start() - 120) : match.start()])
+        or _WISHED_CLASS_AFTER.match(text, match.end())
+    )
+
+
+def _stated_energy_classes(text: str) -> list[re.Match[str]]:
+    return [
         match
         for match in _STATED_ENERGY_CLASS.finditer(text)
         if not _OTHER_ENERGY_CLASS_BEFORE.search(text[max(0, match.start() - 120) : match.start()])
     ]
-    return matches[0] if len({match.group(1) for match in matches}) == 1 else None
+
+
+def dpe_class_match(text: str, labelled: re.Match[str] | None) -> re.Match[str] | None:
+    """La classe DPE du bien : ``labelled`` (« DPE : E ») ou celle écrite en toutes lettres (« le DPE est de classe E ») ;
+    aucune quand le texte en donne deux différentes. Miroir : ``dpeClassesInText`` (``src/lib/dpe.ts``)."""
+
+    matches = [match for match in (labelled, *_stated_energy_classes(text)) if match and not _is_wished(match)]
+    return matches[0] if len({match.group(1).upper() for match in matches}) == 1 else None
 
 
 def energy_class_match(text: str, patterns: tuple[str, ...]) -> re.Match[str] | None:

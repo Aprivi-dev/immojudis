@@ -1,5 +1,5 @@
 import { affirmed, normalizeText, splitSentences } from "@/lib/analysis-text";
-import { ANNEX_OR_EQUIPMENT, LEASE, NOW, PREMISES } from "@/lib/lease-mention";
+import { ANNEX, ANNEX_OR_EQUIPMENT, EQUIPMENT, LEASE, NOW, PREMISES } from "@/lib/lease-mention";
 
 /**
  * Ce qu'un texte (annonce, champ de la source, extrait de pièce) constate de l'occupation du bien vendu.
@@ -68,38 +68,113 @@ const FREE_OF_OCCUPATION = /\b(?:occupation|occupant)/;
 
 /** Le propriétaire du bien vendu, sous les noms que lui donne une saisie. */
 const OWNER = String.raw`(?:(?:co-?)?proprietaires?|(?:co-?)?indivisaires?|debit(?:eur|rice)s?|parties?\s+saisies?|saisie?s?|emprunteurs?|vendeurs?)(?:\s+saisie?s?)?`;
-// Location d'un autre bien (voisin, annexe) ou finie : mêmes règles que `_OTHER_RENTAL`, `_ENDED_LEASE`,
-// `_NO_LEASE_YET_OR_ANY_MORE` et `_RENTED_NOW` de `services/data-pipeline/src/occupancy_statements.py`.
+// --- Quel bien est loué, et par un bail en cours ? ---
+// Mêmes règles que « Quel bien est loué » de `services/data-pipeline/src/occupancy_statements.py` ; phrases
+// communes dans `services/data-pipeline/tests/fixtures/occupancy_statement_cases.json`.
 const ANY_LEASE = String.raw`(?:bail|baux|contrats?\s+de\s+(?:location|bail))`;
 const LET = String.raw`(?:louee?s?|donnee?s?\s+(?:a\s+bail|en\s+location)|${ANY_LEASE})\b(?:(?!\bet\b)[^.,;:]){0,60}`;
-const OTHER_RENTAL = new RegExp(
-  [
-    // « la maison voisine est louée » ; « voisine de la gare » situe le bien vendu.
-    String.raw`\bvoisine?s?(?:\s+(?!(?:d[eu]s?|d|et)\s)\S+){0,4}?\s+${LET}`,
-    // « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement.
-    String.raw`(?<!\b(?:et|avec|que)\s)\b(?:le|la|les)\s+(?:${ANNEX_OR_EQUIPMENT})(?:\s+(?!(?:et|ou)\b)\w+){0,2}?\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?(?:l\s+objet\s+d\s+un\s+)?${LET}`,
-    // « bail portant sur le garage », « bail du parking »
-    String.raw`\b${ANY_LEASE}\b(?:(?!\bloue)[^.,;:]){0,60}?\s(?:sur|concernant|relatif\s+(?:a|au|aux)|du|de\s+la|des)\s+(?:(?:le|la|les|l|une?|des)\s+)?(?:(?:\w+\s+)?voisine?s?|${ANNEX_OR_EQUIPMENT})\b(?!\s+(?:et|ou|d[eu]s?)\b)`,
-  ].join("|"),
-  "g",
+/** « bail portant sur le garage », « bail du parking ». */
+const leaseOn = (premises: string) =>
+  String.raw`\b${ANY_LEASE}\b(?:(?!\bloue)[^.,;:]){0,60}?\s(?:sur|concernant|relatif\s+(?:a|au|aux)|du|de\s+la|des)\s+(?:(?:le|la|les|l|une?|des)\s+)?${premises}\b(?!\s+(?:et|ou|d[eu]s?)\b)`;
+const NEIGHBOUR_RENTAL = globalPattern(
+  // « la maison voisine est louée » ; « voisine de la gare » situe le bien vendu.
+  String.raw`\bvoisine?s?(?:\s+(?!(?:d[eu]s?|d|et)\s)\S+){0,4}?\s+(?:(?:fait|font)\s+l\s+objet\s+d\s+un\s+)?${LET}|` +
+    leaseOn(String.raw`(?:\w+\s+)?voisine?s?`),
 );
+/** « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement. */
+const rentalOf = (things: string) =>
+  globalPattern(
+    String.raw`(?<!\b(?:et|avec|que)\s)\b(?:le|la|les)\s+(?:${things})(?:\s+(?!(?:et|ou)\b)\w+){0,2}?\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?(?:l\s+objet\s+d\s+un\s+)?${LET}|` +
+      leaseOn(`(?:${things})`),
+  );
+const ACCESSORY_RENTAL = rentalOf(ANNEX_OR_EQUIPMENT);
+/** Sans bien principal dans le texte, l'annexe est le bien vendu. */
+const EQUIPMENT_RENTAL = rentalOf(EQUIPMENT);
+const DWELLING = String.raw`(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)`;
+/** Ce qu'une annexe accompagne. « Garage dans un immeuble », « au sous-sol de l'immeuble » ne font que situer. */
+const MAIN_PREMISES = String.raw`(?:${DWELLING}|local|locaux|terrains?|parcelles?|bureaux|boutiques?|magasins?|hangars?|entrepots?|(?<!\b(?:dans\s+(?:une?|le|la|l)|de\s+l)\s)(?:immeubles?|batiments?))`;
+const MAIN_PREMISES_NAMED = new RegExp(String.raw`\b${MAIN_PREMISES}\b`);
+const SEPARATE_PREMISES = new RegExp(
+  String.raw`\b(?:${MAIN_PREMISES}|${ANNEX}|lots?|etages?|rez[\s-]de[\s-]chaussee|dependances?)\b`,
+);
+const DWELLING_NAMED = new RegExp(String.raw`\b${DWELLING}\b`);
+
+/** Le point de « M. X » ou de « 01.03.2020 » ne finit pas la phrase. */
+const IN_SENTENCE = String.raw`(?:[^.;]|\.(?=\d)|(?<=\bmm?)\.)`;
 /** Entre le bail et sa fin : ni négation, ni futur, ni loyer (« à terme échu »), ni autre bail. */
-const LEASE_TO_ITS_END = String.raw`(?:(?!\b(?:pas|non|ni|ne|n|jamais|sans|si|etre|ser(?:a|ont|ait|aient)|loyers?|terme|loue\w*|bail|baux|contrats?|precedent|en\s+cours)\b)[^.;]){0,100}?`;
-const ENDED_LEASE = new RegExp(
-  String.raw`(?:\bloue\w*\s+(?:suivant|selon|par|en\s+vertu\s+d\s+un)\s+)?\b${ANY_LEASE}\b${LEASE_TO_ITS_END}\b(?:resiliee?s?|echue?s?|caducs?|caduque|pris\s+fin|(?:a|ont|ayant|est|sont|etant|desormais)\s+expires?|` +
-    // « le bail expire le 30 juin » court encore ; « expiré » s'écrit « a expire » (`normalizeStatement`).
-    String.raw`expires?(?!\s+(?:le|la|au|en|dans|a|fin|bientot|prochainement|\d)))\b`,
-  "g",
+const LEASE_TO_ITS_END = String.raw`(?:(?!\b(?:pas|non|ni|ne|n|jamais|sans|si|etre|ser(?:a|ont|ait|aient)|loyers?|terme|loue\w*|bail|baux|contrats?|precedent|en\s+cours)\b)${IN_SENTENCE}){0,100}?`;
+/** Un bail dont le terme est passé mais qui est reconduit, renouvelé, prolongé ou se poursuit court encore. */
+const NOT_CONTINUED = String.raw`(?!(?:(?!\b(?:pas|non|ni|n|jamais|sans)\b)${IN_SENTENCE}){0,80}?\b(?:tacite|reconduit|renouvele|proroge|prolonge|poursui))`;
+/** La fin s'accorde avec le bail : « taxes échues » ou « loyers échus » n'en sont pas une. */
+const endedLease = (lease: string, plural: string) =>
+  String.raw`\b${lease}\b${LEASE_TO_ITS_END}\b(?:(?:resilie|caduc|caduque|declare${plural}\s+nul)${plural}\b|pris\s+fin\b|(?:echu${plural}|arrive${plural}\s+a\s+(?:son|leur)\s+terme|(?:a|ont|ayant|est|sont|etant|desormais)\s+(?:expire|termine)${plural}|` +
+  // « le bail expire le 30 juin » court encore ; « expiré » s'écrit « a expire » (`normalizeStatement`).
+  String.raw`expire(?!\s+(?:le|la|au|en|dans|a|fin|bientot|prochainement|\d)))\b${NOT_CONTINUED})`;
+const ENDED_LEASE = globalPattern(
+  `${endedLease(String.raw`(?:bail|contrat\s+de\s+(?:location|bail))`, "")}|${endedLease(String.raw`(?:baux|contrats\s+de\s+(?:location|bail))`, "s")}`,
 );
-const NO_LEASE_YET_OR_ANY_MORE = new RegExp(
-  String.raw`\b(?:anciens?|precedents?|(?:projets?|promesses?)\s+(?:de|d\s+un))\s+${ANY_LEASE}\b|\b(?:anciennement|precedemment|auparavant|autrefois|jadis)\s+louee?s?\b`,
-  "g",
+const MONTHS =
+  "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split(" ");
+const LEASE_UNTIL = globalPattern(
+  String.raw`\b${ANY_LEASE}\b${LEASE_TO_ITS_END}\b(?:jusqu\s+\w+|expirant\s+(?:le|en|au))\s+(?:\S+\s+){0,3}?(?:(?<month>${MONTHS.join("|")})\s+|\d{1,2}[/.](?<monthNumber>\d{1,2})[/.])?(?<year>(?:19|20)\d\d)\b${NOT_CONTINUED}`,
 );
-/** La phrase normalisée, où « expiré » ne se confond pas avec le présent « expire ». */
+/** « ancien bail …, moyennant un loyer de … » : le loyer est celui de l'ancien bail. */
+const NO_LEASE_YET_OR_ANY_MORE = globalPattern(
+  String.raw`\b(?:anciens?|precedents?|(?:projets?|promesses?)\s+(?:de|d\s+un))\s+${ANY_LEASE}\b(?:(?:(?!\b(?:loue|bail|baux))${IN_SENTENCE}){0,100}?\bloyers?\b(?:\s+(?!\d)\w+){0,2})?|\b(?:anciennement|precedemment|auparavant|autrefois|jadis)\s+louee?s?\b`,
+);
+/** Ce qui désigne le bail fini, entre « bail » et son verbe : rien (« ce bail »), « commercial », « du 3 mai 2019 ». */
+const LEASE_NAME = new RegExp(
+  String.raw`^${ANY_LEASE}(?:\s+(?:d\s+habitation|verbal|ecrit|meuble))?(?<business>\s+(?:commercia|professionnel|rura)\w+)?(?<name>(?:\s+(?!(?:a|ont|est|sont|ayant|etant|avait|avaient|cour\w+|jusqu|expirant|(?:resilie|echu|caduc|declare)\w*)\b)[^\s,;:]+){0,8})`,
+);
+/** La phrase normalisée, où « expiré » et « terminé » ne se confondent pas avec le présent (« expire », « se termine »). */
 const normalizeStatement = (sentence: string): string =>
-  normalizeText(sentence.replace(/(?<!\p{L})expirée?s?(?!\p{L})/giu, "a expire"));
-const withoutEndedLeases = (sentence: string): string =>
-  sentence.replace(NO_LEASE_YET_OR_ANY_MORE, " ").replace(ENDED_LEASE, " ");
+  normalizeText(sentence.replace(/(?<!\p{L})(?:expir|termin)és?(?!\p{L})/giu, "a $&"));
+
+/** `before` : la phrase jusqu'au bail. */
+type EndedLease = { before: string; business: boolean; name: string };
+/** Tient la place d'un bail fini. */
+const ENDED_MARK = "¤";
+
+function isPast({ groups }: RegExpMatchArray): boolean {
+  const { month, monthNumber, year } = groups ?? {};
+  const today = new Date();
+  const end = Number(year) * 12 + (month ? MONTHS.indexOf(month) : Number(monthNumber ?? 12) - 1);
+  return end < today.getFullYear() * 12 + today.getMonth();
+}
+
+/** La phrase où une marque remplace les baux finis, et le premier d'entre eux. */
+function withoutEndedLeases(sentence: string): { current: string; ended: EndedLease | null } {
+  const [first, ...others] = [
+    ...sentence.matchAll(ENDED_LEASE),
+    ...[...sentence.matchAll(LEASE_UNTIL)].filter(isPast),
+  ].sort((a, b) => a.index - b.index);
+  if (!first) return { current: sentence, ended: null };
+  const before = sentence.slice(0, first.index);
+  const { business, name } = LEASE_NAME.exec(first[0])?.groups ?? {};
+  let current = before;
+  let end = first.index;
+  for (const match of [first, ...others]) {
+    current += `${sentence.slice(end, match.index)} ${ENDED_MARK} `;
+    end = Math.max(end, match.index + match[0].length);
+  }
+  return {
+    current: current + sentence.slice(end),
+    ended: {
+      before,
+      business: Boolean(business),
+      name: name?.trim() ?? "",
+    },
+  };
+}
+
+/**
+ * Vrai si le bail fini est celui de la location que dit `rental`, écrite avant lui, et non celui d'un bien que nomme
+ * la phrase du bail (`own` ; dans la phrase de la location : la proposition du bail).
+ */
+function isLeaseOf({ before, business, name }: EndedLease, rental: string, own = before): boolean {
+  if (SEPARATE_PREMISES.test(own) || (business && DWELLING_NAMED.test(rental))) return false;
+  return !name || rental.includes(name.split(" ").at(-1) ?? "");
+}
 
 /** Tournures réécrites dans les mots que lisent les motifs. */
 const RESTATED: [RegExp, string][] = [
@@ -112,7 +187,7 @@ const RESTATED: [RegExp, string][] = [
   ],
   [
     new RegExp(
-      String.raw`\b(?=ne?\s)(?<!\b(?:${ANNEX_OR_EQUIPMENT})\b[^,]*)(?:ne|n)\s+(?:est|sont)\s+(?:pas|plus)\s+(?:(?:encore|actuellement)\s+)?libres?\s+(?!(?:\S+\s+){0,6}occup)de\s+(?:toute?s?\s+)?(?:locations?|locataires?|bail|baux)\b`,
+      String.raw`\b(?=ne?\s)(?<!\b(?:${ANNEX_OR_EQUIPMENT})\b[^,]{0,100})(?:ne|n)\s+(?:est|sont)\s+(?:pas|plus)\s+(?:(?:encore|actuellement)\s+)?libres?\s+(?!(?:\S+\s+){0,6}occup)de\s+(?:toute?s?\s+)?(?:locations?|locataires?|bail|baux)\b`,
     ),
     "est loue",
   ],
@@ -153,7 +228,7 @@ const FREE_DENIED = /^\s*:\s*(?:non|faux|0)\b/;
 /** « libre sauf le rez-de-chaussée occupé par… » : libre en partie seulement. */
 const FREE_EXCEPT =
   /^[^;]*\b(?:sauf|hormis|excepte|a\s+l\s+exception)\b[^;]*\b(?:occupee?s?|louee?s?)\b/;
-const ANNEX = new RegExp(String.raw`\b(?:${ANNEX_OR_EQUIPMENT})\b`);
+const ACCESSORY = new RegExp(String.raw`\b(?:${ANNEX_OR_EQUIPMENT})\b`);
 
 // --- Loué, occupé ---
 
@@ -185,20 +260,16 @@ const RENTED_PATTERNS = [
 
 /**
  * « Bail d'habitation du 1er mars 2020 au profit de… » : la sorte du bail est écrite, et rien d'autre que sa date ou
- * sa signature ne la sépare du preneur. Ne compte pas dans un texte qui dit un bail fini (`LEASE_OVER`).
+ * sa signature ne la sépare du preneur.
  */
-const LEASE_HOLDER = globalPattern(
-  String.raw`\b(?=bail\s)(?<!\b(?:voisine?s?|mitoyen\w*|${ANNEX_OR_EQUIPMENT})\b[^,]*)${LEASE}(?<!\bbail)(?:\s+a\s+ete)?(?:\s+(?:consenti|conclu|signe))?(?:\s+(?:en\s+date\s+)?(?:du|le)\s+\d\S*(?:\s+[a-z]+\s+\d{4})?)?\s+au\s+(?:profit|benefice)\s+d(?!.*\b(?:voisin|mitoyen|${ANNEX_OR_EQUIPMENT})\b)`,
-);
-const LEASE_OVER =
-  /\b(?:resili\w+|expir\w+|echue?s?|caduc\w*|conge|(?:a|ont)\s+(?:quitte|libere|pris\s+fin))\b/;
-
-/** Dans une phrase qui dit un bail fini, seule une location affirmée au présent compte encore. */
-const RENTED_NOW = [
-  String.raw`\b(?:est|sont|reste|restent|demeure|demeurent|actuellement|toujours|encore)\s+(?:(?!(?:pas|plus|ni)\b)\w+\s+){0,2}louee?s?\b`,
-  String.raw`\b${ANY_LEASE}\b[^.;,]{0,40}\ben\s+cours\b(?!\s+de\b)`,
-  String.raw`\bnouveau\s+(?:bail|locataire)\b`,
-].map(globalPattern);
+const LEASE_HOLDER = [
+  globalPattern(
+    String.raw`\b(?=bail\s)${LEASE}(?<!\bbail)(?:\s+a\s+ete)?(?:\s+(?:consenti|conclu|signe))?(?:\s+(?:en\s+date\s+)?(?:du|le)\s+\d\S*(?:\s+[a-z]+\s+\d{4})?)?\s+au\s+(?:profit|benefice)\s+d`,
+  ),
+];
+const OTHER_PREMISES = new RegExp(String.raw`\b(?:voisin\w*|mitoyen\w*|${ANNEX_OR_EQUIPMENT})\b`);
+/** Le preneur est parti ou s'en va : le bail à son profit ne suffit plus. */
+const HOLDER_LEAVING = /\b(?:conge|(?:a|ont)\s+(?:quitte|libere))\b/;
 
 /** Un texte qui n'est que la désignation d'un bail (« Bail commercial. »). */
 const LEASE_ONLY = new RegExp(String.raw`^${LEASE_DESIGNATION}\s*\.?$`);
@@ -550,7 +621,7 @@ function isAfterEventToCome(after: string): boolean {
 
 /** Vrai si « libre » ne parle que d'une annexe, et non du logement énuméré avec elle. */
 function isAnnexOnly(before: string, previous: () => string): boolean {
-  if (!ANNEX.test(before) || HAS_DWELLING.test(before)) return false;
+  if (!ACCESSORY.test(before) || HAS_DWELLING.test(before)) return false;
   if (ANNEX_SUBJECT.test(before)) return true;
   const listed = previous();
   return !HAS_DWELLING.test(listed) || STATED.test(listed);
@@ -642,7 +713,7 @@ function isAboutSale(before: string, after: string, listed: boolean, freeText: s
   const subject = [...before.matchAll(SUBJECT)].at(-1);
   if (!subject) return false;
   const between = before.slice(subject.index + subject[0].length);
-  if (NEW_SUBJECT.test(between) || ANNEX.test(between)) return false;
+  if (NEW_SUBJECT.test(between) || ACCESSORY.test(between)) return false;
   if (listed || NUMBERED_LOT.test(before)) return true;
   return (
     !/^(?:local|locaux|immeubles?|(?!lieux|ils|elles)\w+s)$/.test(subject[1]) ||
@@ -730,13 +801,19 @@ export function readOccupancy(value: string): OccupancyReading {
   const leaseDoubt = LEASE_DOUBT.test(text);
   // « ; » sépare deux propositions d'une même énumération (« Le studio est vacant ; l'autre est loué »).
   let list = 0;
+  const accessoryRental = MAIN_PREMISES_NAMED.test(text) ? ACCESSORY_RENTAL : EQUIPMENT_RENTAL;
   const sentences = splitLines(value).map((raw) => {
-    const sentence = restated(normalizeStatement(raw)).replace(OTHER_RENTAL, " ");
-    const current = withoutEndedLeases(sentence);
+    const sentence = restated(normalizeStatement(raw))
+      .replace(NEIGHBOUR_RENTAL, " ")
+      .replace(accessoryRental, " ")
+      // Sa fin n'est pas celle d'un autre bail.
+      .replace(NO_LEASE_YET_OR_ANY_MORE, " precedent ");
+    const { current, ended } = withoutEndedLeases(sentence);
     const read = {
       list,
       doubt: SENTENCE_DOUBT.test(sentence),
-      leaseEnded: current !== sentence,
+      sentence,
+      ended,
       clauses: clausesOf(current),
       freeText: "",
       mentioned: mentionsOccupation(sentence),
@@ -754,9 +831,21 @@ export function readOccupancy(value: string): OccupancyReading {
   const freeText = sentences.map((sentence) => sentence.freeText).join(" ");
   const freeLists = new Set(sentences.filter((s) => s.freeText).map((s) => s.list));
 
-  const rentedPatterns = strict
-    ? RENTED_CONTRADICTIONS
-    : [...RENTED_PATTERNS, ...(LEASE_OVER.test(text) ? [] : [LEASE_HOLDER])];
+  const rentedPatterns = strict ? RENTED_CONTRADICTIONS : RENTED_PATTERNS;
+  const readsHolder = !strict && !HOLDER_LEAVING.test(text);
+  /** Les baux dont une phrase suivante dit la fin : « Bail au profit d'un tiers. Ce bail a été résilié. » */
+  const endedLater = sentences.flatMap(({ ended }) => ended ?? []);
+  /** La proposition à partir de laquelle « loué » parle d'un bail fini : toute la phrase si c'est le même bail. */
+  const rentalEndsAt = ({ sentence, ended, clauses }: (typeof sentences)[number]): number => {
+    if (endedLater.some((lease) => isLeaseOf(lease, sentence))) return 0;
+    if (!ended) return clauses.length;
+    const end = clauses.findIndex(({ rest }) => rest.includes(ENDED_MARK));
+    const before = clauses.slice(0, Math.max(end, 0)).map(({ rest }) => rest);
+    const own = ended.before.slice(
+      Math.max(...[...",;.("].map((mark) => ended.before.lastIndexOf(mark))) + 1,
+    );
+    return isLeaseOf(ended, before.join(", "), own) ? 0 : before.length;
+  };
 
   let rented = LEASE_ONLY.test(text);
   let wasRented = false;
@@ -765,7 +854,10 @@ export function readOccupancy(value: string): OccupancyReading {
   let withoutLease = false;
   let evictionSignal = false;
   let reported = !isFree && sentences.some(({ mentioned }) => mentioned);
-  for (const { list, doubt, leaseEnded, clauses } of sentences) {
+  for (const sentence of sentences) {
+    const { list, doubt, ended, clauses } = sentence;
+    if (ended) endedLater.shift();
+    const rentalEnd = rentalEndsAt(sentence);
     clauses.forEach(({ notFree, freeDenied, rest }, index) => {
       if (freeDenied) reported = true;
       if (!OCCUPANT_TOPIC.test(rest) && !notFree) return;
@@ -788,7 +880,19 @@ export function readOccupancy(value: string): OccupancyReading {
         return false;
       };
 
-      const leased = states(rest, leaseEnded ? RENTED_NOW : rentedPatterns, constates);
+      const rental =
+        states(rest, rentedPatterns, constates) ||
+        (readsHolder &&
+          states(
+            rest,
+            LEASE_HOLDER,
+            (before, after) =>
+              !OTHER_PREMISES.test(before) &&
+              !OTHER_PREMISES.test(after) &&
+              constates(before, after),
+          ));
+      const leased = rental && index < rentalEnd;
+      if (rental && !leased) reported = true;
       if (leased) leaseSignal = true;
       // Un doute retient « Loué », pas un occupant déclaré : « se déclarant occupante ; bail non
       // produit » reste un indice « occupé ».

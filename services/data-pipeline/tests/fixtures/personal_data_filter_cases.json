@@ -601,6 +601,53 @@
       ]
     },
     {
+      "name": "bail au profit de, signature entre virgules",
+      "input": "Bail d'habitation, signé le 1er mars 2020, au profit de Pierre MARTIN.",
+      "expected": "Bail d'habitation, signé le 1er mars 2020, au profit d'un locataire.",
+      "absent": [
+        "Pierre",
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "baux au profit de deux personnes",
+      "input": "Baux d'habitation au profit de Pierre MARTIN et Marie DURAND.",
+      "expected": "Baux d'habitation au profit d'un locataire.",
+      "absent": [
+        "Pierre",
+        "MARTIN",
+        "Marie",
+        "DURAND"
+      ]
+    },
+    {
+      "name": "contrat de location au profit de",
+      "input": "Contrat de location au profit de Pierre MARTIN.",
+      "expected": "Contrat de location au profit d'un locataire.",
+      "absent": [
+        "Pierre",
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "retour à la ligne avant au profit de",
+      "input": "Bail d'habitation\nau profit de Pierre MARTIN.",
+      "expected": "Bail d'habitation\nau profit d'un locataire.",
+      "absent": [
+        "Pierre",
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "retour à la ligne après au profit de",
+      "input": "Bail d'habitation au profit de\nPierre MARTIN.",
+      "expected": "Bail d'habitation au profit d'un locataire.",
+      "absent": [
+        "Pierre",
+        "MARTIN"
+      ]
+    },
+    {
       "name": "loué à deux personnes en casse mixte",
       "input": "Lot 3 loué à Jean-Pierre Martin et Paul Durand.",
       "expected": "Lot 3 loué à un locataire.",
@@ -1894,6 +1941,14 @@
     {
       "name": "bail commercial au profit d'un nom qui peut être une enseigne",
       "input": "Bail commercial au profit de Pierre MARTIN."
+    },
+    {
+      "name": "baux commerciaux au profit d'un nom qui peut être une enseigne",
+      "input": "Baux commerciaux au profit de Pierre MARTIN."
+    },
+    {
+      "name": "bail et vente au profit d'une personne",
+      "input": "Bail résilié, vente au profit de Pierre MARTIN."
     },
     {
       "name": "bail au profit d'un avocat",

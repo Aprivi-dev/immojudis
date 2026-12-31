@@ -135,25 +135,16 @@ function evidenceFromOccupancyStatus(status: AuctionSale["occupancy_status"]): O
   ];
 }
 
-/** « Bail d'habitation au profit de… » : la suite nomme le preneur, l'extrait s'arrête avant. */
-const withoutLeaseHolder = (text: string): string =>
-  text.replace(
-    /(\bbail\b[^.;\n]{0,80}?\bau\s+(?:profit|bénéfice)\s+)d(?:e|u|es|['’]).*$/is,
-    "$1d'un locataire",
-  );
-
 function collectTextEvidence(readings: ReadCandidate[]): FoundItem<OccupancyEvidence>[] {
-  return readings.flatMap(({ candidate, reading }) => {
-    const text = withoutLeaseHolder(candidate.text);
-    const displayText = candidate.displayText && withoutLeaseHolder(candidate.displayText);
-    return reading.statuses.map((status) => ({
+  return readings.flatMap(({ candidate, reading }) =>
+    reading.statuses.map((status) => ({
       status,
       label: statusLabel(status),
-      excerpt: excerpt(text),
+      excerpt: excerpt(candidate.text),
       source: candidate.source,
-      shown: shownCandidate({ ...candidate, text, displayText }),
-    }));
-  });
+      shown: shownCandidate(candidate),
+    })),
+  );
 }
 
 /**

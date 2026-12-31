@@ -19,6 +19,8 @@ def _in_a_notice(text: str) -> object:
     "text",
     [
         "Le DPE est de classe E.",
+        "Le DPE est de classe E, C'est un logement ancien.",
+        "DPE de classe E. Le locataire souhaite un DPE de classe C.",
         "DPE en classe E, GES C",
         "Classe énergétique : E",
         "Étiquette énergie E et étiquette climat C",
@@ -47,6 +49,10 @@ def test_a_class_written_in_words_is_read(read, text: str) -> None:
         "Le DPE de l'appartement voisin est de classe E.",
         "Appartement voisin : étiquette énergie E",
         "Les logements dont le DPE est de classe G sont interdits à la location.",
+        "Le locataire souhaite un DPE de classe C.",
+        "DPE de classe C obligatoire en 2034.",
+        "DPE C exigé en 2034.",
+        "DPE : D. DPE de classe E pour l'annexe.",
     ],
 )
 def test_another_class_is_not_that_of_the_property(read, text: str) -> None:

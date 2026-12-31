@@ -234,7 +234,7 @@ const TITLE_RE = new RegExp(
 );
 
 const QUICK = new RegExp(
-  "occup|locataire|bail|requête|requete|appartenant|appartien|propriété|propriete|\\bné|demeur|domicili" +
+  "occup|locataire|bail|baux|contrats?\\s+de\\s+location|requête|requete|appartenant|appartien|propriété|propriete|\\bné|demeur|domicili" +
     "|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\\bnée|consort|hoir|héritier|heritier|succession|loué|loue" +
     "|d[ée]biteur|saisi|propri[ée]taire|vendeur|bailleur|cr[ée]ancier|poursuivant|d[ée]fendeur|demandeur" +
     "|requ[ée]rant|int[ée]ress|indivis|associ[ée]|famille|habit|contre|pr[ée]sence|repr[ée]sent" +
@@ -320,9 +320,13 @@ const LEASE = new RegExp(
 );
 // « bail d'habitation du 1er mars 2020 au profit de <nom> » ; pas un bail commercial ou professionnel : le preneur peut
 // être une enseigne qui porte un nom de personne.
+const SP_OR_NEW_LINE = `(?:${SP}*\\r?\\n${SP}*|${SP}+)`;
+const LEASE_WORD = `${SP}+(?!commercia|professionnel)[^\\s.,;:]+`;
 const LEASE_HOLDER = new RegExp(
-  `${NO_BEFORE}bail(?:${SP}+(?!commercial|professionnel)[^\\s.,;:]+){0,8}?${SP}+au${SP}+(?:profit|b[ée]n[ée]fice)` +
-    `(${SP}+(?:de${SP}+|d${APOS}))`,
+  `${NO_BEFORE}(?:bail|baux|contrats?${SP}+de${SP}+location)(?:${LEASE_WORD}){0,8}?` +
+    // « bail d'habitation, signé le 1er mars 2020, au profit de »
+    `(?:,${SP}+(?:sign[ée]|conclu|consenti|dat[ée])s?(?:${LEASE_WORD}){0,6}?,)?` +
+    `${SP_OR_NEW_LINE}au${SP}+(?:profit|b[ée]n[ée]fice)(${SP}+(?:de${SP_OR_NEW_LINE}|d${APOS}))`,
   "gi",
 );
 const OWNER_AT = new RegExp(`${NO_BEFORE}appartien(?:t|nent)|${NO_BEFORE}appartenant`, "gi");
