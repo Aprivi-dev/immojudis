@@ -8,7 +8,8 @@ from __future__ import annotations
 import pytest
 
 from src import municipality_location
-from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales, same_property_among
+from src.dedupe import merge_duplicate_sales, same_property_among
+from src.dedupe_streetless import merge_streetless_sales
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.text_folding import with_latin_letters
@@ -46,11 +47,10 @@ def _sale(source: str, number: int = 1, **fields: object) -> AuctionSale:
 
 
 def _sweep(*sales: AuctionSale) -> list[AuctionSale]:
-    """Le passage du balayage, avec ses restrictions."""
+    """Le passage du balayage."""
     return merge_duplicate_sales(
         [sale.model_copy(deep=True) for sale in sales],
-        strict_excluded_sources=SWEEP_STRICT_EXCLUDED_SOURCES,
-        strict_max_group=SWEEP_STRICT_MAX_GROUP,
+        then=merge_streetless_sales,
     )
 
 

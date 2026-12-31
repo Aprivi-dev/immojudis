@@ -46,7 +46,7 @@ from src.freshness import (
     record_source_checks,
     settle_source_change_without_documents,
 )
-from src.hearing_twin import whole_run
+from src.hearing_twin import merge_run_sales, whole_run
 from src.image_validation import warm_image_validations
 from src.information_sufficiency import (
     load_contact_blocklist,
@@ -549,7 +549,7 @@ def _normalize_and_deduplicate(run: _PipelineRun) -> None:
     run.timings["normalize_seconds"] = round(time.perf_counter() - started, 2)
     run.normalized_observations = normalized_observations
 
-    run.canonical_sales = merge_duplicate_sales(normalized_observations)
+    run.canonical_sales = merge_run_sales(normalized_observations, run.known_details)
     record_sale_decisions(run_id, run.canonical_sales, decision="normalized")
 
 
@@ -1372,6 +1372,7 @@ def publish_factual_batch(run_id: str, raws: list, known: dict, errors: dict) ->
         except Exception as exc:
             # No internal address in the message: same guarantee as in ``_normalize_and_deduplicate``.
             record_items(run_id, [raw], decision="normalization_failed", reason=str(exc)[:1000])
+    # Une autre annonce peut encore arriver : seule la fin de la collecte réunit deux sites (``merge_run_sales``).
     sales = merge_duplicate_sales(normalized)
     mark_past_sales(sales)
     admitted = admit_sales(sales, lambda group, **kw: record_sale_decisions(run_id, group, **kw))

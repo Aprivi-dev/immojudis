@@ -19,12 +19,11 @@ import httpx
 
 from src.config import write_step_summary
 from src.dedupe import (
-    SWEEP_STRICT_EXCLUDED_SOURCES,
-    SWEEP_STRICT_MAX_GROUP,
     merge_duplicate_sales,
     surface_for_comparison,
 )
 from src.dedupe_close_addresses import merge_close_addresses
+from src.dedupe_streetless import merge_streetless_sales
 from src.hearing_twin import merge_hearing_twins
 from src.models import AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
@@ -51,7 +50,6 @@ REASON_LABELS = {
     "address": "même adresse précise",
     "content_hash": "même contenu (hash)",
     "source_url": "même URL source",
-    "strict_key": "clé de repli stricte (même tribunal, même jour, même mise à prix, même bien), hors Vench / Petites Affiches",
     "streetless": "annonce sans voie rattachée à la vente qui a l'adresse (même tribunal, même audience, même commune, mise à prix à 1 % près)",
     "close_address": "adresses proches, même audience, même mise à prix, même type et même surface",
     "hearing_twin": "même tribunal, même jour, même mise à prix et même commune, sans rien qui les sépare",
@@ -252,8 +250,8 @@ def build_plan(
 ) -> DuplicateSweepPlan:
     """Fusionne en mémoire les lignes lues et en déduit les groupes à fusionner.
 
-    ``to_review`` : proposer aussi les paires aux adresses proches ou à l'audience identique, qui ne valent rien sans
-    relecture humaine.
+    ``to_review`` : proposer aussi les paires aux adresses proches, et celles de même audience qu'un doute sépare : elles
+    ne valent rien sans relecture humaine.
     """
     plan = DuplicateSweepPlan(
         scanned=len(sales),
@@ -265,20 +263,14 @@ def build_plan(
         return plan
     # Résumés pris avant la fusion : elle recopie dans la survivante les champs des lignes absorbées.
     summaries = {sale.source_url: _summary(sale) for sale in sales}
-    # Le balayage supprime les lignes secondaires : la preuve (adresse précise, identifiant d'annonce
-    # commun) d'abord ; la clé de repli stricte seulement hors Vench / Petites Affiches et hors d'un
-    # (jour, prix) partagé par plus de SWEEP_STRICT_MAX_GROUP annonces (lots distincts au même prix).
-    merged = merge_duplicate_sales(
-        sales,
-        strict_excluded_sources=SWEEP_STRICT_EXCLUDED_SOURCES,
-        strict_max_group=SWEEP_STRICT_MAX_GROUP,
-    )
+    merged = merge_duplicate_sales(sales, then=merge_streetless_sales)
     # Une lecture partielle peut cacher une autre vente de la même audience : la paire ne serait plus sûre.
     details: dict[str, str] = {}
-    if to_review and not truncated:
-        merged, address_gaps = merge_close_addresses(merged)
-        merged, reasons = merge_hearing_twins(merged)
-        details = {**address_gaps, **reasons}
+    if not truncated:
+        if to_review:
+            merged, details = merge_close_addresses(merged)
+        merged, reasons = merge_hearing_twins(merged, with_doubts=to_review)
+        details = {**details, **reasons}
     protected_urls = reviewed_aliases.protected_source_urls()
     # Seule une ligne lue est une ligne à supprimer. Une URL absorbée par un passage précédent reste dans les
     # source_urls de la survivante sans ligne propre : elle n'ouvre pas de groupe.

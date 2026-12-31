@@ -365,7 +365,7 @@ def catalogue_write_rejection(sale: AuctionSale, now=None) -> str | None:
 
 
 # Same keys as the database rule app_private.catalogue_quarantine_from_payload (tests/test_catalogue_quarantine_keys.py).
-_QUARANTINE_PAYLOAD_KEYS = ("publication_quarantine", "publication_identity_conflict", "source_identity_mismatch")
+QUARANTINE_PAYLOAD_KEYS = ("publication_quarantine", "publication_identity_conflict", "source_identity_mismatch")
 
 
 def publication_rejection(sale: AuctionSale, now=None) -> str | None:

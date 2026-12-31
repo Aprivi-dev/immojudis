@@ -90,12 +90,35 @@ def sale_lot_numbers_named(text: str) -> set[int]:
     folded = fold(text)
     numbers: set[int] = set()
     for match in [*_LOT_NUMBERS.finditer(folded), *_LOT_ORDINAL.finditer(folded)]:
-        before = folded[max(0, match.start() - CO_OWNERSHIP_LOT_WINDOW_CHARS) : match.start()]
-        after = folded[match.end() : match.end() + CO_OWNERSHIP_LOT_WINDOW_CHARS]
-        if _CO_OWNERSHIP_LOT_CONTEXT.search(before) or _CO_OWNERSHIP_LOT_CONTEXT.search(after):
-            continue
-        numbers |= lot_numbers_named(match.group())
+        if not _is_co_ownership_lot(match):
+            numbers |= lot_numbers_named(match.group())
     return numbers
+
+
+# Read in the original case and only before a punctuation mark or the end of a line: « lot a usage », « LOT A VENDRE » and
+# « lot N. 3 » name no letter.
+_LOT_LETTERS = re.compile(
+    r"\b(?i:lots?)[ ]+(?:(?i:n[°º]|no|num[ée]ro)[ ]*)?(?P<letters>[A-H](?:[ ]*(?:,|et|&)[ ]*[A-H])*)"
+    r"(?=[ ]*(?:$|[:;,.)]|[-–—](?!\d)))",
+    re.M,
+)
+
+
+def sale_lot_letters_named(text: str) -> set[str]:
+    """The lots of the sale that a text names with a capital letter, in lower case: « Lot A : », « Lots A et B »."""
+    return {
+        letter.lower()
+        for match in _LOT_LETTERS.finditer(text)
+        if not _is_co_ownership_lot(match)
+        for letter in re.findall(r"[A-H]", match["letters"])
+    }
+
+
+def _is_co_ownership_lot(match: re.Match[str]) -> bool:
+    text = match.string
+    before = text[max(0, match.start() - CO_OWNERSHIP_LOT_WINDOW_CHARS) : match.start()]
+    after = text[match.end() : match.end() + CO_OWNERSHIP_LOT_WINDOW_CHARS]
+    return any(_CO_OWNERSHIP_LOT_CONTEXT.search(fold(near)) for near in (before, after))
 
 
 def names_another_lot(quote: str, lot: SoldLot) -> bool:

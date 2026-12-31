@@ -36,7 +36,7 @@ from src.dedupe import (
 from src.french_dates import PARIS
 from src.freshness import invalidate_analysis, is_new_source_change
 from src.geocode import drop_precision_of_another_point
-from src.hearing_twin import find_twin, hearing_of, run_sales
+from src.hearing_twin import find_twin, hearing_of, is_page_read, run_sales
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
 from src.page_conflicts import (
@@ -723,7 +723,7 @@ def _is_kept_apart(connection, *sales: AuctionSale) -> bool:
 
 def _twin_from_another_site(connection, sale: AuctionSale, existing, sales, registry) -> AuctionSale | None:
     """La même vente, déjà publiée par un autre site (``src.hearing_twin``), pour une annonce dont la fiche a été lue."""
-    if not base_reads.was_reread(sale.raw_payload) or listing_minimum.detail_unread(sale):
+    if not is_page_read(sale):
         return None
     # Un alias relu n'est pas une vente à part : sa ligne canonique la représente.
     twin = find_twin(sale, [row for row in existing if registry.for_id(row.id) is None], sales)

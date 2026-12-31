@@ -19,13 +19,12 @@ connus des deux côtés : un seul écart écarte la paire. Aucune autre vente de
 from __future__ import annotations
 
 import re
-import unicodedata
 from datetime import date
 from itertools import combinations
 
 from src.cadastre_references import parse_cadastral_references
 from src.dedupe import (
-    _STRICT_SURFACE_TOLERANCE,
+    SURFACE_TOLERANCE,
     _choose_primary,
     _commune_address_keys,
     _distinct_shared_listings,
@@ -41,11 +40,12 @@ from src.dedupe import (
 )
 from src.dedupe_streetless import GENERIC_TYPES, UNKNOWN_COURTS, types_compatible
 from src.models import AuctionSale
+from src.named_home import names_another_home, sale_text
 from src.occupancy_statements import CERTAIN_STATUSES, OCCUPIED, same_occupancy_family
 from src.page_identity import NUMBER_SUFFIX, PLACE_NAMES, STREET_TYPES
 from src.sale_schedule import civil_day, has_known_time
 from src.source_withdrawal import sale_source_names
-from src.text_fact_scope import fold_aligned, select_unit_floor, unit_floor_claims
+from src.text_fact_scope import fold_aligned
 from src.text_folding import to_ascii
 
 CLOSE_ADDRESS_CONFIDENCE = "close_address"
@@ -236,10 +236,9 @@ def contradicts(first: AuctionSale, second: AuctionSale) -> bool:
             return True
     if _different_occupancy(first.occupancy_status, second.occupancy_status):
         return True
-    first_text, second_text = sale_text(first), sale_text(second)
-    first_floor, second_floor = unit_floor(first, first_text), unit_floor(second, second_text)
-    if None not in (first_floor, second_floor) and first_floor != second_floor:
+    if names_another_home(first, second):
         return True
+    first_text, second_text = sale_text(first), sale_text(second)
     first_places, second_places = named_places(first_text), named_places(second_text)
     if any(
         not (first_places[name] <= second_places[name] or second_places[name] <= first_places[name])
@@ -266,17 +265,6 @@ def _different_occupancy(first: str | None, second: str | None) -> bool:
     if first == second or first not in CERTAIN_STATUSES or second not in CERTAIN_STATUSES:
         return False
     return not (OCCUPIED in (first, second) and same_occupancy_family(first, second))
-
-
-def sale_text(sale: AuctionSale) -> str:
-    parts = (sale.title, sale.address, sale.description, sale.raw_text)
-    # Un titre « Appartement » suivi d'une adresse « 12 rue… » ne nomme pas l'appartement 12.
-    return unicodedata.normalize("NFC", "\n;\n".join(part for part in parts if part))
-
-
-def unit_floor(sale: AuctionSale, text: str) -> int | str | None:
-    claim = select_unit_floor(unit_floor_claims(text, sale.property_type))
-    return claim.value if claim else None
 
 
 def named_places(text: str) -> dict[str, set[str]]:
@@ -316,4 +304,4 @@ def _may_be(other: AuctionSale, sale: AuctionSale) -> bool:
     if not _same_locality_known_on_both_sides(other, sale) or not types_compatible(other, sale):
         return False
     surface, reference = surface_for_comparison(other), surface_for_comparison(sale)
-    return not surface or abs(surface - reference) / max(surface, reference) <= _STRICT_SURFACE_TOLERANCE
+    return not surface or abs(surface - reference) / max(surface, reference) <= SURFACE_TOLERANCE
