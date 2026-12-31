@@ -29,7 +29,7 @@ def names_another_home(first: AuctionSale, second: AuctionSale) -> bool:
     lots = [cited_lots(sale) - {ONLY_LOT} for sale in (first, second)]
     if all(lots) and lots[0].isdisjoint(lots[1]):
         return True
-    floors = [_floor(sale, sale_text(sale)) for sale in (first, second)]
+    floors = [unit_floor(sale, sale_text(sale)) for sale in (first, second)]
     return None not in floors and floors[0] != floors[1]
 
 
@@ -55,6 +55,6 @@ def sale_text(sale: AuctionSale) -> str:
     return unicodedata.normalize("NFC", "\n;\n".join(part for part in parts if part))
 
 
-def _floor(sale: AuctionSale, text: str) -> int | str | None:
+def unit_floor(sale: AuctionSale, text: str) -> int | str | None:
     claim = select_unit_floor(unit_floor_claims(text, sale.property_type))
     return claim.value if claim else None

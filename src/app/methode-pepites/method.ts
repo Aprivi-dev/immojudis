@@ -76,7 +76,7 @@ export function pepiteV2EffectiveClause(date: string | null = PEPITE_V2_EFFECTIV
  * Date d'entrée en vigueur de la règle `pepite-v1.3`, écrite en toutes lettres, À RENSEIGNER
  * À LA MISE EN PRODUCTION de la règle. Tant qu'elle est `null`, la page n'écrit pas de date.
  */
-export const PEPITE_V1_3_EFFECTIVE_DATE: string | null = null;
+export const PEPITE_V1_3_EFFECTIVE_DATE: string | null = "1er janvier 2027";
 
 export function pepiteV13EffectiveClause(date: string | null = PEPITE_V1_3_EFFECTIVE_DATE): string {
   return date ? ` (en vigueur le ${date})` : "";

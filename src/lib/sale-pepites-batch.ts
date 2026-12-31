@@ -755,7 +755,7 @@ async function runPass({
 
   // Règles v2 et v2.1 : le verdict d'inondation de chaque vente, lu dans la table privée (aucun appel réseau).
   const v2 = pepiteRuleCapabilities(versions.rule).flood;
-  // Règles v1.2 et v2.1 : DPE, marché local, pièces lues et loyer de référence (badges), lus par lot de ventes.
+  // Règles v1.2, v2.1 et suivantes : DPE, marché local, pièces lues et loyer de référence (badges), lus par lot de ventes.
   const readsV12 = readsPepiteV12Data(versions.rule);
   const rentSession = readsV12 ? createRentLookupSession() : null;
   let flood: {
