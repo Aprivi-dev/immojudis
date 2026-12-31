@@ -580,6 +580,7 @@ function referralSummary(state: ManagementState) {
     emailDelivery: null,
     assignedAt: "2026-09-19T09:00:00.000Z",
     sentAt: state.referralStatus === "sent_to_lawyer" ? "2026-09-19T10:00:00.000Z" : null,
+    previousDeliveries: [],
     respondedAt: null,
     createdAt: "2026-09-19T08:00:00.000Z",
     updatedAt: "2026-09-19T10:00:00.000Z",
