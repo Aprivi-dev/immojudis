@@ -283,7 +283,7 @@ export function buildReportSnapshot({
   /**
    * How the sale was reached: the offer, or the unlock of this sale. Through an unlock, every section
    * of the report is open, and the sale is read without what an unlock never opens (score and its
-   * factors, risks, sources: `unlockedSaleProjection`), whatever the caller passed.
+   * factors, sources: `unlockedSaleProjection`), whatever the caller passed.
    */
   door?: SaleFeatureDoor;
 }) {

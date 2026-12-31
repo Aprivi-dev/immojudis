@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import {
   checkFactRegistryInvariants,
@@ -852,12 +853,12 @@ if (
   failures.push("v_auction_sales_unlocked is not limited to the sales the caller unlocked");
 } else if (
   /null::double precision as investment_score/i.test(unlockedView) === false ||
-  /'\[\]'::jsonb as risks/i.test(unlockedView) === false ||
+  /app_private\.risks_without_listing_source\(r\.risks\) as risks,/i.test(unlockedView) === false ||
   /null::text as source_url/i.test(unlockedView) === false ||
   /\braw_payload\s*,|\bs\.raw_payload\s+as\b|\bs\.observations\s+as\b/i.test(unlockedView)
 ) {
   failures.push(
-    "v_auction_sales_unlocked leaks the score, the risks, the source url or the raw payload",
+    "v_auction_sales_unlocked leaks the score, the listing source of the risks, the source url or the raw payload",
   );
 }
 // The source blocks carry the page text, the listing urls (completeness evidence) and, as keys, the
@@ -1046,6 +1047,105 @@ if (!sourceChecksFunction) {
       "app_private.source_checks_without_listing_source(jsonb) is not closed to anon and open to authenticated and service_role",
     );
   }
+}
+// risks (20270105001700): an unlock opens the detected risks, never the listing they were read in. The three
+// functions are read in their LAST definition among all migrations, as the view is.
+const riskFunctionDefinitions = new Map(
+  [
+    "text_without_listing_source",
+    "risk_proof_without_listing_source",
+    "risks_without_listing_source",
+  ].map((name) => [
+    name,
+    [...migrationSources.keys()]
+      .flatMap((file) => [
+        ...withoutSqlComments(file).matchAll(
+          new RegExp(
+            `create\\s+(?:or\\s+replace\\s+)?function\\s+"?app_private"?\\."?${name}"?\\s*\\([\\s\\S]*?(\\$\\w*\\$)[\\s\\S]*?\\1[^;]*;`,
+            "gi",
+          ),
+        ),
+      ])
+      .at(-1)?.[0]
+      .replace(/\s+/g, " ") ?? "",
+  ]),
+);
+const riskProofSql = riskFunctionDefinitions.get("risk_proof_without_listing_source");
+const quotedWords = (list) => (list?.match(/'[^']*'/g) ?? []).join(" ").replaceAll("'", "");
+if (
+  quotedWords(/->> 'document_type' in \(([^)]*)\)/.exec(riskProofSql)?.[1]) !==
+    "annonce_vente bail cadastre cahier_conditions cahier_conditions_vente conditions_vente copropriete diagnostics diagnostics_techniques document other pdf procedure_saisie proces_verbal pv_descriptif pv_huissier pv_notaire titre_propriete urbanisme" ||
+  quotedWords(/entry\.key in \(([^)]*)\)/.exec(riskProofSql)?.[1]) !==
+    "confidence confidence_note decision document_context document_label document_type document_url excerpt fact matched_terms next_action page_number question reasoning risk_status source_kind source_status status updated_at verification_priority why_it_matters"
+) {
+  failures.push(
+    "risk_proof_without_listing_source: the piece types or the kept keys are not the closed lists",
+  );
+}
+if (riskProofSql.split("app_private.text_without_listing_source(").length !== 3) {
+  failures.push("risk_proof_without_listing_source does not clean the texts read in the listing");
+}
+if (
+  riskFunctionDefinitions
+    .get("risks_without_listing_source")
+    .split("app_private.risk_proof_without_listing_source(").length !== 4
+) {
+  failures.push(
+    "risks_without_listing_source does not pass evidence, evidence_json and each occurrence through risk_proof_without_listing_source",
+  );
+}
+// Whatever the checks above do not name: the text of the functions itself. A wanted change of the rule
+// changes this digest, with `risksWithoutListingSource` and the cases of supabase/tests/9993.
+if (
+  createHash("sha256")
+    .update([...riskFunctionDefinitions.values()].join("\n"))
+    .digest("hex") !== "f77a6ceb22554e765d3b1bab0083dba56f30b9c1183c306940485078a0a273c0"
+) {
+  failures.push(
+    "The functions that remove the listing source from the risks are not the reviewed ones",
+  );
+}
+for (const file of migrationSources.keys()) {
+  const sql = withoutSqlComments(file);
+  if (
+    /grant\s[^;]*\bfunctions?\s[^;]*(?:(?:text|risk_proof|risks)_without_listing_source|all\s+functions\s+in\s+schema\s+[^;]*app_private)[^;]*\sto\s(?:(?!\sto\s)[^;])*\b(?:anon|public)\b/i.test(
+      sql,
+    )
+  ) {
+    failures.push(`${file} opens the functions of the unlocked risks to anon`);
+  }
+  if (
+    /(?:alter|drop)\s+(?:function|routine)\s[^;]*(?:text|risk_proof|risks)_without_listing_source/i.test(
+      sql,
+    )
+  ) {
+    failures.push(`${file} alters or drops a function of the unlocked risks`);
+  }
+}
+for (const signature of [
+  "text_without_listing_source(text)",
+  "risk_proof_without_listing_source(jsonb)",
+  "risks_without_listing_source(jsonb)",
+]) {
+  const sql = withoutSqlComments("20270105001700_unlocked_sale_risks.sql");
+  const target = `on function app_private.${signature}`;
+  if (
+    !sql.includes(`revoke all ${target} from public, anon;`) ||
+    !sql.includes(`grant execute ${target} to authenticated, service_role;`)
+  ) {
+    failures.push(
+      `app_private.${signature} is not closed to anon and open to authenticated and service_role`,
+    );
+  }
+}
+// The view reads the risks once, for the projected column only.
+if (
+  unlockedView &&
+  ((unlockedView.match(/\br\b/g) ?? []).length !== 2 ||
+    (unlockedView.match(/\bauction_risks\b/gi) ?? []).length !== 1 ||
+    (unlockedView.match(/\bauction_risk_occurrences\b/gi) ?? []).length !== 1)
+) {
+  failures.push("v_auction_sales_unlocked reads the risks outside risks_without_listing_source");
 }
 const CHECKS_CALL =
   "app_private.source_checks_without_listing_source(s.raw_payload -> 'source_checks') as source_checks,";

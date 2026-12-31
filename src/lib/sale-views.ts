@@ -7,7 +7,8 @@ export const DETAIL_VIEW = "v_auction_sales_app";
 export const DISCOVERY_VIEW = "v_auction_sales_discovery";
 /**
  * The sales the signed-in account unlocked (« déblocage du compte gratuit »): the discovery columns
- * plus the listing facts the bid ceiling reads and the official documents. It lists nothing else.
+ * plus the listing facts the bid ceiling reads, the official documents and the detected risks. It lists
+ * nothing else.
  */
 export const UNLOCKED_VIEW = "v_auction_sales_unlocked";
 

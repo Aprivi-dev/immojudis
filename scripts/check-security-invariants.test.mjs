@@ -2561,3 +2561,88 @@ describe("invariants de sécurité : le score de complétude jamais publié par 
     );
   });
 });
+
+describe("invariants de sécurité : points détectés d'une vente débloquée, sans la source de l'annonce", () => {
+  const migration = readFileSync(
+    join(repo, "supabase/migrations/20270105001700_unlocked_sale_risks.sql"),
+    "utf8",
+  );
+  const PROOF = "app_private.risk_proof_without_listing_source";
+  const NOT_REVIEWED = "are not the reviewed ones";
+
+  it.each([
+    [
+      "evidence_json servi brut",
+      `${PROOF}(risk.value -> 'evidence_json')`,
+      "risk.value -> 'evidence_json'",
+      "does not pass evidence, evidence_json and each occurrence",
+    ],
+    [
+      "un relevé servi brut",
+      `${PROOF}(occurrence.value)`,
+      "occurrence.value",
+      "does not pass evidence, evidence_json and each occurrence",
+    ],
+    [
+      "evidence servi brut",
+      `'evidence', ${PROOF}(`,
+      "'evidence', risk.value -> 'evidence', 'x', (",
+      "does not pass evidence, evidence_json and each occurrence",
+    ],
+    [
+      "les textes ne sont plus nettoyés",
+      "app_private.text_without_listing_source(entry.value #>> '{}')",
+      "(entry.value #>> '{}')",
+      "does not clean the texts read in the listing",
+    ],
+    ["le nettoyage ne retire plus rien", "' ', 'gi'", "'\\&', 'gi'", NOT_REVIEWED],
+    ["toute ligne vaut une pièce", ") then kept.proof", ") or true then kept.proof", NOT_REVIEWED],
+    ["une clé de plus", "'decision', ", "'decision', 'detector', ", "are not the closed lists"],
+    [
+      "un type de plus",
+      "'document', 'other'",
+      "'document', 'listing', 'other'",
+      "are not the closed lists",
+    ],
+    [
+      "un droit donné à anon",
+      "app_private.risks_without_listing_source(jsonb) to authenticated, service_role;",
+      "app_private.risks_without_listing_source(jsonb) to authenticated, service_role, anon;",
+      "opens the functions of the unlocked risks to anon",
+    ],
+    [
+      "une colonne brute de plus",
+      "    as sale_conditions,",
+      "    as sale_conditions, r.risks as risks_raw,",
+      "reads the risks outside risks_without_listing_source",
+    ],
+  ])("refuse la migration altérée : %s", (_name, from, to, message) => {
+    expect(migration).toContain(from);
+    const result = runInvariants({
+      "99990101000000_unlocked_sale_risks.sql": migration.replace(from, () => to),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+  });
+
+  it.each(["risks", "risk_proof"])("refuse que %s soit redéfinie sans projection", (name) => {
+    const parameter = name === "risks" ? "p_risks" : "p_proof";
+    const result = runInvariants({
+      "99990101000000_raw.sql": `create or replace function app_private.${name}_without_listing_source(${parameter} jsonb)
+returns jsonb language sql immutable security invoker set search_path = '' as $f$ select ${parameter} $f$;
+`,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(NOT_REVIEWED);
+  });
+
+  it("refuse un droit donné à anon par une migration ultérieure", () => {
+    const result = runInvariants({
+      "99990101000000_grant.sql": `grant execute on function ${PROOF}(jsonb) to anon;\n`,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "99990101000000_grant.sql opens the functions of the unlocked risks to anon",
+    );
+  });
+});
