@@ -130,8 +130,8 @@ const LEASE_NAME = new RegExp(
 const normalizeStatement = (sentence: string): string =>
   normalizeText(sentence.replace(/(?<!\p{L})(?:expir|termin)és?(?!\p{L})/giu, "a $&"));
 
-/** `before` : la phrase jusqu'au bail. */
-type EndedLease = { before: string; business: boolean; name: string };
+/** `before` : la phrase jusqu'au bail ; `clause` : sa dernière proposition. */
+type EndedLease = { before: string; clause: string; business: boolean; name: string };
 /** Tient la place d'un bail fini. */
 const ENDED_MARK = "¤";
 
@@ -161,6 +161,7 @@ function withoutEndedLeases(sentence: string): { current: string; ended: EndedLe
     current: current + sentence.slice(end),
     ended: {
       before,
+      clause: before.slice(Math.max(...[...",;.("].map((mark) => before.lastIndexOf(mark))) + 1),
       business: Boolean(business),
       name: name?.trim() ?? "",
     },
@@ -169,9 +170,9 @@ function withoutEndedLeases(sentence: string): { current: string; ended: EndedLe
 
 /**
  * Vrai si le bail fini est celui de la location que dit `rental`, écrite avant lui, et non celui d'un bien que nomme
- * la phrase du bail (`own` ; dans la phrase de la location : la proposition du bail).
+ * `own` (la phrase du bail ; dans la phrase de la location, sa proposition).
  */
-function isLeaseOf({ before, business, name }: EndedLease, rental: string, own = before): boolean {
+function isLeaseOf({ business, name }: EndedLease, rental: string, own: string): boolean {
   if (SEPARATE_PREMISES.test(own) || (business && DWELLING_NAMED.test(rental))) return false;
   return !name || rental.includes(name.split(" ").at(-1) ?? "");
 }
@@ -792,6 +793,31 @@ function mentionsOccupation(sentence: string): boolean {
   return false;
 }
 
+/**
+ * Pour chaque phrase, la proposition à partir de laquelle « loué » parle d'un bail fini : la première si c'est le même
+ * bail, dans la phrase ou dans une phrase suivante (« Bail au profit d'un tiers. Ce bail a été résilié. »).
+ */
+function rentalEnds(
+  sentences: { sentence: string; ended: EndedLease | null; clauses: Clause[] }[],
+): number[] {
+  const endedLater: EndedLease[] = [];
+  return [...sentences]
+    .reverse()
+    .map(({ sentence, ended, clauses }) => {
+      const over = endedLater.some((lease) => isLeaseOf(lease, sentence, lease.before));
+      if (ended) endedLater.push(ended);
+      if (over) return 0;
+      if (!ended) return clauses.length;
+      const end = Math.max(
+        clauses.findIndex(({ rest }) => rest.includes(ENDED_MARK)),
+        0,
+      );
+      const rental = clauses.slice(0, end).map(({ rest }) => rest);
+      return isLeaseOf(ended, rental.join(", "), ended.clause) ? 0 : end;
+    })
+    .reverse();
+}
+
 const isPresence = (before: string, after: string): boolean =>
   !NOT_OCCUPANT.test(before) && !NOT_THIS_PRESENCE.test(after) && !isRule(before, after);
 
@@ -833,20 +859,6 @@ export function readOccupancy(value: string): OccupancyReading {
 
   const rentedPatterns = strict ? RENTED_CONTRADICTIONS : RENTED_PATTERNS;
   const readsHolder = !strict && !HOLDER_LEAVING.test(text);
-  /** Les baux dont une phrase suivante dit la fin : « Bail au profit d'un tiers. Ce bail a été résilié. » */
-  const endedLater = sentences.flatMap(({ ended }) => ended ?? []);
-  /** La proposition à partir de laquelle « loué » parle d'un bail fini : toute la phrase si c'est le même bail. */
-  const rentalEndsAt = ({ sentence, ended, clauses }: (typeof sentences)[number]): number => {
-    if (endedLater.some((lease) => isLeaseOf(lease, sentence))) return 0;
-    if (!ended) return clauses.length;
-    const end = clauses.findIndex(({ rest }) => rest.includes(ENDED_MARK));
-    const before = clauses.slice(0, Math.max(end, 0)).map(({ rest }) => rest);
-    const own = ended.before.slice(
-      Math.max(...[...",;.("].map((mark) => ended.before.lastIndexOf(mark))) + 1,
-    );
-    return isLeaseOf(ended, before.join(", "), own) ? 0 : before.length;
-  };
-
   let rented = LEASE_ONLY.test(text);
   let wasRented = false;
   let leaseSignal = rented;
@@ -854,10 +866,8 @@ export function readOccupancy(value: string): OccupancyReading {
   let withoutLease = false;
   let evictionSignal = false;
   let reported = !isFree && sentences.some(({ mentioned }) => mentioned);
-  for (const sentence of sentences) {
-    const { list, doubt, ended, clauses } = sentence;
-    if (ended) endedLater.shift();
-    const rentalEnd = rentalEndsAt(sentence);
+  const rentalEnd = rentalEnds(sentences);
+  for (const [position, { list, doubt, clauses }] of sentences.entries()) {
     clauses.forEach(({ notFree, freeDenied, rest }, index) => {
       if (freeDenied) reported = true;
       if (!OCCUPANT_TOPIC.test(rest) && !notFree) return;
@@ -891,7 +901,7 @@ export function readOccupancy(value: string): OccupancyReading {
               !OTHER_PREMISES.test(after) &&
               constates(before, after),
           ));
-      const leased = rental && index < rentalEnd;
+      const leased = rental && index < rentalEnd[position];
       if (rental && !leased) reported = true;
       if (leased) leaseSignal = true;
       // Un doute retient « Loué », pas un occupant déclaré : « se déclarant occupante ; bail non

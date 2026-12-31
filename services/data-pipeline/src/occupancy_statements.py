@@ -349,12 +349,10 @@ class _EndedLease:
     def clause_start(self) -> int:
         return max(self.before.rfind(mark) for mark in ",;.(") + 1
 
-    def is_the_one_of(self, rental: str, *, same_sentence: bool = False) -> bool:
+    def is_the_one_of(self, rental: str, own: str) -> bool:
         """Le bail fini est celui de la location que dit ``rental``, écrite avant lui, et non celui d'un bien que nomme
-        la phrase du bail (dans la phrase de la location : la proposition du bail)."""
-        if _SEPARATE_PREMISES.search(self.before, self.clause_start if same_sentence else 0):
-            return False
-        if self.business and _DWELLING_NAMED.search(rental):
+        ``own`` (la phrase du bail ; dans la phrase de la location, sa proposition)."""
+        if _SEPARATE_PREMISES.search(own) or (self.business and _DWELLING_NAMED.search(rental)):
             return False
         return not self.name or self.name.split()[-1] in rental
 
@@ -464,14 +462,14 @@ def _read_statement(sentence: str, *, annex_is_the_property: bool) -> tuple[Occu
     denied = bool(_RENTED_NEGATION.search(text))  # « aucun bail », « interdiction de mise en location »
     aside = False
     if not annex_is_the_property:
-        aside = any(not _is_ended(text, match) for match in _ANNEX_RENTAL.finditer(text))
+        aside = any(not _says_its_end(text, match) for match in _ANNEX_RENTAL.finditer(text))
         text = _ANNEX_RENTAL.sub(" ", text)
     # Après un bail fini, la phrase parle encore de lui ; avant, seulement si c'est le même bail.
     before_end = text
     text, ended = _without_ended_leases(text)
     if ended:
         before_end = before_end[: ended.clause_start]
-        if ended.is_the_one_of(before_end, same_sentence=True):
+        if ended.is_the_one_of(before_end, ended.before[ended.clause_start :]):
             before_end = ""
     found: dict[str, list[re.Match[str]]] = {}
     for status, patterns in _STATUS_PATTERNS:
@@ -505,7 +503,8 @@ def _read_statement(sentence: str, *, annex_is_the_property: bool) -> tuple[Occu
     return OccupancyReading(status, evidence, hedged=hedged, departure=departure, at_sale=at_sale), ended
 
 
-def _is_ended(text: str, rental: re.Match[str]) -> bool:
+def _says_its_end(text: str, rental: re.Match[str]) -> bool:
+    """« Le bail du garage est résilié » : le garage n'est plus loué."""
     ended = _ENDED_LEASE.search(text, rental.start(), rental.end() + 100)
     return ended is not None and ended.start() < rental.end()
 
@@ -553,7 +552,7 @@ def read_occupancy_statements(*texts: object) -> list[OccupancyReading]:
             if reading and reading.status == RENTED and ended_later:
                 # « Bail d'habitation au profit d'un tiers. Ce bail a été résilié. »
                 rental = fold(sentence)
-                aside = reading.aside or any(lease.is_the_one_of(rental) for lease in ended_later)
+                aside = reading.aside or any(lease.is_the_one_of(rental, lease.before) for lease in ended_later)
                 reading = replace(reading, aside=aside)
             if reading:
                 read.append(reading)
