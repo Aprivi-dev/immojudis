@@ -462,6 +462,7 @@ describe("buildPepiteInput", () => {
     const v12 = {
       dpeDiagnostics: [],
       listingDpeClass: null,
+      extractedDpeClass: null,
       marketAggregates: {},
       readingPoints: null,
       rent,

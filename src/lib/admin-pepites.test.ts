@@ -622,7 +622,7 @@ describe("getAdminPepites", () => {
     });
     expect(result.migrated).toBe(true);
     expect(result.mode).toBe("shadow");
-    expect(result.ruleVersion).toBe("pepite-v1.2");
+    expect(result.ruleVersion).toBe("pepite-v1.3");
     expect(result.counters.map((counter) => counter.venue)).toEqual([
       "tribunal",
       "notary",

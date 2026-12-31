@@ -1,7 +1,7 @@
 """P1-10 : « nan », « None »… ne doivent jamais être écrits comme du texte."""
 import pytest
 
-from src.dpe import text_value
+from src.dpe_match import text_value
 from src.models import AuctionSale
 from src.normalize import clean_text, normalize_sale
 from src.urban_planning import _clean_text as urban_clean_text

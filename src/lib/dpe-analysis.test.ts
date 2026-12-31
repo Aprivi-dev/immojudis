@@ -55,17 +55,9 @@ describe("DPE analysis", () => {
           establishedAt: "2025-05-10",
           validUntil: "2035-05-09",
           propertyType: "maison",
-          address: "10 Rue Exemple 33000 Bordeaux",
-          city: "Bordeaux",
-          postalCode: "33000",
-          inseeCode: "33063",
-          department: "33",
           surfaceM2: 82.4,
           energyConsumptionKwhM2Year: 294.2,
           emissionsKgCo2M2Year: 42,
-          latitude: 44.8378,
-          longitude: -0.5792,
-          matchKind: "geo_distance",
           confidence: 0.92,
           sourceApi: "ADEME DPE Open Data",
         },
@@ -103,17 +95,9 @@ describe("DPE analysis", () => {
           establishedAt: "2025-05-10",
           validUntil: "2035-05-09",
           propertyType: "appartement",
-          address: "10 Rue Exemple 33000 Bordeaux",
-          city: "Bordeaux",
-          postalCode: "33000",
-          inseeCode: "33063",
-          department: "33",
           surfaceM2: 41,
           energyConsumptionKwhM2Year: 120,
           emissionsKgCo2M2Year: 12,
-          latitude: 44.8378,
-          longitude: -0.5792,
-          matchKind: "address",
           confidence: 0.95,
           sourceApi: "ADEME DPE Open Data",
         },
@@ -129,6 +113,42 @@ describe("DPE analysis", () => {
       notice: "L’annonce indique DPE F ; la base ADEME indique DPE C pour cette adresse.",
     });
     expect(analysis.evidence[0]).toMatchObject({ source: "Données source", excerpt: "DPE F" });
+  });
+
+  it("keeps the class written in the file before the ADEME one, and states the gap", () => {
+    const ademe = {
+      diagnosticNumber: "2133E0178774F",
+      dpeClass: "C" as const,
+      gesClass: "B" as const,
+      establishedAt: "2025-05-10",
+      validUntil: "2035-05-09",
+      propertyType: "appartement",
+      surfaceM2: 41,
+      energyConsumptionKwhM2Year: null,
+      emissionsKgCo2M2Year: null,
+      confidence: 0.8,
+      sourceApi: null,
+    };
+    const sale = {
+      ...EXAMPLE_SALE,
+      source_blocks: null,
+      documents_rich: [],
+      risks: [
+        {
+          risk_type: "energy",
+          risk_label: "Diagnostic énergétique",
+          severity: 2,
+          evidence: "Le DPE F est annexé au cahier.",
+        },
+      ],
+    };
+    expect(buildDpeAnalysis(sale, [ademe])).toMatchObject({
+      class: "F",
+      gesClass: null,
+      source: "risk_evidence",
+      diagnostic: null,
+      notice: "Le dossier indique DPE F ; la base ADEME indique DPE C pour cette adresse.",
+    });
   });
 
   it("builds a high-confidence analysis from structured DPE source data", () => {

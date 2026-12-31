@@ -128,7 +128,7 @@ renseignées, le démarrage d'un traitement qui écrit le catalogue échoue
 première écriture). La lecture des ventes connues, la reprise d'un run demandé
 (`--run-id`) et la clôture d'un run passent aussi par Postgres direct, sans repli
 REST. L'API REST service-role reste utilisée pour d'autres lectures, la création
-d'un run sans identifiant, sa progression, les files, le cadastre et le DPE. Seul
+d'un run sans identifiant, sa progression, les files et le cadastre. Seul
 le drapeau `probable_duplicate` (`src.probable_duplicates`) écrit encore
 `auction_sales` en REST, sous le verrou d'écriture du catalogue.
 
@@ -976,27 +976,32 @@ CADASTRE_TIMEOUT_SECONDS=10
 
 ## Enrichissement DPE ADEME
 
-Après le géocodage final, le pipeline peut interroger l'open data ADEME DPE
-logements existants par distance géographique (`geo_distance`) ou, à défaut de
-coordonnées, par recherche d'adresse. Les diagnostics normalisés sont écrits
-dans `auction_dpe_diagnostics` avec numéro DPE, classes DPE/GES, dates,
-surface, consommation, émissions, score BAN et payload ADEME. Cette table reste
-privée côté client ; l'explorateur DPE et les rapports y accèdent côté serveur
-via les API ImmoJudis plan-gatées.
+`python -m src.dpe` cherche le diagnostic d'une vente dans la base publique « DPE Logements existants (depuis juillet 2021) » de l'ADEME, à part de la collecte. Il est **éteint par défaut** (`DPE_ENRICH_ENABLED`). Le lanceur planifié
+l'exécute après la file d'enrichissement (`docs/operations/planification.md`).
 
-Variables utiles :
+La règle de correspondance est dans `src/dpe_match.py`. Elle retient un diagnostic, ou rien :
+
+- même numéro et même suffixe, même voie, même commune ou arrondissement, même code postal quand les deux sont connus ;
+  diagnostic ni expiré, ni remplacé ;
+- maison : seul diagnostic valide à cette adresse, surface à 10 % près quand les deux sont connues (confiance 0,9) ;
+- appartement : surface à 5 % près, étage, bâtiment, escalier et porte non contredits, et seul diagnostic d'appartement
+  dans ce cas (confiance 0,8) ; affiché, jamais lu par la règle des pépites ;
+- un diagnostic qui pourrait être à l'adresse (adresse absente, sans numéro, écrite autrement par le diagnostiqueur)
+  interdit de retenir l'autre, et n'est jamais retenu.
+
+`auction_sale_dpe` garde une ligne par vente : le résultat, la date du prochain essai et les champs utiles du seul
+diagnostic retenu. Ni diagnostic écarté, ni adresse, ni position, ni réponse brute. L'application lit la vue
+`auction_sale_dpe_matches`, qui ne rend que la version de règle en cours, un diagnostic non expiré, recherché depuis moins
+de 120 jours, et une vente non exclue. L'attente demandée par l'ADEME (429) est à part, dans `app_private.dpe_search_pause`.
+
+Un jeu déplacé, vidé, changé de structure ou figé depuis plus de 30 jours, une panne ou un 429 arrêtent le passage : ce
+n'est jamais compté comme « aucun diagnostic ».
 
 ```bash
-DPE_ENRICH_ENABLED=true
+DPE_ENRICH_ENABLED=false
 DPE_API_URL=https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines
-DPE_GEO_RADIUS_M=120
-DPE_MAX_RESULTS=5
 DPE_TIMEOUT_SECONDS=12
 ```
-
-L'API publique ADEME/Data Fair impose des limites d'appels ; gardez un rayon et
-un nombre de résultats raisonnables, et évitez les rafraîchissements massifs non
-nécessaires.
 
 ## Refresh DPE/cadastre à la demande
 
@@ -1008,7 +1013,7 @@ ciblée s'il n'y a pas de run global en attente.
 Scopes supportés :
 
 - `cadastre` : relance uniquement la jointure parcellaire de la vente.
-- `dpe` : relance uniquement la recherche ADEME DPE de la vente.
+- `dpe` : relance uniquement la recherche ADEME DPE de la vente (demande terminée en `failed` tant que `DPE_ENRICH_ENABLED` est éteint, ou quand l'ADEME ne répond pas).
 - `full` : relance cadastre puis DPE.
 
 Chaque demande est verrouillée en `running`, puis terminée en `completed` ou
@@ -1595,7 +1600,7 @@ GEOCODE_API_URL=https://data.geopf.fr/geocodage/search/
 GEOCODE_MIN_SCORE=0.45
 CADASTRE_ENRICH_ENABLED=true
 CADASTRE_API_URL=https://apicarto.ign.fr/api/cadastre/parcelle
-DPE_ENRICH_ENABLED=true
+DPE_ENRICH_ENABLED=false
 DPE_API_URL=https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines
 ENABLE_LICITOR_BENCHMARK=false
 LICITOR_MAX_PAGES=5
@@ -1606,8 +1611,7 @@ et plausibles pour le département de la vente. Les résultats BAN/Géoplateform
 acceptés ou rejetés sont conservés dans `raw_payload.geocode` avec le score,
 le libellé retourné, le type de résultat, le code commune et la décision
 `accepted`. L'enrichissement cadastre est ensuite sauté si la vente n'a pas de
-coordonnées. L'enrichissement DPE utilise les coordonnées quand elles existent,
-sinon une recherche textuelle d'adresse.
+coordonnées.
 
 ## Règle « minimum d'une annonce »
 

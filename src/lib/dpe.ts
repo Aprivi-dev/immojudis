@@ -23,17 +23,10 @@ export type StructuredDpeDiagnostic = {
   establishedAt: string | null;
   validUntil: string | null;
   propertyType: string | null;
-  address: string | null;
-  city: string | null;
-  postalCode: string | null;
-  inseeCode: string | null;
-  department: string | null;
   surfaceM2: number | null;
+  /** Non conservés en base ; seuls d'anciens rapports enregistrés en portent. */
   energyConsumptionKwhM2Year: number | null;
   emissionsKgCo2M2Year: number | null;
-  latitude: number | null;
-  longitude: number | null;
-  matchKind: string | null;
   confidence: number | null;
   sourceApi: string | null;
 };
@@ -51,36 +44,50 @@ const DPE_COLORS: Record<DpeClass, { background: string; foreground: string; bor
 const ADEME_DPE_NOTICE =
   "DPE rapproché par adresse (base ADEME) : il peut concerner un autre logement de l’immeuble.";
 
-function ademeDisagreementNotice(listingClass: DpeClass, ademeClass: DpeClass): string {
-  return `L’annonce indique DPE ${listingClass} ; la base ADEME indique DPE ${ademeClass} pour cette adresse.`;
+const SALE_CLASS_SUBJECTS = {
+  source_blocks: "L’annonce indique",
+  documents: "Les pièces indiquent",
+  text: "Le dossier indique",
+} as const;
+
+/** L'écart entre la classe donnée par la vente et celle de l'ADEME ; nul quand elles concordent. */
+export function ademeGapNotice(
+  saleSource: keyof typeof SALE_CLASS_SUBJECTS,
+  saleClass: DpeClass,
+  ademeClass: DpeClass | null | undefined,
+): string | null {
+  if (!ademeClass || ademeClass === saleClass) return null;
+  return `${SALE_CLASS_SUBJECTS[saleSource]} DPE ${saleClass} ; la base ADEME indique DPE ${ademeClass} pour cette adresse.`;
 }
 
 /**
  * Le DPE d'une vente : seule règle de priorité du site (fiche, liste, carte, filtres, alertes,
- * exports, rapport, explorateur DPE). La classe donnée par l'annonce passe avant le diagnostic
- * ADEME, rapproché par adresse : il peut décrire un autre logement de l'immeuble ou une adresse
- * voisine. L'ADEME ne sert que si l'annonce n'en donne pas, et la phrase `notice` le dit. Quand
- * les deux se contredisent, la classe de l'annonce est retenue et `notice` signale l'écart.
- * Seule exception : la règle pépite (`pepite-energy.ts`), qui garde son ordre décidé à part.
+ * exports, rapport, explorateur DPE, pépites). La classe donnée par l'annonce passe avant celle lue
+ * dans une pièce, et les deux avant le diagnostic ADEME, rapproché par adresse : il peut décrire un
+ * autre logement de l'immeuble. L'ADEME ne sert que si la vente n'en donne pas, et la phrase
+ * `notice` le dit. Quand elles se contredisent, la classe de la vente est retenue et `notice`
+ * signale l'écart. `piecesClass` : `piecesDpeClass`, donnée par les lecteurs qui ont accès aux pièces.
  */
 export function extractDpe(
   sale: Pick<AuctionSale, "source_blocks" | "documents_rich">,
   diagnostics: StructuredDpeDiagnostic[] = [],
+  piecesClass: DpeClass | null = null,
 ): DpeSummary {
-  const listingClass = dpeFromSourceBlocks(sale.source_blocks);
   const ademe = bestStructuredDpe(diagnostics);
   const ademeClass = ademe?.dpeClass ?? null;
+  const listingClass = dpeFromSourceBlocks(sale.source_blocks);
+  const saleClass = listingClass ?? piecesClass;
 
-  if (listingClass) {
-    const ademeAgrees = ademeClass === listingClass;
+  if (saleClass) {
+    const source = listingClass ? "source_blocks" : "documents";
     return {
-      class: listingClass,
-      label: `DPE ${listingClass}`,
-      source: "source_blocks",
+      class: saleClass,
+      label: `DPE ${saleClass}`,
+      source,
       // De classe différente, le diagnostic ADEME décrit sans doute un autre logement : ni son
       // numéro ni sa classe GES ne sont rattachés au bien.
-      diagnostic: ademeAgrees ? (ademe ?? null) : null,
-      notice: ademeClass && !ademeAgrees ? ademeDisagreementNotice(listingClass, ademeClass) : null,
+      diagnostic: ademeClass === saleClass ? (ademe ?? null) : null,
+      notice: ademeGapNotice(source, saleClass, ademeClass),
     };
   }
 
@@ -118,17 +125,9 @@ function normalizeStructuredDpeDiagnostics(
       establishedAt: cleanScalarText(diagnostic.establishedAt),
       validUntil: cleanScalarText(diagnostic.validUntil),
       propertyType: cleanScalarText(diagnostic.propertyType),
-      address: cleanScalarText(diagnostic.address),
-      city: cleanScalarText(diagnostic.city),
-      postalCode: cleanScalarText(diagnostic.postalCode),
-      inseeCode: cleanScalarText(diagnostic.inseeCode),
-      department: cleanScalarText(diagnostic.department),
       surfaceM2: positiveNumber(diagnostic.surfaceM2),
       energyConsumptionKwhM2Year: positiveNumber(diagnostic.energyConsumptionKwhM2Year),
       emissionsKgCo2M2Year: positiveNumber(diagnostic.emissionsKgCo2M2Year),
-      latitude: finiteNumber(diagnostic.latitude),
-      longitude: finiteNumber(diagnostic.longitude),
-      matchKind: cleanScalarText(diagnostic.matchKind),
       confidence: finiteNumber(diagnostic.confidence),
       sourceApi: cleanScalarText(diagnostic.sourceApi) ?? "ADEME DPE Open Data",
     }))
@@ -194,6 +193,11 @@ function statesHousingRule(before: string, after: string): boolean {
 
 /** A letter in prose is evidence only when explicitly attached to an energy rating. */
 export function dpeClassFromText(value: string): DpeClass | null {
+  const classes = dpeClassesInText(value);
+  return classes.size === 1 ? [...classes][0] : null;
+}
+
+function dpeClassesInText(value: string): Set<DpeClass> {
   const classes = new Set<DpeClass>();
   const pattern =
     /\b(?:DPE|classe\s+(?:énergie|energie|énergétique|energetique))\s*[:=-]?\s*(?:classe\s+)?([A-G])(?=$|[\s,;.()])/giu;
@@ -207,6 +211,29 @@ export function dpeClassFromText(value: string): DpeClass | null {
     if (/^\s+(?:confirmer|vérifier|verifier|rechercher|lire)\b/i.test(after)) continue;
     classes.add(match[1] as DpeClass);
   }
+  return classes;
+}
+
+/**
+ * La classe DPE que donnent les pièces d'une vente : seule réponse du site à cette question (fiche, rapport,
+ * explorateur DPE, pépites). Elle réunit la classe extraite d'un PDF par le pipeline
+ * (`raw_payload.pdf_energy_diagnostics.dpe_class`) et celles que cite la lecture des pièces. Deux classes différentes
+ * (deux logements, un ancien et un nouveau diagnostic) : aucune n'est retenue.
+ */
+export function piecesDpeClass({
+  extractedClass,
+  readingPoints,
+}: {
+  extractedClass: unknown;
+  readingPoints: readonly { title: string; explanation: string | null }[] | null;
+}): DpeClass | null {
+  const classes = dpeClassesInText(
+    (readingPoints ?? [])
+      .map(({ title, explanation }) => `${title}. ${explanation ?? ""}`)
+      .join("\n"),
+  );
+  const extracted = normalizeDpeClass(extractedClass);
+  if (extracted) classes.add(extracted);
   return classes.size === 1 ? [...classes][0] : null;
 }
 

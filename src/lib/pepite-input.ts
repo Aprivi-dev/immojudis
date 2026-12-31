@@ -11,7 +11,7 @@ import type { AuctionScenariosResponse } from "@/lib/auction-scenarios";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { evaluateBid } from "@/lib/bid-ceiling-engine";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
-import type { StructuredDpeDiagnostic } from "@/lib/dpe";
+import { piecesDpeClass, type StructuredDpeDiagnostic } from "@/lib/dpe";
 import type { FloodFacts } from "@/lib/flood-risk";
 import { sanitizeAuctionSaleForDisplay } from "@/lib/listing-data-cleanup";
 import { marketDiscountPct } from "@/lib/market-gap";
@@ -146,6 +146,8 @@ export type PepiteV12Source = {
   dpeDiagnostics: readonly StructuredDpeDiagnostic[];
   /** `raw_payload.source_energy_diagnostics.dpe_class` de la vente. */
   listingDpeClass: unknown;
+  /** `raw_payload.pdf_energy_diagnostics.dpe_class` de la vente : la classe extraite d'une pièce. */
+  extractedDpeClass: unknown;
   /** Agrégats DVF de la commune de la vente, par type de logement ; le type absent n'a pas d'agrégat. */
   marketAggregates: Readonly<Partial<Record<PepiteMarketPropertyType, PepiteMarketAggregate>>>;
   /** Points de la lecture des pièces ; `null` : aucune lecture. */
@@ -314,6 +316,11 @@ export function buildPepiteInput(
           energy: selectPepiteDpe({
             diagnostics: v12?.dpeDiagnostics ?? [],
             listingClass: v12?.listingDpeClass ?? null,
+            piecesClass: piecesDpeClass({
+              extractedClass: v12?.extractedDpeClass ?? null,
+              readingPoints: v12?.readingPoints ?? null,
+            }),
+            saleDpeFirst: capabilities.saleDpeFirst,
           }),
         }
       : {}),

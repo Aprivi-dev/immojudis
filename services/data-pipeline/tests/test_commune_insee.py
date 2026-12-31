@@ -221,9 +221,9 @@ class TestDifficultAddresses:
     def test_postal_code_75116_gives_the_16th_arrondissement_like_the_web(self, communes):
         sale = _sale(city="Paris", postal_code="75116", address="75116 Paris")
         assert resolve_sale_commune(sale)["arrondissement_insee"] == "75116"
-        assert commune_insee._arrondissement_from_postal_code("75056", "75116") == "75116"
-        assert commune_insee._arrondissement_from_postal_code("75056", "75016") == "75116"
-        assert commune_insee._arrondissement_from_postal_code("75056", "75017") == "75117"
+        assert commune_insee.arrondissement_from_postal_code("75056", "75116") == "75116"
+        assert commune_insee.arrondissement_from_postal_code("75056", "75016") == "75116"
+        assert commune_insee.arrondissement_from_postal_code("75056", "75017") == "75117"
 
 
 class TestGeocodedCodeCrossCheck:

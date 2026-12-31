@@ -33,7 +33,6 @@ FACT_FINGERPRINT_MODEL = "qwen/qwen3-7-plus"
 # Noms d'environnement que ``src.autonomous_runner`` pose pour le passage qu'il lance.
 AUTONOMOUS_RUN_ID_ENV = "PIPELINE_AUTONOMOUS_RUN_ID"
 CADASTRE_ENRICH_ENABLED_ENV = "CADASTRE_ENRICH_ENABLED"
-DPE_ENRICH_ENABLED_ENV = "DPE_ENRICH_ENABLED"
 # Clé de l'API Anthropic : le lanceur autonome ne la transmet qu'aux passages qui appellent Claude
 # (src.autonomous_runner, ``llm_key_env``).
 ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
@@ -375,13 +374,11 @@ def load_settings() -> dict[str, str | float | None]:
         "cadastre_source_ign": os.getenv("CADASTRE_SOURCE_IGN", "PCI"),
         "cadastre_max_parcels": max(1, int(os.getenv("CADASTRE_MAX_PARCELS", "4"))),
         "cadastre_timeout_seconds": float(os.getenv("CADASTRE_TIMEOUT_SECONDS", "10")),
-        "dpe_enrich_enabled": env_flag(DPE_ENRICH_ENABLED_ENV, True),
+        "dpe_enrich_enabled": env_flag("DPE_ENRICH_ENABLED", False),
         "dpe_api_url": os.getenv(
             "DPE_API_URL",
             "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines",
         ),
-        "dpe_geo_radius_m": max(10, int(os.getenv("DPE_GEO_RADIUS_M", "120"))),
-        "dpe_max_results": max(1, int(os.getenv("DPE_MAX_RESULTS", "5"))),
         "dpe_timeout_seconds": float(os.getenv("DPE_TIMEOUT_SECONDS", "12")),
         "llm_enabled": env_flag("LLM_ENABLED", True),
         "anthropic_text_model": (os.getenv("ANTHROPIC_TEXT_MODEL") or "").strip() or DEFAULT_ANTHROPIC_TEXT_MODEL,

@@ -4,6 +4,7 @@ import {
   dpeMatches,
   extractDpe,
   normalizeDpeClass,
+  piecesDpeClass,
   type DpeClass,
   type StructuredDpeDiagnostic,
 } from "@/lib/dpe";
@@ -73,17 +74,9 @@ describe("DPE helpers", () => {
       establishedAt: "2025-05-10",
       validUntil: "2035-05-09",
       propertyType: "maison",
-      address: "10 Rue Exemple 33000 Bordeaux",
-      city: "Bordeaux",
-      postalCode: "33000",
-      inseeCode: "33063",
-      department: "33",
       surfaceM2: 82.4,
       energyConsumptionKwhM2Year: 142,
       emissionsKgCo2M2Year: 18,
-      latitude: 44.8378,
-      longitude: -0.5792,
-      matchKind: "geo_distance",
       confidence: 0.91,
       sourceApi: "ADEME DPE Open Data",
     });
@@ -111,6 +104,19 @@ describe("DPE helpers", () => {
         notice:
           "DPE rapproché par adresse (base ADEME) : il peut concerner un autre logement de l’immeuble.",
       });
+    });
+
+    it("pièce : sa classe passe devant l’ADEME, après l’annonce, et l’écart est dit", () => {
+      const diagnostics = [ademeDiagnostic("C")];
+      expect(extractDpe(listing(null), diagnostics, "F")).toEqual({
+        class: "F",
+        label: "DPE F",
+        source: "documents",
+        diagnostic: null,
+        notice: "Les pièces indiquent DPE F ; la base ADEME indique DPE C pour cette adresse.",
+      });
+      expect(extractDpe(listing("E"), diagnostics, "F").class).toBe("E");
+      expect(extractDpe(listing(null), [], "F")).toMatchObject({ class: "F", notice: null });
     });
 
     it("concordants : la classe de l’annonce, complétée par le diagnostic ADEME", () => {
@@ -180,5 +186,21 @@ describe("classe du bien ou règle générale", () => {
     ["Immeuble de 3 logements classe énergie E", "E"],
   ])("« %s » : %s", (text, dpeClass) => {
     expect(dpeClassFromText(text)).toBe(dpeClass);
+  });
+});
+
+describe("piecesDpeClass : la classe que donnent les pièces", () => {
+  const point = (title: string, explanation: string | null = null) => ({ title, explanation });
+  it.each([
+    ["extraction seule", "D", null, "D"],
+    ["lecture seule", null, [point("Diagnostic", "Un DPE classe E est joint.")], "E"],
+    ["les deux concordent", "D", [point("DPE D"), point("Toiture")], "D"],
+    ["les deux se contredisent", "D", [point("DPE E")], null],
+    ["deux logements dans les pièces", null, [point("DPE D"), point("DPE F")], null],
+    ["une pièce qui en cite deux", "D", [point("DPE D", "Ancien DPE F.")], null],
+    ["valeur hors classe", "vierge", [point("Humidité")], null],
+    ["rien", undefined, null, null],
+  ])("%s", (_, extractedClass, readingPoints, expected) => {
+    expect(piecesDpeClass({ extractedClass, readingPoints })).toBe(expected);
   });
 });

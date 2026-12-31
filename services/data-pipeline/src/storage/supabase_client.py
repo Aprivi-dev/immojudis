@@ -737,33 +737,6 @@ def upsert_cadastre_parcels_to_supabase(rows: list[dict[str, object]]) -> int:
     return len(payload)
 
 
-def upsert_dpe_diagnostics_to_supabase(rows: list[dict[str, object]]) -> int:
-    settings = load_settings()
-    url = settings["supabase_url"]
-    key = settings["supabase_service_role_key"]
-    if not url or not key:
-        LOGGER.info("Supabase variables are missing; skipping DPE upsert")
-        return 0
-
-    now = datetime.now(UTC).isoformat()
-    payload = _deduplicate_conflict_rows([
-        _timestamped(dict(row), now)
-        for row in rows
-        if row.get("source_url") and row.get("diagnostic_number")
-    ], ("source_url", "diagnostic_number"))
-    if not payload:
-        return 0
-
-    _postgrest_upsert(
-        str(url),
-        str(key),
-        "auction_dpe_diagnostics",
-        payload,
-        on_conflict="source_url,diagnostic_number",
-    )
-    return len(payload)
-
-
 def _deduplicate_conflict_rows(
     rows: list[dict[str, object]], key_columns: tuple[str, ...],
 ) -> list[dict[str, object]]:

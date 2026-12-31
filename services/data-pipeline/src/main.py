@@ -30,7 +30,6 @@ from src.config import (
 from src.dedupe import merge_duplicate_sales
 from src.dedupe_candidates import report_duplicate_candidates
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
-from src.dpe import enrich_dpe_sales
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
 from src.enrichment.extract_structured import (
     LLMEnrichmentStats,
@@ -107,7 +106,6 @@ from src.storage.supabase_client import (
     restore_persisted_pdf_progress_for_sale,
     update_run_progress_in_supabase,
     upsert_cadastre_parcels_to_supabase,
-    upsert_dpe_diagnostics_to_supabase,
     upsert_observations_to_supabase,
     upsert_sales_to_supabase,
 )
@@ -236,7 +234,6 @@ class _PipelineRun:
     pdf_targets: list[AuctionSale] = field(default_factory=list)
     llm_targets: list[AuctionSale] = field(default_factory=list)
     cadastre_rows: list[dict[str, object]] = field(default_factory=list)
-    dpe_rows: list[dict[str, object]] = field(default_factory=list)
     heavy_enrich_skipped: int = 0
     # Admission, reports and publication.
     admission_rejected: list[AuctionSale] = field(default_factory=list)
@@ -253,7 +250,6 @@ class _PipelineRun:
     final_upserted: int = 0
     final_observations_upserted: int = 0
     cadastre_upserted: int = 0
-    dpe_upserted: int = 0
     supabase_cleaned_past: int = 0
     supabase_deleted_expired: int = 0
     outcome_bridge_scanned: int = 0
@@ -810,7 +806,7 @@ def _enrich_with_llm(run: _PipelineRun) -> None:
 
 
 def _finalize_enriched_sales(run: _PipelineRun) -> None:
-    """Stage 11, phase 3: final geocoding, tribunal, scoring, cadastre and DPE."""
+    """Stage 11, phase 3: final geocoding, tribunal, scoring, and cadastre."""
     options = run.options
     settings = run.settings
     errors = run.errors
@@ -832,12 +828,6 @@ def _finalize_enriched_sales(run: _PipelineRun) -> None:
         run.cadastre_rows = enrich_cadastre_sales(app_ready, settings=settings)
         timings["cadastre_seconds"] = round(time.perf_counter() - started, 2)
     timings["cadastre_rows"] = len(run.cadastre_rows)
-    run.dpe_rows = []
-    if options.upsert and app_ready and bool(settings.get("dpe_enrich_enabled", False)):
-        started = time.perf_counter()
-        run.dpe_rows = enrich_dpe_sales(app_ready, settings=settings)
-        timings["dpe_seconds"] = round(time.perf_counter() - started, 2)
-    timings["dpe_rows"] = len(run.dpe_rows)
     timings["enrich_wall_seconds"] = round(time.perf_counter() - run.enrich_started, 2)
     timings["enrich_pdf_workers"] = run.pdf_workers
     timings["enrich_llm_workers"] = run.llm_workers
@@ -865,7 +855,6 @@ def _apply_admission_and_reports(run: _PipelineRun) -> None:
     run.insufficient_summary = listing_minimum.summary()
     admitted_urls = {sale.source_url for sale in run.app_ready}
     run.cadastre_rows = [row for row in run.cadastre_rows if row.get("source_url") in admitted_urls]
-    run.dpe_rows = [row for row in run.dpe_rows if row.get("source_url") in admitted_urls]
     run.enriched = run.app_ready
     enriched = run.enriched
     run.lifecycle_stats.marked_past += mark_past_sales(enriched).marked_past
@@ -949,12 +938,6 @@ def _publish_run(run: _PipelineRun) -> None:
                     except Exception as exc:
                         LOGGER.exception("Cadastre Supabase upsert failed: %s", exc)
                         errors.setdefault("cadastre", []).append(str(exc))
-                if run.dpe_rows:
-                    try:
-                        run.dpe_upserted = upsert_dpe_diagnostics_to_supabase(run.dpe_rows)
-                    except Exception as exc:
-                        LOGGER.exception("DPE Supabase upsert failed: %s", exc)
-                        errors.setdefault("dpe", []).append(str(exc))
             run.upserted = max(run.early_upserted, run.final_upserted)
             run.observations_upserted = max(run.early_observations_upserted, run.final_observations_upserted)
             # Fail closed before every path below that can delete catalogue
@@ -988,7 +971,6 @@ def _publish_run(run: _PipelineRun) -> None:
                     "final_upserted": run.final_upserted,
                     "final_observations_upserted": run.final_observations_upserted,
                     "cadastre_upserted": run.cadastre_upserted,
-                    "dpe_upserted": run.dpe_upserted,
                     "outcome_bridge_scanned": run.outcome_bridge_scanned,
                     "outcome_bridge_created": run.outcome_bridge_created,
                     "outcome_bridge_reused": run.outcome_bridge_reused,
@@ -1036,7 +1018,6 @@ def _print_run_summary(run: _PipelineRun) -> None:
     print(f"- early_upserted: {run.early_upserted}")
     print(f"- final_upserted: {run.final_upserted}")
     print(f"- cadastre_upserted: {run.cadastre_upserted}")
-    print(f"- dpe_upserted: {run.dpe_upserted}")
     print(f"- outcome_bridge_scanned: {run.outcome_bridge_scanned}")
     print(f"- outcome_bridge_created: {run.outcome_bridge_created}")
     print(f"- outcome_bridge_reused: {run.outcome_bridge_reused}")

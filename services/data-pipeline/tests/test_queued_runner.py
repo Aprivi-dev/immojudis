@@ -194,11 +194,10 @@ def test_queued_runner_processes_data_refresh_when_no_full_run(monkeypatch, caps
     )
     monkeypatch.setattr(
         queued_runner,
-        "enrich_dpe_sales",
-        lambda sales, settings: calls.append(("dpe", sales[0].source_url)) or [{"source_url": sales[0].source_url}],
+        "search_dpe",
+        lambda settings, source_url: calls.append(("dpe", source_url)) or {"matched": 1},
     )
     monkeypatch.setattr(queued_runner, "upsert_cadastre_parcels_to_supabase", lambda rows: len(rows))
-    monkeypatch.setattr(queued_runner, "upsert_dpe_diagnostics_to_supabase", lambda rows: len(rows))
     monkeypatch.setattr(
         queued_runner,
         "finish_data_refresh_request_in_supabase",
@@ -222,13 +221,34 @@ def test_queued_runner_processes_data_refresh_when_no_full_run(monkeypatch, caps
                 "source_url": "https://example.test/sale",
                 "cadastre_rows": 1,
                 "cadastre_upserted": 1,
-                "dpe_rows": 1,
-                "dpe_upserted": 1,
+                "dpe": {"matched": 1},
             },
             None,
         )
     ]
     assert "Completed Immojudis data refresh: refresh-1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("search", [{"skipped": "DPE_ENRICH_ENABLED is off"}, {"calls": 1, "stopped": "unavailable"}])
+def test_a_dpe_request_without_a_search_is_not_completed(monkeypatch, search) -> None:
+    finished: list[tuple] = []
+    sale = normalize_sale({"source_name": "avoventes", "source_url": "https://example.test/sale"})
+    monkeypatch.setattr(queued_runner, "fetch_sale_for_data_refresh", lambda _: sale)
+    monkeypatch.setattr(queued_runner, "load_settings", dict)
+    monkeypatch.setattr(queued_runner, "enrich_cadastre_sales", lambda sales, settings: [])
+    monkeypatch.setattr(queued_runner, "upsert_cadastre_parcels_to_supabase", len)
+    monkeypatch.setattr(queued_runner, "search_dpe", lambda settings, source_url: search)
+    monkeypatch.setattr(queued_runner, "finish_data_refresh_request_in_supabase", lambda *args: finished.append(args))
+    for kind in ("dpe", "full"):
+        request = {"id": kind, "source_url": sale.source_url, "request_kind": kind}
+        assert queued_runner.run_data_refresh_request(request) == 0
+
+    reason = search.get("skipped") or search["stopped"]
+    assert [(args[1], args[3:]) for args in finished] == [
+        ("failed", (f"DPE search not done: {reason}",)),
+        ("completed", ()),
+    ]
+    assert finished[1][2]["dpe"] == search
 
 
 def test_enrichment_queue_runs_pdf_before_fact_extraction_and_completes_jobs(monkeypatch) -> None:

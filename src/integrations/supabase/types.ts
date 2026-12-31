@@ -3727,6 +3727,74 @@ export type Database = {
           },
         ];
       };
+      auction_sale_dpe: {
+        Row: {
+          address_number: string | null;
+          checked_at: string;
+          confidence: number | null;
+          dataset_updated_on: string | null;
+          diagnostic_number: string | null;
+          dpe_class: string | null;
+          established_at: string | null;
+          floor: string | null;
+          ges_class: string | null;
+          input_key: string;
+          next_check_at: string;
+          outcome: string;
+          property_type: string | null;
+          rule_version: string;
+          sale_id: string;
+          surface_m2: number | null;
+          valid_until: string | null;
+        };
+        Insert: {
+          address_number?: string | null;
+          checked_at?: string;
+          confidence?: number | null;
+          dataset_updated_on?: string | null;
+          diagnostic_number?: string | null;
+          dpe_class?: string | null;
+          established_at?: string | null;
+          floor?: string | null;
+          ges_class?: string | null;
+          input_key: string;
+          next_check_at: string;
+          outcome: string;
+          property_type?: string | null;
+          rule_version: string;
+          sale_id: string;
+          surface_m2?: number | null;
+          valid_until?: string | null;
+        };
+        Update: {
+          address_number?: string | null;
+          checked_at?: string;
+          confidence?: number | null;
+          dataset_updated_on?: string | null;
+          diagnostic_number?: string | null;
+          dpe_class?: string | null;
+          established_at?: string | null;
+          floor?: string | null;
+          ges_class?: string | null;
+          input_key?: string;
+          next_check_at?: string;
+          outcome?: string;
+          property_type?: string | null;
+          rule_version?: string;
+          sale_id?: string;
+          surface_m2?: number | null;
+          valid_until?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auction_sale_dpe_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       auction_sale_flood_risk: {
         Row: {
           attempted_at: string;
@@ -14387,6 +14455,24 @@ export type Database = {
       };
     };
     Views: {
+      auction_sale_dpe_matches: {
+        Row: {
+          address_number: string | null;
+          confidence: number | null;
+          dataset_updated_on: string | null;
+          diagnostic_number: string | null;
+          dpe_class: string | null;
+          established_at: string | null;
+          floor: string | null;
+          ges_class: string | null;
+          property_type: string | null;
+          sale_id: string | null;
+          source_url: string | null;
+          surface_m2: number | null;
+          valid_until: string | null;
+        };
+        Relationships: [];
+      };
       auction_sale_source_presence: {
         Row: {
           attempted_at: string | null;
@@ -17024,6 +17110,17 @@ export type Database = {
           page_number: number | null;
           received_on: string;
           value: string;
+        }[];
+      };
+      get_sale_dpe: {
+        Args: { p_sale_id: string };
+        Returns: {
+          address_number: string | null;
+          dataset_updated_on: string | null;
+          dpe_class: string | null;
+          established_at: string | null;
+          pieces_dpe_class: string | null;
+          surface_m2: number | null;
         }[];
       };
       get_sale_field_baselines: {

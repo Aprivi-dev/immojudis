@@ -28,7 +28,6 @@ from src.config import (
     ANTHROPIC_API_KEY_ENV,
     AUTONOMOUS_RUN_ID_ENV,
     CADASTRE_ENRICH_ENABLED_ENV,
-    DPE_ENRICH_ENABLED_ENV,
     SOURCE_NAMES,
     load_settings,
 )
@@ -745,6 +744,18 @@ def _run_pdf_photos(env: dict[str, str]) -> int:
     return _run_optional_pass('PDF photos', command, env=env, timeout=PDF_PHOTOS_BUDGET_SECONDS)
 
 
+DPE_SEARCH_BUDGET_SECONDS = 2 * 60
+
+
+def _run_dpe_search(env: dict[str, str]) -> int:
+    """Bounded search of the energy certificates in the ADEME public base (src.dpe), off unless DPE_ENRICH_ENABLED.
+
+    Ten sales and one minute per pass, a pause between requests; it never takes the catalogue writer lock. Optional like
+    the other passes: its exit code is reported in the run summary and never changes the run status.
+    """
+    return _run_optional_pass('DPE search', [sys.executable, '-m', 'src.dpe'], env=env, timeout=DPE_SEARCH_BUDGET_SECONDS)
+
+
 LICITOR_HISTORY_BUDGET_SECONDS = 330
 # Copie des lots pour les scénarios d'enchères, seule, quand le tick a épuisé son budget (60 s de SQL au plus).
 LICITOR_SNAPSHOT_ONLY_SECONDS = 90
@@ -813,14 +824,14 @@ QUEUED_LEASE_MARGIN_SECONDS = 5 * 60
 EXTERNAL_PASS_TRAFFIC_WAIT_SECONDS = 60
 # A worker pass shorter than this is mostly its finalization margin: the unit ends instead.
 ENRICHMENT_MIN_PASS_SECONDS = 5 * 60
-# Optional passes that contact an external host (attachments, Licitor history, BAN, the pieces read by Claude) keep
+# Optional passes that contact an external host (attachments, Licitor history, BAN, ADEME, the pieces read by Claude) keep
 # their daily volume of before the lane, about 17 a day (owner, 17/11/2026: not one more request per site): at most
 # once per unit, and only when no enrichment run that ran it finished in the last 24 h / 17. The document reading
 # (LLM only) runs every cycle.
 EXTERNAL_PASS_MIN_INTERVAL = timedelta(hours=24) / 17
 EXTERNAL_PASS_KEYS = frozenset({
     'document_backlog_exit_code', 'address_positions_exit_code', 'pdf_photos_exit_code', 'licitor_history_exit_code',
-    'document_vision_exit_code',
+    'document_vision_exit_code', 'dpe_search_exit_code',
 })
 
 
@@ -1119,6 +1130,7 @@ def _run_enrichment_cycle(env: dict[str, str], unit: EnrichmentUnit, *, db_url: 
             ('document_vision_exit_code', _run_document_vision, DOCUMENT_VISION_BUDGET_SECONDS),
             ('address_positions_exit_code', _run_address_positions, ADDRESS_POSITIONS_BUDGET_SECONDS),
             ('pdf_photos_exit_code', _run_pdf_photos, PDF_PHOTOS_BUDGET_SECONDS),
+            ('dpe_search_exit_code', _run_dpe_search, DPE_SEARCH_BUDGET_SECONDS),
         ]
     if not licitor_withdrawn:
         passes.append(('licitor_history_exit_code', _run_licitor_history_refresh,
@@ -1252,11 +1264,9 @@ def _execute_claimed(run_id: str, db_url: str, *, enrichment_lane: bool, prewait
         ENRICHMENT_BUDGET_SECONDS_ENV: str(ENRICHMENT_BUDGET_SECONDS),
         ENRICHMENT_MAX_JOBS_ENV: str(ENRICHMENT_MAX_JOBS),
         # Une unité planifiée a un budget de quelques minutes et saute déjà les traitements lourds
-        # (--no-heavy-enrichment, --no-llm) : elle ne fait pas non plus les appels à IGN Cadastre et
-        # ADEME DPE, dont l'API publique limite les appels (README, « Enrichissement DPE ADEME »).
-        # Ces enrichissements restent faits par la collecte complète lancée à la main (src.main).
+        # (--no-heavy-enrichment, --no-llm) : elle ne fait pas non plus les appels à IGN Cadastre, qui
+        # restent faits par la collecte complète lancée à la main (src.main).
         CADASTRE_ENRICH_ENABLED_ENV: 'false',
-        DPE_ENRICH_ENABLED_ENV: 'false',
         # A scheduled unit must not sit on the catalogue writer lock for
         # long (its budget is minutes); a busy catalogue fails the unit fast.
         LOCK_WAIT_ENV: '300',

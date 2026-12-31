@@ -29,6 +29,7 @@ import math
 import re
 from collections.abc import Iterable
 from difflib import SequenceMatcher
+from itertools import pairwise
 
 from src.text_folding import strip_accents
 
@@ -182,6 +183,8 @@ _LEADING_NUMBERS = re.compile(
     r"^\s*(?:n[°o]\s*)?\d+\s*(?:bis|ter|quater|[a-c]|d(?!\.?\s*\d))?\b(?:\s*(?:,|et|-|/|à|a)\s*\d+\s*(?:bis|ter|quater|[a-d])?\b)*[\s,.-]*",
     re.IGNORECASE,
 )
+_STREET_NUMBER = re.compile(r"(\d+)\s*(bis|ter|quater|[a-d])?\b")
+_NUMBER_LINKS = frozenset({"-", "et", "à", "a"})
 _POSTAL_CODE = re.compile(r"\b\d{5}\b")
 
 
@@ -267,12 +270,17 @@ def street_name_tokens(
     return segment_street_tokens(str(text), require_street_type=require_street_type)
 
 
-def segment_street_tokens(text: str, *, require_street_type: bool) -> frozenset[str] | None:
-    """``street_name_tokens`` pour un morceau d'une adresse déjà passée par ``clarify_street_names``."""
+def _segment_words(text: str, *, require_road_prefix: bool) -> list[str]:
+    """Mots de la voie d'un morceau d'adresse, sans numéro ni ce qui suit le code postal, abréviations développées."""
     segment = _POSTAL_CODE.split(text, maxsplit=1)[0]
     segment = _LEADING_NUMBERS.sub("", segment, count=1)
-    segment = _spell_out_road_number(segment.split(",", 1)[0], require_road_prefix=require_street_type)
-    words = _drop_rank_suffix(_words(segment))
+    segment = _spell_out_road_number(segment.split(",", 1)[0], require_road_prefix=require_road_prefix)
+    return _drop_rank_suffix(_words(segment))
+
+
+def segment_street_tokens(text: str, *, require_street_type: bool) -> frozenset[str] | None:
+    """``street_name_tokens`` pour un morceau d'une adresse déjà passée par ``clarify_street_names``."""
+    words = _segment_words(text, require_road_prefix=require_street_type)
     if require_street_type and not _starts_with_a_street(words):
         return None
     phrase = " ".join(words)
@@ -280,6 +288,42 @@ def segment_street_tokens(text: str, *, require_street_type: bool) -> frozenset[
     names = _NUMBERED_ROAD.sub(" ", phrase).split()
     tokens = roads | {word for word in names if word not in _STREET_TYPES and word not in _STOP_WORDS}
     return frozenset(tokens) or None
+
+
+def leading_street_numbers(text: str) -> frozenset[str]:
+    """Numéros de voie en tête du texte, avec leur suffixe : « 12-14 rue Hugo » -> ``{"12", "14"}``, « 10 Bis » -> ``{"10bis"}``.
+
+    Plusieurs numéros ne se lisent que reliés par « - », « et » ou « à » et croissants : « 5, 12 rue Hugo » et
+    « 12/2 rue Hugo » (un bâtiment, une boîte) ne disent pas lequel est celui de la voie, donc aucun n'est rendu.
+    """
+    match = _LEADING_NUMBERS.match(text)
+    if match is None:
+        return frozenset()
+    lead = match.group().lower()
+    found = list(_STREET_NUMBER.finditer(lead))
+    links = [lead[left.end() : right.start()].strip() for left, right in pairwise(found)]
+    values = [int(number.group(1)) for number in found]
+    if any(link not in _NUMBER_LINKS for link in links) or values != sorted(values):
+        return frozenset()
+    return frozenset(f"{int(number.group(1))}{number.group(2) or ''}" for number in found)
+
+
+def exact_street(text: str, *, commune: str) -> tuple[str, frozenset[str]] | None:
+    """Type de voie et mots du nom, pour une comparaison à l'identique ; ``None`` si le texte ne commence pas par une voie.
+
+    Plus strict que ``segment_street_tokens`` : rien n'est jugé négligeable sauf les articles et le nom de la commune
+    écrit à la fin (« 10 rue Exemple Bordeaux »). ``commune`` : nom normalisé (``commune_lookup_name``).
+    """
+    words = _segment_words(text, require_road_prefix=False)
+    if not _starts_with_a_street(words):
+        return None
+    street_type = next(word for word in words if word in _LEADING_STREET_TYPES)
+    words.remove(street_type)
+    city = _words(commune)
+    if city and words[-len(city) :] == city and set(words[: -len(city)]) - _STOP_WORDS:
+        words = words[: -len(city)]
+    names = frozenset(words) - _STOP_WORDS
+    return (street_type, names) if names else None
 
 
 def _numbered_roads(tokens: frozenset[str] | None) -> set[str]:

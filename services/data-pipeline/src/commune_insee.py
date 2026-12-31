@@ -78,7 +78,7 @@ def commune_codes(code: object) -> tuple[str, str | None] | None:
     return value, None
 
 
-def _arrondissement_from_postal_code(commune: str, postal_code: object) -> str | None:
+def arrondissement_from_postal_code(commune: str, postal_code: object) -> str | None:
     postal = str(postal_code or "").strip()
     for pattern, parent, build in _POSTAL_ARRONDISSEMENTS:
         match = pattern.fullmatch(postal)
@@ -114,7 +114,7 @@ def sale_arrondissement_code(sale: AuctionSale) -> str | None:
 
 def _arrondissement(commune: str, sale: AuctionSale) -> str | None:
     """Arrondissement déduit du code postal, à défaut du nombre écrit dans la ville (« Paris 8ème »)."""
-    return _arrondissement_from_postal_code(commune, sale.postal_code) or _arrondissement_from_city(
+    return arrondissement_from_postal_code(commune, sale.postal_code) or _arrondissement_from_city(
         commune, sale.city
     )
 

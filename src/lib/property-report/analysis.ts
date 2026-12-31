@@ -7,7 +7,7 @@ import { buildAuctionCostAnalysis, saleGuarantee } from "@/lib/auction-cost-anal
 import { buildCadastralAnalysis, type StructuredCadastralParcel } from "@/lib/cadastre-analysis";
 import { buildDemographicAnalysis } from "@/lib/demographic-analysis";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
-import { extractDpe, type StructuredDpeDiagnostic } from "@/lib/dpe";
+import { extractDpe, type DpeClass, type StructuredDpeDiagnostic } from "@/lib/dpe";
 import { propertyTypeLabel } from "@/lib/format";
 import { type EnvironmentalContext } from "@/lib/environmental-context";
 import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
@@ -261,6 +261,7 @@ export function buildReportSnapshot({
   activeComparables,
   cadastreParcels,
   dpeDiagnostics,
+  piecesDpeClass = null,
   urbanPlanningSignals,
   valuationBacktest,
   ceilingSnapshot,
@@ -277,6 +278,8 @@ export function buildReportSnapshot({
   activeComparables: ActiveComparableSales;
   cadastreParcels: StructuredCadastralParcel[];
   dpeDiagnostics: StructuredDpeDiagnostic[];
+  /** Classe que donnent les pièces de la vente (`readPiecesDpeClasses`). */
+  piecesDpeClass?: DpeClass | null;
   urbanPlanningSignals: StructuredUrbanPlanningSignal[];
   valuationBacktest: ValuationBacktestResult | null;
   ceilingSnapshot: ReturnType<typeof buildCeilingSnapshot>;
@@ -320,7 +323,7 @@ export function buildReportSnapshot({
   // Classe donnée par l'annonce, lue par la règle unique (`extractDpe`, sans la base ADEME rapprochée par
   // adresse) : une valeur hors classe A à G (« Vierge ») ne compte pas comme un diagnostic fourni.
   const listingDpeClass = extractDpe(sale).class;
-  const dpeAnalysis = buildDpeAnalysis(sale, dpeDiagnostics);
+  const dpeAnalysis = buildDpeAnalysis(sale, dpeDiagnostics, piecesDpeClass);
   const cadastralAnalysis = buildCadastralAnalysis(sale, cadastreParcels);
   const nearbyServices = buildNearbyServicesAnalysis(sale);
   const demographicAnalysis = buildDemographicAnalysis({

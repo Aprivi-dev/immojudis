@@ -26,7 +26,14 @@ import re
 from src.french_dates import MONTH_PATTERN
 from src.models import AuctionSale
 from src.normalize import clean_text
-from src.position_quality import clarify_street_names, has_street_number, is_street_number, segment_street_tokens
+from src.position_quality import (
+    clarify_street_names,
+    exact_street,
+    has_street_number,
+    is_street_number,
+    leading_street_numbers,
+    segment_street_tokens,
+)
 from src.reference_data.names import has_cedex
 
 _POSTAL_CODE = re.compile(r"(?<!\d)\d{5}(?!\d)")
@@ -43,6 +50,10 @@ _HEARING_MARKER = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 _SEGMENT_SEPARATOR = re.compile(r"(\s+[-–—]\s+|\s*[,;]\s*)")
+# « 12 - 14 rue Foch » : une plage de numéros, pas deux morceaux d'adresse.
+_NUMBER_RANGE = re.compile(
+    r"((?:^|[,;])\s*\d{1,4}(?:\s*(?:bis|ter|quater|[a-d]))?)\s*[-–—]\s*(?=\d{1,4}\b)", re.IGNORECASE
+)
 _UNIT_SEGMENT = re.compile(
     r"^\s*(?:b[âa]t(?:iment)?|escalier|esc|[ée]tage|appartement|appt?|porte|lots?)\b", re.IGNORECASE
 )
@@ -161,6 +172,31 @@ def address_type(address: str | None, *, commune: str | None = None) -> str | No
             found.add("locality")
         number_before = False
     return next((kind for kind in ("housenumber", "street", "locality") if kind in found), None)
+
+
+def numbered_street(address: str | None, *, commune: str) -> tuple[frozenset[str], tuple[str, frozenset[str]]] | None:
+    """Numéros (avec suffixe) et voie d'une adresse qui désigne une seule voie numérotée ; ``None`` sinon.
+
+    « 12-14 av. Foch, 75008 Paris » -> ``({"12", "14"}, ("avenue", {"foch"}))``. Une rue sans numéro, un lieu-dit ou
+    deux voies différentes ne désignent pas un immeuble. ``commune`` : nom normalisé (``commune_lookup_name``).
+    """
+    found: set[tuple[frozenset[str], tuple[str, frozenset[str]]]] = set()
+    number_before: str | None = None  # « 12, rue Foch » : le numéro seul s'applique au morceau suivant
+    text = _NUMBER_RANGE.sub(r"\1-", clean_address_for_geocoding(address))
+    for segment in _SEGMENT_SEPARATOR.split(clarify_street_names(text, commune))[::2]:
+        if number_before is not None and has_street_number(segment):
+            return None  # « 5, 12 rue Foch » : rien ne dit lequel est le numéro de la voie
+        if is_street_number(segment):
+            number_before = segment
+            continue
+        street = exact_street(segment, commune=commune)
+        if street is not None:
+            found.add((leading_street_numbers(number_before or segment), street))
+        number_before = None
+    if len(found) != 1:
+        return None
+    numbers, street = found.pop()
+    return (numbers, street) if numbers else None
 
 
 def has_street_or_place(address: str | None, *, commune: str | None = None) -> bool:

@@ -85,6 +85,19 @@
   font-weight: 600;
 }
 
+.publicData {
+  max-width: 62ch;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.publicData p + p {
+  margin-top: 4px;
+}
+
 .dpeNote {
   max-width: 62ch;
   margin-bottom: 8px;

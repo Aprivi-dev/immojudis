@@ -112,6 +112,9 @@ export const saleUnlock = (saleId: string, userKey: Id) =>
 export const saleUnlocksOverview = (userKey: Id) => ["sale-unlocks-overview", userKey] as const;
 export const documentReading = (saleId: string, access: SaleAccessMode, userKey?: Id) =>
   ["document-reading", saleId, access, userKey ?? "anonymous"] as const;
+/** DPE de la base publique de l'ADEME rapproché de la vente (bloc « État et énergie » de la fiche). */
+export const salePublicDpe = (saleId: string, access: SaleAccessMode, userKey?: Id) =>
+  ["sale-public-dpe", saleId, access, userKey ?? "anonymous"] as const;
 export const salePassages = (saleId: string, access: SaleAccessMode, userKey?: Id) =>
   ["sale-passages", saleId, access, userKey ?? "anonymous"] as const;
 /** Blocs « dossier » de la fiche (questions aux pièces, écarts avec l'annonce, audience) : une lecture par vente, par vue et par compte. */

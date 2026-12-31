@@ -1863,47 +1863,6 @@ def test_upsert_cadastre_parcels_uses_service_role_rest_upsert(monkeypatch) -> N
     assert calls[0][4] == "source_url,parcel_key"
 
 
-def test_upsert_dpe_diagnostics_uses_service_role_rest_upsert(monkeypatch) -> None:
-    calls = []
-    monkeypatch.setattr(
-        supabase_client,
-        "load_settings",
-        lambda: {"supabase_url": "https://supabase.test", "supabase_service_role_key": "secret"},
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_postgrest_upsert",
-        lambda supabase_url, api_key, table, payload, on_conflict: calls.append(
-            (supabase_url, api_key, table, payload, on_conflict)
-        ),
-    )
-
-    count = supabase_client.upsert_dpe_diagnostics_to_supabase(
-        [
-            {
-                "source_url": "https://example.test/sale",
-                "diagnostic_number": "2133E0178774F",
-                "dpe_class": "E",
-            },
-            {
-                "source_url": "https://example.test/sale",
-                "diagnostic_number": "2133E0178774F",
-                "dpe_class": "D",
-            },
-            {"source_url": "https://example.test/ignored"},
-        ]
-    )
-
-    assert count == 1
-    assert calls[0][0] == "https://supabase.test"
-    assert calls[0][1] == "secret"
-    assert calls[0][2] == "auction_dpe_diagnostics"
-    assert calls[0][3][0]["diagnostic_number"] == "2133E0178774F"
-    assert calls[0][3][0]["dpe_class"] == "D"
-    assert calls[0][3][0]["updated_at"]
-    assert calls[0][4] == "source_url,diagnostic_number"
-
-
 def test_postgres_connect_disables_prepared_statements_for_pooler(monkeypatch) -> None:
     calls: dict[str, object] = {}
     connection = object()

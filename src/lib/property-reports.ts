@@ -22,6 +22,7 @@ import {
   resolvePlanEntitlements,
   type SaleFeatureDoor,
 } from "@/lib/entitlements.server";
+import { readPiecesDpeClasses } from "@/lib/pieces-dpe.server";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
@@ -85,7 +86,7 @@ import { asJson } from "@/lib/supabase-json";
 export type SupabaseClient = SupabaseAuthContext["supabase"];
 export type AppSaleRow = Database["public"]["Views"]["v_auction_sales_app"]["Row"];
 export type CadastreParcelRow = Database["public"]["Tables"]["auction_cadastre_parcels"]["Row"];
-export type DpeDiagnosticRow = Database["public"]["Tables"]["auction_dpe_diagnostics"]["Row"];
+export type DpeDiagnosticRow = Database["public"]["Views"]["auction_sale_dpe_matches"]["Row"];
 export type UrbanPlanningSignalRow =
   Database["public"]["Tables"]["auction_urban_planning_signals"]["Row"];
 export type ActiveComparableSales = {
@@ -372,6 +373,7 @@ export async function savePropertyReport({
     : Promise.resolve(emptyActiveComparableSales());
   const cadastreParcelsPromise = getCadastralParcels(enrichmentKey);
   const dpeDiagnosticsPromise = getDpeDiagnostics(enrichmentKey);
+  const piecesDpePromise = readPiecesDpeClasses([sale.id]);
   const urbanPlanningSignalsPromise = open("property.urbanPlanning")
     ? getUrbanPlanningSignals(enrichmentKey).then((signals) =>
         urbanPlanningSignalsForDoor(signals, door),
@@ -386,6 +388,7 @@ export async function savePropertyReport({
     activeComparables,
     cadastreParcels,
     dpeDiagnostics,
+    piecesDpe,
     urbanPlanningSignals,
     valuationBacktest,
   ] = await Promise.all([
@@ -394,6 +397,7 @@ export async function savePropertyReport({
     activeComparablesPromise,
     cadastreParcelsPromise,
     dpeDiagnosticsPromise,
+    piecesDpePromise,
     urbanPlanningSignalsPromise,
     valuationBacktestPromise,
   ]);
@@ -425,6 +429,7 @@ export async function savePropertyReport({
       activeComparables,
       cadastreParcels,
       dpeDiagnostics,
+      piecesDpeClass: piecesDpe.get(sale.id) ?? null,
       urbanPlanningSignals,
       valuationBacktest,
       ceilingSnapshot,

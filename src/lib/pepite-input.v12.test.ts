@@ -121,6 +121,7 @@ function v12(overrides: Partial<PepiteV12Source> = {}): PepiteV12Source {
   return {
     dpeDiagnostics: [],
     listingDpeClass: null,
+    extractedDpeClass: null,
     marketAggregates: { Appartement: AGGREGATE },
     readingPoints: null,
     rent: null,
@@ -193,17 +194,18 @@ describe("pepite-v1.2 : entrée de la règle", () => {
     expect(withF.metrics.costRatio).toBeGreaterThan(base.metrics.costRatio ?? 0);
   });
 
-  it("préfère le DPE de l'ADEME (confiance d'au moins 0,8) à celui de l'annonce", () => {
+  it("prend le DPE de l'ADEME (confiance d'au moins 0,8) avant celui de l'annonce", () => {
     const diagnostics = (confidence: number) => [
       pepiteDpeDiagnostic({
         diagnostic_number: "2026A",
         dpe_class: "G",
         established_at: "2025-01-01",
         confidence,
+        property_type: "appartement",
       }),
     ];
     const strong = evaluateSaleForPepite(
-      source({ v12: v12({ dpeDiagnostics: diagnostics(0.9), listingDpeClass: "C" }) }),
+      source({ v12: v12({ dpeDiagnostics: diagnostics(0.9) }) }),
       "pepite-v1.2",
     ).evaluation;
     expect(strong.metrics).toMatchObject({
@@ -211,14 +213,14 @@ describe("pepite-v1.2 : entrée de la règle", () => {
       dpeSource: "ademe",
       energyRenovationEur: 62 * 400,
     });
-    const weak = evaluateSaleForPepite(
-      source({ v12: v12({ dpeDiagnostics: diagnostics(0.7), listingDpeClass: "C" }) }),
+    const stated = evaluateSaleForPepite(
+      source({ v12: v12({ dpeDiagnostics: diagnostics(0.9), listingDpeClass: "C" }) }),
       "pepite-v1.2",
     ).evaluation;
-    expect(weak.metrics).toMatchObject({
-      dpeClass: "C",
-      dpeSource: "listing",
-      energyRenovationEur: 0,
+    expect(stated.metrics).toMatchObject({
+      dpeClass: "G",
+      dpeSource: "ademe",
+      energyRenovationEur: 62 * 400,
     });
   });
 
@@ -305,6 +307,57 @@ describe("pepite-v1.2 : entrée de la règle", () => {
     expect(evaluation.passed).toContain("no_copro_distress");
     expect(evaluation.blocking).toBe(false);
     expect(facts.coproDistress).toEqual([]);
+  });
+});
+
+describe("pepite-v1.3 et v2.2 : v1.2 et v2.1, avec la classe de DPE de la vente d'abord", () => {
+  const ademe = (property_type: string) => [
+    pepiteDpeDiagnostic({
+      diagnostic_number: "2026A",
+      dpe_class: "G",
+      established_at: "2025-01-01",
+      confidence: 0.9,
+      property_type,
+    }),
+  ];
+  const read = (overrides: Partial<PepiteV12Source>, version: PepiteRuleVersion) =>
+    buildPepiteInput(source({ v12: v12(overrides) }), version).input.energy;
+
+  it.each(["pepite-v1.3", "pepite-v2.2"] as const)(
+    "%s : l'annonce, sinon une pièce, sinon l'ADEME pour une maison seulement",
+    (version) => {
+      const all = {
+        listingDpeClass: "C",
+        extractedDpeClass: "F",
+        dpeDiagnostics: ademe("maison"),
+      };
+      expect(read(all, version)).toEqual({ dpeClass: "C", dpeSource: "listing" });
+      expect(read({ ...all, listingDpeClass: null }, version)).toEqual({
+        dpeClass: "F",
+        dpeSource: "documents",
+      });
+      // La classe d'une pièce ne dépend pas d'un diagnostic de l'ADEME.
+      expect(read({ extractedDpeClass: "F" }, version)?.dpeClass).toBe("F");
+      const quoted = { theme: "diagnostics", title: "DPE classe F", explanation: null, quote: "" };
+      expect(read({ readingPoints: [quoted as never] }, version)?.dpeClass).toBe("F");
+      expect(read({ dpeDiagnostics: ademe("maison") }, version)).toEqual({
+        dpeClass: "G",
+        dpeSource: "ademe",
+      });
+      expect(read({ dpeDiagnostics: ademe("appartement") }, version)?.dpeClass).toBeNull();
+    },
+  );
+
+  it("ne changent rien d'autre", () => {
+    for (const [before, after] of [
+      ["pepite-v1.2", "pepite-v1.3"],
+      ["pepite-v2.1", "pepite-v2.2"],
+    ] as const) {
+      const old = evaluateSaleForPepite(source({ v12: v12({ listingDpeClass: "F" }) }), before);
+      const next = evaluateSaleForPepite(source({ v12: v12({ listingDpeClass: "F" }) }), after);
+      expect(next.evaluation).toEqual({ ...old.evaluation, ruleVersion: after });
+      expect(next.facts).toEqual(old.facts);
+    }
   });
 });
 
