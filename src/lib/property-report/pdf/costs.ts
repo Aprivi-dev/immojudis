@@ -2,7 +2,6 @@ import type { PdfBlock } from "@/lib/block-pdf";
 import { formatPrice, formatPricePerM2, upperFirst } from "@/lib/format";
 import { asRecord, numberValue, textValue } from "@/lib/guards";
 import { BUDGET_STEP_LABEL } from "@/lib/ceiling-step-labels";
-import { rentabilityLabel } from "@/lib/profitability";
 import { RENT_SOURCE_URL, rentSourceNotice } from "@/lib/rent-source-notice";
 import {
   REPORT_RENTAL_EXPENSE_FIELD_LABELS,
@@ -14,7 +13,7 @@ import { bidRoundingText, ceilingTotal } from "../max-budget";
 import { reportRentReference } from "../rent-notice";
 import { formatReportPercent, positiveNumber } from "../serialization";
 import { type ReportReading, announcedGuarantee, records, texts } from "./reading";
-import { type Pair, notes, pairIf, round, section, lowerWord } from "./writing";
+import { type Pair, notes, pairIf, round, section } from "./writing";
 
 const COST_TITLE = "Ce que coûte l’achat";
 
@@ -260,7 +259,6 @@ function rentalBlocks(reading: ReportReading): PdfBlock[] {
 function indicativeRental({ opportunity }: ReportReading): { rows: Pair[]; notice: string | null } {
   const rentability = asRecord(opportunity.rentabilityScore);
   const grossYield = numberValue(opportunity.grossYieldPct);
-  const score = numberValue(rentability.score);
   const netYield = numberValue(rentability.netYieldPct);
   const cashflow = numberValue(rentability.cashflowMonthly);
   const notice = rentSourceNotice(reportRentReference(opportunity.rentReference));
@@ -276,10 +274,6 @@ function indicativeRental({ opportunity }: ReportReading): { rows: Pair[]; notic
         netYield != null ? formatReportPercent(netYield) : null,
       ),
       ...pairIf("Reste mensuel estimé", cashflow != null ? formatPrice(cashflow) : null),
-      ...pairIf(
-        "Score de rentabilité",
-        score != null ? `${score}/100, ${lowerWord(rentabilityLabel(score))}` : null,
-      ),
     ],
   };
 }

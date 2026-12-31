@@ -651,8 +651,8 @@ describe("rapport au snapshot clairsemé", () => {
   });
 });
 
-describe("libellés des scores d'un rapport enregistré avant le 08/11/2026", () => {
-  it("recalcule le libellé depuis le score au lieu de reprendre l'ancien qualificatif", () => {
+describe("scores d'un rapport enregistré", () => {
+  it("n'imprime ni score, ni qualificatif, ni titre de location sans chiffre", () => {
     const report = reportWithRentalScenario();
     report.report_snapshot = {
       generatedAt: "2026-10-02T10:00:00.000Z",
@@ -667,8 +667,8 @@ describe("libellés des scores d'un rapport enregistré avant le 08/11/2026", ()
     } as Json;
     report.ceiling_snapshot = { available: true, maxBid: 80_000 } as Json;
     const text = reportPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
-    expect(text).not.toMatch(/Score du dossier|84\/100/);
-    expect(text).toContain("Score de rentabilité: 82/100, score élevé (hypothèses à confirmer)");
+    expect(text).not.toMatch(/score de rentabilité|score du dossier|\/100/i);
+    expect(text).not.toContain("Location : estimation indicative");
     expect(text).not.toMatch(/Très favorable|Très rentable/);
   });
 });
@@ -690,7 +690,7 @@ it("dit « non calculé », comme la page partagée, de ce que le modèle n'a pa
       "Valeur médiane estimée: Non calculée",
       "Écart entre la mise à prix et la valeur estimée: Non calculé",
       "Estimation: Non calculés : prix médian au m², fourchette de valeur",
-      "Rendement et trésorerie: Non calculés : rendement brut, rendement net, reste mensuel, score de rentabilité (bien occupé)",
+      "Rendement et trésorerie: Non calculés : rendement brut, rendement net, reste mensuel (bien occupé)",
       "Frais et coût à la mise à prix: Non calculés",
       "Pièces repérées: Non renseigné",
     ]),
