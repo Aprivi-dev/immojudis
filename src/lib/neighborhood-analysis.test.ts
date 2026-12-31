@@ -3,6 +3,7 @@ import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
 import { buildNearbyServicesAnalysis } from "@/lib/nearby-services";
 import { buildNeighborhoodAnalysis } from "@/lib/neighborhood-analysis";
 import { buildStreetFacadeAnalysis } from "@/lib/street-facade-analysis";
+import type { AuctionSale } from "@/lib/types";
 
 describe("neighborhood analysis", () => {
   it("does not count coordinates and unmeasured services as documented dimensions", () => {
@@ -182,3 +183,94 @@ describe("neighborhood analysis", () => {
     expect(analysis).toMatchObject({ available: false, status: "missing", dimensions: [] });
   });
 });
+
+describe("phrases d'annonce lues comme un signal de quartier", () => {
+  it.each([
+    // Un mot à double sens hors de son contexte de lieu.
+    ["Cuisine avec prise électrique et arrivée d'eau.", null],
+    ["La prise de possession aura lieu après paiement du prix.", null],
+    ["Prise en charge des frais par l'adjudicataire.", null],
+    ["Le syndicat de la résidence prise en la personne de son syndic.", null],
+    ["Une recherche de fuite a été réalisée dans la salle de bains.", null],
+    ["Rapport de recherche d'amiante avant travaux.", null],
+    ["Garage avec mur isolé et porte sectionnelle.", null],
+    ["Grenier isolé, non aménageable.", null],
+    ["Appartement bien isolé, double vitrage.", null],
+    ["Maison isolée par l'extérieur en 2019.", null],
+    ["Maison isolée, chauffage par pompe à chaleur.", null],
+    ["Obligations du vendeur vis-à-vis de la copropriété.", null],
+    ["Le bien est grevé au profit d'un parent éloigné.", null],
+    // Une négation.
+    ["Séjour lumineux sans vis-à-vis.", null],
+    ["Terrasse sans aucun vis-à-vis.", null],
+    ["Environnement sans nuisance sonore.", null],
+    ["Aucun bruit relevé lors de la visite.", null],
+    ["Pas de nuisance ni de vis-à-vis.", null],
+    ["Nuisances : néant.", null],
+    ["Terrain éloigné de toute nuisance.", null],
+    ["Maison à l'écart de la route passante.", null],
+    ["Aucun commerce à proximité.", null],
+    ["Pavillon situé à 12 km du centre-ville.", null],
+    ["Centre-ville à 12 km.", null],
+    // Un diagnostic, un document ou une clause.
+    ["État des nuisances sonores aériennes annexé au cahier des conditions de vente.", null],
+    ["Commune couverte par un plan d'exposition au bruit.", null],
+    ["Diagnostics fournis : amiante, plomb, termites, bruit.", null],
+    ["L'acquéreur fera son affaire personnelle des nuisances éventuelles.", null],
+    ["Cloison doublée contre le bruit.", null],
+    // Des atouts.
+    ["Appartement au calme, sur cour.", "positive"],
+    ["Appartement au calme, sans vis-à-vis, diagnostics et bruit : voir annexes.", "positive"],
+    ["Maison dans un quartier très recherché.", "positive"],
+    ["Secteur recherché de la commune.", "positive"],
+    ["Emplacement prisé, belle exposition.", "positive"],
+    ["Situé dans l'un des quartiers les plus prisés de Nantes.", "positive"],
+    ["Résidence recherchée.", "positive"],
+    ["Quartier de la gare, très prisé.", "positive"],
+    ["Appartement sans ascenseur en centre-ville.", "positive"],
+    ["Non loin du centre-ville.", "positive"],
+    ["Maison proche des commerces et des écoles.", "positive"],
+    // Des points à vérifier.
+    ["Immeuble en bordure d'une route passante.", "watch"],
+    ["Terrain longeant la voie ferrée.", "watch"],
+    ["Maison isolée, sans voisin direct.", "watch"],
+    ["Bien isolé en pleine campagne.", "watch"],
+    ["Corps de ferme isolé.", "watch"],
+    ["Terrain éloigné des commerces.", "watch"],
+    ["Maison éloignée du centre-ville.", "watch"],
+    ["Chambre avec vis-à-vis important.", "watch"],
+    ["Nuisances sonores liées au bar du rez-de-chaussée.", "watch"],
+    ["Les occupants se plaignent du bruit de la rue.", "watch"],
+    ["Diagnostics à jour. Bruit de la route perceptible.", "watch"],
+  ])("%s", (source_description, expected) => {
+    expect(sourceStatuses({ source_description })).toEqual(expected ? [expected] : []);
+  });
+
+  it.each([
+    [{ quartier: "Très recherché" }, ["positive"]],
+    [{ nuisances: "Aucune" }, []],
+    [{ diagnostics: { bruit: "Zone D" } }, []],
+  ])("champ de l'annonce %j", (source_blocks, expected) => {
+    expect(sourceStatuses({ source_blocks })).toEqual(expected);
+  });
+});
+
+function sourceStatuses(texts: Partial<AuctionSale>) {
+  const sale = {
+    ...EXAMPLE_SALE,
+    description: null,
+    source_description: null,
+    source_blocks: null,
+    source_blocks_by_source: null,
+    risks: [],
+    ...texts,
+  };
+  return buildNeighborhoodAnalysis({
+    sale,
+    marketEstimate: null,
+    nearbyServices: buildNearbyServicesAnalysis(sale),
+    streetFacade: buildStreetFacadeAnalysis(sale),
+  })
+    .signals.filter((signal) => signal.kind === "source")
+    .map((signal) => signal.status);
+}

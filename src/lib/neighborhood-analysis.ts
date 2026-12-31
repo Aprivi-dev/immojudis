@@ -3,7 +3,7 @@ import type { MarketEstimate } from "@/lib/market.server";
 import type { NearbyServicesAnalysis } from "@/lib/nearby-services";
 import type { StreetFacadeAnalysis } from "@/lib/street-facade-analysis";
 import type { AuctionSale } from "@/lib/types";
-import { asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
+import { affirmed, asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
 import { cleanTextDeep as cleanText } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
 import {
@@ -44,35 +44,58 @@ export type NeighborhoodAnalysis = {
 const NEIGHBORHOOD_KEY =
   /quartier|secteur|environnement|proximite|proximité|commerce|transport|calme|nuisance|bruit|rue|centre|parc|ecole|école|gare|tram|bus|stationnement/i;
 
+/*
+ * Un mot à double sens (« prisé » et « prise électrique », « isolé » et « mur isolé ») ne compte que dans son
+ * contexte de lieu. En cas de doute, l'analyse ne dit rien.
+ */
+const PLACE =
+  "(?:quartier|secteur|emplacement|environnement|situation|adresse|localisation|residence|rue|zone|coin|commune|village|station)s?";
+const VERY = "(?:tres|particulierement|assez|plutot|fort|si|plus)";
+const SOUGHT =
+  "(?:recherche|prise)(?:e|s|es)?\\b(?! (?:en|electriques?|de (?:possession|terre|fuites?)|d (?:eau|effet|amiante))\\b)";
+
 const POSITIVE_PATTERNS = [
   /\bcalme\b/,
-  /\brecherche\b/,
-  /\bprise\b/,
+  new RegExp(`\\b${PLACE}(?: ?:| est| residentiel(?:le)?| calme| et)* ${SOUGHT}`),
+  new RegExp(`\\b${PLACE}(?: [\\w-]+){0,4}(?: ?:|,)? ${VERY} ${SOUGHT}`),
   /\bproche (?:des |du |de la |de l )?(?:commerces|transports|ecoles|ecole|centre|gare|tram|bus|parc|jardin)\b/,
   /\bproche (?:du |de la |de l )?tribunal\b/,
   /\ba proximite (?:des |du |de la |de l )?(?:commerces|transports|ecoles|ecole|centre|gare|tram|bus|parc|jardin|tribunal)\b/,
   /\ba deux pas\b/,
   /\bjardin public\b/,
-  /\bcentre[- ]ville\b/,
+  /\b(?<!\bkm du )centre[- ]ville\b(?! a \d+ ?km)/,
   /\bcommerces? a proximite\b/,
   /\btransports? a proximite\b/,
   /\bquartier residentiel\b/,
   /\bbonne desserte\b/,
-];
+].map(affirmed);
+
+const NOTHING_FOUND = "(?! ?(?:sonores? )?:? ?(?:neant|non|aucune?|inexistante?s?)\\b)";
 
 const WATCH_PATTERNS = [
-  /\bbruit\b/,
-  /\bbruyant\b/,
-  /\bnuisance(?:s)?\b/,
+  /\bbruyante?s?\b/,
   /\broute passante\b/,
   /\baxe passant\b/,
   /\bvoie ferree\b/,
-  /\bvis[- ]a[- ]vis\b/,
-  /\bisole\b/,
-  /\beloigne\b/,
+  // « Vis-à-vis de la copropriété » veut dire « envers ».
+  new RegExp(`\\bvis[- ]a[- ]vis\\b(?! (?:de|du|des|d)\\b)${NOTHING_FOUND}`),
+  /\bisolee?s? (?:en (?:pleine |rase )?campagne|dans (?:la|une) (?:campagne|foret)|au milieu|du (?:village|bourg)|des (?:commerces|habitations))\b/,
+  /\b(?:lieu|endroit|hameau|secteur|situation) isolee?s?\b/,
+  /\b(?:loin|eloignee?s?) (?:de |du |des |d )(?:la |l |les |toute?s? |tous )?(?:commerces?|commodites?|services|transports?|ecoles?|centre|bourg|village|ville|gare|tram|bus)\b/,
   /\bstationnement difficile\b/,
   /\bquartier a verifier\b/,
-];
+].map(affirmed);
+
+/** « Maison isolée » : à l'écart, sauf si la phrase parle d'isolation. */
+const ISOLATED_BUILDING =
+  /\b(?:maison|propriete|ferme|villa|pavillon|batisse|chalet|terrain|immeuble)(?: tres| assez)? isolee?s?\b/;
+const INSULATION =
+  /thermi|phoni|energ|\bdpe\b|vitrage|chauff|combles|toiture|\bmurs?\b|laine|isolation|isolee?s? (?:par|avec|en|sous|depuis)\b/;
+
+const NOISE = affirmed(new RegExp(`\\b(?:bruit|nuisances?)\\b${NOTHING_FOUND}`));
+/** Une pièce, une clause ou une protection nomme le bruit sans le constater. */
+const NOISE_NOT_OBSERVED =
+  /diagnosti|etat (?:des )?nuisances|exposition au bruit|zone de bruit|\bpeb\b|\berp\b|amiante|plomb|reglement|recours|affaire personnelle|eventuel|interdi|troubl|\bcontre\b|proteg|\bevit|\blimiter\b|\breduire\b/;
 
 export function buildNeighborhoodAnalysis({
   sale,
@@ -269,10 +292,20 @@ function collectSourceSignals(sale: AuctionSale): NeighborhoodSignal[] {
 }
 
 function sourceSignalStatus(value: string): NeighborhoodSignalStatus | null {
-  const text = normalizeText(value);
-  if (WATCH_PATTERNS.some((pattern) => pattern.test(text))) return "watch";
-  if (POSITIVE_PATTERNS.some((pattern) => pattern.test(text))) return "positive";
+  const sentences = normalizeText(value).split(/[.!?;]+(?:\s|$)/);
+  if (sentences.some(isWatchSentence)) return "watch";
+  if (sentences.some((text) => POSITIVE_PATTERNS.some((pattern) => pattern.test(text)))) {
+    return "positive";
+  }
   return null;
+}
+
+function isWatchSentence(text: string): boolean {
+  return (
+    WATCH_PATTERNS.some((pattern) => pattern.test(text)) ||
+    (ISOLATED_BUILDING.test(text) && !INSULATION.test(text)) ||
+    (NOISE.test(text) && !NOISE_NOT_OBSERVED.test(text))
+  );
 }
 
 function statusLabel(status: NeighborhoodStatus): string {

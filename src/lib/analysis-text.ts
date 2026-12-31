@@ -48,6 +48,19 @@ export function dedupeNormalizedStrings(values: string[]): string[] {
   });
 }
 
+const FAR = "(?<!\\b(?:non|pas|peu|pas (?:si|tres|trop)) )(?:loin|eloignee?s?|ecart|abri)";
+const DENIAL = `(?:sans|ni|non|pas|peu|hors|absence|aucune?s?|${FAR})`;
+const BETWEEN =
+  "(?:de|du|des|d|la|le|les|l|une?|tout|toute?s?|tous|trop|tres|si|probleme|source|(?:vis-a-vis|bruit|nuisances?) ou)";
+
+/**
+ * Le motif, sauf derrière une négation ou un éloignement : « sans vis-à-vis », « à l'écart du bruit ».
+ * À chercher dans un texte passé par `normalizeText`.
+ */
+export function affirmed(pattern: RegExp): RegExp {
+  return new RegExp(`(?<!\\b${DENIAL} (?:${BETWEEN} )*)(?:${pattern.source})`, pattern.flags);
+}
+
 export function matchesAnyPattern(definition: { patterns: RegExp[] }, text: string): boolean {
   const normalized = normalizeText(text);
   return definition.patterns.some((pattern) => pattern.test(normalized));
