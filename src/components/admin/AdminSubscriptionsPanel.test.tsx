@@ -27,7 +27,7 @@ function subscription(index: number): AdminSubscriptionSummary {
     email: `client${index}@exemple.fr`,
     planCode: "analyse",
     status: "active",
-    currentPeriodEnd: null,
+    currentPeriodEnd: "2099-12-31T23:59:59.000Z",
     stripeCustomerId: null,
     stripeSubscriptionId: null,
     metadata: {},
@@ -102,6 +102,51 @@ describe("AdminSubscriptionsPanel", () => {
     expect(screen.getAllByText("Actif").length).toBeGreaterThan(50);
     expect(screen.queryByText("active")).toBeNull();
   });
+
+  it.each([
+    {
+      cas: "essai en cours",
+      row: { status: "trialing", currentPeriodEnd: "2099-12-31T23:59:59.000Z" },
+      attendu: "AnalyseEssai",
+    },
+    {
+      cas: "essai fini",
+      row: { status: "trialing", currentPeriodEnd: "2026-11-15T11:03:16.000Z" },
+      attendu: "DécouverteEssai terminé",
+    },
+    {
+      cas: "accès attribué fini",
+      row: { status: "active", currentPeriodEnd: "2026-11-15T11:03:16.000Z" },
+      attendu: "DécouverteAccès terminé",
+    },
+    {
+      cas: "accès sans date de fin, qui n'ouvre rien",
+      row: { status: "active", currentPeriodEnd: null },
+      attendu: "DécouverteAccès terminé",
+    },
+    {
+      cas: "paiement en retard, abonnement encore vivant",
+      row: { status: "past_due", currentPeriodEnd: "2026-11-15T11:03:16.000Z" },
+      attendu: "AnalysePaiement en retard",
+    },
+    {
+      cas: "compte replacé en Découverte",
+      row: { planCode: "decouverte", status: "active", currentPeriodEnd: null },
+      attendu: "DécouverteActif",
+    },
+  ] satisfies { cas: string; row: Partial<AdminSubscriptionSummary>; attendu: string }[])(
+    "affiche l'offre que le compte a aujourd'hui : $cas",
+    async ({ row, attendu }) => {
+      mocks.list.mockResolvedValue({
+        ...page({}),
+        subscriptions: [{ ...subscription(0), ...row }],
+      });
+      renderPanel();
+
+      const email = await screen.findByText("client0@exemple.fr");
+      expect(email.closest(".grid")?.textContent).toContain(`client0@exemple.fr${attendu}`);
+    },
+  );
 
   it("n'attribue un plan qu'après confirmation, avec le compte et le plan", async () => {
     mocks.grant.mockResolvedValue({

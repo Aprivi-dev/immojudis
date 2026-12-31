@@ -8,12 +8,12 @@ import type {
   AdminSubscriptionGrantInput,
   AdminSubscriptionSummary,
 } from "@/lib/admin-subscriptions";
-import { PLAN_LABELS, type PlanCode, type PlanStatus } from "@/lib/plans";
+import { PLAN_LABELS, isPlanPeriodActive, type PlanCode, type PlanStatus } from "@/lib/plans";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { formatCompactDateTime, queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminQueryErrorNotice } from "@/components/admin/admin-ui";
 import { SelectField, TextField } from "@/components/admin/AdminFormFields";
-import { AdminPill } from "@/components/admin/admin-pill";
+import { AdminPill, type AdminPillTone } from "@/components/admin/admin-pill";
 import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { DASHBOARD_QUERY_KEY, SUBSCRIPTIONS_QUERY_KEY } from "@/lib/admin-query-keys";
 
@@ -191,6 +191,7 @@ export function AdminSubscriptionsPanel() {
 }
 
 function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSummary }) {
+  const shown = shownAccess(subscription);
   return (
     <div className="grid grid-cols-[1.1fr_0.75fr_0.7fr_0.8fr] items-center gap-3 px-3 py-3 text-sm">
       <div className="min-w-0">
@@ -203,10 +204,8 @@ function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSum
           </div>
         )}
       </div>
-      <span className="truncate text-xs text-muted-foreground">
-        {PLAN_LABELS[subscription.planCode]}
-      </span>
-      <StatusPill status={subscription.status} />
+      <span className="truncate text-xs text-muted-foreground">{PLAN_LABELS[shown.planCode]}</span>
+      <AdminPill tone={shown.tone}>{shown.statusLabel}</AdminPill>
       <span className="text-xs text-muted-foreground">
         {formatCompactDateTime(subscription.updatedAt)}
       </span>
@@ -214,9 +213,31 @@ function SubscriptionLine({ subscription }: { subscription: AdminSubscriptionSum
   );
 }
 
-function StatusPill({ status }: { status: PlanStatus }) {
-  const active = status === "active" || status === "trialing";
-  return <AdminPill tone={active ? "success" : "warning"}>{PLAN_STATUS_LABELS[status]}</AdminPill>;
+/**
+ * L'offre que le compte a aujourd'hui. Une ligne garde « trialing » ou « active » après sa date de fin
+ * (essais prolongés à la main) : l'accès est pourtant fermé et le compte est en Découverte.
+ */
+function shownAccess({
+  planCode,
+  status,
+  currentPeriodEnd,
+}: Pick<AdminSubscriptionSummary, "planCode" | "status" | "currentPeriodEnd">): {
+  planCode: PlanCode;
+  statusLabel: string;
+  tone: AdminPillTone;
+} {
+  const statusLabel = PLAN_STATUS_LABELS[status];
+  if (status !== "active" && status !== "trialing") {
+    return { planCode, statusLabel, tone: "warning" };
+  }
+  if (planCode === "analyse" && !isPlanPeriodActive(status, currentPeriodEnd)) {
+    return {
+      planCode: "decouverte",
+      statusLabel: status === "trialing" ? "Essai terminé" : "Accès terminé",
+      tone: "neutral",
+    };
+  }
+  return { planCode, statusLabel, tone: "success" };
 }
 
 function emptySubscriptionForm(): SubscriptionFormState {
