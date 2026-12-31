@@ -48,6 +48,11 @@ describe("suggestWorksScenario", () => {
     ["Cuisine rénovée, reste de la maison à rénover", "confort"],
     ["Rénové en 2010, très dégradé depuis", "premium"],
     ["Aucun travaux récent, vétuste", "confort"],
+    ["Vétuste et dégradé", "premium"],
+    ["Bien sinistré", "premium"],
+    ["Mauvais état général", "confort"],
+    ["Le bien est en mauvais état", "confort"],
+    ["Travaux à prévoir", "confort"],
     ["Défaut d’entretien", "rafraichissement"],
     ["Bon état d’entretien, peintures à prévoir", "rafraichissement"],
   ])("garde la suggestion pour « %s »", (condition, scenario) => {
@@ -82,6 +87,12 @@ describe("suggestWorksScenario", () => {
     "Pas en bon état",
     "Bon état, toiture à changer",
     "Bon état d’entretien, cave humide",
+    "Aucune dégradation apparente",
+    "Sans dégradation",
+    "Ni vétuste ni dégradé",
+    "Ni vétuste, ni insalubre",
+    "Aucun sinistre déclaré",
+    "N’est pas considéré comme insalubre",
   ])("ne conclut pas pour « %s »", (condition) => {
     expect(suggestWorksScenario(condition, null)).toBeNull();
     expect(suggestWorksScenario(condition, "G")?.reason).toContain("classe DPE G");
