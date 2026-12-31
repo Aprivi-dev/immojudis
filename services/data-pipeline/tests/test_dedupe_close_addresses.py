@@ -7,7 +7,7 @@ from itertools import permutations
 import pytest
 
 from src.dedupe import merge_duplicate_sales
-from src.dedupe_close_addresses import CLOSE_ADDRESS_CONFIDENCE
+from src.dedupe_close_addresses import CLOSE_ADDRESS_CONFIDENCE, contradicts
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity
 from src.storage.duplicate_sweep import build_plan, candidate_lines, candidates_as_dicts, markdown_summary
@@ -82,7 +82,7 @@ def _two_numbers_pair():
 
 
 def _plan(sales, **options: object):
-    return build_plan([sale.model_copy(deep=True) for sale in sales], _NoAlias(), **{"close_addresses": True, **options})
+    return build_plan([sale.model_copy(deep=True) for sale in sales], _NoAlias(), **{"to_review": True, **options})
 
 
 def _groups(sales) -> set[frozenset[str]]:
@@ -117,9 +117,9 @@ def test_the_report_shows_the_gap_and_both_links_but_never_the_street(pair, gaps
     plan = _plan(sales)
     reports = [candidate_lines(plan)[0], markdown_summary(plan), str(candidates_as_dicts(plan))]
 
-    assert plan.groups[0].address_gap in gaps
+    assert plan.groups[0].detail in gaps
     for report in reports:
-        assert f"({plan.groups[0].address_gap})" in report
+        assert f"({plan.groups[0].detail})" in report
         assert all(sale.source_url in report for sale in sales)
         assert street not in report.lower()
         assert "tout le reste" not in report
@@ -355,3 +355,19 @@ def test_two_lots_of_one_source_stay_apart_even_through_a_merged_sale() -> None:
     merged, other = _misspelt_pair()
     merged.observations.append({"source_name": "avoventes", "source_url": "https://avoventes.test/annonce/7"})
     assert _groups([merged, other]) == set()
+
+
+@pytest.mark.parametrize(
+    ("text", "compatible"),
+    [
+        ("Appartement\n12 rue du Port", True),
+        ("Appartement 12 bis, allée du Port", True),
+        ("Appartement\n12 Chaussée du Port", True),
+        ("Appartement 12, rue du Port", True),
+        ("Appartement n° 12\nRésidence du Port", False),
+    ],
+)
+def test_the_number_of_the_street_is_not_the_number_of_the_flat(text: str, compatible: bool) -> None:
+    flat = _commercial("licitor", "2 rue du Port, 34200 Sète", raw_text="Appartement n° 7")
+    other = _commercial("avoventes", "2 rue du Port, 34200 Sète", raw_text=text)
+    assert contradicts(flat, other) is not compatible

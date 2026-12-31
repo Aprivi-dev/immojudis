@@ -25,6 +25,7 @@ from src.dedupe import (
     surface_for_comparison,
 )
 from src.dedupe_close_addresses import merge_close_addresses
+from src.hearing_twin import merge_hearing_twins
 from src.models import AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
 from src.property_rights import record_property_rights
@@ -53,6 +54,7 @@ REASON_LABELS = {
     "strict_key": "clé de repli stricte (même tribunal, même jour, même mise à prix, même bien), hors Vench / Petites Affiches",
     "streetless": "annonce sans voie rattachée à la vente qui a l'adresse (même tribunal, même audience, même commune, mise à prix à 1 % près)",
     "close_address": "adresses proches, même audience, même mise à prix, même type et même surface",
+    "hearing_twin": "même tribunal, même jour, même mise à prix et même commune, sans rien qui les sépare",
 }
 
 # Mention du rapport quand le balayage est partiel : des doublons peuvent exister hors des lignes lues.
@@ -85,13 +87,13 @@ class DuplicateMergeGroup:
     primary: DuplicateRowSummary
     secondaries: tuple[DuplicateRowSummary, ...]
     reason: str
-    # Raison « close_address » : ce qui diffère entre les deux adresses, sans la voie.
-    address_gap: str | None = None
+    # Ce qu'il faut relire, sans la voie : l'écart d'adresse (« close_address ») ou les indices et les doutes (« hearing_twin »).
+    detail: str | None = None
 
     @property
     def label(self) -> str:
         label = REASON_LABELS.get(self.reason, self.reason)
-        return f"{label} ({self.address_gap})" if self.address_gap else label
+        return f"{label} ({self.detail})" if self.detail else label
 
 
 @dataclass
@@ -246,11 +248,12 @@ def build_plan(
     *,
     truncated: bool = False,
     truncation_reason: str | None = None,
-    close_addresses: bool = False,
+    to_review: bool = False,
 ) -> DuplicateSweepPlan:
     """Fusionne en mémoire les lignes lues et en déduit les groupes à fusionner.
 
-    ``close_addresses`` : proposer aussi les paires aux adresses proches, qui ne valent rien sans relecture humaine.
+    ``to_review`` : proposer aussi les paires aux adresses proches ou à l'audience identique, qui ne valent rien sans
+    relecture humaine.
     """
     plan = DuplicateSweepPlan(
         scanned=len(sales),
@@ -271,9 +274,11 @@ def build_plan(
         strict_max_group=SWEEP_STRICT_MAX_GROUP,
     )
     # Une lecture partielle peut cacher une autre vente de la même audience : la paire ne serait plus sûre.
-    address_gaps: dict[str, str] = {}
-    if close_addresses and not truncated:
+    details: dict[str, str] = {}
+    if to_review and not truncated:
         merged, address_gaps = merge_close_addresses(merged)
+        merged, reasons = merge_hearing_twins(merged)
+        details = {**address_gaps, **reasons}
     protected_urls = reviewed_aliases.protected_source_urls()
     # Seule une ligne lue est une ligne à supprimer. Une URL absorbée par un passage précédent reste dans les
     # source_urls de la survivante sans ligne propre : elle n'ouvre pas de groupe.
@@ -300,7 +305,7 @@ def build_plan(
                 primary=summaries.get(sale.source_url) or _summary(sale),
                 secondaries=tuple(summaries[url] for url in secondary_urls if url in summaries),
                 reason=sale.dedupe_confidence or "unknown",
-                address_gap=address_gaps.get(sale.source_url),
+                detail=details.get(sale.source_url),
             )
         )
     return plan

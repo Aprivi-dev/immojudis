@@ -2556,7 +2556,7 @@ def plan_duplicate_reconciliation(
     *,
     statuses: tuple[str, ...] = ("active", "upcoming", "unknown"),
     limit: int | None = None,
-    close_addresses: bool = False,
+    to_review: bool = False,
 ) -> DuplicateSweepPlan | None:
     """Calcule, sans rien écrire, les fusions que le balayage propose sur les lignes publiées.
 
@@ -2578,7 +2578,7 @@ def plan_duplicate_reconciliation(
         reviewed_aliases,
         truncated=scan.truncated,
         truncation_reason=scan.truncation_reason,
-        close_addresses=close_addresses,
+        to_review=to_review,
     )
 
 
@@ -2598,7 +2598,7 @@ def reconcile_duplicate_sales_in_supabase(
     # Sans le déclencheur de report des données des comptes, une suppression effacerait favoris et notes.
     require_merge_trigger(settings)
 
-    plan = plan_duplicate_reconciliation(statuses=statuses, limit=limit, close_addresses=True)
+    plan = plan_duplicate_reconciliation(statuses=statuses, limit=limit, to_review=True)
     if plan is None:
         raise MergeGuardRefused("Supabase n'est pas configuré : les ventes n'ont pas pu être lues.")
     plan = keep_approved(plan, approved_pairs, cap=merges_cap(settings))

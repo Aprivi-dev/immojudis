@@ -624,6 +624,25 @@ DEDUPE_RECONCILE_MAX_MERGES=100
 DEDUPE_RECONCILE_MODE=apply
 ```
 
+À la publication, une annonce encore inconnue rejoint la vente déjà publiée par un autre site (`src/hearing_twin.py`)
+seulement si tout ceci est vrai ; dans le doute, les deux fiches restent :
+
+- même tribunal, même jour d'audience, même mise à prix, même commune, et rien de connu qui les sépare ;
+- type de bien connu et identique, surface publiée des deux côtés à 2 % près (celle du terrain pour un terrain ; une somme
+  de pièces ou une mesure partielle ne compte pas) ;
+- un indice de dossier ou d'adresse : même avocat, même numéro de rôle, même parcelle, ou même voie à un numéro compatible ;
+- les mêmes lots cités des deux côtés, ou aucun ;
+- aucune autre annonce du passage ou de la base n'y prétend. Avant la fin de la collecte, l'annonce attend donc la
+  publication suivante du même passage ;
+- aucune des deux n'est masquée, n'a un site retiré du catalogue, ni une adresse exclue ou retirée par la rétention.
+
+À cette première réunion, l'annonce ne remplit que ce que la fiche ne dit pas ; chaque écart est noté dans
+`source_conflicts`. Une annonce annulée, reportée ou retirée, vue pour la première fois sur l'autre site, n'est ni réunie ni
+proposée : la fiche en ligne reste « à venir » jusqu'à ce que son propre site le dise.
+
+Les créneaux de visite des sites réunis forment une seule liste (`src/visit_slots.py`). Un créneau retiré par un site reste
+affiché tant qu'un autre le donne encore, jusqu'à la relecture de ce dernier.
+
 Les doublons déjà en base (annonces qui ne repassent pas ensemble dans la collecte du jour) se traitent en deux
 temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimée sans avoir été approuvée.
 
@@ -631,6 +650,8 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
    les ventes actives, prochaines et inconnues (au plus `DEDUPE_RECONCILE_MAX_ROWS` lignes) et liste chaque paire
    conservée / supprimée avec sa raison, et si un compte a un favori, un déblocage, des notes, un rapport enregistré ou
    un ensemble d'analyse sur l'une des deux (alertes, suivis, rappels et dossiers de l'agent ne sont pas lus).
+   Le journal et le fichier joint du workflow sont publics : pour une liste privée, lancer la commande sur son poste, avec
+   `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`, et un `--output` hors du dépôt.
 2. « Dedupe sweep » (`python -m src.dedupe_apply`, verrou d'écriture du catalogue, environnement Production) avec `apply`
    coché, `confirm_target` = `production` et `approved_pairs` : les paires choisies, copiées de la première colonne du
    rapport et séparées par des virgules. Le plan est recalculé ; tout est refusé si une paire n'est plus proposée à
@@ -645,8 +666,9 @@ mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page qu
 stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)
 partagé par plus de 5 annonces ou un groupe de plus de 5 lignes n'est jamais fusionné. Lui seul propose aussi les
 paires « adresses proches » (`src/dedupe_close_addresses.py`) : le rapport dit ce qui diffère (« numéro 19 / numéro 23,
-même voie ») et donne le lien des deux annonces, à relire avant d'approuver. Les données des
-comptes (favoris, notes, alertes, rapports…) des lignes supprimées passent à la fiche conservée dans la
+même voie ») et donne le lien des deux annonces, à relire avant d'approuver. Il propose enfin les paires de même audience
+que la publication ne réunit pas seule (`src/hearing_twin.py`), avec leurs indices et ce qui a empêché de les réunir
+(« même avocat ; à vérifier : surface inconnue »). Les données des comptes (favoris, notes, alertes, rapports…) des lignes supprimées passent à la fiche conservée dans la
 base (migration `20261028110000`), qui garde aussi la correspondance ancien identifiant → fiche conservée
 (redirection 308 de `/sales/<ancien id>`).
 

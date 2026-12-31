@@ -77,12 +77,14 @@ _PLACE_NAMES = {
     "locaux": "local",
 }
 _PLACE_NOUN_RE = re.compile(rf"\b({'|'.join(_PLACE_NAMES)})(s?)\b\.?")
-# Une lettre, un numéro ou un côté. « à usage » et « a été » ne nomment rien, ni « appartement 3 pièces » ou « villa T3 ».
+# Une lettre, un numéro ou un côté. « à usage » et « a été » ne nomment rien, ni « appartement 3 pièces », « villa T3 » ou
+# « Appartement » suivi à la ligne de « 12 bis rue… ».
+_BEFORE_A_STREET = rf"(?:\s*(?:bis|ter|quater)\b)?[\s,]*(?:{STREET_TYPES.replace('ee', '[ée]e')}|bd|av)\b"
 _PLACE_VALUE = (
     r"(?<!\w)(?:(?i:(?:à|de)\s+)?(?i:gauche|droite?)\b"
     r"|(?![TF]\d)(?:[A-Zb-xz]\d{0,3}|\d{1,4}[A-Za-z]?)\b(?!['’])"
     r"(?!\s*(?i:pi[èe]ces?|p\b|chambres?|places?|voitures?|v[ée]hicules?|niveaux?|m²|m2|ares?\b|ha\b|hectares?|[.,]\d"
-    r"|usage|r[ée]nover|r[ée]habiliter|d[ée]molir|vendre)))"
+    rf"|usage|r[ée]nover|r[ée]habiliter|d[ée]molir|vendre|{_BEFORE_A_STREET})))"
 )
 _PLACE_NUMBER_SIGN = r"\s*(?:(?i:ns?\s?[°º]s?|nos?\b|num[ée]ros?)\s*)?"
 _ONE_PLACE_RE = re.compile(rf"{_PLACE_NUMBER_SIGN}({_PLACE_VALUE})")
@@ -119,7 +121,7 @@ def merge_close_addresses(sales: list[AuctionSale]) -> tuple[list[AuctionSale], 
 
 
 def _same_sale_at_close_addresses(first: AuctionSale, second: AuctionSale) -> bool:
-    return _same_facts(first, second) and bool(_address_gap(first, second)) and not _contradicts(first, second)
+    return _same_facts(first, second) and bool(_address_gap(first, second)) and not contradicts(first, second)
 
 
 def _same_facts(first: AuctionSale, second: AuctionSale) -> bool:
@@ -156,12 +158,12 @@ def _streets_by_commune(sale: AuctionSale) -> dict[str, str]:
 
 
 def _street_gap(first: str, second: str, sale: AuctionSale) -> str | None:
-    left, right = _numbers_and_name(first), _numbers_and_name(second)
+    left, right = numbers_and_name(first), numbers_and_name(second)
     if first == second or left is None or right is None:
         return None
     (left_numbers, left_name), (right_numbers, right_name) = left, right
     if left_name != right_name:
-        same_street = left_numbers == right_numbers and _abbreviated(left_name, right_name)
+        same_street = left_numbers == right_numbers and abbreviated(left_name, right_name)
         return "voie écrite autrement, même numéro" if same_street else None
     if set(left_numbers) & set(right_numbers) or (
         _neighbours(left_numbers, right_numbers) and _measured_to_the_hundredth(sale)
@@ -181,7 +183,7 @@ def _neighbours(first: tuple[str, ...], second: tuple[str, ...]) -> bool:
     return min(gaps) <= _NEIGHBOURING_NUMBERS and all(gap % 2 == 0 for gap in gaps)
 
 
-def _numbers_and_name(street: str) -> tuple[tuple[str, ...], str] | None:
+def numbers_and_name(street: str) -> tuple[tuple[str, ...], str] | None:
     """Les numéros que l'adresse nomme et la voie ; rien si elle ne commence pas par un numéro ou une plage croissante."""
     match = _NUMBERED_STREET_RE.fullmatch(street)
     if match is None:
@@ -193,7 +195,7 @@ def _numbers_and_name(street: str) -> tuple[tuple[str, ...], str] | None:
     return tuple(f"{int(number)}{suffix}" for number, suffix in numbers), match["name"]
 
 
-def _abbreviated(first: str, second: str) -> bool:
+def abbreviated(first: str, second: str) -> bool:
     left, right = first.split(), second.split()
     changed = [pair for pair in zip(left, right, strict=False) if pair[0] != pair[1]]
     if len(left) != len(right) or len(changed) != 1:
@@ -209,7 +211,7 @@ def _measured_to_the_hundredth(sale: AuctionSale) -> bool:
     return tenths != tenths.to_integral_value()
 
 
-def _contradicts(first: AuctionSale, second: AuctionSale) -> bool:
+def contradicts(first: AuctionSale, second: AuctionSale) -> bool:
     """Une seule donnée comparable qui diffère écarte la paire."""
     if sale_source_names(first.source_name, first.observations) & sale_source_names(
         second.source_name, second.observations
@@ -219,13 +221,16 @@ def _contradicts(first: AuctionSale, second: AuctionSale) -> bool:
         return True
     if _is_multi_lot(first) or _is_multi_lot(second):
         return True
-    first_courts, second_courts = _courts(first), _courts(second)
+    first_courts, second_courts = known_courts(first), known_courts(second)
     if not first_courts | second_courts or (first_courts and second_courts and not first_courts & second_courts):
         return True
-    first_lawyers, second_lawyers = _lawyer_names(first), _lawyer_names(second)
+    first_lawyers, second_lawyers = lawyer_names(first), lawyer_names(second)
     if first_lawyers and second_lawyers and not first_lawyers & second_lawyers:
         return True
-    for field in ("rooms_count", "land_surface_m2", "carrez_surface_m2"):
+    fields = ["rooms_count", "carrez_surface_m2"]
+    if not first.app_surface_kind == second.app_surface_kind == "land":  # sinon c'est la surface vendue, déjà comparée
+        fields.append("land_surface_m2")
+    for field in fields:
         known, other = getattr(first, field), getattr(second, field)
         if known and other and known != other:
             return True
@@ -243,16 +248,16 @@ def _contradicts(first: AuctionSale, second: AuctionSale) -> bool:
         return True
     return any(
         not (named <= other or other <= named)
-        for named, other in zip(_references(first_text), _references(second_text), strict=True)
+        for named, other in zip(cited_references(first_text), cited_references(second_text), strict=True)
         if named and other
     )
 
 
-def _courts(sale: AuctionSale) -> set[str]:
+def known_courts(sale: AuctionSale) -> set[str]:
     return (_stated_courts(sale) or {sale.tribunal_code or ""}) - UNKNOWN_COURTS
 
 
-def _lawyer_names(sale: AuctionSale) -> set[str]:
+def lawyer_names(sale: AuctionSale) -> set[str]:
     return {word for word in _lawyer_words(sale.lawyer_name) - _LAW_FIRM_WORDS if len(word) > 2}
 
 
@@ -265,7 +270,8 @@ def _different_occupancy(first: str | None, second: str | None) -> bool:
 
 def sale_text(sale: AuctionSale) -> str:
     parts = (sale.title, sale.address, sale.description, sale.raw_text)
-    return unicodedata.normalize("NFC", "\n".join(part for part in parts if part))
+    # Un titre « Appartement » suivi d'une adresse « 12 rue… » ne nomme pas l'appartement 12.
+    return unicodedata.normalize("NFC", "\n;\n".join(part for part in parts if part))
 
 
 def unit_floor(sale: AuctionSale, text: str) -> int | str | None:
@@ -289,7 +295,7 @@ def named_places(text: str) -> dict[str, set[str]]:
     return places
 
 
-def _references(text: str) -> tuple[set[object], ...]:
+def cited_references(text: str) -> tuple[set[object], ...]:
     """Lots, dossiers du tribunal et parcelles que le texte cite."""
     text = to_ascii(_NUMBER_SIGN_RE.sub("no ", text.replace("’", "'")))
     return (

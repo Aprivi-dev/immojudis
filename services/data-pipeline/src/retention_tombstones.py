@@ -71,6 +71,15 @@ def sale_is_blocked(sale: object, tombstones: Mapping[str, datetime | None]) -> 
     return blocks(getattr(sale, "source_url", None), getattr(sale, "sale_date", None), tombstones)
 
 
+def is_retired(connection, *sales) -> bool:
+    """La rétention a retiré l'une de ces annonces à sa date, sous l'une de ses adresses : elle ne revient pas non plus
+    par la vente d'un autre site."""
+    pages = [(url, sale.sale_date) for sale in sales for url in {sale.source_url, *sale.source_urls} if url]
+    found = connection.execute(QUERY, (sorted({url for url, _ in pages}),)).fetchall()
+    tombstones = {str(row[0]): row[1] for row in found}
+    return any(blocks(url, sale_date, tombstones) for url, sale_date in pages)
+
+
 def drop_retired(connection, resolved: list, submitted: list) -> list:
     """Retire de ``resolved`` (ventes après résolution d'identité) celles que le déclencheur refuserait.
 

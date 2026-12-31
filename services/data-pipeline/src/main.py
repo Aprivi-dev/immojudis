@@ -46,6 +46,7 @@ from src.freshness import (
     record_source_checks,
     settle_source_change_without_documents,
 )
+from src.hearing_twin import whole_run
 from src.image_validation import warm_image_validations
 from src.information_sufficiency import (
     load_contact_blocklist,
@@ -636,7 +637,9 @@ def _prepare_and_publish_early(run: _PipelineRun) -> None:
             ensure_catalogue_lock_held()
             started = time.perf_counter()
             try:
-                run.early_upserted += (published := retention_tombstones.publish_batch(admitted, upsert_sales_to_supabase, run_id, record_sale_decisions, errors, run.app_ready)).count
+                with whole_run(canonical_sales):
+                    published = retention_tombstones.publish_batch(admitted, upsert_sales_to_supabase, run_id, record_sale_decisions, errors, run.app_ready)
+                run.early_upserted += published.count
                 run.early_observations_upserted += upsert_observations_to_supabase(published.sales)
                 # Après les deux écritures : une vente dont les observations ont échoué repart à la publication finale.
                 # Une vente nouvelle (sans identifiant) aussi : c'est la fusion avec sa ligne qui lui donne ses observations.
@@ -921,7 +924,8 @@ def _publish_run(run: _PipelineRun) -> None:
                 LOGGER.warning("Final publication diagnostic failed: %s", type(exc).__name__)
             try:
                 if final_sales:
-                    run.final_upserted = upsert_sales_to_supabase(final_sales)
+                    with whole_run(run.canonical_sales):
+                        run.final_upserted = upsert_sales_to_supabase(final_sales)
                     run.final_observations_upserted = upsert_observations_to_supabase(final_sales)
             finally:  # une écriture en échec est justement celle qu'il faut comprendre
                 run.merge_counts["final"] = take_merge_counts()
