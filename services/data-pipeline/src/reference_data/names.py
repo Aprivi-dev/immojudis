@@ -39,11 +39,12 @@ def department_from_insee(code_insee: str) -> str:
 # column ``reference_communes.name_normalized`` keeps ``normalize_commune_name``; this mirror is
 # ``app_private.commune_lookup_name`` (migration 20261108120000).
 _TRAILING_DEPARTMENT = re.compile(r"\s*\((?:\d{2}|2[AB]|97\d)\)\s*$", re.IGNORECASE)
-_ARRONDISSEMENT = re.compile(r"\b\d{1,2} ?(?:er|ere|e|eme)\b")
-_LISTED_NUMBER = re.compile(r"\b(\d{1,2}) ?(?:er|ere|e|eme)\b|\b(?:et|ou) (\d{1,2})\b|\b(\d{1,2}) (?:et|ou)\b")
+_ORDINAL = "(?:er|ere|e|eme)"
+_ARRONDISSEMENT = re.compile(rf"\b\d{{1,2}} ?{_ORDINAL}\b")
+_LISTED_NUMBER = re.compile(rf"\b(\d{{1,2}}) ?{_ORDINAL}\b|\b(?:et|ou) (\d{{1,2}})\b|\b(\d{{1,2}}) (?:et|ou)\b")
 _ARRONDISSEMENT_WORD = re.compile(r"\b(?:arrondissement|arr)\b")
 _CEDEX = re.compile(r"\bcedex(?: \d+)?\b")
-_BIG_CITY_NUMBER = re.compile(r"^(paris|lyon|marseille) (?:\d{1,2}|[ivx]{1,5}(?:er|ere|e|eme)?)$")
+_BIG_CITY_NUMBER = re.compile(rf"^(paris|lyon|marseille) (?:\d{{1,2}}|[ivx]{{1,5}}{_ORDINAL}?)$")
 _OVERSEAS_SUFFIX = re.compile(r"(?<=\S) (?:la reunion|reunion|guadeloupe|martinique|guyane|mayotte)$")
 _ROMAN = {"i": 1, "v": 5, "x": 10}
 
@@ -81,12 +82,12 @@ def arrondissement_number(value: str | None) -> int | None:
     listed = {int(number) for groups in _LISTED_NUMBER.findall(name) for number in groups if number}
     if len(listed) > 1:
         return None
-    match = re.search(r"\b(\d{1,2}) ?(?:er|ere|e|eme)\b", name)
+    match = re.search(rf"\b(\d{{1,2}}) ?{_ORDINAL}\b", name)
     if match is None:
         match = re.fullmatch(r"(?:paris|lyon|marseille) (\d{1,2})", name)
     if match is not None:
         return int(match.group(1))
-    roman = re.fullmatch(r"(?:paris|lyon|marseille) ([ivx]{1,5})(?:er|ere|e|eme)?", name)
+    roman = re.fullmatch(rf"(?:paris|lyon|marseille) ([ivx]{{1,5}}){_ORDINAL}?", name)
     if roman is None:
         return None
     total = 0
