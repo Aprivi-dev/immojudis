@@ -410,7 +410,6 @@ const HISTORICAL_REPAIRS = new Set([
   "20261020130002_clear_info_encheres_phantom_point.sql",
   "20261020130003_quarantine_licitor_multi_lot_annonces.sql",
   "20261025100001_repair_doubled_tribunal_names.sql",
-  "20261029110000_backfill_account_email_identity.sql",
   "20261030100001_count_workspace_status_not_in_dossier.sql",
   "20261101110100_clear_points_outside_their_department.sql",
   "20261108202100_delete_empty_listings.sql",
