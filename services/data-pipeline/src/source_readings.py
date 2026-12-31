@@ -62,6 +62,7 @@ from src.sale_schedule import (
     disagree,
     has_known_time,
     holds_day,
+    interruption_back,
     kept_until,
     not_passed,
     settle,
@@ -1127,11 +1128,18 @@ def _chosen_schedule(
             repeated=repeated and not orphan and not unspoken_time,
             reread=exchange.reread,
             announced_elsewhere=elsewhere,
+            still_announced=any(
+                statement.day == held.day and statement.announces_a_hearing for statement in others
+            ),
             others_known=exchange.others_known,
             new_page=exchange.new_page,
         ),
         prevails=authority[1] >= authority[0] and not first_and_older and not exchange.only_completes,
     )
+    abandoned = exchange.others_known and not authority[0] and not any(
+        statement.day == chosen.day and statement.announces_a_hearing for statement in (heard, *others)
+    )
+    chosen = interruption_back(chosen, stored, others, abandoned=abandoned) or chosen
     if disagree(held, heard) and not repeated and (supported or not (own or orphan)):
         record_conflict(
             baseline, news, "sale_date", held.sale_date, heard.sale_date,
