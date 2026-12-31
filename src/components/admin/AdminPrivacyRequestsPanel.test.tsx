@@ -165,14 +165,15 @@ describe("AdminPrivacyRequestsPanel : achat déduit du premier mois", () => {
     expect(mocks.withdraw.mock.calls[0][0]).toMatchObject({ refundMode: expected });
   });
 
-  it("faits illisibles : l'erreur est montrée et rien ne s'exécute", async () => {
-    mocks.withdrawalContext.mockRejectedValue(new Error("Rétractation illisible."));
+  it("faits illisibles : l'erreur est montrée, rien ne s'exécute avant une nouvelle lecture réussie", async () => {
+    mocks.withdrawalContext.mockRejectedValueOnce(new Error("Rétractation illisible."));
     renderPanel();
     expect(await screen.findByText(/Rétractation illisible/)).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Résilier et rembourser" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    const arm = screen.getByRole("button", { name: "Résilier et rembourser" }) as HTMLButtonElement;
+    expect(arm.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(arm.disabled).toBe(false));
+    expect(screen.queryByText(/Rétractation illisible/)).toBeNull();
   });
 });
 
@@ -296,7 +297,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
   it.each([
     [
       "within_margin",
-      "dans les 24 heures qui suivent ce dernier jour : dans le délai si, chez le client (outre-mer compris), ce jour n’était pas fini.",
+      "après ce dernier jour à Paris, dans la marge d’outre-mer : dans le délai si le client est outre-mer et que son délai n’y était pas fini.",
     ],
     ["late", "après ce dernier jour, à vérifier."],
   ])(

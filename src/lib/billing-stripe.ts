@@ -252,6 +252,16 @@ export function stripeDisputeStatusToPaymentState(
   return "disputed";
 }
 
+/** États des litiges d'un paiement ; aucune lecture s'il n'a jamais été contesté. */
+export async function disputeStatesOf(
+  stripe: Stripe,
+  charge: Pick<Stripe.Charge, "id" | "disputed">,
+): Promise<StripeDisputePaymentState[]> {
+  if (!charge.disputed) return [];
+  const { data } = await stripe.disputes.list({ charge: charge.id, limit: 100 });
+  return data.map(({ status }) => stripeDisputeStatusToPaymentState(status));
+}
+
 /** État d'un paiement : payé, remboursé en totalité, contesté, ou perdu en litige. */
 export type StripePaymentState = "refunded" | "disputed" | "dispute_lost" | "paid";
 

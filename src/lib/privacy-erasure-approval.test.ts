@@ -787,15 +787,21 @@ describe("effacement par le bouton de Conformité", () => {
       () => (state.purchases = [purchase({ state: "paid", paid_at: "2026-12-25T10:00:00.000Z" })]),
     ],
   ])(
-    "%s : l'effacement attend la fin du délai (vendredi 8 janvier) et sa marge de 24 heures",
+    "%s : l'effacement attend la fin du délai (vendredi 8 janvier) et sa marge d'outre-mer",
     async (_label, arrange) => {
       arrange();
       vi.setSystemTime(new Date("2027-01-09T22:59:59.000Z"));
-      expect((await readGuard()).refusals.join(" ")).toContain("marge de 24 heures comprise");
+      expect((await readGuard()).refusals.join(" ")).toContain("marge d'outre-mer comprise");
       vi.setSystemTime(new Date("2027-01-09T23:00:00.000Z"));
       expect((await readGuard()).refusals).toEqual([]);
     },
   );
+
+  it("achat payé un vendredi soir, déjà samedi outre-mer : l'effacement attend encore le lundi du report", async () => {
+    state.purchases = [purchase({ state: "paid", paid_at: "2026-11-06T21:30:00.000Z" })];
+    vi.setSystemTime(new Date("2026-11-23T20:00:00.000Z"));
+    expect((await readGuard()).refusals.join(" ")).toContain("encore dans le délai");
+  });
 
   it.each(REFUSALS)("%s : refus, même confirmé", async (_label, arrange, reason) => {
     arrange();

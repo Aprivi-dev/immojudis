@@ -490,7 +490,7 @@ Retour arrière (perte du facteur) : `select app_private.set_admin_mfa_required(
 Le bouton « Exécuter la rétractation » (Conformité, demandes RGPD et rétractations) lit tout chez Stripe avant
 d'agir, et refuse sans rien changer (409) quand le compte n'a ni abonnement Stripe ni achat à l'unité visé (la
 demande reste ouverte : la clôturer avec ses motifs ; voir `docs/runbooks/demandes-de-droits.md`, qui décrit aussi
-la rétractation d'un achat à l'unité), et dans quatre cas :
+la rétractation d'un achat à l'unité), et dans cinq cas :
 
 - « Plus de 100 paiements pour ce client » : la recherche d'un remboursement déjà émis ne couvrirait pas tous
   ses paiements ;
@@ -498,8 +498,16 @@ la rétractation d'un achat à l'unité), et dans quatre cas :
   n'est pas retrouvée ;
 - « Dernière facture de l'abonnement illisible » : Stripe n'a pas rendu la facture avec ses paiements ;
 - « Période d'abonnement commencée après l'envoi de la rétractation » : l'abonnement s'est renouvelé depuis, et le
-  bouton ne rembourse qu'une facture. Si la demande vise un abonnement antérieur, déjà terminé, ne pas toucher à celui
-  en cours.
+  bouton ne rembourse qu'une facture ; ou le client a souscrit un nouvel abonnement. Si la demande vise un abonnement
+  antérieur, déjà terminé, ne pas toucher à celui en cours : sauter l'étape 2, ne rembourser à l'étape 3 que les
+  paiements de l'abonnement visé, et vérifier à l'étape 4 que l'abonnement en cours est intact ;
+- « Paiement … contesté auprès de la banque » : Stripe ne rembourse pas un paiement contesté. Litige ouvert : dans
+  Stripe, l'accepter (la banque rend la somme au client) ou attendre sa clôture ; résilier sans attendre (étape 2).
+  Litige perdu : la banque a déjà rendu la somme, ne rien rembourser de plus (étapes 2, 4 et 5). Litige gagné :
+  relancer le bouton, ou rembourser à la main si l'abonnement a changé depuis.
+
+La même marche sert quand le panneau n'arrive pas à lire les faits d'une demande, même après « Réessayer ». Achat à
+l'unité : vérifier l'étape 1, rembourser dans Stripe ce qui reste du paiement de l'achat, puis passer à l'étape 5.
 
 Dans ces cas, la rétractation se traite à la main, par le propriétaire, dans cet ordre :
 

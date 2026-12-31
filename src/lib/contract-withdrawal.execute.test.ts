@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   chargesList: vi.fn(),
   refundsCreate: vi.fn(),
   refundsList: vi.fn(),
+  disputesList: vi.fn(),
   updatePrivacyRequest: vi.fn(),
   updates: [] as Array<{ table: string; value: unknown }>,
 }));
@@ -19,6 +20,7 @@ vi.mock("@/lib/billing", () => ({
     subscriptions: { retrieve: mocks.subscriptionsRetrieve, cancel: mocks.subscriptionsCancel },
     charges: { list: mocks.chargesList },
     refunds: { create: mocks.refundsCreate, list: mocks.refundsList },
+    disputes: { list: mocks.disputesList },
   }),
 }));
 vi.mock("@/lib/privacy-requests", async (importOriginal) => ({
@@ -584,7 +586,7 @@ describe("executeContractWithdrawal : M4 et F3", () => {
       },
     );
 
-    it("second traitement après un remboursement émis : clôt sans rembourser, même après renouvellement", async () => {
+    it("demande déjà remboursée, compte réabonné depuis : 409, le nouvel abonnement n'est pas touché", async () => {
       arrange("2026-11-16T09:00:00.000Z", { start: end, end: end + 31 * 86_400 });
       mocks.chargesList.mockResolvedValue({
         data: [
@@ -593,9 +595,49 @@ describe("executeContractWithdrawal : M4 et F3", () => {
         ],
         has_more: false,
       });
-      expect((await run("full", "2026-12-05T09:00:00.000Z")).refundedCents).toBe(0);
+      await expect(run("full", "2026-12-05T09:00:00.000Z")).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining("re_1 déjà émis"),
+      });
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
       expect(mocks.refundsCreate).not.toHaveBeenCalled();
-      expect(mocks.updatePrivacyRequest).toHaveBeenCalledTimes(1);
+      expect(mocks.updates).toEqual([]);
+      expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+    });
+
+    const disputed = () =>
+      mocks.chargesList.mockResolvedValue({
+        data: [{ ...charge("ch_1", "pi_latest"), disputed: true }],
+        has_more: false,
+      });
+
+    it.each([
+      ["ouvert", ["needs_response"]],
+      ["perdu", ["lost"]],
+      ["gagné, un autre ouvert", ["won", "under_review"]],
+      ["introuvable", []],
+    ])("litige %s sur le paiement : 409 avant toute résiliation", async (_label, statuses) => {
+      arrange("2026-11-16T09:00:00.000Z");
+      disputed();
+      mocks.disputesList.mockResolvedValue({ data: statuses.map((status) => ({ status })) });
+      await expect(run("full", processed)).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining("contesté"),
+      });
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+      expect(mocks.refundsCreate).not.toHaveBeenCalled();
+      expect(mocks.updates).toEqual([]);
+      expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+    });
+
+    it("litige gagné : la rétractation s'exécute", async () => {
+      arrange("2026-11-16T09:00:00.000Z");
+      disputed();
+      mocks.disputesList.mockResolvedValue({ data: [{ status: "won" }] });
+      expect(await run("full", processed)).toMatchObject({
+        subscriptionCancelled: true,
+        refundedCents: 5_900,
+      });
     });
   });
 
@@ -731,6 +773,34 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     expect(mocks.refundsCreate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["geste partiel : seul le reste est rendu", [{ amount: 500 }], 1_400],
+    ["gestes qui rendent tout : aucun nouveau", [{ amount: 500 }, { amount: 1_400 }], 0],
+    ["geste échoué : ne compte pas", [{ amount: 1_900, status: "failed" }], 1_900],
+  ])("achat déjà remboursé à la main, %s", async (_label, refunds, expected) => {
+    tables({
+      data_subject_requests: requestRow({
+        withdrawal_target: { kind: "sale_unlock_purchase", purchase_id: PURCHASE_ID },
+      }),
+      sale_unlock_purchases: {
+        id: PURCHASE_ID,
+        user_id: USER_ID,
+        state: "paid",
+        payment_intent_id: "pi_unit",
+        amount_cents: 1_900,
+      },
+    });
+    mocks.refundsList.mockResolvedValue({
+      data: refunds.map((refund, index) => ({ id: `re_${index}`, status: "succeeded", ...refund })),
+    });
+    mocks.refundsCreate.mockResolvedValue({ id: "re_rest", amount: expected });
+    expect((await run("full", "2026-11-16T00:00:00.000Z")).refundedCents).toBe(expected);
+    expect(mocks.refundsCreate).toHaveBeenCalledTimes(expected ? 1 : 0);
+    // Aucun montant envoyé : Stripe borne le remboursement à ce qui reste du paiement.
+    if (expected) expect(mocks.refundsCreate.mock.calls[0]![0]).not.toHaveProperty("amount");
+    expect(mocks.updatePrivacyRequest).toHaveBeenCalledTimes(1);
+  });
+
   describe("achat déduit du premier mois d'un abonnement", () => {
     function purchaseTables(purchase: Record<string, unknown>) {
       tables({
@@ -841,7 +911,7 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     });
 
     it.each([
-      ["dans les 24 heures qui suivent le dernier jour", "2026-12-29T08:00:00.000Z"],
+      ["dans la marge d'outre-mer", "2026-12-29T08:00:00.000Z"],
       ["après le dernier jour", "2027-01-05T08:00:00.000Z"],
     ])(
       "achat : rétractation envoyée %s, refusée sans la confirmation de plus, exécutée avec",

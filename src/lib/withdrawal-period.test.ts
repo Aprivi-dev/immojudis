@@ -19,7 +19,6 @@ describe("délai de rétractation, calcul prudent", () => {
     expect(withdrawalLastDay(paidAt)).toBe("2026-12-28");
     expect(iso(withdrawalLegalEnd(paidAt))).toBe("2026-12-28T23:00:00.000Z"); // 29/12, 0 h 00 à Paris
     expect(iso(withdrawalDisplayEnd(paidAt))).toBe("2026-12-29T23:00:00.000Z");
-    // L'ancien calcul (14 × 24 heures) le retirait le 26/12 à 0 h 10.
     expect(withinWithdrawalDisplay(paidAt, new Date("2026-12-27T12:00:00Z"))).toBe(true);
   });
 
@@ -76,7 +75,7 @@ describe("délai de rétractation, calcul prudent", () => {
     expect(withdrawalLastDay("2026-11-02T23:00:00Z")).toBe("2026-11-17"); // mardi 3/11, 0 h 00
   });
 
-  it("la marge d'affichage ne sert qu'à la liste : la fin légale la précède de 24 heures", () => {
+  it("conclusion le même jour à Paris et à Wallis : la fin d'affichage suit la fin légale de 24 heures", () => {
     const paidAt = "2026-11-02T10:00:00Z"; // dernier jour lundi 16/11, fin le 17/11 à 0 h 00 (Paris)
     const between = new Date("2026-11-17T08:00:00Z");
     expect(withinWithdrawalLegalPeriod(paidAt, between)).toBe(false);
@@ -92,7 +91,7 @@ describe("délai de rétractation, calcul prudent", () => {
     expect(withinWithdrawalDisplay(paidAt, new Date("2026-11-17T23:00:00Z"))).toBe(false);
   });
 
-  it("rétractation envoyée dans le délai, dans les 24 heures qui suivent, ou après", () => {
+  it("rétractation envoyée dans le délai, dans la marge d'outre-mer, ou après", () => {
     const paidAt = "2026-11-02T10:00:00Z"; // dernier jour lundi 16/11, fin le 17/11 à 0 h 00 (Paris)
     const at = (iso: string) => withdrawalTiming(paidAt, new Date(iso));
     expect(at("2026-11-16T22:59:59Z")).toBe("in_time");
@@ -116,8 +115,28 @@ describe("délai de rétractation, calcul prudent", () => {
     }
   });
 
+  it("achat payé un vendredi soir à Paris, déjà samedi outre-mer : la marge couvre le report au lundi", () => {
+    const paidAt = "2026-11-06T21:30:00Z"; // vendredi 22 h 30 à Paris, samedi 1 h 30 à La Réunion
+    expect(withdrawalLastDay(paidAt)).toBe("2026-11-20");
+    // Lundi 23/11 à minuit, La Réunion : 21 h à Paris.
+    const reunionEnd = new Date("2026-11-23T20:00:00Z");
+    expect(withinWithdrawalDisplay(paidAt, reunionEnd)).toBe(true);
+    expect(withdrawalTiming(paidAt, reunionEnd)).toBe("within_margin");
+    expect(iso(withdrawalDisplayEnd(paidAt))).toBe("2026-11-24T23:00:00.000Z");
+  });
+
+  it("la fin d'affichage n'est jamais avant la fin légale plus 24 heures, heure par heure sur un an", () => {
+    for (let time = Date.UTC(2026, 0, 1); time < Date.UTC(2027, 0, 1); time += 3_600_000) {
+      const concludedAt = new Date(time).toISOString();
+      const margin =
+        withdrawalDisplayEnd(concludedAt)!.getTime() - withdrawalLegalEnd(concludedAt)!.getTime();
+      expect(margin).toBeGreaterThanOrEqual(86_400_000);
+    }
+  });
+
   it("le recul de lecture couvre toute fin d'affichage, jour par jour sur dix ans", () => {
     let longest = 0;
+    // Midi UTC : premier instant du jour suivant à Wallis-et-Futuna, donc l'écart le plus long.
     for (let time = Date.UTC(2026, 0, 1, 12); time < Date.UTC(2036, 0, 1); time += 86_400_000) {
       const concludedAt = new Date(time).toISOString();
       const end = withdrawalDisplayEnd(concludedAt);

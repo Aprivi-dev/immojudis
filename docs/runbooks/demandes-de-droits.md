@@ -64,7 +64,7 @@ suppression (409 sinon). Une demande a un délai légal d'un mois : chaque motif
 | Abonnement actif ou non terminé                        | Attendre la fin de la période payée. Une résiliation immédiate dans Stripe fait perdre au titulaire la période déjà payée : décider avec lui du remboursement. À la reprise d'un effacement interrompu : résilier et rembourser. Sans abonnement Stripe derrière la ligne, passer le statut à annulé dans l'administration des abonnements. |
 | Paiement d'abonnement ouvert                           | Attendre l'expiration de la page de paiement (moins d'une heure).                                                                                                                                                                                                                                                                           |
 | Accès payé d'avance encore ouvert                      | Attendre sa date de fin (accès de 30 jours).                                                                                                                                                                                                                                                                                                |
-| Abonnement ou achat dans le délai de rétractation      | Attendre la fin du délai (14 jours, plus les reports, plus 24 heures de marge). Si une rétractation est demandée, la traiter et rembourser d'abord.                                                                                                                                                                                         |
+| Abonnement ou achat dans le délai de rétractation      | Attendre la fin du délai (14 jours, plus les reports et la marge d'outre-mer). Si une rétractation est demandée, la traiter et rembourser d'abord.                                                                                                                                                                                          |
 | Achat récent déduit d'un abonnement                    | Attendre la fin du même délai.                                                                                                                                                                                                                                                                                                              |
 | Achat à l'unité non terminé                            | Paiement en attente : devient un motif à confirmer 48 heures après la dernière page de paiement ouverte. Si la vente vient d'être supprimée, le délai repart pour 48 heures, puis le refus se lève (motif à confirmer). Litige : ligne suivante.                                                                                            |
 | Paiement contesté                                      | Répondre au litige dans Stripe ou l'accepter : sa clôture règle le motif (gagné) ou le rend définitif (perdu). Une banque peut dépasser le mois : accepter le litige le clôt. Achat resté « contesté » après une clôture perdue : renvoyer `charge.dispute.closed` depuis Stripe.                                                           |
@@ -107,7 +107,7 @@ Une demande rejetée ou dont l'identité est retirée arrête l'effacement tant 
 clients Stripe peuvent déjà l'être.
 
 L'effacement n'éteint pas le droit de rétractation : il retire seulement la voie en ligne (la page « Renoncer au
-contrat » exige un compte). C'est pourquoi l'effacement attend la fin du délai, marge de 24 heures comprise (outre-mer) : on rembourse d'abord, on efface ensuite. Une rétractation ouverte se traite avant l'effacement (l'exécution
+contrat » exige un compte). C'est pourquoi l'effacement attend la fin du délai, marge d'outre-mer comprise : on rembourse d'abord, on efface ensuite. Une rétractation ouverte se traite avant l'effacement (l'exécution
 lit les paiements du client Stripe, que l'effacement supprime).
 
 Ordre : clients Stripe (celui de l'abonnement et tous ceux que la recherche Stripe `metadata['user_id']` retrouve),
@@ -219,16 +219,19 @@ Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de l
   l'abonnement, le plus tardif des horodatages connus : création chez Stripe, paiement confirmé de la
   souscription) ; dernier jour = J0 + 14, reporté tant qu'il tombe un samedi, un dimanche ou un jour férié de la
   liste élargie (fériés nationaux, Vendredi saint, 26 décembre, fériés d'outre-mer) ; **fin légale prudente** = minuit
-  à la fin de ce dernier jour ; **fin d'affichage** = fin légale prudente + 24 heures (outre-mer). La garde avant
-  effacement attend la fin d'affichage.
+  à la fin de ce dernier jour ; **fin d'affichage** (marge d'outre-mer) = le même calcul depuis le jour de la
+  conclusion à Wallis-et-Futuna, où le jour commence le plus tôt, puis 24 heures de plus. Elle suit la fin légale
+  prudente d'au moins 24 heures, et de plusieurs jours quand la conclusion, le soir à Paris, tombe déjà le lendemain
+  outre-mer et que ce jour change le report. La garde avant effacement attend la fin d'affichage.
 - **Date qui compte** : la date d'**envoi** de la demande, à l'heure du territoire du client, pour le délai comme pour
-  le montant. L'état « dans les 24 heures qui suivent » se lit donc en faveur du client : sauf preuve qu'il n'est pas
+  le montant. L'état « dans la marge d'outre-mer » se lit donc en faveur du client : sauf preuve qu'il n'est pas
   outre-mer, cocher la confirmation et exécuter. Exemple : le dernier jour à 23 h 30 en Martinique, il est déjà 4 h 30
   ou 5 h 30 le lendemain à Paris.
 - Panneau : « Délai de rétractation : dernier jour le … (calcul prudent, heure de Paris, indicatif). Rétractation
   envoyée le … à … : » suivi de l'un des trois états, calculés sur la **date d'envoi** de la demande
-  (`submitted_at`), jamais sur la date à laquelle on la consulte : « dans le délai » ; « dans les 24 heures qui
-  suivent ce dernier jour : dans le délai si, chez le client (outre-mer compris), ce jour n’était pas fini » ; « après ce dernier jour, à vérifier ». Sans
+  (`submitted_at`), jamais sur la date à laquelle on la consulte : « dans le délai » ; « après ce dernier
+  jour à Paris, dans la marge d’outre-mer : dans le délai si le client est outre-mer et que son délai n’y était pas
+  fini » ; « après ce dernier jour, à vérifier ». Sans
   date de conclusion connue : « date de conclusion inconnue ». Le panneau montre aussi le prénom et le nom
   déclarés (« Prénom et nom déclarés ») ; ils ne vont ni dans les journaux, ni dans les alertes, ni dans l'email
   à l'exploitation.
@@ -253,18 +256,22 @@ Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de l
   - **Achat à l'unité déduit du premier mois** : le panneau le signale et propose « intégral » par défaut. Le client
     récupère ce qu'il a réellement payé pour l'abonnement, sans la déduction, et la vente achetée reste ouverte. Sans
     achat déduit, le mode par défaut reste le prorata.
-  - **Abonnement renouvelé depuis l'envoi** : 409, rien n'est modifié. Plusieurs factures sont à rembourser :
+  - **Abonnement renouvelé, ou nouvel abonnement souscrit, depuis l'envoi** : 409, rien n'est modifié, même si la
+    demande a déjà été remboursée. L'exécution ne touche qu'au contrat visé par la demande. Rembourser à la main ce
+    qui reste dû, s'il y en a, puis clore avec le code `withdrawal_executed_manually` :
     `docs/runbooks/ouverture-paiements.md`, partie 7.
+  - **Paiement contesté** (litige ouvert ou perdu) : 409, rien n'est modifié ; même partie 7.
   - Le remboursement ne dépasse jamais ce qui reste du paiement. Une demande déjà remboursée ne l'est pas une seconde
-    fois : un second traitement la clôt seulement.
-  - Le bouton reste fermé tant que les faits de la demande ne sont pas lus ; si leur lecture échoue, recharger la page.
+    fois : sur le même contrat, un second traitement finit la résiliation et la clôt.
+  - Le bouton reste fermé tant que les faits de la demande ne sont pas lus ; si leur lecture échoue,
+    « Réessayer ». Si elle échoue toujours, traiter la demande à la main : même partie 7.
 - Achat d'une vente à l'unité : le panneau montre la date du paiement, le délai (voir plus haut), si une vente
   a été ouverte avec l'achat, la renonciation cochée avant le paiement et l'envoi de la confirmation de commande.
   La page « Renoncer au contrat » ne rappelle la renonciation que si la vente a été ouverte et que la renonciation
   figure dans la preuve d'acceptation de l'achat (`commercial_acceptances.evidence`).
   Les CGU (art. 2 bis et 6) prévoient la perte du droit de rétractation une fois l'accès fourni : **aucun refus
   n'est automatique**, l'opérateur décide. « Rembourser l'achat » rembourse
-  tout le paiement (clé d'idempotence propre à l'achat) ; le webhook `charge.refunded` passe l'achat à `refunded`
+  tout le paiement, moins ce qui a déjà été rendu à la main (clé d'idempotence propre à l'achat) ; le webhook `charge.refunded` passe l'achat à `refunded`
   et retire le déblocage, sans toucher l'abonnement.
 - La note d'exécution s'ajoute au journal opérateur ; l'identité vérifiée n'est pas modifiée.
 
