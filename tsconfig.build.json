@@ -1,0 +1,19 @@
+{
+  // `next build` : les fichiers de test ne sont pas livrés, leurs types sont contrôlés à part par
+  // `npx tsc --noEmit` (tâche « typecheck » de la CI). Les inclure ici approche la limite de mémoire de Node.
+  "extends": "./tsconfig.json",
+  "include": [
+    "next-env.d.ts",
+    ".next/types/**/*.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.fixture.ts",
+    "src/test"
+  ]
+}
