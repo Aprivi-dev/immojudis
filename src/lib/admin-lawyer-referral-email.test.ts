@@ -108,6 +108,12 @@ const outstanding = () =>
     sentAt: row.sent_at as string,
     trace: readLawyerEmailTrace(row.metadata),
   });
+/** Une autre écriture passe : comme en base, la version change avec elle. */
+const writeElsewhere = (fields: Partial<Row>) => {
+  version += 1;
+  row = { ...row, ...fields, updated_at: updatedAt() };
+};
+const previousDeliveries = () => row.metadata.previous_lawyer_deliveries;
 const recipients = () => [...sent.values()].map((email) => email.to);
 
 beforeEach(() => {
@@ -226,6 +232,74 @@ describe("email d'une mise en relation : panne puis reprise", () => {
   });
 });
 
+describe("envois aux avocats précédents", () => {
+  const JUNE = "2026-06-30T10:00:00.000Z";
+  const JULY = "2026-07-02T10:00:00.000Z";
+  const AUGUST = "2026-08-03T10:00:00.000Z";
+  const saveAt = (at: string, fields: Record<string, unknown> = {}) => {
+    vi.setSystemTime(new Date(at));
+    return save(fields);
+  };
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+
+  it.each(["sent_to_lawyer", "manual_review"])(
+    "réassignation au statut %s : garde l'envoi au premier avocat, à sa date et sans donnée du demandeur",
+    async (status) => {
+      await saveAt(JUNE);
+      const { request } = await saveAt(JULY, { status, requestedLawyerId: B });
+      expect(previousDeliveries()).toEqual([{ status: "sent", lawyer_id: A, sent_at: JUNE }]);
+      expect(request.previousDeliveries).toEqual([{ lawyerName: null, sentAt: JUNE }]);
+    },
+  );
+
+  it("garde chaque envoi quand la demande change plusieurs fois d'avocat", async () => {
+    await saveAt(JUNE);
+    await saveAt(JULY, { requestedLawyerId: B });
+    await saveAt(AUGUST);
+    expect(previousDeliveries()).toEqual([
+      { status: "sent", lawyer_id: A, sent_at: JUNE },
+      { status: "sent", lawyer_id: B, sent_at: JULY },
+    ]);
+  });
+
+  it("retirer l'avocat sans en choisir un autre garde aussi son envoi", async () => {
+    await saveAt(JUNE);
+    await saveAt(JULY, { status: "manual_review", requestedLawyerId: null });
+    expect(previousDeliveries()).toEqual([{ status: "sent", lawyer_id: A, sent_at: JUNE }]);
+  });
+
+  it("une note ou une reprise pour le même avocat n'ajoute rien", async () => {
+    nextResponse = () => Promise.reject(new Error("réseau"));
+    await saveAt(JUNE);
+    await saveAt(JULY);
+    await saveAt(AUGUST, { adminNotes: "À rappeler" });
+    expect(previousDeliveries()).toBeUndefined();
+  });
+
+  it.each([
+    ["échoué", () => Promise.reject(new Error("réseau"))],
+    ["en attente", () => Response.json({ message: "concurrent" }, { status: 409 })],
+  ])("un envoi %s au premier avocat ne devient pas un envoi précédent", async (_label, answer) => {
+    nextResponse = answer;
+    await saveAt(JUNE);
+    await saveAt(JULY, { requestedLawyerId: B });
+    expect(previousDeliveries()).toBeUndefined();
+  });
+
+  it("un avocat assigné sans envoi ne devient pas un envoi précédent", async () => {
+    await saveAt(JUNE);
+    await saveAt(JULY, { status: "manual_review", requestedLawyerId: B });
+    await saveAt(AUGUST);
+    expect(previousDeliveries()).toEqual([{ status: "sent", lawyer_id: A, sent_at: JUNE }]);
+  });
+
+  it("une demande sans trace d'envoi n'en gagne pas une à la réassignation", async () => {
+    row = { ...row, status: "sent_to_lawyer", sent_at: JUNE };
+    await saveAt(JULY, { requestedLawyerId: B });
+    expect(previousDeliveries()).toBeUndefined();
+  });
+});
+
 describe("mise en relation enregistrée depuis un écran ancien", () => {
   it("refuse sans rien écrire ni envoyer quand quelqu'un d'autre a modifié la demande", async () => {
     const displayed = row.updated_at;
@@ -287,7 +361,7 @@ describe("email d'une mise en relation : deux essais en même temps", () => {
   it("l'échec d'un essai n'efface pas la trace de l'essai qui a pris le relais", async () => {
     const next = { status: "pending", lawyer_id: A, attemptedAt: "essai suivant" };
     nextResponse = () => {
-      row.metadata = { lawyer_email_delivery: next };
+      writeElsewhere({ metadata: { lawyer_email_delivery: next } });
       return Promise.reject(new Error("réseau"));
     };
     await save();
@@ -297,12 +371,35 @@ describe("email d'une mise en relation : deux essais en même temps", () => {
   it("l'envoi à un avocat remplacé entre-temps ne vaut pas pour le nouveau", async () => {
     const next = { status: "pending", lawyer_id: B, attemptedAt: "essai suivant" };
     nextResponse = () => {
-      row = { ...row, requested_lawyer_id: B, metadata: { lawyer_email_delivery: next } };
+      writeElsewhere({ requested_lawyer_id: B, metadata: { lawyer_email_delivery: next } });
       return Response.json({ id: "email-a" });
     };
     await save();
     expect(row.metadata.lawyer_email_delivery).toEqual(next);
     expect(outstanding()).toBe(true);
+    expect(previousDeliveries()).toEqual([
+      { status: "sent", lawyer_id: A, sent_at: expect.any(String) },
+    ]);
+  });
+
+  it("l'échec d'un envoi à un avocat remplacé entre-temps ne laisse aucune trace d'envoi", async () => {
+    nextResponse = () => {
+      writeElsewhere({ requested_lawyer_id: B, metadata: {} });
+      return Promise.reject(new Error("réseau"));
+    };
+    await save();
+    expect(row.metadata).toEqual({});
+  });
+
+  it("un envoi qui aboutit garde les traces écrites pendant qu'il partait", async () => {
+    const previous = [{ status: "sent", lawyer_id: B, sent_at: "2026-07-06T09:00:00.000Z" }];
+    nextResponse = () => {
+      writeElsewhere({ metadata: { ...row.metadata, previous_lawyer_deliveries: previous } });
+      return Response.json({ id: "email-a" });
+    };
+    const { emailDelivery } = await save();
+    expect(emailDelivery?.status).toBe("sent");
+    expect(previousDeliveries()).toEqual(previous);
   });
 
   it("un 409 laisse l'issue à confirmer, jamais « échec »", async () => {
@@ -317,7 +414,9 @@ describe("email d'une mise en relation : deux essais en même temps", () => {
     ["une panne réseau", () => Promise.reject(new Error("réseau"))],
   ])("%s ne remplace pas un envoi réussi entre-temps", async (_label, answer) => {
     nextResponse = () => {
-      row.metadata = { lawyer_email_delivery: { status: "sent", lawyer_id: A, attemptedAt: "x" } };
+      writeElsewhere({
+        metadata: { lawyer_email_delivery: { status: "sent", lawyer_id: A, attemptedAt: "x" } },
+      });
       return answer();
     };
     const { emailDelivery } = await save();

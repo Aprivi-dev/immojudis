@@ -3,7 +3,7 @@
 -- d'acquéreur ni de compte dans le résultat.
 begin;
 
-select plan(16);
+select plan(19);
 
 -- Structure and privileges ----------------------------------------------------------------------
 select ok(
@@ -225,6 +225,64 @@ select is(
       and statement.referral_requests_sent = 0),
   (select array_agg(label order by label) from pgtap_640_traces where not counted),
   'a request whose email did not go to the assigned lawyer never counts, even closed or reopened'
+);
+
+-- Reassigned requests: each lawyer who received the email counts, in the month of that email ---------------
+insert into public.referenced_lawyers (id, status, display_name, email)
+values
+  ('c6400000-4000-4000-8000-000000000001', 'active', 'Statement first', 'first@example.test'),
+  ('c6400000-4000-4000-8000-000000000002', 'active', 'Statement second', 'second@example.test');
+
+insert into public.lawyer_referral_requests (
+  requester_id, requester_email, requested_lawyer_id, status, sent_at, metadata
+) values
+  -- First lawyer in March (twice) and April, second lawyer in April.
+  ('c6400000-0000-4000-8000-000000000001', 'statement-buyer@example.test',
+   'c6400000-4000-4000-8000-000000000002', 'sent_to_lawyer', '2029-04-10T09:00:00Z',
+   '{"lawyer_email_delivery":{"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000002"},
+     "previous_lawyer_deliveries":[
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-03-05T09:00:00.000Z"},
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-03-20T09:00:00.000Z"},
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-04-02T09:00:00.000Z"}]}'),
+  -- Back to the first lawyer in the same month: once for each.
+  ('c6400000-0000-4000-8000-000000000001', 'statement-buyer@example.test',
+   'c6400000-4000-4000-8000-000000000001', 'sent_to_lawyer', '2029-05-20T09:00:00Z',
+   '{"lawyer_email_delivery":{"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001"},
+     "previous_lawyer_deliveries":[
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-05-02T09:00:00.000Z"},
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000002","sent_at":"2029-05-10T09:00:00.000Z"}]}'),
+  -- No lawyer any more, or an email to the new one that did not leave: the first one still counts.
+  ('c6400000-0000-4000-8000-000000000001', 'statement-buyer@example.test',
+   null, 'manual_review', '2029-06-03T09:00:00Z',
+   '{"lawyer_email_delivery":{"status":"skipped","lawyer_id":null},
+     "previous_lawyer_deliveries":[
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-06-03T09:00:00.000Z"}]}'),
+  ('c6400000-0000-4000-8000-000000000001', 'statement-buyer@example.test',
+   'c6400000-4000-4000-8000-000000000002', 'sent_to_lawyer', '2029-06-04T09:00:00Z',
+   '{"lawyer_email_delivery":{"status":"failed","lawyer_id":"c6400000-4000-4000-8000-000000000002"},
+     "previous_lawyer_deliveries":[
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-06-03T09:00:00.000Z"},
+       {"status":"failed","lawyer_id":"c6400000-4000-4000-8000-000000000002","sent_at":"2029-06-03T09:00:00.000Z"}]}');
+
+create function pg_temp.requests_sent(p_month date) returns bigint[]
+language sql stable as $$
+  select array_agg(referral_requests_sent order by lawyer_id)
+    from public.admin_lawyer_monthly_statement(p_month)
+   where lawyer_id::text like 'c6400000-4000-%';
+$$;
+
+select is(
+  array[pg_temp.requests_sent('2029-03-01'), pg_temp.requests_sent('2029-04-01')],
+  array[array[1, 0], array[1, 1]]::bigint[],
+  'a reassigned request counts for each lawyer who received it, in the month of each email'
+);
+select is(
+  pg_temp.requests_sent('2029-05-01'), array[1, 1]::bigint[],
+  'a request sent several times to the same lawyer in a month counts once for that lawyer'
+);
+select is(
+  pg_temp.requests_sent('2029-06-01'), array[2, 0]::bigint[],
+  'the previous lawyer counts whatever happened next, and only emails that left count'
 );
 
 select * from finish();

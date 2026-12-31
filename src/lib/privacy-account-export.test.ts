@@ -349,6 +349,7 @@ describe("export : données de tiers et champs internes (art. 15.4 RGPD)", () =>
             selected_lawyer_id: OTHER_ID,
             source: "sale_detail",
             lawyer_email_delivery: { status: "sent", lawyer_id: OTHER_ID },
+            previous_lawyer_deliveries: [{ status: "sent", lawyer_id: OTHER_ID, sent_at: "d" }],
           },
         },
         rule("lawyer_referral_requests"),
@@ -363,6 +364,7 @@ describe("export : données de tiers et champs internes (art. 15.4 RGPD)", () =>
         selected_lawyer_id: THIRD_PARTY_MASK,
         source: "sale_detail",
         lawyer_email_delivery: { status: "sent", lawyer_id: THIRD_PARTY_MASK },
+        previous_lawyer_deliveries: [{ status: "sent", lawyer_id: THIRD_PARTY_MASK, sent_at: "d" }],
       },
     });
     expect(

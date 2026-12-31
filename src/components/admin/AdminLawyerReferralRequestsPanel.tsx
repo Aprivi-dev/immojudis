@@ -307,6 +307,12 @@ function LawyerReferralRequestCard({
           {steps.length ? (
             <p className="mt-3 text-xs text-muted-foreground">{steps.join(" · ")}</p>
           ) : null}
+          {request.previousDeliveries.map(({ lawyerName, sentAt }) => (
+            <p key={sentAt} className="mt-1 text-xs text-muted-foreground">
+              Transmise auparavant à {lawyerName ?? "un avocat dont la fiche n'existe plus"} le{" "}
+              {formatShortDateTime(sentAt)}
+            </p>
+          ))}
           {outstanding ? (
             <div
               role="alert"

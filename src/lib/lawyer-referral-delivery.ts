@@ -30,6 +30,18 @@ export function readLawyerEmailTrace(metadata: unknown): LawyerEmailTrace | null
   return { status, lawyer_id: typeof trace?.lawyer_id === "string" ? trace.lawyer_id : null };
 }
 
+/**
+ * Email parti à un avocat à qui la demande n'est plus assignée. `metadata.previous_lawyer_deliveries` les garde
+ * pour que la demande reste au relevé mensuel de cet avocat, au mois de l'envoi. Rien du demandeur n'y entre.
+ */
+export type PreviousLawyerDelivery = { status: "sent"; lawyer_id: string; sent_at: string };
+
+export function readPreviousLawyerDeliveries(metadata: unknown): PreviousLawyerDelivery[] {
+  const list = (metadata as { previous_lawyer_deliveries?: PreviousLawyerDelivery[] } | null)
+    ?.previous_lawyer_deliveries;
+  return Array.isArray(list) ? list : [];
+}
+
 export type LawyerReferralDeliveryState = {
   status: string;
   lawyerId: string | null;
