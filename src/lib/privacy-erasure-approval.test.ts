@@ -772,6 +772,31 @@ describe("effacement approuvé : rien n'est supprimé", () => {
 });
 
 describe("effacement par le bouton de Conformité", () => {
+  it.each([
+    [
+      "abonnement",
+      () =>
+        (state.subscription = {
+          ...past,
+          stripe_subscription_id: "sub_1",
+          metadata: { stripe_subscription_created_at: "2026-12-25T10:00:00.000Z" },
+        }),
+    ],
+    [
+      "achat à l'unité",
+      () => (state.purchases = [purchase({ state: "paid", paid_at: "2026-12-25T10:00:00.000Z" })]),
+    ],
+  ])(
+    "%s : l'effacement attend la fin du délai (vendredi 8 janvier) et sa marge de 24 heures",
+    async (_label, arrange) => {
+      arrange();
+      vi.setSystemTime(new Date("2027-01-09T22:59:59.000Z"));
+      expect((await readGuard()).refusals.join(" ")).toContain("marge de 24 heures comprise");
+      vi.setSystemTime(new Date("2027-01-09T23:00:00.000Z"));
+      expect((await readGuard()).refusals).toEqual([]);
+    },
+  );
+
   it.each(REFUSALS)("%s : refus, même confirmé", async (_label, arrange, reason) => {
     arrange();
     const { refusals, confirmations } = await readGuard();

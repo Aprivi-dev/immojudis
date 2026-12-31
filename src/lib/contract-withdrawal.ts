@@ -22,8 +22,10 @@ import {
 } from "@/lib/privacy-requests";
 import {
   hasLiveDeductionReservation,
+  hasPurchaseDeductedFrom,
   isDeductedPurchase,
   purchasesWithAccessProvided,
+  readAnalysisSubscriptionContract,
 } from "@/lib/withdrawable-contracts";
 import {
   sentAfterLastDay,
@@ -38,7 +40,10 @@ import {
  *   du paiement) pour se rétracter (art. L. 221-18) ; le remboursement est dû au plus tard 14 jours après
  *   la notification (art. L. 221-24 : échéance `due_at` de la demande) ;
  * - abonnement Analyse : l'exécution immédiate demandée laisse dû un montant proportionné au service déjà
- *   fourni (mode `prorata`) ; le droit n'est perdu qu'en cas d'exécution complète ;
+ *   fourni (mode `prorata`), arrêté à la date d'ENVOI de la demande : la date de traitement ne réduit
+ *   jamais le remboursement ; le droit n'est perdu qu'en cas d'exécution complète ;
+ * - achat à l'unité déduit du premier mois : le client récupère ce qu'il a réellement payé pour
+ *   l'abonnement, et la vente achetée reste ouverte. Le panneau propose alors le mode `full` ;
  * - achat d'une vente à l'unité : « l'analyse de la vente est fournie dès la confirmation du paiement, à la
  *   demande expresse du client, qui reconnaît avant le paiement perdre son droit de rétractation une fois
  *   l'accès fourni » (art. 6). Ce code n'en tire AUCUN refus automatique : savoir si l'accès a été fourni
@@ -77,7 +82,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Amount to give back, in cents, for one paid period.
  * Nothing is refundable before a charge exists, and the result never exceeds
  * what remains of the charge. What was already refunded on the charge counts
- * toward the amount due (C9, 08/11): a withdrawal run twice tops up to the
+ * toward the amount due: a withdrawal run twice tops up to the
  * prorata at most, it never pays the prorata a second time.
  */
 export function computeWithdrawalRefundCents({
@@ -85,14 +90,15 @@ export function computeWithdrawalRefundCents({
   alreadyRefundedCents = 0,
   periodStart,
   periodEnd,
-  requestedAt,
+  submittedAt,
   mode,
 }: {
   chargedCents: number;
   alreadyRefundedCents?: number;
   periodStart: Date;
   periodEnd: Date;
-  requestedAt: Date;
+  /** Envoi de la demande : le service fourni après elle n'est jamais dû. */
+  submittedAt: Date;
   mode: "prorata" | "full";
 }): number {
   const alreadyRefunded = Math.max(0, alreadyRefundedCents);
@@ -102,7 +108,7 @@ export function computeWithdrawalRefundCents({
 
   const periodMs = periodEnd.getTime() - periodStart.getTime();
   if (!(periodMs > 0)) return 0;
-  const elapsedMs = Math.min(Math.max(requestedAt.getTime() - periodStart.getTime(), 0), periodMs);
+  const elapsedMs = Math.min(Math.max(submittedAt.getTime() - periodStart.getTime(), 0), periodMs);
   // Round the provided part up to the next day: a started day is a day provided.
   const providedDays = Math.ceil(elapsedMs / DAY_MS);
   const periodDays = Math.ceil(periodMs / DAY_MS);
@@ -283,21 +289,29 @@ export async function executeContractWithdrawal({
     ? new Date(item.current_period_start * 1000)
     : null;
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000) : null;
-  // C6 (14/11) : la charge visée est celle de la dernière facture de l'abonnement, et non « la
-  // première charge payée et pas entièrement remboursée » : en mode `full`, la charge déjà
-  // remboursée sortait de cette recherche, et une relance remboursait une autre charge du client.
+  // La charge visée est celle de la dernière facture de l'abonnement, même déjà remboursée : une
+  // relance ne se reporte jamais sur une autre charge du client.
   const charge = latestInvoiceCharge(stripeSubscription, charges.data);
+
+  // Un remboursement déjà émis pour cette demande, cherché sur toutes les charges du client et pas
+  // seulement sur la charge visée : une rétractation relancée (clôture de la demande en échec, double
+  // clic, clé d'idempotence Stripe expirée) ne rembourse pas une seconde fois.
+  const previousRefund = findWithdrawalRefund(charges.data, request.id);
+  const submittedAt = new Date(request.submitted_at);
+  // Seule la dernière facture est remboursée ici : si sa période commence après l'envoi, une facture
+  // antérieure est due aussi.
+  if (!previousRefund && periodStart && submittedAt.getTime() < periodStart.getTime()) {
+    throw new PublicApiError(
+      "Période d'abonnement commencée après l'envoi de la rétractation : plusieurs factures peuvent être à rembourser. Rien n'a été modifié : à traiter dans Stripe (docs/runbooks/ouverture-paiements.md, partie 7).",
+      409,
+    );
+  }
 
   if (stripeSubscription.status !== "canceled") {
     await stripe.subscriptions.cancel(stripeSubscription.id);
     subscriptionCancelled = true;
   }
 
-  // C9 puis C6 : une rétractation relancée (clôture de la demande en échec, double clic, nouvel
-  // essai le lendemain quand la clé d'idempotence Stripe a expiré) ne rembourse pas une seconde
-  // fois. Le remboursement déjà émis est cherché sur toutes les charges du client, pas seulement
-  // sur la charge visée.
-  const previousRefund = findWithdrawalRefund(charges.data, request.id);
   if (previousRefund) {
     notes.push(
       `Remboursement ${previousRefund.id} déjà émis pour cette rétractation (${previousRefund.amount} centimes) : aucun nouveau remboursement.`,
@@ -308,7 +322,7 @@ export async function executeContractWithdrawal({
       alreadyRefundedCents: charge.amount_refunded,
       periodStart,
       periodEnd,
-      requestedAt: now,
+      submittedAt,
       mode: input.refundMode,
     });
     if (amount > 0) {
@@ -344,7 +358,7 @@ export async function executeContractWithdrawal({
     auth,
     request,
     note: [
-      `Rétractation exécutée le ${now.toISOString()} (${input.refundMode}).`,
+      `Rétractation envoyée le ${submittedAt.toISOString()}, exécutée le ${now.toISOString()} (${input.refundMode}).`,
       subscriptionCancelled ? "Abonnement Stripe résilié." : "Abonnement déjà résilié.",
       ...notes,
     ],
@@ -518,6 +532,8 @@ export type ContractWithdrawalContext =
   | {
       target: "subscription";
       hasStripeSubscription: boolean;
+      /** Un achat à l'unité a été déduit du premier mois : le mode `full` est proposé par défaut. */
+      purchaseDeducted: boolean;
       /** Calculée depuis la date de souscription figée dans la demande. */
       withdrawalPeriod: WithdrawalPeriodFacts;
     }
@@ -569,18 +585,13 @@ export async function getContractWithdrawalContext({
       withdrawalConclusionOf(withdrawalTargetOf(request.metadata)),
       request.submitted_at,
     );
-    if (!request.user_id) {
-      return { target: "subscription", hasStripeSubscription: false, withdrawalPeriod };
-    }
-    const { data: subscription, error: subscriptionError } = await supabaseAdmin
-      .from("user_subscriptions")
-      .select("stripe_subscription_id")
-      .eq("user_id", request.user_id)
-      .maybeSingle();
-    if (subscriptionError) throw subscriptionError;
+    const contract = request.user_id
+      ? await readAnalysisSubscriptionContract(request.user_id)
+      : null;
     return {
       target: "subscription",
-      hasStripeSubscription: Boolean(subscription?.stripe_subscription_id),
+      hasStripeSubscription: contract !== null,
+      purchaseDeducted: await hasPurchaseDeductedFrom(contract),
       withdrawalPeriod,
     };
   }

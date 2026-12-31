@@ -7,7 +7,8 @@
  * Fin légale prudente : le jour de la conclusion (J0) n'est pas compté ; le dernier jour est J0 + 14 jours
  * civils, reporté au jour suivant tant qu'il tombe un samedi, un dimanche ou un jour férié de la liste
  * élargie ci-dessous ; le délai finit à minuit (heure de Paris) au début du jour qui suit le dernier jour.
- * Fin d'affichage : la fin légale prudente plus 24 heures (consommateur d'un autre fuseau). Ni l'une ni
+ * Fin d'affichage : la fin légale prudente plus 24 heures (consommateur d'un autre fuseau, outre-mer
+ * compris) ; la page propose le contrat, et l'effacement du compte attend, jusqu'à elle. Ni l'une ni
  * l'autre ne tranche le droit : l'équipe décide à l'examen de chaque rétractation.
  */
 
@@ -65,8 +66,8 @@ export function withdrawalDisplayEnd(concludedAt: string | null): Date | null {
 }
 
 /**
- * Le contrat est-il encore proposé sur la page « Renoncer au contrat » ? Sans date de conclusion lisible,
- * oui : un contrat n'est jamais masqué faute de donnée.
+ * Avant la fin d'affichage ? Le contrat est alors proposé sur la page « Renoncer au contrat » et retient
+ * l'effacement du compte. Sans date de conclusion lisible, oui : jamais masqué faute de donnée.
  */
 export function withinWithdrawalDisplay(concludedAt: string | null, now: Date): boolean {
   const end = withdrawalDisplayEnd(concludedAt);

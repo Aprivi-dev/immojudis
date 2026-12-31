@@ -11,7 +11,7 @@ describe("computeWithdrawalRefundCents", () => {
     expect(
       computeWithdrawalRefundCents({
         ...base,
-        requestedAt: new Date("2026-10-20T00:00:00.000Z"),
+        submittedAt: new Date("2026-10-20T00:00:00.000Z"),
         mode: "full",
       }),
     ).toBe(2_900);
@@ -22,7 +22,7 @@ describe("computeWithdrawalRefundCents", () => {
     expect(
       computeWithdrawalRefundCents({
         ...base,
-        requestedAt: new Date("2026-10-03T06:00:00.000Z"),
+        submittedAt: new Date("2026-10-03T06:00:00.000Z"),
         mode: "prorata",
       }),
     ).toBe(Math.floor(2_900 * (27 / 30)));
@@ -31,14 +31,14 @@ describe("computeWithdrawalRefundCents", () => {
   it("counts a started day as provided", () => {
     const sameInstant = computeWithdrawalRefundCents({
       ...base,
-      requestedAt: periodStart,
+      submittedAt: periodStart,
       mode: "prorata",
     });
     expect(sameInstant).toBeLessThanOrEqual(2_900);
     expect(sameInstant).toBe(Math.floor(2_900 * (30 / 30)));
     const nextHour = computeWithdrawalRefundCents({
       ...base,
-      requestedAt: new Date("2026-10-01T01:00:00.000Z"),
+      submittedAt: new Date("2026-10-01T01:00:00.000Z"),
       mode: "prorata",
     });
     expect(nextHour).toBe(Math.floor(2_900 * (29 / 30)));
@@ -48,7 +48,7 @@ describe("computeWithdrawalRefundCents", () => {
     expect(
       computeWithdrawalRefundCents({
         ...base,
-        requestedAt: new Date("2026-11-05T00:00:00.000Z"),
+        submittedAt: new Date("2026-11-05T00:00:00.000Z"),
         mode: "prorata",
       }),
     ).toBe(0);
@@ -59,7 +59,7 @@ describe("computeWithdrawalRefundCents", () => {
       computeWithdrawalRefundCents({
         ...base,
         alreadyRefundedCents: 2_500,
-        requestedAt: new Date("2026-10-02T00:00:00.000Z"),
+        submittedAt: new Date("2026-10-02T00:00:00.000Z"),
         mode: "full",
       }),
     ).toBe(400);
@@ -67,22 +67,22 @@ describe("computeWithdrawalRefundCents", () => {
       computeWithdrawalRefundCents({
         ...base,
         alreadyRefundedCents: 2_900,
-        requestedAt: new Date("2026-10-02T00:00:00.000Z"),
+        submittedAt: new Date("2026-10-02T00:00:00.000Z"),
         mode: "full",
       }),
     ).toBe(0);
   });
 
   it("counts what was already refunded toward the prorata (C9: no second prorata on a retry)", () => {
-    const requestedAt = new Date("2026-10-04T00:00:00.000Z"); // 3 days provided, 27 left
-    const first = computeWithdrawalRefundCents({ ...base, requestedAt, mode: "prorata" });
+    const submittedAt = new Date("2026-10-04T00:00:00.000Z"); // 3 days provided, 27 left
+    const first = computeWithdrawalRefundCents({ ...base, submittedAt, mode: "prorata" });
     expect(first).toBe(2_610);
     // Same request run again (same day or later): nothing more is due.
     expect(
       computeWithdrawalRefundCents({
         ...base,
         alreadyRefundedCents: first,
-        requestedAt,
+        submittedAt,
         mode: "prorata",
       }),
     ).toBe(0);
@@ -90,7 +90,7 @@ describe("computeWithdrawalRefundCents", () => {
       computeWithdrawalRefundCents({
         ...base,
         alreadyRefundedCents: first,
-        requestedAt: new Date("2026-10-06T00:00:00.000Z"),
+        submittedAt: new Date("2026-10-06T00:00:00.000Z"),
         mode: "prorata",
       }),
     ).toBe(0);
@@ -99,7 +99,7 @@ describe("computeWithdrawalRefundCents", () => {
       computeWithdrawalRefundCents({
         ...base,
         alreadyRefundedCents: 1_000,
-        requestedAt,
+        submittedAt,
         mode: "prorata",
       }),
     ).toBe(1_610);
@@ -111,7 +111,7 @@ describe("computeWithdrawalRefundCents", () => {
         chargedCents: 0,
         periodStart,
         periodEnd,
-        requestedAt: periodStart,
+        submittedAt: periodStart,
         mode: "full",
       }),
     ).toBe(0);
@@ -119,7 +119,7 @@ describe("computeWithdrawalRefundCents", () => {
       computeWithdrawalRefundCents({
         ...base,
         periodEnd: periodStart,
-        requestedAt: periodStart,
+        submittedAt: periodStart,
         mode: "prorata",
       }),
     ).toBe(0);

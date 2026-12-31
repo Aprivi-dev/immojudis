@@ -37,7 +37,14 @@ const periodEnd = Date.UTC(2026, 9, 31) / 1000;
 
 function chain(result: { data: unknown; error: unknown }, table = "") {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "in"]) query[method] = () => query;
+  for (const method of ["select", "in", "limit"]) query[method] = () => query;
+  query.eq = (column: string, value: unknown) => {
+    if (Array.isArray(result.data)) {
+      const rows = result.data as Array<Record<string, unknown>>;
+      result = { ...result, data: rows.filter((row) => !(column in row) || row[column] === value) };
+    }
+    return query;
+  };
   query.update = (value: unknown) => {
     mocks.updates.push({ table, value });
     return query;
@@ -119,6 +126,7 @@ describe("executeContractWithdrawal", () => {
               user_id: USER_ID,
               identity_status: "verified",
               operator_notes: "Pièce reçue le 03/10.",
+              submitted_at: "2026-10-04T00:00:00.000Z",
               metadata: { source: "authenticated_rights_portal" },
             },
             error: null,
@@ -149,6 +157,17 @@ describe("executeContractWithdrawal", () => {
       expect(mocks.from).not.toHaveBeenCalled();
       expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
       expect(mocks.refundsCreate).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["2026-10-04T00:00:00.000Z", "2026-10-20T00:00:00.000Z", "2026-11-20T00:00:00.000Z"])(
+    "prorata arrêté à l'envoi de la demande (4 octobre), quelle que soit la date de traitement (%s)",
+    async (processedAt) => {
+      mocks.chargesList.mockResolvedValue({
+        data: [charge("ch_1", "pi_latest")],
+        has_more: false,
+      });
+      expect((await run("prorata", processedAt)).refundedCents).toBe(5_310);
     },
   );
 
@@ -436,6 +455,7 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toEqual({
       target: "subscription",
       hasStripeSubscription: true,
+      purchaseDeducted: false,
       // Envoyée le 10 novembre, avant même la souscription figée : dans le délai.
       withdrawalPeriod: {
         lastDay: "2026-12-28",
@@ -448,7 +468,134 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toEqual({
       target: "subscription",
       hasStripeSubscription: false,
+      purchaseDeducted: false,
       withdrawalPeriod: null,
+    });
+  });
+
+  it.each([
+    ["déduit de cet abonnement", "cs_current", true],
+    ["déduit d'un abonnement précédent", "cs_previous", false],
+    ["non déduit", null, false],
+  ])("abonnement, achat à l'unité %s : purchaseDeducted", async (_label, session, expected) => {
+    tables({
+      data_subject_requests: requestRow(),
+      user_subscriptions: { stripe_subscription_id: "sub_1", metadata: {} },
+      commercial_acceptances: [{ id: "acc_1" }, { id: "acc_2" }],
+      commercial_confirmation_deliveries: [
+        { paid_at: "2026-08-01T10:00:00.000Z", checkout_session_id: "cs_previous" },
+        { paid_at: "2026-11-02T10:00:00.000Z", checkout_session_id: "cs_current" },
+      ],
+      sale_unlock_purchases: [{ id: PURCHASE_ID, deducted_checkout_session_id: session }],
+    });
+    expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
+      target: "subscription",
+      purchaseDeducted: expected,
+    });
+  });
+
+  describe("abonnement souscrit le 2 novembre 2026, dernier jour le lundi 16", () => {
+    const start = Date.UTC(2026, 10, 2, 10) / 1000;
+    const end = Date.UTC(2026, 11, 2, 10) / 1000;
+    const processed = "2026-11-22T09:00:00.000Z";
+
+    function arrange(submittedAt: string, current = { start, end }) {
+      tables({
+        data_subject_requests: {
+          ...requestRow({
+            source: "contract_withdrawal_page",
+            withdrawal_target: {
+              kind: "subscription",
+              subscribed_at: "2026-11-02T10:00:00.000Z",
+              price_label: null,
+            },
+          }),
+          submitted_at: submittedAt,
+        },
+        user_subscriptions: { stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1" },
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue({
+        ...subscription("pi_latest"),
+        status: "active",
+        items: {
+          data: [{ current_period_start: current.start, current_period_end: current.end }],
+        },
+      });
+      mocks.chargesList.mockResolvedValue({
+        data: [charge("ch_1", "pi_latest")],
+        has_more: false,
+      });
+    }
+
+    it("envoyée le 14e jour, traitée le 20e : prorata du 14e jour, sans confirmation de plus", async () => {
+      arrange("2026-11-16T09:00:00.000Z");
+      // 14 jours entamés sur 30 : 16/30 de 59 €.
+      expect((await run("prorata", processed)).refundedCents).toBe(Math.floor((5_900 * 16) / 30));
+    });
+
+    it("envoyée le 16 à 23 h 30 à La Réunion (20 h 30 à Paris) : dans le délai", async () => {
+      arrange("2026-11-16T19:30:00.000Z");
+      expect((await run("prorata", processed)).refundedCents).toBe(Math.floor((5_900 * 15) / 30));
+    });
+
+    it("envoyée le 16 à 23 h 30 en Martinique (le 17 à 4 h 30 à Paris) : dans la marge, l'opérateur confirme", async () => {
+      arrange("2026-11-17T03:30:00.000Z");
+      expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
+        withdrawalPeriod: { timing: "within_margin" },
+      });
+      await expect(run("prorata", processed)).rejects.toMatchObject({ status: 409 });
+      expect(mocks.refundsCreate).not.toHaveBeenCalled();
+      const result = await executeContractWithdrawal({
+        auth,
+        input: {
+          requestId: REQUEST_ID,
+          refundMode: "prorata",
+          confirm: true,
+          confirmLateWithdrawal: true,
+        },
+        now: new Date(processed),
+      });
+      expect(result.refundedCents).toBe(Math.floor((5_900 * 15) / 30));
+    });
+
+    it("mode intégral : rend le montant encaissé, jamais le prix avant déduction de l'achat", async () => {
+      arrange("2026-11-16T09:00:00.000Z");
+      mocks.chargesList.mockResolvedValue({
+        data: [{ ...charge("ch_1", "pi_latest"), amount: 5_000 }, charge("ch_unit", "pi_unit")],
+        has_more: false,
+      });
+      expect((await run("full", processed)).refundedCents).toBe(5_000);
+      expect(mocks.refundsCreate).toHaveBeenCalledTimes(1);
+      expect(mocks.refundsCreate.mock.calls[0]![0]).toMatchObject({ charge: "ch_1" });
+      expect(mocks.updates.map(({ table }) => table)).not.toContain("sale_unlock_purchases");
+    });
+
+    it.each(["prorata", "full"] as const)(
+      "abonnement renouvelé depuis l'envoi (%s) : 409 sans rien modifier, plusieurs factures étant dues",
+      async (mode) => {
+        arrange("2026-11-16T09:00:00.000Z", { start: end, end: end + 31 * 86_400 });
+        await expect(run(mode, "2026-12-05T09:00:00.000Z")).rejects.toMatchObject({
+          status: 409,
+          message: expect.stringContaining("commencée après l'envoi"),
+        });
+        expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+        expect(mocks.refundsCreate).not.toHaveBeenCalled();
+        expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+      },
+    );
+
+    it("second traitement après un remboursement émis : clôt sans rembourser, même après renouvellement", async () => {
+      arrange("2026-11-16T09:00:00.000Z", { start: end, end: end + 31 * 86_400 });
+      mocks.chargesList.mockResolvedValue({
+        data: [
+          charge("ch_new", "pi_latest"),
+          charge("ch_first", "pi_first", { refunds: [withdrawalRefund] }),
+        ],
+        has_more: false,
+      });
+      expect((await run("full", "2026-12-05T09:00:00.000Z")).refundedCents).toBe(0);
+      expect(mocks.refundsCreate).not.toHaveBeenCalled();
+      expect(mocks.updatePrivacyRequest).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -518,7 +665,9 @@ describe("executeContractWithdrawal : M4 et F3", () => {
 
     await run("full", "2026-10-04T00:00:00.000Z");
     const update = mocks.updatePrivacyRequest.mock.calls[0][0].input;
-    expect(update.operatorNotes).toMatch(/^Pièce reçue le 03\/10\.\nRétractation exécutée/);
+    expect(update.operatorNotes).toMatch(
+      /^Pièce reçue le 03\/10\.\nRétractation envoyée le .*, exécutée/,
+    );
     expect(update.identityStatus).toBeUndefined();
   });
 

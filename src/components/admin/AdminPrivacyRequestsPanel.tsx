@@ -501,7 +501,7 @@ function WithdrawalSection({
   busy: boolean;
   onWithdraw: (refundMode: "prorata" | "full", lateConfirmed: boolean) => void;
 }) {
-  const [withdrawalMode, setWithdrawalMode] = useState<"prorata" | "full">("prorata");
+  const [chosenMode, setChosenMode] = useState<"prorata" | "full" | null>(null);
   const [armed, setArmed] = useState(false);
   const [lateConfirmed, setLateConfirmed] = useState(false);
   const purchase = Boolean(request.withdrawalPurchaseId);
@@ -510,6 +510,8 @@ function WithdrawalSection({
     queryFn: () => fetchAdminContractWithdrawalContext(request.id),
     staleTime: 30_000,
   });
+  const purchaseDeducted = context.data?.target === "subscription" && context.data.purchaseDeducted;
+  const withdrawalMode = chosenMode ?? (purchaseDeducted ? "full" : "prorata");
   const facts = context.data?.target === "sale_unlock_purchase" ? context.data.purchase : null;
   const period =
     context.data?.target === "subscription"
@@ -517,7 +519,8 @@ function WithdrawalSection({
       : (facts?.withdrawalPeriod ?? null);
   // Envoyée après le dernier jour du délai : la route d'exécution exige la même confirmation.
   const late = sentAfterLastDay(period?.timing ?? null);
-  const blocked = busy || (late && !lateConfirmed);
+  // Sans les faits, ni le mode proposé ni la confirmation d'un envoi tardif ne sont connus.
+  const blocked = busy || !context.data || (late && !lateConfirmed);
   const yesNo = (value: boolean | null | undefined) =>
     value == null ? "inconnu" : value ? "oui" : "non";
   return (
@@ -566,8 +569,16 @@ function WithdrawalSection({
             ? " Aucun abonnement Stripe sur ce compte : l’exécution sera refusée, clôturez la demande avec vos motifs."
             : ""}
           {context.data?.target === "subscription" ? ` ${withdrawalPeriodLabel(period)}` : ""}
+          {purchaseDeducted
+            ? " Un achat à l’unité a été déduit du premier mois : remboursement intégral proposé (ce qui a été payé pour l’abonnement) ; la vente achetée reste ouverte."
+            : ""}
         </p>
       )}
+      {context.error ? (
+        <p className="mt-2 text-danger">
+          {queryErrorMessage(context.error, "Lecture de la rétractation impossible")}
+        </p>
+      ) : null}
       {late ? (
         <label className="mt-3 flex items-center gap-2 font-semibold text-foreground">
           <input
@@ -586,12 +597,14 @@ function WithdrawalSection({
             value={withdrawalMode}
             disabled={busy}
             onChange={(event) => {
-              setWithdrawalMode(event.target.value as "prorata" | "full");
+              setChosenMode(event.target.value as "prorata" | "full");
               setArmed(false);
             }}
             className="admin-template-input sm:w-auto"
           >
-            <option value="prorata">Remboursement au prorata du service fourni</option>
+            <option value="prorata">
+              Remboursement au prorata (service fourni jusqu’à l’envoi de la demande)
+            </option>
             <option value="full">Remboursement intégral</option>
           </select>
         )}

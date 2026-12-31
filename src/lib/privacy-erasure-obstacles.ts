@@ -22,7 +22,7 @@ import {
   privacyRequestTypeLabel,
 } from "@/lib/privacy-request-types";
 import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
-import { withdrawalLastDay, withinWithdrawalLegalPeriod } from "@/lib/withdrawal-period";
+import { withdrawalLastDay, withinWithdrawalDisplay } from "@/lib/withdrawal-period";
 import {
   hasLiveDeductionReservation,
   isCheckoutReservationLive,
@@ -351,9 +351,9 @@ async function subscriptionObstacles(
       "Abonnement Analyse à date de souscription inconnue : sa rétractation peut rester possible.";
     if (!terminated) refusals.push(reason);
     else if (!since) confirmations.push(reason);
-  } else if (contract && withinWithdrawalLegalPeriod(contract.subscribedAt, now)) {
+  } else if (contract && withinWithdrawalDisplay(contract.subscribedAt, now)) {
     refusals.push(
-      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : attendre la fin du délai de rétractation.",
+      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent, marge de 24 heures comprise) : attendre la fin du délai de rétractation.",
     );
   }
   return { refusals, confirmations };
@@ -412,13 +412,13 @@ async function purchaseObstacles(
     );
   }
   const inPeriod = recentPurchases.filter((purchase) =>
-    withinWithdrawalLegalPeriod(purchase.paidAt, now),
+    withinWithdrawalDisplay(purchase.paidAt, now),
   );
   const deducted = inPeriod.filter((purchase) => purchase.deducted).length;
   const withdrawable = inPeriod.length - deducted;
   if (withdrawable) {
     refusals.push(
-      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (calcul prudent) : attendre la fin de ce délai.`,
+      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (calcul prudent, marge de 24 heures comprise) : attendre la fin de ce délai.`,
     );
   }
   if (deducted) {
