@@ -273,3 +273,54 @@ describe("nombre de pièces cadastrales", () => {
     expect(analysis.summary).toContain(text);
   });
 });
+
+describe("référence de parcelle ou simple mesure", () => {
+  const references = (source_description: string) =>
+    buildCadastralAnalysis({
+      ...EXAMPLE_SALE,
+      title: "Maison",
+      description: null,
+      source_description,
+      surface_evidence: null,
+      source_blocks: null,
+      source_blocks_by_source: null,
+      documents_rich: [],
+      risks: [],
+    }).references.map(({ section, number }) => `${section} ${number}`);
+
+  it.each([
+    "Maison sur une parcelle de 450 m².",
+    "MAISON SUR UNE PARCELLE DE 450 M².",
+    "Maison édifiée sur une parcelle de 1 110 m².",
+    "Terrain cadastré pour 1250 m².",
+    "Terrain cadastré pour 12 a 50 ca.",
+    "Parcelle à 450 m du centre.",
+    "Plan cadastré en 2019.",
+    "Terrain divisé : parcelle B 450 m².",
+    "MAISON CADASTRÉE AU 45 RUE DE PARIS",
+  ])("aucune référence dans « %s »", (text) => {
+    expect(references(text)).toEqual([]);
+  });
+
+  it.each([
+    ["Maison cadastrée section AB n° 12.", "AB 12"],
+    ["Maison cadastrée AB 12.", "AB 12"],
+    ["maison cadastrée ab 12", "AB 12"],
+    ["MAISON CADASTREE AB 12", "AB 12"],
+    ["Terrain, section B numéro 1 250 pour 3 a 20 ca.", "B 1250"],
+    ["Terrain cadastré section AB n° 12 450 m².", "AB 12"],
+    ["Parcelles cadastrées section AB n° 12 et 13.", "AB 12"],
+    ["Terrain cadastré section DE n° 45.", "DE 45"],
+    ["TERRAIN CADASTRE SECTION DE N° 45", "DE 45"],
+    ["CADASTREE SECTION A 125", "A 125"],
+    ["CADASTRÉ SECTION D 451 POUR 3 A", "D 451"],
+    ["PARCELLES A 125 ET A 126", "A 125"],
+    ["cadastré section a 125", "A 125"],
+    ["CADASTREE SECTION EN 12", "EN 12"],
+    ["CADASTREE SECTION AU 12", "AU 12"],
+    ["CADASTREE SECTION LE 12", "LE 12"],
+    ["CADASTREE SECTION DE 12", "DE 12"],
+  ])("« %s » : %s", (text, reference) => {
+    expect(references(text)).toEqual([reference]);
+  });
+});

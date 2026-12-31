@@ -362,3 +362,22 @@ describe("tribunal professional pilot", () => {
     ).toThrow("pilote tribunal");
   });
 });
+
+describe("cahier des conditions du dossier", () => {
+  it.each([
+    ["Conditions de visite", null],
+    ["CCV.pdf", "Cahier des conditions disponible"],
+    ["Cahier des conditions de vente", "Cahier des conditions disponible"],
+  ])("avec « %s » : %s", (label, value) => {
+    const definition = buildTribunalPilot(
+      sale({
+        documents: [],
+        documents_rich: [
+          { url: "https://docs.test/piece.pdf", label, type: "pdf", extraction_status: "complete" },
+        ],
+      }),
+    );
+    const values = definition.facts.map((item) => item.value);
+    expect(values.includes("Cahier des conditions disponible")).toBe(value !== null);
+  });
+});

@@ -1,5 +1,6 @@
 import { guaranteeGapEur, saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { calendarDaysBetween } from "@/lib/calendar-day";
+import { isDocumentOfKind, type DocumentKind } from "@/lib/document-file-name";
 import { counted } from "@/lib/format/counted";
 import type { LegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
@@ -172,13 +173,13 @@ function buildChecklist({
   visitDates: string[];
   now: Date;
 }): AudienceReadinessItem[] {
-  const hasConditions = hasDocument(documents, /cahier|conditions/i);
-  const hasDescriptiveReport = hasDocument(documents, /pv|descriptif|commissaire|huissier/i);
+  const hasConditions = hasDocument(documents, "conditions");
+  const hasDescriptiveReport = hasDocument(documents, "pv");
   const occupancyStatusKnown =
     occupancyAnalysis.status === "free" ||
     occupancyAnalysis.status === "occupied" ||
     occupancyAnalysis.status === "rented";
-  const hasDiagnostics = hasDocument(documents, /diagnostic|dpe|amiante|plomb|termite/i);
+  const hasDiagnostics = hasDocument(documents, "diagnostics");
   const currentVisits = visitDates.filter(
     (value) => publishedDay(value, timeZone) && !visitHasPassed(value, now, timeZone),
   );
@@ -477,13 +478,9 @@ function primitiveTexts(value: unknown): string[] {
   return [];
 }
 
-function hasDocument(documents: SaleDocumentRich[], pattern: RegExp): boolean {
+function hasDocument(documents: SaleDocumentRich[], kind: DocumentKind): boolean {
   return documents.some(
-    (document) =>
-      Boolean(safeDocumentUrl(document.url)) &&
-      pattern.test(
-        `${document.type ?? ""} ${document.document_type ?? ""} ${document.label ?? ""}`,
-      ),
+    (document) => Boolean(safeDocumentUrl(document.url)) && isDocumentOfKind(document, kind),
   );
 }
 

@@ -1,5 +1,5 @@
 import { guaranteeLabel, saleGuarantee } from "@/lib/auction-cost-analysis";
-import { shownDocumentLabel } from "@/lib/document-file-name";
+import { isDocumentOfKind, shownDocumentLabel, type DocumentKind } from "@/lib/document-file-name";
 import { formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { safeDocumentUrl } from "@/lib/documents";
 import { collectSaleDocuments } from "@/lib/sale-documents";
@@ -47,11 +47,17 @@ export function buildNotaryPilot(sale: AuctionSale): PilotDefinition {
     listingSource,
   );
   const officialSource = procedureSource ?? listingSource;
-  const conditionsSource = documentSource(
-    documents,
-    /cahier|charge|condition|r[eè]glement|vente[_ -]?notariale/i,
-  );
-  const diagnosticsSource = documentSource(documents, /diagnostic|dpe|amiante|plomb|termite/i);
+  const conditionsSource =
+    documentSource(documents, "conditions") ??
+    // Une vente notariale peut publier ses conditions sous un autre nom que le cahier.
+    safeDocumentUrl(
+      documents.find(({ label, type }) =>
+        /r[eè]glement(?!.*(?:copropri|urbanis|lotissement))|vente[_ -]?notariale/i.test(
+          `${label ?? ""} ${type ?? ""}`,
+        ),
+      )?.url,
+    );
+  const diagnosticsSource = documentSource(documents, "diagnostics");
   const occupancySource =
     riskSource(sale, /occupation|occupant|locataire|bail/) ?? conditionsSource ?? officialSource;
   const counterparty = knownText(procedure.organizerName);
@@ -260,13 +266,9 @@ function check(id: string, label: string, reason: string, sourceUrl: string | nu
 
 function documentSource(
   documents: ReturnType<typeof collectSaleDocuments>,
-  pattern: RegExp,
+  kind: DocumentKind,
 ): string | null {
-  const document = documents.find((candidate) =>
-    pattern.test(
-      `${candidate.label ?? ""} ${candidate.name ?? ""} ${candidate.type ?? ""} ${candidate.document_type ?? ""}`,
-    ),
-  );
+  const document = documents.find((candidate) => isDocumentOfKind(candidate, kind));
   return safeDocumentUrl(document?.url);
 }
 

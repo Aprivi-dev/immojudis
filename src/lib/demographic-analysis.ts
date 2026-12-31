@@ -56,6 +56,10 @@ type SignalDefinition = {
   impact: string;
 };
 
+/** Une rue porte le nom d'une université sans en être proche. */
+const NOT_A_STREET =
+  "(?<!\\b(?:rue|avenue|boulevard|place|quai|allee|cours|impasse|chemin|square) (?:(?:de|du|des|la|l) ){0,3})";
+
 const SIGNAL_DEFINITIONS: SignalDefinition[] = [
   {
     kind: "population",
@@ -91,8 +95,9 @@ const SIGNAL_DEFINITIONS: SignalDefinition[] = [
       /\bâge(?:s)?\b/i,
       /\bjeune(?:s)?\b/i,
       /\bsenior(?:s)?\b/i,
-      /\bfamille(?:s)?\b/i,
-      /\benfant(?:s)?\b/i,
+      // « Maison de famille », « occupé par sa famille », « chambre d'enfant » : le bien ou son occupant.
+      /(?<!\b(?:(?:maisons?|proprietes?|demeures?|biens?|nom) de|sa|leur|(?:par|et) la) )\bfamilles?\b/,
+      /(?<!\b(?:chambres?(?: d| des| pour)?|ses|leurs?) )\benfants?\b/,
     ],
     impact: "Adapter le scénario travaux, location ou revente au profil dominant du secteur.",
   },
@@ -104,7 +109,8 @@ const SIGNAL_DEFINITIONS: SignalDefinition[] = [
       /\bménage(?:s)?\b/i,
       /\bcouple(?:s)?\b/i,
       /\bpersonne(?:s)? seule(?:s)?\b/i,
-      /\bfoyer(?:s)?\b/i,
+      // Le foyer d'une cheminée.
+      /(?<!\b(?:cheminee|insert|poele)(?: a| avec)? )\bfoyers?\b(?! (?:ouvert|ferme)s?\b)/,
       /\bcomposition familiale\b/i,
     ],
     impact: "Croiser surface, nombre de pièces et demande locale avant travaux ou relocation.",
@@ -126,9 +132,7 @@ const SIGNAL_DEFINITIONS: SignalDefinition[] = [
     patterns: [
       /\betudiant(?:s)?\b/i,
       /\bétudiant(?:s)?\b/i,
-      /\bcampus\b/i,
-      /\buniversite\b/i,
-      /\buniversité\b/i,
+      new RegExp(`${NOT_A_STREET}\\b(?:campus|universites?)\\b`),
       /\becole superieure\b/i,
       /\bécole supérieure\b/i,
       /\bjeunes actifs\b/i,

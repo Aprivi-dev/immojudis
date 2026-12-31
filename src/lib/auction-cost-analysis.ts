@@ -1,5 +1,11 @@
 import type { AcquisitionCostResult } from "@/lib/profitability";
-import { excerpt, flattenKeyValues, type FlattenedValue } from "@/lib/analysis-text";
+import {
+  affirmed,
+  excerpt,
+  flattenKeyValues,
+  normalizeText,
+  type FlattenedValue,
+} from "@/lib/analysis-text";
 import { ruleGuarantee, type RuleGuarantee } from "@/lib/fee-regime-definitions";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatPercent, formatPrice } from "@/lib/format";
@@ -480,10 +486,49 @@ function consignationFromSourceText(
     if (amount != null) amounts.set(amount, guaranteeFound(amount, source));
   };
   const sources = dedicatedFeeSources(sale);
+  // Les textes tels que publiés : leurs retours à la ligne séparent les mentions d'une annonce en liste.
+  const texts = [
+    ...sources.map(({ value, source }) => ({
+      text: withSingleBreaks(typeof value === "string" ? value : cleanText(value)),
+      source,
+    })),
+    ...descriptions.map(({ source }) => ({
+      text: withSingleBreaks(
+        sale.source_description?.trim() ? sale.source_description : sale.description,
+      ),
+      source,
+    })),
+  ];
+  const lease = leaseTerms([
+    sale.title,
+    ...texts.map(({ text }) => text),
+    ...sources.map(({ path }) => fieldName(path)),
+  ]);
+  const startingPrices = [
+    sale.starting_price_eur,
+    ...texts.flatMap(({ text }) =>
+      [...(text ?? "").matchAll(STARTING_PRICE)].map((match) => moneyValue(match[1])),
+    ),
+  ].filter((price) => price != null);
+  const terms = {
+    lease,
+    startingPrices,
+    tribunal: getSaleProcedure(sale).venueType === "tribunal",
+  };
+  const isGuarantee = (mention: Omit<GuaranteeMention, "amount"> & { amount: number | null }) =>
+    BIDDING.test(mention.scope) || !isLeaseDeposit(mention.amount, mention, terms);
   for (const item of sources) {
     const key = item.path.split(".").at(-1) ?? "";
-    if (/^(?:montant_)?(?:consignation|caution|garantie)(?:_eur|_amount)?$/i.test(key)) {
-      add(moneyValue(item.value), item.source);
+    if (!/^(?:montant_)?(?:consignation|caution|garantie)(?:_eur|_amount)?$/i.test(key)) continue;
+    const amount = moneyValue(item.value);
+    const scope = fieldName(item.path);
+    const inLeaseSentence = namesLease(scope);
+    // Une clé rangée sous « conditions_vente » dit déjà que la somme est celle de la vente.
+    if (
+      /\bvente\b/i.test(scope) ||
+      isGuarantee({ amount, scope, inLeaseSentence, bare: !inLeaseSentence })
+    ) {
+      add(amount, item.source);
     }
   }
   // Un texte publié qui énonce la règle (`ruleStated`) ne donne pas le montant des caractéristiques.
@@ -492,40 +537,200 @@ function consignationFromSourceText(
       add(moneyValue(value), CHARACTERISTICS_SOURCE);
     }
   }
-  const texts = [
-    ...sources.map((item) => ({ text: cleanText(item.value), source: item.source })),
-    ...published.texts.map((text) => ({ text, source: CHARACTERISTICS_SOURCE })),
-    ...descriptions,
-  ];
-  for (const { text, source } of texts) {
-    if (!text) continue;
-    // Do not take the first number in a paragraph mentioning a deposit. In
-    // particular, a starting price, a percentage or a lease deposit is not a deposit amount.
-    const pattern =
-      /\b(?:consignation|caution|garantie)(?:\s+(?:de|d['’]un|d['’]une|est|fixée|fixe|à|bancaire|irrévocable|montant)){0,6}\s*[:=]?\s*([0-9][0-9\s.,]*?)\s*(?:EUR\b|€|euros?\b)/gi;
-    for (const match of text.matchAll(pattern)) {
-      if (!leaseDeposit(text, match.index)) add(moneyValue(match[1]), source);
+  // Deux garanties nues sans loyer cité peuvent être celles de deux lots : écarter l'une ne désigne pas l'autre.
+  let otherLot = false;
+  let namedForBidding = false;
+  const addFrom = (mention: RegExp, accepts: (amount: number, scope: string) => boolean) => {
+    // Une mention des caractéristiques est déjà reconnue comme la garantie par son nom.
+    for (const text of published.texts) {
+      for (const { amount, scope } of mentionsIn(withSingleBreaks(text) ?? "", mention)) {
+        if (accepts(amount, scope)) add(amount, CHARACTERISTICS_SOURCE);
+      }
     }
+    for (const { text, source } of texts) {
+      if (!text) continue;
+      for (const found of mentionsIn(text, mention)) {
+        if (!isGuarantee(found)) {
+          otherLot ||= found.bare && !lease?.length;
+        } else if (accepts(found.amount, found.scope)) {
+          add(found.amount, source);
+          namedForBidding ||= BIDDING.test(found.scope);
+        }
+      }
+    }
+  };
+  addFrom(GUARANTEE_MENTION, () => true);
+  // Les tournures plus libres ne servent qu'à défaut, pour un montant plausible au tribunal.
+  if (!amounts.size) {
+    addFrom(
+      LOOSE_GUARANTEE_MENTION,
+      (amount, scope) => amount >= TRIBUNAL_CONSIGNATION_RULE.minimum && !OTHER_PURPOSE.test(scope),
+    );
   }
-  return amounts.size === 1 ? [...amounts.values()][0] : null;
+  if (amounts.size !== 1 || (otherLot && !namedForBidding)) return null;
+  return [...amounts.values()][0];
+}
+
+// Do not take the first number in a paragraph mentioning a deposit. In
+// particular, a starting price, a percentage or a lease deposit is not a deposit amount.
+const guaranteeMention = (linkingWords: string) =>
+  new RegExp(
+    `\\b(?:consignation|caution|garantie)(?:\\s+(?:${linkingWords})){0,6}\\s*[:=]?\\s*([0-9][0-9\\s.,]*?)\\s*(?:EUR\\b|€|euros?\\b)`,
+    "gi",
+  );
+const LINKING_WORDS = "de|d['’]un|d['’]une|est|fixée|fixe|à|bancaire|irrévocable|montant";
+const GUARANTEE_MENTION = guaranteeMention(LINKING_WORDS);
+const LOOSE_GUARANTEE_MENTION = guaranteeMention(
+  `${LINKING_WORDS}|obligatoire|pr[ée]alable|exig[ée]e|[àa]\\s+verser(?:\\s+avant\\s+(?:la\\s+(?:visite|vente|séance)|l['’]audience))?|pour\\s+ench[ée]rir`,
+);
+
+/** Ce que paie une somme qui n'est pas la garantie de l'enchère. */
+const OTHER_PURPOSE =
+  /\bpour\s+l[ae]s?\s+visites?\b|\b(?:pour|sur|au\s+titre\s+des)\s+(?:les\s+)?frais\b|\bassurances?\b|\bgarantit\b|\bexploitation\b/i;
+
+const fieldName = (path: string) => path.replace(/[._[\]]/g, " ");
+
+/** Les mots qui disent qu'une somme sert à enchérir ; « vente aux enchères » ne nomme que la vente. */
+const BIDDING =
+  /\b(?:sur)?ench[ée]rir|(?<!vente\s+aux\s+)\bench[eè]res?\b|\bench[ée]risseurs?\b|\bcarpa\b|s[ée]questre|\bconsignation|\bch[eè]ques?\s+de\s+banque\b|\bparticiper\s+(?:à\s+la\s+vente|aux\s+ench[eè]res)\b|\bavant\s+(?:l['’]audience|la\s+vente)\b/i;
+
+const LEASE_WORDS = /\b(?:bail|baux|loyers?|locataires?|bailleurs?|preneurs?)\b/;
+const LEASE = affirmed(new RegExp(`(?<!\\blibres? de (?:tout )?)${LEASE_WORDS.source}`));
+const LEASED = affirmed(
+  /(?<!\blibres? de (?:tout )?)\b(?:bail|baux|loyers?|locataires?|louee?s?|en location)\b/,
+);
+
+const namesLease = (text: string) => LEASE.test(normalizeText(text));
+
+/** Chaque suite de blancs réduite à un retour à la ligne si elle en contient un, sinon à une espace. */
+function withSingleBreaks(text: string | null | undefined): string | null {
+  return text?.replace(/\s+/g, (blanks) => (/[\n\r]/.test(blanks) ? "\n" : " ")) ?? null;
 }
 
 /**
- * Le « dépôt de garantie » d'un bail (bien loué) n'est pas la garantie pour enchérir : vrai quand la
- * mention trouvée à `index` suit « dépôt de » dans une phrase qui parle de bail, de loyer ou de
- * locataire.
+ * Un point, un point-virgule, ou un retour à la ligne devant une majuscule ou une puce ; tout autre retour
+ * laisse la phrase continuer. S'applique à un texte passé par `withSingleBreaks`.
  */
-function leaseDeposit(text: string, index: number): boolean {
-  const before = text.slice(0, index);
-  if (!/d[ée]p[ôo]t\s+de\s+$/i.test(before)) return false;
-  const start = Math.max(
-    before.lastIndexOf(". "),
-    before.lastIndexOf("; "),
-    before.lastIndexOf("\n"),
+const SENTENCE_END = /[.;](?:\s|$)|\n(?=[-–•*]|\p{Lu})/u;
+/** Ce qui sépare deux mentions d'une même phrase. */
+const CLAUSE_BREAK = /[,;()/•¦|\n]|\s[-–]\s/;
+
+/** Ce qu'une mention a de propre autour d'elle : 200 caractères au plus, sans autre montant ni garantie. */
+const MENTION_REACH = 200;
+
+type GuaranteeMention = {
+  amount: number;
+  scope: string;
+  inLeaseSentence: boolean;
+  /** « Garantie » ou « caution » seule : ni « dépôt de garantie », ni mot du bail juste à côté. */
+  bare: boolean;
+};
+
+function mentionsIn(text: string, mention: RegExp): GuaranteeMention[] {
+  const sentences = sentencesOf(text);
+  let current = 0;
+  return [...text.matchAll(mention)].flatMap((match) => {
+    const amount = moneyValue(match[1]);
+    if (amount == null) return [];
+    while (sentences[current].end <= match.index) current += 1;
+    const { start, end, lease, leaseWord } = sentences[current];
+    const matchEnd = match.index + match[0].length;
+    const before =
+      text
+        .slice(Math.max(start, match.index - MENTION_REACH), match.index)
+        .split(/€|\beuros?\b|\b(?:consignation|caution|garantie)\b/i)
+        .at(-1) ?? "";
+    // La virgule qui amène un autre chiffre ouvre une autre mention.
+    const [after] = text
+      .slice(matchEnd, Math.max(matchEnd, Math.min(end, matchEnd + MENTION_REACH)))
+      .split(/\b(?:consignation|caution|garantie)\b|,[^,.;]*\d/i);
+    const deposit = /d[ée]p[ôo]t\s+de\s+$/i.test(before);
+    const clause = `${before.split(CLAUSE_BREAK).at(-1)} ${after.split(CLAUSE_BREAK)[0]}`;
+    return [
+      {
+        amount,
+        scope: `${before}${match[0]}${after}`,
+        // « Dépôt de garantie » est le terme du bail : un mot du bail suffit, même nié.
+        inLeaseSentence: lease || (deposit && leaseWord),
+        bare: !deposit && !LEASE_WORDS.test(clause.toLowerCase()),
+      },
+    ];
+  });
+}
+
+/** Les phrases d'un texte, et si elles nomment un bail (`leaseWord` : le mot y est, même nié). */
+function sentencesOf(text: string) {
+  const ends = [...text.matchAll(new RegExp(SENTENCE_END, "gu"))].map(
+    (match) => match.index + match[0].length,
   );
-  const end = text.slice(index).search(/[.;](?:\s|$)|\n/);
-  const sentence = text.slice(start + 1, end < 0 ? undefined : index + end);
-  return /\b(?:bail|baux|loyers?|locataires?)\b/i.test(sentence);
+  let start = 0;
+  return [...ends, Number.POSITIVE_INFINITY].map((end) => {
+    const sentence = text.slice(start, end);
+    const leaseWord = LEASE_WORDS.test(sentence.toLowerCase());
+    const found = { start, end, leaseWord, lease: leaseWord && namesLease(sentence) };
+    start = end;
+    return found;
+  });
+}
+
+/** Les loyers mensuels que cite l'annonce d'un bien loué ; `null` quand elle ne parle d'aucun bail. */
+type LeaseTerms = number[] | null;
+
+/** Ce qu'il faut savoir de la vente pour reconnaître la caution d'un bail. */
+type SaleTerms = { lease: LeaseTerms; startingPrices: number[]; tribunal: boolean };
+
+const AMOUNT =
+  "(?<![\\d.,])(\\d{1,3}(?:[\\s.]\\d{3})+|\\d+)(?:,\\d{1,2})?\\s*(?:€|EUR\\b|euros?\\b)";
+/** « Mise à prix fixée à 28 000 € », « Prix de départ : SOIXANTE MILLE EUROS (60 000 €) ». */
+const STARTING_PRICE = new RegExp(
+  `\\b(?:mises?\\s+[àa]\\s+prix|prix\\s+de\\s+d[ée]part)(?:(?!loyer|lou[ée]|garantie|caution|consignation|frais)[^\\d.;€]){0,80}?${AMOUNT}`,
+  "gi",
+);
+const PERIOD = "[^.;:,\\d€]{0,20}?(?:/|\\bpar\\s+)?(?:\\ban\\b|\\bannuels?\\b|\\btrimestre\\b)";
+/** « Loyer annuel : 24 000 € », « loué 700 € » : le montant du loyer, jamais une mise à prix ni une garantie. */
+const RENT = new RegExp(
+  `\\b(?:loyers?|lou[ée]e?s?)(?![a-zà-ÿ])((?:(?!garantie|caution|consignation|prix|offre|frais|taxe|ench)[^.;€]){0,60}?)${AMOUNT}(${PERIOD})?`,
+  "gi",
+);
+
+function leaseTerms(texts: Array<string | null | undefined>): LeaseTerms {
+  const read = texts.filter((text) => text != null);
+  if (!read.some((text) => LEASED.test(normalizeText(text)))) return null;
+  return read.flatMap((text) =>
+    [...text.matchAll(RENT)].flatMap(([, between, amount, period]) => {
+      const rent = moneyValue(amount);
+      if (rent == null) return [];
+      const every = `${between} ${period ?? ""}`;
+      if (/trimestr/i.test(every)) return [rent / 3];
+      return [/annuel|\ban\b/i.test(every) ? rent / 12 : rent];
+    }),
+  );
+}
+
+/**
+ * Le dépôt de garantie du bail : sa phrase nomme le bail, ou il vaut des mois entiers d'un loyer cité, ou,
+ * au tribunal, le bien est loué et la somme est sous le minimum exigé (art. R322-41 CPCE). Une « garantie »
+ * nue d'au moins 10 % de la mise à prix reste celle de la vente.
+ * À n'appliquer qu'à une mention sans mot d'enchère (`BIDDING`).
+ */
+function isLeaseDeposit(
+  amount: number | null,
+  { inLeaseSentence, bare }: Pick<GuaranteeMention, "inLeaseSentence" | "bare">,
+  { lease, startingPrices, tribunal }: SaleTerms,
+): boolean {
+  if (amount == null) return inLeaseSentence;
+  const { rate, minimum } = TRIBUNAL_CONSIGNATION_RULE;
+  const usual = startingPrices.map((price) => Math.max(price * rate, tribunal ? minimum : 0));
+  if (bare && usual.some((guarantee) => amount >= guarantee - 1)) return false;
+  if (inLeaseSentence) return true;
+  if (!lease) return false;
+  if (tribunal && amount < minimum) return true;
+  // Chez un notaire ou pour l'État, la garantie est libre : seul un mois de loyer désigne sûrement le bail.
+  const months = tribunal ? [1, 2, 3] : [1];
+  return (
+    !usual.some((guarantee) => Math.abs(amount - guarantee) < 1) &&
+    lease.some((rent) => months.some((count) => Math.abs(amount - count * rent) < 1))
+  );
 }
 
 const CHARACTERISTICS_SOURCE = "Caractéristiques de l’annonce";

@@ -164,6 +164,34 @@ export function normalizeDpeClass(value: unknown): DpeClass | null {
   return DPE_CLASSES.includes(normalized as DpeClass) ? (normalized as DpeClass) : null;
 }
 
+/**
+ * « F ou G », « F, G », « F à G », « E, F ou G » : une plage de classes, pas celle du bien. « C, D pour le
+ * GES » donne au contraire deux notes.
+ */
+function startsClassRange(text: string): boolean {
+  const range =
+    /^([A-G])\s*(,|et|ou|à)\s*([A-G])(?![\p{L}\p{N}'’])(?!\s*(?:(?:pour|en|au)\s+(?:le\s+)?)?(?:GES|climat))(\s*(?:,|et|ou|à)\s*G(?![\p{L}\p{N}'’]))?/u.exec(
+      text,
+    );
+  if (!range) return false;
+  const [, first, link, second, upToG] = range;
+  return (
+    link === "ou" || (link === "à" && second > first) || first + second === "FG" || upToG != null
+  );
+}
+
+/** « Les logements classés DPE G sont interdits à la location » : une règle, pas le bien au singulier. */
+function statesHousingRule(before: string, after: string): boolean {
+  return (
+    /(?:(?:^|[.;:\n]\s*|\b(?:les|des|aux)\s+)(?:logements|biens|habitations)|\b(?:tout|chaque)\s+(?:logement|bien|habitation))(?:\s+(?:class[ée]e?s?|de|en|au|avec|un))*\s+$/i.test(
+      before,
+    ) &&
+    /interdi|obligatoir|\baudit/i.test(
+      `${before.split(/[.;\n]/).at(-1)} ${after.slice(0, 200).split(/[.;\n]/)[0]}`,
+    )
+  );
+}
+
 /** A letter in prose is evidence only when explicitly attached to an energy rating. */
 export function dpeClassFromText(value: string): DpeClass | null {
   const classes = new Set<DpeClass>();
@@ -172,12 +200,11 @@ export function dpeClassFromText(value: string): DpeClass | null {
   for (const match of value.matchAll(pattern)) {
     // Lowercase "a" in "DPE a confirmer" is not a rating.
     if (match[1] !== match[1].toUpperCase()) continue;
-    if (
-      /^\s+(?:confirmer|vérifier|verifier|rechercher|lire)\b/i.test(
-        value.slice(match.index + match[0].length),
-      )
-    )
+    const after = value.slice(match.index + match[0].length);
+    const before = value.slice(Math.max(0, match.index - 120), match.index);
+    if (startsClassRange(match[1] + after.slice(0, 60)) || statesHousingRule(before, after))
       continue;
+    if (/^\s+(?:confirmer|vérifier|verifier|rechercher|lire)\b/i.test(after)) continue;
     classes.add(match[1] as DpeClass);
   }
   return classes.size === 1 ? [...classes][0] : null;

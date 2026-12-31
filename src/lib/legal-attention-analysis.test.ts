@@ -225,3 +225,33 @@ describe("legal attention analysis", () => {
     expect(analysis.disclaimer).toContain("par les pièces officielles ou un avocat ;");
   });
 });
+
+describe("pièces manquantes du dossier", () => {
+  const missing = (label: string) =>
+    buildLegalAttentionAnalysis({
+      sale: EXAMPLE_SALE,
+      documents: [{ url: "https://docs.test/piece.pdf", label, type: "pdf" }] as NonNullable<
+        typeof EXAMPLE_SALE.documents_rich
+      >,
+      risks: [],
+      cadastralAnalysis: buildCadastralAnalysis(EXAMPLE_SALE),
+      occupancyAnalysis: buildOccupancyAnalysis(EXAMPLE_SALE),
+      auctionCostAnalysis: buildAuctionCostAnalysis({ sale: EXAMPLE_SALE, acquisition: null }),
+      hasDiagnostics: true,
+    }).missingDocuments.filter((name) => /Cahier|PV/.test(name));
+
+  const CONDITIONS = "Cahier des conditions";
+  const PV = "PV descriptif ou constat";
+
+  it.each([
+    ["PV d'assemblée générale", [CONDITIONS, PV]],
+    ["Conditions de visite", [CONDITIONS, PV]],
+    ["Relevé des charges", [CONDITIONS, PV]],
+    ["CCV.pdf", [PV]],
+    ["Cahier des conditions de vente", [PV]],
+    ["PV descriptif", [CONDITIONS]],
+    ["Constat de commissaire de justice", [CONDITIONS]],
+  ])("avec « %s »", (label, expected) => {
+    expect(missing(label)).toEqual(expected);
+  });
+});
