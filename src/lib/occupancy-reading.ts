@@ -188,7 +188,7 @@ const RENTED_PATTERNS = [
  * sa signature ne la sépare du preneur. Ne compte pas dans un texte qui dit un bail fini (`LEASE_OVER`).
  */
 const LEASE_HOLDER = globalPattern(
-  String.raw`\b(?=bail\s)(?<!\b(?:projet|promesse|voisine?s?|mitoyen\w*|${ANNEX_OR_EQUIPMENT})\b[^,]*)${LEASE}(?<!\bbail)(?:\s+a\s+ete)?(?:\s+(?:consenti|conclu|signe))?(?:\s+(?:en\s+date\s+)?(?:du|le)\s+\d\S*(?:\s+[a-z]+\s+\d{4})?)?\s+au\s+(?:profit|benefice)\s+d(?!.*\b(?:voisin|mitoyen|${ANNEX_OR_EQUIPMENT})\b)`,
+  String.raw`\b(?=bail\s)(?<!\b(?:voisine?s?|mitoyen\w*|${ANNEX_OR_EQUIPMENT})\b[^,]*)${LEASE}(?<!\bbail)(?:\s+a\s+ete)?(?:\s+(?:consenti|conclu|signe))?(?:\s+(?:en\s+date\s+)?(?:du|le)\s+\d\S*(?:\s+[a-z]+\s+\d{4})?)?\s+au\s+(?:profit|benefice)\s+d(?!.*\b(?:voisin|mitoyen|${ANNEX_OR_EQUIPMENT})\b)`,
 );
 const LEASE_OVER =
   /\b(?:resili\w+|expir\w+|echue?s?|caduc\w*|conge|(?:a|ont)\s+(?:quitte|libere|pris\s+fin))\b/;
