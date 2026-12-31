@@ -390,6 +390,16 @@ function SaleDetailContent({
     staleTime: 5 * 60_000,
     retry: 1,
   });
+  // « Complété le… » : lue en même temps que la vente, jamais attendue. En retard, elle s'ajoute à la fiche affichée ;
+  // en échec, la fiche s'en passe.
+  const completionQuery = useQuery({
+    queryKey: ["sale-completion", id, sessionKey, accessMode],
+    queryFn: () =>
+      import("@/lib/sale-completion.client").then((module) => module.getSaleCompletion(id)),
+    enabled: signedIn && accessReady && accessMode !== "discovery",
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
   const lawyerSources = lawyerSourcesQuery.data;
   const documentSources = documentSourcesQuery.data;
   const lawyerPieces = lawyerPiecesQuery.data;
@@ -634,6 +644,7 @@ function SaleDetailContent({
           unlockStatus={unlockQuery.data ?? null}
           justUnlocked={justUnlocked}
           pepiteKnown={serverPreview?.sale.pepite}
+          completion={completionQuery.data}
         />
       </>
     );
@@ -681,6 +692,7 @@ function SaleDetailContent({
       housingTension={housingTension}
       partialRights={partialRights}
       pepiteKnown={serverPreview?.sale.pepite}
+      completion={completionQuery.data}
     />
   );
 }

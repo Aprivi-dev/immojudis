@@ -150,6 +150,7 @@ const DEFERRED_EMAIL_LABELS: Record<string, string> = {
   "alert-notifications": "alertes des comptes",
   "sale-reminders": "rappels d’audience",
   "sale-results": "résultats des ventes suivies",
+  "sale-completions": "ventes débloquées complétées",
   "weekly-digest": "bilan de la semaine",
   "trial-end-email": "fin d’essai",
   "onboarding-email": "accueil des nouveaux comptes",

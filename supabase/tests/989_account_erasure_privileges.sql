@@ -25,6 +25,8 @@ insert into pgtap_989_path values
   ('delete', 'launch_offer_end_notice_optouts', 'user_id'),
   ('delete', 'onboarding_email_notices', 'user_id'),
   ('delete', 'onboarding_email_optouts', 'user_id'),
+  ('delete', 'sale_completion_notices', 'user_id'),
+  ('delete', 'sale_completion_email_optouts', 'user_id'),
   ('delete', 'user_watched_zones', 'user_id'),
   ('delete', 'user_sale_change_events', 'user_id'),
   ('delete', 'user_sale_watch_snapshots', 'user_id'),

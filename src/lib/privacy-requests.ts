@@ -416,6 +416,8 @@ export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: stri
   ["launch_offer_end_notice_optouts", "user_id"],
   ["onboarding_email_notices", "user_id"],
   ["onboarding_email_optouts", "user_id"],
+  ["sale_completion_notices", "user_id"],
+  ["sale_completion_email_optouts", "user_id"],
   ["user_watched_zones", "user_id"],
   ["user_sale_change_events", "user_id"],
   ["user_sale_watch_snapshots", "user_id"],

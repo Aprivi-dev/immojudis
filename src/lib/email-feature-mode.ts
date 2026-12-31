@@ -90,6 +90,16 @@ export function onboardingEmailMode(env: Env = process.env): EmailFeatureMode {
   return parseMode(serverEnv(env as EnvSource).onboardingEmail.mode);
 }
 
+/**
+ * Mode de l'email « vente débloquée complétée » (`SALE_COMPLETION_EMAIL_MODE`), mêmes valeurs que les autres : `off`
+ * (défaut) ne lit ni n'envoie rien, et rien n'est relevé ; `internal` envoie un exemple aux seuls administrateurs ; `on`
+ * relève les ventes et écrit aux comptes de `get_sale_completion_queue`. Pas de case de consentement : message de
+ * service, avec lien d'opposition en un clic (`sale_completion_email_optouts`).
+ */
+export function saleCompletionEmailMode(env: Env = process.env): EmailFeatureMode {
+  return parseMode(serverEnv(env as EnvSource).saleCompletionEmail.mode);
+}
+
 function offeredTo(mode: EmailFeatureMode, isAdmin: boolean): boolean {
   return mode === "on" || (mode === "internal" && isAdmin);
 }

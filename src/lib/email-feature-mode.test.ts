@@ -4,6 +4,7 @@ import {
   marketingEmailsMode,
   marketingEmailsOfferedTo,
   onboardingEmailMode,
+  saleCompletionEmailMode,
   saleResultsMode,
   saleResultsOfferedTo,
   trialEndEmailMode,
@@ -80,6 +81,16 @@ describe("onboardingEmailMode", () => {
     for (const value of ["true", "1", "oui", "onn", "internal-only"]) {
       expect(onboardingEmailMode({ ONBOARDING_EMAIL_MODE: value }), value).toBe("off");
     }
+  });
+});
+
+describe("saleCompletionEmailMode", () => {
+  it("vaut off par défaut, sur une valeur inconnue et avec la variable d'un autre email", () => {
+    expect(saleCompletionEmailMode({})).toBe("off");
+    expect(saleCompletionEmailMode({ SALE_COMPLETION_EMAIL_MODE: "oui" })).toBe("off");
+    expect(saleCompletionEmailMode({ SALE_RESULTS_MODE: "on" })).toBe("off");
+    expect(saleCompletionEmailMode({ SALE_COMPLETION_EMAIL_MODE: "internal" })).toBe("internal");
+    expect(saleCompletionEmailMode({ SALE_COMPLETION_EMAIL_MODE: "on" })).toBe("on");
   });
 });
 

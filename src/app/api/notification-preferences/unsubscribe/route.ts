@@ -7,6 +7,7 @@ import {
   revokeMarketingEmailsConsent,
   revokeOfferOpeningRequest,
   revokeOnboardingEmail,
+  revokeSaleCompletionEmail,
   revokeSaleReminderConsent,
   revokeSaleResultsConsent,
   revokeWeeklyDigestConsent,
@@ -69,6 +70,12 @@ function confirmationCopy(kind: UnsubscribeScope["kind"]): { question: string; b
         question:
           "Voulez-vous ne plus recevoir le message de prise en main de votre compte ? Votre compte n'est pas modifié.",
         button: "Ne plus recevoir ce message",
+      };
+    case "sale-completions":
+      return {
+        question:
+          "Voulez-vous ne plus être prévenu quand la fiche d'une vente débloquée est complétée ? Vos ventes débloquées ne sont pas modifiées.",
+        button: "Ne plus recevoir ces messages",
       };
     default:
       return {
@@ -204,6 +211,15 @@ export async function POST(request: Request) {
           { href: "/compte", label: "Voir mon compte" },
         );
       }
+      if (claims.scope.kind === "sale-completions") {
+        await revokeSaleCompletionEmail({ userId: claims.userId });
+        return htmlResponse(
+          "Messages désactivés",
+          "Vous ne recevrez plus de message quand la fiche d'une vente débloquée est complétée. Vos ventes débloquées et vos autres emails ne sont pas modifiés.",
+          200,
+          { href: "/compte", label: "Voir mon compte" },
+        );
+      }
       await revokeEmailAlertConsent({ userId: claims.userId, source: "unsubscribe_link" });
     } else if (isUuid(legacyNotificationId)) {
       await unsubscribeEmailAlertsByNotificationId({ notificationId: legacyNotificationId });
@@ -244,6 +260,15 @@ function expiredLinkResponse(token: string) {
       "Ce lien de désinscription n'est plus valide. Ouvrez votre compte pour gérer vos rappels d'audience.",
       400,
       { href: "/compte", label: "Gérer mes notifications" },
+    );
+  }
+  // Aucun réglage dans le compte pour cet email : seul un lien en cours de validité l'arrête.
+  if (kind === "sale-completions") {
+    return htmlResponse(
+      "Lien expiré",
+      "Ce lien de désinscription n'est plus valide. Utilisez celui du dernier message reçu.",
+      400,
+      { href: "/compte", label: "Voir mon compte" },
     );
   }
   if (

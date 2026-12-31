@@ -39,6 +39,8 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
   const noticePurge = await purge("purge_launch_offer_end_notices");
   // Journal de l'email de prise en main (migration 20261210100200).
   const onboardingPurge = await purge("purge_onboarding_email_notices");
+  // Journal des ventes débloquées complétées, 180 jours (migration 20270105002300).
+  const completionPurge = await purge("purge_sale_completion_notices");
   // Journal du pilote automatique de l'agent (5 ans), identités exclues (24 mois), attestations (5 ans)
   // (migration 20261110230000).
   const autopilotPurge = await purge("purge_information_agent_autopilot");
@@ -66,6 +68,7 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
       ...retention,
       launch_offer_end_notices: noticePurge ?? 0,
       onboarding_email_notices: onboardingPurge ?? 0,
+      sale_completion_notices: completionPurge ?? 0,
       dossier_ai_call_outcomes: dossierAiPurge ?? 0,
       dossier_ai_token_usage_daily: dossierAiTokenPurge ?? 0,
       dossier_ai_request_outcomes: dossierAiRequestPurge ?? 0,

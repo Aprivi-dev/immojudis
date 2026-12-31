@@ -13,12 +13,13 @@ import {
   variantFromMessage,
 } from "../samples";
 import type { EmailTemplateDefinition } from "../types";
+import { saleDetailPath } from "@/lib/navigation";
 import { PEPITE_ALERT_REASON, RENT_YIELD_ALERT_REASON } from "@/lib/alert-reasons";
 
 /**
  * Emails envoyés aux comptes au nom des alertes : alertes de recherche, rappels d'audience,
- * récapitulatif hebdomadaire, résultats de vente, fin de l'essai, prise en main du compte, ouverture de
- * l'offre Analyse.
+ * récapitulatif hebdomadaire, résultats de vente, fin de l'essai, prise en main du compte, vente
+ * débloquée complétée, ouverture de l'offre Analyse.
  * Expéditeur : `NOREPLY_EMAIL_FROM` (« ne pas répondre », aucun Reply-To ; repli sur `ALERT_EMAIL_FROM`).
  */
 
@@ -301,6 +302,45 @@ const onboarding: EmailTemplateDefinition = {
   },
 };
 
+const saleCompletion: EmailTemplateDefinition = {
+  key: "sale_completion",
+  label: "Vente débloquée complétée",
+  description:
+    "Une information qui manquait à la fiche d’une vente débloquée est arrivée : son type, jamais sa valeur. Un email par jour au plus.",
+  category: "completion",
+  sender: "NOREPLY_EMAIL_FROM",
+  level: "editable",
+  async sample() {
+    const { buildSaleCompletionMessage } = await import("@/lib/sale-completion-emails");
+    const house = {
+      path: saleDetailPath(SAMPLE_SALE_A),
+      propertyType: "house",
+      city: "Libourne",
+      tribunalName: "Tribunal judiciaire de Libourne",
+      tribunalCity: "Libourne",
+    };
+    const flat = {
+      path: saleDetailPath(SAMPLE_SALE_B),
+      propertyType: "apartment",
+      city: "Bordeaux",
+      tribunalName: "Tribunal judiciaire de Bordeaux",
+      tribunalCity: "Bordeaux",
+      kinds: ["occupation", "estimation"],
+    };
+    const variant = (kinds: string[], others: (typeof flat)[] = []) =>
+      buildSaleCompletionMessage({ ...common, sales: [{ ...house, kinds }, ...others] });
+    return [
+      variantFromMessage("one", "Une vente, une information", variant(["surface"])),
+      variantFromMessage(
+        "several",
+        "Une vente, trois informations",
+        variant(["surface", "piece", "proces_verbal", "visites"]),
+      ),
+      variantFromMessage("two-sales", "Deux ventes", variant(["surface"], [flat])),
+    ];
+  },
+};
+
 const offerOpening: EmailTemplateDefinition = {
   key: "offer_opening",
   label: "Ouverture de l’offre Analyse",
@@ -334,5 +374,6 @@ export const ACCOUNT_EMAIL_TEMPLATES: readonly EmailTemplateDefinition[] = [
   saleResult,
   trialEnd,
   onboarding,
+  saleCompletion,
   offerOpening,
 ];

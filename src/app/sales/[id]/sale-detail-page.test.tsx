@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   documentReads: [] as string[],
   lawyerPieces: { pieces: [] as unknown[], facts: [] as unknown[], accepted: {} },
   lawyerPieceReads: [] as string[],
+  completion: vi.fn(),
   track: vi.fn(),
 }));
 vi.mock("@/lib/product-events", async (importOriginal) => ({
@@ -83,6 +84,7 @@ vi.mock("@/lib/sale-lawyer-pieces.client", () => ({
     return mocks.lawyerPieces;
   },
 }));
+vi.mock("@/lib/sale-completion.client", () => ({ getSaleCompletion: mocks.completion }));
 vi.mock("@/components/SimplifiedSaleDetailView", () => ({
   FreeSaleDetailView: ({
     unlockStatus,
@@ -121,7 +123,12 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
       </button>
     </div>
   ),
-  UnlockedSaleDetailView: () => <div>Vente débloquée</div>,
+  UnlockedSaleDetailView: ({ completion }: { completion?: string | null }) => (
+    <div>
+      Vente débloquée
+      <span data-testid="completion">{String(completion)}</span>
+    </div>
+  ),
   SaleAutoUnlockNotice: () => (
     <div role="status">
       L’analyse complète de cette vente est ouverte : la première dont vous ouvrez la fiche. Il vous
@@ -694,6 +701,35 @@ describe("the free unlock on the sale page", () => {
     expect(screen.queryByText("Offre Découverte")).toBeNull();
     // Une vente débloquée reçoit ses pièces : les pièces de l'avocat sont lues.
     await waitFor(() => expect(mocks.lawyerPieceReads).toEqual(["sale"]));
+  });
+
+  it("affiche la fiche débloquée sans attendre « Complété le… », et sans elle si sa lecture échoue", async () => {
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
+    mocks.unlockStatus.mockResolvedValue(status(true));
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    let answer: (text: string) => void = () => {};
+    mocks.completion.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    renderPage();
+    expect((await screen.findByTestId("completion")).textContent).toBe("undefined");
+    await waitFor(() => expect(mocks.completion).toHaveBeenCalledWith("sale"));
+    answer("Complété le 3 janvier 2027 : surface");
+    await screen.findByText("Complété le 3 janvier 2027 : surface");
+
+    cleanup();
+    mocks.completion.mockRejectedValue(new Error("injoignable"));
+    renderPage();
+    expect((await screen.findByTestId("completion")).textContent).toBe("undefined");
+    mocks.completion.mockReset();
+  });
+
+  it("ne lit pas « Complété le… » pour un compte qui n'a pas débloqué la vente", async () => {
+    mocks.completion.mockClear();
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
+    mocks.unlockStatus.mockResolvedValue(status(false));
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    renderPage();
+    await screen.findByText("Offre Découverte");
+    expect(mocks.completion).not.toHaveBeenCalled();
   });
 
   it("falls back to the free view when the sale leaves the catalogue after the check", async () => {

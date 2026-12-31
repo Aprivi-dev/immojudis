@@ -28,6 +28,8 @@ const allowedVercelCronPaths = new Set([
   "/api/cron/trial-end-email",
   // Email unique de prise en main (ONBOARDING_EMAIL_MODE=off par défaut) : lit les comptes, ne collecte aucune donnée.
   "/api/cron/onboarding-email",
+  // Ventes débloquées complétées (SALE_COMPLETION_EMAIL_MODE=off par défaut) : lit les ventes en base, ne collecte aucune donnée.
+  "/api/cron/sale-completions",
   "/api/cron/data-retention",
   // Calcul dérivé (palier de complétude des annonces déjà en base) : ne collecte aucune donnée.
   "/api/cron/listing-completeness",

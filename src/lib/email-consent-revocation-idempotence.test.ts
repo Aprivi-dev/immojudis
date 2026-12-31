@@ -189,6 +189,10 @@ describe("retrait des consentements : ce que le code écrit quand Resend rejoue 
     ]);
     // L'email unique de prise en main non plus, par sa propre liste d'exclusion.
     expect([...(store.tables.get("onboarding_email_optouts")?.keys() ?? [])]).toEqual(["user-1"]);
+    // Ni celui des ventes débloquées complétées.
+    expect([...(store.tables.get("sale_completion_email_optouts")?.keys() ?? [])]).toEqual([
+      "user-1",
+    ]);
     // La demande d'ouverture, elle, garde par le code la date du premier retrait.
     expect(store.tables.get("offer_opening_notifications")?.get("user-1")).toMatchObject({
       notify_enabled: false,

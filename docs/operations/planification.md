@@ -48,6 +48,7 @@ reste silencieuse.
 | Suivi des changements                                                                                               | Vercel Cron        | 06:45, rattrapage 08:45                                                                      | `/api/cron/sale-change-monitor`         | oui                                                                                          | 27 h                          |
 | Rappels d'audience et avertissements graves                                                                         | Vercel Cron        | 07:15, rattrapage 09:15                                                                      | `/api/cron/sale-reminders`              | oui                                                                                          | 27 h                          |
 | Alertes de résultat ou de remise en vente                                                                           | Vercel Cron        | 10:15                                                                                        | `/api/cron/sale-results`                | oui                                                                                          | 27 h                          |
+| Ventes débloquées complétées                                                                                        | Vercel Cron        | 10:30, rattrapage 12:30                                                                      | `/api/cron/sale-completions`            | non (y entre par une migration livrée après la route)                                        | —                             |
 | Récapitulatif hebdomadaire « Ma semaine »                                                                           | Vercel Cron        | 11:30 (chaque jour ; l'envoi suit le jour choisi)                                            | `/api/cron/weekly-digest`               | oui                                                                                          | 8 jours                       |
 | Email de fin d'essai gratuit (J+5)                                                                                  | Vercel Cron        | 12:30, rattrapage 14:30                                                                      | `/api/cron/trial-end-email`             | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
 | Email unique de prise en main (le lendemain de l'inscription)                                                       | Vercel Cron        | 13:30, rattrapage 15:30                                                                      | `/api/cron/onboarding-email`            | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
@@ -424,6 +425,7 @@ politique de confidentialité et du registre des traitements.
   alertes, les rappels et les alertes de résultat ; si l'un d'eux est déjà parti ce jour-là au compte,
   le récapitulatif n'est pas fusionné avec lui, il est reporté au lendemain, puis au surlendemain, et
   la semaine est sautée au-delà. Journal `weekly_digest_dispatches` (unique par compte et semaine ISO).
+  L'email « Vente débloquée complétée » ne compte pas dans cette règle.
   Le passage échoue quand un envoi est dû et que Resend n'est pas configuré.
 
 - **Email de fin d'essai gratuit** (`TRIAL_END_EMAIL_MODE`, `/api/cron/trial-end-email`, 12:30) : un seul
@@ -459,6 +461,28 @@ politique de confidentialité et du registre des traitements.
   l'inscription, aucun compte n'entre dans la file (essai en cours). Mêmes règles d'échec, de rattrapage
   (15:30, le même jour, seulement si le passage de 13:30 a échoué) et de reprise (23 heures, trois essais,
   puis `needsReview`) que l'email de fin d'essai. Journal purgé à 24 mois par la tâche `data-retention`.
+
+- **Vente débloquée complétée** (`SALE_COMPLETION_EMAIL_MODE`, `/api/cron/sale-completions`, 10:30, rattrapage
+  12:30 si le premier passage a échoué) : un email par compte et par jour au plus quand une information qui manquait à
+  une vente débloquée arrive (surface, occupation, adresse précise, dates de visite, première pièce, cahier des
+  conditions, procès-verbal, diagnostics, lecture des pièces, estimation). L'email nomme le type d'information, jamais
+  sa valeur, ni prix ni adresse. La base relève toutes les ventes visibles et à venir (`observe_sale_completions`, état dans
+  `app_private.sale_information_states`) : une information y entre une fois et n'en sort pas. Une valeur corrigée, une
+  disparition suivie d'un retour, un changement de source, un recalcul ou une réunion de fiches n'annoncent donc rien.
+  Le premier relevé d'une vente, ou le premier après plus de 3 jours sans passage, fixe l'existant sans rien annoncer.
+  Écartés : administrateurs, comptes avec accès Analyse, adresses non confirmées, opposés, ventes passées ou masquées,
+  ventes dont une alerte est partie le même jour (l'annonce attend le lendemain, 7 jours au plus). Passage après les
+  alertes. Il ne reporte pas le récapitulatif hebdomadaire : les deux emails peuvent partir le même jour. Il s'arrête à
+  la réserve de 85 envois du jour ; le reste, comme un email refusé pour limite, repart au passage suivant, même le
+  lendemain. Un envoi en échec n'est repris que le jour même, trois essais au plus, sous la même clé d'idempotence (le
+  compte et le jour) ; ensuite il ne repart pas, car il a pu partir, et l'alerte `emails.deferred.sale-completions`
+  reste ouverte sept jours. Journal `sale_completion_notices` (180 jours), opposition `sale_completion_email_optouts` (lien en un
+  clic, aussi en `List-Unsubscribe`). Valeurs : `off` (défaut, aucune vente relevée, aucun email), `internal` (un
+  exemple fictif « [Test interne] » par administrateur et par jour), `on`. La ligne « Complété le… » de la fiche lit le
+  même relevé, quel que soit le mode et sans que la fiche l'attende : vide tant que le mode `on` n'a jamais tourné, elle
+  garde ses dates après un retour à `off`. À n'ouvrir qu'après l'accord sur le texte et la mise à jour de la
+  politique de confidentialité et du registre. `cron.stale` ne la suit
+  pas encore : elle y entre par une migration livrée après la route (« Ajouter une tâche supervisée » plus bas).
 
 - **Résumé quotidien « N réponses à relire »** (`REPLIES_REVIEW_DIGEST_MODE`, `/api/cron/replies-review-digest`,
   07:05, rattrapage 09:05 sans effet si le passage du jour a réussi) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,

@@ -37,6 +37,8 @@ const CRON_STALE_EXEMPTIONS: Partial<Record<CronJobName, string>> = {
     "ne travaille que dans sa plage d'envoi : surveillée par l'alerte information_agent.autopilot.silent",
   "precompute-valuations":
     "file de valorisation surveillée par valuation.queue.degraded (estimation due depuis plus de 15 min)",
+  "sale-completions":
+    "entre dans la liste par une migration livrée après sa route : avant, l'alerte critique s'ouvrirait aussitôt",
 };
 
 /**

@@ -2270,6 +2270,23 @@ describe("the free unlock on the sale page", () => {
     );
   }
 
+  it("dit quand la fiche débloquée a été complétée, et rien sans complément", () => {
+    const text = "Complété le 3 janvier 2027 : surface, procès-verbal";
+    const view = (completion?: string | null) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <UnlockedSaleDetailView
+          sale={EXAMPLE_SALE_RECORDS.bordeaux.sale}
+          unlockStatus={unlockStatus({ unlocked: true })}
+          completion={completion}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(text));
+    expect(screen.getByText(text)).toBeTruthy();
+    rerender(view(null));
+    expect(screen.queryByText(/Complété le/)).toBeNull();
+  });
+
   it("offers the single unlock of the free account on a locked sale of a Découverte account", () => {
     renderFree(unlockStatus());
 

@@ -4548,6 +4548,8 @@ const PERSONAL_CHOICE_SENDING_MODULES = [
   "src/lib/sale-result-emails.ts",
   "src/lib/sale-results.ts",
   "src/lib/sale-results-store.ts",
+  "src/lib/sale-completion-emails.ts",
+  "src/lib/sale-completions.ts",
   "src/lib/weekly-digest-emails.ts",
   "src/lib/weekly-digest.ts",
   "src/lib/weekly-digest-store.ts",

@@ -29,11 +29,12 @@ where job_name in ('smart-alerts', 'alert-notifications') order by started_at de
 
 Un passage a laissé des emails au suivant, parce que Resend a refusé pour limite du jour ou du mois, que la réserve
 des emails indispensables est atteinte, ou que le temps a manqué. Les alertes restent en file six jours, et les
-autres envois (`sale-reminders`, `sale-results`, `weekly-digest`, `trial-end-email`, `onboarding-email`, `privacy-requests`,
+autres envois (`sale-reminders`, `sale-results`, `sale-completions`, `weekly-digest`, `trial-end-email`, `onboarding-email`, `privacy-requests`,
 `commercial-confirmations`)
 ne consomment pas d'essai. Deux emails peuvent pourtant être perdus si la limite dure : un rappel d'audience J-7 ou J-1, qui
 ne vaut que son jour, et le bilan de la semaine, sauté au-delà de deux jours après le jour choisi. `details.deferred_count` donne le nombre de comptes, sans dire lesquels ;
-pour `commercial-confirmations`, le nombre de commandes.
+pour `commercial-confirmations`, le nombre de commandes ; pour `sale-completions`, aussi les emails en échec des sept
+derniers jours, qui ne repartiront pas (ils ont pu partir) : `sale_completion_notices`, lignes `failed` ou `pending`.
 
 - Limite du jour : remise à zéro à minuit UTC, la suite part au passage du lendemain. Un rappel d'audience
   n'a pas de lendemain : c'est pourquoi les emails qui peuvent attendre s'arrêtent à 85 envois par jour

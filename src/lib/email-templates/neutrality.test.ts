@@ -209,6 +209,7 @@ const BASELINE: Record<string, string> = {
   sale_result: "b5b047623b399ffbf6117279bcfad5dfe896fbd92921b7918ff2276f13a32a8a",
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
   onboarding: "9cbe5812dd90aeb977482f2f0252cf54630e87ae5a4ef56f4bb4dcbc206fd8a1",
+  sale_completion: "bdfa26fb1a52247e81bc2c1419595e236b3ca0ff27e3e95b8ae997cc24b34407",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",
   payment_failed: "25887205d0e3636d362ff470bfc3c4311c3db6378b646db92fb9ed78f7b4bf2d",
   trial_ending: "52324163422767be8e08ba96882077cb5c85044516663dc770d18b5daa2c2d95",

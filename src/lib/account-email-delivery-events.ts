@@ -6,6 +6,7 @@ import {
   revokeMarketingEmailsConsent,
   revokeOfferOpeningRequest,
   revokeOnboardingEmail,
+  revokeSaleCompletionEmail,
   revokeSaleReminderConsent,
   revokeSaleResultsConsent,
   revokeWeeklyDigestConsent,
@@ -108,8 +109,8 @@ const REVOCATION_SOURCE = {
  * l'avis de fin d'essai (J+5) et le préavis de fin de l'offre de lancement, par leur liste
  * d'exclusion commune, et l'email d'ouverture de l'offre Analyse, par le retrait de la demande (ses
  * réponses facultatives partent avec elle, comme pour un retrait par le lien du message). Les deux
- * files d'envoi excluent déjà ces comptes, en base. L'email unique de prise en main suit la même règle,
- * par sa propre liste d'exclusion.
+ * files d'envoi excluent déjà ces comptes, en base. L'email unique de prise en main et celui des ventes débloquées
+ * complétées suivent la même règle, chacun par sa propre liste d'exclusion.
  */
 export async function revokeAllEmailConsents(
   userId: string,
@@ -126,6 +127,7 @@ export async function revokeAllEmailConsents(
     revokeLaunchOfferEndNotice({ userId }),
     revokeOfferOpeningRequest({ userId, now }),
     revokeOnboardingEmail({ userId }),
+    revokeSaleCompletionEmail({ userId }),
   ]);
   const failed = results.find((result) => result.status === "rejected");
   // Une erreur remonte : le fournisseur rejoue l'évènement, les retraits sont idempotents.
