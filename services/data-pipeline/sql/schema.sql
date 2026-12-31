@@ -470,49 +470,6 @@ create table if not exists auction_cadastre_parcels (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists auction_dpe_diagnostics (
-  id uuid primary key default gen_random_uuid(),
-  source_url text not null references auction_sales(source_url) on delete cascade,
-  diagnostic_number text not null,
-  dpe_class text check (dpe_class is null or dpe_class in ('A', 'B', 'C', 'D', 'E', 'F', 'G')),
-  ges_class text check (ges_class is null or ges_class in ('A', 'B', 'C', 'D', 'E', 'F', 'G')),
-  established_at date,
-  valid_until date,
-  last_modified_at date,
-  property_type text,
-  address text,
-  city text,
-  postal_code text,
-  insee_code text,
-  department text,
-  surface_m2 numeric check (surface_m2 is null or surface_m2 > 0),
-  energy_consumption_kwh_m2_year numeric check (
-    energy_consumption_kwh_m2_year is null or energy_consumption_kwh_m2_year >= 0
-  ),
-  emissions_kg_co2_m2_year numeric check (
-    emissions_kg_co2_m2_year is null or emissions_kg_co2_m2_year >= 0
-  ),
-  ban_score numeric check (ban_score is null or (ban_score >= 0 and ban_score <= 1)),
-  latitude double precision check (latitude is null or latitude between -90 and 90),
-  longitude double precision check (longitude is null or longitude between -180 and 180),
-  location geography(Point, 4326) generated always as (
-    case
-      when latitude is not null and longitude is not null
-      then st_setsrid(st_makepoint(longitude, latitude), 4326)::geography
-      else null
-    end
-  ) stored,
-  match_kind text not null default 'geo_distance' check (
-    match_kind in ('geo_distance', 'address_query', 'source_number', 'manual')
-  ),
-  confidence numeric not null default 0.65 check (confidence >= 0 and confidence <= 1),
-  source_api text not null default 'ADEME DPE Open Data',
-  source_api_url text,
-  raw_payload jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
 create table if not exists auction_observations (
   source_url text primary key,
   source_name text not null,
@@ -863,19 +820,6 @@ create index if not exists idx_auction_cadastre_parcels_insee_section
 create index if not exists idx_auction_cadastre_parcels_centroid
   on auction_cadastre_parcels(centroid_lat, centroid_lng)
   where centroid_lat is not null and centroid_lng is not null;
-create unique index if not exists idx_auction_dpe_diagnostics_source_number
-  on auction_dpe_diagnostics(source_url, diagnostic_number);
-create index if not exists idx_auction_dpe_diagnostics_source_url
-  on auction_dpe_diagnostics(source_url);
-create index if not exists idx_auction_dpe_diagnostics_classes
-  on auction_dpe_diagnostics(dpe_class, ges_class);
-create index if not exists idx_auction_dpe_diagnostics_department_city
-  on auction_dpe_diagnostics(department, city);
-create index if not exists idx_auction_dpe_diagnostics_established
-  on auction_dpe_diagnostics(established_at desc nulls last);
-create index if not exists idx_auction_dpe_diagnostics_location
-  on auction_dpe_diagnostics using gist(location)
-  where location is not null;
 create index if not exists idx_auction_observations_source_name on auction_observations(source_name);
 create index if not exists idx_auction_observations_content_hash on auction_observations(content_hash);
 create index if not exists idx_auction_features_investment_score on auction_features(investment_score);
@@ -1339,7 +1283,6 @@ alter table judicial_sales enable row level security;
 alter table dvf_import_batches enable row level security;
 alter table dvf_transactions enable row level security;
 alter table auction_cadastre_parcels enable row level security;
-alter table auction_dpe_diagnostics enable row level security;
 alter table auction_observations enable row level security;
 alter table auction_features enable row level security;
 alter table auction_surfaces enable row level security;
@@ -1377,7 +1320,6 @@ grant select, insert, update, delete on table judicial_sales to service_role;
 grant select, insert, update, delete on table dvf_import_batches to service_role;
 grant select, insert, update, delete on table dvf_transactions to service_role;
 grant select, insert, update, delete on table auction_cadastre_parcels to service_role;
-grant select, insert, update, delete on table auction_dpe_diagnostics to service_role;
 grant select, insert, update, delete on table auction_observations to service_role;
 grant select, insert, update, delete on table auction_features to service_role;
 grant select, insert, update, delete on table auction_surfaces to service_role;
@@ -1402,7 +1344,6 @@ revoke all on table judicial_sales from anon, authenticated;
 revoke all on table dvf_import_batches from anon, authenticated;
 revoke all on table dvf_transactions from anon, authenticated;
 revoke all on table auction_cadastre_parcels from anon, authenticated;
-revoke all on table auction_dpe_diagnostics from anon, authenticated;
 revoke all on table auction_observations from anon, authenticated;
 revoke all on table auction_features from anon, authenticated;
 revoke all on table auction_surfaces from anon, authenticated;
