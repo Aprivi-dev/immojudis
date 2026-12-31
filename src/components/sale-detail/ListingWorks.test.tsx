@@ -3,15 +3,25 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render as renderBare, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { formatPrice } from "@/lib/format";
 import type { DocumentReadingResponse } from "@/lib/document-reading";
+import type { PublicDpeMatch } from "@/lib/sale-public-dpe";
 import { ListingWorks } from "./ListingWorks";
 
-const mocks = vi.hoisted(() => ({ fetchDocumentReading: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetchDocumentReading: vi.fn(), fetchSaleDpe: vi.fn() }));
 vi.mock("@/lib/client-api", () => ({ fetchDocumentReading: mocks.fetchDocumentReading }));
+
+vi.mock("@/lib/sale-public-dpe", async (original) => ({
+  ...(await original<typeof import("@/lib/sale-public-dpe")>()),
+  fetchSaleDpe: mocks.fetchSaleDpe,
+}));
+
+beforeEach(() => {
+  mocks.fetchSaleDpe.mockReset().mockResolvedValue(null);
+});
 
 afterEach(() => {
   cleanup();
@@ -82,6 +92,111 @@ describe("ListingWorks", () => {
     );
     expect(screen.getByText(energy)).toBeTruthy();
     expect(screen.getByText("DPE D")).toBeTruthy();
+  });
+
+  describe("DPE de la base publique de l’ADEME", () => {
+    const MATCH: PublicDpeMatch = {
+      dpeClass: "G",
+      establishedAt: "2025-05-10",
+      surfaceM2: 82.4,
+      addressNumber: null,
+      datasetUpdatedOn: "2026-12-14",
+    };
+    const OPEN_READING = { ...NO_READING, enabled: true };
+    const NO_CLASS = { ...EXAMPLE_SALE, source_blocks: null, risks: [], documents_rich: [] };
+    const EMPTY: DocumentReadingResponse = {
+      access: "full",
+      status: "completed",
+      points: [],
+      generatedAt: null,
+      partial: false,
+    };
+
+    it("montre la classe comme une donnée publique, sa surface à part, sans conseil tiré d’elle", async () => {
+      mocks.fetchDocumentReading.mockResolvedValue(EMPTY);
+      mocks.fetchSaleDpe.mockResolvedValue({ extractedClass: null, match: MATCH });
+      const { container } = render(
+        <ListingWorks reading={OPEN_READING} sale={NO_CLASS} estimatedBudget={null} />,
+      );
+      expect(await screen.findByText("DPE G")).toBeTruthy();
+      expect(screen.getByText("Diagnostic du 10 mai 2025 rapproché par l’adresse.")).toBeTruthy();
+      expect(
+        screen.getByText(/^Donnée publique, non confirmée.*mises à jour le 14 décembre 2026/),
+      ).toBeTruthy();
+      expect(screen.getByText("Surface indiquée par ce diagnostic")).toBeTruthy();
+      // La note sur la location (« Classe G : … ») ne se déduit pas d'un diagnostic rapproché.
+      expect(container.querySelector("[data-tone]")).toBeNull();
+    });
+
+    it("garde la classe de l’annonce et dit l’écart", async () => {
+      mocks.fetchDocumentReading.mockResolvedValue(EMPTY);
+      mocks.fetchSaleDpe.mockResolvedValue({ extractedClass: null, match: MATCH });
+      render(<ListingWorks reading={OPEN_READING} sale={EXAMPLE_SALE} estimatedBudget={null} />);
+      expect(
+        await screen.findByText(
+          "L’annonce indique DPE D ; la base ADEME indique DPE G pour cette adresse.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("DPE D")).toBeTruthy();
+      expect(screen.queryByText("DPE G")).toBeNull();
+      expect(screen.queryByText("Surface indiquée par ce diagnostic")).toBeNull();
+    });
+
+    it("affiche la classe d’une pièce quand l’annonce est muette, avec ou sans diagnostic de l’ADEME", async () => {
+      mocks.fetchDocumentReading.mockResolvedValue(EMPTY);
+      mocks.fetchSaleDpe.mockResolvedValue({ extractedClass: "D", match: null });
+      const alone = render(
+        <ListingWorks reading={OPEN_READING} sale={NO_CLASS} estimatedBudget={null} />,
+      );
+      expect(await screen.findByText("DPE D, lu dans les pièces")).toBeTruthy();
+      expect(screen.queryByText(/ADEME/)).toBeNull();
+      alone.unmount();
+
+      mocks.fetchSaleDpe.mockResolvedValue({ extractedClass: "D", match: MATCH });
+      render(<ListingWorks reading={OPEN_READING} sale={NO_CLASS} estimatedBudget={null} />);
+      expect(
+        await screen.findByText(
+          "Les pièces indiquent DPE D ; la base ADEME indique DPE G pour cette adresse.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("DPE D, lu dans les pièces")).toBeTruthy();
+      expect(screen.queryByText("DPE G")).toBeNull();
+      expect(screen.queryByText("Classe DPE non identifiée")).toBeNull();
+    });
+
+    it("affiche la classe lue dans les pièces même quand la base ne répond pas, et la classe de l’annonce devant elle", async () => {
+      mocks.fetchDocumentReading.mockResolvedValue({
+        ...EMPTY,
+        points: [
+          {
+            theme: "diagnostics",
+            importance: "info",
+            title: "DPE G",
+            explanation: null,
+            quote: "DPE G",
+            page: 2,
+            document: null,
+          },
+        ],
+      });
+      mocks.fetchSaleDpe.mockRejectedValue(new Error("indisponible"));
+      const { container, unmount } = render(
+        <ListingWorks reading={OPEN_READING} sale={NO_CLASS} estimatedBudget={null} />,
+      );
+      expect(await screen.findByText("DPE G, lu dans les pièces")).toBeTruthy();
+      expect(container.querySelector("[data-tone]")).not.toBeNull();
+      unmount();
+
+      render(<ListingWorks reading={OPEN_READING} sale={EXAMPLE_SALE} estimatedBudget={null} />);
+      expect(await screen.findByText("DPE D")).toBeTruthy();
+      expect(screen.queryByText("DPE G, lu dans les pièces")).toBeNull();
+    });
+
+    it("n’est pas demandé quand la vente est fermée au compte", () => {
+      render(<ListingWorks reading={NO_READING} sale={NO_CLASS} estimatedBudget={null} />);
+      expect(mocks.fetchSaleDpe).not.toHaveBeenCalled();
+      expect(screen.getByText("Classe DPE non identifiée")).toBeTruthy();
+    });
   });
 
   it("does not invent a budget when the analysis has no estimate", () => {
