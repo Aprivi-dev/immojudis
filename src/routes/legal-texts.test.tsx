@@ -1015,7 +1015,7 @@ describe("politique de confidentialité", () => {
   it("aligne la mise en relation sur le code : avocat désigné et conservation avec la vente", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Si vous ne choisissez pas d’avocat, Immojudis en désigne un parmi les avocats bénéficiant d’une mise en avant payante",
+      "Si vous ne choisissez pas d’avocat, votre demande est attribuée à tour de rôle parmi les avocats référencés par Immojudis dans le barreau compétent ; une mise en avant payante ne donne aucune priorité.",
     );
     expect(text).toContain(
       "Cet avocat traite ensuite votre demande sous sa propre responsabilité.",

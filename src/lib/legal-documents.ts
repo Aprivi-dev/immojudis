@@ -769,6 +769,8 @@ export const TERMS_PRICES_EFFECTIVE_DATE = "30 décembre 2026";
  *   (à publier avant d'allumer l'un ou l'autre) et diagnostic de l'ADEME (à publier avant la première recherche), cité
  *   aussi parmi les destinataires.
  * - Replicate : une phrase, il ne reçoit plus rien. À publier avec le retrait de son code.
+ * - Mise en relation : à tour de rôle quand le demandeur ne choisit pas d'avocat ; une mise en avant payante ne donne
+ *   aucune priorité. À publier avec la migration 20270105002001.
  * - Aucun autre mot ne change.
  *
  * La version 2026-12-28.1 est archivée. Aucun consentement n'est redemandé : la version n'est qu'enregistrée avec
@@ -784,6 +786,7 @@ export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
  * - Articles 2 et 2 bis : déblocage rendu, ou achat devenu crédit, si la vente est retirée ou annulée avant d'avoir lieu.
  * - Article « Fin de l'essai gratuit à l'inscription » retiré, sans objet. « Modification des conditions » passe du
  *   numéro 14 au numéro 13 : aucun texte publié ne citait ces numéros.
+ * - Article 10 : une mise en avant payante ne donne aucune priorité sur les demandes de mise en relation.
  * - En-tête : ce qui change ; les prix du 30/12/2026 valent toujours pour les commandes passées à partir de cette date.
  * - Aucun autre mot ne change.
  *
@@ -811,13 +814,13 @@ export const LEGAL_DOCUMENTS = {
   },
   terms: {
     version: "2026-12-31.1",
-    sha256: "087bc013277c4ba28dc0514f01d9ba93a452bf861906c642c56dfafb29f453c1",
+    sha256: "66fd1dc2188559f47d28e9eb83c0a0fe6512a16caee098fa958ff3847ef11af9",
     effectiveDate: TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
     path: "/conditions-generales",
   },
   privacy: {
     version: "2026-12-31.1",
-    sha256: "e4cafe44b52f97bf46b778569b87a053c3014aa7071aaabc2d993784957d8ef4",
+    sha256: "12ac9c39523e7b64c115c3c36048b3127f538966c18585947ae8acdc2ef51864",
     effectiveDate: PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
     path: "/privacy",
   },
