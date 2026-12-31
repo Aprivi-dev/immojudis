@@ -1,3 +1,5 @@
+import { mapTexts } from "./saved-wording";
+
 const NOTE_FEES = "Noter tous les frais annoncés.";
 
 /**
@@ -92,19 +94,10 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
 
 /**
  * L'analyse d'une vente sans plafond, sans consigne qui renvoie à son calcul. S'applique aux phrases
- * d'origine des analyses, donc avant les mots du type de vente (`notarial-wording.ts`).
+ * d'origine des analyses, donc avant les mots du type de vente (`out-of-court-wording.ts`).
  */
 export function withoutCeilingInstructions<T>(value: T): T {
-  return reworded(value) as T;
-}
-
-function reworded(value: unknown): unknown {
-  if (typeof value === "string") return rewordedText(value);
-  if (Array.isArray(value)) return value.map(reworded);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, reworded(item)]));
-  }
-  return value;
+  return mapTexts(value, rewordedText) as T;
 }
 
 function rewordedText(text: string): string {

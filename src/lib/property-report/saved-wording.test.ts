@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { analysisForWithheldGap } from "./market-snapshot-reading";
-import { analysisInSaleWording, inSaleWording } from "./notarial-wording";
+import { analysisInSaleWording, inSaleWording } from "./out-of-court-wording";
 import { outOfCourtWording } from "./report-wording";
 import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
 

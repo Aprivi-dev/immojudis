@@ -198,18 +198,28 @@ function currentNoRetainedSummary(value: string): string | undefined {
  * toute profondeur ; le reste est rendu tel quel. `key` : le champ où se trouve la valeur.
  */
 export function inCurrentWording(value: unknown, key = ""): unknown {
-  if (typeof value === "string") {
-    return (
-      CURRENT_PHRASES.get(value) ??
-      currentCodedPhrase(value, key) ??
-      currentNoRetainedSummary(value) ??
-      value
-    );
-  }
-  if (Array.isArray(value)) return value.map((item) => inCurrentWording(item, key));
+  return mapTexts(
+    value,
+    (text, field) =>
+      CURRENT_PHRASES.get(text) ??
+      currentCodedPhrase(text, field) ??
+      currentNoRetainedSummary(text) ??
+      text,
+    key,
+  );
+}
+
+/** La valeur, chacun de ses textes réécrit à toute profondeur ; `key` : le champ où il se trouve. */
+export function mapTexts(
+  value: unknown,
+  rewrite: (text: string, key: string) => string,
+  key = "",
+): unknown {
+  if (typeof value === "string") return rewrite(value, key);
+  if (Array.isArray(value)) return value.map((item) => mapTexts(item, rewrite, key));
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([name, item]) => [name, inCurrentWording(item, name)]),
+      Object.entries(value).map(([name, item]) => [name, mapTexts(item, rewrite, name)]),
     );
   }
   return value;
