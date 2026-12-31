@@ -1,4 +1,4 @@
-import { mapTexts } from "./saved-wording";
+import { mapTexts, rewrittenPhrase } from "./saved-wording";
 
 const NOTE_FEES = "Noter tous les frais annoncés.";
 
@@ -12,13 +12,13 @@ const PHRASES: ReadonlyMap<string, string> = new Map(
     "Ajouter les frais spécifiques trouvés dans les sources à la simulation de plafond.": NOTE_FEES,
     "Reporter tous les frais spécifiques dans la simulation de plafond.": NOTE_FEES,
     "La simulation doit être complétée avec les frais du cahier des conditions et les frais taxés.":
-      "Les frais de l’annonce et du cahier des conditions s’ajoutent au prix.",
+      "Les frais de l’annonce et du cahier des conditions peuvent s’ajouter au prix.",
     "Récupérer et relire le cahier des conditions avant de figer l’enchère plafond.":
       "Récupérer et relire le cahier des conditions avant de fixer votre prix maximum.",
     "Récupérer le cahier des conditions avant de figer le plafond.":
       "Récupérer le cahier des conditions avant de fixer votre prix maximum.",
     "Les points ouverts peuvent modifier le plafond, le calendrier ou la capacité à enchérir.":
-      "Les points ouverts peuvent modifier votre budget, le calendrier ou la capacité à enchérir.",
+      "Les points ouverts peuvent modifier votre budget ou le calendrier.",
     // Occupation.
     "Ne pas figer l’enchère plafond avant d'avoir levé la contradiction entre les sources (annonce, PV descriptif, cahier des conditions).":
       "Ne pas fixer votre prix maximum avant d’avoir levé la contradiction entre les sources (annonce, PV descriptif, cahier des conditions).",
@@ -59,9 +59,9 @@ const PHRASES: ReadonlyMap<string, string> = new Map(
     "Ne pas figer le plafond sans comparables complémentaires.":
       "Ne pas fixer votre prix maximum sans comparables complémentaires.",
     "Tester le plafond avec frais, travaux et concurrence d'audience.":
-      "Tenir compte des frais, des travaux et de la concurrence le jour de la vente.",
+      "Tenir compte des frais, des travaux et de la concurrence d’autres acquéreurs.",
     "Tester le plafond avec frais, travaux, occupation et concurrence d'audience.":
-      "Tenir compte des frais, des travaux, de l’occupation et de la concurrence le jour de la vente.",
+      "Tenir compte des frais, des travaux, de l’occupation et de la concurrence d’autres acquéreurs.",
     "Estimation robuste pour cadrer le plafond": "Estimation robuste",
     "Utiliser la médiane comme repère, mais prévoir une marge de sécurité avant le plafond.":
       "Utiliser la médiane comme repère, mais prévoir une marge de sécurité.",
@@ -100,12 +100,8 @@ export function withoutCeilingInstructions<T>(value: T): T {
   return mapTexts(value, rewordedText) as T;
 }
 
-function rewordedText(text: string): string {
-  const phrase = PHRASES.get(text);
+function rewordedText(text: string, key: string): string {
+  const phrase = rewrittenPhrase(text, key, (whole) => PHRASES.get(whole));
   if (phrase) return phrase;
-  // Point d'attention écrit « libellé : consigne ».
-  const [label, ...rest] = text.split(" : ");
-  const action = PHRASES.get(rest.join(" : "));
-  if (action) return `${label} : ${action}`;
   return PATTERNS.reduce((result, [pattern, wording]) => result.replace(pattern, wording), text);
 }

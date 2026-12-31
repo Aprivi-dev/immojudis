@@ -13,8 +13,9 @@ import { analysisForUnknownFees } from "./unknown-fees-reading";
  * le plafond masqué quand son régime de frais est fermé (`ceiling-switch.ts`), ni écart ni fourchette
  * tirés d'une estimation non fiable (`analysisForMarketSnapshot`), ni écart dans l'audit quand il est
  * volontairement non indiqué (`analysisForWithheldGap`), ni frais, ni rendement, ni renvoi au plafond
- * pour une vente sans régime de frais (`analysisForUnknownFees`). Les mots du type de vente viennent en
- * dernier (`out-of-court-wording.ts`) : les étapes précédentes reconnaissent leurs propres phrases.
+ * pour une vente sans régime de frais (`analysisForUnknownFees`). Cette étape suit
+ * celles de l'écart, qui réécrivent des consignes ; les mots du type de vente viennent en dernier
+ * (`out-of-court-wording.ts`) : les étapes précédentes reconnaissent leurs propres phrases.
  */
 export function savedReportForDisplay({
   analysis,
@@ -45,14 +46,14 @@ export function savedReportForDisplay({
   const wording = outOfCourtWording(savedCeiling.regime, sale.venueType);
   return {
     analysis: analysisInSaleWording(
-      analysisForWithheldGap(
-        analysisForMarketSnapshot(
-          analysisForUnknownFees(
+      analysisForUnknownFees(
+        analysisForWithheldGap(
+          analysisForMarketSnapshot(
             analysisForOpenRegimes(asRecord(inCurrentWording(analysis)), savedCeiling, regimes),
-            savedCeiling,
+            market,
           ),
-          market,
         ),
+        savedCeiling,
       ),
       wording,
     ),

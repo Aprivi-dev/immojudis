@@ -209,6 +209,22 @@ export function inCurrentWording(value: unknown, key = ""): unknown {
   );
 }
 
+/**
+ * La phrase remplacée ; `undefined` : phrase inconnue de `find`. Les points de `legalAttentionPoints`,
+ * écrits « libellé : consigne », y sont lus en deux parties ; un extrait ailleurs ne l'est jamais.
+ */
+export function rewrittenPhrase(
+  text: string,
+  key: string,
+  find: (phrase: string) => string | undefined,
+): string | undefined {
+  const phrase = find(text);
+  if (phrase || key !== "legalAttentionPoints") return phrase;
+  const [label, ...rest] = text.split(" : ");
+  const action = find(rest.join(" : "));
+  return action && `${find(label) ?? label} : ${action}`;
+}
+
 /** La valeur, chacun de ses textes réécrit à toute profondeur ; `key` : le champ où il se trouve. */
 export function mapTexts(
   value: unknown,

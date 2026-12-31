@@ -279,6 +279,15 @@ const CASES = {
   "notaire-sans-mode": () => reportCase({ sale: notarySale(null) }),
   /** La même vente, enregistrée avec des frais, un coût et un rendement au barème du tribunal. */
   "notaire-sans-mode-ancien": () => reportCase({ sale: notarySale(null), courtFees: true }),
+  "notaire-sans-mode-occupe": () =>
+    reportCase({ sale: { ...notarySale(null), occupancy_status: "occupied" }, courtFees: true }),
+  /** La même vente, avec une estimation figée que le rapport ne tient pas pour fiable. */
+  "notaire-sans-mode-fragile": () =>
+    reportCase({
+      sale: notarySale(null),
+      market: { ...EXAMPLE_MARKET_ESTIMATE, actionable: false },
+      courtFees: true,
+    }),
   "licitation-notaire": () =>
     reportCase({
       sale: { ...notarySale("notarial_auction"), sale_legal_framework: "judicial_partition" },
