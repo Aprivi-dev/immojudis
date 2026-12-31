@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { NotFoundError, ServiceUnavailableError } from "@/lib/api-errors";
 import { normalizeCommuneName } from "@/lib/commune-names";
 import { currentDepartments, departmentCode, splitWrittenDepartment } from "@/lib/department-code";
-import { postalCodeFits, readCommuneLabel } from "@/lib/same-commune";
+import { type CommuneLabel, postalCodeFits, readCommuneLabel } from "@/lib/same-commune";
 
 export const alertCommuneInputSchema = z.object({
   city: z.string().trim().min(1).max(120),
@@ -70,13 +70,15 @@ export async function findAlertCommune(
         postalCodeFits(code, commune.department_code, commune.postal_codes.includes(code)),
       ),
   );
-  if (!communes.length || label.unknownArrondissement || label.arrondissements.length > 1) {
+  if (!communes.length) {
     // Sans le texte tapé : ce message passe par les journaux. L'écran le rappelle lui-même.
     throw new NotFoundError(
       "nous ne reconnaissons pas cette commune. Indiquez une seule ville, un code postal ou un département, par exemple « Lyon », « 69003 » ou « Rhône ». Aucune alerte n’a été créée.",
     );
   }
   const [{ name, department_code }] = communes;
+  const refusal = arrondissementRefusal(name, label);
+  if (refusal) throw new NotFoundError(refusal);
   const followed = [...new Set(communes.map((commune) => commune.department_code))].sort();
   const [arrondissement] = label.arrondissements;
   return {
@@ -85,6 +87,21 @@ export async function findAlertCommune(
     department: followed.length === 1 && homonyms.length > communes.length ? department_code : null,
     note: followed.length > 1 ? homonymsNote(name, followed) : null,
   };
+}
+
+/** Pourquoi une alerte ne peut pas suivre les arrondissements écrits ; `null` pour un seul, ou aucun. */
+function arrondissementRefusal(
+  name: string,
+  { arrondissements, unknownArrondissements }: CommuneLabel,
+): string | null {
+  const example = `« ${name} ${ordinal(arrondissements[0] ?? 1)} »`;
+  if (unknownArrondissements.length) {
+    return `${name} n’a pas de ${ordinal(unknownArrondissements[0])} arrondissement. Indiquez un arrondissement qui existe, par exemple ${example}, ou « ${name} ». Aucune alerte n’a été créée.`;
+  }
+  if (arrondissements.length > 1) {
+    return `une alerte suit un seul arrondissement ou toute la ville. Créez une alerte par arrondissement, par exemple ${example}, ou indiquez « ${name} ». Aucune alerte n’a été créée.`;
+  }
+  return null;
 }
 
 const MAX_NAMED_DEPARTMENTS = 8;

@@ -104,6 +104,7 @@ describe("POST /api/alerts/commune", () => {
     [{ city: "Paris Cedex 12" }, { city: "Paris 12e", department: null }],
     [{ city: "Lyon (69)" }, { city: "Lyon", department: null }],
     [{ city: "Lyon (Rhône)" }, { city: "Lyon", department: null }],
+    [{ city: "Lyon 3e (Part-Dieu)" }, { city: "Lyon 3e", department: null }],
     [{ city: "Ajaccio (20)" }, { city: "Ajaccio", department: null }],
     // Deux communes de ce nom : le département choisi départage, sinon l'alerte suit les deux.
     [{ city: "Saint-Denis" }, { city: "Saint-Denis", department: null }],
@@ -125,28 +126,12 @@ describe("POST /api/alerts/commune", () => {
     { city: "maison Lyon" },
     { city: "Pays Basque" },
     { city: "Bord" },
-    { city: "Lyon 12" },
-    { city: "Lyon 69" },
-    { city: "Lyon (33)" },
-    { city: "69000 Lyon (33)" },
-    { city: "Lyon cedex (33)" },
-    // Plusieurs arrondissements : l'alerte n'en suit jamais un seul sans le dire.
-    { city: "Paris (11e, 12e)" },
-    { city: "Paris 11e 12e" },
-    { city: "Paris 11e et 12e" },
+    // « (12) » se lit ici comme le département de l'Aveyron.
     { city: "Paris 11e (12)" },
-    { city: "Paris (XIe, 12e)" },
-    { city: "75012 Paris 11e" },
-    { city: "Lyon 3e, 5e (69)" },
-    { city: "75011 75012 Paris" },
-    { city: "Paris (75011, 75012)" },
-    { city: "75011 Paris 75012" },
-    { city: "Lyon 69001/69003" },
-    { city: "Marseille 13, 14e" },
-    { city: "Marseille (13, 14e)" },
     // Un code de tri du courrier, que la liste officielle ne porte pas.
     { city: "75380 Paris Cedex (08)" },
     { city: "33000 Lyon" },
+    { city: "Lyon (Isère)" },
     { city: "Lyon", department: "33" },
     { city: "Lyon", postalCode: "33000" },
   ])("refuse %o, avec un message clair", async (params) => {
@@ -157,6 +142,45 @@ describe("POST /api/alerts/commune", () => {
       code: "NOT_FOUND",
       error:
         "nous ne reconnaissons pas cette commune. Indiquez une seule ville, un code postal ou un département, par exemple « Lyon », « 69003 » ou « Rhône ». Aucune alerte n’a été créée.",
+    });
+  });
+
+  it.each([
+    ["Paris 11e et 12e", "Paris", "Paris 11e"],
+    ["Paris (11e, 12e)", "Paris", "Paris 11e"],
+    ["Paris 11e 12e", "Paris", "Paris 11e"],
+    ["Paris (XIe, 12e)", "Paris", "Paris 11e"],
+    ["75012 Paris 11e", "Paris", "Paris 12e"],
+    ["75011 75012 Paris", "Paris", "Paris 11e"],
+    ["Paris (75011, 75012)", "Paris", "Paris 11e"],
+    ["75011 Paris 75012", "Paris", "Paris 11e"],
+    ["Lyon 3e, 5e (69)", "Lyon", "Lyon 3e"],
+    ["Lyon 69001/69003", "Lyon", "Lyon 1er"],
+    ["Marseille 13, 14e", "Marseille", "Marseille 13e"],
+    ["Marseille (13, 14e)", "Marseille", "Marseille 13e"],
+  ])("refuse plusieurs arrondissements (« %s ») et dit quoi faire", async (city, name, example) => {
+    const response = await call({ city });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      code: "NOT_FOUND",
+      error: `une alerte suit un seul arrondissement ou toute la ville. Créez une alerte par arrondissement, par exemple « ${example} », ou indiquez « ${name} ». Aucune alerte n’a été créée.`,
+    });
+  });
+
+  it.each([
+    ["Paris 23e", "Paris", "23e", "Paris 1er"],
+    ["Paris 11e et 23e", "Paris", "23e", "Paris 11e"],
+    ["Lyon 12", "Lyon", "12e", "Lyon 1er"],
+    ["Lyon 69", "Lyon", "69e", "Lyon 1er"],
+    ["Lyon (33)", "Lyon", "33e", "Lyon 1er"],
+    ["69000 Lyon (33)", "Lyon", "33e", "Lyon 1er"],
+    ["Lyon cedex (33)", "Lyon", "33e", "Lyon 1er"],
+  ])("dit que « %s » n'existe pas", async (city, name, missing, example) => {
+    const response = await call({ city });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      code: "NOT_FOUND",
+      error: `${name} n’a pas de ${missing} arrondissement. Indiquez un arrondissement qui existe, par exemple « ${example} », ou « ${name} ». Aucune alerte n’a été créée.`,
     });
   });
 

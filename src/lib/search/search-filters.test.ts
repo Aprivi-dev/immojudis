@@ -211,7 +211,9 @@ describe("ville suivie de son département", () => {
     [{ city: "75000 - Paris (12)" }, "Paris", "75012"],
     [{ city: "Paris, 75000 (12)" }, "Paris", "75012"],
     [{ city: "Marseille (13, 14e)" }, "Marseille (13, 14e)", undefined],
-    [{ city: "75011 Paris (12)" }, "75011 Paris (12)", undefined],
+    // Un code postal d'arrondissement l'emporte sur le nombre entre parenthèses, un lot.
+    [{ city: "75011 Paris (12)" }, "Paris", "75011"],
+    [{ city: "Paris (75012) (3)" }, "Paris", "75012"],
     // Un arrondissement qui n'existe pas : le texte reste tel quel.
     [{ city: "Lyon (12)" }, "Lyon (12)", undefined],
     [{ city: "Lyon (12e)" }, "Lyon (12e)", undefined],
