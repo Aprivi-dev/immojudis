@@ -48,7 +48,13 @@ from src.config import (
 from src.court_competence import tribunal_reference_rows
 from src.fact_claims import build_fact_claim_candidates, materialize_fact_claim_rows
 from src.freshness import document_fingerprint, documents_are_current, timestamp_is_fresh
-from src.merge_guards import MergeGuardRefused, Pair, require_merge_trigger, require_under_cap
+from src.merge_guards import (
+    MERGEABLE_STATUSES,
+    MergeGuardRefused,
+    Pair,
+    require_merge_trigger,
+    require_under_cap,
+)
 from src.models import AuctionSale
 from src.normalize import clean_text, make_sale_signature
 from src.pdf_document_text_cache import write_document_text_cache
@@ -2570,7 +2576,6 @@ def _auction_sale_from_row(row: dict[str, Any]) -> AuctionSale | None:
 
 def plan_duplicate_reconciliation(
     *,
-    statuses: tuple[str, ...] = ("active", "upcoming", "unknown"),
     limit: int | None = None,
     to_review: bool = False,
 ) -> DuplicateSweepPlan | None:
@@ -2587,7 +2592,7 @@ def plan_duplicate_reconciliation(
     reviewed_aliases = _fetch_reviewed_alias_registry(str(url), str(key))
     scan = DedupeScan()
     sales = _fetch_dedupe_candidate_sales(
-        str(url), str(key), statuses=statuses, limit=max_rows, reviewed_aliases=reviewed_aliases, scan=scan
+        str(url), str(key), statuses=MERGEABLE_STATUSES, limit=max_rows, reviewed_aliases=reviewed_aliases, scan=scan
     )
     return build_plan(
         sales,

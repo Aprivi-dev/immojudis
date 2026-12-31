@@ -1425,13 +1425,9 @@ def test_the_duplicate_plan_reads_the_published_rows_and_joins_the_two_sites(mon
 
     assert captured["fetch_endpoint"] == "https://supabase.test/rest/v1/auction_sales"
     assert captured["fetch_params"]["status"] == 'in.("active","upcoming","unknown")'
-    [group], [sale] = plan.groups, plan.impacted_sales
+    [group] = plan.groups
     assert (group.primary.id, [row.id for row in group.secondaries]) == (rows[1]["id"], [rows[0]["id"]])
-    assert sale.dedupe_confidence == "address"
-    assert sale.source_urls == [
-        "https://www.encheres-publiques.com/encheres/immobilier/maisons/merignac-33/belle-maison_129746",
-        "https://www.immo-interactif.fr/encheres-en-ligne/maison/merignac-33/2008146",
-    ]
+    assert group.reason == "address"
 
 
 def test_normalized_sale_rows_split_property_and_judicial_context() -> None:

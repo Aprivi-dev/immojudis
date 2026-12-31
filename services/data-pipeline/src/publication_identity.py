@@ -739,6 +739,12 @@ def _twin_from_another_site(sale: AuctionSale, existing, sales, registry) -> Auc
     return find_twin(sale, [row for row in existing if registry.for_id(row.id) is None], sales)
 
 
+def _stays_apart(connection, sale: AuctionSale, twin: AuctionSale) -> bool:
+    """Une annonce interrompue ne change pas la vente en ligne d'un autre site ; masquée, elle ne rejoint rien."""
+    only_here = is_masked(sale) or (is_set_aside(sale) and not is_set_aside(twin))
+    return only_here or is_kept_apart(connection, sale, twin)
+
+
 def _shared_listing_primary(rows: list[AuctionSale], incoming: AuctionSale) -> AuctionSale | None:
     """Ligne qui reçoit la fusion quand l'entrante réunit deux lignes persistées d'une même annonce.
 
@@ -954,9 +960,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
         twin = None if matches else _twin_from_another_site(sale, existing, collected or sales, registry)
         # Une fiche exclue et masquée ne revient pas en ligne par la page d'un autre site : cette page attend avec elle.
         withheld = twin is not None and is_set_aside(twin) and has_excluded_page(connection, sale, twin)
-        # Une annonce interrompue ne change pas la vente en ligne d'un autre site ; masquée, elle ne rejoint rien.
-        only_here = twin is not None and (is_masked(sale) or (is_set_aside(sale) and not is_set_aside(twin)))
-        if twin is not None and not withheld and (only_here or is_kept_apart(connection, sale, twin)):
+        if twin is not None and not withheld and _stays_apart(connection, sale, twin):
             twin = None
         if twin is not None:
             if collected is None:
