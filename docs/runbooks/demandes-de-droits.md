@@ -64,7 +64,7 @@ suppression (409 sinon). Une demande a un délai légal d'un mois : chaque motif
 | Abonnement actif ou non terminé                        | Attendre la fin de la période payée. Une résiliation immédiate dans Stripe fait perdre au titulaire la période déjà payée : décider avec lui du remboursement. À la reprise d'un effacement interrompu : résilier et rembourser. Sans abonnement Stripe derrière la ligne, passer le statut à annulé dans l'administration des abonnements. |
 | Paiement d'abonnement ouvert                           | Attendre l'expiration de la page de paiement (moins d'une heure).                                                                                                                                                                                                                                                                           |
 | Accès payé d'avance encore ouvert                      | Attendre sa date de fin (accès de 30 jours).                                                                                                                                                                                                                                                                                                |
-| Abonnement ou achat dans le délai de rétractation      | Attendre la fin du délai (14 jours, plus les reports), ou traiter la rétractation si elle est demandée.                                                                                                                                                                                                                                     |
+| Abonnement ou achat dans le délai de rétractation      | Attendre la fin du délai (14 jours, plus les reports, plus 24 heures de marge). Si une rétractation est demandée, la traiter et rembourser d'abord.                                                                                                                                                                                         |
 | Achat récent déduit d'un abonnement                    | Attendre la fin du même délai.                                                                                                                                                                                                                                                                                                              |
 | Achat à l'unité non terminé                            | Paiement en attente : devient un motif à confirmer 48 heures après la dernière page de paiement ouverte. Si la vente vient d'être supprimée, le délai repart pour 48 heures, puis le refus se lève (motif à confirmer). Litige : ligne suivante.                                                                                            |
 | Paiement contesté                                      | Répondre au litige dans Stripe ou l'accepter : sa clôture règle le motif (gagné) ou le rend définitif (perdu). Une banque peut dépasser le mois : accepter le litige le clôt. Achat resté « contesté » après une clôture perdue : renvoyer `charge.dispute.closed` depuis Stripe.                                                           |
@@ -107,7 +107,7 @@ Une demande rejetée ou dont l'identité est retirée arrête l'effacement tant 
 clients Stripe peuvent déjà l'être.
 
 L'effacement n'éteint pas le droit de rétractation : il retire seulement la voie en ligne (la page « Renoncer au
-contrat » exige un compte). C'est pourquoi l'effacement attend la fin du délai. Une rétractation ouverte se traite avant l'effacement (l'exécution
+contrat » exige un compte). C'est pourquoi l'effacement attend la fin du délai, marge de 24 heures comprise (outre-mer) : on rembourse d'abord, on efface ensuite. Une rétractation ouverte se traite avant l'effacement (l'exécution
 lit les paiements du client Stripe, que l'effacement supprime).
 
 Ordre : clients Stripe (celui de l'abonnement et tous ceux que la recherche Stripe `metadata['user_id']` retrouve),
@@ -219,8 +219,12 @@ Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de l
   l'abonnement, le plus tardif des horodatages connus : création chez Stripe, paiement confirmé de la
   souscription) ; dernier jour = J0 + 14, reporté tant qu'il tombe un samedi, un dimanche ou un jour férié de la
   liste élargie (fériés nationaux, Vendredi saint, 26 décembre, fériés d'outre-mer) ; **fin légale prudente** = minuit
-  à la fin de ce dernier jour ; **fin d'affichage** = fin légale prudente + 24 heures. La garde avant effacement
-  utilise la fin légale prudente.
+  à la fin de ce dernier jour ; **fin d'affichage** = fin légale prudente + 24 heures (outre-mer). La garde avant
+  effacement attend la fin d'affichage.
+- **Date qui compte** : la date d'**envoi** de la demande, à l'heure du territoire du client, pour le délai comme pour
+  le montant. L'état « dans les 24 heures qui suivent » se lit donc en faveur du client : sauf preuve qu'il n'est pas
+  outre-mer, cocher la confirmation et exécuter. Exemple : le dernier jour à 23 h 30 en Martinique, il est déjà 4 h 30
+  ou 5 h 30 le lendemain à Paris.
 - Panneau : « Délai de rétractation : dernier jour le … (calcul prudent, heure de Paris, indicatif). Rétractation
   envoyée le … à … : » suivi de l'un des trois états, calculés sur la **date d'envoi** de la demande
   (`submitted_at`), jamais sur la date à laquelle on la consulte : « dans le délai » ; « dans les 24 heures qui
@@ -242,8 +246,18 @@ Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de l
   Stripe) et le nombre de rétractations closes de ce contrat, pour que deux envois simultanés n'en créent qu'une.
   Si cet identifiant est déjà pris par une ancienne demande close (purge de cinq ans entre-temps), le dépôt
   essaie les rangs suivants (trois essais au plus) avant d'échouer.
-- Abonnement : inchangé (résiliation et remboursement au prorata ou intégral). Sans abonnement Stripe sur le
-  compte : 409, rien n'est modifié, la demande reste ouverte ; la clôturer avec ses motifs.
+- Abonnement : résiliation et remboursement au prorata ou intégral, au choix de l'opérateur. Sans abonnement Stripe
+  sur le compte : 409, rien n'est modifié, la demande reste ouverte ; la clôturer avec ses motifs.
+  - **Prorata** : le service dû s'arrête à la date d'envoi de la demande (un jour entamé est dû). Un traitement tardif
+    ne réduit jamais le remboursement.
+  - **Achat à l'unité déduit du premier mois** : le panneau le signale et propose « intégral » par défaut. Le client
+    récupère ce qu'il a réellement payé pour l'abonnement, sans la déduction, et la vente achetée reste ouverte. Sans
+    achat déduit, le mode par défaut reste le prorata.
+  - **Abonnement renouvelé depuis l'envoi** : 409, rien n'est modifié. Plusieurs factures sont à rembourser :
+    `docs/runbooks/ouverture-paiements.md`, partie 7.
+  - Le remboursement ne dépasse jamais ce qui reste du paiement. Une demande déjà remboursée ne l'est pas une seconde
+    fois : un second traitement la clôt seulement.
+  - Le bouton reste fermé tant que les faits de la demande ne sont pas lus ; si leur lecture échoue, recharger la page.
 - Achat d'une vente à l'unité : le panneau montre la date du paiement, le délai (voir plus haut), si une vente
   a été ouverte avec l'achat, la renonciation cochée avant le paiement et l'envoi de la confirmation de commande.
   La page « Renoncer au contrat » ne rappelle la renonciation que si la vente a été ouverte et que la renonciation
@@ -299,10 +313,10 @@ pas.
    cette adresse (la personne n'y a plus accès), rapprocher d'éléments du paiement visibles dans Stripe (date,
    montant, quatre derniers chiffres de la carte). Ne jamais demander de pièce d'identité, de motif, ni le
    formulaire type : toute déclaration sans ambiguïté suffit. Cette vérification ne retarde pas la date retenue.
-   **Message ambigu** (« annuler », « résilier » dans les 14 jours) : demander s'il s'agit d'une résiliation ou
-   d'une rétractation ; la date du premier message reste acquise. Sans réponse claire, le traiter comme une
-   rétractation.
-5. **Réponse le jour même**, par email : reprendre la déclaration (prénom et nom, contrat concerné, précisions
+   **Message ambigu** (« annuler », « résilier » dans le délai) : le traiter comme une rétractation, à la date de ce
+   message, sans attendre de précision. L'accusé de réception le dit ; si la personne répond qu'elle voulait
+   seulement résilier, suivre sa réponse.
+5. **Accusé de réception, toujours, le jour même**, par email : reprendre la déclaration (prénom et nom, contrat concerné, précisions
    éventuelles) avec ses dates et heures d'envoi et de réception (heure de Paris), et dire la suite
    (confirmation demandée s'il y a un doute ; réponse ou remboursement au plus tard 14 jours après la
    réception). Modèle à copier :
@@ -316,6 +330,12 @@ pas.
    Nous vous répondrons par email au plus tard le {date de réception + 14 jours}.
    ```
 
+   Pour un message ambigu, ajouter à la réponse :
+
+   ```text
+   Nous traitons votre message comme une rétractation. Si vous vouliez seulement arrêter le renouvellement de votre abonnement, dites-le-nous en réponse à cet email.
+   ```
+
    En cas de doute sur le titulaire, ajouter à la réponse :
 
    ```text
@@ -323,7 +343,8 @@ pas.
    ```
 
 6. **Exécution**, dans le tableau de bord Stripe, avec les mêmes règles que le bouton du panneau (voir
-   « Rétractation ») : abonnement résilié et remboursé au prorata ou intégralement ; achat à l'unité remboursé en
+   « Rétractation ») : abonnement résilié et remboursé au prorata arrêté à la date retenue, ou intégralement (mode à
+   retenir par défaut si un achat a été déduit du premier mois) ; achat à l'unité remboursé en
    entier si l'opérateur retient la rétractation (le webhook `charge.refunded` passe l'achat à `refunded` et retire
    le déblocage). Envoyée après le dernier jour du délai : ne rembourser qu'après la décision explicite que la
    case de confirmation du panneau exige dans ce cas.

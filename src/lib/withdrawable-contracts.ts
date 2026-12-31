@@ -66,8 +66,8 @@ type RecentPaidPurchase = {
 
 /**
  * Achats à l'unité `paid` du compte payés depuis `WITHDRAWAL_LOOKBACK_DAYS` jours au plus, du plus récent
- * au plus ancien, sans limite de nombre. Chaque appelant applique ensuite la règle du délai qui le
- * concerne (fin d'affichage pour la page, fin légale prudente pour l'opérateur).
+ * au plus ancien, sans limite de nombre. Chaque appelant applique ensuite la fin d'affichage du délai
+ * (`withinWithdrawalDisplay`).
  */
 export async function listRecentPaidPurchases(
   userId: string,
@@ -156,6 +156,8 @@ export type AnalysisSubscriptionContract = {
    * paiement confirmé d'une souscription) ; `null` si aucun n'est lisible.
    */
   subscribedAt: string | null;
+  /** Checkout de la dernière souscription payée ; `null` si aucune n'est connue. */
+  checkoutSessionId: string | null;
   metadata: Record<string, unknown>;
 };
 
@@ -182,17 +184,35 @@ export async function readAnalysisSubscriptionContract(
   const deliveries = acceptanceIds.length
     ? await supabaseAdmin
         .from("commercial_confirmation_deliveries")
-        .select("paid_at")
+        .select("paid_at,checkout_session_id")
         .in("acceptance_id", acceptanceIds)
     : { data: [], error: null };
   if (deliveries.error) throw deliveries.error;
+  const paidCheckouts = deliveries.data ?? [];
+  const lastPaidAt = latestInstant(paidCheckouts.map((row) => row.paid_at));
   const metadata = asRecord(subscription.data.metadata);
   return {
     stripeSubscriptionId: subscription.data.stripe_subscription_id,
-    subscribedAt: latestInstant([
-      metadata.stripe_subscription_created_at,
-      ...(deliveries.data ?? []).map((row) => row.paid_at),
-    ]),
+    subscribedAt: latestInstant([metadata.stripe_subscription_created_at, lastPaidAt]),
+    checkoutSessionId:
+      paidCheckouts.find((row) => row.paid_at === lastPaidAt)?.checkout_session_id ?? null,
     metadata,
   };
+}
+
+/**
+ * Un achat à l'unité a-t-il été déduit du premier mois de CET abonnement ? La déduction d'un abonnement
+ * précédent du même compte ne compte pas.
+ */
+export async function hasPurchaseDeductedFrom(
+  contract: Pick<AnalysisSubscriptionContract, "checkoutSessionId"> | null,
+): Promise<boolean> {
+  if (!contract?.checkoutSessionId) return false;
+  const { data, error } = await supabaseAdmin
+    .from("sale_unlock_purchases")
+    .select("id")
+    .eq("deducted_checkout_session_id", contract.checkoutSessionId)
+    .limit(1);
+  if (error) throw error;
+  return data.length > 0;
 }

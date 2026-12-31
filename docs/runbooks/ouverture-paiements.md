@@ -490,24 +490,28 @@ Retour arrière (perte du facteur) : `select app_private.set_admin_mfa_required(
 Le bouton « Exécuter la rétractation » (Conformité, demandes RGPD et rétractations) lit tout chez Stripe avant
 d'agir, et refuse sans rien changer (409) quand le compte n'a ni abonnement Stripe ni achat à l'unité visé (la
 demande reste ouverte : la clôturer avec ses motifs ; voir `docs/runbooks/demandes-de-droits.md`, qui décrit aussi
-la rétractation d'un achat à l'unité), et dans trois cas :
+la rétractation d'un achat à l'unité), et dans quatre cas :
 
 - « Plus de 100 paiements pour ce client » : la recherche d'un remboursement déjà émis ne couvrirait pas tous
   ses paiements ;
 - « Paiement de la facture … introuvable parmi ceux du client » : la dernière facture a encaissé, mais sa charge
   n'est pas retrouvée ;
-- « Dernière facture de l'abonnement illisible » : Stripe n'a pas rendu la facture avec ses paiements.
+- « Dernière facture de l'abonnement illisible » : Stripe n'a pas rendu la facture avec ses paiements ;
+- « Période d'abonnement commencée après l'envoi de la rétractation » : l'abonnement s'est renouvelé depuis, et le
+  bouton ne rembourse qu'une facture. Si la demande vise un abonnement antérieur, déjà terminé, ne pas toucher à celui
+  en cours.
 
 Dans ces cas, la rétractation se traite à la main, par le propriétaire, dans cet ordre :
 
 1. **Vérifier qu'aucun remboursement n'est déjà émis** pour cette demande : Stripe → Clients → le client →
    chaque paiement remboursé, onglet des remboursements ; chercher la métadonnée `withdrawal_request_id` égale à
-   l'identifiant de la demande. S'il en existe un, ne rien rembourser : passer à l'étape 3.
+   l'identifiant de la demande. S'il en existe un, ne pas rembourser ce paiement une seconde fois ; s'il ne reste aucun autre paiement dû,
+   passer à l'étape 4.
 2. **Résilier dans Stripe** : Clients → le client → Abonnement → Annuler l'abonnement → **immédiatement**, sans
    cocher de remboursement dans cette boîte (le remboursement est fait à l'étape suivante, avec sa métadonnée).
-3. **Rembourser la charge de la dernière facture**, et elle seule : Abonnement → Factures → dernière facture → son
+3. **Rembourser la charge de la dernière facture**, et elle seule sauf abonnement renouvelé (plus bas) : Abonnement → Factures → dernière facture → son
    paiement (`ch_…`). Montant : tout (mode « intégral ») ou la part non fournie (mode « prorata » : jours restants
-   de la période ÷ jours de la période, un jour entamé est dû), moins ce qui a déjà été remboursé sur cette charge.
+   à la date d'envoi de la demande ÷ jours de la période, un jour entamé est dû), moins ce qui a déjà été remboursé sur cette charge.
    Poser la métadonnée, ce que fait la CLI Stripe (mode réel) :
 
    ```bash
@@ -515,6 +519,9 @@ Dans ces cas, la rétractation se traite à la main, par le propriétaire, dans 
      -d "metadata[reason]=contract_withdrawal" \
      -d "metadata[withdrawal_request_id]=<identifiant de la demande>"
    ```
+
+   Abonnement renouvelé depuis l'envoi : rembourser ainsi la facture de la période où la demande a été envoyée, puis
+   en entier chaque facture payée dont la période commence après l'envoi, avec la même métadonnée sur chacune.
 
    La métadonnée est ce qui empêche une exécution ultérieure depuis l'administration de rembourser une seconde fois.
 

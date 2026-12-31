@@ -94,6 +94,7 @@ beforeEach(() => {
   mocks.withdrawalContext.mockResolvedValue({
     target: "subscription",
     hasStripeSubscription: true,
+    purchaseDeducted: false,
     withdrawalPeriod: {
       lastDay: "2026-12-28",
       submittedAt: "2026-12-20T17:04:00.000Z",
@@ -118,7 +119,9 @@ describe("AdminPrivacyRequestsPanel : rétractation", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Résilier et rembourser" }));
+    // Tant que les faits ne sont pas lus, rien ne s'exécute.
+    const arm = await screen.findByRole("button", { name: "Résilier et rembourser" });
+    expect((arm as HTMLButtonElement).disabled).toBe(true);
     expect(
       await screen.findByText(
         /Délai de rétractation : dernier jour le 28 décembre 2026 \(calcul prudent, heure de Paris, indicatif\)\. Rétractation envoyée le 20 décembre 2026 à 18 h 04 : dans le délai\./,
@@ -126,6 +129,7 @@ describe("AdminPrivacyRequestsPanel : rétractation", () => {
     ).toBeTruthy();
     // Dans le délai : aucune confirmation de plus.
     expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(arm);
     expect(mocks.withdraw).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Confirmer : résilier et rembourser" }));
 
@@ -135,6 +139,40 @@ describe("AdminPrivacyRequestsPanel : rétractation", () => {
       refundMode: "prorata",
       confirm: true,
     });
+  });
+});
+
+describe("AdminPrivacyRequestsPanel : achat déduit du premier mois", () => {
+  const mode = () => screen.getByLabelText("Mode de remboursement") as HTMLSelectElement;
+
+  it.each([
+    ["mode proposé", null, "full"],
+    ["autre choix de l'opérateur", "prorata", "prorata"],
+  ])("%s : remboursement envoyé", async (_label, choice, expected) => {
+    mocks.withdrawalContext.mockResolvedValue({
+      target: "subscription",
+      hasStripeSubscription: true,
+      purchaseDeducted: true,
+      withdrawalPeriod: null,
+    });
+    renderPanel();
+    expect(await screen.findByText(/la vente achetée reste ouverte/)).toBeTruthy();
+    expect(mode().value).toBe("full");
+    if (choice) fireEvent.change(mode(), { target: { value: choice } });
+    fireEvent.click(screen.getByRole("button", { name: "Résilier et rembourser" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer : résilier et rembourser" }));
+    await waitFor(() => expect(mocks.withdraw).toHaveBeenCalledTimes(1));
+    expect(mocks.withdraw.mock.calls[0][0]).toMatchObject({ refundMode: expected });
+  });
+
+  it("faits illisibles : l'erreur est montrée et rien ne s'exécute", async () => {
+    mocks.withdrawalContext.mockRejectedValue(new Error("Rétractation illisible."));
+    renderPanel();
+    expect(await screen.findByText(/Rétractation illisible/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Résilier et rembourser" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 });
 
@@ -313,6 +351,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
     mocks.withdrawalContext.mockResolvedValue({
       target: "subscription",
       hasStripeSubscription: true,
+      purchaseDeducted: false,
       withdrawalPeriod: {
         lastDay: "2026-12-28",
         submittedAt: "2027-01-05T09:00:00.000Z",
@@ -330,6 +369,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
     mocks.withdrawalContext.mockResolvedValue({
       target: "subscription",
       hasStripeSubscription: true,
+      purchaseDeducted: false,
       withdrawalPeriod: null,
     });
     renderPanel();
