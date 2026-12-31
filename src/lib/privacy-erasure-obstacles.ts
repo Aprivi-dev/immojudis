@@ -9,10 +9,9 @@ import {
   isStripeResourceMissing,
   listCustomerSubscriptions,
   stripeChargeFullyRefunded,
-  stripeDisputeStatusToPaymentState,
+  disputeStatesOf,
   stripeObjectId,
   stripeSubscriptionTerminated,
-  type StripeDisputePaymentState,
 } from "@/lib/billing-stripe";
 import { formatDate } from "@/lib/format/dates";
 import { asRecord, stringValue } from "@/lib/guards";
@@ -109,16 +108,6 @@ function isUnrecordedPurchasePayment(
       (row) => row.payment_intent_id && row.payment_intent_id === stripeObjectId(intent),
     )
   );
-}
-
-/** États des litiges d'un paiement ; aucune lecture s'il n'a jamais été contesté. */
-async function disputeStatesOf(
-  stripe: Stripe,
-  charge: Stripe.Charge,
-): Promise<StripeDisputePaymentState[]> {
-  if (!charge.disputed) return [];
-  const { data } = await stripe.disputes.list({ charge: charge.id, limit: 100 });
-  return data.map(({ status }) => stripeDisputeStatusToPaymentState(status));
 }
 
 /** La base connaît-elle le litige ouvert de ce paiement ? Il relève alors de `creditAndDisputeObstacles`. */
@@ -353,7 +342,7 @@ async function subscriptionObstacles(
     else if (!since) confirmations.push(reason);
   } else if (contract && withinWithdrawalDisplay(contract.subscribedAt, now)) {
     refusals.push(
-      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent, marge de 24 heures comprise) : attendre la fin du délai de rétractation.",
+      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent, marge d'outre-mer comprise) : attendre la fin du délai de rétractation.",
     );
   }
   return { refusals, confirmations };
@@ -418,7 +407,7 @@ async function purchaseObstacles(
   const withdrawable = inPeriod.length - deducted;
   if (withdrawable) {
     refusals.push(
-      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (calcul prudent, marge de 24 heures comprise) : attendre la fin de ce délai.`,
+      `${withdrawable} achat(s) à l'unité encore dans le délai de rétractation (calcul prudent, marge d'outre-mer comprise) : attendre la fin de ce délai.`,
     );
   }
   if (deducted) {

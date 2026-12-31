@@ -7,16 +7,20 @@
  * Fin légale prudente : le jour de la conclusion (J0) n'est pas compté ; le dernier jour est J0 + 14 jours
  * civils, reporté au jour suivant tant qu'il tombe un samedi, un dimanche ou un jour férié de la liste
  * élargie ci-dessous ; le délai finit à minuit (heure de Paris) au début du jour qui suit le dernier jour.
- * Fin d'affichage : la fin légale prudente plus 24 heures (consommateur d'un autre fuseau, outre-mer
- * compris) ; la page propose le contrat, et l'effacement du compte attend, jusqu'à elle. Ni l'une ni
- * l'autre ne tranche le droit : l'équipe décide à l'examen de chaque rétractation.
+ * Fin d'affichage (marge d'outre-mer) : le même calcul depuis le jour de la conclusion à
+ * Wallis-et-Futuna, territoire français où le jour commence le plus tôt, plus 24 heures pour les
+ * territoires où il finit le plus tard. Jamais avant la fin légale prudente plus 24 heures. La page
+ * propose le contrat, et l'effacement du compte attend, jusqu'à elle. Ni l'une ni l'autre ne tranche le
+ * droit : l'équipe décide à l'examen de chaque rétractation.
  */
 
 import { addDays } from "@/lib/calendar-day";
 import { easterOffsetDay, frenchPublicHolidays } from "@/lib/french-public-holidays";
-import { parisDateKeyOrNull, parisMidnightUtc } from "@/lib/paris-time";
+import { localToday, parisDateKeyOrNull, parisMidnightUtc } from "@/lib/paris-time";
 
 const WITHDRAWAL_PERIOD_DAYS = 14;
+/** UTC+12 : son jour civil est celui de Paris, ou le suivant. */
+const EASTERNMOST_TIME_ZONE = "Pacific/Wallis";
 const DISPLAY_MARGIN_MS = 24 * 60 * 60 * 1_000;
 
 /**
@@ -44,25 +48,36 @@ function isNonWorkingDay(day: string): boolean {
   return weekday === 0 || weekday === 6 || extendedHolidays(year).has(day);
 }
 
-/** Dernier jour du délai (« AAAA-MM-JJ », Paris), ou `null` si la conclusion est illisible. */
-export function withdrawalLastDay(concludedAt: string | null): string | null {
-  const conclusionDay = parisDateKeyOrNull(concludedAt);
-  if (!conclusionDay) return null;
+/** Dernier jour du délai d'un contrat conclu le jour civil `conclusionDay`, reports compris. */
+function lastDayFrom(conclusionDay: string): string {
   let day = addDays(conclusionDay, WITHDRAWAL_PERIOD_DAYS);
   while (isNonWorkingDay(day)) day = addDays(day, 1);
   return day;
 }
 
+/** Minuit (Paris) à la fin du jour `lastDay`. */
+function endOfDay(lastDay: string): Date {
+  return parisMidnightUtc(addDays(lastDay, 1));
+}
+
+/** Dernier jour du délai (« AAAA-MM-JJ », Paris), ou `null` si la conclusion est illisible. */
+export function withdrawalLastDay(concludedAt: string | null): string | null {
+  const conclusionDay = parisDateKeyOrNull(concludedAt);
+  return conclusionDay && lastDayFrom(conclusionDay);
+}
+
 /** Fin légale prudente : minuit (Paris) au début du jour qui suit le dernier jour ; `null` sans date. */
 export function withdrawalLegalEnd(concludedAt: string | null): Date | null {
   const lastDay = withdrawalLastDay(concludedAt);
-  return lastDay ? parisMidnightUtc(addDays(lastDay, 1)) : null;
+  return lastDay ? endOfDay(lastDay) : null;
 }
 
-/** Fin d'affichage : la fin légale prudente plus 24 heures ; `null` sans date. */
+/** Fin d'affichage, marge d'outre-mer comprise ; `null` sans date. */
 export function withdrawalDisplayEnd(concludedAt: string | null): Date | null {
-  const legalEnd = withdrawalLegalEnd(concludedAt);
-  return legalEnd ? new Date(legalEnd.getTime() + DISPLAY_MARGIN_MS) : null;
+  const concluded = concludedAt ? new Date(concludedAt) : null;
+  if (!concluded || Number.isNaN(concluded.getTime())) return null;
+  const lastDay = lastDayFrom(localToday(concluded, EASTERNMOST_TIME_ZONE));
+  return new Date(endOfDay(lastDay).getTime() + DISPLAY_MARGIN_MS);
 }
 
 /**
@@ -82,8 +97,8 @@ export function withinWithdrawalLegalPeriod(concludedAt: string | null, now: Dat
 
 /**
  * Moment où une rétractation a été envoyée, par rapport au délai de son contrat : avant la fin légale
- * prudente (`in_time`), dans les 24 heures qui la suivent (`within_margin`, la marge d'affichage : un
- * consommateur d'un autre fuseau horaire peut encore être dans son dernier jour), ou après (`late`).
+ * prudente (`in_time`), ensuite mais avant la fin d'affichage (`within_margin`, la marge d'outre-mer : le
+ * délai peut courir encore chez le client), ou après (`late`).
  * `null` : conclusion du contrat (ou date d'envoi) inconnue.
  */
 export type WithdrawalTiming = "in_time" | "within_margin" | "late";
@@ -98,7 +113,7 @@ export function withdrawalTiming(
 }
 
 /**
- * Rétractation envoyée après le dernier jour du délai (marge de 24 heures comprise) : son exécution
+ * Rétractation envoyée après le dernier jour du délai (marge d'outre-mer comprise) : son exécution
  * demande à l'opérateur une confirmation de plus, dans le panneau et à la route d'exécution.
  */
 export function sentAfterLastDay(timing: WithdrawalTiming | null): boolean {

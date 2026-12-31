@@ -473,7 +473,7 @@ function PrivacyRequestEditor({
 const WITHDRAWAL_TIMING_LABELS: Record<WithdrawalTiming, string> = {
   in_time: "dans le délai.",
   within_margin:
-    "dans les 24 heures qui suivent ce dernier jour : dans le délai si, chez le client (outre-mer compris), ce jour n’était pas fini.",
+    "après ce dernier jour à Paris, dans la marge d’outre-mer : dans le délai si le client est outre-mer et que son délai n’y était pas fini.",
   late: "après ce dernier jour, à vérifier.",
 };
 
@@ -529,8 +529,9 @@ function WithdrawalSection({
       {purchase ? (
         <>
           <p className="mt-1 text-muted-foreground">
-            Achat d’une vente à l’unité : rembourse intégralement son paiement, puis Stripe prévient
-            le site, qui retire le déblocage. L’abonnement n’est pas touché. Clôt la demande.
+            Achat d’une vente à l’unité : rembourse tout ce qui reste de son paiement, puis Stripe
+            prévient le site, qui retire le déblocage. L’abonnement n’est pas touché. Clôt la
+            demande.
           </p>
           {facts ? (
             <ul className="mt-2 space-y-1 text-muted-foreground">
@@ -575,9 +576,17 @@ function WithdrawalSection({
         </p>
       )}
       {context.error ? (
-        <p className="mt-2 text-danger">
-          {queryErrorMessage(context.error, "Lecture de la rétractation impossible")}
-        </p>
+        <div className="mt-2 text-danger" role="alert">
+          <p>{queryErrorMessage(context.error, "Lecture de la rétractation impossible")}</p>
+          <button
+            type="button"
+            className="admin-button-secondary mt-2"
+            disabled={context.isFetching}
+            onClick={() => void context.refetch()}
+          >
+            Réessayer
+          </button>
+        </div>
       ) : null}
       {late ? (
         <label className="mt-3 flex items-center gap-2 font-semibold text-foreground">

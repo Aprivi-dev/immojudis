@@ -7,7 +7,11 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ANALYSIS_CHECKOUT_EXPIRY_MINUTES } from "@/lib/analysis-offer";
 import { PublicApiError } from "@/lib/api-errors";
 import { getStripe } from "@/lib/billing";
-import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
+import {
+  disputeStatesOf,
+  invoicePaymentDesignatesCharge,
+  invoicePaymentSettled,
+} from "@/lib/billing-stripe";
 import { withdrawalWaiverAcknowledged } from "@/lib/commercial-acceptance";
 import { formatPriceWithCents } from "@/lib/format/numbers";
 import { withOperatorNote } from "@/lib/privacy-operator-notes";
@@ -298,13 +302,30 @@ export async function executeContractWithdrawal({
   // clic, clé d'idempotence Stripe expirée) ne rembourse pas une seconde fois.
   const previousRefund = findWithdrawalRefund(charges.data, request.id);
   const submittedAt = new Date(request.submitted_at);
-  // Seule la dernière facture est remboursée ici : si sa période commence après l'envoi, une facture
-  // antérieure est due aussi.
-  if (!previousRefund && periodStart && submittedAt.getTime() < periodStart.getTime()) {
+  // L'exécution ne touche qu'au contrat visé par la demande, et n'en rembourse que la dernière facture.
+  // Une période commencée après l'envoi est celle d'un autre abonnement, ou d'un renouvellement qui
+  // laisse aussi une facture antérieure à rendre.
+  if (periodStart && submittedAt.getTime() < periodStart.getTime()) {
     throw new PublicApiError(
-      "Période d'abonnement commencée après l'envoi de la rétractation : plusieurs factures peuvent être à rembourser. Rien n'a été modifié : à traiter dans Stripe (docs/runbooks/ouverture-paiements.md, partie 7).",
+      [
+        "Période d'abonnement commencée après l'envoi de la rétractation (renouvellement, ou nouvel abonnement) : rien n'a été modifié.",
+        previousRefund && `Remboursement ${previousRefund.id} déjà émis pour cette demande.`,
+        "À traiter dans Stripe si un paiement reste dû, puis clôturer à la main (docs/runbooks/ouverture-paiements.md, partie 7).",
+      ]
+        .filter(Boolean)
+        .join(" "),
       409,
     );
+  }
+  // Stripe refuse de rembourser un paiement contesté : lu avant la résiliation.
+  if (charge?.disputed) {
+    const disputes = await disputeStatesOf(stripe, charge);
+    if (!disputes.length || disputes.some((state) => state !== "cleared")) {
+      throw new PublicApiError(
+        `Paiement ${charge.id} contesté auprès de la banque (litige ouvert ou perdu) : rien n'a été modifié. À traiter dans Stripe (docs/runbooks/ouverture-paiements.md, partie 7).`,
+        409,
+      );
+    }
   }
 
   if (stripeSubscription.status !== "canceled") {
@@ -407,7 +428,7 @@ function saleUnlockWithdrawalIdempotencyKey(purchaseId: string): string {
 }
 
 /**
- * Rembourse intégralement le paiement d'un achat à l'unité (son PaymentIntent). Le webhook existant fait
+ * Rembourse le paiement d'un achat à l'unité (son PaymentIntent) : tout ce qui n'a pas déjà été rendu. Le webhook existant fait
  * le reste : `charge.refunded` est aiguillé par `payment_intent.metadata.purpose === "sale_unlock"` vers
  * l'achat seul (passage à `refunded`, retrait du déblocage), sans toucher l'abonnement ni
  * `user_subscriptions` (`handleChargeRefunded`, `billing-revocation.ts`).
@@ -459,23 +480,26 @@ async function refundSaleUnlockPurchase({
     );
   }
   const stripe = getStripe();
-  // Un remboursement déjà émis sur ce paiement (relance après la clé d'idempotence de 24 heures,
-  // remboursement fait à la main dans Stripe) : on n'en émet pas un second.
+  // Ce qui a déjà été rendu sur ce paiement (relance, geste fait à la main dans Stripe) compte : entier,
+  // aucun nouveau remboursement ; partiel, seul le reste est rendu.
   const existing = await stripe.refunds.list({
     payment_intent: purchase.payment_intent_id,
     limit: 100,
   });
-  const previous = existing.data.find(
+  const previous = existing.data.filter(
     (refund) => refund.status !== "failed" && refund.status !== "canceled",
   );
-  if (previous) {
+  const alreadyRefunded = previous.reduce((total, { amount }) => total + amount, 0);
+  const previousIds = previous.map(({ id }) => id).join(", ");
+  if (alreadyRefunded >= purchase.amount_cents) {
     return {
       refundedCents: 0,
-      note: `Remboursement ${previous.id} déjà émis sur ce paiement (${previous.amount} centimes) : aucun nouveau remboursement.`,
+      note: `Paiement déjà remboursé (${previousIds}, ${alreadyRefunded} centimes) : aucun nouveau remboursement.`,
     };
   }
   const refund = await stripe.refunds.create(
     {
+      // Sans montant : Stripe rend ce qui reste du paiement, jamais plus que l'encaissé.
       payment_intent: purchase.payment_intent_id,
       metadata: {
         reason: "contract_withdrawal",
@@ -487,7 +511,12 @@ async function refundSaleUnlockPurchase({
   );
   return {
     refundedCents: refund.amount,
-    note: `Paiement ${purchase.payment_intent_id} remboursé : ${refund.amount} centimes (${refund.id}).`,
+    note: [
+      `Paiement ${purchase.payment_intent_id} remboursé : ${refund.amount} centimes (${refund.id}).`,
+      alreadyRefunded > 0 && `Déjà rendu avant : ${alreadyRefunded} centimes (${previousIds}).`,
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }
 
