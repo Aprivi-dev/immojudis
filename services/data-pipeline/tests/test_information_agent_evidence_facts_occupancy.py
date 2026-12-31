@@ -116,3 +116,19 @@ def test_the_free_of_occupancy_nouns_are_the_same_in_python_and_typescript() -> 
 def test_a_vacancy_is_still_read() -> None:
     assert _occupancy("Le bien est actuellement libre de toute occupation.") == ["vacant"]
     assert _occupancy("Le bien est libre.") == ["vacant"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Le bien n'est pas libre d'occupation.", []),
+        ("Le bien n'est pas encore libre d'occupation.", []),
+        ("Le bien n'est plus libre.", []),
+        ("Le bien n'est pas libre de location.", ["rented"]),
+        ("Le bien n'est pas libre de toute occupation, il est occupé.", ["occupied"]),
+        ("Le bien n'est pas meublé, il est libre.", ["vacant"]),
+        ("Le bien est libre d'occupation.", ["vacant"]),
+    ],
+)
+def test_a_denied_vacancy_is_not_a_vacancy(text: str, expected: list[str]) -> None:
+    assert _occupancy(text) == expected

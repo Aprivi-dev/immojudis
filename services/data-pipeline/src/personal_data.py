@@ -40,6 +40,8 @@ avec les mêmes cas.
   après « occupé par », « habité par », « héritiers de », « propriété de », « appartenant à », « associé de »,
   « contre », « à l'encontre de », « en présence de » et « représenté par », il l'est aussi, mais seulement
   s'il contient un prénom de la liste (« Pierre Martin » ; pas « Orange Business »).
+- Après « bail … au profit de » (sauf un bail commercial ou professionnel, dont le preneur peut être une enseigne), le
+  nom est retiré s'il commence par un prénom de la liste (« Pierre MARTIN » ; pas « Chez Pierre »).
 - « la famille Martin » et « l'indivision DUPONT » perdent leur nom, le mot reste ; pas « rue de la Famille
   Lambert » ni « la Sainte Famille ».
 - Après « héritiers de » et « succession de », un nom seul est reconnu s'il est en capitales dans une phrase qui
@@ -295,6 +297,13 @@ _TENANT = re.compile(
 _LEASE = re.compile(
     rf"{_NO_BEFORE}(?:bail(?:{_SP}+[{_L}'’-]+){{0,4}}?{_SP}+consenti(?:e|s|es)?{_SP}+(?:à|a|au|aux)"
     rf"|lou[ée](?:e|s|es)?{_SP}+(?:à|a)){_SP}+",
+    re.IGNORECASE,
+)
+# « bail d'habitation du 1er mars 2020 au profit de <nom> » ; pas un bail commercial ou professionnel : le preneur peut
+# être une enseigne qui porte un nom de personne.
+_LEASE_HOLDER = re.compile(
+    rf"{_NO_BEFORE}bail(?:{_SP}+(?!commercial|professionnel)[^\s.,;:]+){{0,8}}?{_SP}+au{_SP}+(?:profit|b[ée]n[ée]fice)"
+    rf"({_SP}+(?:de{_SP}+|d{_APOS}))",
     re.IGNORECASE,
 )
 _OWNER_AT = re.compile(rf"{_NO_BEFORE}appartien(?:t|nent)|{_NO_BEFORE}appartenant", re.IGNORECASE)
@@ -772,6 +781,17 @@ def _lease(text: str, match: re.Match[str]) -> _Edit | None:
     return match.end(), end, "un locataire"
 
 
+def _lease_holder(text: str, match: re.Match[str]) -> _Edit | None:
+    # Une civilité suit la règle générale. Sans elle, le nom commence par un prénom : pas « Chez Paul ».
+    first = _PERSON_SINGLE.match(text, match.end())
+    if not first or re.split(r"[\s-]", first.group(0), maxsplit=1)[0] not in _FIRST_NAME_SET:
+        return None
+    end = _field_people_end(text, match.end(), _MAYBE_ORGANIZATION, whole=False)
+    if end is None:
+        return None
+    return match.start(1), end, " d'un locataire"
+
+
 def _owner_at(text: str, match: re.Match[str]) -> _Edit | None:
     tail = _OWNER_AT_TAIL.match(text, match.end())
     if not tail:
@@ -940,6 +960,7 @@ _RULES: tuple[tuple[re.Pattern[str], Callable[[str, re.Match[str]], _Edit | None
     (_TENANT, _tenant),
     (_ROLE, _role),
     (_LEASE, _lease),
+    (_LEASE_HOLDER, _lease_holder),
     (_OWNER_AT, _owner_at),
     (_PROPERTY, _property),
     (_HEIRS, _heirs),

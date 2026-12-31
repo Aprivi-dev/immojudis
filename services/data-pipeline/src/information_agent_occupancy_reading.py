@@ -47,7 +47,7 @@ _NEGATION_BEFORE_RE = re.compile(_NEGATION + r"[^.;:!?]{0,30}$", re.IGNORECASE)
 # Négation juste avant le mot (« libre de location », « n'est pas loué », « ni occupés ni loués ») : les règles des
 # pièces n'en tirent aucune valeur. Pas plus loin : « libre de toute occupation ou occupé », clause type d'un cahier,
 # garde sa valeur « occupé » des règles, qui bloque une publication contraire (``rule_signals``).
-NEGATION_JUST_BEFORE_RE = re.compile(_NEGATION + r"\s*$", re.IGNORECASE)
+NEGATION_JUST_BEFORE_RE = re.compile(_NEGATION + r"(?:\s+(?:encore|actuellement))?\s*$", re.IGNORECASE)
 # Futur ou obligation juste avant le mot, quelques mots intercalés (« seront alors libres », « sera, au jour de la vente,
 # libre », « deviendra libre », « pourra être occupé ») : un état annoncé, pas constaté. Aussi lu par les règles.
 FUTURE_JUST_BEFORE_RE = re.compile(

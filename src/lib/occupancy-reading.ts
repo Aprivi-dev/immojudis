@@ -68,6 +68,39 @@ const FREE_OF_OCCUPATION = /\b(?:occupation|occupant)/;
 
 /** Le propriétaire du bien vendu, sous les noms que lui donne une saisie. */
 const OWNER = String.raw`(?:(?:co-?)?proprietaires?|(?:co-?)?indivisaires?|debit(?:eur|rice)s?|parties?\s+saisies?|saisie?s?|emprunteurs?|vendeurs?)(?:\s+saisie?s?)?`;
+// Location d'un autre bien (voisin, annexe) ou finie : mêmes règles que `_OTHER_RENTAL`, `_ENDED_LEASE`,
+// `_NO_LEASE_YET_OR_ANY_MORE` et `_RENTED_NOW` de `services/data-pipeline/src/occupancy_statements.py`.
+const ANY_LEASE = String.raw`(?:bail|baux|contrats?\s+de\s+(?:location|bail))`;
+const LET = String.raw`(?:louee?s?|donnee?s?\s+(?:a\s+bail|en\s+location)|${ANY_LEASE})\b(?:(?!\bet\b)[^.,;:]){0,60}`;
+const OTHER_RENTAL = new RegExp(
+  [
+    // « la maison voisine est louée » ; « voisine de la gare » situe le bien vendu.
+    String.raw`\bvoisine?s?(?:\s+(?!(?:d[eu]s?|d|et)\s)\S+){0,4}?\s+${LET}`,
+    // « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement.
+    String.raw`(?<!\b(?:et|avec|que)\s)\b(?:le|la|les)\s+(?:${ANNEX_OR_EQUIPMENT})(?:\s+(?!(?:et|ou)\b)\w+){0,2}?\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?(?:l\s+objet\s+d\s+un\s+)?${LET}`,
+    // « bail portant sur le garage », « bail du parking »
+    String.raw`\b${ANY_LEASE}\b(?:(?!\bloue)[^.,;:]){0,60}?\s(?:sur|concernant|relatif\s+(?:a|au|aux)|du|de\s+la|des)\s+(?:(?:le|la|les|l|une?|des)\s+)?(?:(?:\w+\s+)?voisine?s?|${ANNEX_OR_EQUIPMENT})\b(?!\s+(?:et|ou|d[eu]s?)\b)`,
+  ].join("|"),
+  "g",
+);
+/** Entre le bail et sa fin : ni négation, ni futur, ni loyer (« à terme échu »), ni autre bail. */
+const LEASE_TO_ITS_END = String.raw`(?:(?!\b(?:pas|non|ni|ne|n|jamais|sans|si|etre|ser(?:a|ont|ait|aient)|loyers?|terme|loue\w*|bail|baux|contrats?|precedent|en\s+cours)\b)[^.;]){0,100}?`;
+const ENDED_LEASE = new RegExp(
+  String.raw`(?:\bloue\w*\s+(?:suivant|selon|par|en\s+vertu\s+d\s+un)\s+)?\b${ANY_LEASE}\b${LEASE_TO_ITS_END}\b(?:resiliee?s?|echue?s?|caducs?|caduque|pris\s+fin|(?:a|ont|ayant|est|sont|etant|desormais)\s+expires?|` +
+    // « le bail expire le 30 juin » court encore ; « expiré » s'écrit « a expire » (`normalizeStatement`).
+    String.raw`expires?(?!\s+(?:le|la|au|en|dans|a|fin|bientot|prochainement|\d)))\b`,
+  "g",
+);
+const NO_LEASE_YET_OR_ANY_MORE = new RegExp(
+  String.raw`\b(?:anciens?|precedents?|(?:projets?|promesses?)\s+(?:de|d\s+un))\s+${ANY_LEASE}\b|\b(?:anciennement|precedemment|auparavant|autrefois|jadis)\s+louee?s?\b`,
+  "g",
+);
+/** La phrase normalisée, où « expiré » ne se confond pas avec le présent « expire ». */
+const normalizeStatement = (sentence: string): string =>
+  normalizeText(sentence.replace(/(?<!\p{L})expirée?s?(?!\p{L})/giu, "a expire"));
+const withoutEndedLeases = (sentence: string): string =>
+  sentence.replace(NO_LEASE_YET_OR_ANY_MORE, " ").replace(ENDED_LEASE, " ");
+
 /** Tournures réécrites dans les mots que lisent les motifs. */
 const RESTATED: [RegExp, string][] = [
   // « Occupation : par le propriétaire » ; sans « par », le champ entier : « propriétaire à contacter » n'occupe pas.
@@ -159,6 +192,13 @@ const LEASE_HOLDER = globalPattern(
 );
 const LEASE_OVER =
   /\b(?:resili\w+|expir\w+|echue?s?|caduc\w*|conge|(?:a|ont)\s+(?:quitte|libere|pris\s+fin))\b/;
+
+/** Dans une phrase qui dit un bail fini, seule une location affirmée au présent compte encore. */
+const RENTED_NOW = [
+  String.raw`\b(?:est|sont|reste|restent|demeure|demeurent|actuellement|toujours|encore)\s+(?:(?!(?:pas|plus|ni)\b)\w+\s+){0,2}louee?s?\b`,
+  String.raw`\b${ANY_LEASE}\b[^.;,]{0,40}\ben\s+cours\b(?!\s+de\b)`,
+  String.raw`\bnouveau\s+(?:bail|locataire)\b`,
+].map(globalPattern);
 
 /** Un texte qui n'est que la désignation d'un bail (« Bail commercial. »). */
 const LEASE_ONLY = new RegExp(String.raw`^${LEASE_DESIGNATION}\s*\.?$`);
@@ -288,6 +328,10 @@ const ENDED_AFTER =
   /^(?:\s+\S+){0,2}\s+(?:(?:a|ont|ayant)\s+(?:quitte|libere|restitue|rendu|ete\s+expulse)|(?:est|sont)\s+parti)|^\s+(?:autrefois|jadis|par\s+le\s+passe)\b/;
 /** « les maisons voisines sont occupées » : un autre bien que celui de la vente. */
 const NEIGHBOUR_BEFORE = /\bvoisine?s?\s+(?:\S+\s+){0,3}$/;
+
+/** « n'habite plus les lieux », « n'y réside pas » : la négation entoure le verbe ; « n'occupe plus que l'étage » occupe. */
+const VERB_DENIED_BEFORE = /\b(?:ne|n)\s+(?:y\s+)?$/;
+const VERB_DENIED_AFTER = /^(?:nt)?\s+(?:pas|plus|jamais)\b(?!\s+qu?e?\b)/;
 
 const DOUBT_BEFORE = [DENIED_FAR, SUPPOSED_BEFORE, ANYONE_BEFORE, ENDED_BEFORE, NEIGHBOUR_BEFORE];
 const DOUBT_AFTER = [DENIED_AFTER, SUPPOSED_AFTER, ENDED_AFTER];
@@ -464,6 +508,7 @@ function states(
             (FIELD_VALUE.test(after) || FIELD_NOUN.test(match[0])))) &&
         !DOUBT_BEFORE.some((doubt) => doubt.test(before)) &&
         !DOUBT_AFTER.some((doubt) => doubt.test(after)) &&
+        !(VERB_DENIED_BEFORE.test(before) && VERB_DENIED_AFTER.test(after)) &&
         accepts(before, after)
       )
         return true;
@@ -686,11 +731,13 @@ export function readOccupancy(value: string): OccupancyReading {
   // « ; » sépare deux propositions d'une même énumération (« Le studio est vacant ; l'autre est loué »).
   let list = 0;
   const sentences = splitLines(value).map((raw) => {
-    const sentence = restated(normalizeText(raw));
+    const sentence = restated(normalizeStatement(raw)).replace(OTHER_RENTAL, " ");
+    const current = withoutEndedLeases(sentence);
     const read = {
       list,
       doubt: SENTENCE_DOUBT.test(sentence),
-      clauses: clausesOf(sentence),
+      leaseEnded: current !== sentence,
+      clauses: clausesOf(current),
       freeText: "",
       mentioned: mentionsOccupation(sentence),
     };
@@ -718,7 +765,7 @@ export function readOccupancy(value: string): OccupancyReading {
   let withoutLease = false;
   let evictionSignal = false;
   let reported = !isFree && sentences.some(({ mentioned }) => mentioned);
-  for (const { list, doubt, clauses } of sentences) {
+  for (const { list, doubt, leaseEnded, clauses } of sentences) {
     clauses.forEach(({ notFree, freeDenied, rest }, index) => {
       if (freeDenied) reported = true;
       if (!OCCUPANT_TOPIC.test(rest) && !notFree) return;
@@ -741,7 +788,7 @@ export function readOccupancy(value: string): OccupancyReading {
         return false;
       };
 
-      const leased = states(rest, rentedPatterns, constates);
+      const leased = states(rest, leaseEnded ? RENTED_NOW : rentedPatterns, constates);
       if (leased) leaseSignal = true;
       // Un doute retient « Loué », pas un occupant déclaré : « se déclarant occupante ; bail non
       // produit » reste un indice « occupé ».

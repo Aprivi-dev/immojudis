@@ -115,7 +115,6 @@ def test_conditions_of_sale_clauses_do_not_make_the_companion_a_tenant() -> None
         ("2 171 m2 humide Libre d'occupation VENDEUR : Direction", "vacant"),
         ("3 - SITUATION D'OCCUPATION L'immeuble est libre de toute location et occupation", "vacant"),
         ("3 – Situation d’occupation L’immeuble est cédé libre de toute occupation ou de location", "vacant"),
-        ("Occupation : L'ensemble immobilier sera libre de toute occupation au 31 décembre 2025", "vacant"),
         ("L’immeuble est aujourd’hui occupé par CANOPE, et devrait être libéré au plus tard à la fin du mois "
          "d’août 2027 (date à affiner par CANOPE)", "occupied"),
         ("Les lieux sont occupés par Monsieur X.", "occupied"),
@@ -402,4 +401,64 @@ def test_occupancy_read_in_the_documents_survives_a_page_without_one() -> None:
     ],
 )
 def test_who_occupies_and_what_the_property_is_not_free_of(text: str, status: str | None) -> None:
+    assert occupancy_status_from_text(text) == status
+
+
+# Mêmes phrases que « lit … comme … » de ``src/lib/occupation-analysis.test.ts``.
+@pytest.mark.parametrize(
+    ("text", "status"),
+    [
+        # Bail fini, ancien ou en projet.
+        ("Le bail d'habitation a été résilié.", None),
+        ("Le bail commercial est expiré depuis 2022.", None),
+        ("Loué suivant bail commercial expiré le 30 juin 2023.", None),
+        ("Le bien faisait l'objet d'un bail d'habitation, aujourd'hui caduc.", None),
+        ("Le bien était loué à un tiers, le bail est résilié.", None),
+        ("Le contrat de location est résilié, moyennant un loyer mensuel de 500 euros.", None),
+        ("Le bien est loué suivant bail résilié.", None),
+        ("Un ancien bail d'habitation avait été consenti.", None),
+        ("Projet de bail commercial en cours de négociation.", None),
+        ("Maison anciennement louée.", None),
+        ("Bail d'habitation au profit d'un tiers. Ce bail a été résilié.", None),
+        # Bail en cours, même s'il finira ou si un autre a fini.
+        ("Le bien est loué à ce jour.", "rented"),
+        ("Le bien est loué, le locataire a donné congé pour le 30 juin.", "rented"),
+        ("Le bail d'habitation n'a pas été résilié.", "rented"),
+        ("Le bail expire le 30 juin 2028, le bien est loué.", "rented"),
+        ("Bail commercial, loyer payable à terme échu.", "rented"),
+        ("Le bien est actuellement loué, l'ancien bail ayant expiré.", "rented"),
+        ("Un bail d'habitation a été consenti en 2020 ; le précédent bail est résilié.", "rented"),
+        # Bien voisin ou annexe.
+        ("L'appartement voisin est loué.", None),
+        ("La maison voisine est louée moyennant un loyer de 500 euros.", None),
+        ("Bail d'habitation portant sur la maison voisine.", None),
+        ("Bail d'habitation portant sur le garage.", None),
+        ("Le garage est loué.", None),
+        ("Appartement voisin de la gare, loué à un tiers.", "rented"),
+        ("La maison voisine est louée et le bien est loué.", "rented"),
+        ("L'appartement et le garage sont loués.", "rented"),
+        ("Bail d'habitation portant sur l'appartement et la cave.", "rented"),
+        ("Un parking loué.", "rented"),
+        # Le débiteur parti.
+        ("Le débiteur ne réside plus dans les lieux.", None),
+        ("Le débiteur n'habite plus les lieux.", None),
+        ("Le propriétaire n'y habite plus.", None),
+        ("Le débiteur a quitté les lieux.", None),
+        ("Le débiteur réside dans les lieux.", "owner_occupied"),
+        ("Le débiteur ne travaille plus et réside dans les lieux.", "occupied"),
+        ("Le débiteur ne réside plus dans les lieux, occupés par son fils.", "occupied"),
+        # « Libre » promis ou mis en doute.
+        ("Le bien sera libre de location.", None),
+        ("L'ensemble immobilier sera libre de toute occupation au 31 décembre 2025", None),
+        ("Le bien est occupé et sera libre de toute occupation en 2028.", "occupied"),
+        ("Il n'est pas certain que le bien soit libre de location.", "unknown"),
+        ("Le bien devrait être libre de toute occupation.", "unknown"),
+        ("Le bien est occupé mais devrait être libre de toute occupation en 2028.", "occupied"),
+        ("Le bien est libre à la vente.", "vacant"),
+        ("Le bien sera vendu libre de toute occupation.", "vacant"),
+        ("Le bien sera libre de toute occupation au jour de l'adjudication.", "vacant"),
+        ("Le bien est libre de location, il devra être rénové.", "vacant"),
+    ],
+)
+def test_an_ended_foreign_or_promised_state_is_not_the_present_one(text: str, status: str | None) -> None:
     assert occupancy_status_from_text(text) == status
