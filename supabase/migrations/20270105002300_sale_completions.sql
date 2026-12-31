@@ -2,7 +2,7 @@ begin;
 
 set local lock_timeout = '5s';
 
--- Ventes débloquées complétées : ce qui manquait à une fiche et qui arrive (décision du propriétaire du 31/12/2026).
+-- Ventes débloquées complétées : ce qui manquait à une fiche et qui arrive.
 --
 -- RÈGLE.
 --   1. app_private.sale_information_states garde, par vente visible, les informations déjà connues et la date où chacune

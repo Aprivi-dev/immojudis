@@ -29,9 +29,10 @@ from datetime import date
 from typing import Any
 
 from src.commune_insee import arrondissement_from_postal_code, commune_codes
-from src.dedupe_close_addresses import named_places, sale_text, unit_floor
+from src.dedupe_close_addresses import named_places
 from src.geocode_query import numbered_street
 from src.models import AuctionSale
+from src.named_home import sale_text, unit_floor
 from src.null_text import is_null_text
 from src.position_quality import exact_street
 from src.reference_data.names import commune_lookup_name

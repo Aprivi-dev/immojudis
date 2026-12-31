@@ -159,7 +159,7 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(policy.PEPITE_V1_2_RULE_VERSION).toBe("pepite-v1.2");
     expect(policy.PEPITE_V1_3_RULE_VERSION).toBe("pepite-v1.3");
     expect(text).toContain(
-      "Version appliquée : 1.3. Par rapport à la version précédente, un seul point change : l’origine de la classe énergie du bien, décrite dans « Les contrôles complémentaires ».",
+      `Version appliquée : 1.3${pepiteV13EffectiveClause()}. Par rapport à la version précédente, un seul point change : l’origine de la classe énergie du bien, décrite dans « Les contrôles complémentaires ».`,
     );
     expect(text).not.toContain("indiquée sur cette page");
     expect(PEPITE_RULE_PARAMS.chanceMinPct).toBe(70);
@@ -461,7 +461,7 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
 describe("page de méthode : règle pepite-v2.2 (interrupteur PEPITE_RULE_V2_ENABLED ouvert)", () => {
   beforeEach(() => vi.stubEnv("PEPITE_RULE_V2_ENABLED", "true"));
 
-  it("annonce la version pepite-v2.1 et garde les mêmes seuils que la v1", () => {
+  it("annonce la version pepite-v2.2 et garde les mêmes seuils que la v1", () => {
     render(<Page />);
     const text = sectionText("Les critères et les seuils");
     expect(text).toContain("Version appliquée : 2.2.");

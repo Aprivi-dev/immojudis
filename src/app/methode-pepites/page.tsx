@@ -465,9 +465,10 @@ function PageContent() {
               </li>
               <li>
                 Le repère est figé {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} jours avant la vente,
-                sauf signal bloquant ou changement de prix. Pendant ce gel, une estimation de valeur
-                qui n’est plus exploitable, plus assez fiable ou qui ne passe plus les contrôles de
-                la page « Comment est calculé l’écart avec le marché » fait aussi sortir le repère.
+                sauf signal bloquant, changement de prix ou nouvelle version de la règle. Pendant ce
+                gel, une estimation de valeur qui n’est plus exploitable, plus assez fiable ou qui
+                ne passe plus les contrôles de la page « Comment est calculé l’écart avec le marché
+                » fait aussi sortir le repère.
               </li>
             </ul>
           </Folded>

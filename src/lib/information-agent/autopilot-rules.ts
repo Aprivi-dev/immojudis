@@ -169,7 +169,8 @@ export const AUTOPILOT_PHASES = [
   { index: 4, label: "semaine 4", dayCap: 30, hourCap: 12 },
   { index: 5, label: "croisière", dayCap: 40, hourCap: 12 },
 ] as const;
-const AUTOPILOT_HARD_DAY_CAP = 60;
+/** Les phases vont plus haut : ces envois partagent le quota quotidien d'emails du site avec les alertes des clients. */
+export const AUTOPILOT_HARD_DAY_CAP = 20;
 const AUTOPILOT_HARD_HOUR_CAP = 12;
 /**
  * Plafond par STRUCTURE (cabinet, office notarial, service de l'État) : 1 envoi par jour, 2 par semaine.

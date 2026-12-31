@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  AUTOPILOT_HARD_DAY_CAP,
   AUTOPILOT_MIN_DAYS_BEFORE_SALE,
   AUTOPILOT_ART14_MAX_DAYS,
   autopilotBudgetDecision,
@@ -390,12 +391,14 @@ describe("phases et plafonds", () => {
   it("le plafond effectif est le minimum entre la phase, le réglage, l'environnement et le plafond dur", () => {
     const base = { firstAutopilotSendAt: first, weeks: [0, 1, 2, 3].map(clean) };
     const late = new Date(Date.parse(first) + 60 * 86_400_000);
-    expect(autopilotCaps(base, { capTotalOverride: null }, {}, late).dayCap).toBe(40);
+    expect(autopilotCaps(base, { capTotalOverride: null }, {}, late).dayCap).toBe(
+      AUTOPILOT_HARD_DAY_CAP,
+    );
     expect(autopilotCaps(base, { capTotalOverride: 12 }, {}, late).dayCap).toBe(12);
     expect(
       autopilotCaps(
         base,
-        { capTotalOverride: 30 },
+        { capTotalOverride: 15 },
         { INFORMATION_AGENT_AUTOPILOT_DAILY_CAP: "7" },
         late,
       ).dayCap,
@@ -407,7 +410,7 @@ describe("phases et plafonds", () => {
         { INFORMATION_AGENT_AUTOPILOT_DAILY_CAP: "500" },
         late,
       ).dayCap,
-    ).toBe(40);
+    ).toBe(AUTOPILOT_HARD_DAY_CAP);
     expect(
       autopilotCaps(
         base,
@@ -415,7 +418,7 @@ describe("phases et plafonds", () => {
         { INFORMATION_AGENT_AUTOPILOT_DAILY_CAP: "x" },
         late,
       ).dayCap,
-    ).toBe(40);
+    ).toBe(AUTOPILOT_HARD_DAY_CAP);
   });
 });
 
