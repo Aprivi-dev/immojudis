@@ -424,7 +424,8 @@ def _break_a_row(database) -> None:
 @pytest.mark.parametrize("change", [None, _refuse_the_kept_row, _refuse_the_deletion, _break_a_row])
 def test_the_public_log_never_shows_the_values_of_a_sale(base, online, monkeypatch, tmp_path, capsys, caplog, applied, change) -> None:
     settings = {**storage.load_settings(), "dedupe_reconcile_enabled": applied}
-    monkeypatch.setattr(dedupe_apply, "load_settings", lambda: settings)
+    for module in (dedupe_apply, catalogue_lock):
+        monkeypatch.setattr(module, "load_settings", lambda: settings)
     monkeypatch.setattr(dedupe_apply, "merge_triggers_deployed", lambda _url: True)
     monkeypatch.setattr(catalogue_bridge, "bridge_auction_sales_before_cleanup",
                         lambda _settings: SimpleNamespace(scanned_count=3, created_count=0, reused_count=3))
@@ -444,6 +445,7 @@ def test_the_public_log_never_shows_the_values_of_a_sale(base, online, monkeypat
     printed = capsys.readouterr()
     shown = "\n".join([printed.out, printed.err, caplog.text, summary.read_text(encoding="utf-8")])
     assert ("arrêt sur une erreur" in shown) is fails
+    assert ("code SQL" in shown) is (applied and change in (_refuse_the_kept_row, _refuse_the_deletion))
     assert not re.search(r"http|dax|pasteur|marché|durand|martin|@|traceback|failing row", shown, re.IGNORECASE)
     if applied and not fails:
         assert f"SUPPRIMEE {online[AVOVENTES]} -> CONSERVEE {online[LICITOR]}" in shown
