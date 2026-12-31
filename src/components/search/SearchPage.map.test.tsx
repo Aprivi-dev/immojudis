@@ -66,6 +66,7 @@ vi.mock("@/lib/search/search-service", () => ({
   fetchSearchPhotoMirrors: vi.fn(async () => new Map()),
 }));
 
+import { SalesPage } from "@/app/sales/sales-page";
 import { SearchPage } from "./SearchPage";
 
 const rows = ["a", "b"].map((id) => ({
@@ -527,5 +528,67 @@ describe("/sales en aperçu sans compte : les points de la carte ne changent pas
     act(() => onHover(null));
     // Un nouveau tableau fermerait la liste des ventes d'un même point ouverte sur la carte.
     expect(state.mapProps?.sales).toBe(sales);
+  });
+});
+
+describe("/sales sur téléphone : une zone choisie sur la carte reste à sa fermeture", () => {
+  const moved = { bounds: VIEWPORT, zoom: 11, initial: false };
+  const params = () => new URLSearchParams(window.location.search);
+  const mapDialog = () => screen.queryByRole("dialog", { name: "Carte des ventes" });
+  const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+
+  async function openMap() {
+    state.desktop = false;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <SalesPage />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
+    fireEvent.click(screen.getByRole("button", { name: "Voir sur la carte" }));
+    await screen.findByTestId("map-panel", {}, { timeout: 5_000 });
+    act(() => (state.mapProps!.onViewportChange as (change: unknown) => void)(moved));
+  }
+  const call = (name: string) => act(() => (state.mapProps![name] as () => void)());
+
+  it("« Rechercher dans cette zone » puis « Voir la liste » : la liste garde la zone, « Retour » la défait", async () => {
+    await openMap();
+    call("onSearchViewport");
+    expect(params().has("bbox")).toBe(true);
+    call("onShowList");
+    await settle();
+    expect(mapDialog()).toBeNull();
+    expect(params().has("bbox")).toBe(true);
+    expect(params().has("map")).toBe(false);
+
+    act(() => window.history.back());
+    await settle();
+    expect(window.location.search).toBe("");
+  });
+
+  it("un déplacement encore en attente s'applique quand « Voir la liste » referme la carte", async () => {
+    await openMap();
+    act(() => (state.mapProps!.onSearchAsMoveChange as (on: boolean) => void)(true));
+    const further = { ...moved, bounds: { north: 44.9, south: 44.7, east: -0.5, west: -0.7 } };
+    act(() => (state.mapProps!.onViewportChange as (change: unknown) => void)(further));
+    call("onShowList");
+    await settle();
+    expect(mapDialog()).toBeNull();
+    expect(params().get("bbox")).toBe("-0.7,44.7,-0.5,44.9");
+  });
+
+  it("une carte refermée n'écrit plus de zone quand sa taille change", async () => {
+    await openMap();
+    act(() => (state.mapProps!.onSearchAsMoveChange as (on: boolean) => void)(true));
+    call("onShowList");
+    await settle();
+    const kept = window.location.search;
+    expect(kept).toContain("searchAsMove=true");
+
+    const resized = { ...moved, bounds: { north: 44.9, south: 44.7, east: -0.5, west: -0.7 } };
+    act(() => (state.mapProps!.onViewportChange as (change: unknown) => void)(resized));
+    await flushPaint();
+    expect(window.location.search).toBe(kept);
   });
 });

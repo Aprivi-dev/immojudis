@@ -9,10 +9,11 @@ import {
   subscribeAlertRequests,
 } from "@/lib/alert-request-state";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
+import { rewriteAddress } from "./page-address";
 
 function removeAlertRequestFromAddress() {
   const { pathname, search, hash } = window.location;
-  window.history.replaceState(null, "", `${withoutAlertRequest(`${pathname}${search}`)}${hash}`);
+  rewriteAddress(`${withoutAlertRequest(`${pathname}${search}`)}${hash}`);
 }
 
 /**

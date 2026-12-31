@@ -328,10 +328,10 @@ export function adminLawyerReferralUpdatePayload({
     metadata: asJson({
       ...asRecord(existing.metadata),
       // Même écriture que le statut : un envoi interrompu reste « à envoyer », et la trace d'un autre
-      // avocat ne vaut pas pour le nouveau.
+      // avocat ne vaut pas pour le nouveau. Sans envoi demandé, l'email au nouvel avocat n'est pas parti.
       ...(sendsEmail || assignmentChanged
         ? {
-            lawyer_email_delivery: emailTrace("pending", {
+            lawyer_email_delivery: emailTrace(sendsEmail ? "pending" : "skipped", {
               lawyer_id: assignedLawyerId,
               attemptedAt: timestamp,
             }),

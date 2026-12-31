@@ -599,6 +599,18 @@ def _normalized_heating_energy(value: Any) -> Any:
     return value
 
 
+_HEATING_MODE_ONLY_RE = re.compile(r"(?:chauffage\s+)?(?:(individuel(?:le)?s?)|collecti(?:f|ve)s?)")
+
+
+def _heating_energy_or_mode(value: Any) -> tuple[str, Any]:
+    """Champ et valeur d'une énergie annoncée ; une valeur qui n'est qu'un mode (« INDIVIDUEL ») va au champ du mode."""
+
+    mode = _HEATING_MODE_ONLY_RE.fullmatch(_fold(value).strip())
+    if mode:
+        return "heating_mode", "individual" if mode.group(1) else "collective"
+    return "heating_energy", _normalized_heating_energy(value)
+
+
 def _feature_claim_projections(
     path: str,
     claim: Mapping[str, Any],
@@ -628,16 +640,17 @@ def _feature_claim_projections(
                 if value.get(source_key) in (None, "", [], {}):
                     continue
                 projected = dict(claim)
-                projected["field"] = target
-                projected["value"] = value[source_key]
-                if target == "heating_energy":
-                    projected["value"] = _normalized_heating_energy(projected["value"])
-                yield target, projected
+                field, projected["value"] = (
+                    _heating_energy_or_mode(value[source_key])
+                    if target == "heating_energy"
+                    else (target, value[source_key])
+                )
+                projected["field"] = field
+                yield field, projected
         elif prefix == "heating" and value not in (None, "", [], {}):
             projected = dict(claim)
-            projected["field"] = "heating_energy"
-            projected["value"] = _normalized_heating_energy(value)
-            yield "heating_energy", projected
+            projected["field"], projected["value"] = _heating_energy_or_mode(value)
+            yield projected["field"], projected
         return
     if observation_id == "__expand_eligible_lawyer__":
         if isinstance(value, Mapping):
@@ -670,13 +683,13 @@ def _feature_claim_projections(
             yield "lawyer_name", projected
         return
     projected = dict(claim)
+    if observation_id == "heating_energy":
+        observation_id, projected["value"] = _heating_energy_or_mode(value)
     projected["field"] = observation_id
     if observation_id == "lawyer_contact":
         source_path = path.removeprefix("_extracted.")
         if source_path in {"contact.phone", "contact.email"}:
             projected["_contact_channel"] = source_path.rsplit(".", 1)[-1]
-    if observation_id == "heating_energy":
-        projected["value"] = _normalized_heating_energy(value)
     yield observation_id, projected
 
 

@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from src.extraction_profiles import (
     attach_source_property_features,
     build_procedure_profile,
@@ -479,6 +481,63 @@ def test_conflicting_structured_feature_values_are_retained_without_hashing() ->
         {"source_url", "excerpt", "captured_at", "value"}.issubset(row)
         for row in observation["conflicts"]
     )
+
+
+@pytest.mark.parametrize(
+    "technical",
+    [{"heating_api": "INDIVIDUEL"}, {"energy_api": "INDIVIDUEL"}, {"heating": {"energy": "INDIVIDUEL"}}],
+)
+def test_heating_mode_never_becomes_an_energy(technical: dict) -> None:
+    observations = attach_source_property_features(
+        {
+            "source_url": "https://example.test/notaires/bordeaux",
+            "description": "Appartement avec chauffage individuel au gaz.",
+            "source_property_features": {"technical": technical},
+        }
+    )["source_field_observations"]
+
+    assert (observations["heating_mode"]["value"], observations["heating_mode"]["state"]) == ("individual", "observed")
+    assert (observations["heating_energy"]["value"], observations["heating_energy"]["state"]) == ("gas", "observed")
+
+
+@pytest.mark.parametrize(
+    ("value", "field", "expected"),
+    [
+        (" Chauffage  individuel ", "heating_mode", "individual"),
+        ("Collective", "heating_mode", "collective"),
+        ("INDIVIDUELLES", "heating_mode", "individual"),
+        ("collectif, réseau de chaleur urbain", "heating_energy", None),
+        ("Collectif au propane", "heating_energy", None),
+        ("individuel géothermie", "heating_energy", None),
+        ("non collectif", "heating_energy", None),
+        ("individuel ou collectif", "heating_energy", None),
+        ("individuel gaz", "heating_energy", "gas"),
+    ],
+)
+def test_only_a_bare_heating_mode_leaves_the_energy_field(value: str, field: str, expected: str | None) -> None:
+    observations = attach_source_property_features(
+        {
+            "source_url": "https://example.test/notaires/bordeaux",
+            "source_property_features": {"technical": {"heating_api": value}},
+        }
+    )["source_field_observations"]
+
+    heating = {key: row["value"] for key, row in observations.items() if key.startswith("heating_")}
+    assert heating == {field: expected or value}
+
+
+def test_heating_modes_that_disagree_conflict_on_the_mode() -> None:
+    observations = attach_source_property_features(
+        {
+            "source_url": "https://example.test/notaires/bordeaux",
+            "description": "Appartement avec chauffage individuel au gaz.",
+            "source_property_features": {"technical": {"heating_api": "COLLECTIF"}},
+        }
+    )["source_field_observations"]
+
+    assert observations["heating_mode"]["state"] == "conflict"
+    assert set(observations["heating_mode"]["values"]) == {"individual", "collective"}
+    assert observations["heating_energy"]["state"] == "observed"
 
 
 def test_text_evidence_is_projected_when_typed_feature_has_same_value() -> None:

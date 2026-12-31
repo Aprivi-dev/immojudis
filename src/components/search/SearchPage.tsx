@@ -97,7 +97,7 @@ import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
 import { useMobileMap } from "./use-mobile-map";
 import { usePageWindow } from "./use-page-window";
-import { usePageQuery } from "./page-address";
+import { rewriteAddress, usePageQuery } from "./page-address";
 import { usePendingWrite, usePlaceholderAfterClick } from "./use-pending-write";
 import { useViewportWrite } from "./use-viewport-write";
 import { MobileMapBand } from "./MapPreview";
@@ -242,7 +242,8 @@ export function SearchPage({
   const { openedWindow, openWindow, closeWindow, writePageAddress } = usePageWindow<
     "filters" | "comparison"
   >(!isDesktop, applyPending);
-  const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
+  const viewportWrite = useViewportWrite();
+  const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = viewportWrite;
   // The filters live in the URL: updating them rewrites the query string in place, without a
   // server round trip. Next.js keeps `useSearchParams` in sync with `history.replaceState`.
   // L'affichage (`view`) n'est pas un filtre : il est relu dans l'adresse courante et conservé.
@@ -270,11 +271,7 @@ export function SearchPage({
     const canonical = canonicalSalesQuery(new URLSearchParams(queryString));
     if (!canonical) return;
     const next = canonical.toString();
-    window.history.replaceState(
-      null,
-      "",
-      `${pathname}${next ? `?${next}` : ""}${window.location.hash}`,
-    );
+    rewriteAddress(`${pathname}${next ? `?${next}` : ""}${window.location.hash}`);
   }, [pathname, queryString]);
   const { user, loading: authLoading } = useAuth();
   const isPreview = !user;
@@ -306,7 +303,11 @@ export function SearchPage({
     (patch: Partial<SalesSearchParams>) => updateSearch(patch, "push"),
     [updateSearch],
   );
-  const mobileMap = useMobileMap(search.map, updateSearch);
+  const mobileMap = useMobileMap(
+    !isDesktop && search.map,
+    updateSearch,
+    viewportWrite.applyPending,
+  );
   const [exportingCsv, setExportingCsv] = useState(false);
   const [dpeExplorerOpen, setDpeExplorerOpen] = useState(false);
   const [statisticsOpen, setStatisticsOpen] = useState(false);
@@ -996,10 +997,11 @@ export function SearchPage({
       // Cadrage de départ de la carte (zone de l'adresse restaurée, ou France) : pas un déplacement de
       // la personne, l'adresse de la recherche n'est pas réécrite.
       if (viewport.initial) return;
-      if (isPreview || !searchRef.current.searchAsMove) return;
+      // Une carte refermée reste montée et change encore de taille avec l'écran.
+      if (!mapVisible || isPreview || !searchRef.current.searchAsMove) return;
       scheduleViewportWrite(() => updateSearch({ viewport: viewport.bounds }));
     },
-    [isPreview, scheduleViewportWrite, updateSearch],
+    [isPreview, mapVisible, scheduleViewportWrite, updateSearch],
   );
 
   const handleSearchAsMoveChange = useCallback(

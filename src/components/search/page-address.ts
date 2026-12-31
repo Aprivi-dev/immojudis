@@ -6,7 +6,7 @@ const readers = new Set<() => void>();
 /** Dernière adresse écrite par la page : elle compte tant que le navigateur la montre. */
 let written: string | null = null;
 
-const currentAddress = () => `${window.location.pathname}${window.location.search}`;
+export const currentAddress = () => `${window.location.pathname}${window.location.search}`;
 
 /**
  * « Retour » compte aussi : fait avant que le routeur ait suivi une écriture, il le ramène à la requête
@@ -21,13 +21,23 @@ function subscribe(reader: () => void) {
   };
 }
 
+/** Marque de l'entrée ajoutée par la carte mobile (`useWindowHistoryEntry`). */
+export const MOBILE_MAP_MARK = "mobileMap";
+
 /**
- * Écrit l'adresse ; `usePageQuery` la rend aussitôt. L'état `null` efface aussi la marque de fenêtre de
- * l'entrée (`useWindowHistoryEntry`).
+ * Réécrit l'adresse de l'entrée courante, que la page lira par le routeur. La marque de fenêtre de l'entrée
+ * (`useWindowHistoryEntry`) s'efface, sauf celle de la carte mobile restée ouverte.
  */
+export function rewriteAddress(url: string) {
+  const mark = window.history.state?.[MOBILE_MAP_MARK];
+  const mapOpen = new URL(url, window.location.href).searchParams.get("map") === "true";
+  window.history.replaceState(mark && mapOpen ? { [MOBILE_MAP_MARK]: mark } : null, "", url);
+}
+
+/** Écrit l'adresse ; `usePageQuery` la rend aussitôt. */
 export function writeAddressNow(url: string, mode: HistoryMode) {
   if (mode === "push") window.history.pushState(null, "", url);
-  else window.history.replaceState(null, "", url);
+  else rewriteAddress(url);
   written = currentAddress();
   readers.forEach((reader) => reader());
 }
