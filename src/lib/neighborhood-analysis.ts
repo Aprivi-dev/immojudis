@@ -28,7 +28,7 @@ export type NeighborhoodAnalysis = {
   available: boolean;
   status: NeighborhoodStatus;
   label: string;
-  confidence: "high" | "medium" | "low";
+  confidence: "medium" | "low";
   confidenceLabel: string;
   dimensions: string[];
   marketPositionLabel: string;
@@ -124,7 +124,6 @@ export function buildNeighborhoodAnalysis({
   const dimensions = resolveDimensions({
     marketEstimate,
     nearbyServices,
-    streetFacade,
     environmentalContext: environmentalContext ?? null,
     sourceSignals,
   });
@@ -133,12 +132,7 @@ export function buildNeighborhoodAnalysis({
     marketEstimate,
     hasLocation: streetFacade.available || nearbyServices.available,
   });
-  const confidence = resolveConfidence({
-    dimensions,
-    marketEstimate,
-    nearbyServices,
-    streetFacade,
-  });
+  const confidence = resolveConfidence({ dimensions, marketEstimate });
 
   return {
     available: status !== "missing",
@@ -172,7 +166,6 @@ function resolveDimensions({
 }: {
   marketEstimate: MarketEstimate | null;
   nearbyServices: NearbyServicesAnalysis;
-  streetFacade: StreetFacadeAnalysis;
   environmentalContext: EnvironmentalContext | null;
   sourceSignals: NeighborhoodSignal[];
 }): string[] {
@@ -205,8 +198,6 @@ function resolveConfidence({
 }: {
   dimensions: string[];
   marketEstimate: MarketEstimate | null;
-  nearbyServices: NearbyServicesAnalysis;
-  streetFacade: StreetFacadeAnalysis;
 }): NeighborhoodAnalysis["confidence"] {
   if (dimensions.length >= 2 || marketEstimate) return "medium";
   return "low";
@@ -326,7 +317,6 @@ function confidenceLabel({
   confidence: NeighborhoodAnalysis["confidence"];
 }): string {
   if (status === "missing") return "Données quartier insuffisantes";
-  if (confidence === "high") return "Marché, localisation et services recoupés";
   if (confidence === "medium") return "Quartier partiellement documenté";
   return "Indice faible, à enrichir";
 }
