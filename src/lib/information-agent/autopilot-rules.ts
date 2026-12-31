@@ -186,15 +186,38 @@ const AUTOPILOT_MIN_GAP_MS = 2 * 60_000;
 const AUTOPILOT_MAX_GAP_MS = 12 * 60_000;
 const WEEK_MS = 7 * 86_400_000;
 
-/** Une semaine est « propre » : aucune plainte, rebonds définitifs sous 3 % des envois. */
-function isCleanAutopilotWeek(week: AutopilotWeekStats | undefined): boolean {
-  if (!week || week.sent === 0) return true;
-  return week.complaints === 0 && week.permanent_bounces / week.sent < 0.03;
+/** Semaines relues pour juger une semaine : la semaine elle-même et les trois d'avant. */
+const AUTOPILOT_RECENT_WEEKS = 4;
+const AUTOPILOT_MAX_BOUNCE_RATE = 0.03;
+/** Envois en dessous desquels un taux de rebonds ne se calcule pas : un seul rebond y dépasserait déjà 3 %. */
+const AUTOPILOT_MIN_SENDS_FOR_RATE = 34;
+
+/**
+ * Rebonds définitifs d'une semaine trop nombreux pour monter. Le taux se calcule sur cette semaine et, tant qu'il n'y
+ * a pas assez d'envois, sur les précédentes (quatre semaines au plus). Un rebond isolé ne suffit jamais.
+ */
+function hasTooManyBounces(week: number, byWeek: ReadonlyMap<number, AutopilotWeekStats>): boolean {
+  let sent = 0;
+  let bounces = 0;
+  for (
+    let recent = week;
+    recent > week - AUTOPILOT_RECENT_WEEKS && sent < AUTOPILOT_MIN_SENDS_FOR_RATE;
+    recent -= 1
+  ) {
+    sent += byWeek.get(recent)?.sent ?? 0;
+    bounces += byWeek.get(recent)?.permanent_bounces ?? 0;
+  }
+  return bounces > 1 && bounces / sent >= AUTOPILOT_MAX_BOUNCE_RATE;
 }
 
 /**
- * Phase du pilote, calculée depuis la date du premier envoi réel. Le passage à la phase suivante n'est
- * automatique que si la semaine précédente est propre ; sinon on reste.
+ * Phase du pilote, rejouée semaine par semaine depuis la date du premier envoi réel :
+ * - une semaine terminée sans excès de rebonds fait monter d'une phase ; sinon la phase attend, et la semaine suivante
+ *   est jugée à son tour ;
+ * - une plainte ramène à la première phase ; la montée ne reprend qu'après quatre semaines d'envois sans plainte. Elle
+ *   compte dans la semaine de l'envoi visé (`weeks` de `information_agent_autopilot_stats`), pas dans celle où elle
+ *   arrive ;
+ * - une semaine sans envoi ne prouve rien : elle ne fait pas monter et ne compte pas parmi ces quatre semaines.
  */
 export function autopilotPhase(
   firstSendAt: string | null,
@@ -203,15 +226,24 @@ export function autopilotPhase(
 ): (typeof AUTOPILOT_PHASES)[number] {
   const first = firstSendAt ? Date.parse(firstSendAt) : NaN;
   if (!Number.isFinite(first)) return AUTOPILOT_PHASES[0];
-  const calendar = Math.min(
-    Math.max(1, Math.floor((now.getTime() - first) / WEEK_MS) + 1),
-    AUTOPILOT_PHASES.length,
-  );
-  let phase = 1;
-  while (phase < calendar && isCleanAutopilotWeek(weeks.find((week) => week.week === phase - 1))) {
-    phase += 1;
+  const byWeek = new Map(weeks.map((week) => [week.week, week]));
+  const current = Math.floor((now.getTime() - first) / WEEK_MS);
+  let index = 0;
+  /** Semaines d'envois terminées sans plainte, depuis la dernière plainte. */
+  let quietWeeks = Infinity;
+  for (let week = 0; week <= current; week += 1) {
+    const { sent = 0, complaints = 0 } = byWeek.get(week) ?? {};
+    if (complaints > 0) {
+      quietWeeks = 0;
+      index = 0;
+    } else if (week < current && sent > 0) {
+      quietWeeks += 1;
+      if (quietWeeks >= AUTOPILOT_RECENT_WEEKS && !hasTooManyBounces(week, byWeek)) {
+        index = Math.min(index + 1, AUTOPILOT_PHASES.length - 1);
+      }
+    }
   }
-  return AUTOPILOT_PHASES[phase - 1];
+  return AUTOPILOT_PHASES[index]!;
 }
 
 export type AutopilotCaps = {
@@ -495,7 +527,8 @@ export const AUTOPILOT_MAX_PENDING_SIMULATED_DRAFTS = 10;
 // ---------------------------------------------------------------------------------------------------------
 // Candidat
 // ---------------------------------------------------------------------------------------------------------
-const AUTOPILOT_MIN_DAYS_BEFORE_SALE = 10;
+/** RÈGLE LIÉE : `is_too_soon` de la file `admin_information_agent_queue` (migration 20270105002200) ; un test le vérifie. */
+export const AUTOPILOT_MIN_DAYS_BEFORE_SALE = 10;
 /**
  * Délai d'information de l'article 14 : réglable de 1 à ce nombre de jours. 90 : décision du propriétaire du
  * 14/11/2026, contre l'avis de juridique-rgpd (art. 14.3.a RGPD : information au plus tard un mois après le relevé),

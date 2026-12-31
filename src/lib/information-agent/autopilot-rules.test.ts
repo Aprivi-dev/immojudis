@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  AUTOPILOT_MIN_DAYS_BEFORE_SALE,
   AUTOPILOT_ART14_MAX_DAYS,
   autopilotBudgetDecision,
   autopilotCaps,
@@ -328,12 +329,62 @@ describe("phases et plafonds", () => {
     expect(autopilotPhase(null, [], NOW).index).toBe(1);
   });
 
-  it("ne passe pas à la phase suivante si la semaine précédente n'est pas propre", () => {
-    const now = new Date(Date.parse(first) + 15 * 86_400_000);
-    const dirty = [clean(0), { week: 1, sent: 10, complaints: 1, permanent_bounces: 0 }, clean(2)];
-    expect(autopilotPhase(first, dirty, now).index).toBe(2);
-    const bounces = [clean(0), { week: 1, sent: 10, complaints: 0, permanent_bounces: 1 }];
-    expect(autopilotPhase(first, bounces, now).index).toBe(2);
+  const week = (index: number, sent: number, permanent_bounces = 0, complaints = 0) => ({
+    week: index,
+    sent,
+    complaints,
+    permanent_bounces,
+  });
+  /** Phase au milieu de la semaine qui suit la dernière semaine donnée. */
+  const phaseAfter = (weeks: ReturnType<typeof week>[]) =>
+    autopilotPhase(
+      first,
+      weeks,
+      new Date(Date.parse(first) + (weeks.at(-1)!.week + 1.5) * 7 * 86_400_000),
+    ).index;
+
+  it("un rebond isolé n'arrête pas la montée, même sur peu d'envois", () => {
+    expect(phaseAfter([week(0, 10, 1)])).toBe(2);
+    expect(phaseAfter([week(0, 10, 1), week(1, 40, 1), week(2, 40)])).toBe(4);
+  });
+
+  it("sur peu d'envois, les rebonds se comptent avec ceux des semaines précédentes", () => {
+    expect(phaseAfter([week(0, 10, 1), week(1, 10, 1)])).toBe(2);
+    // Quatre semaines au plus : le premier rebond ne compte plus dans la cinquième.
+    expect(phaseAfter([week(0, 5, 1), week(1, 5), week(2, 5), week(3, 5), week(4, 5, 1)])).toBe(5);
+  });
+
+  it("une semaine à trop de rebonds fait attendre, puis la montée reprend", () => {
+    expect(phaseAfter([week(0, 40, 2)])).toBe(1);
+    expect(phaseAfter([week(0, 40, 2), week(1, 40)])).toBe(2);
+    expect(phaseAfter([week(0, 100, 2)])).toBe(2);
+  });
+
+  it("une plainte ramène à la première phase, puis quatre semaines sans plainte la font reprendre", () => {
+    const steady = [0, 1, 2, 3, 4, 5].map((index) => week(index, 40));
+    const complaint = week(6, 40, 0, 1);
+    // Dès la semaine en cours.
+    const during = new Date(Date.parse(first) + 6.5 * 7 * 86_400_000);
+    expect(autopilotPhase(first, steady, during).index).toBe(5);
+    expect(autopilotPhase(first, [...steady, complaint], during).index).toBe(1);
+    const quiet = [7, 8, 9, 10, 11].map((index) => week(index, 25));
+    const after = (count: number) => phaseAfter([...steady, complaint, ...quiet.slice(0, count)]);
+    expect([0, 1, 2, 3, 4, 5].map(after)).toEqual([1, 1, 1, 1, 2, 3]);
+  });
+
+  it("une semaine sans envoi ne fait pas monter et ne compte pas parmi les quatre sans plainte", () => {
+    const at = (weeks: ReturnType<typeof week>[], current: number) =>
+      autopilotPhase(first, weeks, new Date(Date.parse(first) + (current + 0.5) * 7 * 86_400_000))
+        .index;
+    // 25 envois, 40 avec une plainte, puis neuf semaines d'arrêt : la reprise se fait à la première phase.
+    const complained = [week(0, 25), week(1, 40, 0, 1)];
+    expect(at(complained, 11)).toBe(1);
+    // Il faut ensuite quatre semaines d'envois, qu'une nouvelle pause ne remplace pas.
+    const resumed = [11, 12, 14].map((index) => week(index, 25));
+    expect(at([...complained, ...resumed], 15)).toBe(1);
+    expect(at([...complained, ...resumed, week(15, 25)], 16)).toBe(2);
+    // Sans plainte, une pause garde la phase atteinte.
+    expect(at([week(0, 25)], 9)).toBe(2);
   });
 
   it("le plafond effectif est le minimum entre la phase, le réglage, l'environnement et le plafond dur", () => {
@@ -785,5 +836,20 @@ describe("article 14 : délai appliqué selon le mode (relecture juridique du 23
     expect(effectiveArt14MaxAgeDays({ mode: "simulation", art14MaxAgeDays: 90 })).toBe(90);
     expect(effectiveArt14MaxAgeDays({ mode: "simulation", art14MaxAgeDays: 365 })).toBe(90);
     expect(effectiveArt14MaxAgeDays({ art14MaxAgeDays: 60 })).toBe(60);
+  });
+});
+
+describe("file de l'agent", () => {
+  it("la base écarte de la tête de file les ventes que le délai minimal du pilote refuse", () => {
+    const directory = join(process.cwd(), "supabase/migrations");
+    const queue = readdirSync(directory)
+      .sort()
+      .map((file) => readFileSync(join(directory, file), "utf8"))
+      .filter((sql) =>
+        sql.includes("create or replace function public.admin_information_agent_queue("),
+      )
+      .at(-1);
+    const days = /interval '(\d+) days', true\) as is_too_soon/.exec(queue ?? "")?.[1];
+    expect(Number(days)).toBe(AUTOPILOT_MIN_DAYS_BEFORE_SALE);
   });
 });
