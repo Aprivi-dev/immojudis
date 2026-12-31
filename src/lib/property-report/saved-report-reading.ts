@@ -3,7 +3,7 @@ import { asRecord } from "@/lib/guards";
 import { analysisForOpenRegimes, ceilingForOpenRegimes } from "./ceiling-switch";
 import { analysisForMarketSnapshot, analysisForWithheldGap } from "./market-snapshot-reading";
 import { analysisInSaleWording, inSaleWording } from "./notarial-wording";
-import { wordingRegime } from "./report-wording";
+import { outOfCourtWording } from "./report-wording";
 import { inCurrentWording } from "./saved-wording";
 import { analysisForUnknownFees } from "./unknown-fees-reading";
 
@@ -12,8 +12,8 @@ import { analysisForUnknownFees } from "./unknown-fees-reading";
  * rendent aujourd'hui, sans réécrire le rapport stocké : dans les mots courants (`inCurrentWording`),
  * le plafond masqué quand son régime de frais est fermé (`ceiling-switch.ts`), ni écart ni fourchette
  * tirés d'une estimation non fiable (`analysisForMarketSnapshot`), ni écart dans l'audit quand il est
- * volontairement non indiqué (`analysisForWithheldGap`), ni frais ni rendement pour une vente sans régime
- * de frais (`analysisForUnknownFees`). Les mots du type de vente viennent en
+ * volontairement non indiqué (`analysisForWithheldGap`), ni frais, ni rendement, ni renvoi au plafond
+ * pour une vente sans régime de frais (`analysisForUnknownFees`). Les mots du type de vente viennent en
  * dernier (`notarial-wording.ts`) : les étapes précédentes reconnaissent leurs propres phrases.
  */
 export function savedReportForDisplay({
@@ -42,7 +42,7 @@ export function savedReportForDisplay({
   ceiling: Record<string, unknown>;
 } {
   const savedCeiling = asRecord(inCurrentWording(ceiling));
-  const regime = wordingRegime(savedCeiling.regime, sale.venueType);
+  const wording = outOfCourtWording(savedCeiling.regime, sale.venueType);
   return {
     analysis: analysisInSaleWording(
       analysisForWithheldGap(
@@ -54,9 +54,9 @@ export function savedReportForDisplay({
           market,
         ),
       ),
-      regime,
+      wording,
     ),
-    traceability: asRecord(inSaleWording(inCurrentWording(traceability), regime)),
+    traceability: asRecord(inSaleWording(inCurrentWording(traceability), wording)),
     ceiling: ceilingForOpenRegimes(savedCeiling, regimes),
   };
 }

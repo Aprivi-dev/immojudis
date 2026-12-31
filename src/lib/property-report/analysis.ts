@@ -20,6 +20,7 @@ import {
   unreliableEstimateReason,
 } from "@/lib/market-estimate-display";
 import { unreliableEstimateNotes } from "./market-snapshot-reading";
+import { withoutCeilingInstructions } from "./no-ceiling-wording";
 import { marketGapWithheldReason } from "@/lib/market-gap-band";
 import { buildMarketComparablesAnalysis } from "@/lib/market-comparables-analysis";
 import { buildNearbyServicesAnalysis } from "@/lib/nearby-services";
@@ -387,6 +388,9 @@ export function buildReportSnapshot({
     now: new Date(generatedAt),
   });
 
+  // Sans régime de frais, il n'y a pas de plafond auquel renvoyer.
+  const worded = <T>(value: T): T =>
+    ceilingSnapshot.acquisition ? value : withoutCeilingInstructions(value);
   return {
     generatedAt,
     plan: plan.plan,
@@ -427,7 +431,7 @@ export function buildReportSnapshot({
       surfaceKind: surface.kind,
       occupancy: occupancyAnalysis.label,
     },
-    analysis: {
+    analysis: worded({
       valueEstimate: marketEstimate?.medianPricePerM2
         ? {
             medianPricePerM2: marketEstimate.medianPricePerM2,
@@ -474,7 +478,7 @@ export function buildReportSnapshot({
       risks,
       documentsCount: documents.length,
       sourceName: sale.source_name,
-    },
+    }),
     gatedFeatures: planForSaleDoor(plan, door).features,
   };
 }

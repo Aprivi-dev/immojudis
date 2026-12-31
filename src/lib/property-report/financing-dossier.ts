@@ -228,27 +228,31 @@ export function financingDossierBlocks(input: FinancingDossierInput): PdfBlock[]
       type: "pairs",
       rows: [
         { label: wording.referencePrice, value: euros(startingPrice) },
-        {
-          label: typeof ceiling.label === "string" ? ceiling.label : wording.ceilingLabel,
-          value: `${euros(ceilingBid)}${
-            ceilingBid == null
-              ? ""
-              : personal
-                ? " (simulation avec les hypothèses de l’acheteur, pas un budget validé)"
-                : " (hypothèses d’Immojudis, pas un budget validé)"
-          }`,
-        },
-        acquisitionCosts.unknownFeesReason
-          ? {
-              label: "Frais",
-              value: "à lire dans l’annonce et le cahier des conditions de vente",
-            }
-          : {
-              label: "Frais estimés hors travaux",
-              value: feeFigures.length
-                ? `${feeFigures.join(", ")} (estimation par défaut : ${wording.feesCoverage})`
-                : FINANCING_NOT_PROVIDED,
-            },
+        ...(acquisitionCosts.unknownFeesReason
+          ? [
+              {
+                label: "Frais",
+                value: "à lire dans l’annonce et le cahier des conditions de vente",
+              },
+            ]
+          : [
+              {
+                label: typeof ceiling.label === "string" ? ceiling.label : wording.ceilingLabel,
+                value: `${euros(ceilingBid)}${
+                  ceilingBid == null
+                    ? ""
+                    : personal
+                      ? " (simulation avec les hypothèses de l’acheteur, pas un budget validé)"
+                      : " (hypothèses d’Immojudis, pas un budget validé)"
+                }`,
+              },
+              {
+                label: "Frais estimés hors travaux",
+                value: feeFigures.length
+                  ? `${feeFigures.join(", ")} (estimation par défaut : ${wording.feesCoverage})`
+                  : FINANCING_NOT_PROVIDED,
+              },
+            ]),
         ...(maxBudget
           ? [
               {

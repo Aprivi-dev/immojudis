@@ -13,6 +13,19 @@ export function wordingRegime(regimeKey: unknown, venueType: unknown): FeeRegime
   return venueType === "notary" ? (FEE_REGIMES.notary_auction ?? null) : null;
 }
 
+/** Les mots d'une vente hors du tribunal : adjudication ou offres chez le notaire, cession de l'État. */
+export type OutOfCourtWording = "auction" | "offers" | "state";
+
+/** Les mots de la vente ; `null` : ceux du tribunal, dans lesquels les analyses sont écrites. */
+export function outOfCourtWording(
+  regimeKey: unknown,
+  venueType: unknown,
+): OutOfCourtWording | null {
+  const regime = wordingRegime(regimeKey, venueType);
+  if (regime?.kind === "notarial") return regime.labels.byOffers ? "offers" : "auction";
+  return !regime && venueType === "state" ? "state" : null;
+}
+
 /**
  * Vocabulaire des rapports enregistrés (PDF, dossier de financement, page partagée), choisi d'après
  * le régime de `wordingRegime`. Sans lui (rapport antérieur aux régimes, vente sans plafond), c'est
@@ -36,9 +49,9 @@ export type ReportWording = {
   feesCoverage: string;
   /** Phrase du plafond inférieur au prix de départ. */
   belowStartSentence: string;
-  /** « Tribunal » (vente judiciaire) ou « Lieu de la vente » (vente notariale). */
+  /** « Tribunal » (vente judiciaire) ou « Lieu de la vente » (notaire, cession de l’État). */
   venueLabel: string;
-  /** « Préparation audience » (tribunal) ou « Préparation de la vente » (vente notariale). */
+  /** « Préparation audience » (tribunal) ou « Préparation de la vente » (notaire, cession de l’État). */
   audiencePreparation: string;
   /** « avant l’audience » ou « avant la vente » (dossier de financement). */
   beforeHearing: string;
@@ -59,16 +72,16 @@ const NOTARY_FEES_COVERAGE: Partial<Record<FeeRegimeKey, string>> = {
 export function reportWording(regimeKey: unknown, venueType?: unknown): ReportWording {
   const regime = wordingRegime(regimeKey, venueType);
   const labels = regime?.labels;
-  const notarial = regime?.kind === "notarial";
+  const outOfCourt = outOfCourtWording(regimeKey, venueType) != null;
   const byOffers = labels?.byOffers === true;
   const referencePriceLower = labels?.referencePriceTerm ?? "mise à prix";
   return {
-    venueLabel: notarial ? "Lieu de la vente" : "Tribunal",
-    audiencePreparation: notarial ? "Préparation de la vente" : "Préparation audience",
+    venueLabel: outOfCourt ? "Lieu de la vente" : "Tribunal",
+    audiencePreparation: outOfCourt ? "Préparation de la vente" : "Préparation audience",
     guaranteeHeading: byOffers
       ? "Garantie à remettre avant votre offre"
       : "Garantie à remettre avant les enchères",
-    beforeHearing: notarial ? "avant la vente" : "avant l’audience",
+    beforeHearing: outOfCourt ? "avant la vente" : "avant l’audience",
     footerSentence: `Immojudis - rapport indicatif. Vérifiez les pièces officielles avec votre avocat ou votre notaire ${
       byOffers ? "avant toute offre" : "avant toute enchère"
     }.`,

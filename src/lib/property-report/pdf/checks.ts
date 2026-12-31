@@ -211,7 +211,7 @@ function soldRights(reason: string): ReportCheck {
 
 /** Une conclusion d'analyse qui est une consigne ; jamais appliqué à un extrait de pièce. */
 const INSTRUCTION =
-  /^(?:Ne pas (?:fixer|figer)|Anticiper|Chiffrer|Intégrer|Prévoir|Relire|Reporter|Transformer|Vérifier) /;
+  /^(?:Ne pas (?:fixer|figer)|Ajouter|Anticiper|Chiffrer|Intégrer|Prévoir|Relire|Reporter|Transformer|Vérifier) /;
 
 /**
  * Les constats d'une ligne, chacun une fois, précédés du nom de ce qu'ils visent quand ils ne le disent
@@ -313,9 +313,9 @@ const EQUIVALENT_INSTRUCTIONS = [
   ],
 ].map((group) => group.map(normalizeText));
 
-/** Consignes qui font reporter un montant ou un délai dans un outil du site, sans rien vérifier. */
+/** Consignes qui font reporter un montant ou un délai, sans rien vérifier. */
 const SIMULATION_REPORT =
-  /^(?:Reporter|Ajouter les frais spécifiques|Prévoir une enveloppe|Tester le plafond) /;
+  /^(?:Reporter|Ajouter (?:les frais spécifiques|une enveloppe travaux)|Noter tous les frais annoncés|Prévoir une enveloppe|Tester le plafond)\b/;
 
 /** Un point trouvé passe après tous les points ouverts, quelle que soit sa priorité. */
 function rank({ state, priority }: ReportCheck): number {
@@ -399,7 +399,8 @@ function reportSubjects(analysis: Record<string, unknown>, wording: ReportWordin
 
 /** Consignes qui n'ont de sens que dans le site, ou que la réserve sous le plafond remplace. */
 const OPENS_SITE_VIEW = /\bvue\b/;
-const TESTS_WORKS_BUDGET = /^Tester le plafond avec \d/;
+const TESTS_WORKS_BUDGET =
+  /^(?:Tester le plafond avec|Comparer votre budget travaux à la fourchette de) \d/;
 
 function point(
   item: Record<string, unknown>,
