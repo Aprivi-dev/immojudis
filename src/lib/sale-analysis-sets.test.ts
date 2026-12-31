@@ -54,7 +54,6 @@ function makeItem(overrides: Partial<SaleAnalysisItem> = {}): SaleAnalysisItem {
       saleDate: "2026-08-01T09:00:00.000Z",
       withdrawn: false,
       status: null,
-      investmentScore: 80,
     },
     ...overrides,
   };
@@ -123,19 +122,12 @@ describe("sale analysis sets", () => {
           closesAt: "2026-07-20T09:00:00.000Z",
           withdrawn: false,
           status: null,
-          investmentScore: 70,
         },
       }),
     ]);
 
     expect(summary).toEqual({
       itemCount: 2,
-      totalStartingPriceEur: 180_000,
-      pricedItemCount: 2,
-      totalUserMaxBidEur: 210_000,
-      userMaxBidCount: 2,
-      averageInvestmentScore: 75,
-      scoredItemCount: 2,
       earliestDue: { date: "2026-07-20T09:00:00.000Z", closing: true },
       cities: ["Bordeaux", "Nantes"],
     });
@@ -159,7 +151,7 @@ describe("sale analysis sets", () => {
     ).toEqual({ date: overseas.closesAt, closing: true, timeZone: overseas.timeZone });
   });
 
-  it("leaves out dates that no longer hold, and the prices of withdrawn sales", () => {
+  it("leaves out dates that no longer hold", () => {
     const sale = makeItem().sale!;
     const withdrawn = { ...sale, withdrawn: true, status: "Annonce retirée du catalogue" };
     const postponed = { ...sale, status: "Vente reportée · nouvelle date à confirmer" };
@@ -169,44 +161,9 @@ describe("sale analysis sets", () => {
 
     expect(summarize(withdrawn, postponed, open)).toMatchObject({
       itemCount: 3,
-      pricedItemCount: 2,
-      totalStartingPriceEur: 200_000,
       earliestDue: { date: open.saleDate },
     });
-    expect(summarize(withdrawn)).toMatchObject({ totalStartingPriceEur: null, earliestDue: null });
-  });
-
-  it("counts the items behind the bid ceilings and the average score", () => {
-    const { sale } = makeItem();
-    const summary = buildSaleAnalysisSummary([
-      makeItem({ id: "a" }),
-      makeItem({ id: "b", user_max_bid_eur: null }),
-      makeItem({ id: "c", user_max_bid_eur: null, sale: { ...sale!, investmentScore: null } }),
-    ]);
-    expect(summary).toMatchObject({ itemCount: 3, userMaxBidCount: 1, scoredItemCount: 2 });
-  });
-
-  it("counts the priced items, so a partial starting-price total is not taken for a full one", () => {
-    const base = makeItem();
-    const withPrice = (id: string, startingPriceEur: number | null) =>
-      makeItem({
-        id,
-        sale: base.sale ? { ...base.sale, startingPriceEur } : base.sale,
-      });
-
-    const partial = buildSaleAnalysisSummary([
-      withPrice("a", 100_000),
-      withPrice("b", null),
-      withPrice("c", 0),
-      makeItem({ id: "d", sale: null }),
-    ]);
-    expect(partial.itemCount).toBe(4);
-    expect(partial.pricedItemCount).toBe(1);
-    expect(partial.totalStartingPriceEur).toBe(100_000);
-
-    const none = buildSaleAnalysisSummary([withPrice("a", null), withPrice("b", 0)]);
-    expect(none.pricedItemCount).toBe(0);
-    expect(none.totalStartingPriceEur).toBeNull();
+    expect(summarize(withdrawn)).toMatchObject({ earliestDue: null });
   });
 
   it("keeps the occupation and the closing date in the canonical comparison snapshot", async () => {

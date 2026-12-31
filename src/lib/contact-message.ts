@@ -238,7 +238,7 @@ export function buildContactEmail(
 
 export type ContactDeps = {
   /** Vrai si l'envoi est autorisé. Peut lever (base de données indisponible) : le message n'est alors pas envoyé. */
-  limiter: { consume(clientKey: string): boolean | Promise<boolean> };
+  limiter: { consume(): boolean | Promise<boolean> };
   /** Journal des échecs (une ligne JSON, sans donnée personnelle) ; `console.error` par défaut. */
   log?: (line: string) => void;
   /** Destinataire, expéditeur et envoi : absents si le service n'est pas configuré. */
@@ -254,7 +254,6 @@ const SENT: ContactState = {
 
 export async function deliverContact(
   input: Partial<Record<keyof ContactFields | "website", FormDataEntryValue | null>>,
-  clientKey: string,
   deps: ContactDeps,
 ): Promise<ContactState> {
   const values = {
@@ -289,7 +288,7 @@ export async function deliverContact(
 
   const log = deps.log ?? ((line: string) => console.error(line));
   try {
-    if (!(await deps.limiter.consume(clientKey))) {
+    if (!(await deps.limiter.consume())) {
       return {
         status: "error",
         message: "Trop de messages envoyés. Patientez quelques minutes avant de réessayer.",

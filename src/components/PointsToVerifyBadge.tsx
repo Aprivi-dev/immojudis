@@ -13,7 +13,7 @@ import {
 } from "@/lib/search/points-to-verify";
 
 /**
- * Pastille discrète « N points à vérifier » d'une carte de vente. Neutre : pas de couleur
+ * Pastille discrète « N points à vérifier » d'une vente, montrée par le tableau de `/sales`. Neutre : pas de couleur
  * d'alerte, pas de verbe qui presse. Un bouton l'ouvre (toucher, clavier) : la bulle liste les
  * points, rappelle que la liste n'est pas exhaustive et renvoie vers la fiche (ancre
  * `#points-a-verifier`, qui reprend ces points). Échap ou un second appui la ferme, sauf si un

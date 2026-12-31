@@ -104,7 +104,6 @@ type SaleAnalysisSaleSummary = {
   withdrawn: boolean;
   /** État du jour quand la date ne vaut plus (`saleOverStatus`), ou annonce sortie du catalogue. */
   status: string | null;
-  investmentScore: number | null;
 };
 
 export type SaleAnalysisItem = Omit<AnalysisItemRow, "decision_status" | "sale_id"> & {
@@ -115,16 +114,6 @@ export type SaleAnalysisItem = Omit<AnalysisItemRow, "decision_status" | "sale_i
 
 export type SaleAnalysisSummary = {
   itemCount: number;
-  /** Somme des mises à prix connues, hors ventes annulées ou retirées ; `null` si aucune n'est communiquée. Partielle si `pricedItemCount < itemCount`. */
-  totalStartingPriceEur: number | null;
-  /** Nombre de biens comptés dans cette somme. */
-  pricedItemCount: number;
-  totalUserMaxBidEur: number | null;
-  /** Nombre de biens dont le compte a saisi un plafond. */
-  userMaxBidCount: number;
-  averageInvestmentScore: number | null;
-  /** Nombre de biens dont le score est connu. */
-  scoredItemCount: number;
   /** La plus proche échéance parmi les ventes dont la date vaut encore : une date de vente ou une clôture, avec le fuseau de sa vente. */
   earliestDue: SaleDueDate | null;
   cities: string[];
@@ -436,16 +425,6 @@ export async function getSharedSaleComparison(token: string): Promise<PublicShar
 
 export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysisSummary {
   const saleItems = items.filter((item) => item.sale);
-  const startingPrices = saleItems
-    .filter(({ sale }) => !sale?.withdrawn)
-    .map((item) => item.sale?.startingPriceEur)
-    .filter((value): value is number => value != null && Number.isFinite(value) && value > 0);
-  const userMaxBids = items
-    .map((item) => item.user_max_bid_eur)
-    .filter((value): value is number => value != null && Number.isFinite(value));
-  const scores = saleItems
-    .map((item) => item.sale?.investmentScore)
-    .filter((value): value is number => value != null && Number.isFinite(value));
   const dues = saleItems
     .flatMap(({ sale }) => (sale && !sale.status ? [summaryDueDate(sale)] : []))
     .filter(({ date }) => date)
@@ -458,12 +437,6 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
 
   return {
     itemCount: items.length,
-    totalStartingPriceEur: sumOrNull(startingPrices),
-    pricedItemCount: startingPrices.length,
-    totalUserMaxBidEur: sumOrNull(userMaxBids),
-    userMaxBidCount: userMaxBids.length,
-    averageInvestmentScore: averageOrNull(scores),
-    scoredItemCount: scores.length,
     earliestDue: dues[0] ?? null,
     cities,
   };
@@ -581,7 +554,6 @@ async function fetchSaleSummaries(
             status: withdrawn
               ? WITHDRAWN_FROM_CATALOGUE_LABEL
               : currentStatus({ ...sale, postponed_new_date: newDates.get(sale.id) ?? null }),
-            investmentScore: null,
           },
         ];
       }),
@@ -591,7 +563,7 @@ async function fetchSaleSummaries(
   const { data, error } = await auth.supabase
     .from("v_auction_sales_app")
     .select(
-      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,status,postponed_new_date,investment_score",
+      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,status,postponed_new_date",
     )
     .in("id", saleIds);
 
@@ -617,7 +589,6 @@ async function fetchSaleSummaries(
           ...deadlineOf(sale),
           withdrawn: false,
           status: currentStatus(sale),
-          investmentScore: sale.investment_score,
         },
       ]),
   );
@@ -773,16 +744,6 @@ function normalizeDecisionStatus(value: string): (typeof SALE_ANALYSIS_DECISION_
   )
     ? (value as (typeof SALE_ANALYSIS_DECISION_STATUSES)[number])
     : "watching";
-}
-
-function sumOrNull(values: number[]): number | null {
-  if (!values.length) return null;
-  return Math.round(values.reduce((sum, value) => sum + value, 0));
-}
-
-function averageOrNull(values: number[]): number | null {
-  if (!values.length) return null;
-  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
 }
 
 async function prepareAnalysisSetInput(

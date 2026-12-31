@@ -117,7 +117,7 @@ describe("deliverContact", () => {
 
   it("envoie l'email puis confirme", async () => {
     const d = deps();
-    const state = await deliverContact(valid, "ip-1", d);
+    const state = await deliverContact(valid, d);
     expect(state.status).toBe("sent");
     expect(state.message).toContain(CONTACT_RESPONSE_DELAY);
     expect(d.send).toHaveBeenCalledTimes(1);
@@ -129,32 +129,30 @@ describe("deliverContact", () => {
 
   it("marque les échecs d'envoi pour afficher l'adresse de secours, pas les erreurs de saisie", async () => {
     const failing = { ...deps(), log: vi.fn(), send: vi.fn().mockRejectedValue(new Error("boom")) };
-    expect((await deliverContact(valid, "ip-1", failing)).delivery).toBe("failed");
+    expect((await deliverContact(valid, failing)).delivery).toBe("failed");
     const unconfigured = { limiter: limiterAllowing(), to: null, from: null };
-    expect((await deliverContact(valid, "ip-1", unconfigured)).delivery).toBe("failed");
+    expect((await deliverContact(valid, unconfigured)).delivery).toBe("failed");
     const broken = {
       ...deps(),
       log: vi.fn(),
       limiter: { consume: vi.fn().mockRejectedValue(new Error("base indisponible")) },
     };
-    expect((await deliverContact(valid, "ip-1", broken)).delivery).toBe("failed");
-    expect(
-      (await deliverContact({ ...valid, email: "x" }, "ip-1", deps())).delivery,
-    ).toBeUndefined();
+    expect((await deliverContact(valid, broken)).delivery).toBe("failed");
+    expect((await deliverContact({ ...valid, email: "x" }, deps())).delivery).toBeUndefined();
     const limited = { ...deps(), limiter: limiterAllowing(0) };
-    expect((await deliverContact(valid, "ip-1", limited)).delivery).toBeUndefined();
+    expect((await deliverContact(valid, limited)).delivery).toBeUndefined();
   });
 
   it("n'envoie rien quand le piège à robots est rempli", async () => {
     const d = deps();
-    const state = await deliverContact({ ...valid, website: "http://spam.test" }, "ip-1", d);
+    const state = await deliverContact({ ...valid, website: "http://spam.test" }, d);
     expect(state.status).toBe("sent");
     expect(d.send).not.toHaveBeenCalled();
   });
 
   it("renvoie les erreurs de champ et conserve la saisie", async () => {
     const d = deps();
-    const state = await deliverContact({ ...valid, email: "pas-un-email" }, "ip-1", d);
+    const state = await deliverContact({ ...valid, email: "pas-un-email" }, d);
     expect(state.status).toBe("error");
     expect(state.fieldErrors?.email).toBeTruthy();
     expect(state.values?.name).toBe("Claire Martin");
@@ -163,15 +161,15 @@ describe("deliverContact", () => {
 
   it("applique la limite de débit avec un message en français", async () => {
     const d = { ...deps(), limiter: limiterAllowing(1) };
-    await deliverContact(valid, "ip-1", d);
-    const second = await deliverContact(valid, "ip-1", d);
+    await deliverContact(valid, d);
+    const second = await deliverContact(valid, d);
     expect(second.status).toBe("error");
     expect(second.message).toContain("Trop de messages envoyés");
     expect(d.send).toHaveBeenCalledTimes(1);
   });
 
   it("dit que le formulaire est indisponible quand l'envoi n'est pas configuré", async () => {
-    const state = await deliverContact(valid, "ip-1", {
+    const state = await deliverContact(valid, {
       limiter: limiterAllowing(),
       to: null,
       from: null,
@@ -186,7 +184,7 @@ describe("deliverContact", () => {
       log: vi.fn(),
       send: vi.fn().mockResolvedValue({ error: { message: "API key invalid re_123" } }),
     };
-    const state = await deliverContact(valid, "ip-1", d);
+    const state = await deliverContact(valid, d);
     expect(state.status).toBe("error");
     expect(state.message).not.toMatch(/re_123|API key/);
   });
@@ -204,7 +202,7 @@ describe("deliverContact", () => {
         },
       }),
     };
-    const state = await deliverContact(valid, "ip-1", d);
+    const state = await deliverContact(valid, d);
     expect(state.status).toBe("error");
     expect(state.message).toContain("n’a pas pu être envoyé");
     expect(state.values?.message).toBe(valid.message);
@@ -224,7 +222,7 @@ describe("deliverContact", () => {
   it("journalise aussi un envoi qui lève, et ne dit pas « envoyé »", async () => {
     const log = vi.fn();
     const d = { ...deps(), log, send: vi.fn().mockRejectedValue(new Error("fetch failed")) };
-    const state = await deliverContact(valid, "ip-1", d);
+    const state = await deliverContact(valid, d);
     expect(state.status).toBe("error");
     expect(JSON.parse(log.mock.calls[0][0] as string)).toMatchObject({
       event: "send_failed",
@@ -239,7 +237,7 @@ describe("deliverContact", () => {
       log,
       limiter: { consume: vi.fn().mockRejectedValue(new Error("database down")) },
     };
-    const state = await deliverContact(valid, "ip-1", d);
+    const state = await deliverContact(valid, d);
     expect(state.status).toBe("error");
     expect(d.send).not.toHaveBeenCalled();
     expect(JSON.parse(log.mock.calls[0][0] as string)).toMatchObject({
@@ -250,7 +248,7 @@ describe("deliverContact", () => {
 
   it("accepte un limiteur asynchrone", async () => {
     const d = { ...deps(), limiter: { consume: vi.fn().mockResolvedValue(false) } };
-    const state = await deliverContact(valid, "ip-1", d);
+    const state = await deliverContact(valid, d);
     expect(state.message).toContain("Trop de messages envoyés");
     expect(d.send).not.toHaveBeenCalled();
   });
