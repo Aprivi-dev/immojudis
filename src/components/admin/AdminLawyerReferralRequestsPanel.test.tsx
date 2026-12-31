@@ -422,6 +422,24 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     expect(screen.queryByText(/demande ouverte/)).toBeNull();
   });
 
+  it.each([
+    ["failed", "échec"],
+    ["skipped", "non envoyé"],
+    ["pending", "à confirmer"],
+  ] as const)(
+    "ne date aucune transmission quand l'email n'est pas parti (%s), même une fois la demande close",
+    async (delivered, label) => {
+      await open({ ...sentReferral(delivered), status: "closed" });
+      expect(document.body.textContent).toContain(`Email avocat : ${label}`);
+      expect(document.body.textContent).not.toContain("Transmise :");
+    },
+  );
+
+  it("garde la date de transmission d'une demande close dont l'email est parti", async () => {
+    await open({ ...sentReferral("sent"), status: "closed" });
+    expect(document.body.textContent).toContain("Transmise : ");
+  });
+
   it("garde l'affichage d'une demande antérieure aux traces d'envoi", async () => {
     await open(referral({ status: "sent_to_lawyer", sentAt: "2026-07-06T10:00:00.000Z" }));
     expect(screen.queryByRole("alert")).toBeNull();

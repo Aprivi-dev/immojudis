@@ -170,6 +170,25 @@ describe("MonDemarrage", () => {
     expect(steps.classList.contains("max-md:hidden")).toBe(true);
   });
 
+  it("se replie quand un autre compte se connecte sans rechargement", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const card = () => (
+      <QueryClientProvider client={client}>
+        <MonDemarrage />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(card());
+    fireEvent.click(await screen.findByRole("button", { name: "0 sur 2 : voir" }));
+    expect(screen.getByRole("button", { name: "Replier" })).toBeTruthy();
+
+    mocks.auth.user = { id: "user-2" };
+    rerender(card());
+    expect(await screen.findByRole("button", { name: /Replier|: voir/ })).toHaveProperty(
+      "textContent",
+      "0 sur 2 : voir",
+    );
+  });
+
   it("compte les étapes faites, y compris celle accomplie pendant l'affichage", async () => {
     serveReminders(true);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

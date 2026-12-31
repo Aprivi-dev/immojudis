@@ -137,6 +137,8 @@ const MISSING_TEXT = new Set([
   "unknown",
 ]);
 
+const HEATING_FIELD_IDS = ["heating_mode", "heating_energy", "heating_distribution"];
+
 const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
   {
     id: "property_type",
@@ -227,9 +229,11 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     id: "heating_mode",
     section: "amenities",
     label: "Chauffage",
-    fieldIds: ["heating_mode", "heating_energy", "heating_distribution"],
+    fieldIds: HEATING_FIELD_IDS,
     importance: "high",
-    formatValue: (value) => humanEnum(value),
+    readValue: (_sale, completeness) => readHeating(completeness),
+    formatValue: (value) => (value as HeatingPart[]).map(({ text }) => text).join(" · ") || null,
+    customStatus: (value) => (heatingModesDisagree(value as HeatingPart[]) ? "conflict" : null),
   },
   {
     id: "elevator",
@@ -780,6 +784,40 @@ function readBathrooms(
   };
 }
 
+type HeatingPart = { fieldId: string; text: string };
+
+const NO_HEATING = /^(aucune?|neant|pas_de|sans_objet|sans_chauffage)(_|$)|^non$/;
+
+/** Ce que la vente dit du chauffage : ni valeur négative à côté d'une vraie, ni valeur contenue dans une autre. */
+function readHeating(completeness: ListingCompletenessResult): HeatingPart[] {
+  const said = HEATING_FIELD_IDS.flatMap((fieldId) => {
+    const field = completeness.fields.find((candidate) => candidate.id === fieldId);
+    const text = humanEnum(field?.canonicalValue ?? field?.value);
+    return text ? [{ fieldId, text, key: normalize(text) }] : [];
+  });
+  const real = said.filter(({ key }) => !NO_HEATING.test(key));
+  if (!real.length) return said.slice(0, 1);
+  return real.filter(
+    ({ key }, index) =>
+      !real.some(
+        (other, rank) =>
+          rank !== index && other.key.includes(key) && (other.key !== key || rank < index),
+      ),
+  );
+}
+
+/** Une valeur dit individuel, une autre collectif : le champ de l'énergie porte parfois un mode. */
+function heatingModesDisagree(parts: HeatingPart[]): boolean {
+  const modes = parts.map(({ text }) => ({
+    individual: /individuel/i.test(text),
+    collective: /collecti/i.test(text),
+  }));
+  return (
+    modes.some((mode) => mode.individual && !mode.collective) &&
+    modes.some((mode) => mode.collective && !mode.individual)
+  );
+}
+
 function readSaleDate(sale: AuctionSale, completeness: ListingCompletenessResult): unknown {
   if (cleanText(sale.sale_date)) return sale.sale_date;
   const schedule = completeness.fields.find((candidate) => candidate.id === "sale_schedule");
@@ -888,12 +926,12 @@ function resolveStatus({
 }): PublicFactStatus {
   if (fact?.status === "conflict" || state === "conflict") return "conflict";
   if (estimatedValue && displayValue != null) return "estimated";
-  if (fact?.status === "inferred" || state === "inferred") {
-    return displayValue == null ? "missing" : "estimated";
-  }
   if (definition.customStatus) {
     const custom = definition.customStatus(value, state);
     if (custom) return custom;
+  }
+  if (fact?.status === "inferred" || state === "inferred") {
+    return displayValue == null ? "missing" : "estimated";
   }
   if (displayValue == null) return "missing";
   if (state === "explicitly_absent") return completeSources ? "sourced" : "missing";
@@ -998,6 +1036,10 @@ function fieldsForDisplayedValue(
   if (definition.id === "sale_date") {
     const selectedId = cleanText(sale.sale_date) ? "sale_date" : "sale_schedule";
     return fields.filter((field) => field.id === selectedId);
+  }
+  if (definition.id === "heating_mode") {
+    const shown = new Set((value as HeatingPart[]).map(({ fieldId }) => fieldId));
+    return fields.filter((field) => shown.has(field.id));
   }
   if (definition.id === "bathrooms_count") {
     return fields.filter((field) => hasDisplayableValue(field.canonicalValue ?? field.value));

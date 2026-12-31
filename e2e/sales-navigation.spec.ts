@@ -165,7 +165,8 @@ test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
     await expect(page).toHaveURL(/\/sales$/);
   });
 
-  test("referme le comparateur", async ({ page }) => {
+  /** Le comparateur ouvert sur une vente, « /offres » étant la page d'avant. */
+  async function openComparison(page: Page) {
     await page.goto("/offres");
     await page.goto("/sales");
     const open = page.getByRole("button", { name: "Comparer (1)" });
@@ -181,9 +182,108 @@ test.describe("« Retour » sur téléphone : fenêtres de /sales", () => {
     }).toPass();
     await open.click();
     await expect(page.getByRole("dialog")).toBeVisible();
+  }
+
+  test("referme le comparateur", async ({ page }) => {
+    await openComparison(page);
     await page.goBack();
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page).toHaveURL(/\/sales$/);
+  });
+
+  const onWindowEntry = (page: Page) =>
+    page.evaluate(() => Boolean(window.history.state?.pageWindow));
+
+  test("page rechargée comparateur ouvert : un seul « Retour » en sort, « Avancer » ne boucle pas", async ({
+    page,
+  }) => {
+    await openComparison(page);
+    expect(await onWindowEntry(page)).toBe(true);
+    await page.reload();
+    await expect.poll(() => onWindowEntry(page)).toBe(false);
+    await expect(page).toHaveURL(/\/sales$/);
+
+    await page.goForward();
+    await expect.poll(() => onWindowEntry(page)).toBe(true);
+    // Le temps qu'un retour automatique, s'il se rejouait, ait lieu.
+    await page.waitForTimeout(500);
+    expect(await onWindowEntry(page)).toBe(true);
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/offres$/);
+  });
+
+  test("page rechargée filtres ouverts : le critère choisi reste, « Retour » le défait", async ({
+    page,
+  }) => {
+    await page.goto("/sales");
+    const filters = page.getByRole("dialog", { name: "Tous les filtres" });
+    await expect(async () => {
+      if (!(await filters.isVisible())) {
+        await page
+          .getByRole("group", { name: "Filtres rapides" })
+          .getByRole("button", { name: /^Filtres/ })
+          .click();
+      }
+      await expect(filters.getByRole("button", { name: "Fermer" })).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await filters.getByRole("button", { name: "Au tribunal" }).click();
+    await expect(page).toHaveURL(/\/sales\?saleType=tribunal$/);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/sales\?saleType=tribunal$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sales$/);
+  });
+
+  test("fiche ouverte depuis la carte, puis « Retour » et « Liste » : un seul « Retour » sort de la page", async ({
+    page,
+  }) => {
+    await page.goto("/offres");
+    await page.goto("/sales");
+    await expect(async () => {
+      await page.evaluate(() => window.scrollTo(0, 300));
+      await page.getByRole("button", { name: "Voir sur la carte", exact: true }).click();
+      await expect(page).toHaveURL(/[?&]map=true/, { timeout: 1000 });
+    }).toPass();
+    const map = page.getByRole("dialog", { name: "Carte des ventes" });
+    // Sans jeton Mapbox, pas de bulle à toucher : son lien est un lien ordinaire, suivi ici de même.
+    await page.evaluate((id) => {
+      const link = document.createElement("a");
+      link.href = `/sales/${id}`;
+      document.body.append(link);
+      link.click();
+    }, KNOWN_SALE);
+    await expect(page).toHaveURL(new RegExp(`/sales/${KNOWN_SALE}`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sales\?map=true$/);
+    await map.getByRole("button", { name: "Liste" }).click();
+    await expect(map).toBeHidden();
+    await expect(page).toHaveURL(/\/sales$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/offres$/);
+  });
+
+  test("page quittée depuis le comparateur : « Retour » la rend, puis en sort", async ({
+    page,
+  }) => {
+    await openComparison(page);
+    const comparison = page.getByRole("dialog");
+    await comparison.getByRole("button", { name: "Enregistrer ou partager" }).click();
+    await comparison.getByRole("link", { name: "Se connecter ou créer un compte" }).click();
+    await expect(page).toHaveURL(/\/login/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sales$/);
+    await expect(comparison).toBeHidden();
+    // L'entrée de la fenêtre est défaite dès que la page est prête.
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.history.state?.pageWindow)))
+      .toBe(false);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/offres$/);
   });
 });
 

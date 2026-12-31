@@ -65,8 +65,8 @@ export function OfferOpeningRequest({
   const [survey, setSurvey] = useState<OfferOpeningSurveyState | null>(null);
   const [openingBusy, setOpeningBusy] = useState(false);
   const resumed = useRef(false);
-  /** La demande vient d'un clic : le bouton disparaît, le focus va au message qui le remplace. */
-  const focusMessage = useRef(false);
+  /** Le changement vient d'un clic : le bouton cliqué disparaît, le focus va à ce qui le remplace. */
+  const focusReplacement = useRef(false);
   /**
    * Compte pour lequel la personne a changé sa demande : la lecture de l'état initial de ce compte,
    * si elle répond après, ne doit pas effacer ce qu'elle vient d'enregistrer (le bouton est affiché
@@ -76,7 +76,10 @@ export function OfferOpeningRequest({
    */
   const changedByUser = useRef<string | null>(null);
 
-  async function changeOpeningRequest(consentSource: OfferOpeningConsentSource | null) {
+  async function changeOpeningRequest(
+    consentSource: OfferOpeningConsentSource | null,
+    { clicked }: { clicked: boolean },
+  ) {
     if (openingBusy) return;
     if (!user) {
       // Motif « ouverture » : la demande est enregistrée au retour, une fois le compte créé.
@@ -87,6 +90,8 @@ export function OfferOpeningRequest({
     changedByUser.current = user.id;
     try {
       const response = await updateOfferOpeningNotification(consentSource);
+      focusReplacement.current =
+        clicked && response.notification.requested !== Boolean(openingRequested);
       setOpeningRequested(response.notification.requested);
       setSurvey(response.notification.survey ?? null);
       if (consentSource && response.notification.requested) {
@@ -99,10 +104,10 @@ export function OfferOpeningRequest({
     }
   }
 
-  const messageRef = useCallback((message: HTMLParagraphElement | null) => {
-    if (!message || !focusMessage.current) return;
-    focusMessage.current = false;
-    message.focus();
+  const replacementRef = useCallback((replacement: HTMLElement | null) => {
+    if (!replacement || !focusReplacement.current) return;
+    focusReplacement.current = false;
+    replacement.focus();
   }, []);
 
   useEffect(() => {
@@ -132,6 +137,7 @@ export function OfferOpeningRequest({
           if (!response.notification.requested) {
             void changeOpeningRequest(
               OFFER_OPENING_CONSENT_SOURCES.find((known) => known === clickedOn) ?? source,
+              { clicked: false },
             );
           }
         }
@@ -149,13 +155,14 @@ export function OfferOpeningRequest({
   if (openingRequested) {
     return (
       <div className={className}>
-        <p ref={messageRef} role="status" tabIndex={-1} className="font-medium outline-none">
+        <p ref={replacementRef} role="status" tabIndex={-1} className="font-medium outline-none">
           {OFFER_OPENING_REQUESTED_TEXT}{" "}
           <button
             type="button"
-            onClick={() => changeOpeningRequest(null)}
-            disabled={openingBusy}
-            className="font-semibold underline disabled:opacity-60"
+            onClick={() => changeOpeningRequest(null, { clicked: true })}
+            // Non `disabled` pendant l'envoi, qui ferait perdre le focus : `changeOpeningRequest` ignore le clic.
+            aria-disabled={openingBusy || undefined}
+            className="font-semibold underline aria-disabled:cursor-wait aria-disabled:opacity-60"
           >
             Retirer ma demande
           </button>
@@ -168,13 +175,11 @@ export function OfferOpeningRequest({
   return (
     <div className={className}>
       <button
+        ref={replacementRef}
         type="button"
-        onClick={() => {
-          focusMessage.current = true;
-          void changeOpeningRequest(source);
-        }}
+        onClick={() => changeOpeningRequest(source, { clicked: true })}
         disabled={loading}
-        // Non `disabled` pendant l'envoi, qui ferait perdre le focus : `changeOpeningRequest` ignore le clic.
+        // Comme « Retirer ma demande » : pas `disabled` pendant l'envoi.
         aria-disabled={openingBusy || undefined}
         className={buttonClasses({
           variant: primary ? "primary" : "secondary",

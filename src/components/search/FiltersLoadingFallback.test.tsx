@@ -16,3 +16,11 @@ it("exposes the slow-loading filter state as a focused modal", async () => {
   fireEvent.keyDown(dialog, { key: "Tab" });
   expect(document.activeElement).toBe(dialog);
 });
+
+it("a déjà le voile et le fond du panneau qu'elle remplace", () => {
+  render(<FiltersLoadingFallback />);
+  const veil = screen.getByRole("dialog");
+  expect(veil.className).toContain("bg-ink-black/60");
+  expect(veil.firstElementChild!.className).toContain("bg-surface");
+  expect(veil.outerHTML).not.toMatch(/bg-white|bg-brand-navy|backdrop-blur|shadow/);
+});

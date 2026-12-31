@@ -547,3 +547,66 @@ it.each([
   );
   expect(item(result, "heating_mode")?.value).toBe(shown);
 });
+
+describe("chauffage : tout ce que la vente en porte", () => {
+  type Values = [mode: string | null, energy: string | null, distribution: string | null];
+  const heating = (values: Values) => {
+    const fields = ["heating_mode", "heating_energy", "heating_distribution"];
+    const features = fields.flatMap((field, index) =>
+      values[index] ? [[field, observedFeature(field, values[index])]] : [],
+    );
+    return item(
+      getListingPublicInformation(
+        sale({
+          source_blocks: {
+            listing_completeness: { source_property_features: Object.fromEntries(features) },
+          },
+        }),
+      ),
+      "heating_mode",
+    );
+  };
+
+  it.each<[Values, string]>([
+    [["individual", "gas", "radiators"], "Individuel · Gaz · Radiateurs"],
+    [["collective", null, "underfloor"], "Collectif · Plancher chauffant"],
+    // Une valeur contenue dans une autre ne se répète pas, dans un ordre comme dans l'autre.
+    [["Individuel au gaz", "gas", null], "Individuel au gaz"],
+    [[null, "gas", "chaudière à gaz"], "chaudière à gaz"],
+    [
+      ["individual", "individuel par chaudière à condensation", null],
+      "individuel par chaudière à condensation",
+    ],
+    [["individual", "INDIVIDUEL", null], "Individuel"],
+    // Une valeur négative ne s'ajoute pas à une vraie ; seule, elle reste dite.
+    [["individual", "Néant", "aucun"], "Individuel"],
+    [["sans objet", "gas", "non"], "Gaz"],
+    [[null, "Aucun", "néant"], "Aucun"],
+  ])("%j : « %s »", (values, shown) => {
+    expect(heating(values)).toMatchObject({ value: shown, status: "sourced" });
+  });
+
+  it.each<[Values]>([
+    [["collective", "INDIVIDUEL", null]],
+    [["individual", "Collectif au gaz", null]],
+  ])("deux modes contraires se vérifient : %j", (values) => {
+    expect(heating(values)?.status).toBe("conflict");
+  });
+
+  it("un mode qui réunit les deux ne se contredit pas", () => {
+    expect(heating(["collectif avec compteurs individuels", "gas", null])?.status).toBe("sourced");
+  });
+
+  it.each<[Values, string[]]>([
+    [["individual", "INDIVIDUEL", null], ["heating_mode"]],
+    [
+      ["individual", "gas", "aucun"],
+      ["heating_mode", "heating_energy"],
+    ],
+    [[null, "gas", "chaudière à gaz"], ["heating_distribution"]],
+  ])("ne donne que la preuve des valeurs affichées : %j", (values, proven) => {
+    expect(heating(values)?.sources.map((source) => source.excerpt)).toEqual(
+      proven.map((field) => `${field} indiqué pour ce lot`),
+    );
+  });
+});

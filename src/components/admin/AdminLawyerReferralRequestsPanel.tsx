@@ -17,6 +17,7 @@ import { contactMethodLabel } from "@/lib/lawyer-contact-method";
 import {
   OPEN_LAWYER_REFERRAL_STATUSES,
   lawyerEmailOutstanding,
+  lawyerEmailSent,
   sendsLawyerReferralEmail,
   type LawyerEmailDeliveryStatus,
   type LawyerReferralDeliveryState,
@@ -242,7 +243,7 @@ function LawyerReferralRequestCard({
   const steps = (
     [
       ["Assignée", request.assignedAt],
-      ["Transmise", outstanding ? null : request.sentAt],
+      ["Transmise", lawyerEmailSent(deliveryState(request)) ? request.sentAt : null],
       ["Réponse", request.respondedAt],
     ] as const
   ).flatMap(([label, at]) => (at ? [`${label} : ${formatShortDateTime(at)}`] : []));
