@@ -87,7 +87,6 @@ export async function sendContactMessage(
       message: formData.get("message"),
       website: formData.get("website"),
     },
-    "contact",
     {
       limiter: sharedLimiter(await headers()),
       to,

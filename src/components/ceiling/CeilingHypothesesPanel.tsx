@@ -19,9 +19,8 @@ import {
   type NumberRule,
 } from "@/components/ceiling/use-ceiling-choices";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
+import type { ChoicesUpdate } from "@/components/ceiling/ProfilePicker";
 import { LazyRentSourceNotice } from "@/components/LazyRentSourceNotice";
-
-type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
 
 const OCCUPATION_OPTIONS: Array<{ value: OccupationCase; label: string }> = [
   { value: "libre", label: "Libre" },

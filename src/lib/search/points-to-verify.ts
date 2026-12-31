@@ -5,18 +5,19 @@ import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
 /**
- * Pastille « N points à vérifier » des cartes de vente (liste `/sales`, favoris).
+ * « N points à vérifier » d'une vente : l'icône du tableau de `/sales`, et la liste des points sur les
+ * fiches (publique et complète). Les cartes et la liste dense ne les montrent pas.
  *
- * Rien n'est calculé ici qui ne soit déjà sur la carte : chaque point est un fait que la carte
+ * Rien n'est calculé ici qui ne soit déjà affiché : chaque point est un fait que la vue
  * montre ou que l'annonce signale elle-même (« Surface n.c. », « À confirmer », une procédure sur
  * laquelle les sources ne s'accordent pas). Le palier de complétude (`completeness_tier`) n'est
  * pas compté : il dit qu'une annonce est bien renseignée, jamais ce qui lui manque (le score et ses
  * entrées ne sortent pas de la base).
  *
- * Quand la donnée n'est pas fiable, il n'y a pas de pastille :
+ * Quand la donnée n'est pas fiable, il n'y a pas de point :
  * - un champ absent de la ligne (colonne non lue pour ce compte, aperçu public) n'est jamais compté
  *   comme manquant : seul un champ lu et vide l'est ;
- * - l'occupation n'est comptée que si la carte la montre (`occupancyVisible`) ;
+ * - l'occupation n'est comptée que si la vue la montre (`occupancyVisible`) ;
  * - une cession de l'État sans date n'a pas de « date à confirmer » : c'est son fonctionnement ;
  * - une vente passée, retirée ou annulée n'a plus rien à vérifier avant l'audience.
  */
