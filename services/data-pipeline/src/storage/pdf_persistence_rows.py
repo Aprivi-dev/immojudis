@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Any
 
-from src.config import fact_fingerprint_model
+from src.config import FACT_FINGERPRINT_MODEL
 from src.freshness import document_fingerprint
 from src.models import AuctionSale
 from src.normalize import clean_text
@@ -143,7 +143,7 @@ def _enrichment_revision_for_sale(
             if isinstance(profile, dict)
         ),
         str(settings.get("llm_prompt_version") or ""),
-        fact_fingerprint_model(settings),
+        FACT_FINGERPRINT_MODEL,
         settings.get("llm_fact_prompt_version"),
         RETIRED_DISPLAY_PROMPT_VERSION,
         sorted(

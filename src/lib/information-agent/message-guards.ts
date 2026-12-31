@@ -8,10 +8,7 @@ import {
   type InformationAgentFooterStructure,
   type InformationAgentLegalFooter,
 } from "@/lib/information-agent-compliance";
-import {
-  informationAgentAiProvider,
-  type InformationAgentAiProvider,
-} from "@/lib/information-agent-ai-provider";
+import { INFORMATION_AGENT_AI_PROVIDER } from "@/lib/information-agent-ai-provider";
 import { INFORMATION_AGENT_OPT_OUT_PATH } from "@/lib/information-agent-link-paths";
 import {
   buildInformationAgentOptOutUrl,
@@ -56,8 +53,8 @@ const PREVIEW_PLACEHOLDERS = {
  * Pied légal (art. 14 RGPD) d'un email de l'agent, seule construction du pied : envoi, aperçu d'une mission
  * et aperçu du modèle.
  *
- * À l'envoi, tout élément manquant (identité du responsable, secret du lien d'opposition, prestataire d'IA
- * nommé) lève une erreur. En aperçu (`preview`), l'élément manquant est remplacé par un repère « à configurer »
+ * À l'envoi, tout élément manquant (identité du responsable, secret du lien d'opposition) lève une erreur.
+ * En aperçu (`preview`), l'élément manquant est remplacé par un repère « à configurer »
  * et son motif est ajouté à `preview.blockers` : l'administrateur voit le message entier et ce qui bloque.
  * `email: null` (aperçu du modèle, sans destinataire) donne un lien d'opposition d'exemple.
  */
@@ -104,14 +101,6 @@ export function buildInformationAgentLegalFooter({
     refuse(new Error(INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE));
   }
   const optOut = optOutUrl({ appUrl, email, env, refuse });
-  let aiProvider: InformationAgentAiProvider;
-  try {
-    // Lève une erreur si la configuration désigne un prestataire d'IA non nommé dans le pied.
-    aiProvider = informationAgentAiProvider(env);
-  } catch (error) {
-    refuse(error as Error);
-    aiProvider = informationAgentAiProvider({});
-  }
   return {
     controllerName: controller?.name ?? PREVIEW_PLACEHOLDERS.controllerName,
     controllerAddress: controller?.address ?? PREVIEW_PLACEHOLDERS.controllerAddress,
@@ -135,7 +124,7 @@ export function buildInformationAgentLegalFooter({
         : recipientKind
           ? "professional"
           : null,
-    aiProvider,
+    aiProvider: INFORMATION_AGENT_AI_PROVIDER,
     privacyUrl: new URL("/privacy", appUrl).toString(),
     optOutUrl: optOut,
   };

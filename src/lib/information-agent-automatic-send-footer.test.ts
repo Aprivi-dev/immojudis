@@ -57,7 +57,7 @@ const footer = (
     "Votre adresse professionnelle figure dans l’annonce publique de cette vente sur Licitor (https://www.licitor.com/annonce/1), consultée le 14/10/2026.",
   addressOriginUrl: "https://www.licitor.com/annonce/1",
   replyDisplay: "source_lawyer",
-  aiProvider: { id: "replicate", name: "Replicate", country: "États-Unis" },
+  aiProvider: { id: "anthropic", name: "Anthropic", country: "États-Unis" },
   privacyUrl: `${APP_URL}/privacy`,
   optOutUrl: `${APP_URL}/api/information-agent/opt-out?e=abc&t=def`,
   ...overrides,

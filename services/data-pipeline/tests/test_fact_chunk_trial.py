@@ -11,8 +11,6 @@ import pytest
 
 from scripts import fact_chunk_trial as trial
 from src.enrichment import extract_structured as extraction
-from src.enrichment import llm_client
-from src.enrichment.llm_client import ReplicateClient
 from src.pipeline_usage import LLMBudgetUnavailable, PipelineBudgetExhausted
 from src.sale_local_files import sale_storage_id
 from tests.test_fact_fingerprint_chunk_size import _long_document_sale
@@ -47,13 +45,12 @@ class FakeTrialClient:
 
     model = "test-model"
 
-    def __init__(self, answers: list[Any], *, output_tokens: int = 1_500, cap: int = 8_192) -> None:
+    def __init__(self, answers: list[Any], *, truncated: bool = False) -> None:
         self.answers = list(answers)
         self.calls_made = 0
         self.usage: list[trial.CallUsage] = []
         self.prompts: list[str] = []
-        self.output_tokens = output_tokens
-        self.cap = cap
+        self.truncated = truncated
 
     def is_available(self) -> bool:
         return True
@@ -67,10 +64,10 @@ class FakeTrialClient:
             trial.CallUsage(
                 succeeded=not failed,
                 input_tokens=9_000,
-                output_tokens=self.output_tokens,
+                output_tokens=1_500,
                 input_tokens_estimate=len(user_prompt) // 4,
-                output_tokens_estimate=self.output_tokens,
-                truncated=self.output_tokens >= self.cap * trial.TRUNCATION_RATIO,
+                output_tokens_estimate=1_500,
+                truncated=self.truncated,
             )
         )
         if failed:
@@ -95,9 +92,7 @@ class FakeConnection:
                 for sale_id, row in self.rows.items()
             ]
         elif sql == trial.USAGE_SQL:
-            # The reference measure is the trial provider's own.
-            assert params in {("anthropic",), ("replicate",)}
-            self.usage_provider = params[0]
+            assert params == ("anthropic",)
             self._result = [self.usage]
         elif sql == trial.SALE_SQL:
             assert params is not None
@@ -149,11 +144,11 @@ def test_trial_reextracts_with_larger_chunks_and_compares_to_stored_facts(
         [
             {**STORED_FACTS, "surface_m2": 61.0, "legal_risks": ["Hypothèque inscrite", "Bail en cours"]},
             {},
-            ValueError("Replicate returned invalid JSON after retry: Expecting ',' delimiter: line 355"),
+            ValueError("invalid JSON from LLM after retry: Expecting ',' delimiter: line 355"),
             {},
         ]
     )
-    options = trial.TrialOptions(sales=10, chunk_chars=25_000, max_tokens=8_192, max_calls=120)
+    options = trial.TrialOptions(sales=10, chunk_chars=25_000, max_calls=120)
 
     report = trial.run_trial(connection, client, options=options, settings=_settings())
 
@@ -187,8 +182,8 @@ def test_trial_reextracts_with_larger_chunks_and_compares_to_stored_facts(
 
 def test_trial_stops_cleanly_at_the_call_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rows = _stored_rows(tmp_path, monkeypatch, ("sale-a", "sale-b", "sale-c"))
-    client = FakeTrialClient([], output_tokens=8_100)
-    options = trial.TrialOptions(sales=3, chunk_chars=25_000, max_tokens=8_192, max_calls=3)
+    client = FakeTrialClient([], truncated=True)
+    options = trial.TrialOptions(sales=3, chunk_chars=25_000, max_calls=3)
 
     report = trial.run_trial(FakeConnection(rows), client, options=options, settings=_settings())
 
@@ -225,38 +220,7 @@ def test_pick_varied_spreads_the_sizes_deterministically() -> None:
     assert trial.pick_varied(candidates[:3], 10) == candidates[:3]
 
 
-def test_metered_client_caps_predictions_and_captures_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(llm_client, "record_llm_request", lambda *_a, **_kw: None)
-    from src.storage import supabase_client
-
-    events: list[dict[str, Any]] = []
-    monkeypatch.setattr(supabase_client, "record_llm_usage_event", events.append)
-    payloads: list[dict[str, Any]] = []
-
-    def create(self: ReplicateClient, prompt: str, system_prompt: str | None = None, **_: Any) -> dict[str, Any]:
-        payloads.append(self._input_payload(prompt, system_prompt=system_prompt))
-        return {"id": f"p{len(payloads)}", "status": "succeeded",
-                "metrics": {"input_token_count": 9_100, "output_token_count": 8_190}}
-
-    monkeypatch.setattr(ReplicateClient, "_create_prediction", create)
-    monkeypatch.setattr(ReplicateClient, "_wait_for_output", lambda self, prediction: '{"rooms_count": 3}')
-    client = trial.MeteredReplicateClient(
-        api_token="token", model="qwen/qwen3-7-plus", fact_max_tokens=8_192
-    ).start_meter(1)
-
-    assert client.generate_json(extraction.SYSTEM_PROMPT, "texte") == {"rooms_count": 3}
-    with pytest.raises(trial.CallCapReached):
-        client.generate_json(extraction.SYSTEM_PROMPT, "texte")
-
-    assert client.calls_made == 1 and len(payloads) == 1
-    assert payloads[0]["max_tokens"] == 8_192
-    usage = client.usage[0]
-    assert (usage.input_tokens, usage.output_tokens, usage.truncated) == (9_100, 8_190, True)
-    assert usage.cost_usd is not None and usage.cost_usd > 0
-    assert len(events) == 1  # the pipeline telemetry still records the call
-
-
-def test_metered_claude_client_follows_the_provider_setting_caps_calls_and_captures_tokens(
+def test_metered_client_caps_calls_and_captures_tokens(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from types import SimpleNamespace
@@ -276,18 +240,17 @@ def test_metered_claude_client_follows_the_provider_setting_caps_calls_and_captu
             usage=SimpleNamespace(input_tokens=3_000, output_tokens=900),
         )
 
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
     monkeypatch.setattr(anthropic_reader.anthropic, "Anthropic", lambda **_kw: SimpleNamespace(messages=SimpleNamespace(create=create)))
 
-    client = trial.metered_client(1, fact_max_tokens=8_192)
+    client = trial.metered_client(1)
 
     assert isinstance(client, trial.MeteredAnthropicClient) and client.model == "claude-haiku-5-5"
     assert client.generate_json(extraction.SYSTEM_PROMPT, "texte") == {"rooms_count": 3}
     with pytest.raises(trial.CallCapReached):
         client.generate_json(extraction.SYSTEM_PROMPT, "texte")
     assert client.calls_made == 1 and len(created) == 1
-    # Claude's cap includes its thinking (32 000 tokens for Haiku in « xhigh »): the Replicate answer cap does not apply.
+    # Claude's cap includes its thinking (32 000 tokens for Haiku in « xhigh »).
     assert created[0]["max_tokens"] == 32_000
     usage = client.usage[0]
     assert (usage.input_tokens, usage.output_tokens, usage.truncated, usage.succeeded) == (3_000, 900, False, True)
@@ -298,10 +261,8 @@ def test_metered_claude_client_follows_the_provider_setting_caps_calls_and_captu
 def test_main_opens_a_read_only_connection_and_writes_the_step_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://example.invalid/db")
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
-    monkeypatch.setenv("REPLICATE_API_TOKEN", "token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     connection = FakeConnection({})
@@ -309,7 +270,7 @@ def test_main_opens_a_read_only_connection_and_writes_the_step_summary(
 
     monkeypatch.setattr(supabase_client, "_postgres_connect", lambda *_a, **_kw: connection)
 
-    assert trial.main(["--sales", "2", "--chunk-chars", "25000", "--max-tokens", "8192", "--max-calls", "5"]) == 0
+    assert trial.main(["--sales", "2", "--chunk-chars", "25000", "--max-calls", "5"]) == 0
 
     assert connection.read_only is True and connection.closed is True
     assert "Ventes candidates" in capsys.readouterr().out

@@ -148,17 +148,10 @@ def test_exhausted_enrichment_job_keeps_run_partial_when_worker_completed_jobs(
         ]
 
 
-@pytest.mark.parametrize(
-    ("provider", "expected"),
-    [
-        # Retour arrière : la lecture des pièces par Claude seule, comme au lot V3b-1.
-        ("replicate", ["src.document_vision_pass"]),
-        # Appels de texte à Claude : le travailleur de la file (faits) et la lecture IA des pièces en plus. Ni la
-        # collecte, ni le rattrapage des pièces, ni les positions, ni les photos des pièces jointes.
-        ("anthropic", ["src.queued_runner", "src.document_reading", "src.document_vision_pass"]),
-    ],
-)
-def test_only_the_processes_that_call_claude_get_the_anthropic_key(monkeypatch, provider, expected) -> None:
+def test_only_the_processes_that_call_claude_get_the_anthropic_key(monkeypatch) -> None:
+    # Le travailleur de la file (faits) et les deux lectures des pièces. Ni la collecte, ni le rattrapage des pièces,
+    # ni les positions, ni les photos des pièces jointes.
+    expected = ["src.queued_runner", "src.document_reading", "src.document_vision_pass"]
     run_id = "00000000-0000-0000-0000-000000000010"
     subprocess_calls = []
 
@@ -179,7 +172,6 @@ def test_only_the_processes_that_call_claude_get_the_anthropic_key(monkeypatch, 
         lambda command, **kwargs: subprocess_calls.append((command, kwargs)) or SimpleNamespace(returncode=0),
     )
     monkeypatch.setenv(config.ANTHROPIC_API_KEY_ENV, "test-key-never-shown")
-    monkeypatch.setenv(config.LLM_PROVIDER_ENV, provider)
     monkeypatch.delenv("PIPELINE_ENRICHMENT_GENERAL_WORKERS", raising=False)
 
     assert autonomous_runner.execute(run_id, connect=lambda _url: nullcontext(FakeDb())) == 0
@@ -190,8 +182,7 @@ def test_only_the_processes_that_call_claude_get_the_anthropic_key(monkeypatch, 
     assert all(kwargs["env"].get(config.ANTHROPIC_API_KEY_ENV) in (None, "test-key-never-shown") for _c, kwargs in subprocess_calls)
 
 
-@pytest.mark.parametrize(("provider", "with_key"), [("anthropic", True), ("replicate", False)])
-def test_parallel_lane_workers_get_the_key_only_for_text_calls_to_claude(monkeypatch, provider, with_key) -> None:
+def test_parallel_lane_workers_get_the_key(monkeypatch) -> None:
     started: list[dict[str, str]] = []
 
     class FakeProcess:
@@ -209,7 +200,6 @@ def test_parallel_lane_workers_get_the_key_only_for_text_calls_to_claude(monkeyp
 
     monkeypatch.setattr(autonomous_runner.subprocess, "Popen", popen)
     monkeypatch.setenv(config.ANTHROPIC_API_KEY_ENV, "test-key-never-shown")
-    monkeypatch.setenv(config.LLM_PROVIDER_ENV, provider)
     runner_env = {"PATH": "/usr/bin"}  # execute() has already removed the key from the unit's environment
 
     autonomous_runner._run_enrichment_cycle(
@@ -225,7 +215,7 @@ def test_parallel_lane_workers_get_the_key_only_for_text_calls_to_claude(monkeyp
 
     assert [family for family, _env in started] == ["source_detail", "enrichment", "enrichment"]
     # Only the general workers make AI calls: the source-detail worker never gets the key.
-    assert [config.ANTHROPIC_API_KEY_ENV in env for _family, env in started] == [False, with_key, with_key]
+    assert [config.ANTHROPIC_API_KEY_ENV in env for _family, env in started] == [False, True, True]
     assert config.ANTHROPIC_API_KEY_ENV not in runner_env
 
 
@@ -254,7 +244,6 @@ def test_each_setting_of_a_scheduled_unit_is_read_back_by_its_reader(monkeypatch
     monkeypatch.setenv(config.AUTONOMOUS_RUN_ID_ENV, "run-du-job")
     monkeypatch.setenv(config.CADASTRE_ENRICH_ENABLED_ENV, "true")
     monkeypatch.setenv(config.DPE_ENRICH_ENABLED_ENV, "true")
-    monkeypatch.setenv(config.REPLICATE_CANCEL_AFTER_ENV, "30m")
     monkeypatch.setenv(catalogue_lock.LOCK_WAIT_ENV, "60")
     monkeypatch.setenv(document_reading.READING_ENABLED_ENV, "true")
 
@@ -270,7 +259,6 @@ def test_each_setting_of_a_scheduled_unit_is_read_back_by_its_reader(monkeypatch
     settings = config.load_settings()
     assert settings["cadastre_enrich_enabled"] is False
     assert settings["dpe_enrich_enabled"] is False
-    assert settings["replicate_cancel_after"] == config.DEFAULT_REPLICATE_CANCEL_AFTER
     assert catalogue_lock._lock_wait_seconds() == 300
     # Le rattrapage des pièces (deuxième passage) ne lance pas sa propre lecture.
     assert subprocess_calls[1][0][2] == "src.document_backlog"

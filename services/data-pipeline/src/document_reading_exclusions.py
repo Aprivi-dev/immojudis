@@ -1,6 +1,6 @@
 """Ventes exclues de la lecture automatique des pièces (lot V3b-0, migration 20261208100000).
 
-Une vente exclue n'est plus lue par aucun modèle, quel que soit ``LLM_PROVIDER`` : ni par l'extraction des faits
+Une vente exclue n'est plus lue par aucun modèle : ni par l'extraction des faits
 (``src.enrichment.extract_structured``), ni par la lecture détaillée des pièces (``src.document_reading``), ni par la
 lecture de leurs pages (``src.document_vision_reading`` : passe d'écriture et banc), ni par les essais
 (``scripts/fact_chunk_trial.py``, ``scripts/document_reading_trial.py``). Sa lecture déjà servie aux abonnés est

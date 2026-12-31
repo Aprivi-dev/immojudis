@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Les constructeurs sont appelés pour de vrai ; la base et le réseau ne doivent jamais l'être.
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -76,10 +76,8 @@ import { EMAIL_TEMPLATES } from "./registry";
  *
  * Mise à jour explicite du 22/11/2026 (Claude Haiku 5.5 pour tous les appels d'IA, décision du propriétaire) : les
  * empreintes de agent_request et agent_court_registry ont changé, et SEULEMENT celles-là. L'aperçu de la galerie
- * nomme désormais le prestataire d'IA configuré (`informationAgentAiProvider`, `LLM_PROVIDER`, Anthropic par
- * défaut) au lieu de « Replicate (États-Unis) » écrit en dur : seule la parenthèse « Anthropic (Anthropic Ireland,
- * Limited, Irlande ; données stockées aux États-Unis) » du pied diffère (libellé de la politique 2026-11-22.1). Avec LLM_PROVIDER=replicate, le rendu redonne les empreintes d'avant
- * (vérifié). Le test fixe LLM_PROVIDER à vide pour ne pas dépendre de l'environnement.
+ * nomme désormais Anthropic (`INFORMATION_AGENT_AI_PROVIDER`) au lieu du prestataire précédent, écrit en dur : seule la parenthèse « Anthropic (Anthropic Ireland,
+ * Limited, Irlande ; données stockées aux États-Unis) » du pied diffère (libellé de la politique 2026-11-22.1).
  *
  * Mise à jour explicite du 24/11/2026 (refonte de la marque, demandée par le propriétaire : palette pierre et
  * bordeaux, nouveau logo) : les quatorze empreintes ont changé. Aucun texte ne change : seuls diffèrent les
@@ -233,13 +231,6 @@ async function fingerprints(key: string): Promise<string[]> {
 }
 
 describe("neutralité du rendu des emails", () => {
-  beforeEach(() => {
-    vi.stubEnv("LLM_PROVIDER", "");
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it.each(Object.keys(BASELINE))("le gabarit %s rend les mêmes octets qu'avant", async (key) => {
     const actual = await fingerprints(key);
     expect(actual.length).toBeGreaterThan(0);

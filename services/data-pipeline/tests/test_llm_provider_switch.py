@@ -1,8 +1,8 @@
-"""Passage des appels de texte de Replicate à Claude (22/11/2026) : ce qui ne doit pas bouger.
+"""Appels de texte à Claude, seul fournisseur : ce qui ne doit pas bouger.
 
-- Aucune empreinte ne suit le fournisseur : une lecture déjà faite par Qwen reste à jour avec Claude, sans appel.
-  Seules les ventes nouvelles, ou dont le texte change, passent par le nouveau fournisseur.
-- Le filtrage des noms est le même pour Claude que pour Replicate : il est fait par les appelants.
+- Aucune empreinte ne suit le modèle qui lit : une lecture faite par un modèle précédent reste à jour, sans appel.
+  Seules les ventes nouvelles, ou dont le texte change, sont lues.
+- Le filtrage des noms est fait par les appelants, avant l'envoi.
 - La clé de l'API Anthropic n'est donnée qu'aux étapes des workflows qui appellent l'IA.
 
 Faux client du SDK, aucun appel réseau ni payant.
@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from src import document_reading
-from src.config import load_settings
+from src.config import FACT_FINGERPRINT_MODEL, load_settings
 from src.enrichment import anthropic_reader as reader_module
 from src.enrichment import extract_structured as extraction
 from src.enrichment.anthropic_reader import HAIKU, AnthropicTextClient
@@ -68,8 +68,8 @@ def _claude(messages: FakeMessages) -> AnthropicTextClient:
     return AnthropicTextClient(model=HAIKU, client=SimpleNamespace(messages=messages))
 
 
-class ReplicateLikeClient:
-    """Le client Replicate tel que le voit la passe des faits : son modèle est REPLICATE_MODEL."""
+class OtherModelClient:
+    """Un client dont le modèle n'est pas celui de Claude, comme celui des lectures antérieures."""
 
     model = "test-model"
 
@@ -87,20 +87,17 @@ class ReplicateLikeClient:
 # --- Empreintes des faits (extract_structured, manifeste, cache llm_cache, révision des tâches) -----------------------
 
 
-def test_facts_read_by_replicate_stay_current_with_claude_and_are_never_read_again(
+def test_facts_read_by_an_earlier_model_stay_current_with_claude_and_are_never_read_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_ledger: None
 ) -> None:
-    sale = _long_document_sale(tmp_path, monkeypatch)  # REPLICATE_MODEL=test-model
+    sale = _long_document_sale(tmp_path, monkeypatch)
     monkeypatch.setenv("LLM_FACT_CHUNK_CHARS", "10000")
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
-    replicate = ReplicateLikeClient()
-    extraction.enrich_sale_with_llm(sale, client=replicate, output_dir=tmp_path / "out")
-    assert replicate.calls > 0 and sale.raw_payload["llm_fact_coverage"]["complete"] is True
+    earlier = OtherModelClient()
+    extraction.enrich_sale_with_llm(sale, client=earlier, output_dir=tmp_path / "out")
+    assert earlier.calls > 0 and sale.raw_payload["llm_fact_coverage"]["complete"] is True
     input_key = sale.raw_payload["llm_fact_input_key"]
     manifest = sale.raw_payload["llm_fact_context_manifest"]
     revision = _enrichment_revision_for_sale(sale, load_settings(), documents_current=True)
-
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
 
     # The stored fingerprint and manifest are current: no fact pass is planned.
     assert extraction.has_current_fact_analysis(sale) is True
@@ -116,7 +113,7 @@ def test_facts_read_by_replicate_stay_current_with_claude_and_are_never_read_aga
     extraction.enrich_sale_with_llm(again, client=_claude(messages), output_dir=tmp_path / "out")
     assert messages.created == []
     assert again.raw_payload["llm_fact_input_key"] == input_key
-    assert again.raw_payload["llm_fact_context_manifest"]["model"] == manifest["model"] == "test-model"
+    assert again.raw_payload["llm_fact_context_manifest"]["model"] == manifest["model"] == FACT_FINGERPRINT_MODEL
 
 
 def test_a_sale_read_again_by_claude_keeps_the_fingerprint_of_its_text(
@@ -124,26 +121,24 @@ def test_a_sale_read_again_by_claude_keeps_the_fingerprint_of_its_text(
 ) -> None:
     sale = _long_document_sale(tmp_path, monkeypatch)
     monkeypatch.setenv("LLM_FACT_CHUNK_CHARS", "10000")
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
-    extraction.enrich_sale_with_llm(sale, client=ReplicateLikeClient(), output_dir=tmp_path / "replicate")
-    replicate_key = sale.raw_payload["llm_fact_input_key"]
+    extraction.enrich_sale_with_llm(sale, client=OtherModelClient(), output_dir=tmp_path / "earlier")
+    earlier_key = sale.raw_payload["llm_fact_input_key"]
     saved: list[tuple[str, str, str]] = []
     monkeypatch.setattr(
         extraction, "save_cached_result", lambda key, _payload, *, stage, model: saved.append((key, stage, model))
     )
 
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     messages = FakeMessages()
     fresh = sale.model_copy(deep=True)
     # Empty local and durable caches (a new sale, or a text that changed): Claude reads it.
     extraction.enrich_sale_with_llm(fresh, client=_claude(messages), output_dir=tmp_path / "claude")
 
     assert len(messages.created) > 0
-    assert fresh.raw_payload["llm_fact_input_key"] == replicate_key
+    assert fresh.raw_payload["llm_fact_input_key"] == earlier_key
     # The keys of llm_cache are those of the chunks, computed with the fingerprint model; the row names the reader.
     version = str(load_settings()["llm_fact_prompt_version"])
     chunks = extraction.load_llm_fact_context_chunks_for_sale(fresh, chunk_chars=10_000)
-    expected = {extraction._fact_chunk_cache_key(chunk, "test-model", version) for chunk in chunks if chunk}
+    expected = {extraction._fact_chunk_cache_key(chunk, FACT_FINGERPRINT_MODEL, version) for chunk in chunks if chunk}
     assert {key for key, stage, _model in saved if stage == "facts"} == expected
     assert {model for _key, stage, model in saved if stage == "facts"} == {"claude-haiku-5-5"}
 
@@ -162,11 +157,11 @@ def test_the_fact_row_names_the_real_reader_without_moving_its_key(
 
     assert row["model"] == "claude-haiku-5-5"
     assert row["result"]["_reader"] == {"provider": "anthropic", "model": "claude-haiku-5-5"}
-    # The row key (source_url, provider, input_hash) is the one of the Replicate era: no second row per sale.
+    # The row key (source_url, provider, input_hash) is the one of the earlier readings: no second row per sale.
     assert row["input_hash"] == json.loads((output / next(output.glob("*.json")).name).read_text())["_cache"]["key"]
 
     # A later pass with every chunk in the cache keeps the reader that really read.
-    extraction.enrich_sale_with_llm(sale.model_copy(deep=True), client=ReplicateLikeClient(), output_dir=output)
+    extraction.enrich_sale_with_llm(sale.model_copy(deep=True), client=OtherModelClient(), output_dir=output)
     again = next(row for row in supabase_client._extraction_rows_for_sale(sale) if row["provider"] == "replicate")
     assert again["result"]["_reader"] == {"provider": "anthropic", "model": "claude-haiku-5-5"}
 
@@ -184,23 +179,10 @@ def test_fact_keys_are_pinned() -> None:
     )
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "replicate"])
-def test_the_fingerprint_model_is_replicate_model_whatever_the_provider(
-    monkeypatch: pytest.MonkeyPatch, provider: str
-) -> None:
-    from src.config import fact_fingerprint_model
-
-    monkeypatch.setenv("LLM_PROVIDER", provider)
-    monkeypatch.delenv("REPLICATE_MODEL", raising=False)
-    assert fact_fingerprint_model(load_settings()) == "qwen/qwen3-7-plus"
-
-
 # --- Empreinte de la lecture des pièces (offre Analyse) -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "replicate"])
-def test_document_reading_fingerprint_does_not_name_the_provider(monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
-    monkeypatch.setenv("LLM_PROVIDER", provider)
+def test_document_reading_fingerprint_is_pinned() -> None:
     manifest = [
         {
             "url": "https://example.test/pv.pdf",
@@ -256,7 +238,6 @@ def test_document_reading_sends_claude_the_filtered_pages(no_ledger: None) -> No
 
 def test_agent_evidence_sends_claude_the_filtered_reply(monkeypatch: pytest.MonkeyPatch, no_ledger: None) -> None:
     messages = FakeMessages('{"facts": []}')
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
     monkeypatch.setattr(reader_module.anthropic, "Anthropic", lambda **_kwargs: SimpleNamespace(messages=messages))
 
@@ -269,7 +250,7 @@ def test_agent_evidence_sends_claude_the_filtered_reply(monkeypatch: pytest.Monk
     sent = messages.sent_text()
     for personal in ("Pierre Martin", "Jean Dupont", "DUPONT", "06 12 34 56 78", "jean.dupont@cabinet-dupont.fr"):
         assert personal not in sent, personal
-    # Every call of the agent: effort « xhigh », adaptive thinking, 32 000 tokens thinking included (not Replicate's 1 024).
+    # Every call of the agent: effort « xhigh », adaptive thinking, 32 000 tokens thinking included.
     assert messages.created[0]["max_tokens"] == 32_000
     assert messages.created[0]["output_config"] == {"effort": "xhigh"}
     assert messages.created[0]["thinking"] == {"type": "adaptive"}
@@ -345,7 +326,6 @@ def _evidence_worker_requests(
 
 
 def _claude_sdk(monkeypatch: pytest.MonkeyPatch, messages: FakeMessages) -> None:
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
     monkeypatch.setattr(reader_module.anthropic, "Anthropic", lambda **_kwargs: SimpleNamespace(messages=messages))
 
@@ -402,7 +382,6 @@ def test_a_reply_to_a_message_that_named_another_provider_is_never_read_by_claud
     from src.enrichment import llm_client
     from tests.test_information_agent_evidence import _pdf_bytes, _pixmap_png
 
-    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setattr(llm_client, "create_llm_client", lambda: pytest.fail("no AI call: the footer named another provider"))
     content = _pdf_bytes("Surface habitable : 87 m2") if mime_type == "application/pdf" else _pixmap_png()
 
@@ -473,43 +452,6 @@ def test_the_footer_provider_is_read_like_the_database_reads_it(
         assert fetch_footer_ai_provider(client, "https://local.example.test", "fixture-key", "case-a") == expected
 
 
-@pytest.mark.parametrize(
-    "outbound",
-    [
-        [{"metadata": {}}],  # sent before 22/11/2026: no provider recorded, read by the current provider
-        [{"metadata": {"ai_provider_id": "replicate"}}],  # Replicate named in the footer
-    ],
-)
-def test_with_the_replicate_rollback_an_old_reply_is_read_again(
-    monkeypatch: pytest.MonkeyPatch, outbound: list[dict[str, Any]]
-) -> None:
-    from src.enrichment import llm_client
-    from tests.test_information_agent_evidence import _pdf_bytes
-
-    calls: list[str] = []
-
-    class Replicate:
-        model = "qwen/qwen3-7-plus"
-        fact_max_tokens = 1_024
-        max_retries = 0
-
-        def generate_json(self, _system: str, _user: str) -> dict[str, object]:
-            raise AssertionError("one attempt only")
-
-        def generate_json_once(self, _system: str, _user: str) -> dict[str, object]:
-            calls.append("text")
-            return {"facts": []}
-
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
-    monkeypatch.setattr(llm_client, "create_llm_client", Replicate)
-
-    finished = _evidence_worker_requests(
-        monkeypatch, _pdf_bytes("Surface habitable : 87 m2"), "piece.pdf", "application/pdf", outbound=outbound
-    )
-
-    assert calls == ["text"] and finished["metadata"]["semantic"]["status"] == "completed"
-
-
 # --- Workflows : la clé aux seules étapes qui appellent l'IA ---------------------------------------------------------
 
 
@@ -533,38 +475,7 @@ def test_the_anthropic_key_goes_to_the_ai_steps_only(workflow: str, ai_steps: li
     assert "ANTHROPIC_API_KEY" not in header  # never in the job environment
     receiving = [step.splitlines()[0] for step in steps if "ANTHROPIC_API_KEY:" in step]
     assert receiving == ai_steps
-    # Plain in the pipeline (reading of the pieces), only when Claude reads elsewhere (test_workflow_security.py).
-    assert all("secrets.ANTHROPIC_API_KEY" in step for step in steps if step.splitlines()[0] in ai_steps)
-    # The single rollback setting, the same default as the pipeline and the footer of the agent's messages.
-    assert "LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}" in header
-    # The Replicate token stays with the same steps, for the rollback (and with the Replicate model benchmark).
-    assert set(ai_steps) <= {step.splitlines()[0] for step in steps if "REPLICATE_API_TOKEN:" in step}
-
-
-def test_every_workflow_and_the_site_fall_on_the_same_provider_without_any_setting() -> None:
-    """Le pied des messages (Vercel) et le traitement réel (workflows) lisent LLM_PROVIDER chacun de leur côté."""
-    import re
-
-    from src.config import DEFAULT_LLM_PROVIDER
-
-    site = (WORKFLOWS.parents[1] / "src/lib/information-agent-ai-provider.ts").read_text(encoding="utf-8")
-    site_default = re.search(r'DEFAULT_INFORMATION_AGENT_AI_PROVIDER_ID = "([a-z]+)"', site)
-    assert site_default is not None and site_default.group(1) == DEFAULT_LLM_PROVIDER == "anthropic"
-    values = {
-        path.name: re.findall(r"^\s+LLM_PROVIDER:\s*(.+?)\s*$", path.read_text(encoding="utf-8"), re.MULTILINE)
-        for path in sorted(WORKFLOWS.glob("*.yml"))
-    }
-    values = {name: found for name, found in values.items() if found}
-    assert set(values) == {
-        "data-pipeline.yml",
-        "document-reading-trial.yml",
-        "fact-chunk-trial.yml",
-        "information-agent-arbiter-dry-run.yml",
-        "information-agent-evaluation-trial.yml",
-        "information-agent-evidence.yml",
-    }
-    for name, found in values.items():
-        assert found == [f"${{{{ vars.LLM_PROVIDER || '{DEFAULT_LLM_PROVIDER}' }}}}"], name
+    assert all(KEY in step for step in steps if step.splitlines()[0] in ai_steps)
 
 
 def test_manual_publication_check_runs_without_the_key() -> None:
@@ -733,99 +644,25 @@ def test_the_installed_sdk_accepts_32000_tokens_without_streaming_when_the_timeo
     assert seen[0]["max_tokens"] == 32_000 and seen[0]["output_config"] == {"effort": "xhigh"}
 
 
-# --- Replicate refusé sans accord de sous-traitance signé (audit du 07/12/2026, J-4) ---------------------------
+# --- Un seul fournisseur, quel que soit un ancien réglage oublié ----------------------------------------------------
 
 
-@pytest.mark.parametrize("flag", [None, "", "false", "non"])
-def test_the_replicate_rollback_is_refused_without_a_signed_processing_agreement(
-    monkeypatch: pytest.MonkeyPatch, flag: str | None
-) -> None:
-    from src.enrichment.llm_client import LLMClientUnavailable, create_llm_client
+@pytest.mark.parametrize("forgotten", ["anthropic", "replicate"])
+def test_a_forgotten_provider_setting_changes_nothing(monkeypatch: pytest.MonkeyPatch, forgotten: str) -> None:
+    from src.enrichment.llm_client import create_llm_client
 
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
-    monkeypatch.setenv("REPLICATE_API_TOKEN", "token")
-    if flag is None:
-        monkeypatch.delenv("REPLICATE_DPA_SIGNED", raising=False)
-    else:
-        monkeypatch.setenv("REPLICATE_DPA_SIGNED", flag)
+    monkeypatch.setenv("LLM_PROVIDER", forgotten)
+    monkeypatch.setenv("REPLICATE_API_TOKEN", "ancien-jeton")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    without_key = create_llm_client()
+    assert isinstance(without_key, AnthropicTextClient) and without_key.is_available() is False
 
-    with pytest.raises(LLMClientUnavailable, match="accord de sous-traitance.*REPLICATE_DPA_SIGNED"):
-        create_llm_client()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
+    client = create_llm_client()
+    assert isinstance(client, AnthropicTextClient) and client.is_available() is True
 
 
-def test_a_replicate_client_built_directly_sends_nothing_without_the_agreement(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Bancs et canaris construisent le client eux-mêmes : le refus est au seul point d'envoi.
-    import httpx
-
-    from src.enrichment.llm_client import LLMClientUnavailable, ReplicateClient
-
-    monkeypatch.delenv("REPLICATE_DPA_SIGNED", raising=False)
-
-    def no_request(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("aucune requête vers Replicate sans accord signé")
-
-    monkeypatch.setattr(httpx, "post", no_request)
-    monkeypatch.setattr(httpx.Client, "post", no_request)
-    client = ReplicateClient(api_token="token", model="qwen/qwen3-7-plus", max_retries=0, min_interval_seconds=0)
-
-    with pytest.raises(LLMClientUnavailable, match="REPLICATE_DPA_SIGNED"):
-        client.generate_json("system", "user")
-    with pytest.raises(LLMClientUnavailable, match="REPLICATE_DPA_SIGNED"):
-        client.generate_json_with_images("system", "user", ["data:image/png;base64,AAAA"])
-
-
-FLAG_ENV = "REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}"
-PROVIDER_ENV = "LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}"
-WORKFLOWS_WITH_PROVIDER = sorted(path.name for path in WORKFLOWS.glob("*.yml") if PROVIDER_ENV in path.read_text("utf-8"))
-
-
-def _env_block(lines: list[str], index: int) -> set[str]:
-    """Clés (texte) du bloc ``env`` YAML qui contient la ligne ``index`` : même indentation, commentaires sautés."""
-    indent = len(lines[index]) - len(lines[index].lstrip())
-
-    def inside(line: str) -> bool:
-        stripped = line.lstrip()
-        return not stripped or stripped.startswith("#") or len(line) - len(stripped) >= indent
-
-    start = index
-    while start > 0 and inside(lines[start - 1]):
-        start -= 1
-    end = index
-    while end + 1 < len(lines) and inside(lines[end + 1]):
-        end += 1
-    return {line.strip() for line in lines[start : end + 1] if len(line) - len(line.lstrip()) == indent}
-
-
-def test_the_provider_workflows_are_found() -> None:
-    assert len(WORKFLOWS_WITH_PROVIDER) >= 6 and "data-pipeline.yml" in WORKFLOWS_WITH_PROVIDER
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS_WITH_PROVIDER)
-def test_every_workflow_that_sets_the_provider_passes_the_agreement_flag(workflow: str) -> None:
-    # Le retour arrière reste un changement de variable de dépôt : chaque bloc ``env`` qui reçoit LLM_PROVIDER reçoit
-    # aussi REPLICATE_DPA_SIGNED, faux par défaut.
-    lines = (WORKFLOWS / workflow).read_text(encoding="utf-8").splitlines()
-    blocks = [_env_block(lines, index) for index, line in enumerate(lines) if line.strip() == PROVIDER_ENV]
-
-    assert blocks
-    for block in blocks:
-        assert FLAG_ENV in block
-
-
-def test_the_replicate_benchmark_job_passes_the_agreement_flag() -> None:
-    lines = (WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8").splitlines()
-    job = lines.index("  model-benchmark:")
-    env = next(index for index in range(job, len(lines)) if lines[index] == "    env:")
-
-    assert FLAG_ENV in _env_block(lines, env + 1)
-
-
-def test_the_replicate_client_is_unavailable_without_the_agreement(monkeypatch: pytest.MonkeyPatch) -> None:
-    from src.enrichment.llm_client import ReplicateClient
-
-    monkeypatch.delenv("REPLICATE_DPA_SIGNED", raising=False)
-    client = ReplicateClient(api_token="token", model="owner/model")
-    assert not client.is_available()
-
-    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")
-    assert client.is_available()
+def test_no_workflow_names_the_former_provider_or_its_setting() -> None:
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        text = path.read_text(encoding="utf-8").lower()
+        assert "replicate" not in text and "llm_provider" not in text, path.name

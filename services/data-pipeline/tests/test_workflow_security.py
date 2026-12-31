@@ -199,7 +199,7 @@ def test_data_pipeline_secrets_reach_only_the_business_steps() -> None:
         "SOURCE_FETCH_RELAY_TOKEN",
     ):
         assert f"{secret}: ${{{{ secrets.{secret} }}}}" in pipeline, secret
-    assert REPLICATE_ONLY_IF_ROLLBACK in pipeline
+    assert ANTHROPIC_KEY in pipeline
     receiving = {name for name, step in steps.items() if SECRET.search(step.env)}
     assert receiving == {
         "Run manually requested pipeline",
@@ -229,10 +229,6 @@ def test_data_pipeline_secrets_reach_only_the_business_steps() -> None:
         r"\s+continue-on-error: true",
         invalidation.text,
     )
-    benchmark = {step.name: step for step in jobs["model-benchmark"].steps}
-    assert [name for name, step in benchmark.items() if SECRET.search(step.env)] == [
-        "Compare existing and candidate models"
-    ]
 
 
 def test_fact_chunk_trial_is_manual_bounded_and_leaves_the_production_chunk_size() -> None:
@@ -241,7 +237,7 @@ def test_fact_chunk_trial_is_manual_bounded_and_leaves_the_production_chunk_size
 
     assert [job.name for job in jobs] == ["trial"]
     assert "workflow_dispatch" in text and "pull_request" not in text and "schedule" not in text
-    for name in ("sales", "chunk_chars", "max_tokens", "max_calls", "budget_minutes"):
+    for name in ("sales", "chunk_chars", "max_calls", "budget_minutes"):
         assert re.search(rf"^      {name}:\n        description:", text, re.M), name
     assert re.search(r"^  group: immojudis-fact-chunk-trial$", text, re.M)
     assert re.search(r"^  cancel-in-progress: false$", text, re.M)
@@ -250,20 +246,18 @@ def test_fact_chunk_trial_is_manual_bounded_and_leaves_the_production_chunk_size
     assert timeout and int(timeout.group(1)) <= 185
     _assert_main_only_without_persisted_credentials(text)
     assert all(re.search(r"@[0-9a-f]{40}( |$)", step.uses) for step in jobs[0].steps if step.uses)
-    # The database URL (reads, request reservations) and the Replicate token only, on the script step alone.
+    # The database URL (reads, request reservations) and the model key only, on the script step alone.
     steps = {step.name: step for step in jobs[0].steps}
     assert [name for name, step in steps.items() if SECRET.search(step.env)] == ["Run the read-only chunk trial"]
     trial = steps["Run the read-only chunk trial"]
-    # Les deux clés du fournisseur (LLM_PROVIDER : Claude par défaut, Replicate en retour arrière).
     assert set(re.findall(r"secrets\.([A-Z_]+)", trial.env)) == {
         "SUPABASE_DB_URL",
-        "REPLICATE_API_TOKEN",
         "ANTHROPIC_API_KEY",
     }
     assert "python -m scripts.fact_chunk_trial" in trial.run and "${{" not in trial.run
     # Same model and request budget as the pipeline.
     pipeline_env = parse_jobs((WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8"))[0].env
-    for setting in ("REPLICATE_MODEL", "REPLICATE_MAX_CALLS_PER_HOUR", "LLM_FACT_PROMPT_VERSION", "LLM_PROMPT_VERSION"):
+    for setting in ("ANTHROPIC_MAX_CALLS_PER_HOUR", "LLM_FACT_PROMPT_VERSION", "LLM_PROMPT_VERSION"):
         value = re.search(rf"^      {setting}: (.+)$", pipeline_env, re.M)
         assert value and f"{setting}: {value.group(1)}" in jobs[0].env, setting
     # The trial comes before any change: production keeps 10 000-character chunks.
@@ -287,16 +281,14 @@ def test_document_reading_trial_is_manual_bounded_and_reads_only() -> None:
     steps = {step.name: step for step in jobs[0].steps}
     assert [name for name, step in steps.items() if SECRET.search(step.env)] == ["Run the read-only reading trial"]
     trial = steps["Run the read-only reading trial"]
-    # Les deux clés du fournisseur (LLM_PROVIDER : Claude par défaut, Replicate en retour arrière).
     assert set(re.findall(r"secrets\.([A-Z_]+)", trial.env)) == {
         "SUPABASE_DB_URL",
-        "REPLICATE_API_TOKEN",
         "ANTHROPIC_API_KEY",
     }
     # Free-text inputs reach the script through the environment, never through the command line template.
     assert "python -m scripts.document_reading_trial" in trial.run and "${{" not in trial.run
     pipeline_env = parse_jobs((WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8"))[0].env
-    for setting in ("REPLICATE_MODEL", "REPLICATE_MAX_CALLS_PER_HOUR"):
+    for setting in ("ANTHROPIC_MAX_CALLS_PER_HOUR", "LLM_FACT_PROMPT_VERSION"):
         value = re.search(rf"^      {setting}: (.+)$", pipeline_env, re.M)
         assert value and f"{setting}: {value.group(1)}" in jobs[0].env, setting
     # The production profile is the control of every trial.
@@ -466,8 +458,8 @@ def test_information_agent_always_runs_main_with_secrets_on_its_two_business_ste
         "Check for queued evidence",
         "Analyze queued attachments",
     }
-    assert "REPLICATE_API_TOKEN" in steps["Analyze queued attachments"].env
-    assert "REPLICATE_API_TOKEN" not in steps["Check for queued evidence"].env
+    assert "ANTHROPIC_API_KEY" in steps["Analyze queued attachments"].env
+    assert "ANTHROPIC_API_KEY" not in steps["Check for queued evidence"].env
 
 
 def test_the_page_filter_preview_reads_main_without_any_ai_key_and_passes_its_input_by_the_environment() -> None:
@@ -482,7 +474,7 @@ def test_the_page_filter_preview_reads_main_without_any_ai_key_and_passes_its_in
     preview = steps["Preview the page filter"]
     assert [name for name, step in steps.items() if SECRET.search(step.env)] == ["Preview the page filter"]
     assert set(re.findall(r"secrets\.([A-Z_]+)", preview.env)) == {"SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"}
-    assert "ANTHROPIC" not in jobs["filter-preview"].env + preview.env and "REPLICATE" not in preview.env
+    assert "ANTHROPIC" not in jobs["filter-preview"].env + preview.env
     assert "${{" not in preview.run
     assert preview.run.strip() == 'python -m src.information_agent_evidence_page_filter_preview "$FILTER_PREVIEW_ASSET_ID"'
 
@@ -513,7 +505,6 @@ def test_the_arbiter_dry_run_is_manual_read_only_and_gives_secrets_to_one_step()
     assert set(re.findall(r"secrets\.([A-Z_]+)", dry_run.env)) == {
         "SUPABASE_URL",
         "SUPABASE_SERVICE_ROLE_KEY",
-        "REPLICATE_API_TOKEN",
         "ANTHROPIC_API_KEY",
     }
     # L'entrée passe par l'environnement, jamais par le gabarit du script ; le mode à blanc est toujours demandé.
@@ -526,15 +517,7 @@ def test_the_arbiter_dry_run_is_manual_read_only_and_gives_secrets_to_one_step()
     assert "${{" not in check.run
     # Mêmes réglages du modèle que le worker de l'analyse.
     worker_env = parse_jobs((WORKFLOWS / "information-agent-evidence.yml").read_text(encoding="utf-8"))[0].env
-    for setting in (
-        "LLM_ENABLED",
-        "LLM_PROVIDER",
-        "REPLICATE_MODEL",
-        "REPLICATE_MIN_INTERVAL_SECONDS",
-        "REPLICATE_MAX_RETRIES",
-        "REPLICATE_MAX_CALLS_PER_HOUR",
-        "ANTHROPIC_MAX_CALLS_PER_HOUR",
-    ):
+    for setting in ("LLM_ENABLED", "ANTHROPIC_MAX_CALLS_PER_HOUR"):
         value = re.search(rf"^      {setting}: (.+)$", worker_env, re.M)
         assert value and f"{setting}: {value.group(1)}" in jobs[0].env, setting
 
@@ -1206,12 +1189,9 @@ def test_codeql_analyses_the_code_and_the_workflows() -> None:
     assert not re.search(r"^paths:", config, re.M) and ".github" not in config
 
 
-# --- Clés du fournisseur d'IA (LLM_PROVIDER : Claude par défaut, Replicate en retour arrière) -------------------------
+# --- Clé du fournisseur d'IA ------------------------------------------------------------------------------------------
 
-REPLICATE_ONLY_IF_ROLLBACK = (
-    "REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}"
-)
-ANTHROPIC_ONLY_IF_CLAUDE = "ANTHROPIC_API_KEY: ${{ vars.LLM_PROVIDER != 'replicate' && secrets.ANTHROPIC_API_KEY || '' }}"
+ANTHROPIC_KEY = "ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}"
 AI_WORKFLOWS = (
     "data-pipeline.yml",
     "information-agent-evidence.yml",
@@ -1227,36 +1207,15 @@ def _secret_lines(text: str, name: str) -> list[str]:
 
 
 @pytest.mark.parametrize("name", AI_WORKFLOWS)
-def test_the_replicate_token_is_given_only_for_the_rollback(name: str) -> None:
+def test_the_anthropic_key_is_given_once_to_a_step(name: str) -> None:
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
-    lines = _secret_lines(text, "REPLICATE_API_TOKEN")
-    assert lines and set(lines) == {REPLICATE_ONLY_IF_ROLLBACK}
-
-
-@pytest.mark.parametrize("name", AI_WORKFLOWS[1:])
-def test_the_agent_and_trial_workflows_give_the_anthropic_key_only_when_claude_reads(name: str) -> None:
-    text = (WORKFLOWS / name).read_text(encoding="utf-8")
-    assert _secret_lines(text, "ANTHROPIC_API_KEY") == [ANTHROPIC_ONLY_IF_CLAUDE]
-
-
-def test_the_pipeline_keeps_the_anthropic_key_for_the_reading_of_the_pieces_and_trims_the_provider() -> None:
-    text = (WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8")
-    # The reading of the pieces by Claude (document_vision_pass) calls Anthropic whatever LLM_PROVIDER says.
-    assert _secret_lines(text, "ANTHROPIC_API_KEY") == ["ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}"]
-    # The manual runs read the provider like Python: trimmed and lower-cased.
-    assert 'provider="${LLM_PROVIDER,,}"' in text
-    assert 'provider="${provider#"${provider%%[![:space:]]*}"}"' in text
-    assert 'provider="${provider%"${provider##*[![:space:]]}"}"' in text
-    assert 'if [ "$provider" = "replicate" ]; then' in text
-    benchmark = text.split("\n  model-benchmark:\n", 1)[1].split("\n    steps:", 1)[0]
-    assert "if: github.event_name == 'workflow_dispatch' && inputs.model_benchmark && vars.LLM_PROVIDER == 'replicate'" in benchmark
+    assert _secret_lines(text, "ANTHROPIC_API_KEY") == [ANTHROPIC_KEY]
 
 
 @pytest.mark.parametrize("name", AI_WORKFLOWS)
-def test_the_hourly_cap_of_claude_is_written_next_to_the_replicate_settings(name: str) -> None:
+def test_the_hourly_cap_of_claude_is_written(name: str) -> None:
     from src.config import DEFAULT_ANTHROPIC_MAX_CALLS_PER_HOUR
 
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
     assert re.findall(r"^\s+ANTHROPIC_MAX_CALLS_PER_HOUR:\s*(.+?)\s*$", text, re.MULTILINE) == ['"120"']
     assert DEFAULT_ANTHROPIC_MAX_CALLS_PER_HOUR == 120
-    assert "REPLICATE_MAX_CALLS_PER_HOUR: 60" in text

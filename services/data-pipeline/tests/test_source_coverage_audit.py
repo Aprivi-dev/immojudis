@@ -129,7 +129,7 @@ def test_the_audit_keeps_the_configured_request_delay(monkeypatch, tmp_path) -> 
         return ScrapeResult([], [], {})
 
     # Restaurés par monkeypatch : l'audit vide ces variables et en fixe d'autres pour son processus.
-    for key in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL", "REPLICATE_API_TOKEN",
+    for key in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL", "ANTHROPIC_API_KEY",
                 "LLM_ENABLED", "TARGET_DEPARTMENTS", "REQUEST_TIMEOUT_SECONDS"):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("REQUEST_TIMEOUT_SECONDS", "30")

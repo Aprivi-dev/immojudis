@@ -265,7 +265,7 @@ def main() -> int:
 
     run_id = str(run.get("id") or "")
     source = str(run.get("source") or "all")
-    # The run flag is authoritative: a no-LLM run must not spend Replicate credit.
+    # The run flag is authoritative: a no-LLM run must not spend model credit.
     use_llm = bool(run.get("use_llm", True))
 
     if not run_id:
@@ -672,7 +672,7 @@ def run_enrichment_queue_batch(
             continue
         if "fact_extraction" in job_types and settings.get("llm_enabled", True) is False:
             close_jobs(
-                sale_jobs, succeeded=False, cancelled=True, error_message="LLM disabled; no Replicate call made"
+                sale_jobs, succeeded=False, cancelled=True, error_message="LLM disabled; no model call made"
             )
             continue
         pdf_stage_error = pdf_pass_done = False

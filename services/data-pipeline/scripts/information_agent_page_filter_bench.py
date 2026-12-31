@@ -58,7 +58,7 @@ from src import information_agent_auto_publication_arbiter as arbiter  # noqa: E
 from src import information_agent_evidence as evidence  # noqa: E402
 from src import information_agent_evidence_page_filter as page_filter  # noqa: E402
 from src.citation_grounding import grounded_span  # noqa: E402
-from src.config import llm_provider  # noqa: E402
+from src.config import ANTHROPIC_PROVIDER  # noqa: E402
 from src.enrichment import llm_client  # noqa: E402
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS  # noqa: E402
 from src.information_agent_semantic import validate_semantic_facts  # noqa: E402
@@ -617,7 +617,7 @@ class FakeSupabase:
         if method == "GET" and path.endswith("/rest/v1/information_agent_cases"):
             return httpx.Response(200, json=[{"status": "review"}])
         if method == "GET" and path.endswith("/rest/v1/information_agent_messages"):
-            return httpx.Response(200, json=[{"metadata": {"ai_provider_id": llm_provider()}}])
+            return httpx.Response(200, json=[{"metadata": {"ai_provider_id": ANTHROPIC_PROVIDER}}])
         if method == "GET" and path.endswith("/rest/v1/auction_sales"):
             return httpx.Response(200, json=[{}])
         if method == "POST" and path.endswith("/rest/v1/information_agent_fact_candidates"):

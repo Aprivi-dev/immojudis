@@ -161,7 +161,6 @@ describe("admin readiness", () => {
       ALERT_EMAIL_FROM: "Immojudis <alertes@immojudis.fr>",
       CRON_SECRET: "cron-secret",
       GITHUB_SCROLL_TOKEN: "ghp_test",
-      REPLICATE_API_TOKEN: "replicate-token-test",
       NEXT_PUBLIC_LEGAL_ENTITY_NAME: "Immojudis SAS",
       NEXT_PUBLIC_LEGAL_ENTITY_FORM: "SAS",
       NEXT_PUBLIC_LEGAL_ENTITY_ADDRESS: "1 rue de Paris, 75001 Paris",

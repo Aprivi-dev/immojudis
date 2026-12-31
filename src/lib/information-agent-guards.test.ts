@@ -222,7 +222,7 @@ describe("art. 14 GDPR prerequisites (P4-12)", () => {
       contactEmail: "contact@immojudis.test",
       addressOrigin: "Origine X.",
       addressOriginUrl: "https://www.licitor.com/annonce/1",
-      aiProvider: { id: "replicate", name: "Replicate", country: "États-Unis" },
+      aiProvider: { id: "anthropic", name: "Anthropic", country: "États-Unis" },
       privacyUrl: "https://immojudis.com/privacy",
       optOutUrl: "https://immojudis.com/api/information-agent/opt-out?e=a&t=b",
     }).join("\n");

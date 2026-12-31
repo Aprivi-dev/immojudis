@@ -7,8 +7,8 @@ points stockés, les points gardés et rejetés de chaque profil et les faits ex
 contiennent selon l'autre lecture).
 
 LECTURE SEULE sur la base : la connexion est ouverte en lecture seule (``read_only``) ; aucune lecture n'est
-écrite. Seuls les appels au modèle passent par le client du pipeline (``LLM_PROVIDER`` : Claude par défaut,
-Replicate en retour arrière), avec ses réservations et son budget (horaire et quotidien) : ils sont notés dans ``llm_usage_events`` sous l'étape ``reading_trial``.
+écrite. Seuls les appels au modèle passent par le client du pipeline, avec ses réservations et son
+budget (horaire et quotidien) : ils sont notés dans ``llm_usage_events`` sous l'étape ``reading_trial``.
 
 Un appel par vente et par profil, au plus ``--max-calls`` au total. Quand le budget HORAIRE partagé avec le
 pipeline est épuisé, l'essai attend puis relance le même appel, jusqu'à ``--budget-minutes``.
@@ -37,7 +37,7 @@ from scripts.fact_chunk_trial import (  # noqa: E402
     HOURLY_WAIT_SECONDS,
     CallCapReached,
     CallUsage,
-    TrialClient,
+    MeteredAnthropicClient,
     _bounded_int,
     _fmt,
     _fmt_cost,
@@ -62,7 +62,6 @@ from src.document_reading_exclusions import (  # noqa: E402
     ReadingExclusionsUnreadable,
     is_reading_refused,
 )
-from src.enrichment.anthropic_reader import AnthropicTextClient  # noqa: E402
 from src.llm_requests import llm_request_context  # noqa: E402
 from src.public_log import public_log  # noqa: E402
 from src.sold_lot import sold_lot_from_sale  # noqa: E402
@@ -74,7 +73,6 @@ DEFAULT_MAX_CALLS = 40
 DEFAULT_BUDGET_MINUTES = 90
 TRIAL_STAGE = "reading_trial"
 TRIAL_REASON = "document_reading_trial"
-TRUNCATION_RATIO = 0.98
 FACT_LISTS = ("legal_risks", "physical_risks", "servitudes", "investment_facts")
 
 # Upcoming sales with a completed reading that has points, a complete fact extraction and a persisted PDF text:
@@ -190,7 +188,7 @@ def trial_profile(
     name: str,
     profile: ReadingProfile,
     documents: Sequence[Any],
-    client: TrialClient,
+    client: MeteredAnthropicClient,
     *,
     sale_id: str,
     source_url: str,
@@ -206,7 +204,7 @@ def trial_profile(
 
     def generate(system_prompt: str, user_prompt: str) -> Mapping[str, object]:
         try:
-            payload = client.generate_json_once(system_prompt, user_prompt)  # type: ignore[attr-defined]
+            payload = client.generate_json_once(system_prompt, user_prompt)
         except Exception as exc:
             last_error.append(exc)
             raise
@@ -225,9 +223,6 @@ def trial_profile(
             return result, type(exc).__name__
         last_error.clear()
         usage_start = len(client.usage)
-        if not isinstance(client, AnthropicTextClient):
-            # Plafond de réponse de Replicate ; celui de Claude comprend sa réflexion et reste celui du pipeline.
-            client.max_tokens = profile.max_output_tokens  # type: ignore[attr-defined]
         rejections: dict[str, int] = {}
         with llm_request_context(source_url=source_url, sale_id=sale_id, stage=TRIAL_STAGE, reason=TRIAL_REASON):
             reading = read_sale_documents(
@@ -253,10 +248,7 @@ def trial_profile(
         result.raw_points = raw_counts[-1] if raw_counts else 0
         result.points = readable_points(reading.points)
         result.rejections = rejections
-        result.output_cut = any(
-            call.output_tokens is not None and call.output_tokens >= profile.max_output_tokens * TRUNCATION_RATIO
-            for call in result.usage
-        )
+        result.output_cut = any(call.truncated for call in result.usage)
         stop = None
         if error is not None and not reading.attempt_counted:
             stop = budget_stop(error)
@@ -265,7 +257,7 @@ def trial_profile(
 
 def run_trial(
     connection: Any,
-    client: TrialClient,
+    client: MeteredAnthropicClient,
     *,
     options: TrialOptions,
     clock: Callable[[], float] = time.monotonic,
@@ -440,11 +432,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("SUPABASE_DB_URL est requise (lecture des ventes).", file=sys.stderr)
         return 2
     client = metered_client(options.max_calls)
-    if not isinstance(client, AnthropicTextClient):
-        client.max_retries = 0
     if not client.is_available():
-        key = "ANTHROPIC_API_KEY" if isinstance(client, AnthropicTextClient) else "REPLICATE_API_TOKEN"
-        print(f"{key} est requise.", file=sys.stderr)
+        print("ANTHROPIC_API_KEY est requise.", file=sys.stderr)
         return 2
     from src.storage.supabase_client import connect
 

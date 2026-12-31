@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 import httpx
 
+from src.config import ANTHROPIC_PROVIDER
 from src.information_agent_semantic import SemanticLotContext, semantic_lot_context
 from src.storage.postgrest_helpers import rest_headers
 
@@ -179,14 +180,14 @@ def fetch_footer_ai_provider(client: httpx.Client, base_url: str, key: str, case
     return (provider.strip(FOOTER_BLANKS).lower() or None) if isinstance(provider, str) else None
 
 
-def footer_allows_provider(footer_provider: str | None, provider: str) -> bool:
-    """La réponse d'un dossier n'est lue par l'IA que par le prestataire nommé dans le pied du message envoyé.
+def footer_allows_provider(footer_provider: str | None) -> bool:
+    """La réponse d'un dossier n'est lue par l'IA (Anthropic) que si c'est le prestataire nommé dans le pied du message envoyé.
 
     Pied sans prestataire enregistré (messages partis avant le 22/11/2026, quand ``metadata.ai_provider_id``
     n'existait pas encore) : lu par le prestataire actuel (décision du propriétaire du 01/12/2026). Un prestataire
     enregistré et différent reste refusé (``AI_PROVIDER_MISMATCH``). Même règle pour le worker des pièces et l'arbitre.
     """
-    return footer_provider is None or footer_provider == provider
+    return footer_provider is None or footer_provider == ANTHROPIC_PROVIDER
 
 
 def retry_schedule(attempts: int, now: datetime, not_before: datetime | None = None) -> dict[str, object]:

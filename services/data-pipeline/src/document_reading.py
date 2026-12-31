@@ -83,7 +83,6 @@ MAX_DOCUMENT_TYPE_CHARS = 40
 MAX_EXPLANATION_CHARS = 320
 # « À vérifier » of a point (versions that ask for it): one short sentence.
 MAX_CHECK_CHARS = 160
-READING_MAX_OUTPUT_TOKENS = 4_000
 # Claude Haiku en « high » (anthropic_reader.document_reading_effort_for) : 4 minutes par appel au plus. Le budget de la passe est la fenêtre
 # où une vente peut commencer ; la dernière vente commencée finit dans ce délai de plus (passe de 4 + 4 minutes dans
 # l'exécution autonome, autonomous_runner.DOCUMENT_READING_BUDGET_SECONDS).
@@ -475,7 +474,6 @@ class ReadingProfile:
     system_prompt: str
     max_points: int
     prompt_chars: int
-    max_output_tokens: int
     select_pages: Callable[[Sequence[ReadingDocument], int], tuple[dict[int, list[int]], bool]]
     # Says whether a verified quote must be left out whatever the model made of it (None: no such rule).
     rejects_quote: Callable[[str], bool] | None = None
@@ -489,7 +487,6 @@ PRODUCTION_PROFILE = ReadingProfile(
     system_prompt=SYSTEM_PROMPT,
     max_points=MAX_POINTS,
     prompt_chars=MAX_PROMPT_CHARS,
-    max_output_tokens=READING_MAX_OUTPUT_TOKENS,
     select_pages=select_pages,
     rejects_quote=is_standard_clause,
 )
@@ -1171,20 +1168,14 @@ def _documents_payload(documents: Sequence[ReadingDocument]) -> list[dict[str, o
 
 def _llm_generator() -> tuple[Callable[[str, str], Mapping[str, object]] | None, str | None]:
     try:
-        from src.enrichment.anthropic_reader import AnthropicTextClient, document_reading_effort_for
+        from src.enrichment.anthropic_reader import document_reading_effort_for
         from src.enrichment.llm_client import create_llm_client
 
         client = create_llm_client()
         if not client.is_available():
             return None, None
-        if isinstance(client, AnthropicTextClient):
-            # Effort propre à cette lecture (« high » pour Haiku) : en « xhigh », 65 % des appels étaient coupés.
-            client.effort = document_reading_effort_for(client.model)
-        else:
-            # Réglages de Replicate : le client Anthropic a son propre plafond (réflexion comprise) et aucune
-            # nouvelle tentative.
-            client.max_tokens = max(int(client.max_tokens or 0), READING_MAX_OUTPUT_TOKENS)
-            client.max_retries = 0
+        # Effort propre à cette lecture (« high » pour Haiku) : en « xhigh », 65 % des appels étaient coupés.
+        client.effort = document_reading_effort_for(client.model)
         return client.generate_json_once, str(client.model or "") or None
     except Exception as exc:
         # Without a client the pass reads nothing (« unavailable ») and stays optional; the type says why.

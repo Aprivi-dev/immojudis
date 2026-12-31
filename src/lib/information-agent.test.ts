@@ -484,7 +484,6 @@ describe("supervised information agent", () => {
         );
       }
       vi.stubEnv("INFORMATION_AGENT_OUTBOUND_ENABLED", "true");
-      vi.stubEnv("LLM_PROVIDER", "");
       vi.stubEnv("INFORMATION_AGENT_OUTBOUND_CANARY_ONLY", "false");
       if (scenario === "notary_sent") vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
       vi.stubEnv("RESEND_API_KEY", "test-resend-key");

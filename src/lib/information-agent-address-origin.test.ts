@@ -162,7 +162,7 @@ describe("pied de message art. 14 : version complète", () => {
     saleReference: "Appartement T3 à Bordeaux — Tribunal judiciaire de Bordeaux",
     addressOrigin: "Origine X.",
     addressOriginUrl: "https://www.licitor.com/annonce/1",
-    aiProvider: { id: "replicate", name: "Replicate", country: "États-Unis" },
+    aiProvider: { id: "anthropic", name: "Anthropic", country: "États-Unis" },
     privacyUrl: "https://immojudis.com/privacy",
     optOutUrl: "https://immojudis.com/api/information-agent/opt-out?e=a&t=b",
   };
@@ -185,7 +185,7 @@ describe("pied de message art. 14 : version complète", () => {
     expect(text).toContain("Destinataires : l’équipe Immojudis et ses prestataires");
     expect(text).toContain("Resend (envoi et réception des courriels)");
     expect(text).toContain("GitHub (exécution des traitements automatisés)");
-    expect(text).toContain("Replicate (États-Unis), outil d’IA");
+    expect(text).toContain("Anthropic (États-Unis), outil d’IA");
     expect(text).toContain(
       "Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à contact@immojudis.test ; aucun compte n’est nécessaire.",
     );
@@ -212,13 +212,13 @@ describe("pied de message art. 14 : version complète", () => {
     expect(text).not.toContain("retrouvée automatiquement");
   });
 
-  it("nomme le prestataire d'IA fourni par la configuration, pas un texte figé", () => {
+  it("nomme le prestataire d'IA fourni avec le pied, pas un texte figé", () => {
     const text = informationAgentLegalFooterLines({
       ...footer,
       aiProvider: { id: "autre", name: "Autre Prestataire", country: "France" },
     }).join("\n");
     expect(text).toContain("Autre Prestataire (France), outil d’IA");
-    expect(text).not.toContain("Replicate");
+    expect(text).not.toContain("Anthropic");
   });
 
   it("ajoute la mention de la recherche automatique quand l'adresse a été retrouvée par l'agent", () => {

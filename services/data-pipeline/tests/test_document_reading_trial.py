@@ -19,9 +19,9 @@ SALE_A = "aaaaaaaa-0000-4000-8000-000000000001"
 SALE_B = "bbbbbbbb-0000-4000-8000-000000000002"
 # The profiles of the module as shipped, before the fixture below adds a candidate.
 SHIPPED_PROFILES = dict(trial.PROFILES)
-# A candidate next to the production profile: another prompt, fewer points, a smaller output cap.
+# A candidate next to the production profile: another prompt, fewer points.
 NARROW = replace(trial.PRODUCTION_PROFILE, version="document_reading_v5", system_prompt="Consigne candidate.",
-                 max_points=14, max_output_tokens=3_000)
+                 max_points=14)
 
 
 @pytest.fixture(autouse=True)
@@ -87,8 +87,7 @@ class FakeClient:
         self.cap = cap
         self.calls_made = 0
         self.usage: list[CallUsage] = []
-        self.max_tokens = 512
-        self.prompts: list[tuple[str, str, int]] = []
+        self.prompts: list[tuple[str, str]] = []
 
     def generate_json_once(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         answer = self.answers.pop(0) if self.answers else {"points": []}
@@ -97,7 +96,7 @@ class FakeClient:
         if self.calls_made >= self.cap:
             raise CallCapReached(f"plafond de {self.cap} appels atteint")
         self.calls_made += 1
-        self.prompts.append((system_prompt, user_prompt, self.max_tokens))
+        self.prompts.append((system_prompt, user_prompt))
         self.usage.append(CallUsage(succeeded=not isinstance(answer, Exception), input_tokens=11_000,
                                     output_tokens=900, input_tokens_estimate=11_000, output_tokens_estimate=900))
         if isinstance(answer, Exception):
@@ -130,10 +129,10 @@ def test_trial_reads_each_sale_with_each_profile_and_never_writes() -> None:
     )
     assert narrow.points[0]["title"] == "Amiante en toiture" and narrow.pages_read == 2 and not narrow.truncated
     assert second.profiles["production"].status == "failed" and second.profiles["production"].error == "RuntimeError"
-    # Each profile is sent with its own prompt and output cap.
-    assert [(prompt[0], prompt[2]) for prompt in client.prompts[:2]] == [
-        ("Consigne candidate.", 3_000),
-        (trial.PRODUCTION_PROFILE.system_prompt, 4_000),
+    # Each profile is sent with its own prompt.
+    assert [prompt[0] for prompt in client.prompts[:2]] == [
+        "Consigne candidate.",
+        trial.PRODUCTION_PROFILE.system_prompt,
     ]
     # The model reads filtered pages: no private name reaches it.
     assert all("DURAND" not in prompt[1] for prompt in client.prompts)
@@ -198,10 +197,8 @@ def test_options_are_bounded() -> None:
 
 def test_main_opens_a_read_only_connection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                            capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setenv("REPLICATE_DPA_SIGNED", "true")  # retour arrière vers Replicate : accord signé
     monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://example.invalid/db")
-    monkeypatch.setenv("LLM_PROVIDER", "replicate")
-    monkeypatch.setenv("REPLICATE_API_TOKEN", "token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-never-shown")
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     connection = FakeConnection({})

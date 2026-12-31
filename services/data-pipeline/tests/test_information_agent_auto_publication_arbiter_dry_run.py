@@ -161,11 +161,6 @@ def dry_run(rest: DryRunRest, model: FakeModel, fact_ids: list[str]) -> list[arb
     )
 
 
-@pytest.fixture(autouse=True)
-def _claude_reads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
-
-
 def test_the_dry_run_only_reads_and_calls_no_rpc_but_the_two_reads() -> None:
     rest = DryRunRest()
     rest.add_fact(FACT_A, "starting_price_eur", 98765, status="conflict")
@@ -275,10 +270,9 @@ def test_every_structural_condition_of_a_clean_fact_is_clear() -> None:
     assert (report.status, report.publish, report.reason_code) == ("completed", True, "clear_statement")
 
 
-def test_a_footer_without_a_recorded_provider_is_no_provider_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_footer_without_a_recorded_provider_is_no_provider_mismatch() -> None:
     # Décision du propriétaire du 01/12/2026 : sans prestataire enregistré, le prestataire actuel lit la réponse ; un
     # prestataire enregistré et différent reste relevé.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = DryRunRest()
     rest.footer_provider = None
     rest.add_fact(FACT_A)

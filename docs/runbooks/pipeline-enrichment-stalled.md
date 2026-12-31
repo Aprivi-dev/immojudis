@@ -352,9 +352,7 @@ chaque processus télécharge dans son propre fichier temporaire.
   au-delà, la tâche est remise en file sans perdre d'essai, 15 min plus tard (fiches ; 30 min pour les pièces)
   quand l'hôte était seulement occupé, journalisée « Host turn of … not obtained after … s (busy) », et le
   processus n'attend plus cet hôte pendant 10 min. Une session de tours perdue pendant une requête compte un tour
-  perdu (`host_turns.lost` du compte rendu) ; un battement garde la session ouverte tant qu'un tour est tenu. Les démarrages Replicate passent par la même règle
-  (`api.replicate.com`, 11 s entre deux envois, tous processus confondus : le tour est pris avant les réservations
-  et rendu juste avant l'envoi). Seuls les processus de la voie
+  perdu (`host_turns.lost` du compte rendu) ; un battement garde la session ouverte tant qu'un tour est tenu. Seuls les processus de la voie
   prennent ces tours, ainsi que le vidage manuel des pièces (`python -m src.document_backlog` et ses processus de
   préparation, groupe de concurrence à part) quand ils sont allumés ; tout autre processus qui parle aux sources
   tient le tour des sources en exclusif, donc seul.
@@ -388,13 +386,6 @@ chaque processus télécharge dans son propre fichier temporaire.
   enrichment_pdf queue family ») et garde, jusqu'à la fin de son passage, la règle d'avant (plus aucune prise
   générale après le premier refus du budget IA, prise générale ordinaire pour le processus « pièces d'abord »).
   L'unité s'arrête alors en `llm_budget_exhausted`, pièces en attente ou non : appliquer la migration.
-- **Écart de 11 s entre deux démarrages Replicate : inchangé.** Il vient de la limite que Replicate peut appliquer
-  à un compte (6 créations de prédiction par minute, rafale de 1 : `src/config.py`, `replicate_min_interval_seconds`).
-  Rien dans le dépôt n'établit que le compte en est sorti ; sous cette limite, un écart plus court ferait des 429.
-  Sous le plafond horaire, il ne freine pas : 60 appels espacés de 11 s prennent 11 min, et le plafond est atteint
-  bien avant la fin de l'heure. Les ~70 s d'attente par processus et par cycle relevés le 17/11 viennent des faits
-  pris par les deux processus à la fois ; avec la reprise des pièces, ils ne coûtent plus que ces secondes, pas le
-  passage.
 - **Calcul** : `OMP_NUM_THREADS` (et BLAS) = 4 / (N + 1), Tesseract à un fil (`OMP_THREAD_LIMIT=1`) : N OCR à la
   fois sur 4 vCPU, sans surcharge (Docling coupé : aucun modèle chargé N fois). Délais d'OCR inchangés (60 s par
   page pour ~1 s mesurée).

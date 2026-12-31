@@ -38,7 +38,7 @@ from src.enrichment.extract_structured import (
     has_current_fact_analysis,
     needs_fact_extraction,
 )
-from src.enrichment.llm_client import LLMClientUnavailable, create_llm_client
+from src.enrichment.llm_client import create_llm_client
 from src.export import export_sales
 from src.final_publication import describe_changes, sale_fingerprint, sale_fingerprints, sales_to_write_again
 from src.freshness import (
@@ -682,15 +682,11 @@ def _select_enrichment_scope(run: _PipelineRun) -> None:
     timings["enrichment_unauthorized_skipped"] = skipped_unauthorized
 
     # PDF/OCR can be disabled independently with --no-heavy-enrichment; only
-    # --no-llm disables the Replicate fact pass. Keep client creation after the
+    # --no-llm disables the fact pass. Keep client creation after the
     # source gate so a scan made up entirely of unauthorized EP rows never
     # opens an AI client.
     if options.use_llm and enrichment_sales:
-        try:
-            run.llm_client = create_llm_client()
-        except LLMClientUnavailable as exc:
-            LOGGER.warning("LLM client unavailable: %s", exc)
-            run.llm_stats.unavailable = True
+        run.llm_client = create_llm_client()
 
     run.prompt_version = str(settings["llm_prompt_version"])
     if options.use_llm:
@@ -757,7 +753,7 @@ def _enrich_with_llm(run: _PipelineRun) -> None:
     timings = run.timings
     llm_stats = run.llm_stats
     llm_client = run.llm_client
-    # ── Phase 2 : LLM Replicate (réseau) — forte concurrence ─────────────────
+    # ── Phase 2 : LLM (réseau) — forte concurrence ─────────────────
     started = time.perf_counter()
     llm_targets = (
         [
@@ -1603,7 +1599,7 @@ def run_from_options(options: PipelineOptions | None = None) -> int:
 def parse_args(argv: list[str] | None = None) -> PipelineOptions:
     parser = argparse.ArgumentParser(description="Collecte et enrichit les ventes aux enchères en France.")
     parser.add_argument("--source", choices=("all", *SOURCE_NAMES), default="all")
-    parser.add_argument("--no-llm", action="store_true", help="Désactive les appels LLM Replicate pour ce run.")
+    parser.add_argument("--no-llm", action="store_true", help="Désactive les appels LLM pour ce run.")
     parser.add_argument(
         "--no-heavy-enrichment",
         action="store_true",

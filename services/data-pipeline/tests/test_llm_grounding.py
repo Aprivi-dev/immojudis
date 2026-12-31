@@ -50,8 +50,6 @@ def test_names_reach_neither_the_provider_nor_the_durable_cache(
     monkeypatch.setenv("LLM_ENABLED", "true")
     monkeypatch.setenv("INCREMENTAL_ENRICHMENT", "true")
     monkeypatch.setenv("LLM_FACT_MAX_CHUNKS", "0")
-    # The fact keys name the fingerprint model (REPLICATE_MODEL), whatever client reads.
-    monkeypatch.setenv("REPLICATE_MODEL", "test-model")
 
     def load_contexts(sale: AuctionSale, **_: object) -> list[str]:
         sale.raw_payload["llm_fact_context_coverage"] = {"total_chunks": 1, "selected_chunks": 1, "complete": True}
@@ -77,7 +75,7 @@ def test_names_reach_neither_the_provider_nor_the_durable_cache(
     assert all(NAME not in path.read_text(encoding="utf-8") for path in tmp_path.rglob("*.json"))
     # The cache keys were already computed on the filtered text: they do not move.
     keys = {stage: key for key, _payload, stage in cached}
-    assert keys["facts"] == extraction._fact_chunk_cache_key(CONTEXT_WITH_NAME, "test-model", _fact_version())
+    assert keys["facts"] == extraction._fact_chunk_cache_key(CONTEXT_WITH_NAME, extraction.FACT_FINGERPRINT_MODEL, _fact_version())
 
 
 def _fact_version() -> str:

@@ -306,7 +306,6 @@ class _EmptyFactsClient:
 def _read_sale(bench: QueueBench, monkeypatch, *, duplicated: bool) -> AuctionSale:
     monkeypatch.setenv("LLM_ENABLED", "true")
     monkeypatch.setenv("INCREMENTAL_ENRICHMENT", "true")
-    monkeypatch.setenv("REPLICATE_MODEL", _EmptyFactsClient.model)
     monkeypatch.setattr(extract_structured, "PDF_TEXTS_DIR", bench.dirs["pdf-texts"])
     bench.publish(READABLE)
     if duplicated:

@@ -299,8 +299,6 @@ def test_configured_semantic_pass_is_opt_in() -> None:
 def test_configured_semantic_pass_uses_one_json_attempt(monkeypatch) -> None:
     class OneAttemptClient:
         model = "qwen/qwen3-7-plus"
-        fact_max_tokens = 1_024
-        max_retries = 2
 
         def generate_json(self, _system: str, _user: str):
             raise AssertionError("catalogue retrying method must not be used")

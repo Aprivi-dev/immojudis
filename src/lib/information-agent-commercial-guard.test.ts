@@ -99,7 +99,7 @@ describe("aucune mention commerciale dans le message de l'agent (cadrage juridiq
         addressOriginUrl: "https://www.licitor.com/annonce/1",
         automatedSearch: true,
         replyDisplay: "source_lawyer",
-        aiProvider: { id: "replicate", name: "Replicate", country: "États-Unis" },
+        aiProvider: { id: "anthropic", name: "Anthropic", country: "États-Unis" },
         privacyUrl: `${APP_URL}/privacy`,
         optOutUrl: `${APP_URL}/api/information-agent/opt-out?e=abc&t=def`,
       },

@@ -18,7 +18,6 @@ def _settings(*, authorized: bool) -> dict[str, object]:
         "llm_enabled": True,
         "llm_prompt_version": "test-prompt",
         "llm_fact_prompt_version": "test-fact-prompt",
-        "replicate_model": "test-model",
         "incremental_enrichment": False,
         "enable_encheres_publiques_benchmark": authorized,
         "encheres_publiques_access_authorized": authorized,

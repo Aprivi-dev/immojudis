@@ -52,9 +52,7 @@ def test_production_reads_with_the_v4_profile() -> None:
     assert PRODUCTION_PROFILE.system_prompt is reading.SYSTEM_PROMPT
     assert PRODUCTION_PROFILE.select_pages is select_pages
     assert PRODUCTION_PROFILE.rejects_quote is is_standard_clause
-    assert (PRODUCTION_PROFILE.max_points, PRODUCTION_PROFILE.prompt_chars, PRODUCTION_PROFILE.max_output_tokens) == (
-        18, 90_000, 4_000,
-    )
+    assert (PRODUCTION_PROFILE.max_points, PRODUCTION_PROFILE.prompt_chars) == (18, 90_000)
     documents = _long_dossier()
     assert build_reading_prompt(documents) == build_reading_prompt(documents, None, PRODUCTION_PROFILE)
     # One candidate is under trial (v5, tests/test_document_reading_v5.py): production still reads with v4.

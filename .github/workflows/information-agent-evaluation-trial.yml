@@ -6,7 +6,7 @@ name: Information Agent Evaluation Trial
 # repaierait sans nouvelle confirmation) : reprendre par un nouveau lancement avec reprise_run_id. Plafond dur
 # de 5 USD par lancement, vérifié avant et après chaque appel par le script
 # (services/data-pipeline/scripts/information_agent_evaluation_trial.py). Pilote d'abord (appels_max = 5), essai
-# complet ensuite (appels_max vide). Ne reçoit que les clés du modèle (Anthropic, Replicate, selon LLM_PROVIDER) :
+# complet ensuite (appels_max vide). Ne reçoit que la clé du modèle :
 # aucune clé Supabase, aucune écriture en base, aucun envoi d'email. Les sorties brutes sont publiées en artefact ;
 # les rejouer dans le banc : voir docs/runbooks/information-agent.md.
 on:
@@ -57,17 +57,9 @@ jobs:
       PYTHONUNBUFFERED: "1"
       # Mêmes réglages du modèle que .github/workflows/information-agent-evidence.yml (test de concordance).
       LLM_ENABLED: "true"
-      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
-      # Accord de sous-traitance avec Replicate (src/config.py) : variable de dépôt REPLICATE_DPA_SIGNED=true, à poser
-      # seulement une fois l'accord signé ; sans elle, le code refuse Replicate.
-      REPLICATE_DPA_SIGNED: ${{ vars.REPLICATE_DPA_SIGNED || 'false' }}
-      REPLICATE_MODEL: qwen/qwen3-7-plus
-      REPLICATE_MIN_INTERVAL_SECONDS: 11
-      REPLICATE_MAX_RETRIES: 0
-      # Sans effet ici : ce plafond horaire est tenu en base, et l'essai n'a pas accès à la base. Gardé pour la
-      # concordance avec le worker ; le plafond de l'essai est celui du script.
-      REPLICATE_MAX_CALLS_PER_HOUR: 60
-      # Plafond horaire des appels de texte à Claude (src/config.py, ANTHROPIC_MAX_CALLS_PER_HOUR).
+      # Plafond horaire des appels de texte à Claude (src/config.py, ANTHROPIC_MAX_CALLS_PER_HOUR). Sans effet ici : il
+      # est tenu en base, et l'essai n'a pas accès à la base. Gardé pour la concordance avec le worker ; le plafond de
+      # l'essai est celui du script.
       ANTHROPIC_MAX_CALLS_PER_HOUR: "120"
     steps:
       - name: Check confirmation and inputs
@@ -131,11 +123,7 @@ jobs:
 
       - name: Run the trial
         env:
-          # Jeton Replicate seulement pour le retour arrière (variable de dépôt LLM_PROVIDER=replicate) ; le code ne
-          # s'en sert qu'avec REPLICATE_DPA_SIGNED=true (accord de sous-traitance signé).
-          REPLICATE_API_TOKEN: ${{ vars.LLM_PROVIDER == 'replicate' && secrets.REPLICATE_API_TOKEN || '' }}
-          # Clé Anthropic seulement quand Claude lit (pas avec LLM_PROVIDER=replicate).
-          ANTHROPIC_API_KEY: ${{ vars.LLM_PROVIDER != 'replicate' && secrets.ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BUDGET_USD: ${{ inputs.budget_usd }}
           APPELS_MAX: ${{ inputs.appels_max }}
         run: |

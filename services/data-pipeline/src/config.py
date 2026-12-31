@@ -24,62 +24,26 @@ DOCLING_TEXTS_DIR = RAW_DIR / "docling_texts"
 LLM_EXTRACTIONS_DIR = PROCESSED_DIR / "llm_extractions"
 # Identifies the crawler honestly; never impersonate a browser.
 DEFAULT_USER_AGENT = "ImmojudisBot/1.0 (+https://immojudis.com/contact)"
-DEFAULT_REPLICATE_MODEL = "qwen/qwen3-7-plus"
 DEFAULT_LLM_PROMPT_VERSION = "auction_llm_v10_structured_display"
 DEFAULT_LLM_FACT_PROMPT_VERSION = "auction_facts_v1"
-DEFAULT_REPLICATE_WAIT_SECONDS = 60
-MAX_REPLICATE_WAIT_SECONDS = 60
-DEFAULT_REPLICATE_CANCEL_AFTER = "5m"
+# Modèle nommé dans les empreintes des faits : clés des morceaux et de l'entrée complète, manifeste comparé, révision des
+# tâches d'enrichissement. C'est une étiquette figée, celle du premier modèle lecteur, et non le modèle appelé : la
+# changer périmerait toutes les extractions déjà faites et les ferait repayer.
+FACT_FINGERPRINT_MODEL = "qwen/qwen3-7-plus"
 # Noms d'environnement que ``src.autonomous_runner`` pose pour le passage qu'il lance.
 AUTONOMOUS_RUN_ID_ENV = "PIPELINE_AUTONOMOUS_RUN_ID"
 CADASTRE_ENRICH_ENABLED_ENV = "CADASTRE_ENRICH_ENABLED"
 DPE_ENRICH_ENABLED_ENV = "DPE_ENRICH_ENABLED"
-REPLICATE_CANCEL_AFTER_ENV = "REPLICATE_CANCEL_AFTER"
 # Clé de l'API Anthropic : le lanceur autonome ne la transmet qu'aux passages qui appellent Claude
 # (src.autonomous_runner, ``llm_key_env``).
 ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
-# Fournisseur des appels de texte et d'image du pipeline (src.enrichment.llm_client.create_llm_client), seul réglage
-# du retour arrière : « replicate » rend le comportement d'avant le 22/11/2026. Lu de la même façon que le pied des
-# messages de l'agent (src/lib/information-agent-ai-provider.ts) : espaces retirés, minuscules, vide = défaut.
-LLM_PROVIDER_ENV = "LLM_PROVIDER"
+# Seul fournisseur des appels aux modèles, tel que le notent ``llm_usage_events``, la provenance des faits et le pied des
+# messages de l'agent (src/lib/information-agent-ai-provider.ts).
 ANTHROPIC_PROVIDER = "anthropic"
-REPLICATE_PROVIDER = "replicate"
-LLM_PROVIDERS = (ANTHROPIC_PROVIDER, REPLICATE_PROVIDER)
-DEFAULT_LLM_PROVIDER = ANTHROPIC_PROVIDER
 DEFAULT_ANTHROPIC_TEXT_MODEL = "claude-haiku-5-5"
 # Plafond horaire des appels de texte à Anthropic. Le compteur horaire est celui du fournisseur, partagé avec la
 # lecture des pièces par Claude (plafond 60, src.enrichment.anthropic_reader) : elle cède la place la première.
 DEFAULT_ANTHROPIC_MAX_CALLS_PER_HOUR = 120
-
-
-# Replicate ne reçoit aucune donnée sans accord de sous-traitance signé (art. 28 et 44 RGPD, audit du 07/12/2026) :
-# le retour arrière exige que le propriétaire, accord signé, pose cette variable à « true ». Absente par défaut.
-REPLICATE_DPA_SIGNED_ENV = "REPLICATE_DPA_SIGNED"
-REPLICATE_DPA_MISSING_MESSAGE = (
-    "Replicate refusé : aucun accord de sous-traitance signé avec Replicate (REPLICATE_DPA_SIGNED absent ou faux). "
-    "Garder LLM_PROVIDER=anthropic, ou signer l'accord puis poser REPLICATE_DPA_SIGNED=true."
-)
-
-
-def llm_provider() -> str:
-    """Fournisseur configuré (``LLM_PROVIDER``) ; une valeur hors de :data:`LLM_PROVIDERS` est rendue telle quelle."""
-    return (os.getenv(LLM_PROVIDER_ENV) or "").strip().lower() or DEFAULT_LLM_PROVIDER
-
-
-def replicate_dpa_signed() -> bool:
-    """L'accord de sous-traitance avec Replicate est déclaré signé (``REPLICATE_DPA_SIGNED`` vrai)."""
-    return env_flag(REPLICATE_DPA_SIGNED_ENV, False)
-
-
-def fact_fingerprint_model(settings: Mapping[str, object]) -> str:
-    """Modèle nommé dans les empreintes des faits : ``REPLICATE_MODEL``, quel que soit le fournisseur qui lit.
-
-    Clés des faits (morceaux, entrée complète, agrégat ancien), manifeste comparé et révision des tâches
-    d'enrichissement le portent. Comme ``FACT_FINGERPRINT_CHUNK_CHARS``, l'empreinte ne suit pas l'appel : passer de
-    Replicate à Claude (22/11/2026) ne périme aucune extraction déjà faite, seules les ventes nouvelles ou dont le
-    texte change sont lues par le nouveau fournisseur. Changer ``REPLICATE_MODEL`` les relance toutes, comme avant.
-    """
-    return str(settings.get("replicate_model") or "")
 
 
 class EncheresPubliquesAccessNotAuthorized(RuntimeError):
@@ -420,43 +384,15 @@ def load_settings() -> dict[str, str | float | None]:
         "dpe_max_results": max(1, int(os.getenv("DPE_MAX_RESULTS", "5"))),
         "dpe_timeout_seconds": float(os.getenv("DPE_TIMEOUT_SECONDS", "12")),
         "llm_enabled": env_flag("LLM_ENABLED", True),
-        "llm_provider": llm_provider(),
         "anthropic_text_model": (os.getenv("ANTHROPIC_TEXT_MODEL") or "").strip() or DEFAULT_ANTHROPIC_TEXT_MODEL,
         "anthropic_max_calls_per_hour": max(
             0, int(os.getenv("ANTHROPIC_MAX_CALLS_PER_HOUR", str(DEFAULT_ANTHROPIC_MAX_CALLS_PER_HOUR)))
         ),
-        "replicate_api_token": os.getenv("REPLICATE_API_TOKEN"),
-        "replicate_model": os.getenv("REPLICATE_MODEL", DEFAULT_REPLICATE_MODEL),
-        "replicate_temperature": float(os.getenv("REPLICATE_TEMPERATURE", "0.1")),
-        "replicate_max_tokens": int(os.getenv("REPLICATE_MAX_TOKENS", "512")),
-        "replicate_fact_max_tokens": max(512, int(os.getenv("REPLICATE_FACT_MAX_TOKENS", "4096"))),
-        "replicate_timeout_seconds": float(os.getenv("REPLICATE_TIMEOUT_SECONDS", "180")),
-        # Replicate's Prefer: wait header accepts at most 60 seconds. Keeping
-        # the bound here makes the effective setting explicit even before the
-        # HTTP client applies its own defensive clamp.
-        "replicate_wait_seconds": max(
-            1,
-            min(
-                MAX_REPLICATE_WAIT_SECONDS,
-                int(os.getenv("REPLICATE_WAIT_SECONDS", str(DEFAULT_REPLICATE_WAIT_SECONDS))),
-            ),
-        ),
-        "replicate_cancel_after": os.getenv(REPLICATE_CANCEL_AFTER_ENV, DEFAULT_REPLICATE_CANCEL_AFTER),
-        "replicate_max_retries": int(os.getenv("REPLICATE_MAX_RETRIES", "4")),
-        "replicate_max_calls_per_hour": max(
-            0, int(os.getenv("REPLICATE_MAX_CALLS_PER_HOUR", "60"))
-        ),
-        "replicate_retry_backoff_seconds": float(os.getenv("REPLICATE_RETRY_BACKOFF_SECONDS", "30")),
-        "replicate_retry_max_sleep_seconds": float(os.getenv("REPLICATE_RETRY_MAX_SLEEP_SECONDS", "60")),
-        # Replicate may limit prediction creation to 6/minute with burst 1.
-        # Space starts above 10 seconds so normal scans avoid provider 429s.
-        "replicate_min_interval_seconds": float(os.getenv("REPLICATE_MIN_INTERVAL_SECONDS", "11")),
         "pipeline_enrich_workers": max(1, int(os.getenv("PIPELINE_ENRICH_WORKERS", "2"))),
         # Extractions PDF/OCR en parallèle (CPU + RAM : on reste prudent pour ne
         # pas saturer la mémoire du runner avec plusieurs Docling/OCR simultanés).
         "pipeline_pdf_workers": max(1, int(os.getenv("PIPELINE_PDF_WORKERS", "2"))),
-        # Replicate rate-limit les prédictions concurrentes sur notre usage.
-        # On sépare donc le LLM des workers PDF pour éviter les boucles de 429.
+        # Appels au modèle séparés des workers PDF, pour éviter les refus de débit (429).
         "pipeline_llm_workers": max(1, int(os.getenv("PIPELINE_LLM_WORKERS", "1"))),
         "pipeline_pdf_max_targets": max(0, int(os.getenv("PIPELINE_PDF_MAX_TARGETS", "10"))),
         # 0 means every eligible sale collected by the scan is analysed in
@@ -471,7 +407,7 @@ def load_settings() -> dict[str, str | float | None]:
             1,
             min(10, int(os.getenv("INFORMATION_AGENT_EVIDENCE_BATCH_SIZE", "5"))),
         ),
-        # Porte des appels payants de vision (Replicate) sur les photos reçues : éteinte par défaut.
+        # Porte des appels payants de vision sur les photos reçues : éteinte par défaut.
         "information_agent_evidence_vision_enabled": env_flag("INFORMATION_AGENT_EVIDENCE_VISION_ENABLED", False),
         # OCR des pièces reçues des professionnels : allumé par défaut et indépendant de PDF_OCR_ENABLED, éteint
         # sur certains passages du catalogue pour tenir le budget. Sans lui, un document scanné ou un diagnostic
@@ -490,9 +426,6 @@ def load_settings() -> dict[str, str | float | None]:
             name.strip() for name in (os.getenv("DOCUMENT_VISION_FIELDS") or "").split(",") if name.strip()
         ),
         "anthropic_api_key": os.getenv(ANTHROPIC_API_KEY_ENV),
-        "replicate_thinking_budget": int(os.getenv("REPLICATE_THINKING_BUDGET", "0")),
-        "replicate_thinking_level": os.getenv("REPLICATE_THINKING_LEVEL", "low").lower(),
-        "replicate_dynamic_thinking": env_flag("REPLICATE_DYNAMIC_THINKING", False),
         "llm_prompt_version": os.getenv(
             "LLM_PROMPT_VERSION",
             DEFAULT_LLM_PROMPT_VERSION,

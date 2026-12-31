@@ -350,7 +350,7 @@ describe("pied du message, variante « structure »", () => {
     controllerAddress: "1 rue de la Paix, 33000 Bordeaux",
     contactEmail: "contact@immojudis.example",
     addressOrigin: "Origine.",
-    aiProvider: { name: "Replicate", country: "États-Unis" } as never,
+    aiProvider: { name: "Anthropic", country: "États-Unis" } as never,
     privacyUrl: "https://immojudis.example/privacy",
     optOutUrl: "https://immojudis.example/api/information-agent/opt-out",
     ...overrides,

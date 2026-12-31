@@ -65,7 +65,7 @@ def test_claude_readers_are_priced_with_their_published_rates() -> None:
     assert pipeline_usage.TOKEN_PRICES["claude-sonnet-5-5"][:2] == (Decimal("2"), Decimal("10"))
     # La réflexion est facturée en sortie : 1 000 jetons d'entrée et 3 000 de sortie de Haiku.
     cost, _ = pipeline_usage._prediction_cost(
-        "claude-haiku-5-5", {}, {"input_token_count": 1000, "output_token_count": 3000}
+        "claude-haiku-5-5", {"input_token_count": 1000, "output_token_count": 3000}
     )
     assert cost == Decimal("0.0016")
 
@@ -84,7 +84,7 @@ def test_haiku_is_never_reserved_above_its_lower_price_tier(monkeypatch: pytest.
 
 def test_a_haiku_request_over_100000_input_tokens_costs_the_higher_tier_on_the_whole_request() -> None:
     cost, _ = pipeline_usage._prediction_cost(
-        "claude-haiku-5-5", {}, {"input_token_count": 100_001, "output_token_count": 1_000}
+        "claude-haiku-5-5", {"input_token_count": 100_001, "output_token_count": 1_000}
     )
     # 100 001 × 0.50 + 1 000 × 2.50 par million.
     assert cost == Decimal("0.0525005")

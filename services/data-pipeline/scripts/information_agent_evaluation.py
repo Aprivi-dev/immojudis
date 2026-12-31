@@ -45,7 +45,7 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from src import information_agent_evidence as evidence  # noqa: E402
-from src.config import llm_provider  # noqa: E402
+from src.config import ANTHROPIC_PROVIDER  # noqa: E402
 from src.enrichment import llm_client  # noqa: E402
 from src.information_agent_semantic import (  # noqa: E402
     SEMANTIC_PROCESSOR_VERSION,
@@ -224,7 +224,7 @@ class FakeSupabase:
             return httpx.Response(200, json=[self.sale])
         if method == "GET" and path.endswith("/rest/v1/information_agent_messages"):
             # Le message envoyé nomme dans son pied le prestataire qui lit les réponses.
-            return httpx.Response(200, json=[{"metadata": {"ai_provider_id": llm_provider()}}])
+            return httpx.Response(200, json=[{"metadata": {"ai_provider_id": ANTHROPIC_PROVIDER}}])
         if method == "GET" and path.endswith("/rest/v1/information_agent_fact_candidates"):
             return self._existing_body_rows(params)
         if method == "POST" and path.endswith("/rest/v1/information_agent_fact_candidates"):
@@ -307,8 +307,6 @@ class StubModelClient:
     """Client de remplacement du worker : ``respond(clé de la pièce, système, utilisateur)`` rend la sortie."""
 
     model = "evaluation-stub"
-    fact_max_tokens = 1_024
-    max_retries = 0
 
     def __init__(self, respond: Callable[[str, str, str], Mapping[str, object]]) -> None:
         self._respond = respond
@@ -339,7 +337,7 @@ def run_case(
     """Fait lire chaque pièce du dossier par le vrai worker ; rend la table des candidats et l'état de l'IA.
 
     ``client`` : ``None`` désactive la lecture par l'IA (règles seules) ; sinon il remplace le client
-    Replicate (``create_llm_client``) et reçoit la clé de la pièce lue dans ``asset_key``.
+    du modèle (``create_llm_client``) et reçoit la clé de la pièce lue dans ``asset_key``.
     """
     fake = FakeSupabase(case, rules_entry)
     semantic: list[dict[str, Any]] = []

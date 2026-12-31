@@ -324,8 +324,7 @@ def publish_all(system: str, user: str) -> dict[str, object]:
     return {"publish": True, "reason_code": "clear_statement", "confidence": 0.9}
 
 
-def test_off_mode_or_closed_ai_reads_no_fact_and_calls_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_off_mode_or_closed_ai_reads_no_fact_and_calls_nothing() -> None:
     rest = FakeRest(mode="off")
     rest.add_fact("fact-1")
     assert run(rest, publish_all) == 0
@@ -337,8 +336,7 @@ def test_off_mode_or_closed_ai_reads_no_fact_and_calls_nothing(monkeypatch: pyte
 
 
 @pytest.mark.parametrize("mode", ["simulation", "auto"])
-def test_a_verdict_is_recorded_for_the_value_of_the_fact(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_a_verdict_is_recorded_for_the_value_of_the_fact(mode: str) -> None:
     rest = FakeRest(mode=mode)
     rest.add_fact("fact-1", value=54.5)
     assert run(rest, publish_all) == 1
@@ -358,10 +356,7 @@ def test_a_verdict_is_recorded_for_the_value_of_the_fact(monkeypatch: pytest.Mon
     ]
 
 
-def test_the_facts_are_chosen_by_the_database_with_the_current_prompt_and_the_limit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_the_facts_are_chosen_by_the_database_with_the_current_prompt_and_the_limit() -> None:
     rest = FakeRest()
     for index in range(4):
         rest.add_fact(f"fact-{index}")
@@ -372,9 +367,8 @@ def test_the_facts_are_chosen_by_the_database_with_the_current_prompt_and_the_li
 
 @pytest.mark.parametrize("value", ["54", "²", "５４", True, None])
 def test_a_value_that_is_not_a_number_from_the_database_is_never_judged(
-    monkeypatch: pytest.MonkeyPatch, value: object
+    value: object
 ) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact("fact-1", value=value)
     assert run(rest, publish_all) == 0
@@ -383,11 +377,10 @@ def test_a_value_that_is_not_a_number_from_the_database_is_never_judged(
 
 @pytest.mark.parametrize(("status", "attempts"), [("queued", 0), ("processing", 1), ("failed", 1), ("failed", 2)])
 def test_haiku_is_not_called_while_an_analysis_of_the_message_is_not_finished(
-    monkeypatch: pytest.MonkeyPatch, status: str, attempts: int
+    status: str, attempts: int
 ) -> None:
     # Une réponse « 62 m² » avec un PDF joint « Carrez 58,30 » encore à lire : ni appel ni verdict, le fait sera jugé
     # quand tout le message aura été lu.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact("fact-1")
     rest.add_fact("fact-2")
@@ -403,11 +396,10 @@ def test_haiku_is_not_called_while_an_analysis_of_the_message_is_not_finished(
     assert [call["p_fact_id"] for call in rest.recorded] == ["fact-2"]
 
 
-def test_only_a_message_read_in_full_lets_the_fact_be_judged(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_a_message_read_in_full_lets_the_fact_be_judged() -> None:
     # Remplace « une analyse finie ou en échec définitif ne retient pas le verdict » : depuis la décision du
     # 27/11/2026, un échec définitif retient le fait (pièce illisible, relecture humaine) ; seules des analyses
     # terminées avec une lecture complète laissent juger.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact("fact-1")
     rest.add_analysis("fact-1", "completed", 1, complete=True)
@@ -427,9 +419,8 @@ def test_only_a_message_read_in_full_lets_the_fact_be_judged(monkeypatch: pytest
     ],
 )
 def test_haiku_is_never_called_when_an_attachment_cannot_be_read_in_full(
-    monkeypatch: pytest.MonkeyPatch, status: str, attempts: int, complete: object
+    status: str, attempts: int, complete: object
 ) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact("fact-1")
     rest.add_analysis("fact-1", "completed", 1, complete=True)
@@ -445,10 +436,7 @@ def test_haiku_is_never_called_when_an_attachment_cannot_be_read_in_full(
     assert rest.recorded == []
 
 
-def test_a_reply_too_long_to_be_read_entirely_is_recorded_as_skipped_without_a_call(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_a_reply_too_long_to_be_read_entirely_is_recorded_as_skipped_without_a_call() -> None:
     rest = FakeRest()
     rest.body_text = "a" * MAX_ARBITER_TEXT_CHARS
     rest.add_fact("fact-1")
@@ -463,9 +451,8 @@ def test_a_reply_too_long_to_be_read_entirely_is_recorded_as_skipped_without_a_c
     assert (rest.recorded[0]["p_status"], rest.recorded[0]["p_error_code"]) == ("skipped", "ARBITER_TEXT_TOO_LONG")
 
 
-def test_a_missing_provider_records_no_verdict_and_fails_the_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_missing_provider_records_no_verdict_and_fails_the_pass() -> None:
     # Clé absente : aucun fait n'use ses essais ; la passe échoue, visible dans le workflow.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact("fact-1")
     with pytest.raises(ArbiterProviderUnavailable):
@@ -482,10 +469,9 @@ def test_a_missing_provider_records_no_verdict_and_fails_the_pass(monkeypatch: p
     assert rest.recorded == []
 
 
-def test_the_pass_stops_after_repeated_provider_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_pass_stops_after_repeated_provider_errors() -> None:
     # Plafond horaire, délai, 429 ou 5xx : après trois erreurs de suite, les faits suivants attendent la passe suivante
     # (chaque verdict « indisponible » est refait au plus 3 fois par la base).
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     for index in range(6):
         rest.add_fact(f"fact-{index}")
@@ -497,8 +483,7 @@ def test_the_pass_stops_after_repeated_provider_errors(monkeypatch: pytest.Monke
     assert [call["p_error_code"] for call in rest.recorded] == ["ARBITER_PROVIDER_ERROR"] * 3
 
 
-def test_another_provider_than_the_one_named_in_the_footer_is_never_called(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_another_provider_than_the_one_named_in_the_footer_is_never_called() -> None:
     rest = FakeRest()
     rest.footer_provider = "replicate"
     rest.add_fact("fact-1")
@@ -515,12 +500,9 @@ def test_another_provider_than_the_one_named_in_the_footer_is_never_called(monke
     assert rest.recorded[0]["p_error_code"] == "AI_PROVIDER_MISMATCH"
 
 
-def test_a_footer_without_a_recorded_provider_is_judged_by_the_current_provider(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_footer_without_a_recorded_provider_is_judged_by_the_current_provider() -> None:
     # Décision du propriétaire du 01/12/2026 : un message parti sans prestataire enregistré (avant le 22/11/2026) ne
     # bloque pas l'appel ; seul un prestataire enregistré et différent est refusé.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.footer_provider = None
     rest.add_fact("fact-1")
@@ -536,8 +518,7 @@ def test_a_footer_without_a_recorded_provider_is_judged_by_the_current_provider(
     assert rest.recorded[0]["p_error_code"] is None
 
 
-def test_an_invalid_model_output_is_recorded_as_such_never_as_publish(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_an_invalid_model_output_is_recorded_as_such_never_as_publish() -> None:
     rest = FakeRest()
     rest.add_fact("fact-1")
     assert run(rest, lambda system, user: {"publish": "oui", "reason_code": "clear_statement"}) == 1
@@ -636,8 +617,7 @@ def add_attachment(rest: FakeRest, fact_id: str, *, page_text: str = CAHIER_PAGE
     rest.tables["information_agent_fact_candidates"].append({"id": fact_id, "evidence_excerpt": citation})
 
 
-def test_an_occupancy_is_judged_and_recorded_by_its_text_value(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_an_occupancy_is_judged_and_recorded_by_its_text_value() -> None:
     rest = FakeRest()
     rest.add_fact("fact-1", value=None, fact_key="occupancy_status", value_text="vacant")
     prompts: list[str] = []
@@ -656,17 +636,15 @@ def test_an_occupancy_is_judged_and_recorded_by_its_text_value(monkeypatch: pyte
     [(None, "squatted"), (None, "unknown"), (None, None), (1, "vacant"), (None, 1)],
 )
 def test_an_occupancy_outside_the_closed_list_is_never_judged(
-    monkeypatch: pytest.MonkeyPatch, value: object, value_text: object
+    value: object, value_text: object
 ) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact("fact-1", value=value, fact_key="occupancy_status", value_text=value_text)
     assert run(rest, publish_all) == 0
     assert rest.recorded == []
 
 
-def test_a_starting_price_is_judged_with_the_record_and_the_caution_rules(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_a_starting_price_is_judged_with_the_record_and_the_caution_rules() -> None:
     rest = FakeRest()
     rest.body_text = "La mise à prix est fixée à 95 000 euros."
     rest.add_fact("fact-1", value=95000, fact_key="starting_price_eur")
@@ -686,8 +664,7 @@ def test_a_starting_price_is_judged_with_the_record_and_the_caution_rules(monkey
     assert rest.recorded[0]["p_value"] == 95000 and rest.recorded[0]["p_value_text"] is None
 
 
-def test_a_fact_of_an_attachment_is_judged_on_its_page_and_citation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+def test_a_fact_of_an_attachment_is_judged_on_its_page_and_citation() -> None:
     rest = FakeRest()
     rest.body_text = "Veuillez trouver ci-joint le cahier des conditions de vente."
     rest.add_fact(
@@ -743,9 +720,8 @@ def test_a_fact_of_an_attachment_is_judged_on_its_page_and_citation(monkeypatch:
     ],
 )
 def test_a_fact_of_an_attachment_without_a_readable_page_is_never_sent(
-    monkeypatch: pytest.MonkeyPatch, change: Any, code: str
+    change: Any, code: str
 ) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact(
         "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",
@@ -764,12 +740,9 @@ def test_a_fact_of_an_attachment_without_a_readable_page_is_never_sent(
     assert (rest.recorded[0]["p_status"], rest.recorded[0]["p_error_code"]) == ("skipped", code)
 
 
-def test_the_page_of_an_attachment_of_an_excluded_sale_is_neither_read_nor_judged(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_page_of_an_attachment_of_an_excluded_sale_is_neither_read_nor_judged() -> None:
     # Exclusion arrivée après la sélection en base : ni page lue, ni appel, ni verdict ; le corps d'un autre message
     # reste jugé.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact(
         "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",
@@ -789,9 +762,8 @@ def test_the_page_of_an_attachment_of_an_excluded_sale_is_neither_read_nor_judge
     assert [verdict["p_fact_id"] for verdict in rest.recorded] == ["fact-2"]
 
 
-def test_no_fact_of_an_opposed_professional_is_judged(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_no_fact_of_an_opposed_professional_is_judged() -> None:
     # Opposition arrivée après la sélection en base : ni appel ni verdict, pour un fait du corps comme d'une pièce.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact(
         "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",
@@ -868,10 +840,9 @@ def _attachment_beyond_the_stored_text(
     return content
 
 
-def test_a_page_beyond_the_stored_text_is_read_again_from_the_piece(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_page_beyond_the_stored_text_is_read_again_from_the_piece() -> None:
     # Un long cahier (environ 500 000 caractères) : la page source n'est pas dans le texte conservé. L'arbitre la relit
     # dans le PDF du bucket privé, comme le worker à la reprise, avec la même expurgation ; rien n'est écrit.
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact(
         "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",
@@ -909,9 +880,8 @@ def test_a_page_beyond_the_stored_text_is_read_again_from_the_piece(monkeypatch:
     ],
 )
 def test_a_page_read_again_from_the_piece_keeps_the_guards(
-    monkeypatch: pytest.MonkeyPatch, page_text: str, options: dict[str, Any], code: str
+    page_text: str, options: dict[str, Any], code: str
 ) -> None:
-    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
     rest = FakeRest()
     rest.add_fact(
         "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",

@@ -1,6 +1,6 @@
 """Cooperative task-local deadlines for LLM enrichment work.
 
-The queue worker shares a Replicate client between sequential enrichment jobs.
+The queue worker shares one client between sequential enrichment jobs.
 Keeping the cutoff in a context variable prevents one job's deadline from
 leaking into the next job while allowing every provider operation in the
 current task to observe the same monotonic boundary.
@@ -49,7 +49,7 @@ def llm_task_deadline_scope(deadline: float | None, *, require_answer_time: bool
     """Install an absolute monotonic deadline for the current LLM task.
 
     ``require_answer_time`` is for a deadline that ends a whole pass of many predictions (the queue worker):
-    a prediction is then not started when too little time is left to read its answer, because Replicate
+    a prediction is then not started when too little time is left to read its answer, because the provider
     would compute and bill it for nothing. A scope that is the budget of ONE call (the document reading's
     90 s, the information agent's 25 s) must not ask for it: its call starts with the whole budget and would
     be refused every time (production, 09-10/11/2026: no document reading completed).

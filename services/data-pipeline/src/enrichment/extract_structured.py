@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from src.config import LLM_EXTRACTIONS_DIR, PDF_TEXTS_DIR, fact_fingerprint_model, load_settings
+from src.config import FACT_FINGERPRINT_MODEL, LLM_EXTRACTIONS_DIR, PDF_TEXTS_DIR, load_settings
 from src.document_reading_exclusions import ReadingExclusionsUnreadable, is_reading_refused
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
 from src.enrichment.display_evidence import verify_display_claims
@@ -29,7 +29,6 @@ from src.enrichment.extraction_grounding import (
 )
 from src.enrichment.llm_client import (
     LLMProviderOutputRefused,
-    ReplicateClient,
     create_llm_client,
     repair_json_payload,
 )
@@ -471,7 +470,7 @@ class LLMEnrichmentDeferred(PipelineBudgetExhausted):
 
 def enrich_sale_with_llm(
     sale: AuctionSale,
-    client: ReplicateClient | AnthropicTextClient | None = None,
+    client: AnthropicTextClient | None = None,
     output_dir: Path = LLM_EXTRACTIONS_DIR,
 ) -> LLMEnrichmentStats:
     stats = LLMEnrichmentStats()
@@ -518,15 +517,14 @@ def enrich_sale_with_llm(
         return stats
 
     client = client or create_llm_client()
-    from src.enrichment.anthropic_reader import AnthropicTextClient, catalogue_fact_effort_for
+    from src.enrichment.anthropic_reader import catalogue_fact_effort_for
 
-    if isinstance(client, AnthropicTextClient):
-        # Effort propre à cette lecture (« high » pour Haiku). Le client est celui de la passe des faits (``main``,
-        # ``queued_runner``) ; l'agent d'information crée le sien et garde « xhigh », la lecture des pièces règle le sien.
-        client.effort = catalogue_fact_effort_for(client.model)
-    # Le modèle des empreintes, pas celui du client : changer de fournisseur ne relance aucune extraction. Le cache
+    # Effort propre à cette lecture (« high » pour Haiku). Le client est celui de la passe des faits (``main``,
+    # ``queued_runner``) ; l'agent d'information crée le sien et garde « xhigh », la lecture des pièces règle le sien.
+    client.effort = catalogue_fact_effort_for(getattr(client, "model", ""))
+    # Le modèle des empreintes, pas celui du client : changer de modèle lecteur ne relance aucune extraction. Le cache
     # durable note, lui, le modèle qui a vraiment lu.
-    model_name = fact_fingerprint_model(settings)
+    model_name = FACT_FINGERPRINT_MODEL
     reader_model = str(getattr(client, "model", "") or model_name)
     prompt_version = str(settings["llm_prompt_version"])
     incremental = bool(settings.get("incremental_enrichment"))
@@ -838,7 +836,7 @@ def has_current_fact_analysis(
             raw_payload["llm_fact_context_coverage"] = previous_context_coverage
     if not contexts or (sale.documents and not (raw_payload.get("document_analysis") or {}).get("documents_extracted")):
         return False
-    model = fact_fingerprint_model(settings)
+    model = FACT_FINGERPRINT_MODEL
     prompt_version = str(settings.get("llm_fact_prompt_version") or settings.get("llm_prompt_version") or "")
     expected = _fact_input_cache_key("\n\n".join(contexts), model, prompt_version)
     if expected == input_key and not raw_payload.get("source_content_changed"):
@@ -1552,7 +1550,7 @@ def _fact_context_manifest(
     manifest: dict[str, Any] = {
         "source_fingerprint": source_fingerprint,
         "document_identity": _document_identity_key(sale.documents),
-        "model": model or fact_fingerprint_model(load_settings()),
+        "model": model or FACT_FINGERPRINT_MODEL,
         "fact_prompt_version": fact_prompt_version or str(
             load_settings().get("llm_fact_prompt_version")
             or load_settings().get("llm_prompt_version")
@@ -1744,11 +1742,7 @@ def _manifest_matches_current(
     settings = load_settings() if settings is None else settings
     if not isinstance(settings, dict):
         return False
-    current_model = fact_fingerprint_model(settings)
-    manifest_model = manifest.get("model")
-    if manifest_model != current_model and not (
-        current_model == "qwen/qwen3-7-plus" and manifest_model == PINNED_MODEL
-    ):
+    if manifest.get("model") not in (FACT_FINGERPRINT_MODEL, PINNED_MODEL):
         return False
     current_fact_prompt_version = str(
         settings.get("llm_fact_prompt_version") or settings.get("llm_prompt_version") or ""

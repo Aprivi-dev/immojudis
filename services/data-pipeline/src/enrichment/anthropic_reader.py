@@ -4,14 +4,14 @@ Deux usages, un seul chemin d'appel (:class:`_AnthropicCaller`) :
 
 - :class:`AnthropicDocumentReader` lit un extrait PDF des pièces : un document PDF (bloc ``document`` en base64,
   placé avant le texte) et une réponse JSON contrainte par un schéma (``output_config.format``) ;
-- :class:`AnthropicTextClient` sert les appels de texte et d'image du pipeline quand ``LLM_PROVIDER`` vaut
-  ``anthropic`` (``src.enrichment.llm_client.create_llm_client``), derrière la même interface ``generate_json*`` que
-  le client Replicate. Leurs prompts décrivent le JSON attendu et leurs appelants le vérifient : aucun n'a de schéma.
+- :class:`AnthropicTextClient` sert les appels de texte et d'image du pipeline
+  (``src.enrichment.llm_client.create_llm_client``). Leurs prompts décrivent le JSON attendu et leurs appelants le
+  vérifient : aucun n'a de schéma.
 
 Règles d'appel des modèles Claude 5.5 : réflexion adaptative, ``effort`` explicite ; ni ``temperature``, ``top_p``,
 ``top_k``, ``budget_tokens`` ni préremplissage (erreur 400). ``stop_reason`` est lu avant la réponse.
 
-Budget, le même que celui des appels Replicate, réservé avant l'envoi et dans cet ordre :
+Budget réservé avant l'envoi et dans cet ordre :
 
 1. plafond d'entrée calculé, sans appel (:func:`input_token_ceiling` : pages × ``TOKENS_PER_PAGE`` plus le texte) ;
    le PDF n'est envoyé qu'une fois. Un texte dont ce plafond (un octet UTF-8 pour un jeton) dépasse le palier bas du
@@ -26,8 +26,8 @@ Budget, le même que celui des appels Replicate, réservé avant l'envoi et dans
    ``max_tokens``, le plafond de sortie réservé).
 
 Aucune nouvelle tentative sur une erreur : le client du SDK est créé avec ``max_retries=0`` et un appel à l'issue
-incertaine reste noté « ambiguous » avec ses plafonds, comme pour Replicate, pour ne jamais payer deux fois la même
-lecture. Seul ``generate_json`` redemande une fois une réponse qui n'est pas du JSON, comme le client Replicate.
+incertaine reste noté « ambiguous » avec ses plafonds, pour ne jamais payer deux fois la même
+lecture. Seul ``generate_json`` redemande une fois une réponse qui n'est pas du JSON.
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ DEFAULT_MAX_TOKENS = 16_000
 DEFAULT_MAX_CALLS_PER_HOUR = 60
 DEFAULT_TIMEOUT_SECONDS = 300.0
 # Dans une passe bornée de bout en bout (file d'enrichissement, ``require_answer_time``), un appel ne part que s'il
-# reste ce temps pour lire sa réponse : la même marge que pour Replicate (60 s d'attente et 30 s de lecture).
+# reste ce temps pour lire sa réponse.
 ANSWER_TIME_SECONDS = 90.0
 # Jetons d'entrée d'une page de PDF : texte (1 500 à 3 000 selon la documentation) et image (1 568 au plus).
 TOKENS_PER_PAGE = 4_600
@@ -250,7 +250,7 @@ class _AnthropicCaller:
         """Une réponse reçue : ses jetons facturés remplacent les plafonds de la réservation."""
         counts = _usage_counts(message)
         metrics = {"input_token_count": counts[0], "output_token_count": counts[1]} if counts else {}
-        cost, _ = _prediction_cost(self.model, {}, dict(metrics)) if counts else (None, None)
+        cost, _ = _prediction_cost(self.model, metrics) if counts else (None, None)
         self.usage.append(ReaderCall(status == "succeeded", *(counts or (None, None)), cost))
         ledger = ledger_token_counts(self.model, *counts) if counts else (None, None)
         message_id = getattr(message, "id", None)
@@ -438,11 +438,11 @@ def _image_block(image: str) -> dict[str, Any]:
 
 @dataclass
 class AnthropicTextClient(_AnthropicCaller):
-    """Client des appels de texte et d'image quand ``LLM_PROVIDER`` vaut ``anthropic``.
+    """Client des appels de texte et d'image du pipeline.
 
-    Sans clé, il est créé mais indisponible (``is_available``), comme le client Replicate sans jeton : une passe dont
-    tout est déjà en cache n'en a pas besoin. Ses prompts sont ceux qu'écrivent les appelants, filtrés par eux
-    (noms des personnes physiques), sans rien de plus : la même entrée que pour Replicate.
+    Sans clé, il est créé mais indisponible (``is_available``) : une passe dont tout est déjà en cache n'en a pas
+    besoin. Ses prompts sont ceux qu'écrivent les appelants, filtrés par eux (noms des personnes physiques), sans rien
+    de plus.
     """
 
     # Vide : l'effort du modèle (``effort_for``). Seules la lecture des faits du catalogue
@@ -455,8 +455,8 @@ class AnthropicTextClient(_AnthropicCaller):
     invalid_json_message = TEXT_INVALID_JSON_MESSAGE
 
     def _refused(self, request_kind: str) -> Exception:
-        # Même suite que le refus de Replicate : la tâche de faits est annulée pour relecture, sans nouvel appel.
-        return LLMProviderOutputRefused(request_kind=request_kind, provider="Anthropic")
+        # La tâche de faits est annulée pour relecture, sans nouvel appel.
+        return LLMProviderOutputRefused(request_kind=request_kind)
 
     def is_available(self) -> bool:
         return bool(self.client is not None and self.model)
@@ -468,7 +468,7 @@ class AnthropicTextClient(_AnthropicCaller):
         *,
         _allow_json_retry: bool = True,
     ) -> dict[str, Any]:
-        """Un appel ; une seconde, avec une consigne de format, si la réponse n'est pas du JSON (comme Replicate)."""
+        """Un appel ; une seconde, avec une consigne de format, si la réponse n'est pas du JSON."""
         attempts = 2 if _allow_json_retry else 1
         prompt = f"{user_prompt}{JSON_FINAL_REMINDER}"
         for attempt in range(1, attempts + 1):

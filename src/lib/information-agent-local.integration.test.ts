@@ -1089,7 +1089,6 @@ async function runLocalEvidenceWorker(): Promise<{
       INFORMATION_AGENT_EVIDENCE_SEMANTIC_ENABLED: "false",
       INFORMATION_AGENT_EVIDENCE_VISION_ENABLED: "false",
       LLM_ENABLED: "false",
-      REPLICATE_API_TOKEN: "",
       PYTHONPATH: [serviceRoot, process.env.PYTHONPATH].filter(Boolean).join(pathSeparator),
     },
     stdio: ["ignore", "pipe", "pipe"],

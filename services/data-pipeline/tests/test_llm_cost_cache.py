@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from src.config import load_settings
+from src.config import FACT_FINGERPRINT_MODEL, load_settings
 from src.enrichment import extract_structured as extraction
 from src.enrichment.extract_structured import LLMEnrichmentDeferred, enrich_sale_with_llm
 from src.models import AuctionSale
@@ -198,7 +198,7 @@ def test_provider_fact_failure_is_not_memoized(
     class ProviderFailureClient(FakeClient):
         def generate_json(self, system_prompt: str, user_prompt: str) -> dict[str, object]:
             self.calls.append((system_prompt, user_prompt))
-            raise RuntimeError("Replicate prediction failed")
+            raise RuntimeError("provider request failed")
 
     stats = enrich_sale_with_llm(
         _sale(),
@@ -231,7 +231,6 @@ def test_durable_empty_fact_result_is_reused_without_provider_call(
 
 
 def _document_sale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AuctionSale:
-    monkeypatch.setenv("REPLICATE_MODEL", "test-model")
     monkeypatch.setenv("LLM_FACT_PROMPT_VERSION", "facts-test")
     monkeypatch.setattr(extraction, "PDF_TEXTS_DIR", tmp_path)
     sale = AuctionSale(
@@ -273,13 +272,13 @@ def _document_sale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AuctionSa
     settings = load_settings()
     sale.raw_payload["llm_fact_input_key"] = extraction._fact_input_cache_key(
         "\n\n".join(contexts),
-        str(settings["replicate_model"]),
+        FACT_FINGERPRINT_MODEL,
         str(settings["llm_fact_prompt_version"]),
     )
     sale.raw_payload["llm_fact_coverage"] = {"complete": True}
     sale.raw_payload["llm_fact_context_manifest"] = extraction._fact_context_manifest(
         sale,
-        model=str(settings["replicate_model"]),
+        model=FACT_FINGERPRINT_MODEL,
         fact_prompt_version=str(settings["llm_fact_prompt_version"]),
     )
     return sale
@@ -310,7 +309,7 @@ def test_fact_manifest_rejects_changed_evidence_or_versions(
         payload[0]["text"] = "Surface documentée modifiée."
         pdf_path.write_text(json.dumps(payload), encoding="utf-8")
     elif mutation == "model":
-        monkeypatch.setenv("REPLICATE_MODEL", "different-model")
+        monkeypatch.setattr(extraction, "FACT_FINGERPRINT_MODEL", "different-model")
     elif mutation == "fact_prompt":
         monkeypatch.setenv("LLM_FACT_PROMPT_VERSION", "facts-next")
     elif mutation == "manifest_document_sha_without_cache":
@@ -378,7 +377,6 @@ def test_qwen_rollout_reuses_unchanged_qwen2_facts(
         "\n\n".join(contexts), PINNED_MODEL, "facts-test"
     )
     sale.raw_payload["llm_fact_context_manifest"]["model"] = PINNED_MODEL
-    monkeypatch.setenv("REPLICATE_MODEL", "qwen/qwen3-7-plus")
 
     assert extraction.has_current_fact_analysis(sale) is True
     sale.raw_payload["source_checks"]["https://example.test/merged"]["evidence_fingerprint"] = "changed"
