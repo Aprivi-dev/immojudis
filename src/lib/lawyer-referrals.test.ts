@@ -516,6 +516,15 @@ describe("lawyer referrals", () => {
     ["non parti", { lawyer_email_delivery: { status: "skipped", detail: "clé absente" } }],
     ["en cours", { lawyer_email_delivery: { status: "pending", lawyer_id: LAWYER_ID } }],
     ["parti à un autre avocat", { lawyer_email_delivery: { status: "sent", lawyer_id: "autre" } }],
+    [
+      "en cours après un premier avocat",
+      {
+        lawyer_email_delivery: { status: "pending", lawyer_id: LAWYER_ID },
+        previous_lawyer_deliveries: [
+          { status: "sent", lawyer_id: "premier-avocat", sent_at: "2026-06-01T10:00:00.000Z" },
+        ],
+      },
+    ],
   ])("n'annonce pas la transmission quand l'email à l'avocat est %s", async (_label, metadata) => {
     const auth = fakeReferralListAuth(metadata);
     serverFrom.mockImplementation((table: string) =>
@@ -534,7 +543,9 @@ describe("lawyer referrals", () => {
       sentAt: null,
     });
     // L'issue technique de l'envoi reste côté serveur.
-    expect(JSON.stringify(response)).not.toMatch(/timeout|clé absente|lawyer_email_delivery/);
+    expect(JSON.stringify(response)).not.toMatch(
+      /timeout|clé absente|lawyer_email_delivery|previous_lawyer|premier-avocat/,
+    );
   });
 
   it("tient pour transmise une demande antérieure aux traces d'envoi", async () => {

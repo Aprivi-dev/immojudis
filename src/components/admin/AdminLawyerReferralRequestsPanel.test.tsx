@@ -73,6 +73,7 @@ function referral(overrides: Partial<AdminLawyerReferralSummary> = {}): AdminLaw
     maxBidEur: null,
     adminNotes: null,
     emailDelivery: null,
+    previousDeliveries: [],
     assignedAt: null,
     sentAt: null,
     respondedAt: null,
@@ -122,6 +123,21 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     await open(referral({ matchingStatus }));
     expect(screen.getByText(label)).toBeTruthy();
     expect(screen.queryByText(matchingStatus)).toBeNull();
+  });
+
+  it("nomme les avocats à qui la demande a été transmise auparavant", async () => {
+    await open(
+      referral({
+        previousDeliveries: [
+          { lawyerName: "Me Précédent", sentAt: "2026-06-02T08:00:00.000Z" },
+          { lawyerName: null, sentAt: "2026-06-03T08:00:00.000Z" },
+        ],
+      }),
+    );
+    expect(screen.getByText(/^Transmise auparavant à Me Précédent le .*2026/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Transmise auparavant à un avocat dont la fiche n'existe plus le /),
+    ).toBeTruthy();
   });
 
   it("dit que la note reste interne", async () => {

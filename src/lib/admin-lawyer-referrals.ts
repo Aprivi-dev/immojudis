@@ -24,9 +24,12 @@ import { resolveSaleBarAssociation } from "@/lib/sale-lawyer-bar";
 import { contactMethodLabel } from "@/lib/lawyer-contact-method";
 import {
   OPEN_LAWYER_REFERRAL_STATUSES,
+  lawyerEmailSent,
   readLawyerEmailTrace,
+  readPreviousLawyerDeliveries,
   sendsLawyerReferralEmail,
   type LawyerEmailTrace,
+  type PreviousLawyerDelivery,
 } from "@/lib/lawyer-referral-delivery";
 import type { AdminPageQuery } from "@/lib/admin-page-query";
 import { ADMIN_PAGE_SIZE, adminPageMeta, type AdminPageMeta } from "@/lib/admin-pagination";
@@ -140,6 +143,8 @@ export type AdminLawyerReferralSummary = {
   maxBidEur: number | null;
   adminNotes: string | null;
   emailDelivery: AdminLawyerReferralEmailDelivery | null;
+  /** Envois aux avocats précédents ; `lawyerName` est `null` si la fiche n'existe plus. */
+  previousDeliveries: Array<{ lawyerName: string | null; sentAt: string }>;
   assignedAt: string | null;
   sentAt: string | null;
   respondedAt: string | null;
@@ -187,18 +192,13 @@ export async function listAdminLawyerReferralRequests(
   if (requestError) throw requestError;
   if (openCountError) throw openCountError;
 
-  const requestedLawyerIds = (requestRows ?? [])
-    .map((request) => request.requested_lawyer_id)
-    .filter(Boolean) as string[];
   const lawyerById = await getReferencedLawyersById([
-    ...requestedLawyerIds,
+    ...(requestRows ?? []).flatMap(referralLawyerIds),
     ...lawyerOptions.map((lawyer) => lawyer.id),
   ]);
 
   const requests = await Promise.all(
-    (requestRows ?? []).map((request) =>
-      referralRequestToSummary(request, lawyerById.get(request.requested_lawyer_id ?? "") ?? null),
-    ),
+    (requestRows ?? []).map((request) => referralRequestToSummary(request, lawyerById)),
   );
 
   const total = count ?? requestRows?.length ?? 0;
@@ -247,14 +247,9 @@ export async function updateAdminLawyerReferralRequest({
     requestRow = await recordLawyerReferralEmailDelivery(data, delivery);
   }
 
-  const lawyerById = await getReferencedLawyersById(
-    requestRow.requested_lawyer_id ? [requestRow.requested_lawyer_id] : [],
-  );
+  const lawyerById = await getReferencedLawyersById(referralLawyerIds(requestRow));
   return {
-    request: await referralRequestToSummary(
-      requestRow,
-      lawyerById.get(requestRow.requested_lawyer_id ?? "") ?? null,
-    ),
+    request: await referralRequestToSummary(requestRow, lawyerById),
     emailDelivery: sendsEmail ? referralEmailDelivery(requestRow.metadata) : null,
   };
 }
@@ -282,6 +277,26 @@ function referralUpdateEffect(
       existing,
       request: { status: input.status, requested_lawyer_id: assignedLawyerId },
     }),
+  };
+}
+
+/** Envoi abouti à l'avocat assigné, à garder quand la demande passe à un autre ; `null` sans trace `sent`. */
+function completedDelivery({
+  requested_lawyer_id: lawyerId,
+  sent_at: sentAt,
+  metadata,
+}: LawyerReferralEmailDeliveryState): PreviousLawyerDelivery | null {
+  const trace = readLawyerEmailTrace(metadata);
+  if (!trace || !lawyerId || !sentAt || !lawyerEmailSent({ lawyerId, sentAt, trace })) return null;
+  return { status: "sent", lawyer_id: lawyerId, sent_at: sentAt };
+}
+
+function withPreviousDelivery(metadata: unknown, delivery: PreviousLawyerDelivery | null) {
+  return {
+    ...asRecord(metadata),
+    ...(delivery
+      ? { previous_lawyer_deliveries: [...readPreviousLawyerDeliveries(metadata), delivery] }
+      : {}),
   };
 }
 
@@ -326,7 +341,10 @@ export function adminLawyerReferralUpdatePayload({
     responded_at:
       input.status === "responded" && !existing.responded_at ? timestamp : existing.responded_at,
     metadata: asJson({
-      ...asRecord(existing.metadata),
+      ...withPreviousDelivery(
+        existing.metadata,
+        assignmentChanged ? completedDelivery(existing) : null,
+      ),
       // Même écriture que le statut : un envoi interrompu reste « à envoyer », et la trace d'un autre
       // avocat ne vaut pas pour le nouveau. Sans envoi demandé, l'email au nouvel avocat n'est pas parti.
       ...(sendsEmail || assignmentChanged
@@ -544,35 +562,62 @@ async function dispatchReferencedLawyerEmail({
 }
 
 /**
- * Enregistre l'issue de l'envoi et rend la demande à jour. Un envoi réussi s'écrit toujours pour
- * l'avocat encore assigné ; une autre issue seulement si aucun autre essai n'a pris le relais.
+ * Ce que l'issue d'un envoi change à la demande telle qu'elle est en base ; `null` : rien. Un envoi réussi
+ * s'écrit toujours : trace de l'avocat encore assigné, ou envoi précédent s'il a été remplacé. Une autre issue
+ * ne s'écrit que si aucun autre essai n'a pris le relais.
  */
+function deliveryOutcomeUpdate(
+  current: LawyerReferralRow,
+  delivery: AdminLawyerReferralEmailDelivery,
+  sentAt: string,
+): LawyerReferralUpdate | null {
+  const sent = delivery.status === "sent";
+  if (current.requested_lawyer_id !== delivery.lawyer_id) {
+    if (!sent || !delivery.lawyer_id) return null;
+    return {
+      metadata: asJson(
+        withPreviousDelivery(current.metadata, {
+          status: "sent",
+          lawyer_id: delivery.lawyer_id,
+          sent_at: sentAt,
+        }),
+      ),
+    };
+  }
+  const trace = referralEmailDelivery(current.metadata);
+  const sameAttempt = trace?.status === "pending" && trace.attemptedAt === delivery.attemptedAt;
+  if (!sent && !sameAttempt) return null;
+  return {
+    metadata: asJson({ ...asRecord(current.metadata), lawyer_email_delivery: delivery }),
+    ...(sent ? { sent_at: sentAt } : {}),
+  };
+}
+
+/** Écritures tentées quand la demande change pendant l'envoi : chacune repart de la version relue. */
+const DELIVERY_RECORD_ATTEMPTS = 3;
+
+/** Enregistre l'issue de l'envoi et rend la demande à jour. */
 async function recordLawyerReferralEmailDelivery(
   request: LawyerReferralRow,
   delivery: AdminLawyerReferralEmailDelivery,
 ): Promise<LawyerReferralRow> {
-  let update = supabaseAdmin
-    .from("lawyer_referral_requests")
-    .update({
-      metadata: asJson({
-        ...asRecord(request.metadata),
-        lawyer_email_delivery: delivery,
-      }),
-      ...(delivery.status === "sent" ? { sent_at: new Date().toISOString() } : {}),
-    })
-    .eq("id", request.id);
-  update = delivery.lawyer_id
-    ? update.eq("requested_lawyer_id", delivery.lawyer_id)
-    : update.is("requested_lawyer_id", null);
-  if (delivery.status !== "sent") {
-    update = update
-      .eq("metadata->lawyer_email_delivery->>status", "pending")
-      .eq("metadata->lawyer_email_delivery->>attemptedAt", delivery.attemptedAt);
+  const sentAt = new Date().toISOString();
+  let current = request;
+  for (let attempt = 0; attempt < DELIVERY_RECORD_ATTEMPTS; attempt += 1) {
+    const changes = deliveryOutcomeUpdate(current, delivery, sentAt);
+    if (!changes) return current;
+    const { data, error } = await supabaseAdmin
+      .from("lawyer_referral_requests")
+      .update(changes)
+      .eq("id", request.id)
+      .eq("updated_at", current.updated_at)
+      .select("*")
+      .maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+    current = await getReferralRequest(request.id);
   }
-  const { data, error } = await update.select("*").maybeSingle();
-
-  if (error) throw error;
-  return data ?? getReferralRequest(request.id);
+  throw referralChangedError();
 }
 
 async function getReferencedLawyerEmailTarget(
@@ -678,9 +723,17 @@ async function referralSaleBar(request: LawyerReferralRow): Promise<string | nul
   }
 }
 
+/** Avocats à nommer pour cette demande : l'assigné et ceux à qui elle a été transmise avant lui. */
+function referralLawyerIds(request: LawyerReferralRow): string[] {
+  return [
+    ...(request.requested_lawyer_id ? [request.requested_lawyer_id] : []),
+    ...readPreviousLawyerDeliveries(request.metadata).map((delivery) => delivery.lawyer_id),
+  ];
+}
+
 async function referralRequestToSummary(
   request: LawyerReferralRow,
-  requestedLawyer: AdminLawyerReferralLawyerOption | null,
+  lawyerById: Map<string, AdminLawyerReferralLawyerOption>,
 ): Promise<AdminLawyerReferralSummary> {
   const sale = asRecord(request.sale_snapshot);
   const saleBar = await referralSaleBar(request);
@@ -690,7 +743,7 @@ async function referralRequestToSummary(
     status: request.status as AdminLawyerReferralSummary["status"],
     matchingStatus: request.matching_status as LawyerReferralMatchingStatus,
     requestedLawyerId: request.requested_lawyer_id,
-    requestedLawyer,
+    requestedLawyer: lawyerById.get(request.requested_lawyer_id ?? "") ?? null,
     requesterEmail: request.requester_email,
     requesterId: request.requester_id,
     saleId: request.sale_id,
@@ -714,6 +767,10 @@ async function referralRequestToSummary(
     maxBidEur: request.max_bid_eur,
     adminNotes: request.admin_notes,
     emailDelivery: referralEmailDelivery(request.metadata),
+    previousDeliveries: readPreviousLawyerDeliveries(request.metadata).map((delivery) => ({
+      lawyerName: lawyerById.get(delivery.lawyer_id)?.displayName ?? null,
+      sentAt: delivery.sent_at,
+    })),
     assignedAt: request.assigned_at,
     sentAt: request.sent_at,
     respondedAt: request.responded_at,
