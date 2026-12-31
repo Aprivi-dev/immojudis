@@ -8,7 +8,9 @@ set local lock_timeout = '5s';
 -- abonnement à une fois par carte bancaire. L'abonnement se souscrit sans essai : plus rien ne les lit.
 -- Accès, abonnements, paiements et prolongations accordées par un administrateur : inchangés.
 --
--- ORDRE : après le code qui n'appelle plus claim_trial_card.
+-- ORDRE DE DÉPLOIEMENT : migration d'abord, code ensuite. Sans effet pour le code en ligne avant elle : il n'appelle
+-- claim_trial_card que pour un abonnement Stripe en période d'essai (« trialing »), après avoir enregistré l'abonnement et
+-- l'accès ; l'erreur d'une fonction absente y est interceptée et seulement journalisée.
 -- VERROU : exclusif et bref sur auth.users (clé étrangère de la table), borné par lock_timeout.
 -- DONNÉES SUPPRIMÉES : toute la table. RETOUR ARRIÈRE : reprendre 20261009187000 ; la table repart vide, ses lignes ne se
 -- recalculent pas.

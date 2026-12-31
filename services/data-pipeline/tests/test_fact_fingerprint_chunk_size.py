@@ -54,7 +54,6 @@ def _long_document_sale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Auct
     monkeypatch.setenv("LLM_ENABLED", "true")
     monkeypatch.setenv("INCREMENTAL_ENRICHMENT", "true")
     monkeypatch.setenv("LLM_FACT_MAX_CHUNKS", "0")
-    monkeypatch.setenv("REPLICATE_MODEL", "test-model")
     monkeypatch.setenv("LLM_FACT_PROMPT_VERSION", "facts-test")
     monkeypatch.setattr(extraction, "PDF_TEXTS_DIR", tmp_path)
     monkeypatch.setattr("src.config.PDF_TEXTS_DIR", tmp_path)

@@ -791,8 +791,9 @@ export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
  * - Aucun autre mot ne change.
  *
  * La version 2026-12-30.1 est archivée. En vigueur à la mise en ligne pour tous les comptes, sans le préavis de 30 jours :
- * un changement est favorable au client, l'autre n'a pas d'effet. Date de rédaction ; à décaler à la date réelle de mise
- * en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ * sur trois changements, celui de la vente annulée (articles 2 et 2 bis) est favorable au client, et les deux autres
+ * (article 10, article sur l'essai retiré) sont sans effet pour lui. Date de rédaction ; à décaler à la date réelle de
+ * mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
  */
 export const TERMS_CANCELLED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
 

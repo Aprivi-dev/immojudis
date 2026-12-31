@@ -10,7 +10,6 @@ from src.storage import supabase_client as storage
 SETTINGS = {
     "llm_prompt_version": "display-v1",
     "llm_fact_prompt_version": "fact-v1",
-    "replicate_model": "model-v1",
 }
 SOURCE_URL = "https://example.test/pdf-fingerprint"
 DOCUMENT_URL = f"{SOURCE_URL}/pv.pdf"
@@ -55,7 +54,6 @@ def test_pdf_hash_ignores_source_checks_and_llm_settings() -> None:
         **SETTINGS,
         "llm_prompt_version": "display-v2",
         "llm_fact_prompt_version": "fact-v2",
-        "replicate_model": "model-v2",
     }
 
     assert storage.pdf_enrichment_input_hash_for_sale(sale, changed_settings) == baseline

@@ -26,7 +26,7 @@ from src.enrichment.anthropic_reader import (
     ReaderOutputCut,
 )
 from src.llm_requests import LLMRequestStorageUnavailable, LLMRequestTransportAmbiguous
-from src.pipeline_usage import LLMModelNotPriced
+from src.pipeline_usage import LLMModelNotPriced, PipelineBudgetExhausted
 
 SCHEMA = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
 # Expression du blocage de 24 heures d'une clé de requête (migration 20260920144219), en syntaxe Python.
@@ -169,6 +169,23 @@ def test_a_ledger_write_failure_blocks_the_call(monkeypatch: pytest.MonkeyPatch,
         _reader(messages).generate_json_with_pdf("s", "u", PDF, SCHEMA)
 
     assert messages.created == [] and ledger["release"][0][0] == ("res-1",)
+
+
+def test_an_exhausted_budget_sends_nothing_and_releases_the_reservation(
+    monkeypatch: pytest.MonkeyPatch, ledger: dict[str, list[Any]]
+) -> None:
+    def exhausted(*args: Any, **kwargs: Any) -> None:
+        raise PipelineBudgetExhausted("daily budget reached")
+
+    monkeypatch.setattr(reader_module, "reserve_prediction", exhausted)
+    messages = FakeMessages()
+
+    with pytest.raises(PipelineBudgetExhausted):
+        _reader(messages).generate_json_with_pdf("s", "u", PDF, SCHEMA)
+
+    assert messages.created == [] and messages.counted == []
+    assert [args for args, _ in ledger["release"]] == [("res-1",)]
+    assert ledger["record"] == [] and ledger["prediction"] == []
 
 
 def test_ceiling_write_is_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
