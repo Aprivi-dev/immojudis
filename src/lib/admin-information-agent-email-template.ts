@@ -5,6 +5,11 @@ import { assertNoInformationAgentCommercialMention } from "@/lib/information-age
 import { informationAgentAddressOrigin } from "@/lib/information-agent-compliance";
 import { buildInformationAgentLegalFooter } from "@/lib/information-agent/message-guards";
 import { renderInformationRequestEmail } from "../../emails/information-request";
+import {
+  QUESTION_FIRST_EMAIL_TEMPLATE,
+  QUESTION_FIRST_TEMPLATE_REVISION,
+  questionFirstMessageOpen,
+} from "@/lib/information-agent/question-first-message";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { resolveSiteOrigin } from "@/lib/site-url";
@@ -98,11 +103,21 @@ export async function runAdminInformationAgentEmailTemplateAction({
   return getAdminInformationAgentEmailTemplateWorkspace(authToken);
 }
 
+/** Modèle des professionnels utilisé maintenant : celui de l'éditeur, ou « question en tête » si le réglage l'ouvre. */
 export async function getPublishedInformationAgentEmailTemplate(): Promise<{
   id: string | null;
   revision: number;
   content: InformationAgentEmailTemplateContent;
+  questionFirst?: boolean;
 }> {
+  if (questionFirstMessageOpen()) {
+    return {
+      id: null,
+      revision: QUESTION_FIRST_TEMPLATE_REVISION,
+      content: structuredClone(QUESTION_FIRST_EMAIL_TEMPLATE),
+      questionFirst: true,
+    };
+  }
   const { data, error } = await supabaseAdmin
     .from("information_agent_email_templates")
     .select("id,revision,name,subject_template,blocks")

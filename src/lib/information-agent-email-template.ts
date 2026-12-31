@@ -57,6 +57,11 @@ export const INFORMATION_AGENT_EMAIL_VARIABLES = [
     example: "85 000 €",
   },
   {
+    key: "question_topics",
+    label: "Sujets demandés, pour l’objet",
+    example: "surface et occupation",
+  },
+  {
     key: "price_line",
     label: "Ligne de mise à prix, omise si le montant manque",
     example: "Mise à prix annoncée : 85 000 €",

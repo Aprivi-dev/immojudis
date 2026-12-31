@@ -6,6 +6,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getPublishedInformationAgentEmailTemplate } from "@/lib/admin-information-agent-email-template";
 import { createAdminInformationAgentDraft } from "@/lib/information-agent/draft";
+import { hasOutdatedQuestions } from "@/lib/information-agent/draft-checks";
 import { asObject, missionFromRow } from "@/lib/information-agent/mission-store";
 import {
   previewAdminInformationAgentMission,
@@ -23,7 +24,8 @@ import type {
  * étape n'envoie rien.
  *
  * - Un brouillon modifiable de la vente est réutilisé tel quel (jamais écrasé) tant que la révision du
- *   gabarit publié n'a pas changé et que l'administrateur ne demande ni adresse, ni nom, ni questions.
+ *   gabarit publié n'a pas changé, que ses questions suivent la règle actuelle et que l'administrateur ne demande ni
+ *   adresse, ni nom, ni questions.
  * - Si l'aperçu ne peut pas être rendu, le brouillon est tout de même rendu : l'administrateur affiche
  *   l'aperçu à la main (`previewError` dit pourquoi).
  */
@@ -65,7 +67,11 @@ export async function prepareAdminInformationAgentDraft({
     if (error) throw error;
     const existing = data ?? [];
     const only = existing.length === 1 ? existing[0] : null;
-    if (only && asObject(only.metadata).email_content_template_revision === template.revision) {
+    if (
+      only &&
+      asObject(only.metadata).email_content_template_revision === template.revision &&
+      !hasOutdatedQuestions(only)
+    ) {
       response = { ok: true, mission: missionFromRow(only), gaps: [], inventory: [], facts: [] };
       reused = true;
     }

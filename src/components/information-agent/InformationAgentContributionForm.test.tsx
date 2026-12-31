@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InformationAgentContributionForm } from "./InformationAgentContributionForm";
 
@@ -96,6 +96,79 @@ describe("InformationAgentContributionForm", () => {
         body: JSON.stringify({ token: TOKEN }),
       }),
     );
+  });
+
+  it("propose les choix fermés d'une demande « question en tête » et n'envoie qu'au bouton", async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ...SESSION,
+          quickQuestions: ["surface", "occupancy"],
+          addressOrigin: "Votre adresse professionnelle figure dans l’annonce.",
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ok: true }, 201));
+    renderContribution();
+    await screen.findByText("CASE-1234");
+
+    // Les mentions sont répétées, l'opposition reste à part.
+    expect(screen.getByText(/Répondre est facultatif.*figure dans l’annonce/)).toBeTruthy();
+    expect(screen.getByText(/avec l’aide d’un outil d’IA, puis relues avant toute/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Ne plus être contacté par Immojudis" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Ce que nous vous avons demandé")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Surface en m²"), { target: { value: "62,4" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Carrez" }));
+    fireEvent.click(screen.getByRole("radio", { name: "libre" }));
+    fillRequiredFields();
+    // Seule l'ouverture de session (lecture) est partie.
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Transmettre ma réponse" }));
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    const [url, options] = mocks.fetch.mock.calls[1]!;
+    expect(url).toBe("/api/information-agent/contributions/mission-1/submit");
+    expect(JSON.parse(options.body)).toMatchObject({
+      note: "Surface Carrez : 62,4 m²\nOccupation : libre",
+      files: [],
+    });
+  });
+
+  it("demande des pièces : lien du cahier et fichiers sous la question, jamais « inutile »", async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(jsonResponse({ ...SESSION, quickQuestions: ["documents"] }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true }, 201));
+    renderContribution();
+    await screen.findByText("CASE-1234");
+
+    expect(screen.queryByText(/Inutile de joindre/)).toBeNull();
+    const question = screen.getByRole("group", {
+      name: "Où le cahier des conditions de vente et ses annexes peuvent-ils être consultés ?",
+    });
+    expect(within(question).getByLabelText("Pièces jointes (facultatif)")).toBeTruthy();
+    expect(within(question).getByText(/librement remis aux candidats/).textContent).toContain(
+      "N’envoyez ni procès-verbal descriptif, ni bail",
+    );
+    fireEvent.change(screen.getByLabelText("Lien du cahier"), {
+      target: { value: "https://cabinet.example/cahier" },
+    });
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole("button", { name: "Transmettre ma réponse" }));
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(mocks.fetch.mock.calls[1]![1].body).note).toBe(
+      "Lien du cahier des conditions de vente : https://cabinet.example/cahier",
+    );
+  });
+
+  it("toute autre demande à choix fermés dit qu'il est inutile de joindre des pièces", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ ...SESSION, quickQuestions: ["surface"] }));
+    renderContribution();
+    await screen.findByText("CASE-1234");
+
+    expect(screen.getAllByText(/Inutile de joindre des pièces/)).toHaveLength(2);
+    expect(screen.getByLabelText("Pièces jointes").closest("details")).not.toBeNull();
   });
 
   it("ne révèle aucune référence avec un jeton absent ou invalide", async () => {

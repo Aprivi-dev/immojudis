@@ -53,6 +53,10 @@ values
   ('86700000-1000-4000-8000-000000000010', 'queue-pgtap', 'https://example.test/867-10', 'upcoming', 'needs_enrichment', 'sent@cabinet-dupont.example', now() + interval '5 days'),
   ('86700000-1000-4000-8000-000000000011', 'queue-pgtap', 'https://example.test/867-11', 'upcoming', 'premium_ready', 'ready@cabinet-dupont.example', now() + interval '5 days');
 
+-- Prête et sans lacune de surface ni d'occupation : hors de la file (test 9994 : une fiche prête avec une telle lacune).
+update public.auction_sales set app_surface_m2 = 50, occupancy_status = 'vacant'
+where id = '86700000-1000-4000-8000-000000000011';
+
 insert into public.information_agent_cases (id, sale_id, created_by, status, recipient_email, normalized_recipient_email, subject, body_text, question_keys, sent_at)
 values (
   '86700000-2000-4000-8000-000000000010', '86700000-1000-4000-8000-000000000010',

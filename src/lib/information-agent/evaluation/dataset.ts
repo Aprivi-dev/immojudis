@@ -223,6 +223,7 @@ export function renderCurrentRequest(): string {
       salutation: "Bonjour Maître Fictel,",
       sale_title: "Appartement T3",
       sale_subject_title: "Appartement T3 à Valmont-sur-Exemple",
+      question_topics: "surface et occupation",
       sale_reference:
         "Appartement T3, 8 rue du Témoin, 99100 Valmont-sur-Exemple (tribunal judiciaire de Valmont-sur-Exemple)",
       location: "Valmont-sur-Exemple",

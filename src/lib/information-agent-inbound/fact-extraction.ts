@@ -400,6 +400,37 @@ export function extractInformationAgentFacts(
   return reviewExtractedFacts(normalized, located);
 }
 
+/**
+ * Réponse du formulaire à choix fermés (`quickAnswersNote`) : les choix cochés, une ligne vide, puis la précision. Quand
+ * les deux donnent des valeurs différentes pour un même champ, les deux sont proposées avec ce motif de relecture ;
+ * lues ensemble, l'une écarterait l'autre sans le dire.
+ */
+export function extractQuickAnswerFacts(
+  note: string,
+  receivedAt: string | null,
+): ExtractedInformationAgentFact[] {
+  const [choices = "", ...precision] = note.split("\n\n");
+  const ticked = extractInformationAgentFacts(choices, receivedAt);
+  const written = extractInformationAgentFacts(precision.join("\n\n"), receivedAt);
+  const disagrees = (fact: ExtractedInformationAgentFact, others: typeof ticked) =>
+    others.some(
+      (other) =>
+        other.factKey === fact.factKey && other.proposedValue.value !== fact.proposedValue.value,
+    );
+  const contradictory = [
+    ...ticked.filter((fact) => disagrees(fact, written)),
+    ...written.filter((fact) => disagrees(fact, ticked)),
+  ];
+  for (const fact of contradictory) {
+    fact.reviewReasons = [...(fact.reviewReasons ?? []), "contradictory_answer"];
+  }
+  const keys = new Set(contradictory.map((fact) => fact.factKey));
+  return [
+    ...extractInformationAgentFacts(note, receivedAt).filter((fact) => !keys.has(fact.factKey)),
+    ...contradictory,
+  ];
+}
+
 /** « Les lieux sont », « le bien est actuellement », « vendu » : l'état suit immédiatement. */
 const OCCUPIED_PLACE = String.raw`(?:\b(?:bien|logement|maison|appartement|lieux|locaux|local|immeuble|studio|villa|pavillon|lot)\s+(?:est|sont)\s+(?:(?:actuellement|toujours|bien|[àa]\s+ce\s+jour|[àa]\s+pr[ée]sent)\s+)?|\bvendue?s?\s+)`;
 

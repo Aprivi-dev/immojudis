@@ -5,7 +5,8 @@ import type { EmailDeliveryState } from "@/lib/email-delivery-status";
 import type { AdminPageMeta } from "@/lib/admin-pagination";
 import type { InformationAgentInventoryItem } from "@/lib/information-agent-inventory";
 import {
-  INFORMATION_AGENT_QUESTIONS,
+  INFORMATION_AGENT_ASKABLE_QUESTION_KEYS,
+  MAX_QUESTIONS_PER_REQUEST,
   type InformationAgentGap,
   type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
@@ -26,16 +27,15 @@ export const UNVERIFIED_SEND_OUTCOME = "unverified";
 type MissionRow = Database["public"]["Tables"]["information_agent_missions"]["Row"];
 type FactRow = Database["public"]["Tables"]["information_agent_fact_candidates"]["Row"];
 
-const QUESTION_KEYS = Object.keys(INFORMATION_AGENT_QUESTIONS) as [
-  InformationAgentQuestionKey,
-  ...InformationAgentQuestionKey[],
-];
-
 export const informationAgentCreateSchema = z.object({
   saleId: z.string().guid(),
   recipientEmail: z.string().trim().email().max(320).optional(),
   recipientName: z.string().trim().max(180).optional(),
-  questionKeys: z.array(z.enum(QUESTION_KEYS)).min(1).max(8).optional(),
+  questionKeys: z
+    .array(z.enum(INFORMATION_AGENT_ASKABLE_QUESTION_KEYS))
+    .min(1)
+    .max(MAX_QUESTIONS_PER_REQUEST)
+    .optional(),
 });
 
 export const informationAgentListQuerySchema = z.object({

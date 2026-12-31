@@ -53,6 +53,7 @@ import {
 } from "@/lib/information-agent/autopilot-settings";
 import {
   assertInformationAgentSaleCurrent,
+  hasOutdatedQuestions,
   INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
   InformationAgentSaleHiddenError,
 } from "@/lib/information-agent/draft-checks";
@@ -137,6 +138,8 @@ type PendingSimulatedDraft = {
   missionId: string;
   saleId: string | null;
   saleSnapshot: SaleSnapshot;
+  /** Questions préparées avant la règle actuelle (`hasOutdatedQuestions`). */
+  outdatedQuestions: boolean;
   /** Date de préparation : la rotation annule les plus anciens d'abord. */
   createdAt: string;
   /** Administrateur propriétaire : la rotation n'annule que ceux de l'administrateur d'exécution. */
@@ -186,7 +189,7 @@ export type AutopilotDeps = {
   markSimulated: (missionId: string) => Promise<void>;
   /** Brouillons simulés en attente de validation (« Prêtes à valider ») : leur nombre et ceux à relire. */
   listPendingSimulatedDrafts: () => Promise<{ total: number; drafts: PendingSimulatedDraft[] }>;
-  /** La vente du brouillon a changé depuis sa préparation (refus 409 du contrôle de l'aperçu). */
+  /** La vente du brouillon a changé depuis sa préparation (refus 409 du contrôle de l'aperçu), ou ses questions. */
   draftIsStale: (draft: PendingSimulatedDraft) => Promise<boolean>;
   send: (
     draft: PreparedAutopilotDraft,
@@ -387,12 +390,14 @@ export function defaultAutopilotDeps(
           missionId: row.id,
           saleId: row.sale_id,
           saleSnapshot: row.sale_snapshot,
+          outdatedQuestions: hasOutdatedQuestions(row),
           createdAt: row.created_at,
           ownerId: row.user_id,
         })),
       };
     },
-    draftIsStale: (draft) =>
+    draftIsStale: async (draft) =>
+      draft.outdatedQuestions ||
       reusedDraftIsStale({ sale_id: draft.saleId, sale_snapshot: draft.saleSnapshot }),
     send: async (draft, fingerprint, settings, runId, checks) => {
       await runAdminInformationAgentAction({
@@ -441,9 +446,10 @@ async function reusedDraftIsStale(
 
 /**
  * Brouillon du pilote pour un candidat : le brouillon du pilote est réutilisé s'il est à jour (même révision
- * du gabarit publié, vente inchangée), sinon régénéré, ou annulé s'il est caduc. Un brouillon d'administrateur
- * n'est jamais touché (le candidat est écarté en amont s'il en existe un). En mode réel, rien n'est préparé si le
- * modèle publié n'est pas celui approuvé pour l'envoi automatique (publié pendant le passage, par exemple).
+ * du gabarit publié, questions de la règle actuelle, vente inchangée), sinon régénéré, ou annulé s'il est caduc.
+ * Un brouillon d'administrateur n'est jamais touché (le candidat est écarté en amont s'il en existe un). En mode
+ * réel, rien n'est préparé si le modèle publié n'est pas celui approuvé pour l'envoi automatique (publié pendant le
+ * passage, par exemple).
  */
 export async function prepareAutopilotDraft(
   candidate: AutopilotCandidate,
@@ -472,7 +478,8 @@ export async function prepareAutopilotDraft(
     (row) =>
       row.status === "draft" &&
       row.recipient_email.toLowerCase() === candidate.email &&
-      asObject(row.metadata).email_content_template_revision === template.revision,
+      asObject(row.metadata).email_content_template_revision === template.revision &&
+      !hasOutdatedQuestions(row),
   );
   if (current) {
     if (await reusedDraftIsStale(current)) {

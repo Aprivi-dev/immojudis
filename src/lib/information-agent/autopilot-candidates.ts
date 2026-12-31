@@ -9,7 +9,10 @@ import {
 import { readSaleFactClaims } from "@/lib/auction-fact-claims";
 import { getFactReliabilitiesFromClaims } from "@/lib/fact-reliability";
 import { buildInformationAgentInventory } from "@/lib/information-agent-inventory";
-import { detectInformationGaps } from "@/lib/information-agent-questions";
+import {
+  detectInformationGaps,
+  selectDefaultInformationAgentQuestionKeys,
+} from "@/lib/information-agent-questions";
 import {
   checkMailDomain,
   informationAgentAddressCheckEnabled,
@@ -490,7 +493,7 @@ async function examineAutopilotSale(
       addressObservedAt: registry.observedAt,
       mailDomain,
       saleDate: sale.sale_date ?? null,
-      hasUnpublishedGap: gaps.length > 0,
+      hasUnpublishedGap: selectDefaultInformationAgentQuestionKeys(gaps).length > 0,
       humanDraftExists: humanDraft,
       identityExcluded: [...excluded].length > 0,
       contactFirstRecordedAt: registry.firstRecordedAt,

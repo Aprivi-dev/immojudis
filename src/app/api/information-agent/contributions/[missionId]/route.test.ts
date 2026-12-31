@@ -7,13 +7,16 @@ import {
 import { INFORMATION_AGENT_QUESTIONS } from "@/lib/information-agent-questions";
 import { verifyInformationAgentOptOutToken } from "@/lib/information-agent-signed-link";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
+import { QUESTION_FIRST_METADATA } from "@/lib/information-agent/question-first-message";
 import { POST } from "./route";
 
 const SECRET = "portal-secret-that-is-at-least-32-characters-long";
 const TOKEN = "a".repeat(64);
 const MISSION_ID = "22222222-2222-4222-8222-222222222222";
 
-const mocks = vi.hoisted(() => ({ load: vi.fn() }));
+const mocks = vi.hoisted(() => ({ load: vi.fn(), from: vi.fn() }));
+
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: mocks.from } }));
 
 vi.mock("@/lib/information-agent-contribution", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/information-agent-contribution")>()),
@@ -33,6 +36,7 @@ function call() {
 
 beforeEach(() => {
   mocks.load.mockReset();
+  mocks.from.mockReset();
   mocks.load.mockResolvedValue({
     informationCase: { id: "abcdef12-0000-4000-8000-000000000000", subject: "Informations" },
     mission: {
@@ -76,6 +80,48 @@ describe("information agent contribution session", () => {
     expect(email).toBe("cabinet@example.test");
     expect(verifyInformationAgentOptOutToken(email, params.get("t") ?? "", SECRET)).toBe(true);
     expect(JSON.stringify(body)).not.toContain(TOKEN);
+  });
+
+  it("ouvre une demande « question en tête » sur ses choix fermés, en lecture seule", async () => {
+    const session = await mocks.load();
+    session.mission.metadata = QUESTION_FIRST_METADATA;
+    const read: Record<string, unknown> = {};
+    for (const step of ["select", "eq", "not", "order"]) read[step] = () => read;
+    read.limit = async () => ({ data: [{ origin: "Adresse lue dans l’annonce." }], error: null });
+    // Ni `insert`, ni `update`, ni `rpc` : ouvrir le lien n'enregistre rien.
+    mocks.from.mockReturnValue(read);
+
+    const body = await (await call()).json();
+
+    expect(body.quickQuestions).toEqual(["visit", "occupancy"]);
+    expect(body.addressOrigin).toBe("Adresse lue dans l’annonce.");
+    expect(mocks.from).toHaveBeenCalledExactlyOnceWith("information_agent_messages");
+  });
+
+  it("ouvre le formulaire même si l'origine de l'adresse est illisible, et le journalise", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const session = await mocks.load();
+    session.mission.metadata = QUESTION_FIRST_METADATA;
+    const read: Record<string, unknown> = {};
+    for (const step of ["select", "eq", "not", "order"]) read[step] = () => read;
+    read.limit = async () => ({ data: null, error: { code: "57014", message: "a@b.example" } });
+    mocks.from.mockReturnValue(read);
+
+    const response = await call();
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ quickQuestions: ["visit", "occupancy"], addressOrigin: null });
+    expect(body.optOutPath).toContain("/api/information-agent/opt-out");
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      '{"scope":"information_agent.contribution","code":"address_origin_unreadable","error":"57014"}',
+    );
+    log.mockRestore();
+  });
+
+  it("garde la réponse libre pour toute autre demande, sans autre lecture", async () => {
+    expect(await (await call()).json()).toMatchObject({ quickQuestions: [], addressOrigin: null });
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 
   it("answers 503 when the secret is missing, as the deposit itself cannot work without it", async () => {

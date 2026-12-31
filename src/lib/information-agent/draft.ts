@@ -27,10 +27,12 @@ import {
   type InformationAgentInventorySale,
 } from "@/lib/information-agent-inventory";
 import {
+  INFORMATION_AGENT_QUESTIONS,
   detectInformationGaps,
   informationAgentQuestionContext,
   informationAgentQuestionText,
   selectDefaultInformationAgentQuestionKeys,
+  type InformationAgentQuestionContext,
   type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
 import {
@@ -81,6 +83,11 @@ import {
   shortenSubjectTitle,
   withSignature,
 } from "@/lib/information-agent/draft-checks";
+import {
+  questionFirstTemplate,
+  QUESTION_FIRST_METADATA,
+  QUESTION_FIRST_QUESTION_TEXT,
+} from "@/lib/information-agent/question-first-message";
 import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
 import { missingRecipientMessage } from "@/lib/information-agent/email-address";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
@@ -120,7 +127,7 @@ export function buildInformationRequestDraft({
   facts?: FactReliabilityMap;
   inventory?: InformationAgentInventory;
   template?: InformationAgentEmailTemplateContent;
-  /** Questions écrites telles quelles (message à un greffe) : remplacent celles des `questionKeys`. */
+  /** Questions écrites telles quelles (greffe, « question en tête ») : remplacent celles des `questionKeys`. */
   questionLines?: readonly string[];
   /** Personne qui signe (`INFORMATION_AGENT_SIGNATURE_NAME`) : un nom rassure plus qu'une équipe. */
   signatureName?: string | null;
@@ -185,6 +192,7 @@ export function buildInformationRequestDraft({
         : priceToConfirm
           ? `Mise à prix annoncée, à confirmer : ${startingPrice}`
           : `Mise à prix annoncée : ${startingPrice}`,
+      question_topics: questionTopics(questionKeys),
       questions: (
         questionLines ??
         questionKeys.map((key) => informationAgentQuestionText(key, questionContext))
@@ -194,6 +202,23 @@ export function buildInformationRequestDraft({
     },
   });
   return { ...rendered, bodyText: withSignature(rendered.bodyText, signatureName) };
+}
+
+/** Questions du message « question en tête » : ses textes propres, sinon ceux de toutes les demandes. */
+export function questionFirstLines(
+  questionKeys: readonly InformationAgentQuestionKey[],
+  context?: InformationAgentQuestionContext,
+): string[] {
+  return questionKeys.map(
+    (key) => QUESTION_FIRST_QUESTION_TEXT[key] ?? informationAgentQuestionText(key, context),
+  );
+}
+
+/** « surface et occupation » : les sujets demandés, nommés dans l'objet. */
+function questionTopics(questionKeys: readonly InformationAgentQuestionKey[]): string {
+  return questionKeys
+    .map((key) => INFORMATION_AGENT_QUESTIONS[key].label.toLowerCase())
+    .join(" et ");
 }
 
 /**
@@ -229,7 +254,7 @@ export async function createAdminInformationAgentDraft({
   const requestedQuestionKeys = input.questionKeys ? uniqueQuestionKeys(input.questionKeys) : null;
   // Les questions dépendent du destinataire (recipient-questions.ts) : elles sont arrêtées une fois celui-ci
   // connu. Sans lacune ni question choisie, rien n'est lu ni enregistré.
-  if (!(requestedQuestionKeys ?? gaps).length) {
+  if (!(requestedQuestionKeys ?? selectDefaultInformationAgentQuestionKeys(gaps)).length) {
     throw new PublicApiError(INFORMATION_AGENT_NO_GAP_MESSAGE, 400);
   }
   // Opposition par identité, avant d'enregistrer ou de choisir la moindre adresse : un professionnel
@@ -396,7 +421,16 @@ export async function createAdminInformationAgentDraft({
               informationAgentQuestionTextFor(questionAudience, key, questionContext),
             ),
           }
-        : { recipientName, questionKeys, template: emailTemplate.content }),
+        : {
+            recipientName,
+            questionKeys,
+            ...(emailTemplate.questionFirst
+              ? {
+                  template: questionFirstTemplate(questionKeys),
+                  questionLines: questionFirstLines(questionKeys, questionContext),
+                }
+              : { template: emailTemplate.content }),
+          }),
   });
 
   const { data, error } = await supabaseAdmin
@@ -458,6 +492,9 @@ export async function createAdminInformationAgentDraft({
         inventory: informationAgentInventorySnapshot(inventory),
         email_content_template_id: emailTemplate.id,
         email_content_template_revision: emailTemplate.revision,
+        ...(emailTemplate.questionFirst && !courtFallback && !audienceTemplate
+          ? QUESTION_FIRST_METADATA
+          : {}),
       },
     })
     .select("*")
@@ -526,5 +563,5 @@ function saleSnapshot(sale: AuctionSale): Json {
 }
 
 function uniqueQuestionKeys(keys: readonly InformationAgentQuestionKey[]) {
-  return [...new Set(keys)].slice(0, 8);
+  return [...new Set(keys)];
 }

@@ -21,12 +21,18 @@ import {
   normalizeSignedLinkEmail,
   requireInformationAgentPortalSecret,
 } from "@/lib/information-agent-signed-link";
+import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
+import { quickQuestionKeys } from "@/lib/information-agent-quick-answers";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
+import { errorCode } from "@/lib/log-error-code";
 import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { resolveSiteOrigin } from "@/lib/site-url";
 import { publicLegalPublisher } from "@/lib/legal-documents";
 import { detectInformationAgentContactOptOut } from "@/lib/information-agent-inbound/reply-intent";
-import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
+import {
+  extractInformationAgentFacts,
+  extractQuickAnswerFacts,
+} from "@/lib/information-agent-inbound/fact-extraction";
 import { persistFactCandidates } from "@/lib/information-agent-inbound/attachments";
 import { recordInformationAgentContactOpposition } from "@/lib/information-agent/contacts";
 import {
@@ -223,10 +229,11 @@ export async function loadInformationAgentContribution(
  * avec la mission), les limites du dépôt et le lien signé d'opposition du destinataire de cette mission (celui
  * du pied de l'email), que la page garde en mémoire.
  */
-export function informationAgentContributionPage(
+export async function informationAgentContributionPage(
   { mission, informationCase }: ContributionSession,
   env: NodeJS.ProcessEnv = process.env,
 ) {
+  const questionFirst = questionFirstLayout(mission) !== null;
   return {
     caseReference: informationAgentCaseReference(informationCase.id),
     subject: informationCase.subject,
@@ -235,6 +242,9 @@ export function informationAgentContributionPage(
         Object.hasOwn(INFORMATION_AGENT_QUESTIONS, key),
       )
       .map((key) => informationAgentQuestionText(key)),
+    // Demande « question en tête » : formulaire à choix fermés, avec l'origine de l'adresse écrite dans l'email.
+    quickQuestions: questionFirst ? quickQuestionKeys(mission.question_keys) : [],
+    addressOrigin: questionFirst ? await sentAddressOrigin(informationCase.id) : null,
     maxFiles: MAX_FILES,
     maxFileBytes: MAX_FILE_BYTES,
     maxSubmissionBytes: MAX_SUBMISSION_BYTES,
@@ -242,6 +252,28 @@ export function informationAgentContributionPage(
     maxPortalFiles: PORTAL_UPLOAD_QUOTA_FILES,
     optOutPath: informationAgentOptOutPath(mission.recipient_email, env),
   };
+}
+
+/** Phrase d'origine de l'adresse, telle que l'email envoyé l'a donnée. Illisible : le formulaire s'ouvre sans elle. */
+async function sentAddressOrigin(caseId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("information_agent_messages")
+    .select("origin:metadata->>address_origin_text")
+    .eq("case_id", caseId)
+    .eq("direction", "outbound")
+    .not("metadata->>address_origin_text", "is", null)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (error) {
+    console.error(
+      JSON.stringify({
+        scope: "information_agent.contribution",
+        code: "address_origin_unreadable",
+        error: errorCode(error),
+      }),
+    );
+  }
+  return data?.[0]?.origin ?? null;
 }
 
 export async function prepareInformationAgentContributionUpload({
@@ -578,7 +610,9 @@ export async function submitInformationAgentContribution({
   await persistFactCandidates({
     sharedCase: informationCase,
     messageId,
-    facts: extractInformationAgentFacts(input.note, now),
+    facts: questionFirstLayout(mission)
+      ? extractQuickAnswerFacts(input.note, now)
+      : extractInformationAgentFacts(input.note, now),
     assets,
   });
 

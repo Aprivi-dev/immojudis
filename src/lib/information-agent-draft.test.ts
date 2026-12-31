@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAdminInformationAgentDraft } from "@/lib/information-agent/draft";
 import { informationAgentCreateSchema } from "@/lib/information-agent/schemas";
 import { INFORMATION_AGENT_NO_EMAIL_MESSAGE } from "@/lib/information-agent/email-address";
+import {
+  QUESTION_FIRST_EMAIL_TEMPLATE,
+  QUESTION_FIRST_METADATA,
+  QUESTION_FIRST_TEMPLATE_REVISION,
+} from "@/lib/information-agent/question-first-message";
 import { DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE } from "@/lib/information-agent-email-template";
 import { assertInformationAgentNotarySendAllowed } from "@/lib/information-agent/config";
 import { missionRecipient } from "@/lib/information-agent/mission-identity";
@@ -132,8 +137,8 @@ describe("manual admin draft preparation", () => {
     expect(result.mission.bodyText).not.toContain("service indépendant");
     expect(result.mission.bodyText).not.toContain("compte professionnel");
     expect(result.mission.bodyText).not.toContain("mode=professional");
-    expect(result.mission.bodyText).toContain("confirmer la date");
-    expect(result.mission.questionKeys).toHaveLength(4);
+    expect(result.mission.bodyText).toContain("libre, occupé ou loué");
+    expect(result.mission.questionKeys).toHaveLength(2);
     expect(
       result.mission.questionKeys.every((key) => result.gaps.some((gap) => gap.key === key)),
     ).toBe(true);
@@ -157,6 +162,21 @@ describe("manual admin draft preparation", () => {
       p_mission_id: "22222222-2222-4222-8222-222222222222",
     });
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("marque le brouillon « question en tête » quand ce modèle est ouvert, jamais sinon", async () => {
+    await createAdminInformationAgentDraft({ auth: admin, input: { saleId } });
+    expect(inserted?.metadata).not.toHaveProperty("message_layout");
+
+    mocks.template.mockResolvedValue({
+      id: null,
+      revision: QUESTION_FIRST_TEMPLATE_REVISION,
+      content: QUESTION_FIRST_EMAIL_TEMPLATE,
+      questionFirst: true,
+    });
+    const { mission } = await createAdminInformationAgentDraft({ auth: admin, input: { saleId } });
+    expect(inserted?.metadata).toMatchObject(QUESTION_FIRST_METADATA);
+    expect(mission.subject).toContain("33000 Bordeaux");
   });
 
   it("never addresses a manual contact by an unrelated lawyer's name", async () => {
@@ -388,7 +408,7 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
     await expect(
       createAdminInformationAgentDraft({
         auth: admin,
-        input: { saleId, questionKeys: ["surface", "sale_terms"] },
+        input: { saleId, questionKeys: ["surface", "starting_price_eur"] },
       }),
     ).rejects.toThrow("l'agent ne demande que la surface");
     expect(inserted).toBeNull();

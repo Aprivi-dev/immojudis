@@ -535,6 +535,7 @@ describe("message au greffe", () => {
     salutation: "Madame, Monsieur,",
     sale_title: "Maison à Agen",
     sale_subject_title: "Maison à Agen",
+    question_topics: "surface et occupation",
     sale_reference: "Maison à Agen — 47000 Agen — TJ Agen",
     location: "47000 Agen",
     tribunal: "TJ Agen",
@@ -874,6 +875,7 @@ describe("vente relue à l'aperçu et à l'envoi d'une demande au greffe", () =>
       created_at: "2026-10-13T09:30:00Z",
       recipient_email: COURT_EMAIL,
       recipient_identity_keys: [],
+      question_keys: ["documents"],
       sale_snapshot: { title: "Maison à Agen" },
       metadata: {
         contact_discovery: { method: "court_registry_fallback" },

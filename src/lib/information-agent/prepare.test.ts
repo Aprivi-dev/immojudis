@@ -117,6 +117,11 @@ describe("prepareAdminInformationAgentDraft : brouillon et aperçu en une répon
 
   it.each([
     ["révision du gabarit publié changée", [row("old", 8)], { saleId }],
+    [
+      "plus de deux questions, préparé avant la règle actuelle",
+      [{ ...row("old", 9), question_keys: ["surface", "occupancy", "documents"] }],
+      { saleId },
+    ],
     ["plusieurs brouillons : aucun n'est choisi au hasard", [row("a", 9), row("b", 9)], { saleId }],
     [
       "adresse demandée explicitement",

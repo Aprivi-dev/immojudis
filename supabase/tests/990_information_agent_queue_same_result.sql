@@ -1,10 +1,12 @@
--- 20270104235800 : la file de l'agent d'information rend exactement le même résultat qu'avec son calcul d'origine
--- (20261110220000, recopié ici sous le nom pg_temp.queue_before), page par page et classe par classe.
+-- 20270104235800 : la file de l'agent d'information donne à chaque vente la même classe de contact que le calcul de référence
+-- (pg_temp.queue_before : classes de 20261110220000), page par page et classe par classe. L'ordre est celui de
+-- 20270105002200, réduit au délai et à la date : aucune vente du jeu d'essai n'est suivie, et toutes ont une lacune grave
+-- (ni surface, ni occupation, ni pièce), fiches « premium_ready » comprises. Test 9994 : l'ordre complet.
 begin;
 
 select plan(12);
 
--- Calcul d'origine ----------------------------------------------------------------------------------------------------
+-- Calcul de référence ----------------------------------------------------------------------------------------------------
 create or replace function pg_temp.court_before(p_sale public.auction_sales)
 returns boolean
 language sql
@@ -53,12 +55,11 @@ begin
       t.id,
       t.class,
       case t.class when 'A' then 0 when 'C' then 1 when 'B' then 2 else 3 end as rank,
-      t.score,
+      coalesce(t.sale_date < pg_catalog.statement_timestamp() + interval '10 days', true) as too_soon,
       t.sale_date
     from (
       select
         s.id,
-        s.premium_readiness_score as score,
         s.sale_date,
         case
           when e.email_fort or e.email_registre then 'A'
@@ -105,7 +106,6 @@ begin
           pg_temp.court_before(s) as greffe
       ) e
       where s.status in ('upcoming', 'unknown', 'postponed')
-        and (s.premium_readiness_status is distinct from 'premium_ready' or s.premium_readiness_override = 'hold')
         and (s.sale_date is null or s.sale_date >= pg_catalog.statement_timestamp() - interval '1 day')
         and not exists (
           select 1
@@ -123,7 +123,7 @@ begin
   ),
   page as (
     select s.id, s.class, pg_catalog.row_number() over (
-      order by s.rank, s.score desc nulls last, s.sale_date asc nulls last, s.id
+      order by s.rank, s.too_soon, s.sale_date asc nulls last, s.id
     ) as ord
     from selected s
     order by ord
@@ -142,12 +142,12 @@ begin
     'total', (select pg_catalog.count(*) from selected),
     -- Les premières ventes « contact impossible » (bloc replié de l'écran), quelle que soit la page demandée.
     'impossible', (
-      select coalesce(pg_catalog.jsonb_agg(d.id order by d.rank, d.score desc nulls last, d.sale_date asc nulls last, d.id), '[]'::jsonb)
+      select coalesce(pg_catalog.jsonb_agg(d.id order by d.rank, d.too_soon, d.sale_date asc nulls last, d.id), '[]'::jsonb)
       from (
-        select p.id, p.rank, p.score, p.sale_date
+        select p.id, p.rank, p.too_soon, p.sale_date
         from population p
         where p.class = 'D'
-        order by p.rank, p.score desc nulls last, p.sale_date asc nulls last, p.id
+        order by p.rank, p.too_soon, p.sale_date asc nulls last, p.id
         limit 100
       ) d
     ),
@@ -211,7 +211,7 @@ select
   'https://example.test/pgtap-990/' || p.n || '/' || v.n,
   'Vente',
   (array['upcoming', 'unknown', 'postponed', 'upcoming', 'cancelled'])[1 + (p.n + v.n) % 5],
-  case when v.n % 7 = 0 then null else now() + ((p.n * v.n) % 11 - 2) * interval '1 day' end,
+  case when v.n % 7 = 0 then null else now() + ((p.n * v.n) % 23 - 2) * interval '1 day' end,
   case when v.n % 6 = 1 then 'Renseignements : a@cabinet.example' when v.n % 2 = 0 then 'Maison' end,
   case v.n % 8 when 1 then 'Me Test a@cabinet.example' when 2 then '01 00 00 00 00' when 3 then 'greffe@justice.fr' end,
   p.payload,

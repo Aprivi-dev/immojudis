@@ -7332,6 +7332,7 @@ export type Database = {
           live_allowed: boolean;
           mode: string;
           paused_until: string | null;
+          prioritise_buyer_sales: boolean;
           simulation_started_at: string | null;
           singleton: boolean;
           updated_at: string;
@@ -7350,6 +7351,7 @@ export type Database = {
           live_allowed?: boolean;
           mode?: string;
           paused_until?: string | null;
+          prioritise_buyer_sales?: boolean;
           simulation_started_at?: string | null;
           singleton?: boolean;
           updated_at?: string;
@@ -7368,6 +7370,7 @@ export type Database = {
           live_allowed?: boolean;
           mode?: string;
           paused_until?: string | null;
+          prioritise_buyer_sales?: boolean;
           simulation_started_at?: string | null;
           singleton?: boolean;
           updated_at?: string;

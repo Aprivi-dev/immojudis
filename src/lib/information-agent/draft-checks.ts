@@ -5,6 +5,8 @@ import { isAvailableInformationAgentStatus } from "@/lib/admin-information-agent
 import { PublicApiError } from "@/lib/api-errors";
 import { formatInformationAgentOriginDate } from "@/lib/information-agent-compliance";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
+import { UNVERIFIED_SEND_OUTCOME } from "@/lib/information-agent/schemas";
+import { isAskableQuestionSet, MAX_QUESTIONS_PER_REQUEST } from "@/lib/information-agent-questions";
 
 /**
  * Contrôles d'un brouillon de l'agent d'information avant l'aperçu et l'envoi (vente relue, au
@@ -93,6 +95,30 @@ export const INFORMATION_AGENT_NO_QUESTION_MESSAGE =
 export function assertInformationAgentHasQuestion(bodyText: string): void {
   if (!/^\s*[-•]\s+\S/m.test(bodyText)) {
     throw new PublicApiError(INFORMATION_AGENT_NO_QUESTION_MESSAGE, 400);
+  }
+}
+
+export const INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE = `Ce brouillon pose plus de ${MAX_QUESTIONS_PER_REQUEST} questions, ou une question que l’agent ne pose plus : régénérez-le.`;
+
+/**
+ * Brouillon préparé avant la règle actuelle des questions : il est régénéré, jamais envoyé tel quel. Un envoi « à
+ * vérifier » n'est pas un brouillon : l'email est peut-être parti, et seul son renvoi à l'identique, sous la même clé
+ * d'idempotence, évite un second message.
+ */
+export function hasOutdatedQuestions(
+  mission: Pick<MissionRow, "question_keys" | "metadata">,
+): boolean {
+  return (
+    asObject(mission.metadata).send_outcome !== UNVERIFIED_SEND_OUTCOME &&
+    !isAskableQuestionSet(mission.question_keys)
+  );
+}
+
+export function assertInformationAgentQuestionsUpToDate(
+  mission: Pick<MissionRow, "question_keys" | "metadata">,
+): void {
+  if (hasOutdatedQuestions(mission)) {
+    throw new PublicApiError(INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE, 409);
   }
 }
 
