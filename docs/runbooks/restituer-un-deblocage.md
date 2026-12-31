@@ -35,7 +35,7 @@ change rien.
 ## Restitution automatique : la vente est retirée ou annulée
 
 Une ligne de `public.user_sale_unlocks` dont la vente est retirée ou annulée (`auction_sales.status` :
-`withdrawn` ou `cancelled`, `cancelled` depuis `20270105002400`) ne compte plus
+`withdrawn` ou `cancelled`, `cancelled` depuis `20270105002000`) ne compte plus
 dans les déblocages utilisés (`app_private.sale_unlocks_used`, qui lit `app_private.sale_is_withdrawn`). Le
 compte peut donc débloquer une autre vente sans rien demander. La ligne n'est pas supprimée tant que la
 vente existe. Quand cette vente est supprimée (purge de rétention `purge_expired_auction_sales`,
