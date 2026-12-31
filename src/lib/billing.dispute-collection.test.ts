@@ -37,7 +37,6 @@ vi.mock("stripe", () => ({
     charges = { retrieve: vi.fn() };
     // Objet du paiement relu avant de toucher l'abonnement : ces paiements sont des abonnements.
     paymentIntents = { retrieve: vi.fn(async () => ({ metadata: {} })) };
-    paymentMethods = { retrieve: vi.fn() };
     customers = { retrieve: vi.fn() };
   },
 }));

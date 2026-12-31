@@ -114,6 +114,15 @@ const writeElsewhere = (fields: Partial<Row>) => {
   row = { ...row, ...fields, updated_at: updatedAt() };
 };
 const previousDeliveries = () => row.metadata.previous_lawyer_deliveries;
+/** Ligne de journal d'un email parti à A sans trace écrite : elle ne porte que des identifiants. */
+const unrecorded = (code: string, messageId: string) =>
+  JSON.stringify({
+    scope: "admin.lawyer-referrals.sent-email-not-recorded",
+    code,
+    requestId: REQUEST_ID,
+    lawyerId: A,
+    messageId,
+  });
 const recipients = () => [...sent.values()].map((email) => email.to);
 
 beforeEach(() => {
@@ -155,6 +164,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -173,9 +183,11 @@ describe("email d'une mise en relation : panne puis reprise", () => {
     expect(outstanding()).toBe(false);
   });
 
-  it("trace non écrite après l'envoi : la demande reste à confirmer, la reprise ne double pas l'email", async () => {
+  it("trace non écrite après l'envoi : incident au journal, demande à confirmer, un seul email à la reprise", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     fault = "write-trace";
     await expect(save()).rejects.toThrow("écriture impossible");
+    expect(log.mock.calls).toEqual([[unrecorded("Error", "email-1")]]);
     expect(row.status).toBe("sent_to_lawyer");
     expect(readLawyerEmailTrace(row.metadata)).toEqual({ status: "pending", lawyer_id: A });
     expect(outstanding()).toBe(true);
@@ -248,7 +260,9 @@ describe("envois aux avocats précédents", () => {
       await saveAt(JUNE);
       const { request } = await saveAt(JULY, { status, requestedLawyerId: B });
       expect(previousDeliveries()).toEqual([{ status: "sent", lawyer_id: A, sent_at: JUNE }]);
-      expect(request.previousDeliveries).toEqual([{ lawyerName: null, sentAt: JUNE }]);
+      expect(request.previousDeliveries).toEqual([
+        { lawyerName: null, status: "sent", sentAt: JUNE },
+      ]);
     },
   );
 
@@ -276,14 +290,43 @@ describe("envois aux avocats précédents", () => {
     expect(previousDeliveries()).toBeUndefined();
   });
 
-  it.each([
-    ["échoué", () => Promise.reject(new Error("réseau"))],
-    ["en attente", () => Response.json({ message: "concurrent" }, { status: 409 })],
-  ])("un envoi %s au premier avocat ne devient pas un envoi précédent", async (_label, answer) => {
-    nextResponse = answer;
+  it("un envoi échoué au premier avocat ne devient pas un envoi précédent", async () => {
+    nextResponse = () => Promise.reject(new Error("réseau"));
     await saveAt(JUNE);
     await saveAt(JULY, { requestedLawyerId: B });
     expect(previousDeliveries()).toBeUndefined();
+  });
+
+  it("un envoi parti mais non enregistré reste à confirmer après la réattribution", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fault = "write-trace";
+    await expect(saveAt(JUNE)).rejects.toThrow("écriture impossible");
+    const { request } = await saveAt(JULY, { requestedLawyerId: B });
+    expect(previousDeliveries()).toEqual([{ status: "pending", lawyer_id: A, sent_at: JUNE }]);
+    expect(request.previousDeliveries).toEqual([
+      { lawyerName: null, status: "pending", sentAt: JUNE },
+    ]);
+  });
+
+  it.each([
+    [
+      "abouti",
+      () => Response.json({ id: "email-a" }),
+      [{ status: "sent", lawyer_id: A, sent_at: JUNE }],
+    ],
+    ["échoué", () => Promise.reject(new Error("réseau")), []],
+  ])("un envoi %s après la réattribution n'est plus à confirmer", async (_label, answer, kept) => {
+    nextResponse = () => {
+      writeElsewhere({
+        requested_lawyer_id: B,
+        metadata: {
+          previous_lawyer_deliveries: [{ status: "pending", lawyer_id: A, sent_at: JUNE }],
+        },
+      });
+      return answer();
+    };
+    await saveAt(JUNE);
+    expect(previousDeliveries()).toEqual(kept);
   });
 
   it("un avocat assigné sans envoi ne devient pas un envoi précédent", async () => {
@@ -342,6 +385,28 @@ describe("mise en relation enregistrée depuis un écran ancien", () => {
 
 describe("email d'une mise en relation : deux essais en même temps", () => {
   const conflict = () => Response.json({ message: "concurrent" }, { status: 409 });
+
+  it("un envoi parti que la demande, sans cesse modifiée, n'a pas pu enregistrer laisse un incident", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const access = mocks.from.getMockImplementation()!;
+    nextResponse = () => {
+      mocks.from.mockImplementation((name: string) => {
+        if (name === "lawyer_referral_requests") writeElsewhere({});
+        return access(name);
+      });
+      return Response.json({ id: "email-a" });
+    };
+    await expect(save()).rejects.toMatchObject({ status: 409 });
+    expect(log.mock.calls).toEqual([[unrecorded("PublicApiError", "email-a")]]);
+  });
+
+  it("un envoi échoué que la demande n'a pas pu enregistrer n'est pas dit parti", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fault = "write-trace";
+    nextResponse = () => Promise.reject(new Error("réseau"));
+    await expect(save()).rejects.toThrow("écriture impossible");
+    expect(log).not.toHaveBeenCalled();
+  });
 
   it("refuse d'écrire sur une demande modifiée depuis sa lecture, sans envoyer d'email", async () => {
     const readThenChanged = mocks.from.getMockImplementation()!;

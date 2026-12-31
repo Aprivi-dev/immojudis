@@ -144,7 +144,11 @@ export type AdminLawyerReferralSummary = {
   adminNotes: string | null;
   emailDelivery: AdminLawyerReferralEmailDelivery | null;
   /** Envois aux avocats précédents ; `lawyerName` est `null` si la fiche n'existe plus. */
-  previousDeliveries: Array<{ lawyerName: string | null; sentAt: string }>;
+  previousDeliveries: Array<{
+    lawyerName: string | null;
+    status: PreviousLawyerDelivery["status"];
+    sentAt: string;
+  }>;
   assignedAt: string | null;
   sentAt: string | null;
   respondedAt: string | null;
@@ -244,7 +248,12 @@ export async function updateAdminLawyerReferralRequest({
   let requestRow = data;
   if (sendsEmail) {
     const delivery = await dispatchReferencedLawyerEmail({ request: data });
-    requestRow = await recordLawyerReferralEmailDelivery(data, delivery);
+    try {
+      requestRow = await recordLawyerReferralEmailDelivery(data, delivery);
+    } catch (error) {
+      if (delivery.status === "sent") logUnrecordedDelivery(data.id, delivery, error);
+      throw error;
+    }
   }
 
   const lawyerById = await getReferencedLawyersById(referralLawyerIds(requestRow));
@@ -280,14 +289,21 @@ function referralUpdateEffect(
   };
 }
 
-/** Envoi abouti à l'avocat assigné, à garder quand la demande passe à un autre ; `null` sans trace `sent`. */
-function completedDelivery({
+/**
+ * Envoi à l'avocat assigné, abouti ou encore à confirmer, à garder quand la demande passe à un autre ; `null`
+ * sans trace, ou si l'email n'est pas parti.
+ */
+function deliveryToKeep({
   requested_lawyer_id: lawyerId,
   sent_at: sentAt,
   metadata,
 }: LawyerReferralEmailDeliveryState): PreviousLawyerDelivery | null {
-  const trace = readLawyerEmailTrace(metadata);
-  if (!trace || !lawyerId || !sentAt || !lawyerEmailSent({ lawyerId, sentAt, trace })) return null;
+  const trace = referralEmailDelivery(metadata);
+  if (!trace || !lawyerId) return null;
+  if (trace.status === "pending" && trace.lawyer_id === lawyerId) {
+    return { status: "pending", lawyer_id: lawyerId, sent_at: trace.attemptedAt };
+  }
+  if (!sentAt || !lawyerEmailSent({ lawyerId, sentAt, trace })) return null;
   return { status: "sent", lawyer_id: lawyerId, sent_at: sentAt };
 }
 
@@ -343,7 +359,7 @@ export function adminLawyerReferralUpdatePayload({
     metadata: asJson({
       ...withPreviousDelivery(
         existing.metadata,
-        assignmentChanged ? completedDelivery(existing) : null,
+        assignmentChanged ? deliveryToKeep(existing) : null,
       ),
       // Même écriture que le statut : un envoi interrompu reste « à envoyer », et la trace d'un autre
       // avocat ne vaut pas pour le nouveau. Sans envoi demandé, l'email au nouvel avocat n'est pas parti.
@@ -564,7 +580,8 @@ async function dispatchReferencedLawyerEmail({
 /**
  * Ce que l'issue d'un envoi change à la demande telle qu'elle est en base ; `null` : rien. Un envoi réussi
  * s'écrit toujours : trace de l'avocat encore assigné, ou envoi précédent s'il a été remplacé. Une autre issue
- * ne s'écrit que si aucun autre essai n'a pris le relais.
+ * ne s'écrit que si aucun autre essai n'a pris le relais. L'issue connue d'un avocat remplacé retire l'envoi
+ * « à confirmer » gardé à la réattribution.
  */
 function deliveryOutcomeUpdate(
   current: LawyerReferralRow,
@@ -573,14 +590,21 @@ function deliveryOutcomeUpdate(
 ): LawyerReferralUpdate | null {
   const sent = delivery.status === "sent";
   if (current.requested_lawyer_id !== delivery.lawyer_id) {
-    if (!sent || !delivery.lawyer_id) return null;
+    if (delivery.status === "pending" || !delivery.lawyer_id) return null;
+    const previous = readPreviousLawyerDeliveries(current.metadata);
+    const settled = previous.filter(
+      ({ status, lawyer_id, sent_at }) =>
+        status !== "pending" ||
+        lawyer_id !== delivery.lawyer_id ||
+        sent_at !== delivery.attemptedAt,
+    );
+    if (!sent && settled.length === previous.length) return null;
     return {
       metadata: asJson(
-        withPreviousDelivery(current.metadata, {
-          status: "sent",
-          lawyer_id: delivery.lawyer_id,
-          sent_at: sentAt,
-        }),
+        withPreviousDelivery(
+          { ...asRecord(current.metadata), previous_lawyer_deliveries: settled },
+          sent ? { status: "sent", lawyer_id: delivery.lawyer_id, sent_at: sentAt } : null,
+        ),
       ),
     };
   }
@@ -618,6 +642,23 @@ async function recordLawyerReferralEmailDelivery(
     current = await getReferralRequest(request.id);
   }
   throw referralChangedError();
+}
+
+/** L'email est parti, mais la demande ne le dit pas : de quoi le retrouver chez Resend, sans donnée personnelle. */
+function logUnrecordedDelivery(
+  requestId: string,
+  { lawyer_id: lawyerId, messageId }: AdminLawyerReferralEmailDelivery,
+  error: unknown,
+): void {
+  console.error(
+    JSON.stringify({
+      scope: "admin.lawyer-referrals.sent-email-not-recorded",
+      code: errorCode(error),
+      requestId,
+      lawyerId,
+      messageId,
+    }),
+  );
 }
 
 async function getReferencedLawyerEmailTarget(
@@ -769,6 +810,7 @@ async function referralRequestToSummary(
     emailDelivery: referralEmailDelivery(request.metadata),
     previousDeliveries: readPreviousLawyerDeliveries(request.metadata).map((delivery) => ({
       lawyerName: lawyerById.get(delivery.lawyer_id)?.displayName ?? null,
+      status: delivery.status,
       sentAt: delivery.sent_at,
     })),
     assignedAt: request.assigned_at,

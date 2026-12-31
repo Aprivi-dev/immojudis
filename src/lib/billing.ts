@@ -1,6 +1,6 @@
 import "server-only";
 import type Stripe from "stripe";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
@@ -866,47 +866,6 @@ async function handleTrialWillEnd(subscription: Stripe.Subscription): Promise<bo
 }
 
 /**
- * One free trial per payment card.  When the card behind a trial already
- * started a trial for another account, the trial ends now and the first
- * payment is taken immediately.
- */
-export async function enforceSingleTrialPerCard(
-  subscription: Stripe.Subscription,
-  userId: string,
-): Promise<"claimed" | "reused" | "unknown"> {
-  if (subscription.status !== "trialing") return "unknown";
-  const stripe = getStripe();
-  let paymentMethodId = stripeObjectId(subscription.default_payment_method);
-  if (!paymentMethodId) {
-    const customerId = stripeObjectId(subscription.customer);
-    if (customerId) {
-      const customer = await stripe.customers.retrieve(customerId);
-      if (!("deleted" in customer && customer.deleted)) {
-        paymentMethodId = stripeObjectId(
-          (customer as Stripe.Customer).invoice_settings?.default_payment_method,
-        );
-      }
-    }
-  }
-  if (!paymentMethodId) return "unknown";
-  const paymentMethod = await stripe.paymentMethods.retrieve(paymentMethodId);
-  const fingerprint = paymentMethod.card?.fingerprint;
-  if (!fingerprint) return "unknown";
-  const { data, error } = await supabaseAdmin.rpc("claim_trial_card", {
-    p_fingerprint_hash: createHash("sha256").update(fingerprint).digest("hex"),
-    p_user_id: userId,
-  });
-  if (error) throw new Error(error.message || "Card trial check failed.");
-  if (data === true) return "claimed";
-
-  await stripe.subscriptions.update(subscription.id, { trial_end: "now" });
-  console.warn("[billing] trial ended early: card already used for another trial", {
-    subscription: subscription.id,
-  });
-  return "reused";
-}
-
-/**
  * 3-D Secure au renouvellement (C10) : la banque retient le prélèvement jusqu'à la confirmation du
  * client. La première facture passe par Checkout, qui gère lui-même la confirmation : seules les
  * factures de renouvellement déclenchent l'email.
@@ -1082,14 +1041,6 @@ async function syncStripeSubscription(
   });
   if (error) throw new Error(error.message || "Stripe subscription sync failed.");
   const result = data?.[0];
-  if (result?.applied && current.status === "trialing") {
-    try {
-      await enforceSingleTrialPerCard(current, userId);
-    } catch (trialError) {
-      // Never block access synchronisation on the anti-abuse check.
-      console.error("[billing] single-trial check failed", trialError);
-    }
-  }
   if (result && !result.applied) {
     console.info("[billing] stale, reversed or superseded subscription event ignored", {
       subscription: current.id,

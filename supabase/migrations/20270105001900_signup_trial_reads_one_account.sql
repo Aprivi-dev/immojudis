@@ -2,12 +2,13 @@ begin;
 
 set local lock_timeout = '5s';
 
--- 20270105001900 : la base ne garde plus de forme normalisée de l'adresse email des comptes.
+-- 20270105001900 : la fin de l'essai d'un compte se calcule d'après ce compte seul.
 --
--- RÈGLE. app_private.account_email_identity (adresse sans sous-adresse ni points Gmail, une ligne par compte) ne
--- servait qu'à réserver l'essai gratuit à un compte par boîte. L'essai est fermé pour tous (20261120100000) : la
--- table, le déclencheur qui la remplissait et app_private.canonical_email disparaissent. is_disposable_email_domain
--- reste : app_private.signup_trial_ends_at la lit et n'enregistre rien.
+-- RÈGLE. L'essai à l'inscription est fermé pour tous (20261120100000) : signup_trial_ends_at ne compare plus l'adresse du
+-- compte à celle des autres. La liste d'adresses jetables reste lue, sans rien enregistrer.
+--
+-- EN DEUX TEMPS : 20270105001901 supprime la table que lisait l'ancien corps, dans une autre transaction. Supprimée ici,
+-- elle ferait échouer une requête déjà partie avec l'ancien corps.
 --
 -- EFFET SUR LES ACCÈS : aucun. L'accès par l'essai demande une confirmation d'adresse de moins de 7 jours ET
 -- l'interrupteur actif ou une confirmation antérieure à launch_offer.closed_at (01/01/2026). La migration compare
@@ -16,12 +17,7 @@ set local lock_timeout = '5s';
 -- ROUVRIR L'ESSAI (set_launch_offer) l'accorderait à chaque compte d'une même boîte : décider d'abord d'une autre
 -- règle « une fois par personne ».
 --
--- DÉCLENCHEUR. auth.users appartient à Supabase : « drop trigger » y demande d'en être propriétaire.
--- « drop function … cascade » ne demande que d'être propriétaire de la fonction, et retire le déclencheur avec elle.
--- Verrou exclusif bref sur auth.users, borné par lock_timeout ; une seule transaction.
---
--- DONNÉES SUPPRIMÉES : toute la table app_private.account_email_identity. Elle est dérivée d'auth.users, non modifiée.
--- RETOUR ARRIÈRE : reprendre les sections 1 et 2 de 20261029110000, puis signup_trial_ends_at de 20261103100000.
+-- Aucune donnée modifiée. RETOUR ARRIÈRE : celui de 20270105001901 d'abord, puis signup_trial_ends_at de 20261103100000.
 
 create temporary table analysis_access_before on commit drop as
 select account.id
@@ -67,28 +63,6 @@ begin
       and not exists (select 1 from analysis_access_before before_row where before_row.id = account.id)
   ) then
     raise exception 'Removing the account email identity would give an Analyse access to an account.';
-  end if;
-end
-$do$;
-
-drop function app_private.sync_account_email_identity() cascade;
-drop table app_private.account_email_identity;
-drop function app_private.canonical_email(text);
-
--- Le corps des fonctions n'est pas suivi par les dépendances : une lecture oubliée se voit ici.
-do $do$
-begin
-  if to_regclass('app_private.account_email_identity') is not null
-    or exists (
-      select 1 from pg_catalog.pg_trigger trigger_row
-      where trigger_row.tgname = 'immojudis_sync_account_email_identity'
-    )
-    or exists (
-      select 1 from pg_catalog.pg_proc function_row
-      where function_row.prosrc ~ 'account_email_identity|canonical_email'
-    )
-  then
-    raise exception 'The account email identity is still present or still read.';
   end if;
 end
 $do$;
