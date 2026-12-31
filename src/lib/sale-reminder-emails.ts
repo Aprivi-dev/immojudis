@@ -35,7 +35,7 @@ export type SaleReminderItem = {
 
 /** Début commun des mentions des emails de ventes suivies (rappels, résultats). */
 export const FOLLOWED_SALE_EMAIL_DISCLAIMER =
-  "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller.";
+  "Ces informations viennent des annonces collectées et peuvent évoluer. Seuls un avocat ou un notaire peuvent vous conseiller.";
 
 export const SALE_REMINDER_DISCLAIMER = `${FOLLOWED_SALE_EMAIL_DISCLAIMER} Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.`;
 

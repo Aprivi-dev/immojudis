@@ -120,11 +120,11 @@ function frenchDay(receivedOn: string): string {
  * avocat poursuivant, message du … À confirmer dans le cahier des conditions de vente, comme toute donnée de
  * la fiche. » `day` est le jour de réception (JJ/MM/AAAA) ; le pied de l'email aux avocats cite ce même texte
  * avec « [date] » (`information-agent-compliance.ts`), pour annoncer exactement ce que la fiche affichera. Le
- * mode automatique ajoute « lu automatiquement ». Ni nom d'avocat, ni extrait du message.
+ * mode automatique ajoute « lu par un modèle d’IA ». Ni nom d'avocat, ni extrait du message.
  */
 export function lawyerFactMentionText(day: string, automatic = false): string {
   return replySourceText(
-    `avocat poursuivant, message du ${day}${automatic ? ", lu automatiquement" : ""}`,
+    `avocat poursuivant, message du ${day}${automatic ? ", lu par un modèle d’IA" : ""}`,
   );
 }
 

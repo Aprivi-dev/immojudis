@@ -1,4 +1,4 @@
-/* Mention « Surface relevée automatiquement dans la pièce …, page N » sous une valeur de la fiche. Texte
+/* Mention « Surface relevée par un modèle d’IA dans la pièce …, page N » sous une valeur de la fiche. Texte
    courant (ni couleur seule, ni icône seule), lisible de 320 à 1440 px : il passe à la ligne librement. */
 .mention {
   display: block;

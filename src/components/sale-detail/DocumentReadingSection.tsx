@@ -244,7 +244,7 @@ export function DocumentReadingSection({
         </div>
       ))}
       <p className={styles.note}>
-        Lecture automatique des pièces publiées
+        Lecture faite par un modèle d’IA à partir des pièces publiées
         {data.partial ? " (pour les dossiers volumineux, les pages les plus utiles)" : ""}. Seuls
         les points dont la citation a été retrouvée mot pour mot dans la pièce sont affichés ; les
         noms de personnes y sont remplacés par leur rôle. Cette lecture ne remplace ni la lecture

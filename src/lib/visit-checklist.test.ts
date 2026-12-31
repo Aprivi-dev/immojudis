@@ -62,7 +62,7 @@ describe("visitChecklist", () => {
       target: "pieces",
     });
     expect(checklist?.footer).toBe(
-      "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
+      "Seuls un avocat ou un notaire peuvent vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
     );
   });
 

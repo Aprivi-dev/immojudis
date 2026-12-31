@@ -268,7 +268,9 @@ describe("page Offres", () => {
       "l’enchère plafond ou l’offre plafond, l’estimation détaillée et les ventes comparables, le budget travaux détaillé, la lecture des pièces, l’historique de la vente, les statistiques du tribunal de cette vente, l’urbanisme et le cadastre, les pièces du dossier, le rapport enregistré et le rapport PDF",
     );
     expect(answer).toContain("Votre compte Découverte comprend le déblocage d’une vente");
-    expect(answer).toContain("il vous est rendu si la vente est retirée avant d’avoir lieu");
+    expect(answer).toContain(
+      "il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu",
+    );
     expect(answer).toContain("Pour ouvrir d’autres ventes, il faut l’offre Analyse.");
     expect(answer).not.toMatch(/1er du mois|heure de Paris|reportés|chaque mois/);
     expect(answer).toContain("tant qu’elle est en ligne");

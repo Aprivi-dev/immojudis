@@ -14,7 +14,7 @@ export type PlanLimits = {
   favoriteSales: number | null;
   /**
    * Ventes qu'un compte peut débloquer en tout, sans remise à zéro (un déblocage rendu, vente
-   * retirée avant d'avoir lieu, redevient disponible). Source unique du chiffre : les textes
+   * retirée ou annulée avant d'avoir lieu, redevient disponible). Source unique du chiffre : les textes
    * (offres, CGV, fiche) et la base de données (`app_private.free_sale_unlock_limit()`) le
    * reprennent, un test les compare. `null` : pas de déblocage à faire (accès complet).
    */

@@ -174,7 +174,7 @@ describe("texte de la mention", () => {
       documentNoteSentences([{ label: DOCUMENT_SURFACE_LABEL, source: source("app_surface_m2") }]),
     ).toEqual([
       {
-        lead: "Surface relevée automatiquement dans",
+        lead: "Surface relevée par un modèle d’IA dans",
         piece: "la pièce « Cahier des conditions », page 12",
         page: 12,
         documentKey: PIECE_KEY,
@@ -187,7 +187,7 @@ describe("texte de la mention", () => {
       },
     ]);
     expect(`${rooms.lead} ${rooms.piece}`).toBe(
-      "Nombre de pièces relevé automatiquement dans une pièce du dossier, page 3",
+      "Nombre de pièces relevé par un modèle d’IA dans une pièce du dossier, page 3",
     );
   });
 
@@ -197,7 +197,7 @@ describe("texte de la mention", () => {
       { label: DOCUMENT_ROOMS_LABEL, source: source("rooms_count") },
     ]);
     expect(together.map((sentence) => sentence.lead)).toEqual([
-      "Surface et nombre de pièces relevés automatiquement dans",
+      "Surface et nombre de pièces relevés par un modèle d’IA dans",
     ]);
     const apart = documentNoteSentences([
       { label: DOCUMENT_SURFACE_LABEL, source: source("app_surface_m2") },
@@ -205,8 +205,8 @@ describe("texte de la mention", () => {
       { label: DOCUMENT_ROOMS_LABEL, source: null },
     ]);
     expect(apart.map((sentence) => `${sentence.lead} ${sentence.piece}`)).toEqual([
-      "Surface relevée automatiquement dans la pièce « Cahier des conditions », page 12",
-      "Nombre de pièces relevé automatiquement dans la pièce « Cahier des conditions », page 13",
+      "Surface relevée par un modèle d’IA dans la pièce « Cahier des conditions », page 12",
+      "Nombre de pièces relevé par un modèle d’IA dans la pièce « Cahier des conditions », page 13",
     ]);
     expect(documentNoteSentences([{ label: DOCUMENT_SURFACE_LABEL, source: null }])).toEqual([]);
   });

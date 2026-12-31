@@ -178,7 +178,7 @@ describe("VisitChecklist", () => {
       const text = list
         .textContent! // La seule phrase admise avec « conseiller » : le pied d'une vente au tribunal, en entier.
         .replace(
-          "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
+          "Seuls un avocat ou un notaire peuvent vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
           "",
         );
       expect(text).not.toMatch(/conseil|recommand|garanti|décote|bonne affaire|consignation/i);

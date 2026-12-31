@@ -97,9 +97,9 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
         l’estimation détaillée et les ventes comparables, le budget travaux détaillé, la lecture des
         pièces, l’historique de la vente, les statistiques du tribunal de cette vente, l’urbanisme
         et le cadastre, les pièces du dossier, le rapport enregistré et le rapport PDF. Le déblocage
-        est définitif ; il vous est rendu si la vente est retirée avant d’avoir lieu. Une vente
-        débloquée reste accessible tant qu’elle est en ligne sur Immojudis, dans la limite de 24
-        mois après le déblocage.{" "}
+        est définitif ; il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu. Une
+        vente débloquée reste accessible tant qu’elle est en ligne sur Immojudis, dans la limite de
+        24 mois après le déblocage.{" "}
         {salePurchase
           ? `Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (${salePurchase.label} la vente) ou prendre l’offre Analyse.`
           : "Pour ouvrir d’autres ventes, il faut l’offre Analyse."}{" "}

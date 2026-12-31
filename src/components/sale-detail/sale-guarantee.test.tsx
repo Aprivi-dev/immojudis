@@ -162,6 +162,7 @@ function report(item: AuctionSale) {
     acquisitionCosts: {},
     announcedGuarantee: consignation ?? {},
     worksNote: null,
+    occupancy: {},
     documentsCount: null,
   });
   // Hors du tribunal, la ligne qui rappelle que la règle de 10 % ne vise pas la vente est sautée.

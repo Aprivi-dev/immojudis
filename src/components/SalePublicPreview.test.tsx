@@ -2141,13 +2141,13 @@ describe("source « avocat poursuivant » sur la fiche publique", () => {
     expect(document.getElementById("pieces-et-verifications")).not.toBeNull();
   });
 
-  it("dit « lu automatiquement » pour une publication automatique", () => {
+  it("dit « lu par un modèle d’IA » pour une publication automatique", () => {
     renderPreview({
       ...facts,
       lawyer_fact_sources: [{ key: "starting_price_eur", receivedOn: "2026-11-13", mode: "auto" }],
     });
     expect(screen.getByTestId("lawyer-fact-source").textContent).toBe(
-      "Source : avocat poursuivant, message du 13/11/2026, lu automatiquement. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. Où consulter le cahier",
+      "Source : avocat poursuivant, message du 13/11/2026, lu par un modèle d’IA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. Où consulter le cahier",
     );
   });
 
@@ -2193,8 +2193,8 @@ describe("source « avocat poursuivant » sur la fiche publique", () => {
     });
     const mentions = screen.getAllByTestId("document-fact-source");
     expect(mentions.map((node) => node.textContent)).toEqual([
-      "Surface relevée automatiquement dans la pièce « Cahier des conditions », page 12.",
-      "Nombre de pièces relevé automatiquement dans la pièce « PV descriptif », page 3.",
+      "Surface relevée par un modèle d’IA dans la pièce « Cahier des conditions », page 12.",
+      "Nombre de pièces relevé par un modèle d’IA dans la pièce « PV descriptif », page 3.",
     ]);
     // La fiche publique ne sert pas les pièces : aucun lien.
     for (const mention of mentions) expect(within(mention).queryByRole("link")).toBeNull();

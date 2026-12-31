@@ -209,7 +209,7 @@ describe("SaleUnlockPanel", () => {
 
     expect(
       screen.getByText(
-        "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2).",
+        "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu (conditions générales, article 2).",
       ),
     ).toBeTruthy();
     expect(mocks.unlock).not.toHaveBeenCalled();
@@ -937,7 +937,7 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Débloquer cette vente avec mon crédit" }));
     expect(
       screen.getByText(
-        "Ce déblocage utilise votre crédit : il ne servira plus pour une autre vente. Il vous est rendu de nouveau si cette vente est retirée avant d’avoir lieu.",
+        "Ce déblocage utilise votre crédit : il ne servira plus pour une autre vente. Il vous est rendu de nouveau si cette vente est retirée ou annulée avant d’avoir lieu.",
       ),
     ).toBeTruthy();
     expect(mocks.unlock).not.toHaveBeenCalled();
@@ -1065,7 +1065,7 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
         "Je demande à accéder immédiatement à l’analyse de cette vente et je reconnais perdre mon droit de rétractation une fois l’accès fourni.",
       );
       expect(group.textContent).toContain(
-        "Si la vente est retirée avant d’avoir lieu, votre achat devient un crédit pour débloquer une autre vente. Il n’est pas remboursé.",
+        "Si la vente est retirée ou annulée avant d’avoir lieu, votre achat devient un crédit pour débloquer une autre vente. Il n’est pas remboursé.",
       );
       // Pas de « dans Mon compte » : le bloc de rétractation n'y paraît qu'avec un abonnement.
       expect(group.textContent).toContain(

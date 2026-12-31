@@ -1105,7 +1105,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
 describe("surface relevée automatiquement dans une pièce, sous le titre de la fiche des comptes", () => {
   const PIECE_URL = "https://example.test/pieces/cahier.pdf";
   const MENTION =
-    "Surface relevée automatiquement dans la pièce « Cahier des conditions », page 12.";
+    "Surface relevée par un modèle d’IA dans la pièce « Cahier des conditions », page 12.";
   const withSurfaceSource = (
     values: Partial<AuctionSale> = {},
     documentKey: string | null = null,

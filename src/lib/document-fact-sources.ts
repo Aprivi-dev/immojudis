@@ -85,7 +85,7 @@ export type DocumentNoteItem = { label: DocumentNoteLabel; source: DocumentFactS
 
 /** Une phrase de la mention : les valeurs nommées, la pièce et sa page, et l'empreinte de la pièce. */
 export type DocumentNoteSentence = {
-  /** « Surface relevée automatiquement dans » : le début de la phrase, avant la pièce. */
+  /** « Surface relevée par un modèle d’IA dans » : le début de la phrase, avant la pièce. */
   lead: string;
   /** « la pièce « Cahier des conditions », page 12 » : la partie qui devient un lien vers la pièce. */
   piece: string;
@@ -95,7 +95,7 @@ export type DocumentNoteSentence = {
 
 /**
  * Texte de la mention d'un bloc : une phrase par pièce et par page, qui nomme les valeurs concernées
- * (« Surface et nombre de pièces relevés automatiquement dans la pièce « Cahier des conditions », page 12 »).
+ * (« Surface et nombre de pièces relevés par un modèle d’IA dans la pièce « Cahier des conditions », page 12 »).
  * Le type de la pièce est celui de la liste des pièces de la fiche (`documentLabel`, posé à la lecture). Une
  * valeur transmise par l'avocat dans une pièce nomme la pièce comme la lecture l'a posée (`transmittedPiece`) :
  * « Surface relevée dans le cahier des conditions de vente transmis par l’avocat, page 12 ».
@@ -116,7 +116,7 @@ export function documentNoteSentences(items: readonly DocumentNoteItem[]): Docum
       source.transmittedPiece ??
       (source.documentLabel ? `la pièce « ${source.documentLabel} »` : "une pièce du dossier");
     return {
-      lead: `${nouns[0].toUpperCase()}${nouns.slice(1)} ${participle} ${source.transmittedPiece ? "" : "automatiquement "}dans`,
+      lead: `${nouns[0].toUpperCase()}${nouns.slice(1)} ${participle} ${source.transmittedPiece ? "" : "par un modèle d’IA "}dans`,
       piece: `${piece}, page ${source.page}`,
       page: source.page,
       documentKey: source.documentKey,

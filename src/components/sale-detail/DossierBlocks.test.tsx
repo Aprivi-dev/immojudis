@@ -552,7 +552,7 @@ describe("ReleaseCalendarSection", () => {
       "Calcul indicatif à partir de la date d’audience et de l’occupation annoncée, d’après notre lecture des textes, à confirmer avec votre avocat, pour un prix payé à l’échéance.",
     );
     expect(section.textContent).toContain(
-      "Information générale : seul un avocat peut vous conseiller.",
+      "Information générale : seuls un avocat ou un notaire peuvent vous conseiller.",
     );
     expect(section.textContent).not.toContain("pas un conseil juridique");
   });

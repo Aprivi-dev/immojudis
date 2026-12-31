@@ -51,6 +51,22 @@ const VENUE_LABELS: Record<string, string> = {
   online: "vente en ligne",
 };
 
+const OCCUPANCY_STATUSES: Record<string, string> = {
+  free: "libre",
+  occupied: "occupé",
+  rented: "loué",
+};
+
+/**
+ * L'occupation dite à la banque : un statut simple, jamais un détail sur la personne qui occupe le bien (il reste
+ * dans les pages destinées à l'acheteur). Un statut absent, contradictoire ou déduit d'un seul indice (confiance
+ * faible) est « à confirmer ».
+ */
+function simpleOccupancy(analysis: Record<string, unknown>): string {
+  const status = typeof analysis.status === "string" ? OCCUPANCY_STATUSES[analysis.status] : null;
+  return status && analysis.confidence !== "low" ? status : "à confirmer";
+}
+
 export type FinancingDossierInput = {
   title: string;
   generatedAt: string | null;
@@ -64,6 +80,8 @@ export type FinancingDossierInput = {
   announcedGuarantee: Record<string, unknown>;
   /** Travaux absents du plafond (`worksNotDeductedNote`) ; `null` : rien à signaler. */
   worksNote: string | null;
+  /** `snapshot.analysis.occupancyAnalysis` : seul un statut simple en est repris (`simpleOccupancy`). */
+  occupancy: Record<string, unknown>;
   /** `snapshot.analysis.documentsCount`. */
   documentsCount: unknown;
 };
@@ -195,7 +213,7 @@ export function financingDossierBlocks(input: FinancingDossierInput): PdfBlock[]
       type: "paragraph",
       text: `Synthèse à remettre à votre banque ou à votre courtier${
         input.generatedAt ? `, établie le ${formatDate(input.generatedAt)}` : ""
-      }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.`,
+      }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seuls un avocat ou un notaire peuvent vous conseiller.`,
     },
     { type: "heading", text: "Le bien et la vente" },
     {
@@ -213,6 +231,7 @@ export function financingDossierBlocks(input: FinancingDossierInput): PdfBlock[]
               ? text(reportSurfaceLabel(sale))
               : FINANCING_NOT_PROVIDED,
         },
+        { label: "Occupation", value: simpleOccupancy(input.occupancy) },
         { label: "Localisation", value: text(reportSaleAddress(sale)) },
         {
           label: "Type de vente",

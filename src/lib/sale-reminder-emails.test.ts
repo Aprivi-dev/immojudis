@@ -124,7 +124,7 @@ describe("email des rappels d'audience", () => {
 
   it("renvoie à un avocat dans la mention de bas d'email, sans parler de « conseil »", () => {
     const disclaimer =
-      "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller. Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.";
+      "Ces informations viennent des annonces collectées et peuvent évoluer. Seuls un avocat ou un notaire peuvent vous conseiller. Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.";
     const message = build([week, moved]);
     expect(message.text).toContain(disclaimer);
     expect(message.html).toContain(disclaimer);

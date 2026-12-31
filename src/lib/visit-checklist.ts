@@ -128,7 +128,7 @@ const OCCUPATION_OUTSIDE_TRIBUNAL =
 
 const FOOTER: Record<Venue, string> = {
   tribunal:
-    "Seul un avocat peut vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
+    "Seuls un avocat ou un notaire peuvent vous conseiller sur l’occupation du bien et les droits qui s’y attachent.",
   outside: OCCUPATION_OUTSIDE_TRIBUNAL,
   unknown: OCCUPATION_OUTSIDE_TRIBUNAL,
 };

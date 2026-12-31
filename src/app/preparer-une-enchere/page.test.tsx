@@ -97,7 +97,10 @@ describe("page Préparer une enchère", () => {
       .map((element) => element.textContent)
       .join(" ")
       // Seule exception (relecture juridique du 09/12/2026) : le renvoi vers l'avocat.
-      .replace("pour une vente précise, seul un avocat peut vous conseiller.", "");
+      .replace(
+        "pour une vente précise, seuls un avocat ou un notaire peuvent vous conseiller.",
+        "",
+      );
     expect(text).not.toMatch(/conseil|recommand|il faut|vous devez|gratuit/i);
     expect(text).not.toMatch(/garanti(?!e\b)/i);
   });

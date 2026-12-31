@@ -34,7 +34,7 @@ export const UNLOCK_CREDIT_CALL_TO_ACTION_LABEL = "Débloquer cette vente avec m
 
 /** Dit avant le clic que le crédit est consommé, et quand il est rendu. */
 export const UNLOCK_CREDIT_CONFIRMATION_TEXT =
-  "Ce déblocage utilise votre crédit : il ne servira plus pour une autre vente. Il vous est rendu de nouveau si cette vente est retirée avant d’avoir lieu.";
+  "Ce déblocage utilise votre crédit : il ne servira plus pour une autre vente. Il vous est rendu de nouveau si cette vente est retirée ou annulée avant d’avoir lieu.";
 
 /**
  * Sur la carte du déblocage gratuit, dès qu'elle s'affiche et quand l'achat à l'unité est ouvert : les
@@ -54,9 +54,9 @@ export function unlockNextSaleText(priceLabel: string, subscriptionLabel?: strin
 export const SALE_PURCHASE_IMMEDIATE_ACCESS_TEXT =
   "Je demande à accéder immédiatement à l’analyse de cette vente et je reconnais perdre mon droit de rétractation une fois l’accès fourni.";
 
-/** Rappel sous les cases : une vente retirée donne un crédit, jamais un remboursement. */
+/** Rappel sous les cases : une vente retirée ou annulée donne un crédit, jamais un remboursement. */
 export const SALE_PURCHASE_CREDIT_REMINDER =
-  "Si la vente est retirée avant d’avoir lieu, votre achat devient un crédit pour débloquer une autre vente. Il n’est pas remboursé.";
+  "Si la vente est retirée ou annulée avant d’avoir lieu, votre achat devient un crédit pour débloquer une autre vente. Il n’est pas remboursé.";
 
 /** Pourquoi le bouton de paiement reste désactivé. */
 export const SALE_PURCHASE_CONSENT_MISSING_TEXT = "Cochez les deux cases pour accéder au paiement.";

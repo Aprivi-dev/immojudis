@@ -37,9 +37,9 @@ describe("texte de la mention", () => {
     );
   });
 
-  it("ajoute « lu automatiquement » pour une publication automatique", () => {
+  it("ajoute « lu par un modèle d’IA » pour une publication automatique", () => {
     expect(lawyerFactMention({ receivedOn: "2026-01-05", mode: "auto" })).toBe(
-      "Source : avocat poursuivant, message du 05/01/2026, lu automatiquement. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
+      "Source : avocat poursuivant, message du 05/01/2026, lu par un modèle d’IA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
     );
   });
 

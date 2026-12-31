@@ -22,7 +22,8 @@ const surface: DocumentFactSource = {
   page: 12,
   documentKey: PIECE_KEY,
 };
-const MENTION = "Surface relevée automatiquement dans la pièce « Cahier des conditions », page 12.";
+const MENTION =
+  "Surface relevée par un modèle d’IA dans la pièce « Cahier des conditions », page 12.";
 
 afterEach(cleanup);
 
@@ -38,7 +39,7 @@ function Note({
   return <DocumentFactSourceNote items={items} links={links} />;
 }
 
-describe("mention « relevée automatiquement » d'une valeur de la fiche", () => {
+describe("mention « relevée par un modèle d’IA » d'une valeur de la fiche", () => {
   it("dit la valeur, la pièce et la page en texte, sans lien quand la fiche ne sert pas la pièce", () => {
     render(<Note items={[{ label: DOCUMENT_SURFACE_LABEL, source: surface }]} />);
     const mention = screen.getByTestId("document-fact-source");
@@ -59,7 +60,7 @@ describe("mention « relevée automatiquement » d'une valeur de la fiche", () =
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.getByTestId("document-fact-source").textContent).toBe(
-      "Surface relevée automatiquement dans la pièce « Cahier des conditions », page 12 (nouvel onglet).",
+      "Surface relevée par un modèle d’IA dans la pièce « Cahier des conditions », page 12 (nouvel onglet).",
     );
   });
 
@@ -86,7 +87,7 @@ describe("mention « relevée automatiquement » d'une valeur de la fiche", () =
       />,
     );
     expect(screen.getByTestId("document-fact-source").textContent).toBe(
-      "Surface et nombre de pièces relevés automatiquement dans la pièce « Cahier des conditions », page 12.",
+      "Surface et nombre de pièces relevés par un modèle d’IA dans la pièce « Cahier des conditions », page 12.",
     );
     rerender(<Note items={[{ label: DOCUMENT_SURFACE_LABEL, source: null }]} />);
     expect(screen.queryByTestId("document-fact-source")).toBeNull();

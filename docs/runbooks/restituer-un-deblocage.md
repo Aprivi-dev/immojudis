@@ -6,7 +6,7 @@ déblocage reste valable tant que la vente est en ligne, **24 mois au plus** ; a
 et un déblocage redevient disponible.
 
 La restitution suit l'article 2 des conditions générales (à relire dans leur version en vigueur) : le
-déblocage est rendu automatiquement quand la vente est retirée (ci-dessous), et à la main quand Immojudis
+déblocage est rendu automatiquement quand la vente est retirée ou annulée (ci-dessous), et à la main quand Immojudis
 retire elle-même la vente ou en suspend la publication pour une raison qui lui est imputable (erreur de
 publication, suspension d'une source décidée par Immojudis). Une demande est adressée à l'email de contact
 publié (voir `legalValue(publisher.contactEmail)` dans
@@ -21,9 +21,9 @@ déblocage gratuit peut acheter le déblocage d'une autre vente (9 € TTC). La 
 s'applique qu'aux lignes `free`** : `release_sale_unlock` refuse les autres (`outcome: not_free`) et ne
 change rien.
 
-- Vente achetée puis passée au statut `withdrawn` : l'achat redevient automatiquement un **crédit**
+- Vente achetée puis passée au statut `withdrawn` ou `cancelled` : l'achat redevient automatiquement un **crédit**
   (`app_private.sale_unlock_credit_purchases`), que le compte utilise pour débloquer une autre vente. Rien à
-  faire, pas de remboursement. Le crédit survit à la suppression de la vente retirée (voir ci-dessous).
+  faire, pas de remboursement. Le crédit survit à la suppression de la vente (voir ci-dessous).
 - Vente plus débloquable ou déjà débloquée au moment du paiement, ou compte devenu abonné Analyse entre-temps :
   le paiement laisse un crédit, de même.
 - Remboursement total ou litige perdu : se fait dans Stripe ; le webhook appelle
@@ -32,22 +32,23 @@ change rien.
 - Ne jamais supprimer à la main une ligne `purchase` ou `credit`, ni modifier `sale_unlock_purchases` :
   l'état de l'achat suit Stripe.
 
-## Restitution automatique : la vente est retirée
+## Restitution automatique : la vente est retirée ou annulée
 
-Une ligne de `public.user_sale_unlocks` dont la vente a `auction_sales.status = 'withdrawn'` ne compte plus
+Une ligne de `public.user_sale_unlocks` dont la vente est retirée ou annulée (`auction_sales.status` :
+`withdrawn` ou `cancelled`, `cancelled` depuis `20270105002400`) ne compte plus
 dans les déblocages utilisés (`app_private.sale_unlocks_used`, qui lit `app_private.sale_is_withdrawn`). Le
 compte peut donc débloquer une autre vente sans rien demander. La ligne n'est pas supprimée tant que la
-vente existe. Quand la vente retirée est supprimée (purge de rétention `purge_expired_auction_sales`,
+vente existe. Quand cette vente est supprimée (purge de rétention `purge_expired_auction_sales`,
 nettoyage des annonces vides), le déclencheur `auction_sales_release_withdrawn_unlocks`
 (`20261122100000`) supprime d'abord ses lignes de déblocage, de toute source : le déblocage gratuit reste
 rendu et un achat reste un crédit. La purge fait de même pour une vente masquée sans date exploitable
 (`20270104190000`), sauf si elle est au statut `postponed` ou `adjudicated`. Toute autre
 vente supprimée ne rend rien : sa ligne est détachée (`sale_id` vide) et compte jusqu'à ses 24 mois.
 
-Aucune intervention n'est nécessaire dans ce cas. Si un compte écrit pour une vente retirée, vérifier le
+Aucune intervention n'est nécessaire dans ce cas. Si un compte écrit pour une vente retirée ou annulée, vérifier le
 statut de la vente (étape 1 ci-dessous) et lui répondre que le déblocage lui a déjà été rendu.
 
-À savoir : si la vente revient ensuite dans le catalogue (statut qui quitte `withdrawn`), sa ligne compte de
+À savoir : si la vente revient ensuite dans le catalogue (statut qui quitte `withdrawn` ou `cancelled`), sa ligne compte de
 nouveau. Le compte peut alors avoir deux déblocages comptés (celui de la vente revenue et celui pris entre-temps) ;
 les deux ventes restent ouvertes, aucun nouveau déblocage n'est possible tant qu'ils comptent.
 
@@ -58,9 +59,9 @@ Il n'y a pas d'écran pour cela : la restitution se fait à la main, avec une fo
 
 | Cas                                                                                        | Restitution                                                      |
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Vente au statut `withdrawn`                                                                | Automatique : rien à faire                                       |
+| Vente au statut `withdrawn` ou `cancelled`                                                 | Automatique : rien à faire                                       |
 | Vente masquée sans date, supprimée par la purge, ni `postponed` ni `adjudicated`           | Automatique : rien à faire                                       |
-| Vente retirée ou publication suspendue **par Immojudis** sans passer au statut `withdrawn` | Oui, à la main : le déblocage est rendu, quelle que soit sa date |
+| Vente retirée ou publication suspendue **par Immojudis** sans passer à l'un de ces statuts | Oui, à la main : le déblocage est rendu, quelle que soit sa date |
 | Vente reportée ou adjugée                                                                  | Non (article 2)                                                  |
 | Panne technique pendant le déblocage                                                       | Rien à restituer : un déblocage en erreur n'est pas consommé     |
 
@@ -70,7 +71,7 @@ se referme pour ce compte. Le compte peut débloquer une autre vente (ou la mêm
 ## Procédure
 
 1. **Vérifier la demande.** L'adresse de l'expéditeur est celle du compte ? La vente a-t-elle été retirée
-   ou suspendue par Immojudis ? Si elle est au statut `withdrawn`, le déblocage est déjà rendu : le dire au
+   ou suspendue par Immojudis ? Si elle est au statut `withdrawn` ou `cancelled`, le déblocage est déjà rendu : le dire au
    demandeur. Sinon, et si le cas n'ouvre pas droit à restitution, répondre par un refus motivé en citant
    l'article 2.
 2. **Retrouver le déblocage.** Dans l'éditeur SQL Supabase (rôle `service_role`, lecture seule à cette

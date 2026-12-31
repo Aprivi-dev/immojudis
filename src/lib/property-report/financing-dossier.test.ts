@@ -47,6 +47,7 @@ function report({ sale = {}, analysis = {}, ceiling = null }: Overrides = {}): S
       },
       analysis: {
         documentsCount: 3,
+        occupancyAnalysis: { status: "occupied", confidence: "medium" },
         opportunity: { acquisitionCosts: { acquisitionFeesTotal: 14_300, totalCost: 106_300 } },
         auctionCostAnalysis: { consignation: { amountEur: 9_500 } },
         ...analysis,
@@ -269,7 +270,7 @@ describe("page « Dossier de financement » d'un rapport complet", () => {
   it("reste prudente : indicative, sans promesse ni prescription", () => {
     const text = lines.join("\n");
     expect(text).toContain(
-      "Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.",
+      "Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seuls un avocat ou un notaire peuvent vous conseiller.",
     );
     expect(text).not.toMatch(/\bconseil\b/i);
     expect(text).toContain("à vérifier avec votre avocat");
@@ -277,6 +278,34 @@ describe("page « Dossier de financement » d'un rapport complet", () => {
       /garanti(?!e)|vous obtiendrez|accord assuré|financement acquis/,
     );
   });
+
+  it.each([
+    ["free", "medium", "libre"],
+    ["occupied", "medium", "occupé"],
+    ["rented", "medium", "loué"],
+    ["occupied", "low", "à confirmer"],
+    ["conflicting", "low", "à confirmer"],
+    ["to_confirm", "low", "à confirmer"],
+    [undefined, undefined, "à confirmer"],
+  ])(
+    "réduit l'occupation à un statut simple, sans détail sur la personne (%s, %s : %s)",
+    (status, confidence, shown) => {
+      const page = dossierLines({
+        sale: { occupancy: "Personne se déclarant occupante" },
+        analysis: {
+          occupancyAnalysis: {
+            status,
+            confidence,
+            label: "Occupé par le propriétaire",
+            summary: "Occupé par le débiteur et sa famille · 2 indices.",
+          },
+        },
+      });
+      expect(valueOf(page, "Occupation")).toBe(shown);
+      expect(page.join("\n")).not.toMatch(/propriétaire|famille|se déclarant/);
+      expect(page.join("\n")).toContain("12 rue des Lilas, Pau");
+    },
+  );
 
   it("annonce la date de génération du rapport", () => {
     expect(lines[1]).toContain("19 octobre 2026");
@@ -363,6 +392,7 @@ describe("valeurs absentes", () => {
       acquisitionCosts: {},
       announcedGuarantee: {},
       worksNote: null,
+      occupancy: {},
       documentsCount: null,
     });
     expect(pageCount([{ type: "pageBreak", dense: true }, ...blocks])).toBe(1);

@@ -44,8 +44,8 @@ export type SaleUnlockStatus = {
   used: number;
   remaining: number | null;
   /**
-   * Crédits de déblocage disponibles : un achat à l'unité payé dont la vente a été retirée, ou
-   * n'était plus débloquable au paiement. Absent d'une base pas encore migrée : zéro.
+   * Crédits de déblocage disponibles : un achat à l'unité payé dont la vente a été retirée
+   * ou annulée, ou n'était plus débloquable au paiement. Absent d'une base pas encore migrée : zéro.
    */
   credits?: number;
   /** Comment cette vente a été débloquée ; absent ou `null` : inconnu, ou vente non débloquée. */

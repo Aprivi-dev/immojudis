@@ -196,15 +196,21 @@ import { EMAIL_TEMPLATES } from "./registry";
  * « 59 € TTC / mois » devient « 18 € TTC / mois ». Avec l'ancien prix, chaque rendu redonne l'empreinte d'avant
  * (7f9dd590… et 8a7f1612…, vérifié).
  *
+ * Mise à jour explicite du 31/12/2026 (textes validés par le propriétaire) : les empreintes de sale_reminder,
+ * weekly_digest, sale_result et onboarding ont changé, et SEULEMENT celles-là. Pour les trois premières, « Seul un avocat
+ * peut vous conseiller. » devient « Seuls un avocat ou un notaire peuvent vous conseiller. » ; pour onboarding, « si la
+ * vente est retirée avant d’avoir lieu » devient « si la vente est retirée ou annulée avant d’avoir lieu ». Avec les
+ * anciennes phrases, chaque rendu redonne l'empreinte d'avant (vérifié).
+ *
  * Empreinte de operations_incident mise à jour : alerte critique seulement, en français, sans clé technique en tête.
  */
 const BASELINE: Record<string, string> = {
   alert: "ab7f859408bda3f51ccf502f0a7f7b0b63fd51fd15fdb6a33ba227199ab80776",
-  sale_reminder: "22f4c77f81437dd81cd3e47cce98b6d59a38990de74c7f49f5076b9dca30835e",
-  weekly_digest: "f9bff3f930a885cb6f7658e754b7cc1fe5c02f107c208d34dcb21fe3a0c05623",
-  sale_result: "c0a1a8b39ca2ca1f0ba070f98534bc4e18d892d278628fcf22ed33cac8208c83",
+  sale_reminder: "b68319501a47cd827177c5bb984d5cdec9649f9fb260b1fb29d22add27b61cd1",
+  weekly_digest: "ef687ca5fe44e077f9f5857ce8e5c46b2f846b3d8038cb02595fdfe98bd55569",
+  sale_result: "b5b047623b399ffbf6117279bcfad5dfe896fbd92921b7918ff2276f13a32a8a",
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
-  onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
+  onboarding: "9cbe5812dd90aeb977482f2f0252cf54630e87ae5a4ef56f4bb4dcbc206fd8a1",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",
   payment_failed: "25887205d0e3636d362ff470bfc3c4311c3db6378b646db92fb9ed78f7b4bf2d",
   trial_ending: "52324163422767be8e08ba96882077cb5c85044516663dc770d18b5daa2c2d95",

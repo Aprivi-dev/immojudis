@@ -285,7 +285,7 @@ describe("texts of the unlock", () => {
 
   it("says before the click that the unlock of the free account is used, and when it is given back", () => {
     expect(UNLOCK_CONFIRMATION_TEXT).toBe(
-      "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2).",
+      "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée ou annulée avant d’avoir lieu (conditions générales, article 2).",
     );
     expect(UNLOCK_CONFIRMATION_TEXT).not.toMatch(/mois|compteur|remis/);
     expect(unlockNextSaleText("19 € TTC")).toBe(

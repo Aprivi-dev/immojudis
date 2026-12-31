@@ -224,7 +224,7 @@ Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de l
 - Panneau : « Délai de rétractation : dernier jour le … (calcul prudent, heure de Paris, indicatif). Rétractation
   envoyée le … à … : » suivi de l'un des trois états, calculés sur la **date d'envoi** de la demande
   (`submitted_at`), jamais sur la date à laquelle on la consulte : « dans le délai » ; « dans les 24 heures qui
-  suivent ce dernier jour, à vérifier (fuseau horaire du client) » ; « après ce dernier jour, à vérifier ». Sans
+  suivent ce dernier jour : dans le délai si, chez le client (outre-mer compris), ce jour n’était pas fini » ; « après ce dernier jour, à vérifier ». Sans
   date de conclusion connue : « date de conclusion inconnue ». Le panneau montre aussi le prénom et le nom
   déclarés (« Prénom et nom déclarés ») ; ils ne vont ni dans les journaux, ni dans les alertes, ni dans l'email
   à l'exploitation.
@@ -284,7 +284,8 @@ pas.
    **Échéance** : noter dès la réception l'échéance de réponse (date de réception + 14 jours) et la suivre
    jusqu'à la clôture, puisque les alertes du panneau ne suivent pas ces demandes.
 2. **Date retenue** : la date d'**envoi** du message (en-tête Date de l'email, ou date de dépôt du formulaire
-   Contact ; heure de Paris) ; à défaut, ou si elle est douteuse, la date de réception. En cas de doute, retenir
+   Contact), à l'heure de Paris ou à celle du territoire du client si elle lui est plus favorable (outre-mer
+   compris) ; à défaut, ou si elle est douteuse, la date de réception. En cas de doute, retenir
    la plus favorable au client. C'est la règle de la page, qui calcule sur la date d'envoi. Le délai de
    rétractation se vérifie à cette date (calcul de « Rétractation » ci-dessus : dernier jour et reports), même si
    une confirmation est demandée ensuite. Le délai de réponse et de remboursement (14 jours) court, lui, à compter
@@ -299,7 +300,8 @@ pas.
    montant, quatre derniers chiffres de la carte). Ne jamais demander de pièce d'identité, de motif, ni le
    formulaire type : toute déclaration sans ambiguïté suffit. Cette vérification ne retarde pas la date retenue.
    **Message ambigu** (« annuler », « résilier » dans les 14 jours) : demander s'il s'agit d'une résiliation ou
-   d'une rétractation ; la date du premier message reste acquise.
+   d'une rétractation ; la date du premier message reste acquise. Sans réponse claire, le traiter comme une
+   rétractation.
 5. **Réponse le jour même**, par email : reprendre la déclaration (prénom et nom, contrat concerné, précisions
    éventuelles) avec ses dates et heures d'envoi et de réception (heure de Paris), et dire la suite
    (confirmation demandée s'il y a un doute ; réponse ou remboursement au plus tard 14 jours après la
