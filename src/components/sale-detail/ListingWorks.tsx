@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { WorksScenarioSelector } from "@/components/bid-ceiling/BidCeilingWorks";
 import {
   useDocumentReading,
@@ -12,7 +13,9 @@ import { readingHighlights, unreadablePiecesSentence } from "@/lib/document-read
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import { formatPrice } from "@/lib/format";
 import { WORKS_SCENARIOS, type WorksScenarioKey } from "@/lib/profitability";
+import * as queryKeys from "@/lib/query-keys";
 import { riskEvidence } from "@/lib/risk-evidence";
+import { fetchSaleDpe, saleDpeDisplay, type SaleDpeDisplay } from "@/lib/sale-public-dpe";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import { dpeRentalNote, saleCondition, suggestWorksScenario } from "@/lib/works-guidance";
 import type { AuctionSale, SaleRisk } from "@/lib/types";
@@ -62,6 +65,22 @@ function useWorksReading(sale: AuctionSale, args: ReadingQueryArgs) {
       </>
     ),
   };
+}
+
+/** Le DPE de la vente, avec ce que donnent les pièces et la base de l'ADEME pour les comptes qui voient déjà ce bloc. */
+function useSaleDpe(sale: AuctionSale, args: ReadingQueryArgs): SaleDpeDisplay {
+  const reading = useDocumentReading(args);
+  const { data: facts } = useQuery({
+    queryKey: queryKeys.salePublicDpe(args.saleId, args.access, args.userKey),
+    queryFn: () => fetchSaleDpe(args.saleId),
+    enabled: args.enabled && args.access !== "discovery",
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  // La classe des pièces réunit deux sources : aucune n'est dite avant que la lecture ait répondu.
+  const settledFacts = reading.isLoading ? null : (facts ?? null);
+  const full = reading.data?.access === "full" ? reading.data : null;
+  return useMemo(() => saleDpeDisplay(sale, settledFacts, full), [sale, settledFacts, full]);
 }
 
 type ListingWorksProps = {
@@ -116,9 +135,10 @@ export function ListingWorks({
   const showScenarioPicker = scenarioSurface != null && onScenarioSelect != null;
   const condition = useMemo(() => saleCondition(sale), [sale]);
   const dpeClass = useMemo(() => buildDpeAnalysis(sale).class, [sale]);
+  const dpe = useSaleDpe(sale, reading);
   const acceptedEnergy = sale.accepted_reply_facts?.energy;
   const suggestion = suggestWorksScenario(condition, dpeClass);
-  const dpeNote = dpeRentalNote(dpeClass);
+  const dpeNote = dpeRentalNote(dpe.saleClass);
   const budgetLabel =
     normalizedEstimatedBudget == null
       ? "Données insuffisantes"
@@ -202,10 +222,28 @@ export function ListingWorks({
             <div>
               <dt>Diagnostic énergétique</dt>
               <dd>
-                {dpeClass ? `DPE ${dpeClass}` : acceptedEnergy ? null : "Classe DPE non identifiée"}
+                {dpe.label ?? (acceptedEnergy ? null : "Classe DPE non identifiée")}
                 {acceptedEnergy ? <p>{acceptedEnergy}</p> : null}
+                {dpe.publicData ? (
+                  <div className={styles.publicData}>
+                    <p>{dpe.publicData.origin}</p>
+                    <p>{dpe.publicData.caution}</p>
+                  </div>
+                ) : null}
+                {dpe.gap ? <p className={styles.publicData}>{dpe.gap}</p> : null}
               </dd>
             </div>
+            {dpe.publicData?.surface ? (
+              <div>
+                <dt>Surface indiquée par ce diagnostic</dt>
+                <dd>
+                  {dpe.publicData.surface}
+                  <p className={styles.publicData}>
+                    Donnée publique (ADEME), non vérifiée par la vente. Elle ne sert à aucun calcul.
+                  </p>
+                </dd>
+              </div>
+            ) : null}
           </dl>
           {dpeNote ? (
             <p className={styles.dpeNote} data-tone={dpeNote.tone}>
