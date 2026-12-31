@@ -13,22 +13,23 @@ import {
   fetchLawyerReferrals,
   requestLawyerReferral,
 } from "@/lib/client-api";
+import { OPEN_LAWYER_REFERRAL_STATUSES } from "@/lib/lawyer-referral-delivery";
 import type { LawyerReferralPreviewResponse, LawyerReferralSummary } from "@/lib/lawyer-referrals";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
+
+const ALREADY_OPEN_MESSAGE = "Une demande de mise en relation existe déjà pour cette vente.";
 
 export function LawyerReferralButton({
   saleId,
   requestedLawyerId,
   label,
   className = "",
-  onIntent,
 }: {
   saleId: string;
   requestedLawyerId?: string;
   label?: string;
   className?: string;
-  onIntent?: () => void;
 }) {
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -36,7 +37,8 @@ export function LawyerReferralButton({
   const [busy, setBusy] = useState(false);
   // P4-13: the user sees what is shared with the lawyer and confirms before anything is sent.
   const [confirming, setConfirming] = useState(false);
-  const [consent, setConsent] = useState(false);
+  // The consent is given for the lawyer on screen (`null`: none available), never for another one.
+  const [consentedTo, setConsentedTo] = useState<{ lawyerId: string | null } | null>(null);
   const { data: entitlementsData, isLoading: entitlementsLoading } = useAccessPlanQuery(user?.id);
   const { data: referralData, isLoading: referralsLoading } = useQuery({
     queryKey: queryKeys.lawyerReferrals(user?.id ?? "anonymous", saleId),
@@ -47,7 +49,8 @@ export function LawyerReferralButton({
 
   // The recap names the lawyer who would receive the request (same selection as the server) and
   // says whether he pays for a placement; the consent stays disabled until it is known.
-  // `staleTime: 0` + `isFetching` guard: a recipient seen in a previous recap is never reused.
+  // `staleTime: 0` + `fetchStatus` guard: a recipient seen in a previous recap is never reused, even
+  // when the new read is paused (offline).
   const recipientQuery = useQuery({
     queryKey: queryKeys.lawyerReferralPreview(user?.id ?? "anonymous", saleId, requestedLawyerId),
     queryFn: () => fetchLawyerReferralPreview({ saleId, lawyerId: requestedLawyerId }),
@@ -56,20 +59,26 @@ export function LawyerReferralButton({
     retry: false,
   });
   const recipient =
-    recipientQuery.isSuccess && !recipientQuery.isFetching
+    recipientQuery.isSuccess && recipientQuery.fetchStatus === "idle"
       ? recipientQuery.data.recipient
       : undefined;
+  const shownLawyerId = recipient === undefined ? undefined : (recipient?.id ?? null);
+  const consent = consentedTo !== null && consentedTo.lawyerId === shownLawyerId;
+  const recipientChanged = consentedTo !== null && shownLawyerId !== undefined && !consent;
 
   const referralLocked = entitlementsData?.plan.features.lawyerReferrals === "locked";
   const latestRequest = referralData?.requests[0] ?? null;
   const hasOpenRequest =
-    latestRequest?.status === "new" ||
-    latestRequest?.status === "manual_review" ||
-    latestRequest?.status === "sent_to_lawyer";
+    latestRequest !== null && OPEN_LAWYER_REFERRAL_STATUSES.includes(latestRequest.status);
+  // On a lawyer's own line, only the request given to that lawyer is followed.
+  const followedRequest =
+    requestedLawyerId === undefined || latestRequest?.requestedLawyerId === requestedLawyerId
+      ? latestRequest
+      : null;
+  const recapOpen = confirming && !hasOpenRequest;
 
   function openRecap() {
-    if (loading || busy || entitlementsLoading) return;
-    onIntent?.();
+    if (loading || busy || entitlementsLoading || referralsLoading) return;
 
     if (!user) {
       const redirect =
@@ -86,12 +95,22 @@ export function LawyerReferralButton({
       return;
     }
 
-    setConsent(false);
+    if (hasOpenRequest) {
+      toast.message(ALREADY_OPEN_MESSAGE);
+      return;
+    }
+
+    setConsentedTo(null);
     setConfirming(true);
   }
 
+  function closeRecap() {
+    setConfirming(false);
+    setConsentedTo(null);
+  }
+
   async function sendReferral() {
-    if (loading || busy || !user || !consent) return;
+    if (loading || busy || !user || !consent || shownLawyerId === undefined) return;
 
     setBusy(true);
     try {
@@ -99,14 +118,13 @@ export function LawyerReferralButton({
         data: {
           saleId,
           lawyerId: requestedLawyerId,
-          shownLawyerId: recipient?.id,
+          shownLawyerId,
           dataSharingConfirmed: true,
         },
       });
-      setConfirming(false);
-      setConsent(false);
+      closeRecap();
       if (response.reusedExisting) {
-        toast.message("Une demande de mise en relation existe déjà pour cette vente.");
+        toast.message(ALREADY_OPEN_MESSAGE);
       } else if (response.matchedLawyer) {
         toast.success(`Demande créée pour ${response.matchedLawyer.displayName}.`);
       } else {
@@ -129,7 +147,7 @@ export function LawyerReferralButton({
       <button
         type="button"
         onClick={openRecap}
-        disabled={busy || loading || entitlementsLoading || confirming}
+        disabled={busy || loading || entitlementsLoading || referralsLoading || recapOpen}
         className={`inline-flex items-center justify-center gap-2 text-left font-semibold underline underline-offset-[7px] transition-colors hover:text-gold-text disabled:opacity-50 ${className}`}
       >
         {referralLocked ? <LockKeyhole className="h-4 w-4" /> : <Handshake className="h-4 w-4" />}
@@ -143,23 +161,25 @@ export function LawyerReferralButton({
                 ? "Demande avocat en cours"
                 : (label ?? "Mise en relation Immojudis")}
       </button>
-      {confirming ? (
+      {recapOpen ? (
         <LawyerReferralRecap
           consent={consent}
           busy={busy}
           recipient={recipient}
+          recipientChanged={recipientChanged}
           recipientError={
             recipientQuery.isError ? userMessage(recipientQuery.error, "Avocat indisponible") : null
           }
-          onConsentChange={setConsent}
+          onConsentChange={(checked) =>
+            setConsentedTo(
+              checked && shownLawyerId !== undefined ? { lawyerId: shownLawyerId } : null,
+            )
+          }
           onConfirm={sendReferral}
-          onCancel={() => {
-            setConfirming(false);
-            setConsent(false);
-          }}
+          onCancel={closeRecap}
         />
       ) : null}
-      {latestRequest ? <LawyerReferralStatus request={latestRequest} /> : null}
+      {followedRequest ? <LawyerReferralStatus request={followedRequest} /> : null}
     </div>
   );
 }
@@ -170,6 +190,7 @@ function LawyerReferralRecap({
   consent,
   busy,
   recipient,
+  recipientChanged,
   recipientError,
   onConsentChange,
   onConfirm,
@@ -179,6 +200,8 @@ function LawyerReferralRecap({
   busy: boolean;
   /** `undefined` while the recipient is being determined; `null` when none can be determined. */
   recipient: Recipient | undefined;
+  /** The consent was given for another recipient than the one on screen. */
+  recipientChanged: boolean;
   recipientError: string | null;
   onConsentChange: (value: boolean) => void;
   onConfirm: () => void;
@@ -206,6 +229,9 @@ function LawyerReferralRecap({
       <p className="mt-2">
         Vous restez libre de choisir un autre avocat dans l'annuaire ou d'en contacter un
         directement. Ses honoraires sont fixés librement avec lui.
+      </p>
+      <p role="status" className="mt-2 font-medium text-brand-navy empty:hidden">
+        {recipientChanged ? "Le destinataire a changé : donnez à nouveau votre accord." : null}
       </p>
       <label className="mt-3 flex items-start gap-3 text-brand-navy">
         <input
@@ -310,7 +336,12 @@ function LawyerReferralStatus({ request }: { request: LawyerReferralSummary }) {
           </span>
         </p>
       ) : (
-        <p className="mt-2">Avocat référencé : attribution Immojudis en cours.</p>
+        <p className="mt-2">
+          Avocat référencé :{" "}
+          {request.lawyerNameWithheld
+            ? "son nom n'est plus affiché sur Immojudis."
+            : "attribution Immojudis en cours."}
+        </p>
       )}
       <p className="mt-2">Créée le {formatNumericDate(request.createdAt, "date à confirmer")}</p>
     </div>

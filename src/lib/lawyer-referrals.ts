@@ -5,10 +5,17 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { availableLawyers } from "@/lib/available-lawyers.server";
 import { runAfterResponse } from "@/lib/after-response.server";
+import {
+  loadInformationAgentContactRegistry,
+  loadOpposedInformationAgentIdentityKeys,
+} from "@/lib/information-agent/contacts";
+import { informationAgentIdentityKeys } from "@/lib/information-agent/identity";
+import { recipientOppositionKeys } from "@/lib/information-agent/opposition-keys";
 import { isLawyerEligibleForSale } from "@/lib/lawyer-bar";
 import {
   OPEN_LAWYER_REFERRAL_STATUSES,
   lawyerEmailOutstanding,
+  lawyerEmailSent,
   readLawyerEmailTrace,
 } from "@/lib/lawyer-referral-delivery";
 import { notifyLawyerReferralReceived } from "@/lib/lawyer-referral-operator-notice";
@@ -71,10 +78,11 @@ export const lawyerReferralRequestInputSchema = z.object({
   /** The lawyer the buyer picked in the directory. */
   lawyerId: z.string().guid().optional(),
   /**
-   * Without a pick: the lawyer named by the recap. The round robin may move on before the buyer confirms, and the
-   * request must go to the lawyer the buyer agreed to.
+   * The lawyer named by the recap, the only one the buyer agreed to: the round robin may move on before the buyer
+   * confirms. `null`: the recap said that no lawyer is available. Null or absent, without a pick, the request goes to
+   * manual review: a lawyer the buyer has not seen is never designated.
    */
-  shownLawyerId: z.string().guid().optional(),
+  shownLawyerId: z.string().guid().nullable().optional(),
   preferredContactMethod: z.enum(["email", "phone", "either"]).default("email"),
   /**
    * The user has seen the recap of the data sent to the lawyer and confirms the transmission
@@ -146,6 +154,8 @@ export type LawyerReferralSummary = {
   matchingStatus: LawyerReferralMatchingStatus;
   requestedLawyerId: string | null;
   matchedLawyer: LawyerReferralResponse["matchedLawyer"];
+  /** The request reached a lawyer whose name is no longer shown. */
+  lawyerNameWithheld: boolean;
   saleId: string | null;
   sale: {
     id: string | null;
@@ -204,11 +214,7 @@ export async function createLawyerReferralRequest({
       requestId: existing.id,
       status: existing.status as LawyerReferralStatus,
       matchingStatus: existing.matching_status as LawyerReferralMatchingStatus,
-      matchedLawyer: existing.requested_lawyer_id
-        ? ((await getLawyerSummaries([existing.requested_lawyer_id])).get(
-            existing.requested_lawyer_id,
-          ) ?? null)
-        : null,
+      matchedLawyer: (await getRequestLawyers([existing])).get(existing.id) ?? null,
       reusedExisting: true,
     };
   }
@@ -223,9 +229,10 @@ export async function createLawyerReferralRequest({
   });
 
   const saleBar = await resolveSaleBarAssociation(sale);
-  const matchedLawyer =
-    (await resolveReferralRecipient(sale, saleBar, input.lawyerId ?? input.shownLawyerId))
-      ?.lawyer ?? null;
+  const agreedLawyerId = input.lawyerId ?? input.shownLawyerId;
+  const matchedLawyer = agreedLawyerId
+    ? (await namedReferralRecipient(sale, saleBar, agreedLawyerId)).lawyer
+    : null;
   const matchingStatus = matchedLawyer ? "matched" : "manual_review";
   const status = matchedLawyer ? "new" : "manual_review";
 
@@ -286,8 +293,8 @@ export async function createLawyerReferralRequest({
 }
 
 /**
- * Who would receive the request, shown before the user consents. Same selection as
- * `createLawyerReferralRequest` (same eligibility rules), but nothing is created or recorded.
+ * Who would receive the request, shown before the user consents: the lawyer picked by the buyer or,
+ * without a pick, the next one of the round robin. Nothing is created or recorded.
  */
 export async function previewLawyerReferralRecipient({
   auth,
@@ -303,7 +310,9 @@ export async function previewLawyerReferralRecipient({
 
   const sale = await getSaleSnapshot(auth.supabase, query.saleId);
   const saleBar = await resolveSaleBarAssociation(sale);
-  const recipient = await resolveReferralRecipient(sale, saleBar, query.lawyerId);
+  const recipient = query.lawyerId
+    ? await namedReferralRecipient(sale, saleBar, query.lawyerId)
+    : await nextReferralRecipient(sale, saleBar);
   return { recipient: recipient ? { ...recipient.lawyer, placement: recipient.placement } : null };
 }
 
@@ -348,16 +357,9 @@ export async function listLawyerReferralRequests({
       | "metadata"
     >
   >;
-  const lawyerIds = Array.from(
-    new Set(rows.map((row) => row.requested_lawyer_id).filter((id): id is string => Boolean(id))),
-  );
-  const lawyerMap = await getLawyerSummaries(lawyerIds);
+  const lawyers = await getRequestLawyers(rows);
 
-  return {
-    requests: rows.map((row) =>
-      referralRowToSummary(row, lawyerMap.get(row.requested_lawyer_id ?? "")),
-    ),
-  };
+  return { requests: rows.map((row) => referralRowToSummary(row, lawyers.get(row.id))) };
 }
 
 async function getSaleSnapshot(
@@ -378,13 +380,17 @@ async function getSaleSnapshot(
 async function getExistingOpenRequest(
   userId: string,
   saleId: string,
-): Promise<Pick<
-  Database["public"]["Tables"]["lawyer_referral_requests"]["Row"],
-  "id" | "status" | "matching_status" | "requested_lawyer_id"
-> | null> {
+): Promise<
+  | (RequestAssignment &
+      Pick<
+        Database["public"]["Tables"]["lawyer_referral_requests"]["Row"],
+        "status" | "matching_status"
+      >)
+  | null
+> {
   const { data, error } = await supabaseAdmin
     .from("lawyer_referral_requests")
-    .select("id,status,matching_status,requested_lawyer_id")
+    .select("id,status,matching_status,requested_lawyer_id,sent_at,metadata")
     .eq("requester_id", userId)
     .eq("sale_id", saleId)
     .in("status", OPEN_LAWYER_REFERRAL_STATUSES)
@@ -397,45 +403,54 @@ async function getExistingOpenRequest(
 }
 
 /**
- * The lawyer who receives the request: the one named by the buyer or, without a choice, the next one of
- * the round robin. Same eligibility rules for both: bar of the sale's tribunal, never the prosecuting
- * lawyer (conflict of interest). A paid placement plays no part.
+ * Eligibility, for the lawyer named by the buyer as for the round robin: bar of the sale's tribunal,
+ * never the prosecuting lawyer (conflict of interest). A paid placement plays no part.
  */
-async function resolveReferralRecipient(
+function isEligibleForReferral(
+  row: ReferralMatchedLawyerRow,
   sale: SaleSnapshotSource,
   saleBar: string | null,
-  lawyerId: string | undefined,
-): Promise<ReferralRecipient | null> {
-  const isEligible = (row: ReferralMatchedLawyerRow) =>
-    isLawyerEligibleForSale({
-      lawyer: {
-        displayName: row.display_name,
-        firmName: row.firm_name,
-        barAssociation: row.bar_association,
-      },
-      saleBar,
-      prosecutingLawyerName: sale.lawyer_name,
-    });
+): boolean {
+  return isLawyerEligibleForSale({
+    lawyer: {
+      displayName: row.display_name,
+      firmName: row.firm_name,
+      barAssociation: row.bar_association,
+    },
+    saleBar,
+    prosecutingLawyerName: sale.lawyer_name,
+  });
+}
 
-  if (lawyerId) {
-    const { data, error } = await availableLawyers(LAWYER_RECIPIENT_COLUMNS)
-      .eq("id", lawyerId)
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) throw new NotFoundError("Avocat référencé introuvable ou indisponible.");
-    if (!isEligible(data)) {
-      throw new PublicApiError(
-        "Cet avocat n'est pas proposé pour cette vente : seuls les avocats du barreau du tribunal, hors avocat poursuivant, peuvent être sollicités.",
-        400,
-      );
-    }
-    return lawyerRowToRecipient(data);
+/** The lawyer the buyer picked or was shown; refused when no longer available or eligible. */
+async function namedReferralRecipient(
+  sale: SaleSnapshotSource,
+  saleBar: string | null,
+  lawyerId: string,
+): Promise<ReferralRecipient> {
+  const { data, error } = await availableLawyers(LAWYER_RECIPIENT_COLUMNS)
+    .eq("id", lawyerId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new NotFoundError("Avocat référencé introuvable ou indisponible.");
+  if (!isEligibleForReferral(data, sale, saleBar)) {
+    throw new PublicApiError(
+      "Cet avocat n'est pas proposé pour cette vente : seuls les avocats du barreau du tribunal, hors avocat poursuivant, peuvent être sollicités.",
+      400,
+    );
   }
+  return lawyerRowToRecipient(data);
+}
 
+/** The next eligible lawyer of the round robin; null when there is none. */
+async function nextReferralRecipient(
+  sale: SaleSnapshotSource,
+  saleBar: string | null,
+): Promise<ReferralRecipient | null> {
   if (!saleBar) return null;
   const { data, error } = await availableLawyers(LAWYER_RECIPIENT_COLUMNS).order("id").limit(1000);
   if (error) throw error;
-  const eligible = (data ?? []).filter(isEligible);
+  const eligible = (data ?? []).filter((row) => isEligibleForReferral(row, sale, saleBar));
   if (!eligible.length) return null;
 
   const { data: nextId, error: turnError } = await supabaseAdmin.rpc("next_lawyer_for_referral", {
@@ -497,14 +512,94 @@ const SHARED_WITH_LAWYER_FIELDS = [
   "preferred_contact_method",
 ] as const;
 
-async function getLawyerSummaries(
+type RequestAssignment = Pick<
+  Database["public"]["Tables"]["lawyer_referral_requests"]["Row"],
+  "id" | "requested_lawyer_id" | "sent_at" | "metadata"
+>;
+
+/** The email reached the lawyer assigned to the request. */
+function reachedItsLawyer(row: RequestAssignment): boolean {
+  return (
+    row.requested_lawyer_id !== null &&
+    lawyerEmailSent({
+      lawyerId: row.requested_lawyer_id,
+      sentAt: row.sent_at,
+      trace: readLawyerEmailTrace(row.metadata),
+    })
+  );
+}
+
+/**
+ * The lawyer named to the buyer for each request, by request id: a lawyer still proposed or, once the
+ * request has reached him, the one who received it. Never used to designate a lawyer.
+ */
+async function getRequestLawyers(
+  requests: RequestAssignment[],
+): Promise<Map<string, ReferralRecipient["lawyer"]>> {
+  const lawyerIdsOf = (rows: RequestAssignment[]) => [
+    ...new Set(rows.flatMap((row) => row.requested_lawyer_id ?? [])),
+  ];
+  const assignedIds = lawyerIdsOf(requests);
+  if (!assignedIds.length) return new Map();
+
+  const { data, error } = await availableLawyers(LAWYER_SUMMARY_COLUMNS).in("id", assignedIds);
+  if (error) throw error;
+  const available = new Map((data ?? []).map((row) => [row.id, lawyerSummary(row)]));
+  const formerRecipients = await lawyersNoLongerProposed(
+    lawyerIdsOf(requests.filter(reachedItsLawyer)).filter((id) => !available.has(id)),
+  );
+
+  return new Map(
+    requests.flatMap((row) => {
+      const lawyerId = row.requested_lawyer_id ?? "";
+      const lawyer =
+        available.get(lawyerId) ??
+        (reachedItsLawyer(row) ? formerRecipients.get(lawyerId) : undefined);
+      return lawyer ? [[row.id, lawyer] as const] : [];
+    }),
+  );
+}
+
+/**
+ * Lawyers no longer proposed whose name may still be shown to a buyer whose request they received.
+ * An archived profile, or a lawyer on the opposition list, is not named again.
+ */
+async function lawyersNoLongerProposed(
   lawyerIds: string[],
 ): Promise<Map<string, ReferralRecipient["lawyer"]>> {
   if (!lawyerIds.length) return new Map();
 
-  const { data, error } = await availableLawyers(LAWYER_SUMMARY_COLUMNS).in("id", lawyerIds);
+  const { data, error } = await supabaseAdmin
+    .from("referenced_lawyers")
+    .select("id,display_name,firm_name,bar_association,city,department,email")
+    .in("id", lawyerIds)
+    .in("status", ["active", "paused"]);
   if (error) throw error;
-  return new Map((data ?? []).map((row) => [row.id, lawyerSummary(row)]));
+  const named = await Promise.all(
+    (data ?? []).map(async (row) => ((await lawyerIsOpposed(row)) ? [] : [lawyerSummary(row)])),
+  );
+  return new Map(named.flat().map((lawyer) => [lawyer.id, lawyer]));
+}
+
+/** Opposition recorded for the lawyer's address, identity or firm. A failed read is propagated. */
+async function lawyerIsOpposed(
+  lawyer: Pick<
+    Database["public"]["Tables"]["referenced_lawyers"]["Row"],
+    "display_name" | "bar_association" | "city" | "email"
+  >,
+): Promise<boolean> {
+  const email = lawyer.email?.trim();
+  const identity = { role: "lawyer", name: lawyer.display_name };
+  const place = { bar: lawyer.bar_association, city: lawyer.city };
+  const [contacts, opposedKeys] = await Promise.all([
+    email ? loadInformationAgentContactRegistry(email) : [],
+    loadOpposedInformationAgentIdentityKeys(
+      email
+        ? recipientOppositionKeys({ ...identity, place, email }).checkKeys
+        : informationAgentIdentityKeys({ ...identity, ...place }),
+    ),
+  ]);
+  return opposedKeys.length > 0 || contacts.some((row) => row.opposition_status === "opposed");
 }
 
 function referralRowToSummary(
@@ -547,6 +642,7 @@ function referralRowToSummary(
     matchingStatus,
     requestedLawyerId: row.requested_lawyer_id,
     matchedLawyer: matchedLawyer ?? null,
+    lawyerNameWithheld: !matchedLawyer && reachedItsLawyer(row),
     saleId: row.sale_id,
     sale,
     preferredContactMethod:

@@ -132,6 +132,7 @@ describe("lawyer referrals", () => {
       request,
       input: {
         saleId: SALE_ID,
+        shownLawyerId: LAWYER_ID,
         preferredContactMethod: "either",
         dataSharingConfirmed: true,
       },
@@ -161,7 +162,7 @@ describe("lawyer referrals", () => {
     expect(auth.calls[2]).toEqual({
       table: "referenced_lawyers",
       selected: expect.not.stringContaining("priority_weight"),
-      filters: { status: "active", accepts_judicial_auctions: true },
+      filters: { status: "active", accepts_judicial_auctions: true, id: LAWYER_ID },
     });
     expect(auth.inserts).toHaveLength(1);
     expect(auth.inserts[0]).toMatchObject({
@@ -201,7 +202,7 @@ describe("lawyer referrals", () => {
 
     const response = await createLawyerReferralRequest({
       auth: fakeReferralAuth(),
-      input: confirmedInput(),
+      input: confirmedInput({ shownLawyerId: LAWYER_ID }),
       request,
     });
 
@@ -251,7 +252,7 @@ describe("lawyer referrals", () => {
     expect(notifyReceived).not.toHaveBeenCalled();
   });
 
-  it("sans choix, donne la demande à l'avocat désigné par le tour de rôle, payant ou non", async () => {
+  it("sans choix, propose l'avocat désigné par le tour de rôle, payant ou non", async () => {
     vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
     serverRpc.mockResolvedValue({ data: OTHER_LAWYER_ID, error: null });
     const auth = fakeReferralAuth({
@@ -267,14 +268,38 @@ describe("lawyer referrals", () => {
       ],
     });
 
-    const response = await createLawyerReferralRequest({ auth, input: confirmedInput(), request });
+    const response = await previewLawyerReferralRecipient({ auth, query: { saleId: SALE_ID } });
 
     // Seuls les avocats éligibles entrent dans le tour de rôle.
     expect(serverRpc.mock.calls).toEqual([
       ["next_lawyer_for_referral", { p_lawyer_ids: [LAWYER_ID, OTHER_LAWYER_ID] }],
     ]);
-    expect(response.matchedLawyer?.id).toBe(OTHER_LAWYER_ID);
-    expect(auth.inserts[0]).toMatchObject({ requested_lawyer_id: OTHER_LAWYER_ID });
+    expect(response.recipient).toMatchObject({ id: OTHER_LAWYER_ID, placement: "none" });
+  });
+
+  it.each([
+    ["l'écran disait qu'aucun avocat n'est disponible", { shownLawyerId: null }],
+    ["la page n'a pas dit quel avocat elle montrait", {}],
+  ])("met la demande en examen manuel, sans désigner personne, quand %s", async (_label, shown) => {
+    vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
+    const auth = fakeReferralAuth();
+
+    const response = await createLawyerReferralRequest({
+      auth,
+      input: lawyerReferralRequestInputSchema.parse(confirmedInput(shown)),
+      request,
+    });
+
+    expect(response).toMatchObject({
+      status: "manual_review",
+      matchingStatus: "manual_review",
+      matchedLawyer: null,
+    });
+    expect(serverRpc).not.toHaveBeenCalled();
+    expect(auth.inserts[0]).toMatchObject({
+      requested_lawyer_id: null,
+      metadata: { matching_basis: "manual_review", sale_bar_association: "Bordeaux" },
+    });
   });
 
   it("donne la demande à l'avocat nommé par le récapitulatif, même si le tour de rôle a avancé", async () => {
@@ -345,20 +370,14 @@ describe("lawyer referrals", () => {
     expect(recordFeatureUsageEvent).not.toHaveBeenCalled();
   });
 
-  it("previews the same lawyer as the creation, with an active paid placement", async () => {
+  it("previews an active paid placement", async () => {
     vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
     const preview = await previewLawyerReferralRecipient({
       auth: fakeReferralAuth(),
       query: { saleId: SALE_ID },
     });
-    const created = await createLawyerReferralRequest({
-      auth: fakeReferralAuth(),
-      request,
-      input: confirmedInput(),
-    });
 
-    expect(preview.recipient?.placement).toBe("active");
-    expect(preview.recipient?.id).toBe(created.matchedLawyer?.id);
+    expect(preview.recipient).toMatchObject({ id: LAWYER_ID, placement: "active" });
   });
 
   it("previews a lawyer chosen by hand and flags a placement that is not paid", async () => {
@@ -425,23 +444,6 @@ describe("lawyer referrals", () => {
     ).rejects.toThrow("Mise en relation avocat réservée à l’offre Analyse.");
   });
 
-  it("only proposes lawyers of the bar of the sale's tribunal", async () => {
-    vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
-    const auth = fakeReferralAuth({
-      referencedLawyerRows: [
-        referencedLawyerRow({ id: "other", display_name: "Me Lyonnais", bar_association: "Lyon" }),
-      ],
-    });
-
-    const response = await createLawyerReferralRequest({ auth, input: confirmedInput(), request });
-
-    expect(response).toMatchObject({ matchingStatus: "manual_review", matchedLawyer: null });
-    expect(auth.inserts[0]).toMatchObject({
-      requested_lawyer_id: null,
-      metadata: { matching_basis: "manual_review", sale_bar_association: "Bordeaux" },
-    });
-  });
-
   it("never proposes the prosecuting lawyer of the sale, even in the right bar", async () => {
     vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
     const auth = fakeReferralAuth({
@@ -456,10 +458,9 @@ describe("lawyer referrals", () => {
       ],
     });
 
-    const response = await createLawyerReferralRequest({ auth, input: confirmedInput(), request });
+    const response = await previewLawyerReferralRecipient({ auth, query: { saleId: SALE_ID } });
 
-    expect(response.matchedLawyer?.id).toBe(LAWYER_ID);
-    expect(auth.inserts[0]).toMatchObject({ requested_lawyer_id: LAWYER_ID });
+    expect(response.recipient?.id).toBe(LAWYER_ID);
   });
 
   it("refuses a lawyer chosen by hand who is the prosecuting lawyer or in another bar", async () => {
@@ -509,19 +510,16 @@ describe("lawyer referrals", () => {
 
   it("does not fall back to the city, postal code or department of the sale", async () => {
     vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
-    // The tribunal label does not name a seat and no tribunal code: the bar is unknown, so the
-    // request goes to manual review even though a lawyer sits in the sale's own city.
+    // The tribunal label does not name a seat and no tribunal code: the bar is unknown, so no lawyer
+    // is proposed even though one sits in the sale's own city.
     const auth = fakeReferralAuth({
       saleRow: { tribunal: "Cour d'appel", tribunal_code: null, city: "BORDEAUX" },
     });
 
-    const response = await createLawyerReferralRequest({ auth, input: confirmedInput(), request });
+    const response = await previewLawyerReferralRecipient({ auth, query: { saleId: SALE_ID } });
 
-    expect(response.matchingStatus).toBe("manual_review");
+    expect(response.recipient).toBeNull();
     expect(auth.calls.map((call) => call.table)).not.toContain("referenced_lawyer_coverage");
-    expect(auth.inserts[0]).toMatchObject({
-      metadata: { matching_basis: "manual_review", sale_bar_association: null },
-    });
   });
 
   it.each([
@@ -571,6 +569,50 @@ describe("lawyer referrals", () => {
       query: { saleId: SALE_ID, limit: 1 },
     });
     expect(requests[0].statusLabel).toBe("Transmise à l'avocat référencé");
+  });
+
+  describe("avocat qui n'est plus proposé", () => {
+    const list = (options: Parameters<typeof fakeReferralListAuth>[1], sent = true) => {
+      const auth = fakeReferralListAuth(
+        { lawyer_email_delivery: { status: sent ? "sent" : "failed", lawyer_id: LAWYER_ID } },
+        { availableRows: [], ...options },
+      );
+      serverFrom.mockImplementation((table: string) =>
+        (auth.supabase as unknown as { from: (name: string) => unknown }).from(table),
+      );
+      return listLawyerReferralRequests({ auth, query: { saleId: SALE_ID, limit: 1 } });
+    };
+    const former = { ...referencedLawyerRow(), status: "paused", email: "ref@cabinet-test.fr" };
+
+    it("reste nommé pour la demande qu'il a reçue", async () => {
+      const { requests } = await list({ formerRows: [former] });
+      expect(requests[0]).toMatchObject({
+        matchedLawyer: { id: LAWYER_ID, displayName: "Me Référencé" },
+        lawyerNameWithheld: false,
+      });
+      expect(JSON.stringify(requests)).not.toContain("ref@cabinet-test.fr");
+    });
+
+    it("n'est pas nommé tant que la demande ne lui est pas parvenue", async () => {
+      const { requests } = await list({ formerRows: [former] }, false);
+      expect(requests[0]).toMatchObject({ matchedLawyer: null, lawyerNameWithheld: false });
+    });
+
+    it.each([
+      ["sa fiche est archivée", { formerRows: [{ ...former, status: "archived" }] }],
+      ["son adresse est opposée", { formerRows: [former], contactOpposed: true }],
+      [
+        "son identité est opposée",
+        {
+          formerRows: [{ ...former, email: null, display_name: "Me Jean Référencé" }],
+          opposedKeys: ["lawyer|bordeaux|jean reference"],
+        },
+      ],
+    ])("n'est pas réaffiché quand %s", async (_label, options) => {
+      const response = await list(options);
+      expect(response.requests[0]).toMatchObject({ matchedLawyer: null, lawyerNameWithheld: true });
+      expect(JSON.stringify(response)).not.toContain("Référencé");
+    });
   });
 
   it("lists buyer referral status without exposing source-site lawyer contacts", async () => {
@@ -792,6 +834,18 @@ function referencedLawyerRow(overrides: Record<string, unknown> = {}) {
 
 function fakeReferralListAuth(
   metadata: Record<string, unknown> = { lawyer_email_delivery: { status: "sent" } },
+  {
+    availableRows = [referencedLawyerRow()],
+    formerRows = [],
+    contactOpposed = false,
+    opposedKeys = [],
+  }: {
+    availableRows?: Array<Record<string, unknown>>;
+    /** Fiches lues sans la règle « encore proposé », filtrées sur leur statut. */
+    formerRows?: Array<Record<string, unknown>>;
+    contactOpposed?: boolean;
+    opposedKeys?: string[];
+  } = {},
 ): SupabaseAuthContext & {
   calls: Array<{ table: string; selected: string | null; filters: Record<string, unknown> }>;
 } {
@@ -826,6 +880,9 @@ function fakeReferralListAuth(
           },
           in(column: string, value: unknown) {
             call.filters[column] = value;
+            return builder;
+          },
+          is() {
             return builder;
           },
           order() {
@@ -873,7 +930,33 @@ function fakeReferralListAuth(
             }
 
             if (table === "referenced_lawyers") {
-              resolve({ data: [referencedLawyerRow()], error: null });
+              const { status } = call.filters;
+              resolve({
+                data: Array.isArray(status)
+                  ? formerRows.filter((row) => status.includes(row.status))
+                  : availableRows,
+                error: null,
+              });
+              return;
+            }
+
+            if (table === "information_agent_contacts") {
+              const row = { scope_sale_id: null, bounce_status: "none" };
+              resolve({
+                data: contactOpposed ? [{ ...row, opposition_status: "opposed" }] : [],
+                error: null,
+              });
+              return;
+            }
+
+            if (table === "information_agent_identity_oppositions") {
+              const keys = call.filters.identity_key as string[];
+              resolve({
+                data: opposedKeys
+                  .filter((key) => keys.includes(key))
+                  .map((identity_key) => ({ identity_key })),
+                error: null,
+              });
               return;
             }
 
