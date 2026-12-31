@@ -5,11 +5,12 @@ Ces trois faits ne prouvent rien seuls : deux lots d'un dossier les partagent so
 * aucune autre annonce de l'un des deux sites avec ces trois faits, où que soit son bien, et aucune d'un troisième site
   dans la même commune ;
 * la même commune, arrondissement compris ;
-* rien de connu qui les sépare, et aucune des deux masquée, interrompue ou close (``_differs``).
+* rien de connu qui les sépare (``_differs``).
 
-La paire est alors proposée au propriétaire avec ses indices et ses doutes (``merge_hearing_twins``). Elle n'est réunie sans
+Si aucune des deux n'est masquée, interrompue ou close (``is_set_aside``), la paire est alors proposée au propriétaire avec ses indices et ses doutes (``merge_hearing_twins``). Elle n'est réunie sans
 relecture que s'il ne reste aucun doute (``_is_certain``), à la publication (``find_twin``) comme entre deux annonces du même
-passage (``merge_run_sales``) : un doublon laissé vaut mieux que deux biens réunis.
+passage (``merge_run_sales``) : un doublon laissé vaut mieux que deux biens réunis. Une fiche masquée, interrompue ou close
+reçoit aussi la sienne à la publication, et reste ce qu'elle est : la vente ne revient pas en ligne sous un autre site.
 Une remise en vente ou une surenchère a une autre audience : elle n'entre jamais ici.
 """
 
@@ -18,7 +19,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date
@@ -49,10 +50,10 @@ from src.dedupe_close_addresses import (
     lawyer_names,
     numbers_and_name,
 )
-from src.dedupe_streetless import GENERIC_TYPES, absorb_streetless, same_commune, types_compatible
+from src.dedupe_streetless import absorb_streetless, same_commune
 from src.listing_minimum import detail_unread
 from src.models import AuctionSale
-from src.named_home import cited_lots, sale_text
+from src.named_home import GENERIC_TYPES, cited_lots, other_floors, sale_text, types_compatible
 from src.page_identity import NUMBER_SUFFIX, PLACE_NAMES, STREET_TYPES, changes_commune, changes_street
 from src.sale_finalization import derive_sale_facts
 from src.sale_schedule import INTERRUPTED, civil_day
@@ -64,8 +65,7 @@ HEARING_TWIN_CONFIDENCE = "hearing_twin"
 _SAME_SURFACE = 0.02
 # Une somme de pièces, ou la mesure d'une partie du bien : pas une surface que l'annonce donne pour le bien.
 _DEDUCED_SURFACE_FLAGS = frozenset({"surface_calculated_from_rooms", "partial_surface_measurement"})
-# Masquée, interrompue ou close : ce que la vente est devenue ne se décide pas avec une annonce venue d'ailleurs.
-_NOT_ON_SALE = INTERRUPTED | {"quarantined", "adjudicated", "past"}
+_NOT_ON_SALE = INTERRUPTED | {"adjudicated", "past"}
 
 _STREET_RE = re.compile(
     rf"\b(?:(?P<numbers>\d{{1,4}}{NUMBER_SUFFIX}(?:\s(?:(?:a|et)\s)?\d{{1,4}}{NUMBER_SUFFIX})*)\s)?"
@@ -77,6 +77,7 @@ _AFTER_THE_STREET = frozenset({
 })
 
 Hearing = tuple[date, int]
+Pair = tuple[AuctionSale, AuctionSale]
 
 _RUN_SALES: ContextVar[Sequence[AuctionSale] | None] = ContextVar("run_sales", default=None)
 
@@ -103,7 +104,10 @@ def hearing_of(sale: AuctionSale) -> Hearing | None:
 
 
 def find_twin(sale: AuctionSale, stored: Iterable[AuctionSale], collected: Iterable[AuctionSale]) -> AuctionSale | None:
-    """La vente de ``stored`` qui est ``sale`` sans relecture. ``collected`` : les annonces lues avec elle."""
+    """La vente de ``stored`` qui est ``sale`` sans relecture. ``collected`` : les annonces lues avec elle.
+
+    Chacune des deux peut être masquée, interrompue ou close (``is_set_aside``) : l'appelant en décide.
+    """
     hearing = hearing_of(sale)
     stored = [row for row in stored if hearing and hearing_of(row) == hearing]
     if not stored:
@@ -125,16 +129,27 @@ def is_page_read(sale: AuctionSale) -> bool:
 
 
 def merge_run_sales(
-    observations: Iterable[AuctionSale], known: Mapping[str, Mapping[str, Any]] | None = None
+    observations: Iterable[AuctionSale],
+    known: Mapping[str, Mapping[str, Any]] | None = None,
+    *,
+    free_to_join: Callable[[list[Pair]], list[Pair]] = lambda pairs: pairs,
 ) -> list[AuctionSale]:
     """Les ventes d'un passage dont la collecte est finie. ``known`` : la fiche en ligne de chaque adresse déjà connue.
 
-    Ce qu'une fiche en ligne a déjà réuni reste ensemble. Deux annonces encore inconnues se réunissent par la règle de la
-    publication ; si l'une est en ligne, la publication décide, avec la fiche verrouillée sous les yeux.
+    Ce qu'une fiche en ligne a déjà réuni reste ensemble, et deux fiches en ligne restent deux : chaque annonce met à jour la
+    sienne. Deux annonces encore inconnues se réunissent par la règle de la publication ; si l'une est en ligne, la
+    publication décide, avec la fiche verrouillée sous les yeux. ``free_to_join`` écarte les paires que la base tient à part.
     """
     rows = _rows_by_page(known or {})
+
+    def published_apart(first: AuctionSale, second: AuctionSale) -> bool:
+        online = _online_rows(first, rows), _online_rows(second, rows)
+        return all(online) and online[0].isdisjoint(online[1])
+
     return merge_duplicate_sales(
-        observations, then=lambda sales: _merge_new_twins(_merge_published_together(sales, rows), rows)
+        observations,
+        then=lambda sales: _merge_new_twins(_merge_published_together(sales, rows), rows, free_to_join),
+        published_apart=published_apart,
     )
 
 
@@ -170,15 +185,20 @@ def _online_rows(sale: AuctionSale, rows: Mapping[str, str]) -> set[str]:
     return {rows[url] for url in (sale.source_url, *sale.source_urls) if url in rows}
 
 
-def _merge_new_twins(sales: list[AuctionSale], rows: Mapping[str, str]) -> list[AuctionSale]:
+def _merge_new_twins(
+    sales: list[AuctionSale], rows: Mapping[str, str], free_to_join: Callable[[list[Pair]], list[Pair]]
+) -> list[AuctionSale]:
     new = Counter(hearing_of(sale) for sale in sales if not _online_rows(sale, rows))
     compared = [(sale, _as_published(sale)) for sale in sales if hearing_of(sale) and new[hearing_of(sale)] > 1]
     originals = {id(ready): sale for sale, ready in compared}
+    twins = [
+        pair for pair in _pairs([ready for _sale, ready in compared])
+        if not any(_online_rows(sale, rows) for sale in pair) and all(map(is_page_read, pair))
+        and not any(map(is_masked, pair)) and not _at_two_addresses(*pair) and _is_certain(*pair)
+    ]
     merged_away = {
         id(_merged(*(originals[id(ready)] for ready in pair), confidence=HEARING_TWIN_CONFIDENCE)[1])
-        for pair in _pairs([ready for _sale, ready in compared])
-        if not any(_online_rows(sale, rows) for sale in pair) and all(map(is_page_read, pair))
-        and not _at_two_addresses(*pair) and _is_certain(*pair)
+        for pair in (free_to_join(twins) if twins else [])
     }
     return [sale for sale in sales if id(sale) not in merged_away]
 
@@ -208,7 +228,9 @@ def merge_hearing_twins(
     merged_away: set[int] = set()
     reasons: dict[str, str] = {}
     for first, second in _pairs(sales):
-        if _differs(first, second) or (not with_doubts and _doubts(first, second)):
+        if is_set_aside(first) or is_set_aside(second) or _differs(first, second):
+            continue
+        if not with_doubts and _doubts(first, second):
             continue
         reason = _to_review(first, second)
         kept, removed = _merged(first, second, confidence=HEARING_TWIN_CONFIDENCE)
@@ -217,7 +239,7 @@ def merge_hearing_twins(
     return [sale for sale in sales if id(sale) not in merged_away], reasons
 
 
-def _pairs(sales: list[AuctionSale]) -> list[tuple[AuctionSale, AuctionSale]]:
+def _pairs(sales: list[AuctionSale]) -> list[Pair]:
     """Les annonces dont chacune est la seule que l'autre peut être. Se décide avant la première fusion."""
     hearings: dict[Hearing, list[AuctionSale]] = {}
     for sale in sales:
@@ -284,7 +306,7 @@ def _in_different_courts(first: AuctionSale, second: AuctionSale) -> bool:
 
 def _differs(first: AuctionSale, second: AuctionSale) -> bool:
     """Un seul fait connu qui sépare les deux annonces, ou un fait obligatoire inconnu."""
-    if any(_is_set_aside(sale) or _is_multi_lot(sale) for sale in (first, second)):
+    if _is_multi_lot(first) or _is_multi_lot(second):
         return True
     if not known_courts(first) & known_courts(second) or not same_commune(first, second):
         return True
@@ -296,10 +318,15 @@ def _differs(first: AuctionSale, second: AuctionSale) -> bool:
     return _in_another_street(first, second) or contradicts(first, second)
 
 
-def _is_set_aside(sale: AuctionSale) -> bool:
+def is_set_aside(sale: AuctionSale) -> bool:
+    """Masquée, interrompue ou close : elle n'est pas proposée à la vente."""
+    return sale.status in _NOT_ON_SALE or is_masked(sale)
+
+
+def is_masked(sale: AuctionSale) -> bool:
     """Le masquage noté sur la vente compte même si son statut dit encore « à venir »."""
     marked = any(sale.raw_payload.get(key) for key in QUARANTINE_PAYLOAD_KEYS)
-    return marked or sale.status in _NOT_ON_SALE or quarantine_reason(sale) is not None
+    return marked or sale.status == "quarantined" or quarantine_reason(sale) is not None
 
 
 def _to_review(first: AuctionSale, second: AuctionSale) -> str:
@@ -319,6 +346,7 @@ def _doubts(first: AuctionSale, second: AuctionSale) -> list[str]:
         "surface inconnue": gap is None,
         "surfaces à plus de 2 %": gap is not None and gap > _SAME_SURFACE,
         "lots cités différemment": cited_lots(first) != cited_lots(second),
+        "étages cités différemment": other_floors(first, second),
     }
     return [name for name, found in doubts.items() if found]
 

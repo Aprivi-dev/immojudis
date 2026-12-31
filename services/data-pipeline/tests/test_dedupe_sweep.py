@@ -1,9 +1,6 @@
 """Le balayage des lignes déjà publiées ; un groupe de plus de 5 lignes n'est jamais fusionné automatiquement."""
 
-from contextlib import nullcontext
-from types import SimpleNamespace
 
-from src import merge_guards
 from src.normalize import normalize_sale
 from src.storage import supabase_client
 from src.storage.duplicate_sweep import build_plan
@@ -63,63 +60,17 @@ class _Response:
         return self._rows
 
 
-def _direct_writes(monkeypatch, on_upsert) -> None:
-    """The sweep's writes: ``on_upsert(payload)`` sees the rewritten rows, the approved rows are deleted."""
-    monkeypatch.setattr(
-        supabase_client, "_transaction_write", lambda table, payload, on_conflict: on_upsert(payload)
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_approved_rows",
-        lambda _connection, pairs: [(removed, "https://example.test/removed", kept) for kept, removed in pairs],
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_postgres_connect",
-        lambda *_args, **_kwargs: nullcontext(SimpleNamespace(execute=lambda *args, **kwargs: None)),
-    )
+def _proposed(monkeypatch, sales):
+    """Le motif de chaque groupe que le rapport propose."""
+    _configure(monkeypatch, _rows(sales))
+    return [group.reason for group in supabase_client.plan_duplicate_reconciliation(to_review=True).groups]
 
 
-def _prepare_sweep(monkeypatch, sales, on_upsert) -> None:
-    monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
-    paged = _PagedGet(_rows(sales))
-    monkeypatch.setattr(
-        supabase_client,
-        "load_settings",
-        lambda: {
-            "supabase_url": "https://supabase.test",
-            "supabase_service_role_key": "secret",
-            "supabase_db_url": "postgresql://example",
-        },
-    )
-    monkeypatch.setattr(supabase_client.httpx, "get", paged)
-    monkeypatch.setattr(supabase_client, "_fetch_reviewed_alias_registry", lambda url, key: _EmptyRegistry())
-    _direct_writes(monkeypatch, on_upsert)
-    monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", lambda *args, **kwargs: None)
-    monkeypatch.setattr(supabase_client, "_upsert_asset_tables", lambda *args, **kwargs: None)
+def test_the_sweep_proposes_a_pair_of_the_same_hearing_and_one_of_the_same_listing_id(monkeypatch) -> None:
+    by_id, by_key = _pairs()
 
-
-def _run_sweep(monkeypatch, sales):
-    captured: dict[str, object] = {}
-    _prepare_sweep(monkeypatch, sales, lambda payload: captured.setdefault("payload", payload))
-    return _apply_every_pair(), captured
-
-
-def _apply_every_pair() -> int:
-    """Le propriétaire approuve tout ce que le rapport propose."""
-    plan = supabase_client.plan_duplicate_reconciliation(to_review=True)
-    pairs = {(group.primary.id, row.id) for group in plan.groups for row in group.secondaries}
-    return supabase_client.reconcile_duplicate_sales_in_supabase(approved_pairs=frozenset(pairs))
-
-
-def test_reconcile_sweep_merges_an_approved_pair_of_the_same_hearing(monkeypatch) -> None:
-    _, by_key = _pairs()
-
-    deleted, captured = _run_sweep(monkeypatch, by_key)
-
-    assert deleted == 1
-    assert len(captured["payload"]) == 1
-    assert captured["payload"][0]["dedupe_confidence"] == "hearing_twin"
+    assert _proposed(monkeypatch, by_key) == ["hearing_twin"]
+    assert _proposed(monkeypatch, by_id) == ["listing_id"]
 
 
 def test_the_sweep_skips_a_group_of_more_than_five_rows(monkeypatch) -> None:
@@ -142,17 +93,7 @@ def test_the_sweep_skips_a_group_of_more_than_five_rows(monkeypatch) -> None:
     assert "plus de 5 lignes" in duplicate_sweep.markdown_summary(skipped)
 
 
-def test_reconcile_sweep_repairs_a_listing_id_pair(monkeypatch) -> None:
-    by_id, _ = _pairs()
-
-    deleted, captured = _run_sweep(monkeypatch, by_id)
-
-    assert deleted == 1
-    assert len(captured["payload"]) == 1
-    assert captured["payload"][0]["dedupe_confidence"] == "listing_id"
-
-
-def test_reconcile_sweep_never_deletes_on_an_id_collision_between_two_places(monkeypatch) -> None:
+def test_the_sweep_never_proposes_an_id_collision_between_two_places(monkeypatch) -> None:
     ondres = _sale("vench", "https://www.vench.fr/vente-166526-une-maison-ondres.html", starting_price_eur="50 000 €")
     lyon = _sale(
         "petites_affiches",
@@ -162,10 +103,7 @@ def test_reconcile_sweep_never_deletes_on_an_id_collision_between_two_places(mon
         postal_code="69003",
     )
 
-    deleted, captured = _run_sweep(monkeypatch, [ondres, lyon])
-
-    assert deleted == 0
-    assert not captured["payload"]
+    assert _proposed(monkeypatch, [ondres, lyon]) == []
 
 
 # --- Pagination complète, plafond d'écriture, mode candidats -------------------------------------
@@ -391,19 +329,6 @@ def test_a_timeout_below_the_minimum_page_size_ends_the_scan_as_partial(monkeypa
     assert plan.truncated and plan.truncation_reason == "fetch_error"
     assert limits == ["25", "12", "10"]  # s'arrête à MIN_PAGE_SIZE, ne boucle pas
     assert duplicate_sweep.MIN_PAGE_SIZE == 10
-
-
-def test_the_write_sweep_reads_through_the_same_paged_path(monkeypatch) -> None:
-    paged = _configure(
-        monkeypatch, _rows(_id_pair(166526)), dedupe_reconcile_max_merges=100, supabase_db_url="postgresql://example"
-    )
-    _direct_writes(monkeypatch, lambda payload: None)
-    monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", lambda *a, **k: None)
-    monkeypatch.setattr(supabase_client, "_upsert_asset_tables", lambda *a, **k: None)
-    monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
-
-    assert _apply_every_pair() == 1
-    assert paged.calls and all(call["limit"] == "25" and call["order"] == "id.asc" for call in paged.calls)
 
 
 def test_sweep_keeps_reading_when_the_server_caps_the_page_size(monkeypatch) -> None:

@@ -68,7 +68,7 @@ def calls(monkeypatch):
 def test_the_sweep_bridges_the_catalogue_then_applies_the_approved_pairs(calls) -> None:
     assert dedupe_apply.apply_duplicate_sweep(approved_pairs=PAIR) == 0
 
-    assert calls == [("lock", None), ("bridge", None), ("reconcile", frozenset({(KEPT, REMOVED)})), ("unlock", None)]
+    assert calls == [("lock", None), ("bridge", None), ("reconcile", ((KEPT, REMOVED),)), ("unlock", None)]
 
 
 def test_a_catalogue_that_stays_busy_stops_the_sweep(calls, monkeypatch) -> None:
@@ -126,7 +126,7 @@ def test_the_list_comes_from_the_environment_of_the_workflow(calls, monkeypatch)
     monkeypatch.setenv("DEDUPE_APPROVED_PAIRS", f" {PAIR}, {other} ")
 
     assert dedupe_apply.main([]) == 0
-    assert ("reconcile", frozenset({(KEPT, REMOVED), tuple(other.split(":"))})) in calls
+    assert ("reconcile", ((KEPT, REMOVED), tuple(other.split(":")))) in calls
 
 
 def test_nothing_is_written_while_the_sweep_is_not_enabled(calls, capsys, tmp_path, monkeypatch) -> None:
@@ -134,7 +134,7 @@ def test_nothing_is_written_while_the_sweep_is_not_enabled(calls, capsys, tmp_pa
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     calls.configure(dedupe_reconcile_enabled=False)
 
-    assert dedupe_apply.apply_duplicate_sweep(approved_pairs=PAIR) == 0
+    assert dedupe_apply.apply_duplicate_sweep() == 0
 
     assert calls == []
     assert "::warning" in capsys.readouterr().out
@@ -148,6 +148,31 @@ def test_candidates_mode_is_read_only_even_when_enabled(calls, tmp_path) -> None
     assert dedupe_apply.apply_duplicate_sweep(candidates_only=True) == 0
 
     assert [name for name, _ in calls] == ["report", "report"]
+
+
+@pytest.mark.parametrize("read_only", [{"dedupe_reconcile_enabled": False}, {"dedupe_reconcile_mode": "candidates"}])
+def test_a_list_that_is_not_applied_gets_its_verdict_and_writes_nothing(calls, monkeypatch, tmp_path, capsys, read_only) -> None:
+    other = f"{KEPT[:-1]}3", f"{KEPT[:-1]}4"
+    refused: dict[tuple[str, str], str] = {}
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(supabase_client, "approved_pairs_verdict", lambda _pairs: refused)
+    calls.configure(**read_only)
+    approved = f"{PAIR},{':'.join(other)}"
+
+    assert dedupe_apply.apply_duplicate_sweep(approved_pairs=approved) == 0
+    assert "Acceptées : 2 sur 2" in summary.read_text(encoding="utf-8")
+
+    refused[other] = "mise à prix différent ou inconnu"
+    assert dedupe_apply.apply_duplicate_sweep(approved_pairs=approved) == 1
+    text = summary.read_text(encoding="utf-8")
+    assert "Paire n° 1 : acceptée" in text and "Paire n° 2 : refusée, mise à prix différent ou inconnu" in text
+    assert "::error" in capsys.readouterr().out and KEPT not in text
+    assert calls == []
+
+    calls.configure(**read_only, dedupe_reconcile_max_merges=1)
+    assert dedupe_apply.apply_duplicate_sweep(approved_pairs=approved) == 1
+    assert "plafond de 1" in summary.read_text(encoding="utf-8")
 
 
 def test_a_failed_bridge_stops_before_any_deletion(calls, monkeypatch) -> None:

@@ -8,7 +8,7 @@ from sale_table_columns import add_model_columns
 
 from src.dedupe import merge_duplicate_sales
 from src.normalize import normalize_sale
-from src.publication_identity import _candidate_lock_query, _from_row, resolve_publication_identities
+from src.publication_identity import _candidate_lock_query, resolve_publication_identities, sale_from_row
 from src.reviewed_aliases import registry_from_rows
 from src.storage.duplicate_sweep import build_plan
 from src.storage.supabase_client import _postgres_connect
@@ -169,7 +169,7 @@ def _write(db, sales) -> None:
 
 def _proposed(db) -> list[tuple[str, list[str]]]:
     """Les paires (conservée, supprimées) que le rapport des doublons propose sur ces lignes."""
-    rows = [_from_row(row[0]) for row in db.execute("select to_jsonb(s) from auction_sales s").fetchall()]
+    rows = [sale_from_row(row[0]) for row in db.execute("select to_jsonb(s) from auction_sales s").fetchall()]
     return [
         (group.primary.source_url, [row.source_url for row in group.secondaries])
         for group in build_plan(rows, registry_from_rows([])).groups

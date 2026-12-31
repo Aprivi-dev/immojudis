@@ -104,6 +104,7 @@ from src.storage.supabase_client import (
     fetch_known_sale_details,
     finish_run_in_supabase,
     mark_past_sales_in_supabase,
+    pairs_free_to_join,
     restore_persisted_pdf_progress_for_sale,
     update_run_progress_in_supabase,
     upsert_cadastre_parcels_to_supabase,
@@ -549,7 +550,9 @@ def _normalize_and_deduplicate(run: _PipelineRun) -> None:
     run.timings["normalize_seconds"] = round(time.perf_counter() - started, 2)
     run.normalized_observations = normalized_observations
 
-    run.canonical_sales = merge_run_sales(normalized_observations, run.known_details)
+    run.canonical_sales = merge_run_sales(
+        normalized_observations, run.known_details, free_to_join=pairs_free_to_join
+    )
     record_sale_decisions(run_id, run.canonical_sales, decision="normalized")
 
 

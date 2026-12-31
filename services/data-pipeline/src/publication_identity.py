@@ -36,7 +36,7 @@ from src.dedupe import (
 from src.french_dates import PARIS
 from src.freshness import invalidate_analysis, is_new_source_change
 from src.geocode import drop_precision_of_another_point
-from src.hearing_twin import find_twin, hearing_of, is_page_read, run_sales
+from src.hearing_twin import find_twin, hearing_of, is_masked, is_page_read, is_set_aside, run_sales
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
 from src.page_conflicts import (
@@ -274,7 +274,7 @@ def ensure_room_bedroom_consistency(
     return sale
 
 
-def _from_row(row: dict) -> AuctionSale:
+def sale_from_row(row: dict) -> AuctionSale:
     return AuctionSale.model_validate({key: value for key, value in row.items()
                                       if key in AuctionSale.model_fields and value is not None})
 
@@ -704,30 +704,39 @@ def _hearings_to_read(sales: list[AuctionSale]) -> list[dict[str, Any]]:
     return hearings
 
 
-_KEPT_APART_SQL = """
-select exists (select 1 from public.auction_source_state
-                where catalogue_withdrawn and lower(source_name) = any(%(sites)s))
-    or exists (select 1 from public.document_reading_exclusions where source_url = any(%(urls)s))
+_WITHDRAWN_SITE_SQL = """
+select exists (select 1 from public.auction_source_state where catalogue_withdrawn and lower(source_name) = any(%s))
+"""
+_EXCLUDED_PAGE_SQL = """
+select exists (select 1 from public.document_reading_exclusions where source_url = any(%(urls)s))
     or exists (select 1 from public.source_detail_exclusions
                 where source_url = any(%(urls)s) and active and (expires_at is null or expires_at > now()))
 """
 
 
-def _is_kept_apart(connection, *sales: AuctionSale) -> bool:
+def is_kept_apart(connection, *sales: AuctionSale) -> bool:
     """L'une des ventes a un site retiré du catalogue, ou une adresse exclue ou retirée par la rétention."""
+    return _has_withdrawn_site(connection, *sales) or has_excluded_page(connection, *sales)
+
+
+def _has_withdrawn_site(connection, *sales: AuctionSale) -> bool:
     sites = set().union(*(sale_source_names(sale.source_name, sale.observations) for sale in sales))
+    row = connection.execute(_WITHDRAWN_SITE_SQL, (sorted(sites),)).fetchone()
+    return bool(row and row[0])
+
+
+def has_excluded_page(connection, *sales: AuctionSale) -> bool:
     urls = set().union(*(_urls(sale) for sale in sales))
-    row = connection.execute(_KEPT_APART_SQL, {'sites': sorted(sites), 'urls': sorted(urls)}).fetchone()
+    row = connection.execute(_EXCLUDED_PAGE_SQL, {'urls': sorted(urls)}).fetchone()
     return bool(row and row[0]) or is_retired(connection, *sales)
 
 
-def _twin_from_another_site(connection, sale: AuctionSale, existing, sales, registry) -> AuctionSale | None:
+def _twin_from_another_site(sale: AuctionSale, existing, sales, registry) -> AuctionSale | None:
     """La même vente, déjà publiée par un autre site (``src.hearing_twin``), pour une annonce dont la fiche a été lue."""
     if not is_page_read(sale):
         return None
     # Un alias relu n'est pas une vente à part : sa ligne canonique la représente.
-    twin = find_twin(sale, [row for row in existing if registry.for_id(row.id) is None], sales)
-    return None if twin is None or _is_kept_apart(connection, sale, twin) else twin
+    return find_twin(sale, [row for row in existing if registry.for_id(row.id) is None], sales)
 
 
 def _shared_listing_primary(rows: list[AuctionSale], incoming: AuctionSale) -> AuctionSale | None:
@@ -812,7 +821,7 @@ def _rows_to_read_again(connect: Callable[[], AbstractContextManager], sales: li
                      or (raw_payload->'{MASK_KEY}' = 'true'
                          and not coalesce(raw_payload->'{EVIDENCE_KEY}' ? 'pages', false)))
             ) s""", (urls, urls)).fetchall()
-    return [_from_row(row[0]) for row in rows]
+    return [sale_from_row(row[0]) for row in rows]
 
 
 def _rehearse(rows: list[AuctionSale], sales: list[AuctionSale]) -> None:
@@ -856,7 +865,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
     # la base a bougé depuis, et ses valeurs peuvent rester dans les ventes en mémoire jusqu'à l'écriture finale.
     for row in rows:
         base_reads.note_locked(row[0])
-    existing_rows = [_from_row(row[0]) for row in rows]
+    existing_rows = [sale_from_row(row[0]) for row in rows]
     existing_by_key: dict[str, AuctionSale] = {
         row.id or row.source_url: row for row in existing_rows
     }
@@ -942,11 +951,20 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             else:
                 set_aside(connection, sale, matches, 'ambiguous_persisted_identity')
             continue
-        twin = None if matches else _twin_from_another_site(connection, sale, existing, collected or sales, registry)
+        twin = None if matches else _twin_from_another_site(sale, existing, collected or sales, registry)
+        # Une fiche exclue et masquée ne revient pas en ligne par la page d'un autre site : cette page attend avec elle.
+        withheld = twin is not None and is_set_aside(twin) and has_excluded_page(connection, sale, twin)
+        # Une annonce interrompue ne change pas la vente en ligne d'un autre site ; masquée, elle ne rejoint rien.
+        only_here = twin is not None and (is_masked(sale) or (is_set_aside(sale) and not is_set_aside(twin)))
+        if twin is not None and not withheld and (only_here or is_kept_apart(connection, sale, twin)):
+            twin = None
         if twin is not None:
             if collected is None:
                 # Une annonce pas encore lue peut aussi y prétendre : la publication d'après collecte décidera.
                 LOGGER.info("Listing left to the end of the collection: may be a sale of another site")
+                continue
+            if withheld:
+                set_aside(connection, sale, [twin], 'ambiguous_persisted_identity')
                 continue
             matches = [twin]
         if matches:

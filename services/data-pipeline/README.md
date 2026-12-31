@@ -625,8 +625,10 @@ DEDUPE_RECONCILE_MODE=apply
 ```
 
 Dans un passage, deux annonces de la même page, du même numéro d'annonce (Vench / Petites Affiches) ou de la même adresse
-précise à la même audience font une vente (`src/dedupe.py`), sauf si elles nomment deux lots de la vente ou deux étages
-différents (`src/named_home.py`). Toute autre réunion entre deux sites suit une seule règle (`src/hearing_twin.py`), à la
+précise à la même audience font une vente (`src/dedupe.py`), sauf si leurs types de bien se contredisent, si elles nomment
+deux lots de la vente ou deux étages différents (`src/named_home.py`), ou si un même site y annonce les deux. « Lot n° 45 »
+peut être un lot de la copropriété : ce doute ne sépare pas deux annonces à la même adresse, et n'en réunit aucune sans
+adresse. Toute autre réunion entre deux sites suit une seule règle (`src/hearing_twin.py`), à la
 fin de la collecte pour deux annonces nouvelles (`merge_run_sales`), à la publication pour une annonce dont la vente est
 déjà en ligne (`find_twin`). Il faut que tout ceci soit vrai ; dans le doute, les deux fiches restent :
 
@@ -637,9 +639,15 @@ déjà en ligne (`find_twin`). Il faut que tout ceci soit vrai ; dans le doute, 
 - les mêmes lots cités des deux côtés (chiffre, lettre ou ordinal), ou aucun ;
 - aucune autre annonce du passage ou de la base n'y prétend. Avant la fin de la collecte, l'annonce attend donc la
   publication suivante du même passage ;
-- aucune des deux n'est masquée, n'a un site retiré du catalogue, ni une adresse exclue ou retirée par la rétention.
+- l'annonce n'est pas masquée, et aucune des deux n'a un site retiré du catalogue, ni une adresse exclue ou retirée par la
+  rétention.
 
-Deux annonces qu'une fiche en ligne réunit déjà restent dans cette fiche, même si la règle ne les réunirait plus.
+Deux annonces qu'une fiche en ligne réunit déjà restent dans cette fiche, même si la règle ne les réunirait plus. Deux
+annonces qui ont chacune leur fiche en ligne restent deux, et chacune met à jour la sienne.
+
+Une fiche annulée, retirée ou masquée reçoit l'annonce de l'autre site pour la même audience sans revenir en ligne ; à une
+autre date, c'est une nouvelle vente. Si la fiche masquée est aussi exclue ou retirée par la rétention, l'annonce est mise de
+côté.
 
 À la première réunion avec une fiche en ligne, l'annonce ne remplit que ce que la fiche ne dit pas ; chaque écart est noté dans
 `source_conflicts`. Une annonce annulée, reportée ou retirée, vue pour la première fois sur l'autre site, n'est ni réunie ni
@@ -659,16 +667,22 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
    `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`, et un `--output` hors du dépôt.
 2. « Dedupe sweep » (`python -m src.dedupe_apply`, verrou d'écriture du catalogue, environnement Production) avec `apply`
    coché, `confirm_target` = `production` et `approved_pairs` : les paires choisies, copiées de la première colonne du
-   rapport et séparées par des virgules. Le plan est recalculé ; tout est refusé si une paire n'est plus proposée à
-   l'identique, si un groupe de trois lignes ou plus n'est approuvé qu'en partie, si les ventes n'ont pas toutes été
-   lues, ou au-delà de `DEDUPE_RECONCILE_MAX_MERGES` paires (100 au plus). Tout s'écrit en une
-   transaction, annulée si les fiches supprimées ne sont pas exactement celles de la liste. Chaque suppression est affichée.
+   rapport et séparées par des virgules. Une paire relue vaut même si aucune règle ne la propose, et le sens
+   conservée / supprimée est celui de la liste. Chaque paire est vérifiée en base au moment d'écrire
+   (`src/dedupe_approval.py`) : les deux fiches existent, avec le même jour d'audience, la même mise à prix et le même
+   département, et aucune n'est masquée, interrompue, close, protégée, exclue, retirée par la rétention ou d'un site
+   retiré. Une seule paire refusée, ou plus de `DEDUPE_RECONCILE_MAX_MERGES` paires (100 au plus), et rien n'est écrit.
+   Tout s'écrit en une transaction, annulée si les fiches supprimées ne sont pas exactement celles de la liste. Chaque
+   suppression est affichée.
+
+   Lancé avec `approved_pairs` mais sans `apply`, le même workflow donne le verdict de chaque paire, par son numéro d'ordre
+   et sans rien écrire (tant que `DEDUPE_RECONCILE_ENABLED` n'est pas `true`).
 
 La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
 collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
 pages de 25 lignes (la base assemble chaque page en un seul texte JSON, sa
 mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Un groupe
-de plus de 5 lignes n'est jamais fusionné. Lui seul rattache une annonce sans voie à la vente qui a l'adresse
+de plus de 5 lignes n'est jamais proposé. Lui seul rattache une annonce sans voie à la vente qui a l'adresse
 (`src/dedupe_streetless.py`), et propose les
 paires « adresses proches » (`src/dedupe_close_addresses.py`) : le rapport dit ce qui diffère (« numéro 19 / numéro 23,
 même voie ») et donne le lien des deux annonces, à relire avant d'approuver. Il propose enfin les paires de même audience
