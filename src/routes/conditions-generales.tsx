@@ -3,10 +3,10 @@
 import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@/lib/router-compat";
 import {
-  FREE_UNLOCK_EFFECTIVE_DATE,
   LEGAL_DOCUMENTS,
   legalValue,
   publicLegalPublisher,
+  TERMS_PRICES_EFFECTIVE_DATE,
   type LegalPublisher,
 } from "@/lib/legal-documents";
 import { PREVIOUS_LEGAL_DOCUMENTS } from "@/lib/legal-documents-previous";
@@ -47,15 +47,18 @@ export function TermsPage() {
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
             Version {LEGAL_DOCUMENTS.terms.version}, applicable dès l’inscription pour les comptes
             créés à partir de sa mise en ligne, le {LEGAL_DOCUMENTS.terms.effectiveDate}. Par
-            rapport à la version précédente ({PREVIOUS_LEGAL_DOCUMENTS.terms.version}), elle ne
-            modifie que les prix : celui de l’achat d’une vente à l’unité (article 2 bis) et celui
-            de l’offre Analyse (article 4). Pour les comptes existants, ces prix s’appliquent aux
-            commandes passées à partir de cette date ; les autres stipulations restent celles de la
-            version précédente, communiquée sur demande à {legalValue(publisher.contactEmail)}.
-            L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de
-            l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la
-            première fiche ouverte (article 2) ne concerne que les comptes créés sous la version{" "}
-            {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente.
+            rapport à la version précédente ({PREVIOUS_LEGAL_DOCUMENTS.terms.version}), une vente
+            annulée donne les mêmes droits qu’une vente retirée : déblocage rendu (article 2) ou
+            crédit (article 2 bis). L’article sur la fin de l’essai gratuit, sans objet, est retiré,
+            et l’article « Modification des conditions » porte désormais le numéro 13. Ces
+            changements, favorables ou sans effet, valent aussi pour les comptes existants. Les prix
+            des articles 2 bis et 4 s’appliquent aux commandes passées à partir du{" "}
+            {TERMS_PRICES_EFFECTIVE_DATE}. La version précédente est communiquée sur demande à{" "}
+            {legalValue(publisher.contactEmail)}. L’article 2 bis (achat d’une vente à l’unité) ne
+            produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application
+            automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les
+            comptes créés sous la version {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus
+            récente.
           </p>
         </header>
 
@@ -109,23 +112,23 @@ export function TermsPage() {
               un compte créé sous une version antérieure, le déblocage ouvre la vente de votre choix
               et n’est consommé que lorsque vous le confirmez, après affichage du nombre restant.
               Dans tous les cas, il n’est pas consommé en cas d’erreur technique, ni si la vente est
-              déjà débloquée. Il est rendu automatiquement si la vente est retirée avant d’avoir
-              lieu, par la juridiction, le notaire ou la source. Si Immojudis retire elle-même la
-              vente ou en suspend la publication pour une raison qui lui est imputable (par exemple
-              une erreur de publication ou la suspension d’une source décidée par Immojudis), le
-              déblocage est rendu sur simple demande adressée à {legalValue(publisher.contactEmail)}
-              , qui reçoit une réponse sous un mois. Il n’est pas rendu si la vente est reportée ou
-              adjugée. Une vente débloquée reste consultable avec ces éléments tant qu’elle est en
-              ligne sur Immojudis, dans la limite de 24 mois après le déblocage, et tant que votre
-              compte existe. Passé ce délai de 24 mois, le déblocage n’est plus conservé et un
-              déblocage redevient disponible. Un déblocage rendu ou redevenu disponible s’utilise de
-              la même façon : automatiquement à la prochaine fiche ouverte pour un compte créé sous
-              la version {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente, après
-              confirmation pour les autres comptes. Le déblocage est personnel (article 9). Pendant
-              un abonnement Analyse, aucun déblocage n’est consommé. À la fin de l’abonnement, le
-              compte revient à Découverte : les ventes que vous aviez déjà débloquées restent
-              accessibles ; les autres ventes consultées pendant l’abonnement redeviennent soumises
-              au déblocage.
+              déjà débloquée. Il est rendu automatiquement si la vente est retirée ou annulée avant
+              d’avoir lieu, par la juridiction, le notaire ou la source. Si Immojudis retire
+              elle-même la vente ou en suspend la publication pour une raison qui lui est imputable
+              (par exemple une erreur de publication ou la suspension d’une source décidée par
+              Immojudis), le déblocage est rendu sur simple demande adressée à{" "}
+              {legalValue(publisher.contactEmail)}, qui reçoit une réponse sous un mois. Il n’est
+              pas rendu si la vente est reportée ou adjugée. Une vente débloquée reste consultable
+              avec ces éléments tant qu’elle est en ligne sur Immojudis, dans la limite de 24 mois
+              après le déblocage, et tant que votre compte existe. Passé ce délai de 24 mois, le
+              déblocage n’est plus conservé et un déblocage redevient disponible. Un déblocage rendu
+              ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine
+              fiche ouverte pour un compte créé sous la version {AUTO_UNLOCK_MIN_TERMS_VERSION} ou
+              une version plus récente, après confirmation pour les autres comptes. Le déblocage est
+              personnel (article 9). Pendant un abonnement Analyse, aucun déblocage n’est consommé.
+              À la fin de l’abonnement, le compte revient à Découverte : les ventes que vous aviez
+              déjà débloquées restent accessibles ; les autres ventes consultées pendant
+              l’abonnement redeviennent soumises au déblocage.
             </p>
             <p className="mt-3">
               Une fois le déblocage du compte gratuit utilisé, une autre vente s’ouvre avec l’offre
@@ -192,10 +195,10 @@ export function TermsPage() {
               (article 6). L’achat est confirmé par email.
             </p>
             <p className="mt-3">
-              Si la vente est retirée avant d’avoir lieu, ou si elle n’est plus disponible au moment
-              où le paiement aboutit, l’achat n’est pas remboursé : il devient un crédit qui permet
-              de débloquer une autre vente, dans les conditions du présent article. Les crédits
-              disponibles sont indiqués dans Mon compte.
+              Si la vente est retirée ou annulée avant d’avoir lieu, ou si elle n’est plus
+              disponible au moment où le paiement aboutit, l’achat n’est pas remboursé : il devient
+              un crédit qui permet de débloquer une autre vente, dans les conditions du présent
+              article. Les crédits disponibles sont indiqués dans Mon compte.
             </p>
             <p className="mt-3">
               Les achats à l’unité payés dans les 30 jours qui précèdent la souscription de l’offre
@@ -410,18 +413,7 @@ export function TermsPage() {
             </p>
           </TermsSection>
 
-          <TermsSection title="13. Fin de l’essai gratuit à l’inscription">
-            <p>
-              L’essai gratuit de l’offre Analyse à l’inscription n’est plus proposé depuis le{" "}
-              {FREE_UNLOCK_EFFECTIVE_DATE}, date d’entrée en vigueur de cet article. Les comptes qui
-              en bénéficiaient à cette date sont revenus à l’offre Découverte, sans frais, sans
-              paiement automatique et sans suppression des données. Leurs données (favoris, alertes,
-              rapports enregistrés) restent conservées dans les conditions de la politique de
-              confidentialité.
-            </p>
-          </TermsSection>
-
-          <TermsSection title="14. Modification des conditions">
+          <TermsSection title="13. Modification des conditions">
             <p>
               Immojudis peut modifier les présentes conditions pour tenir compte de l’évolution du
               service, du droit ou de contraintes techniques. Les titulaires de compte en sont

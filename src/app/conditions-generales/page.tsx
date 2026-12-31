@@ -25,8 +25,7 @@ const PARTS = [
   { id: "article-10", title: "10. Classement, référencement et mise en avant" },
   { id: "article-11", title: "11. Données personnelles" },
   { id: "article-12", title: "12. Réclamations, médiation et droit applicable" },
-  { id: "article-13", title: "13. Fin de l’essai gratuit à l’inscription" },
-  { id: "article-14", title: "14. Modification des conditions" },
+  { id: "article-13", title: "13. Modification des conditions" },
 ] as const;
 
 export default function Page() {

@@ -7,6 +7,7 @@ import {
   legalValue,
   legalPublisherConfigurationStatus,
   publicLegalPublisher,
+  SUPABASE_HOSTING_PROVIDER,
   VERCEL_HOSTING_PROVIDER,
 } from "@/lib/legal-documents";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
@@ -78,16 +79,11 @@ export function LegalPage() {
 
           <LegalSection title="Hébergement">
             <p>
-              {VERCEL_HOSTING_PROVIDER.name}, {VERCEL_HOSTING_PROVIDER.address}. Site :{" "}
-              <a
-                className="text-gold underline"
-                href={VERCEL_HOSTING_PROVIDER.website}
-                target="_blank"
-                rel="noreferrer"
-              >
-                vercel.com
-              </a>
-              .
+              <HostingProvider provider={VERCEL_HOSTING_PROVIDER} />
+            </p>
+            <p className="mt-3">
+              Base de données et fichiers : <HostingProvider provider={SUPABASE_HOSTING_PROVIDER} />{" "}
+              Données hébergées dans l’Union européenne (Irlande).
             </p>
           </LegalSection>
 
@@ -144,6 +140,10 @@ export function LegalPage() {
               <li>
                 Demandes de valeurs foncières (DVF), direction générale des Finances publiques :
                 ventes immobilières passées servant aux estimations, Licence Ouverte 2.0 ;
+              </li>
+              <li>
+                ADEME : diagnostics de performance énergétique des logements existants, Licence
+                Ouverte 2.0 ;
               </li>
               <li>
                 Carte des loyers de l’Agence nationale pour l’information sur le logement (ANIL) : «
@@ -217,6 +217,22 @@ function LegalSection({ title, children }: { title: string; children: ReactNode 
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
       <div className="mt-2">{children}</div>
     </section>
+  );
+}
+
+function HostingProvider({
+  provider: { name, address, website },
+}: {
+  provider: typeof VERCEL_HOSTING_PROVIDER | typeof SUPABASE_HOSTING_PROVIDER;
+}) {
+  return (
+    <>
+      {name}, {address}. Site :{" "}
+      <a className="text-gold underline" href={website} target="_blank" rel="noreferrer">
+        {new URL(website).hostname}
+      </a>
+      .
+    </>
   );
 }
 
