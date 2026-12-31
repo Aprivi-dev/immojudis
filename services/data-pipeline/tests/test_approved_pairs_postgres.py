@@ -259,14 +259,19 @@ ACCOUNT_TABLES = {
     "sale_reminder_dispatches": "reminder_kind text default 'audience_j7', dedupe_key text default 'a'",
     "sale_completion_notices": "kind text",
 }
-# Les tables dont la ligne se détache de la fiche supprimée.
-DETACHED = {"lawyer_referral_requests": "sale_id", "listing_publication_requests": "published_sale_id",
-            "sale_signal_feedback": "sale_id", "information_agent_missions": "sale_id"}
+FOLLOW_UP, EXCHANGE = (f"{what} est attaché à la fiche supprimée" for what in ("un suivi", "un échange avec un professionnel"))
+# Les tables dont la ligne se détache de la fiche supprimée : colonne de la fiche, motif du refus.
+DETACHED = {
+    "lawyer_referral_requests": ("sale_id", FOLLOW_UP),
+    "listing_publication_requests": ("published_sale_id", FOLLOW_UP),
+    "sale_signal_feedback": ("sale_id", FOLLOW_UP),
+    "information_agent_missions": ("sale_id", EXCHANGE),
+}
 ACCOUNT_TABLES |= dict.fromkeys(DETACHED, "")
 
 
 def _sale_column(table: str) -> str:
-    return DETACHED.get(table, "sale_id")
+    return DETACHED[table][0] if table in DETACHED else "sale_id"
 
 
 # Un dossier de l'agent n'appartient pas à un compte et disparaît avec la fiche.
@@ -351,15 +356,12 @@ def test_an_account_with_the_same_thing_on_both_sales_cancels_the_whole_list(bas
     _assert_refused(base, online, reason)
 
 
-FOLLOW_UP, EXCHANGE = (f"{what} est attaché à la fiche supprimée" for what in ("un suivi", "un échange avec un professionnel"))
-
-
 @pytest.mark.parametrize("table", DETACHED)
 def test_a_request_attached_to_the_removed_sale_cancels_the_whole_list(base, online, table) -> None:
     _give(base, table, online[LICITOR])
     assert storage.approved_pairs_verdict([(online[LICITOR], online[AVOVENTES])]) == {}
     _give(base, table, online[AVOVENTES])
-    _assert_refused(base, online, EXCHANGE if table == "information_agent_missions" else FOLLOW_UP)
+    _assert_refused(base, online, DETACHED[table][1])
 
 
 def test_a_message_sent_to_a_professional_about_the_removed_sale_cancels_the_whole_list(base, online) -> None:

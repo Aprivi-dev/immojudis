@@ -30,7 +30,7 @@ from src.admission import QUARANTINE_PAYLOAD_KEYS, quarantine_reason
 from src.base_reads import was_reread
 from src.dedupe import (
     SURFACE_TOLERANCE,
-    Pair,
+    SalePair,
     _address_dedupe_keys,
     _choose_primary,
     _in_known_different_departments,
@@ -133,7 +133,7 @@ def merge_run_sales(
     observations: Iterable[AuctionSale],
     known: Mapping[str, Mapping[str, Any]] | None = None,
     *,
-    free_to_join: Callable[[list[Pair]], list[Pair]] = lambda pairs: pairs,
+    free_to_join: Callable[[list[SalePair]], list[SalePair]] = lambda pairs: pairs,
 ) -> list[AuctionSale]:
     """Les ventes d'un passage dont la collecte est finie. ``known`` : la fiche en ligne de chaque adresse déjà connue.
 
@@ -187,10 +187,10 @@ def _online_rows(sale: AuctionSale, rows: Mapping[str, str]) -> set[str]:
 
 
 def _merge_new_twins(
-    sales: list[AuctionSale], rows: Mapping[str, str], free_to_join: Callable[[list[Pair]], list[Pair]]
+    sales: list[AuctionSale], rows: Mapping[str, str], free_to_join: Callable[[list[SalePair]], list[SalePair]]
 ) -> list[AuctionSale]:
     new = Counter(hearing_of(sale) for sale in sales if not _online_rows(sale, rows))
-    compared = [(sale, _with_its_court(sale)) for sale in sales if hearing_of(sale) and new[hearing_of(sale)] > 1]
+    compared = [(sale, _prepared(sale, fill_tribunal)) for sale in sales if hearing_of(sale) and new[hearing_of(sale)] > 1]
     originals = {id(located): sale for sale, located in compared}
     # Les textes ne se lisent que pour les paires encore possibles : c'est ce qui coûte.
     pairs = [
@@ -214,10 +214,6 @@ def _at_two_addresses(first: AuctionSale, second: AuctionSale) -> bool:
     changer celle de la fiche ; réunies avant elle, l'une semblerait contredire l'autre, déjà parue."""
     keys = set(_address_dedupe_keys(first)), set(_address_dedupe_keys(second))
     return all(keys) and keys[0].isdisjoint(keys[1])
-
-
-def _with_its_court(sale: AuctionSale) -> AuctionSale:
-    return _prepared(sale, fill_tribunal)
 
 
 def _prepared(sale: AuctionSale, prepare: Callable[[AuctionSale], object]) -> AuctionSale:
@@ -249,7 +245,7 @@ def merge_hearing_twins(
     return [sale for sale in sales if id(sale) not in merged_away], reasons
 
 
-def _pairs(sales: list[AuctionSale]) -> list[Pair]:
+def _pairs(sales: list[AuctionSale]) -> list[SalePair]:
     """Les annonces dont chacune est la seule que l'autre peut être. Se décide avant la première fusion."""
     hearings: dict[Hearing, list[AuctionSale]] = {}
     for sale in sales:
