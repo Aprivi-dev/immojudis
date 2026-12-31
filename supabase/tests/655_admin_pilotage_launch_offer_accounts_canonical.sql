@@ -1,8 +1,7 @@
 -- Page admin « Pilotage » (migration 20261031100500, chantier R1 point 7) : snapshot.launch_offer_accounts
 -- compte les comptes servis par l'offre de lancement avec la règle canonique
--- app_private.launch_offer_account_eligible (email confirmé, domaine non jetable, plus ancien compte
--- confirmé de son adresse canonique), sans ceux qui ont déjà un droit durable (administrateur, premium,
--- abonnement Analyse en cours). Les chiffres sont comparés à un relevé pris avant les données de test.
+-- app_private.launch_offer_account_eligible (email confirmé, domaine non jetable), sans ceux qui ont déjà un
+-- droit durable (administrateur, premium, abonnement Analyse en cours). Les chiffres sont comparés à un relevé pris avant les données de test.
 begin;
 
 select plan(8);
@@ -35,8 +34,8 @@ insert into pgtap_655_summary
 select 'before', public.admin_pilotage_summary(statement_timestamp());
 
 -- Données de test --------------------------------------------------------------------------------------
---   1 a+1@ (confirmé il y a 3 jours)  : le plus ancien de son adresse canonique : servi par l'offre
---   2 a+2@ (confirmé il y a 2 jours)  : même boîte (+tag) : pas servi
+--   1 a+1@ (confirmé il y a 3 jours)  : servi par l'offre
+--   2 a+2@ (confirmé il y a 2 jours)  : même boîte (+tag) : servi aussi, les adresses ne sont pas comparées
 --   3 adresse d'un domaine jetable    : pas servi
 --   4 c@ (confirmé)                   : servi
 --   5 d@ (non confirmé)               : pas servi
@@ -90,8 +89,8 @@ select is(
 );
 select is(
   pg_temp.delta('{snapshot,launch_offer_accounts}'),
-  2,
-  'served by the offer: the oldest confirmed account of an address and the plain account, not the +tag duplicate, the disposable domain, the unconfirmed account, the subscriber or the administrator'
+  3,
+  'served by the offer: each confirmed account, +tag address included, not the disposable domain, the unconfirmed account, the subscriber or the administrator'
 );
 select is(
   (select summary #>> '{snapshot,launch_offer_active}' from pgtap_655_summary where case_name = 'after'),
