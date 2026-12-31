@@ -12,7 +12,7 @@ delete from public.operational_job_runs;
 create temporary table pgtap_958_jobs (job_name text primary key) on commit drop;
 insert into pgtap_958_jobs values ('trial-end-email'), ('onboarding-email'), ('replies-review-digest');
 
--- Les dix-huit tâches attendues, toutes réussies une minute avant p_at ; les trois nouvelles comme un passage à off.
+-- Les dix-neuf tâches attendues, toutes réussies une minute avant p_at ; les trois nouvelles comme un passage à off.
 create function pg_temp.fresh_runs(p_at timestamptz) returns void
 language sql as $$
   delete from public.operational_job_runs;
@@ -25,7 +25,7 @@ language sql as $$
     'data-retention', 'sale-retention', 'information-agent-inbound', 'listing-completeness',
     'sale-pepites', 'sale-flood-risk', 'sale-reminders', 'sale-results', 'weekly-digest',
     'fact-registry-check', 'billing-reconciliation', 'trial-end-email', 'onboarding-email',
-    'replies-review-digest'
+    'replies-review-digest', 'sale-completions'
   ]) as job_name;
 $$;
 
@@ -48,8 +48,8 @@ select is(
     from pg_proc
     where oid = 'app_private.evaluate_operational_health(timestamptz)'::regprocedure
   ),
-  'e88cb580945d149a5af091c86f264734',
-  'le corps est celui que la garde de la migration reconnaît à une seconde application'
+  '2d28639b22e2334514ee830db4364590',
+  'le corps est celui que la garde de la dernière migration (20270105002301) reconnaît à une seconde application'
 );
 
 select ok(
