@@ -362,3 +362,44 @@ def test_occupancy_read_in_the_documents_survives_a_page_without_one() -> None:
     assert sale["occupancy_status"] == "vacant"
     assert backfill_document_occupancy_from_known({"occupancy_status": "rented"}, known) == 0
     assert backfill_document_occupancy_from_known({"occupancy_status": None}, {"raw_payload": {}}) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "status"),
+    [
+        ("Occupation : par le propriétaire", "owner_occupied"),
+        ("Occupation : propriétaire", "owner_occupied"),
+        ("Statut d'occupation : débiteurs saisis.", "owner_occupied"),
+        ("Le débiteur demeure sur place.", "owner_occupied"),
+        ("Les débiteurs demeurent toujours dans les lieux.", "owner_occupied"),
+        ("Bail d'habitation du 1er mars 2020 au profit de Monsieur EXEMPLE.", "rented"),
+        ("Le bien n'est pas libre de location.", "rented"),
+        ("Les lieux ne sont plus libres de tout bail.", "rented"),
+        ("Le bien n'est pas libre d'occupation.", "occupied"),
+        ("Le bien n'est pas libre de toute location ou occupation.", "occupied"),
+        ("Le logement est libre d'occupation mais n'est pas libre de location.", "unknown"),
+        # Le champ ne dit pas qui occupe.
+        ("Occupation : propriétaire à contacter", None),
+        ("Occupation : propriétaire non occupant", None),
+        ("Occupation : libre, propriétaire absent", "vacant"),
+        ("Indemnité d'occupation : propriétaire", None),
+        # Négation, passé, conditionnel, hypothèse, règle, autre personne, autre bien, autre sens de « demeure ».
+        ("Le débiteur ne demeure plus sur place.", None),
+        ("Le débiteur demeurait dans les lieux.", None),
+        ("Le débiteur demeurerait sur place.", None),
+        ("Si le débiteur demeure dans les lieux, il devra une indemnité.", None),
+        ("Le débiteur demeure dans les lieux jusqu'à la vente en qualité de séquestre.", None),
+        ("Le propriétaire voisin demeure sur place.", None),
+        ("La maison voisine, dont le propriétaire demeure sur place, est mitoyenne.", None),
+        ("Le débiteur demeure redevable des charges.", None),
+        ("Aucun bail d'habitation au profit d'un tiers.", None),
+        ("Le bien n'était pas libre de location en 2019.", None),
+        ("Le bien ne sera pas libre de location.", None),
+        ("Si le bien n'est pas libre de location, l'acquéreur reprendra le bail.", None),
+        ("L'appartement voisin n'est pas libre de location.", None),
+        ("Le parking n'est pas libre de location.", None),
+        ("Le bien est libre de toute location.", "vacant"),
+    ],
+)
+def test_who_occupies_and_what_the_property_is_not_free_of(text: str, status: str | None) -> None:
+    assert occupancy_status_from_text(text) == status

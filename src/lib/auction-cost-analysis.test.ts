@@ -605,9 +605,18 @@ describe("garantie du bail et garantie pour enchérir", () => {
       "Loué 2 000 € par mois. Mise à prix : SOIXANTE MILLE EUROS (60 000 €). Garantie : 6 000 €.",
       6_000,
     ],
+    ["Créance garantie : 120 000 €. Garantie : 10 000 €.", 10_000],
+    ["Créance.\nGarantie : 10 000 €.", 10_000],
   ])("lit la garantie pour enchérir : %s", (description, amount) => {
     expect(read(description)).toBe(amount);
   });
+
+  it.each(["Créance garantie : 120 000 €.", "Créance hypothécaire garantie : 120 000 €."])(
+    "ne prend pas une dette pour la garantie : %s",
+    (description) => {
+      expect(read(description)).toBeNull();
+    },
+  );
 
   it("hors tribunal, le minimum légal n'écarte rien, un mois de loyer reste la caution du bail", () => {
     const venues = {

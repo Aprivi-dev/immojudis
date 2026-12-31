@@ -48,6 +48,12 @@ _FOREIGN_LEAD = re.compile(
     re.I,
 )
 _FOREIGN_GAP = re.compile(r"\b(?:frais|honoraires|commission|garantie|caution|consignation)\b", re.I)
+_DEBT_LEAD = re.compile(r"\bcr[ée]ances?\b(?:(?!\bmise\s+[àa]\s+prix\b)[^.;])*$", re.I)
+
+
+def debt_price_lead(lead: str) -> bool:
+    """Juste avant le montant, la phrase nomme une créance (« Créance garantie : 120 000 € »), jamais le prix."""
+    return _DEBT_LEAD.search(lead) is not None
 
 
 def deposit_price_context(context: str) -> bool:
@@ -88,7 +94,7 @@ def _extract_starting_price_with_evidence(text: str, *, tender: bool = False) ->
     for pattern in patterns:
         for match in re.finditer(pattern, text, re.I | re.S):
             context = clean_text(text[max(0, match.start() - 180) : min(len(text), match.end() + 220)]) or ""
-            if deposit_price_context(context):
+            if deposit_price_context(context) or debt_price_lead(text[match.start() : match.start("price")]):
                 continue
             value = _parse_grouped_price(match.group("price"))
             if value is None or value <= 0:

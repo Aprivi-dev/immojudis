@@ -165,6 +165,20 @@ describe("classe du bien ou règle générale", () => {
     "Interdiction progressive : DPE F à G.",
     "Les logements classés DPE G sont interdits à la location.",
     "Un audit accompagne tout logement de classe énergie F.",
+    "Le DPE n'est pas de classe E.",
+    "Le DPE serait de classe E.",
+    "Le DPE est de classe E après travaux.",
+    "Après travaux, étiquette énergie C.",
+    "Objectif : étiquette énergie B.",
+    "DPE de classe F ou G.",
+    "Étiquette énergie : A à G",
+    "Étiquette énergie A B C D E F G",
+    "Étiquette énergie E. Étiquette énergie F.",
+    "Étiquette énergie a été établie.",
+    "Étiquette climat E",
+    "Le DPE de l'appartement voisin est de classe E.",
+    "Appartement voisin : étiquette énergie E",
+    "Les logements dont le DPE est de classe G sont interdits à la location.",
   ])("ne lit pas de classe dans « %s »", (text) => {
     expect(dpeClassFromText(text)).toBeNull();
   });
@@ -184,6 +198,10 @@ describe("classe du bien ou règle générale", () => {
     ["Logement DPE F, audit énergétique obligatoire fourni", "F"],
     ["Logement DPE G, interdit à la location", "G"],
     ["Immeuble de 3 logements classe énergie E", "E"],
+    ["Le DPE est de classe E.", "E"],
+    ["DPE en classe E, GES C", "E"],
+    ["Étiquette énergie E et étiquette climat C", "E"],
+    ["Étiquette énergétique : E", "E"],
   ])("« %s » : %s", (text, dpeClass) => {
     expect(dpeClassFromText(text)).toBe(dpeClass);
   });

@@ -47,6 +47,10 @@ def fold(value: object) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+_OWNER = (
+    r"(?:co-?)?(?:proprietaires?|indivisaires?|coindivisaires?|partie\s+saisie|parties\s+saisies|saisie?s?"
+    r"|debiteurs?|debitrices?|emprunteurs?|personnes?\s+saisies?|vendeurs?)(?:\s+saisie?s?)?"
+)
 # Clauses types d'un cahier des conditions de vente, d'une notice ou d'un état des risques : elles parlent de
 # tout bien, jamais de celui-ci.
 _TEMPLATE = re.compile(
@@ -69,7 +73,8 @@ _TEMPLATE = re.compile(
     r"|successions?\s+vacantes?|vacants?\s+et\s+sans\s+maitre"
     r"|\bparcelles?\b[^.]{0,60}\b(?:donnee|consentie)s?\s+a\s+bail"
     r"|\bloi\s+(?:du|n)\s*\d|\barticles?\s+(?:[lrd]\.?\s*)?\d+[\w.-]*\s+(?:du|de\s+la|des)\s+(?:code|loi|decret)"
-    r"|\barticle\s+[lrd]\.?\s*\d",
+    r"|\barticle\s+[lrd]\.?\s*\d"
+    rf"|\b(?:si|lorsque|tant\s+que|(?:cas|hypothese)\s+ou)\s+(?:le|la|les)\s+{_OWNER}\s+(?:\w+\s+)?demeure",
 )
 # « Vacant » qui ne parle pas de l'occupation du bien (succession déclarée vacante, taxe ou nombre de logements
 # vacants) : la proposition est effacée, le reste de la phrase est lu (« …, maison occupée par un neveu »).
@@ -165,15 +170,20 @@ _RENTED_NEGATION = re.compile(
 )
 _OWNER_WHO = (
     r"(?:le|la|les|l'un\s+des|l'une\s+des|un\s+des|une\s+des|leurs?|son|sa|ses)?\s*(?:actuel(?:le)?s?\s+)?"
-    r"(?:co-?)?(?:proprietaires?|indivisaires?|coindivisaires?|partie\s+saisie|parties\s+saisies|saisie?s?"
-    r"|debiteurs?|debitrices?|emprunteurs?|personnes?\s+saisies?|vendeurs?)\b"
+    rf"{_OWNER}\b"
 )
+_STILL = r"(?:actuellement|toujours|encore)"
 _OWNER_PATTERNS = (
     r"\bproprietaires?\s+occupants?\b",
     rf"\boccupe(?:e|s|es|nt)?\s+(?:\w+\s+){{0,2}}?par\s+{_OWNER_WHO}",
     rf"(?:occupation|situation)[^:]{{0,40}}:\s*par\s+{_OWNER_WHO}",
     r"\b(?:proprietaires?|debiteurs?|partie\s+saisie)\s+(?:\w+\s+){0,2}?(?:y\s+)?(?:vit|vivent|habite|habitent|reside"
     r"|resident|occupe|occupent)\b",
+    # Le champ entier : « Occupation : propriétaire à contacter » ne dit pas qui occupe.
+    rf"^(?:(?:statut|etat|situation|mode)\s+d')?occupation\s*:\s*{_OWNER_WHO}$",
+    # « demeure » seul dit aussi « reste » ou un domicile ailleurs ; « dont le propriétaire… » peut parler d'un autre bien.
+    rf"(?<!\bdont\sle\s)(?<!\bdont\sla\s)(?<!\bdont\sles\s)\b{_OWNER}\s+(?:{_STILL}\s+)?demeure(?:nt)?\s+"
+    rf"(?:{_STILL}\s+)?(?:sur\s+place|dans\s+les\s+lieux)\b(?!\s+(?:jusqu|tant\s+que|en\s+qualite|sous\s+reserve|sauf))",
 )
 _SQUATTED_PATTERNS = (
     r"\bsans\s+droit\s+ni\s+titre\b",
@@ -209,6 +219,23 @@ NOT_AN_OCCUPANT = re.compile(
     rf"(?:du|de\s+la|des|une?|la|le|les|l')\s*(?:colonies?\s+de\s+)?{_THINGS}"
     rf"(?![^.;,]*\bet\s+(?:par\s+)?(?:(?:le|la|les|un|une|des|du|son|sa|ses|leur|leurs)\s+|l')(?!{_THINGS}\b))"
 )
+
+
+# « n'est pas libre de location » : le contraire de « libre ». La valeur rendue est lue par les tournures ordinaires.
+_FREE_OF = r"(?:de\s+|d')?(?:toute?s?\s+)?(?:locations?|locataires?|bail|baux|occupations?|occupants?)\b"
+_NOT_FREE_OF = re.compile(
+    r"\b(?:n'|ne\s+)(?P<verb>est|sont|etait|etaient|sera|seront|serait|seraient|soit|soient)\s+(?:pas|plus)\s+"
+    rf"(?:(?:encore|actuellement)\s+)?libres?\s+(?P<of>{_FREE_OF}(?:\s*(?:,|et|ou|ni)\s*{_FREE_OF})*)"
+)
+_OTHER_PREMISES_BEFORE = re.compile(
+    r"\b(?:voisine?s?|mitoyen(?:ne)?s?|parkings?|garages?|caves?|box|emplacements?|stationnements?)\b[^,;:]*$"
+)
+
+
+def _denied_freedom(match: re.Match[str]) -> str:
+    if match["verb"] not in {"est", "sont"} or _OTHER_PREMISES_BEFORE.search(match.string[: match.start()]):
+        return " "
+    return " est occupe " if "occup" in match["of"] else " est loue "
 
 
 def _compiled(patterns: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
@@ -269,6 +296,7 @@ def read_occupancy_statement(sentence: str) -> OccupancyReading | None:
     text = _without_template_clauses(_without_foreign_vacancy(fold(sentence)).strip().rstrip(" .;:!?,"))
     if not text:
         return None
+    text = _NOT_FREE_OF.sub(_denied_freedom, text)
     text = _NEGATED_OCCUPANCY.sub(" inoccupe ", NOT_AN_OCCUPANT.sub(" ", text))
     found: dict[str, list[re.Match[str]]] = {}
     for status, patterns in _STATUS_PATTERNS:

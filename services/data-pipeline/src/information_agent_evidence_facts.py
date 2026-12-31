@@ -27,7 +27,7 @@ from src.information_agent_occupancy_reading import (
 from src.information_agent_review_signals import POSTPONEMENT_RE
 from src.normalize import clean_text
 from src.occupancy_statements import is_template_clause
-from src.pdf_starting_price import deposit_price_context, foreign_price_lead
+from src.pdf_starting_price import debt_price_lead, deposit_price_context, foreign_price_lead
 
 # Mise à prix plausible, de 1 € à 100 millions d'euros : la seule borne du pipeline (règles, lecture par l'IA, arbitre),
 # celle des listes fermées, la même que le moteur TypeScript et la base (test de concordance).
@@ -365,7 +365,11 @@ def _starting_price_facts(text: str, page: int) -> list[EvidenceFact]:
         clause_start = max(start, text.rfind(",", start, match.start(1)) + 1)
         clause_ends = [position for position in (text.find(",", match.end()), end) if 0 <= position <= end]
         clause = text[clause_start : min(clause_ends)]
-        if foreign_price_lead(text[start : match.start()]) or deposit_price_context(clause):
+        if (
+            foreign_price_lead(text[start : match.start()])
+            or deposit_price_context(clause)
+            or debt_price_lead(text[match.start() : match.start(1)])
+        ):
             continue
         raw = re.sub(r"[ .\u202f]", "", match.group(1)).replace(",", ".")
         value = float(raw)

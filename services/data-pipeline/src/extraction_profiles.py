@@ -30,6 +30,7 @@ from src.text_property_facts import (
     heating_facts,
     orientation_fact,
     room_count_facts,
+    stated_energy_class_match,
     year_built_fact,
 )
 
@@ -880,7 +881,7 @@ def _energy_class_claims(text: str, raw_sale: Mapping[str, Any]) -> list[dict[st
             _claim("dpe_class", None, _quote(text, dpe_not_applicable), raw_sale=raw_sale, state="not_applicable", subject_scope="asset")
         )
     else:
-        dpe_match = energy_class_match(text, (r"\bdpe\b\s*:?\s*(?:classe\s*)?([a-g])\b", r"classe\s+[ée]nergie\s*:?\s*([a-g])\b"))
+        dpe_match = energy_class_match(text, (r"\bdpe\b\s*:?\s*(?:classe\s*)?([a-g])\b", r"classe\s+[ée]nergie\s*:?\s*([a-g])\b")) or stated_energy_class_match(text)
         if dpe_match:
             claims.append(_claim("dpe_class", dpe_match.group(1).upper(), _quote(text, dpe_match), raw_sale=raw_sale, subject_scope="asset"))
     ges_match = energy_class_match(text, (r"\bges\b\s*:?\s*(?:classe\s*)?([a-g])\b", r"[ée]missions?\s+ges\s*:?\s*([a-g])\b"))

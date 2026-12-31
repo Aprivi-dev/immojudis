@@ -34,9 +34,19 @@ export function communeLookupName(label: string | null | undefined): string {
   return BIG_CITY_NUMBER.exec(commune)?.[1] ?? commune;
 }
 
-/** Numéro d'arrondissement écrit dans un libellé (« Marseille 8e », « Paris XVIème »), ou `null`. */
+const LISTED_NUMBER = new RegExp(
+  `\\b\\d{1,2}(?= ?${ORDINAL}\\b| (?:et|ou)\\b)|(?<=\\b(?:et|ou) )\\d{1,2}\\b`,
+  "g",
+);
+
+/**
+ * Numéro d'arrondissement écrit dans un libellé (« Marseille 8e », « Paris XVIème »), ou `null`. Un libellé qui en
+ * nomme plusieurs (« Paris 11e et 12e ») n'en donne aucun.
+ */
 export function arrondissementNumber(label: string | null | undefined): number | null {
   const name = normalizedLabel(label);
+  const listed = [...name.matchAll(LISTED_NUMBER)].map(Number);
+  if (new Set(listed).size > 1) return null;
   const digits =
     new RegExp(`\\b(\\d{1,2}) ?${ORDINAL}\\b`).exec(name) ??
     /^(?:paris|lyon|marseille) (\d{1,2})$/.exec(name);
