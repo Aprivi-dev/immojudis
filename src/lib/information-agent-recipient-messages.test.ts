@@ -178,6 +178,7 @@ describe("texte du message selon le destinataire", () => {
     salutation: "Madame, Monsieur,",
     sale_title: "Maison",
     sale_subject_title: "Maison à Bordeaux",
+    question_topics: "surface et occupation",
     sale_reference: "Maison — 3 rue des Vignes — 33000 Bordeaux",
     location: "33000 Bordeaux",
     tribunal: "Tribunal non précisé",

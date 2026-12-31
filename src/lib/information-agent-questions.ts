@@ -79,10 +79,12 @@ export type InformationAgentGap = {
   key: InformationAgentQuestionKey;
   label: string;
   reason: string;
-  /** Higher values are asked first when the admin did not choose questions manually. */
+  /** Ordre de « Mes questions pour l'avocat » ; l'agent suit `INFORMATION_AGENT_ASKABLE_QUESTION_KEYS`. */
   priority: number;
   /** A gap that can change the safety or feasibility of a bid. */
   blocking: boolean;
+  /** Des sources se contredisent sur la date ou la mise à prix : la fiche ne peut pas être exacte sans réponse. */
+  contradictory: boolean;
 };
 
 const QUESTION_PRIORITY: Record<InformationAgentQuestionKey, { score: number; blocking: boolean }> =
@@ -100,39 +102,46 @@ const QUESTION_PRIORITY: Record<InformationAgentQuestionKey, { score: number; bl
     photos: { score: 48, blocking: false },
   };
 
-const MAX_DEFAULT_QUESTION_KEYS = 4;
+/** Questions d'une même demande, choisies par l'agent ou par l'administrateur : au-delà, on ne répond plus. */
+export const MAX_QUESTIONS_PER_REQUEST = 2;
 
 /**
- * Rang de choix d'une question, avant son score. La réponse complète une donnée de la fiche (rang 0), dit où
- * consulter le cahier (rang 1), ou n'y complète rien aujourd'hui (rang 2) : garantie, références cadastrales et
- * photos ne sont demandées que s'il reste de la place, comme les diagnostics, que la question sur le cahier couvre.
+ * Ce que l'agent peut demander, dans l'ordre utile à l'acheteur. Une question n'y figure que si sa réponse peut
+ * paraître sur la fiche (champ de la vente, ou information relue puis affichée) : photos, références cadastrales et
+ * modalités de vente n'y aboutissent pas.
  */
-const QUESTION_RANK: Record<InformationAgentQuestionKey, 0 | 1 | 2> = {
-  surface: 0,
-  occupancy: 0,
-  composition: 0,
-  visit: 0,
-  starting_price_eur: 0,
-  sale_date: 0,
-  documents: 1,
-  diagnostics: 2,
-  sale_terms: 2,
-  cadastre: 2,
-  photos: 2,
-};
+export const INFORMATION_AGENT_ASKABLE_QUESTION_KEYS = [
+  "surface",
+  "occupancy",
+  "documents",
+  "visit",
+  "diagnostics",
+  "starting_price_eur",
+  "sale_date",
+  "composition",
+] as const satisfies readonly InformationAgentQuestionKey[];
 
+export type InformationAgentAskableQuestionKey =
+  (typeof INFORMATION_AGENT_ASKABLE_QUESTION_KEYS)[number];
+
+/** Les questions d'une demande tiennent-elles encore dans la règle : deux au plus, dont la réponse peut paraître ? */
+export function isAskableQuestionSet(keys: readonly string[]): boolean {
+  const askable: readonly string[] = INFORMATION_AGENT_ASKABLE_QUESTION_KEYS;
+  return keys.length <= MAX_QUESTIONS_PER_REQUEST && keys.every((key) => askable.includes(key));
+}
+
+/**
+ * Questions posées quand l'administrateur n'a rien choisi ; vide : rien d'utile à demander. Une date ou une mise à prix
+ * contradictoire passe avant tout, puis l'ordre des sujets.
+ */
 export function selectDefaultInformationAgentQuestionKeys(
   gaps: readonly InformationAgentGap[],
-): InformationAgentQuestionKey[] {
-  if (!gaps.length) return [];
-  return [...gaps]
-    .sort(
-      (left, right) =>
-        QUESTION_RANK[left.key] - QUESTION_RANK[right.key] || right.priority - left.priority,
-    )
-    .map((gap) => gap.key)
-    .filter((key, index, keys) => keys.indexOf(key) === index)
-    .slice(0, MAX_DEFAULT_QUESTION_KEYS);
+): InformationAgentAskableQuestionKey[] {
+  const asked = (contradictory: boolean) =>
+    INFORMATION_AGENT_ASKABLE_QUESTION_KEYS.filter((key) =>
+      gaps.some((gap) => gap.key === key && gap.contradictory === contradictory),
+    );
+  return [...asked(true), ...asked(false)].slice(0, MAX_QUESTIONS_PER_REQUEST);
 }
 
 export function detectInformationGaps(
@@ -157,18 +166,27 @@ export function detectInformationGaps(
       "sale_date",
       [hearing?.detail, venue?.detail].filter(Boolean).join(" "),
       criticalPriority("sale_date", dateOrVenue),
+      facts.sale_date.status === "conflict",
     );
   }
   const price = open("starting_price");
   if (price) {
-    addGap(gaps, "starting_price_eur", price.detail, criticalPriority("starting_price_eur", price));
+    addGap(
+      gaps,
+      "starting_price_eur",
+      price.detail,
+      criticalPriority("starting_price_eur", price),
+      facts.starting_price_eur.status === "conflict",
+    );
   }
 
+  // Cahier et procès-verbal connus : seuls les diagnostics manquent, la question porte sur eux.
+  const onlyDiagnosticsMissing = inventory.missingDocuments.every((key) => key === "diagnostics");
   if (inventory.missingDocuments.length) {
     const names = inventory.missingDocuments.map((key) => MISSING_DOCUMENT_NAMES[key]);
     addGap(
       gaps,
-      "documents",
+      onlyDiagnosticsMissing ? "diagnostics" : "documents",
       `Pièces absentes : ${names.join(", ")}.`,
       inventory.missingDocuments.includes("sale_conditions")
         ? QUESTION_PRIORITY.documents.score
@@ -257,6 +275,7 @@ function addGap(
   key: InformationAgentQuestionKey,
   reason: string,
   priority = QUESTION_PRIORITY[key].score,
+  contradictory = false,
 ) {
   gaps.push({
     key,
@@ -264,6 +283,7 @@ function addGap(
     reason,
     priority,
     blocking: QUESTION_PRIORITY[key].blocking,
+    contradictory,
   });
 }
 

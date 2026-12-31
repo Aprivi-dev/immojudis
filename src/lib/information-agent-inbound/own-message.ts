@@ -16,7 +16,9 @@ import {
 import {
   INFORMATION_AGENT_QUESTIONS,
   informationAgentQuestionText,
+  type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
+import { QUESTION_FIRST_QUESTION_TEXT } from "@/lib/information-agent/question-first-message";
 
 /**
  * Retrait de NOTRE message dans une réponse reçue, zone citée comprise.
@@ -102,7 +104,8 @@ type OwnPhrase = {
 
 const QUESTION_LABELS = new Map<string, string>(
   Object.entries(INFORMATION_AGENT_QUESTIONS).flatMap(([key, { label, question }]) => {
-    const texts: string[] = [question];
+    const ownText = QUESTION_FIRST_QUESTION_TEXT[key as InformationAgentQuestionKey];
+    const texts: string[] = ownText ? [question, ownText] : [question];
     if (key === "sale_date") {
       for (const judicial of [true, false]) {
         for (const venueMissing of [true, false]) {
@@ -117,7 +120,8 @@ const QUESTION_LABELS = new Map<string, string>(
       }
     }
     return texts.flatMap((text) =>
-      sentences(text).map((sentence): [string, string] => [wordsKey(sentence), label]),
+      // La ligne entière aussi : une question de plusieurs phrases, citée d'un bloc, reste une question.
+      [text, ...sentences(text)].map((part): [string, string] => [wordsKey(part), label]),
     );
   }),
 );
@@ -173,15 +177,20 @@ let ownTemplateCache: OwnTemplate | null = null;
 /** Ce que le gabarit ajoute autour du texte du dossier, pour toutes les variantes du pied légal. */
 function ownTemplate(): OwnTemplate {
   if (ownTemplateCache) return ownTemplateCache;
-  const texts = templateVariants()
-    .flatMap((legalFooter) => {
+  const variants = templateVariants();
+  const texts = [
+    ...variants.map((legalFooter) => ({ legalFooter, questionFirst: null })),
+    // « Question en tête » : seule la phrase du lien change, le pied est le même.
+    { legalFooter: variants[0], questionFirst: { asksDocuments: false } },
+  ]
+    .flatMap((message) => {
       const { text, html } = buildInformationRequestParts({
         subject: "",
         bodyText: "",
         replyTo: "reponse@exemple.test",
         caseReference: WILDCARD,
         contributionUrl: "https://exemple.test/",
-        legalFooter,
+        ...message,
       });
       return [text, htmlToPlainText(html)];
     })

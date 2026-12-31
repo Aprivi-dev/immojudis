@@ -13,6 +13,7 @@ const values = {
   salutation: "Bonjour Maître Dupont,",
   sale_title: "Appartement T3 à Bordeaux",
   sale_subject_title: "Appartement T3 à Bordeaux",
+  question_topics: "surface et occupation",
   sale_reference: "Appartement T3 à Bordeaux — 33000 Bordeaux — Tribunal judiciaire de Bordeaux",
   location: "33000 Bordeaux",
   tribunal: "Tribunal judiciaire de Bordeaux",

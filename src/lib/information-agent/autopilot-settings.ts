@@ -228,6 +228,8 @@ export type PendingSimulatedDrafts = {
     sale_id: string | null;
     created_at: string;
     sale_snapshot: Json;
+    question_keys: string[];
+    metadata: Json;
   }>;
   /** Nombre total de brouillons simulés en attente (dans les ventes demandées, si `saleIds` est donné). */
   total: number;
@@ -248,7 +250,9 @@ export async function loadPendingSimulatedDrafts({
 }): Promise<PendingSimulatedDrafts> {
   let query = supabaseAdmin
     .from("information_agent_missions")
-    .select("id,user_id,sale_id,created_at,sale_snapshot", { count: "exact" })
+    .select("id,user_id,sale_id,created_at,sale_snapshot,question_keys,metadata", {
+      count: "exact",
+    })
     .eq("status", "draft")
     .eq("metadata->>trigger", "autopilot")
     .eq("metadata->>autopilot_simulated", "true");

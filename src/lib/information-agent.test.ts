@@ -149,6 +149,7 @@ describe("supervised information agent", () => {
           data: {
             id: "22222222-2222-4222-8222-222222222222",
             status: "draft",
+            question_keys: ["documents"],
             metadata: { question_audience: "other" },
           },
           error: null,
@@ -714,18 +715,13 @@ describe("supervised information agent", () => {
       "surface",
       "cadastre",
     ]);
-    // Ce qui complète la fiche d'abord, puis le cahier (où se lisent les modalités) ; photos et cadastre après.
-    expect(selectDefaultInformationAgentQuestionKeys(gaps)).toEqual([
-      "occupancy",
-      "visit",
-      "surface",
-      "documents",
-    ]);
-    expect(
-      selectDefaultInformationAgentQuestionKeys(
-        gaps.filter((gap) => ["photos", "cadastre", "occupancy"].includes(gap.key)),
-      ),
-    ).toEqual(["occupancy", "photos", "cadastre"]);
+    // Deux questions au plus, dans l'ordre utile à l'acheteur ; jamais celles dont la réponse n'aboutit pas.
+    const asked = (...except: string[]) =>
+      selectDefaultInformationAgentQuestionKeys(gaps.filter((gap) => !except.includes(gap.key)));
+    expect(asked()).toEqual(["surface", "occupancy"]);
+    expect(asked("surface")).toEqual(["occupancy", "documents"]);
+    expect(asked("surface", "occupancy")).toEqual(["documents", "visit"]);
+    expect(asked("surface", "occupancy", "documents", "visit")).toEqual([]);
     expect(gaps.find((gap) => gap.key === "documents")).toMatchObject({
       priority: 100,
       blocking: true,
@@ -758,16 +754,29 @@ describe("supervised information agent", () => {
     expect(gaps.find((gap) => gap.key === "documents")?.reason).toContain("diagnostics");
   });
 
-  it("asks to resolve a price conflict before lower-priority missing details", () => {
+  it("asks about a contradictory date or price before the five subjects, two questions at most", () => {
+    const price = { field: "starting_price_eur", selected: "85000", alternative: "95000" };
+    const date = { field: "sale_date", selected: "2026-09-15", alternative: "2026-09-22" };
+    const asked = (...source_conflicts: (typeof price)[]) =>
+      selectDefaultInformationAgentQuestionKeys(
+        detectInformationGaps({ ...incompleteSale(), source_conflicts }),
+      );
+    expect(asked()).toEqual(["surface", "occupancy"]);
+    expect(asked(price)).toEqual(["starting_price_eur", "surface"]);
+    expect(asked(date)).toEqual(["sale_date", "surface"]);
+    expect(asked(price, date)).toEqual(["starting_price_eur", "sale_date"]);
+  });
+
+  it("asks for a missing price once surface, occupancy, pieces and visits are known", () => {
     const gaps = detectInformationGaps({
       ...incompleteSale(),
-      source_conflicts: [{ field: "starting_price_eur", selected: "85000", alternative: "95000" }],
+      starting_price_eur: null,
     });
 
-    expect(selectDefaultInformationAgentQuestionKeys(gaps)[0]).toBe("starting_price_eur");
-    expect(gaps.find((gap) => gap.key === "starting_price_eur")?.reason).toContain(
-      "se contredisent",
-    );
+    const known = ["surface", "occupancy", "documents", "visit"];
+    expect(
+      selectDefaultInformationAgentQuestionKeys(gaps.filter((gap) => !known.includes(gap.key))),
+    ).toEqual(["starting_price_eur"]);
   });
 
   it("only asks for the pieces that are really missing", () => {
@@ -786,6 +795,18 @@ describe("supervised information agent", () => {
         ],
       }).some((gap) => gap.key === "documents" || gap.key === "sale_terms"),
     ).toBe(false);
+  });
+
+  it("asks about the diagnostics alone when the sale conditions are already there", () => {
+    const gaps = detectInformationGaps({
+      ...incompleteSale(),
+      documents: [
+        { url: "https://example.test/ccv.pdf", name: "Cahier des conditions de vente" },
+        { url: "https://example.test/pvd.pdf", name: "PVD.pdf" },
+      ],
+    });
+    expect(gaps.map((gap) => gap.key)).toContain("diagnostics");
+    expect(gaps.map((gap) => gap.key)).not.toContain("documents");
   });
 
   it("does not ask again for a value already published by the source", () => {

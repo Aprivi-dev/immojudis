@@ -19,7 +19,7 @@ export async function POST(
     const { missionId } = await params;
     const { token } = requestSchema.parse(await readContributionJson(request));
     const session = await loadInformationAgentContribution(missionId, token);
-    return NextResponse.json(informationAgentContributionPage(session), {
+    return NextResponse.json(await informationAgentContributionPage(session), {
       headers: { "cache-control": "private, no-store" },
     });
   } catch (error) {

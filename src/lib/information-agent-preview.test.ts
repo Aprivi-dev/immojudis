@@ -115,6 +115,7 @@ import { runAdminInformationAgentAction } from "@/lib/information-agent";
 import { INFORMATION_AGENT_AI_PROVIDER } from "@/lib/information-agent-ai-provider";
 import {
   INFORMATION_AGENT_NO_QUESTION_MESSAGE,
+  INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE,
   INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
 } from "@/lib/information-agent/draft-checks";
 import { INFORMATION_AGENT_ORIGIN_REQUIRED_MESSAGE } from "@/lib/information-agent/address-origin";
@@ -163,6 +164,7 @@ beforeEach(() => {
     recipient_email: "cabinet@example.test",
     recipient_kind: "source_lawyer",
     created_at: "2026-10-13T09:30:00Z",
+    question_keys: ["documents"],
     sale_snapshot: { title: "Appartement à Bordeaux", tribunal: "Tribunal judiciaire de Bordeaux" },
     metadata: {
       contact_identity: { role: "lawyer", bar: "Bordeaux", city: "Bordeaux" },
@@ -803,6 +805,42 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
     ).toContain("date annoncée de la vente est passée");
   });
 
+  it("brouillon préparé avant la règle des deux questions : à régénérer, jamais envoyé", async () => {
+    const draft = db.mission;
+    const outdated = async (question_keys: string[], metadata = draft.metadata) => {
+      db.mission = { ...draft, question_keys, metadata };
+      const { blockers } = await previewAdminInformationAgentMission({
+        auth: ADMIN,
+        input: content,
+      });
+      return blockers.includes(INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE);
+    };
+    expect(await outdated(["surface", "occupancy"])).toBe(false);
+    expect(await outdated(["surface", "photos"])).toBe(true);
+    // Envoi « à vérifier » : l'email est peut-être parti, seul son renvoi à l'identique évite un doublon.
+    const unverified = { ...(draft.metadata as object), send_outcome: "unverified" };
+    expect(await outdated(["surface", "occupancy", "visit"], unverified)).toBe(false);
+
+    expect(await outdated(["surface", "occupancy", "visit"])).toBe(true);
+    const { fingerprint } = await previewAdminInformationAgentMission({
+      auth: ADMIN,
+      input: content,
+    });
+    await expect(
+      runAdminInformationAgentAction({
+        auth: ADMIN,
+        input: {
+          action: "approve_and_send",
+          approvalConfirmed: true,
+          ...content,
+          previewFingerprint: fingerprint!,
+        },
+      }),
+    ).rejects.toThrow(INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE);
+    expect(db.writes).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("vente que le site ne montre pas : l'aperçu la bloque, l'envoi est refusé, la demande n'est pas annulée", async () => {
     const { fingerprint } = await previewAdminInformationAgentMission({
       auth: ADMIN,
@@ -1103,7 +1141,7 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
 
   it("le destinataire du brouillon est relu : une question hors liste bloque l'aperçu et l'envoi", async () => {
     vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
-    db.mission = { ...db.mission, question_keys: ["surface", "sale_terms"] };
+    db.mission = { ...db.mission, question_keys: ["surface", "starting_price_eur"] };
     expect((await preview()).blockers).toEqual([
       expect.stringContaining("l'agent ne demande que la surface"),
     ]);

@@ -35,7 +35,10 @@ import type { InformationAgentMission } from "@/lib/information-agent/schemas";
 import type { InformationAgentPreviewResponse } from "@/lib/information-agent/preview";
 import type { InformationAgentInventoryItem } from "@/lib/information-agent-inventory";
 import {
+  INFORMATION_AGENT_ASKABLE_QUESTION_KEYS,
   INFORMATION_AGENT_QUESTIONS,
+  MAX_QUESTIONS_PER_REQUEST,
+  type InformationAgentAskableQuestionKey,
   type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
 import { queryErrorMessage } from "@/components/admin/admin-format";
@@ -155,7 +158,7 @@ export function AdminInformationAgentMissionsPanel({
         recipientEmail?: string;
         recipientName?: string;
         force?: boolean;
-        questionKeys?: InformationAgentQuestionKey[];
+        questionKeys?: InformationAgentAskableQuestionKey[];
       } = {},
     ) => {
       const recipientEmail = options.recipientEmail?.trim() || undefined;
@@ -1104,11 +1107,9 @@ function InventoryList({
   );
 }
 
-const MAX_CHOSEN_QUESTIONS = 6;
-
 /**
- * Lacunes détectées et questions retenues : l'administrateur voit celles écartées par la limite
- * de quatre questions et peut régénérer le brouillon avec son propre choix.
+ * Lacunes détectées et questions retenues : l'administrateur voit celles écartées par la limite d'une demande
+ * et peut régénérer le brouillon avec son propre choix.
  */
 function QuestionChoice({
   missing,
@@ -1119,20 +1120,21 @@ function QuestionChoice({
   missing: readonly string[];
   asked: readonly InformationAgentQuestionKey[];
   disabled: boolean;
-  onRegenerate: (questionKeys: InformationAgentQuestionKey[]) => void;
+  onRegenerate: (questionKeys: InformationAgentAskableQuestionKey[]) => void;
 }) {
-  const keys = [...new Set([...asked, ...missing])].filter(
-    (key): key is InformationAgentQuestionKey => key in INFORMATION_AGENT_QUESTIONS,
+  const listed = new Set<string>([...asked, ...missing]);
+  const keys = INFORMATION_AGENT_ASKABLE_QUESTION_KEYS.filter((key) => listed.has(key));
+  const [chosen, setChosen] = useState<InformationAgentAskableQuestionKey[]>(() =>
+    keys.filter((key) => asked.includes(key)),
   );
-  const [chosen, setChosen] = useState<InformationAgentQuestionKey[]>([...asked]);
   if (!keys.length) return null;
   const unchanged = chosen.length === asked.length && chosen.every((key) => asked.includes(key));
   return (
     <fieldset className="rounded-lg border bg-white p-3">
       <legend className="px-1 text-sm font-semibold">Questions posées</legend>
       <p className="text-xs text-ink-soft">
-        Informations manquantes détectées sur la fiche. Quatre questions au plus restent
-        conseillées.
+        Informations manquantes détectées sur la fiche. {MAX_QUESTIONS_PER_REQUEST} questions au
+        plus par demande.
       </p>
       <ul className="mt-2 grid gap-1 sm:grid-cols-2">
         {keys.map((key) => (
@@ -1142,7 +1144,7 @@ function QuestionChoice({
                 type="checkbox"
                 checked={chosen.includes(key)}
                 disabled={
-                  disabled || (!chosen.includes(key) && chosen.length >= MAX_CHOSEN_QUESTIONS)
+                  disabled || (!chosen.includes(key) && chosen.length >= MAX_QUESTIONS_PER_REQUEST)
                 }
                 onChange={(event) =>
                   setChosen((current) =>
@@ -1163,7 +1165,9 @@ function QuestionChoice({
       <button
         type="button"
         className="admin-button-secondary mt-2"
-        disabled={disabled || unchanged || chosen.length === 0}
+        disabled={
+          disabled || unchanged || chosen.length === 0 || chosen.length > MAX_QUESTIONS_PER_REQUEST
+        }
         onClick={() => onRegenerate(chosen)}
       >
         Régénérer avec ces questions

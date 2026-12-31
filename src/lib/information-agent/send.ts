@@ -12,6 +12,7 @@ import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits
 import { errorCode } from "@/lib/log-error-code";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentContributionUrl } from "@/lib/information-agent-contribution";
+import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
 import {
   assertAgentFoundOriginIntact,
   assertInformationAgentSearchedAddressAllowed,
@@ -52,6 +53,7 @@ import {
 } from "@/lib/information-agent/court-registry-mission";
 import {
   assertInformationAgentHasQuestion,
+  assertInformationAgentQuestionsUpToDate,
   assertInformationAgentSaleCurrent,
   saleSourceTexts,
 } from "@/lib/information-agent/draft-checks";
@@ -111,6 +113,7 @@ export async function approveAndSendMission({
     ignore: saleSourceTexts(mission),
   });
   assertInformationAgentHasQuestion(input.bodyText);
+  assertInformationAgentQuestionsUpToDate(mission);
   await assertInformationAgentSaleCurrent(mission);
   // Opposition par adresse et par identité (le nom corrigé à l'aperçu compte), avant l'envoi.
   // Greffe de secours : l'adresse du référentiel est la seule adresse de juridiction admise ; adresse, vente
@@ -319,6 +322,7 @@ export async function approveAndSendMission({
       appUrl: config.appUrl,
       contributionUrl,
       legalFooter,
+      questionFirst: questionFirstLayout(edited),
     });
     assertNoInformationAgentCommercialMention(`${renderedEmail.html}\n${renderedEmail.text}`, {
       appOrigin: config.appUrl,

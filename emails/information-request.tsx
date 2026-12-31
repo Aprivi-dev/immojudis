@@ -5,6 +5,7 @@ import {
   informationAgentLegalFooterSections,
   type InformationAgentLegalFooter,
 } from "../src/lib/information-agent-compliance";
+import type { QuestionFirstLayout } from "../src/lib/information-agent/question-first-message";
 import {
   emailLayout,
   emailLink,
@@ -23,6 +24,11 @@ export type InformationRequestEmailProps = {
   contributionUrl?: string;
   /** GDPR art. 14 information and one-click objection link, mandatory for real sends. */
   legalFooter?: InformationAgentLegalFooter;
+  /**
+   * Message « question en tête » (`question-first-message.ts`) : le lien du formulaire suit aussitôt les questions, et
+   * l'origine de l'adresse passe sous les consignes, avant la signature. Absent : le message habituel.
+   */
+  questionFirst?: QuestionFirstLayout | null;
 };
 
 /**
@@ -62,19 +68,23 @@ export function buildInformationRequestParts(props: InformationRequestEmailProps
   text: string;
 } {
   const { subject, bodyText, replyTo, caseReference, contributionUrl, legalFooter } = props;
-  const blocks = withOrigin(parseBodyBlocks(bodyText), legalFooter);
+  const questionFirst = Boolean(props.questionFirst);
+  const blocks = withOrigin(parseBodyBlocks(bodyText), legalFooter, questionFirst);
+  const deposit = questionFirst ? QUESTION_FIRST_DEPOSIT : LETTER_DEPOSIT;
   const replyHref = `mailto:${replyTo}`;
   // Après le premier paragraphe qui suit les questions (« Répondre est facultatif… »), sinon à la fin.
   const lastQuestions = blocks.map((block) => block.kind).lastIndexOf("questions");
   const depositIndex =
-    lastQuestions >= 0 ? Math.min(lastQuestions + 1, blocks.length - 1) : blocks.length - 1;
+    lastQuestions >= 0
+      ? Math.min(lastQuestions + (questionFirst ? 0 : 1), blocks.length - 1)
+      : blocks.length - 1;
 
   const body: string[] = [];
   blocks.forEach((block, index) => {
     body.push(blockHtml(block, index === blocks.length - 1 && index !== depositIndex));
-    if (contributionUrl && index === depositIndex) body.push(depositHtml(contributionUrl));
+    if (contributionUrl && index === depositIndex) body.push(depositHtml(contributionUrl, deposit));
   });
-  if (contributionUrl && blocks.length === 0) body.push(depositHtml(contributionUrl));
+  if (contributionUrl && blocks.length === 0) body.push(depositHtml(contributionUrl, deposit));
   // Une ligne sous la signature : le destinataire n'a pas à descendre jusqu'au pied pour s'opposer.
   if (legalFooter?.optOutUrl) body.push(optOutLineHtml(legalFooter.optOutUrl));
 
@@ -97,7 +107,7 @@ export function buildInformationRequestParts(props: InformationRequestEmailProps
           marginBottom: 16,
         }),
         legalHtml.panels,
-        emailParagraph(`${e(NOTICE_LINES[0])}<br>${e(NOTICE_LINES[1])}`, {
+        emailParagraph(noticeLines(props).map(e).join("<br>"), {
           tone: "muted",
           size: "caption",
           marginBottom: legalHtml.links.length ? 12 : 0,
@@ -123,6 +133,11 @@ const NOTICE_LINES = [
   "Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit.",
 ] as const;
 
+/** La dernière ligne contredirait une demande qui accepte les pièces du dossier. */
+function noticeLines({ questionFirst }: InformationRequestEmailProps): readonly string[] {
+  return questionFirst?.asksDocuments ? NOTICE_LINES.slice(0, 1) : NOTICE_LINES;
+}
+
 const POLICY_LABEL = "Politique de confidentialité et vos droits";
 const CNIL_LABEL = "Réclamation auprès de la CNIL";
 const OPT_OUT_LABEL = "Ne plus être contacté";
@@ -142,11 +157,13 @@ function optOutLineHtml(optOutUrl: string): string {
 function withOrigin(
   blocks: BodyBlock[],
   legalFooter: InformationAgentLegalFooter | undefined,
+  questionFirst: boolean,
 ): BodyBlock[] {
   if (!legalFooter?.addressOrigin || typeof legalFooter.courtRegistryDailyCap === "number") {
     return blocks;
   }
   const origin: BodyBlock = { kind: "paragraph", lines: [legalFooter.addressOrigin] };
+  if (questionFirst) return [...blocks.slice(0, -1), origin, ...blocks.slice(-1)];
   const saleIndex = blocks.findIndex((block) => block.kind === "sale");
   const lead = saleIndex > 0 ? blocks[saleIndex - 1] : null;
   if (lead?.kind === "paragraph") {
@@ -211,26 +228,33 @@ function depositHost(contributionUrl: string): string {
   }
 }
 
-const DEPOSIT_LINK_TEXT = "l’espace privé de ce dossier";
+type DepositWording = { lead: string; link: string; note: string };
+
 // Le dépôt privé n'est jamais publié automatiquement (motif `not_email_reply` de `auto-publication-policy.ts`).
-const DEPOSIT_NOTE =
-  "Ce lien est propre à ce dossier. Ce qui y est déposé est relu par notre équipe avant toute publication.";
+const LETTER_DEPOSIT: DepositWording = {
+  lead: "Vous pouvez aussi répondre dans",
+  link: "l’espace privé de ce dossier",
+  note: "Ce lien est propre à ce dossier. Ce qui y est déposé est relu par notre équipe avant toute publication.",
+};
+// Juste sous les questions, aucun mot de `SIGNAL_WORD_RE` (own-message.ts : « sans », « plus », « publication ») :
+// cité sous une réponse, il passerait pour elle. La relecture du dépôt est dite plus bas, dans le corps du modèle.
+const QUESTION_FIRST_DEPOSIT: DepositWording = {
+  lead: "Réponse rapide :",
+  link: "le formulaire de cette vente",
+  note: "Ce lien est propre à ce dossier.",
+};
 
-/** « Vous pouvez aussi répondre dans <lien>, sur immojudis.com », lien et hôte déjà mis en forme. */
-function depositSentence(link: string, host: string): string {
-  return `Vous pouvez aussi répondre dans ${link}${host ? `, sur ${host}` : ""}`;
-}
-
-function depositHtml(contributionUrl: string): string {
-  const link = emailLink(contributionUrl, e(DEPOSIT_LINK_TEXT));
+/** « Vous pouvez aussi répondre dans <lien>, sur immojudis.com ». */
+function depositHtml(contributionUrl: string, { lead, link, note }: DepositWording): string {
+  const host = depositHost(contributionUrl);
   return emailParagraph(
-    `${depositSentence(link, e(depositHost(contributionUrl)))}. ${e(DEPOSIT_NOTE)}`,
+    `${e(lead)} ${emailLink(contributionUrl, e(link))}${host ? `, sur ${e(host)}` : ""}. ${e(note)}`,
   );
 }
 
-function depositText(contributionUrl: string): string {
-  const sentence = depositSentence(DEPOSIT_LINK_TEXT, depositHost(contributionUrl));
-  return `${sentence} : ${contributionUrl}\n${DEPOSIT_NOTE}`;
+function depositText(contributionUrl: string, { lead, link, note }: DepositWording): string {
+  const host = depositHost(contributionUrl);
+  return `${lead} ${link}${host ? `, sur ${host}` : ""} : ${contributionUrl}\n${note}`;
 }
 
 /** Pied juridique : sections de l'art. 14 dans un encadré, opposition dans un encadré doré à part. */
@@ -280,6 +304,7 @@ function textVersion({
   props: InformationRequestEmailProps;
 }): string {
   const { replyTo, caseReference, contributionUrl, legalFooter } = props;
+  const deposit = props.questionFirst ? QUESTION_FIRST_DEPOSIT : LETTER_DEPOSIT;
   const out: string[] = [];
   blocks.forEach((block, index) => {
     if (block.kind === "questions") {
@@ -287,9 +312,11 @@ function textVersion({
     } else {
       out.push(block.lines.join("\n"));
     }
-    if (contributionUrl && index === depositIndex) out.push(depositText(contributionUrl));
+    if (contributionUrl && index === depositIndex) {
+      out.push(depositText(contributionUrl, deposit));
+    }
   });
-  if (contributionUrl && blocks.length === 0) out.push(depositText(contributionUrl));
+  if (contributionUrl && blocks.length === 0) out.push(depositText(contributionUrl, deposit));
   if (legalFooter?.optOutUrl) out.push(`${OPT_OUT_LABEL} : ${legalFooter.optOutUrl}`);
   out.push("—", `Référence de suivi : ${caseReference}\nAdresse de réponse : ${replyTo}`);
   if (legalFooter) {
@@ -298,7 +325,7 @@ function textVersion({
       `${CNIL_LABEL} : ${INFORMATION_AGENT_CNIL_COMPLAINT_URL}`,
     );
   }
-  out.push(NOTICE_LINES.join("\n"));
+  out.push(noticeLines(props).join("\n"));
   return out.join("\n\n");
 }
 

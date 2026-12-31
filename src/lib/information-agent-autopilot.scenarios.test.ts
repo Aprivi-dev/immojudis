@@ -669,6 +669,7 @@ describe("matrice du pilote : S01 à S32", () => {
         id: "old-draft",
         status: "draft",
         recipient_email: "me.dupont@cabinet-dupont.test",
+        question_keys: ["surface"],
         metadata: { trigger: "autopilot", email_content_template_revision: 8 },
       },
     ];
@@ -691,22 +692,33 @@ describe("matrice du pilote : S01 à S32", () => {
     });
     expect(prepared).toMatchObject({ missionId: "new-draft" });
     // Brouillon à jour : réutilisé sans régénération.
-    mocks.db.rows = [
-      {
-        id: "current",
-        status: "draft",
-        recipient_email: "me.dupont@cabinet-dupont.test",
-        recipient_name: null,
-        subject: "S",
-        body_text: "B",
-        metadata: { trigger: "autopilot", email_content_template_revision: 9 },
-      },
-    ];
+    const upToDate = {
+      id: "current",
+      status: "draft",
+      recipient_email: "me.dupont@cabinet-dupont.test",
+      recipient_name: null,
+      subject: "S",
+      body_text: "B",
+      question_keys: ["surface"],
+      metadata: { trigger: "autopilot", email_content_template_revision: 9 },
+    };
+    mocks.db.rows = [upToDate];
     mocks.createDraft.mockClear();
     expect(await prepareAutopilotDraft(candidate(), settings(), "run-2")).toMatchObject({
       missionId: "current",
     });
     expect(mocks.createDraft).not.toHaveBeenCalled();
+    // Préparé avec quatre questions, avant la règle actuelle : annulé puis régénéré.
+    mocks.cancel.mockClear();
+    mocks.db.rows = [
+      { ...upToDate, question_keys: ["surface", "occupancy", "documents", "photos"] },
+    ];
+    expect(await prepareAutopilotDraft(candidate(), settings(), "run-3")).toMatchObject({
+      missionId: "new-draft",
+    });
+    expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ missionId: "current" }),
+    );
     // Mention commerciale à l'aperçu : refus de contenu, brouillon annulé, aucun envoi.
     const { deps, calls } = harness({
       preview: async () => ({
@@ -936,6 +948,7 @@ describe("erreurs du passage et refus au moment de l'envoi (relecture du 14/11/2
         id: "old-draft",
         status: "draft",
         recipient_email: "me.dupont@cabinet-dupont.test",
+        question_keys: ["surface"],
         metadata: { trigger: "autopilot", email_content_template_revision: 8 },
       },
     ];
@@ -1385,6 +1398,7 @@ describe("passage de simulation lancé à la main (demande du 14/11/2026)", () =
         missionId: `pending-${index}`,
         saleId: `s-${index}`,
         saleSnapshot: {},
+        outdatedQuestions: false,
         createdAt: new Date(Date.UTC(2026, 10, 13, 12) - index * 60_000).toISOString(),
         ownerId: "admin-1",
       })),
@@ -1820,6 +1834,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
     subject: "S",
     body_text: "B",
     sale_snapshot: snapshot,
+    question_keys: ["surface"],
     metadata: {
       trigger: "autopilot",
       email_content_template_revision: 9,
@@ -1945,6 +1960,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         missionId: `pending-${index}`,
         saleId: `s-${index}`,
         saleSnapshot: {},
+        outdatedQuestions: false,
         createdAt: new Date(Date.UTC(2026, 10, 13, 12) - index * 60_000).toISOString(),
         ownerId: "admin-1",
       })),
@@ -2312,20 +2328,23 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         missionId: "m",
         saleId: "sale-1",
         saleSnapshot: snapshot,
+        outdatedQuestions: false,
         createdAt: "2026-11-13T12:00:00Z",
         ownerId: "admin-1",
       }),
     ).toBe(true);
     mocks.db.sale = { status: "upcoming", ...snapshot };
-    expect(
-      await deps.draftIsStale({
+    const unchanged = (outdatedQuestions: boolean) =>
+      deps.draftIsStale({
         missionId: "m",
         saleId: "sale-1",
         saleSnapshot: snapshot,
+        outdatedQuestions,
         createdAt: "2026-11-13T12:00:00Z",
         ownerId: "admin-1",
-      }),
-    ).toBe(false);
+      });
+    expect(await unchanged(false)).toBe(false);
+    expect(await unchanged(true)).toBe(true);
     vi.useRealTimers();
   });
 

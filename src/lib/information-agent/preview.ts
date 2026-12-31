@@ -6,6 +6,7 @@ import { renderInformationRequestEmail } from "../../../emails/information-reque
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import type { InformationAgentFooterStructure } from "@/lib/information-agent-compliance";
+import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
 import {
   assertAgentFoundOriginIntact,
   assertInformationAgentSearchedAddressAllowed,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/information-agent/court-registry-mission";
 import {
   assertInformationAgentHasQuestion,
+  assertInformationAgentQuestionsUpToDate,
   assertInformationAgentSaleCurrent,
   saleSourceTexts,
 } from "@/lib/information-agent/draft-checks";
@@ -162,6 +164,7 @@ export async function previewAdminInformationAgentMission({
     }),
   );
   await collect(() => assertInformationAgentHasQuestion(input.bodyText));
+  await collect(() => assertInformationAgentQuestionsUpToDate(mission));
   await collect(() => assertInformationAgentSaleCurrent(mission));
   await collect(() =>
     assertInformationAgentRecipientCooldown({
@@ -235,6 +238,7 @@ export async function previewAdminInformationAgentMission({
       ? new URL("/contribuer/lien-prive-attribue-a-l-envoi", appUrl).toString()
       : undefined,
     legalFooter,
+    questionFirst: questionFirstLayout(mission),
   });
   await collect(() =>
     assertNoInformationAgentCommercialMention(`${rendered.html}\n${rendered.text}`, {

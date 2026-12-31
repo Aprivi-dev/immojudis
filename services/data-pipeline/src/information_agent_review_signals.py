@@ -42,6 +42,7 @@ REVIEW_REASON_LABELS: dict[str, str] = {
     "land_plot_unverified": "contenance qui peut être celle d’une seule parcelle, d’une copropriété ou d’un autre terrain",
     "orientation_hearing_nearby": "audience ou jugement d’orientation cité près de la date",
     "probable_signature_image": "probablement une image de signature",
+    "contradictory_answer": "la réponse donne deux valeurs différentes : choix coché et précision",
 }
 # Occupation lue par l'IA sur une formulation que le validateur ne lisait pas avant le 01/12/2026 (pluriel, féminin,
 # « libres de toute personne », « habité », « bail … en cours ») : jamais un fait net (``information_agent_occupancy_reading``).

@@ -24,6 +24,7 @@ export const REVIEW_REASON_LABELS = {
     "contenance qui peut être celle d’une seule parcelle, d’une copropriété ou d’un autre terrain",
   orientation_hearing_nearby: "audience ou jugement d’orientation cité près de la date",
   probable_signature_image: "probablement une image de signature",
+  contradictory_answer: "la réponse donne deux valeurs différentes : choix coché et précision",
 } as const satisfies Record<string, string>;
 
 export type ReviewReason = keyof typeof REVIEW_REASON_LABELS;

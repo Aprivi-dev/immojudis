@@ -14,6 +14,17 @@ import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
 import { PageShell } from "@/components/PageShell";
 import { Button, buttonClasses, Notice } from "@/components/ui/primitives";
 import { pathWithSearch } from "@/lib/navigation";
+import {
+  quickAnswersNote,
+  quickQuestionKeys,
+  type QuickAnswerValues,
+} from "@/lib/information-agent-quick-answers";
+import type { InformationAgentAskableQuestionKey } from "@/lib/information-agent-questions";
+import {
+  asksForDocuments,
+  optionalReplyNotice,
+} from "@/lib/information-agent/question-first-message";
+import { QuickAnswers } from "@/components/information-agent/QuickAnswers";
 import { userMessage } from "@/lib/user-messages";
 import { apiFetch } from "@/lib/client-api-core";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,6 +51,10 @@ type ContributionSession = {
   subject: string;
   /** Questions de l'email, rappelées pour répondre sans revenir au message. */
   questions: string[];
+  /** Questions à choix fermés (demande « question en tête ») ; vide : réponse libre. */
+  quickQuestions: InformationAgentAskableQuestionKey[];
+  /** Origine de l'adresse du destinataire, rappelée avec les choix fermés. */
+  addressOrigin: string | null;
   /** Limites du dépôt : celles du serveur (`informationAgentContributionPage`). */
   maxFiles: number;
   maxFileBytes: number;
@@ -168,6 +183,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
   const [senderName, setSenderName] = useState("");
   const [senderEmail, setSenderEmail] = useState("");
   const [note, setNote] = useState("");
+  const [quickAnswers, setQuickAnswers] = useState<QuickAnswerValues>({});
   const [linksText, setLinksText] = useState("");
   const [files, setFiles] = useState<SelectedFile[]>([]);
   const [authorizedToTransmit, setAuthorizedToTransmit] = useState(false);
@@ -198,6 +214,8 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
             questions: Array.isArray(data.questions)
               ? data.questions.filter((item): item is string => typeof item === "string")
               : [],
+            quickQuestions: quickQuestionKeys(data.quickQuestions),
+            addressOrigin: typeof data.addressOrigin === "string" ? data.addressOrigin : null,
             maxFiles: data.maxFiles,
             maxFileBytes: data.maxFileBytes,
             maxSubmissionBytes: data.maxSubmissionBytes,
@@ -368,7 +386,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
 
     const cleanName = senderName.trim();
     const cleanEmail = senderEmail.trim();
-    const cleanNote = note.trim();
+    const cleanNote = quickAnswersNote(session.quickQuestions, quickAnswers, note.trim());
     const links = parseLinks(linksText);
 
     setError(null);
@@ -487,6 +505,128 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
       undefined,
   });
 
+  const quick = Boolean(session?.quickQuestions.length);
+  const asksDocuments = asksForDocuments(session?.quickQuestions ?? []);
+  /** Champs repliés sous « Ajouter une précision… » quand la demande a des choix fermés. */
+  const foldedFields: readonly FieldName[] = asksDocuments
+    ? ["note", "externalLinks"]
+    : ["note", "externalLinks", "files"];
+  const dataReminder = (
+    <p id="contribution-data-reminder" className="leading-relaxed">
+      Votre réponse et vos pièces sont lues par l’équipe Immojudis, avec l’aide d’un outil d’IA,
+      puis relues avant toute utilisation sur une fiche. Rien n’est publié sans cette relecture.
+    </p>
+  );
+  const freeAnswer = session ? (
+    <>
+      <Field label={quick ? "Précision" : "Votre réponse"} htmlFor="contribution-note">
+        <textarea
+          id="contribution-note"
+          name="note"
+          rows={6}
+          {...fieldA11y("note")}
+          value={note}
+          onChange={(event) => {
+            resetSubmissionProgress();
+            setNote(event.target.value);
+          }}
+          className={`${inputClassName} resize-y`}
+        />
+      </Field>
+
+      <Field
+        label="Liens utiles"
+        htmlFor="external-links"
+        hint={`Un lien par ligne, ${MAX_EXTERNAL_LINKS} maximum. http:// et https:// uniquement.`}
+      >
+        <textarea
+          id="external-links"
+          name="externalLinks"
+          rows={3}
+          {...fieldA11y("externalLinks", "external-links-hint")}
+          value={linksText}
+          onChange={(event) => {
+            resetSubmissionProgress();
+            setLinksText(event.target.value);
+          }}
+          className={`${inputClassName} resize-y`}
+          placeholder="https://…"
+        />
+      </Field>
+    </>
+  ) : null;
+  const filesField = session ? (
+    <div>
+      {/* Relecture juridique (J15) : aucune pièce n'est demandée ; celles du cahier sont acceptées si la demande porte
+          sur elles. */}
+      <p id="files-warning" className="mb-6 leading-relaxed">
+        {asksDocuments
+          ? "Le cahier et ses annexes peuvent être joints s’ils sont librement remis aux candidats acquéreurs."
+          : "Inutile de joindre des pièces."}{" "}
+        N’envoyez ni procès-verbal descriptif, ni bail, ni document qui nomme les occupants ou le
+        débiteur.
+      </p>
+      <label className="block font-semibold" htmlFor="contribution-files">
+        {asksDocuments ? "Pièces jointes (facultatif)" : "Pièces jointes"}
+      </label>
+      <p id="files-help" className="mt-1 text-sm leading-relaxed text-ink-soft">
+        {`PDF, JPEG, PNG, WebP, HEIC, HEIF ou TXT · ${formatLimit(session.maxFileBytes)} par fichier · ${formatLimit(session.maxSubmissionBytes)} au total. Un document Word ou Excel : enregistrez-le d’abord en PDF.`}
+      </p>
+      {portalQuota && portalQuota.remainingFiles <= 3 ? (
+        <p id="files-quota" role="status" className="mt-1 text-sm leading-relaxed text-ink-soft">
+          {portalQuota.remainingFiles > 0
+            ? `Ce dossier peut encore recevoir ${portalQuota.remainingFiles} ${
+                portalQuota.remainingFiles > 1 ? "fichiers" : "fichier"
+              }. Au-delà, répondez simplement à l’email reçu.`
+            : "Ce dossier ne peut plus recevoir de fichier : répondez simplement à l’email reçu."}
+        </p>
+      ) : null}
+      <label
+        htmlFor="contribution-files"
+        className="mt-4 flex min-h-28 cursor-pointer flex-col items-start justify-center bg-sand px-6 py-5 transition-colors hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold-soft"
+      >
+        <span className="font-semibold underline underline-offset-[5px]">Choisir des fichiers</span>
+        <span className="mt-1.5 text-sm text-ink-soft">
+          Ils sont stockés dans un espace privé, accessible à l’équipe Immojudis.
+        </span>
+        <input
+          id="contribution-files"
+          name="files"
+          type="file"
+          multiple
+          accept={ACCEPTED_FILE_TYPES}
+          {...fieldA11y("files", "files-warning files-help")}
+          className="sr-only"
+          onChange={(event) => {
+            addFiles(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = "";
+          }}
+        />
+      </label>
+      {files.length ? (
+        <ul
+          className="mt-4 divide-y divide-rule border-y border-rule"
+          aria-label="Fichiers sélectionnés"
+        >
+          {files.map((selected) => (
+            <li key={selected.key} className="flex items-center gap-5 py-1.5">
+              <span className="min-w-0 flex-1 truncate">{selected.file.name}</span>
+              <span className="shrink-0 text-ink-soft">{formatBytes(selected.file.size)}</span>
+              <button
+                type="button"
+                onClick={() => removeFile(selected.key)}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-ink-soft hover:text-brand-navy"
+                aria-label={`Retirer ${selected.file.name}`}
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <PageShell title="Transmettre les informations demandées">
       <div className="border-t-2 border-brand-navy pt-9 lg:pt-12">
@@ -543,7 +683,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     Référence de suivi :{" "}
                     <span className="font-semibold text-brand-navy">{session.caseReference}</span>
                   </p>
-                  {session.questions.length ? (
+                  {session.questions.length && !quick ? (
                     <div className="mt-9">
                       <h3 className="title-row">Ce que nous vous avons demandé</h3>
                       <ul className="mt-4 divide-y divide-rule border-y border-rule leading-relaxed [&>li]:py-3">
@@ -567,11 +707,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     </span>
                     <span className="sr-only">d’un astérisque</span> sont obligatoires.
                   </p>
-                  <p id="contribution-data-reminder" className="leading-relaxed">
-                    Votre réponse et vos pièces sont lues par l’équipe Immojudis, avec l’aide d’un
-                    outil d’IA, puis relues avant toute utilisation sur une fiche. Rien n’est publié
-                    sans cette relecture.
-                  </p>
+                  {quick ? null : dataReminder}
                   {error ? (
                     <Notice
                       tone="danger"
@@ -588,6 +724,24 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     <Notice tone="neutral" role="status" aria-live="polite">
                       {status}
                     </Notice>
+                  ) : null}
+
+                  {quick ? (
+                    <>
+                      <QuickAnswers
+                        questions={session.quickQuestions}
+                        answers={quickAnswers}
+                        onChange={(answers) => {
+                          resetSubmissionProgress();
+                          setQuickAnswers(answers);
+                        }}
+                        documentsUpload={filesField}
+                      />
+                      <p id="contribution-optional-notice" className="leading-relaxed">
+                        {optionalReplyNotice(asksDocuments)} {session.addressOrigin}
+                      </p>
+                      {dataReminder}
+                    </>
                   ) : null}
 
                   <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2 sm:items-end">
@@ -629,114 +783,25 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     </Field>
                   </div>
 
-                  <Field label="Votre réponse" htmlFor="contribution-note">
-                    <textarea
-                      id="contribution-note"
-                      name="note"
-                      rows={6}
-                      {...fieldA11y("note")}
-                      value={note}
-                      onChange={(event) => {
-                        resetSubmissionProgress();
-                        setNote(event.target.value);
-                      }}
-                      className={`${inputClassName} resize-y`}
-                    />
-                  </Field>
-
-                  <Field
-                    label="Liens utiles"
-                    htmlFor="external-links"
-                    hint={`Un lien par ligne, ${MAX_EXTERNAL_LINKS} maximum. http:// et https:// uniquement.`}
-                  >
-                    <textarea
-                      id="external-links"
-                      name="externalLinks"
-                      rows={3}
-                      {...fieldA11y("externalLinks", "external-links-hint")}
-                      value={linksText}
-                      onChange={(event) => {
-                        resetSubmissionProgress();
-                        setLinksText(event.target.value);
-                      }}
-                      className={`${inputClassName} resize-y`}
-                      placeholder="https://…"
-                    />
-                  </Field>
-
-                  <div>
-                    {/* Juridique-rgpd du 14/11/2026 (J15) : aucune pièce n'est demandée. */}
-                    <p id="files-warning" className="mb-6 leading-relaxed">
-                      Inutile de joindre des pièces. N’envoyez ni procès-verbal descriptif, ni bail,
-                      ni document qui nomme les occupants ou le débiteur.
-                    </p>
-                    <label className="block font-semibold" htmlFor="contribution-files">
-                      Pièces jointes
-                    </label>
-                    <p id="files-help" className="mt-1 text-sm leading-relaxed text-ink-soft">
-                      {`PDF, JPEG, PNG, WebP, HEIC, HEIF ou TXT · ${formatLimit(session.maxFileBytes)} par fichier · ${formatLimit(session.maxSubmissionBytes)} au total. Un document Word ou Excel : enregistrez-le d’abord en PDF.`}
-                    </p>
-                    {portalQuota && portalQuota.remainingFiles <= 3 ? (
-                      <p
-                        id="files-quota"
-                        role="status"
-                        className="mt-1 text-sm leading-relaxed text-ink-soft"
-                      >
-                        {portalQuota.remainingFiles > 0
-                          ? `Ce dossier peut encore recevoir ${portalQuota.remainingFiles} ${
-                              portalQuota.remainingFiles > 1 ? "fichiers" : "fichier"
-                            }. Au-delà, répondez simplement à l’email reçu.`
-                          : "Ce dossier ne peut plus recevoir de fichier : répondez simplement à l’email reçu."}
-                      </p>
-                    ) : null}
-                    <label
-                      htmlFor="contribution-files"
-                      className="mt-4 flex min-h-28 cursor-pointer flex-col items-start justify-center bg-sand px-6 py-5 transition-colors hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold-soft"
-                    >
-                      <span className="font-semibold underline underline-offset-[5px]">
-                        Choisir des fichiers
-                      </span>
-                      <span className="mt-1.5 text-sm text-ink-soft">
-                        Ils sont stockés dans un espace privé, accessible à l’équipe Immojudis.
-                      </span>
-                      <input
-                        id="contribution-files"
-                        name="files"
-                        type="file"
-                        multiple
-                        accept={ACCEPTED_FILE_TYPES}
-                        {...fieldA11y("files", "files-warning files-help")}
-                        className="sr-only"
-                        onChange={(event) => {
-                          addFiles(Array.from(event.currentTarget.files ?? []));
-                          event.currentTarget.value = "";
-                        }}
-                      />
-                    </label>
-                    {files.length ? (
-                      <ul
-                        className="mt-4 divide-y divide-rule border-y border-rule"
-                        aria-label="Fichiers sélectionnés"
-                      >
-                        {files.map((selected) => (
-                          <li key={selected.key} className="flex items-center gap-5 py-1.5">
-                            <span className="min-w-0 flex-1 truncate">{selected.file.name}</span>
-                            <span className="shrink-0 text-ink-soft">
-                              {formatBytes(selected.file.size)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => removeFile(selected.key)}
-                              className="inline-flex min-h-11 min-w-11 items-center justify-center text-ink-soft hover:text-brand-navy"
-                              aria-label={`Retirer ${selected.file.name}`}
-                            >
-                              <X className="size-4" aria-hidden="true" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </div>
+                  {quick ? (
+                    // Un refus sur un champ replié rouvre le volet.
+                    <details open={foldedFields.some((name) => name === invalidField) || undefined}>
+                      <summary className="min-h-11 cursor-pointer font-semibold">
+                        {asksDocuments
+                          ? "Ajouter une précision ou un autre lien (facultatif)"
+                          : "Ajouter une précision, un lien ou une pièce (facultatif)"}
+                      </summary>
+                      <div className="mt-6 grid gap-9">
+                        {freeAnswer}
+                        {asksDocuments ? null : filesField}
+                      </div>
+                    </details>
+                  ) : (
+                    <>
+                      {freeAnswer}
+                      {filesField}
+                    </>
+                  )}
 
                   <label
                     className="flex cursor-pointer items-start gap-3 border-t border-rule pt-7"
