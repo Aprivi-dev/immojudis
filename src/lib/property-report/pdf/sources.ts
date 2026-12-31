@@ -105,7 +105,6 @@ function missingRental({ opportunity }: ReportReading): string | null {
     ["rendement brut", opportunity.grossYieldPct],
     ["rendement net", rentability.netYieldPct],
     ["reste mensuel", rentability.cashflowMonthly],
-    ["score de rentabilité", rentability.score],
   ].flatMap(([name, value]) => (numberValue(value) == null ? String(name) : []));
   if (!missing.length) return null;
   const reason = textValue(rentability.reason);
