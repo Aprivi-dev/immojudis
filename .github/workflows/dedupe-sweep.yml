@@ -5,16 +5,13 @@ name: Dedupe sweep
 # (`--source all` without limit) only publishes the list of candidate pairs.
 #
 # Guards, in src/dedupe_apply.py and src/merge_guards.py:
-#   * nothing is written until the repository variable DEDUPE_RECONCILE_ENABLED is "true"
-#     (read the "Dedupe candidates report" first); DEDUPE_RECONCILE_MODE=candidates keeps it read-only;
-#   * or, for ONE launch only, until it is started with the inputs `apply` = true AND
-#     `confirm_target` = production (exactly): the pass then runs as if the variable were "true", without
-#     touching the repository variable. `apply` alone, or a different `confirm_target`, stops the job before
-#     anything is read; without these inputs the behaviour is the one above;
-#   * whatever enables the writes, only the pairs listed in `approved_pairs` are merged (src/dedupe_approval.py):
+#   * a launch writes only with the inputs `apply` = true AND `confirm_target` = production (exactly); no
+#     repository variable can enable the writes. `apply` alone, or a different `confirm_target`, stops the job
+#     before anything is read; the repository variable DEDUPE_RECONCILE_MODE=candidates keeps every launch read-only;
+#   * only the pairs listed in `approved_pairs` are merged (src/dedupe_approval.py):
 #     approved by the owner after reading both listings, checked in the database when they are written, and all
 #     refused if a single one is unsafe (the log gives its rank in the list and the reason);
-#   * the same list without `apply` (and without the variable) gives the verdict of each pair and writes nothing;
+#   * the same list without `apply` gives the verdict of each pair and writes nothing;
 #   * one transaction, cancelled if the rows deleted are not exactly the approved ones;
 #   * at most 100 secondary rows are deleted per pass (a longer list is refused);
 #   * the data of the accounts attached to a deleted row moves to the kept sale in the database
@@ -23,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       apply:
-        description: "Write (merge and delete) for this launch only, as if DEDUPE_RECONCILE_ENABLED were true"
+        description: "Write (merge and delete the approved pairs); unchecked, nothing is ever written"
         type: boolean
         default: false
       confirm_target:
@@ -63,9 +60,9 @@ jobs:
       # Shorter than the job timeout, so that a busy catalogue ends in a clear message.
       PIPELINE_LOCK_WAIT_SECONDS: "900"
       # Secrets are not part of the job environment: the pip step must not see them.
-      # `apply` + `confirm_target == production` enable the writes for this launch only; the repository variable
-      # is unchanged and still decides every launch without them. The mode variable still applies (candidates).
-      DEDUPE_RECONCILE_ENABLED: ${{ (inputs.apply && inputs.confirm_target == 'production' && 'true') || vars.DEDUPE_RECONCILE_ENABLED || 'false' }}
+      # `apply` + `confirm_target == production` alone enable the writes, for this launch only.
+      # The mode variable still applies (candidates).
+      DEDUPE_RECONCILE_ENABLED: ${{ (inputs.apply && inputs.confirm_target == 'production' && 'true') || 'false' }}
       DEDUPE_RECONCILE_MODE: ${{ vars.DEDUPE_RECONCILE_MODE || 'apply' }}
     steps:
       # Inputs go through the environment, never into the script text. No secret in this step.

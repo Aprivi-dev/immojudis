@@ -24,6 +24,7 @@ from src.dedupe import (
     PRIMARY_SOURCE_PRIORITY,
     _address_dedupe_keys,
     _merge_into,
+    another_listing_fits,
     different_lots,
     exact_surface_for,
     named_internal_contacts,
@@ -39,6 +40,7 @@ from src.geocode import drop_precision_of_another_point
 from src.hearing_twin import find_twin, hearing_of, is_masked, is_page_read, is_set_aside, run_sales
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
+from src.named_home import same_type_named, types_compatible
 from src.page_conflicts import (
     EVIDENCE_KEY,
     JUDGING_SECONDS_UNDER_LOCK,
@@ -939,8 +941,17 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
 
         existing = list(existing_by_key.values())
         exact = [row for row in existing if _urls(row) & _urls(sale)]
-        matches = exact or [row for row in existing if same_shared_listing(row, sale)] or same_property_among(
-            [row for row in existing if set(_address_dedupe_keys(row)) & set(_address_dedupe_keys(sale))], sale)
+        matches = exact or [row for row in existing if same_shared_listing(row, sale)]
+        if not matches:
+            matches = same_property_among(
+                [row for row in existing if set(_address_dedupe_keys(row)) & set(_address_dedupe_keys(sale))], sale)
+            if len(matches) == 1 and not same_type_named(matches[0], sale):
+                if collected is None and not types_compatible(matches[0], sale):
+                    # Un autre bien de cette adresse, pas encore lu, peut être celui de la fiche.
+                    LOGGER.info("Listing left to the end of the collection: its type is not the one of the sale online")
+                    continue
+                if another_listing_fits(matches[0], sale, [*existing, *(collected or sales)]):
+                    matches = []
         if len(matches) > 1 and (primary := _shared_listing_primary(matches, sale)) is not None:
             matches = [primary]
         if len(matches) > 1 and _urls(sale) == {sale.source_url}:

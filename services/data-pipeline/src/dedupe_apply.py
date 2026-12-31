@@ -7,7 +7,8 @@ C'est le seul chemin qui supprime une fiche en double : une collecte n'en suppri
 
 * ``DEDUPE_RECONCILE_MODE=candidates`` (ou ``--candidates``) : lecture seule, même rapport que
   ``python -m src.dedupe_candidates`` ; rien n'est écrit ;
-* sinon, tant que ``DEDUPE_RECONCILE_ENABLED`` n'est pas vrai : rien n'est écrit non plus. Avec une liste de paires
+* sinon, tant que ``DEDUPE_RECONCILE_ENABLED`` n'est pas vrai (le workflow ne le pose qu'avec ``apply`` et
+  ``confirm_target``) : rien n'est écrit non plus. Avec une liste de paires
   (``DEDUPE_APPROVED_PAIRS``), dans ces deux cas, le verdict de chacune est affiché, tel que l'écriture le rendrait ;
 * sinon, sans la liste des paires approuvées, si une seule est refusée (``src.dedupe_approval``), ou si les fiches
   supprimées ne sont pas exactement celles de la liste : tout est annulé ;

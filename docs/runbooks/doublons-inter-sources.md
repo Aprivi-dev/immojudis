@@ -46,7 +46,7 @@ Le workflow `dedupe-sweep` réunit les paires écrites dans `approved_pairs`
 (`<fiche conservée>:<fiche supprimée>`, séparées par des virgules), même celles que le rapport ne propose pas. Pour plus de
 deux fiches, écrire une paire par fiche supprimée, toutes vers la même fiche conservée.
 
-1. Sans `apply` : verdict de chaque paire, sans écriture.
+1. Sans `apply` : verdict de chaque paire, jamais d'écriture, quelles que soient les variables du dépôt.
 2. Avec `apply` et `confirm_target` = `production` : écriture, si toutes les paires sont acceptées.
 
 Une paire est refusée si l'une des deux fiches :

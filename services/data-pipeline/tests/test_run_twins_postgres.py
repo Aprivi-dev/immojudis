@@ -9,7 +9,21 @@ from typing import Any
 
 import pytest
 from test_base_echo_postgres import base as base
-from test_run_twins import AVOVENTES, BIS, KEPT_APART, LAWYER, LICITOR, SITES, STREET, SURFACE, VENCH, kept_apart, page
+from test_run_twins import (
+    AVOVENTES,
+    BIS,
+    FLAT,
+    HOUSE,
+    KEPT_APART,
+    LAWYER,
+    LICITOR,
+    SITES,
+    STREET,
+    SURFACE,
+    VENCH,
+    kept_apart,
+    page,
+)
 
 from src import base_reads
 from src import main as pipeline
@@ -123,6 +137,29 @@ def test_a_sale_already_online_never_splits(base, new_run, pages) -> None:
         _finish(new_run(*order))
         [row] = _rows(base).values()
         assert (row["id"], row["source_urls"]) == (online["id"], sorted(raw["source_url"] for raw in pages))
+
+
+@pytest.mark.parametrize("house_first", [True, False])
+@pytest.mark.parametrize("sites", [1, 2])
+def test_a_flat_and_a_house_at_one_address_never_mix(base, new_run, sites, house_first) -> None:
+    """Le second site annonce les deux biens ; le premier, l'appartement seul ou les deux, déjà en ligne."""
+    house = page(LICITOR, **STREET, **HOUSE) | {"source_url": LICITOR.replace("1001", "1002")}
+    _finish(new_run(page(LICITOR, **STREET, **FLAT), *([house] if sites == 2 else [])))
+    second_site = [page(AVOVENTES, **STREET, **FLAT), page(AVOVENTES, **STREET, **HOUSE, source_url=SECOND_PAGE)]
+    for _ in range(2):
+        _finish(new_run(*(second_site[::-1] if house_first else second_site)))
+        houses = {SECOND_PAGE, house["source_url"]} if sites == 2 else {SECOND_PAGE}
+        assert sorted(map(sorted, _pages_by_row(base))) == sorted(map(sorted, ({LICITOR, AVOVENTES}, houses)))
+
+
+def test_one_property_under_two_types_waits_for_the_end_of_the_collection(base, new_run) -> None:
+    _finish(new_run(page(LICITOR, **STREET, **FLAT)))
+    run = new_run(page(AVOVENTES, **STREET, **HOUSE))
+    pipeline._normalize_and_deduplicate(run)
+    storage.upsert_sales_to_supabase(run.canonical_sales)
+    assert _pages_by_row(base) == [{LICITOR}]
+    _finish(new_run(page(AVOVENTES, **STREET, **HOUSE)))
+    assert _pages_by_row(base) == [{LICITOR, AVOVENTES}]
 
 
 @pytest.mark.parametrize("facts", [{}, SURFACE], ids=["surface inconnue", "même surface"])
