@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   constructEvent: vi.fn(),
   subscriptionsRetrieve: vi.fn(),
   subscriptionsCancel: vi.fn(),
-  retrievePaymentMethod: vi.fn(),
   sendCommercialConfirmation: vi.fn(),
 }));
 
@@ -21,7 +20,6 @@ vi.mock("stripe", () => ({
       update: vi.fn(),
       cancel: mocks.subscriptionsCancel,
     };
-    paymentMethods = { retrieve: mocks.retrievePaymentMethod };
     customers = { retrieve: vi.fn() };
     // Objet du paiement relu avant de toucher l'abonnement : ces paiements sont des abonnements.
     paymentIntents = { retrieve: vi.fn(async () => ({ metadata: {} })) };
@@ -108,7 +106,6 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
     );
     mocks.constructEvent.mockReset();
     mocks.subscriptionsRetrieve.mockReset();
-    mocks.retrievePaymentMethod.mockReset();
     mocks.sendCommercialConfirmation.mockReset();
     mocks.sendCommercialConfirmation.mockResolvedValue(undefined);
     vi.restoreAllMocks();
@@ -132,7 +129,6 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
       p_status: "cancelled",
       p_user_id: USER_ID,
     });
-    expect(mocks.retrievePaymentMethod).not.toHaveBeenCalled();
   });
 
   it("envoie l'état relu chez Stripe quand l'événement rejoué annonce encore active", async () => {
@@ -403,7 +399,6 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
 
       expect(result.handled).toBe(false);
       expect(completionStatus()).toMatchObject({ p_processing_status: "ignored" });
-      expect(mocks.retrievePaymentMethod).not.toHaveBeenCalled();
     },
   );
 

@@ -7,7 +7,8 @@ set local lock_timeout = '5s';
 -- RÈGLE. Une demande réattribuée garde l'envoi à l'avocat précédent dans metadata.previous_lawyer_deliveries : une
 -- liste de { status: 'sent', lawyer_id, sent_at }, sans donnée du demandeur. Elle compte pour cet avocat au mois de
 -- cet envoi, et pour l'avocat assigné selon la règle de 20270105001600, inchangée. Une demande compte une fois par
--- avocat et par mois, quel que soit le nombre d'envois.
+-- avocat et par mois, quel que soit le nombre d'envois. Un envoi « pending » (issue inconnue) ne compte pas, ni un
+-- envoi dont la date est illisible : metadata est libre, et une seule date invalide arrêterait tout le relevé.
 -- Écriture de la liste par le site : src/lib/admin-lawyer-referrals.ts ; sa forme : src/lib/lawyer-referral-delivery.ts.
 --
 -- Sans la liste, le résultat est celui de 20270105001600 : la migration peut passer avant le code. Aucune donnée
@@ -83,8 +84,14 @@ begin
       request_row.metadata,
       '$.previous_lawyer_deliveries[*] ? (@.status == "sent")'
     ) as previous(delivery)
-    where (previous.delivery ->> 'sent_at')::timestamptz >= v_start
-      and (previous.delivery ->> 'sent_at')::timestamptz < v_end
+    cross join lateral (
+      -- CASE: the cast never runs on an unreadable date, whatever the plan.
+      select case
+        when pg_catalog.pg_input_is_valid(previous.delivery ->> 'sent_at', 'timestamptz')
+          then (previous.delivery ->> 'sent_at')::timestamptz
+      end as sent_at
+    ) as previous_email
+    where previous_email.sent_at >= v_start and previous_email.sent_at < v_end
   ),
   referral as (
     select delivered.lid, pg_catalog.count(*) as sent

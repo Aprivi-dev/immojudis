@@ -16477,10 +16477,6 @@ export type Database = {
         };
         Returns: string;
       };
-      claim_trial_card: {
-        Args: { p_fingerprint_hash: string; p_user_id: string };
-        Returns: boolean;
-      };
       claim_trial_end_notice: {
         Args: { p_ends_on: string; p_now?: string; p_user_id: string };
         Returns: boolean;

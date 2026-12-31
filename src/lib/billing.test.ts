@@ -172,6 +172,10 @@ describe("billing helpers", () => {
     // Carte seule : un prélèvement SEPA ouvrirait l'accès avant d'être encaissé.
     expect(params.payment_method_types).toEqual(["card"]);
     expect(params).not.toHaveProperty("payment_intent_data");
+    // Facture d'un professionnel : adresse et numéro de TVA.
+    expect(params.billing_address_collection).toBe("required");
+    expect(params.tax_id_collection).toEqual({ enabled: true });
+    expect(params.customer_update).toEqual({ name: "auto", address: "auto" });
   });
 
   it("keeps a reservation when Stripe could not expire the open checkout", () => {

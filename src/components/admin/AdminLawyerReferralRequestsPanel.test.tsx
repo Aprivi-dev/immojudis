@@ -129,8 +129,9 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     await open(
       referral({
         previousDeliveries: [
-          { lawyerName: "Me Précédent", sentAt: "2026-06-02T08:00:00.000Z" },
-          { lawyerName: null, sentAt: "2026-06-03T08:00:00.000Z" },
+          { lawyerName: "Me Précédent", status: "sent", sentAt: "2026-06-02T08:00:00.000Z" },
+          { lawyerName: null, status: "sent", sentAt: "2026-06-03T08:00:00.000Z" },
+          { lawyerName: "Me Incertain", status: "pending", sentAt: "2026-06-04T08:00:00.000Z" },
         ],
       }),
     );
@@ -138,6 +139,7 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     expect(
       screen.getByText(/^Transmise auparavant à un avocat dont la fiche n'existe plus le /),
     ).toBeTruthy();
+    expect(screen.getByText(/^Envoi à confirmer à Me Incertain le .*2026/)).toBeTruthy();
   });
 
   it("dit que la note reste interne", async () => {

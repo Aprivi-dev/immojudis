@@ -31,10 +31,15 @@ export function readLawyerEmailTrace(metadata: unknown): LawyerEmailTrace | null
 }
 
 /**
- * Email parti à un avocat à qui la demande n'est plus assignée. `metadata.previous_lawyer_deliveries` les garde
- * pour que la demande reste au relevé mensuel de cet avocat, au mois de l'envoi. Rien du demandeur n'y entre.
+ * Envoi à un avocat à qui la demande n'est plus assignée. `metadata.previous_lawyer_deliveries` les garde pour
+ * que la demande reste au relevé mensuel de cet avocat, au mois de l'envoi. Rien du demandeur n'y entre.
+ * `pending` : l'issue n'a pas été enregistrée ; `sent_at` est la date de l'essai et le relevé ne le compte pas.
  */
-export type PreviousLawyerDelivery = { status: "sent"; lawyer_id: string; sent_at: string };
+export type PreviousLawyerDelivery = {
+  status: "sent" | "pending";
+  lawyer_id: string;
+  sent_at: string;
+};
 
 export function readPreviousLawyerDeliveries(metadata: unknown): PreviousLawyerDelivery[] {
   const list = (metadata as { previous_lawyer_deliveries?: PreviousLawyerDelivery[] } | null)

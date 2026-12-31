@@ -21,7 +21,6 @@ vi.mock("stripe", () => ({
   default: class FakeStripe {
     webhooks = { constructEvent: mocks.constructEvent };
     subscriptions = { retrieve: mocks.subscriptionsRetrieve, update: vi.fn() };
-    paymentMethods = { retrieve: vi.fn() };
     customers = { retrieve: vi.fn() };
   },
 }));

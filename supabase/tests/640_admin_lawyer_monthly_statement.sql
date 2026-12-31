@@ -262,7 +262,10 @@ insert into public.lawyer_referral_requests (
    '{"lawyer_email_delivery":{"status":"failed","lawyer_id":"c6400000-4000-4000-8000-000000000002"},
      "previous_lawyer_deliveries":[
        {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000001","sent_at":"2029-06-03T09:00:00.000Z"},
-       {"status":"failed","lawyer_id":"c6400000-4000-4000-8000-000000000002","sent_at":"2029-06-03T09:00:00.000Z"}]}');
+       {"status":"failed","lawyer_id":"c6400000-4000-4000-8000-000000000002","sent_at":"2029-06-03T09:00:00.000Z"},
+       {"status":"pending","lawyer_id":"c6400000-4000-4000-8000-000000000002","sent_at":"2029-06-03T09:00:00.000Z"},
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000002","sent_at":"2029-06-31T09:00:00.000Z"},
+       {"status":"sent","lawyer_id":"c6400000-4000-4000-8000-000000000002"}]}');
 
 create function pg_temp.requests_sent(p_month date) returns bigint[]
 language sql stable as $$
@@ -282,7 +285,7 @@ select is(
 );
 select is(
   pg_temp.requests_sent('2029-06-01'), array[2, 0]::bigint[],
-  'the previous lawyer counts whatever happened next, and only emails that left count'
+  'the previous lawyer counts whatever happened next; an email that did not leave, unknown or undated never does'
 );
 
 select * from finish();
