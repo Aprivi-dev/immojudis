@@ -64,6 +64,22 @@ const sale = {
   updated_at: new Date().toISOString(),
 };
 
+/** La même vente dans `v_auction_sales_unlocked` : la vue gratuite ne sert pas les points détectés. */
+const unlockedSale = {
+  ...sale,
+  risks: [
+    {
+      risk_type: "works",
+      risk_label: "Travaux à chiffrer",
+      severity: 4,
+      confidence: 0.8,
+      evidence: "Toiture à refaire.",
+      evidence_json: {},
+      occurrences: [],
+    },
+  ],
+};
+
 type Status = {
   saleId: string;
   unlocked: boolean;
@@ -139,7 +155,10 @@ async function setup(
       const read = options.unlockedRead?.(counters.unlockedView) ?? {};
       if (read.delayMs) await new Promise((resolve) => setTimeout(resolve, read.delayMs));
       if (read.fail) return route.fulfill({ status: 500, json: { message: "boom" } });
-      return route.fulfill({ headers: { "content-range": "0-0/1" }, json: unlocked ? [sale] : [] });
+      return route.fulfill({
+        headers: { "content-range": "0-0/1" },
+        json: unlocked ? [unlockedSale] : [],
+      });
     }
     if (
       url.pathname.includes("v_auction_sales_discovery") ||
@@ -304,12 +323,14 @@ test("un double clic sur « Confirmer le déblocage » ne consomme qu'un débloc
   const counters = await setup(page, { initial: status(0) });
   await page.goto(`/sales/${SALE_ID}`);
   await expect(page.getByText(CHOICE_TEXT)).toBeVisible();
+  await expect(page.getByText("Travaux à chiffrer")).toHaveCount(0);
 
   await unlockButton(page).click();
   await expect(confirmButton(page)).toBeFocused();
   await confirmButton(page).dblclick();
 
   await expect(unlockedHeading(page)).toBeVisible();
+  await expect(page.locator("#points-a-verifier").getByText("Travaux à chiffrer")).toBeVisible();
   // Le seul déblocage du compte a servi : plus de phrase qui invite à choisir une vente.
   await expect(page.getByText(CHOICE_TEXT)).toHaveCount(0);
   expect(counters.post).toBe(1);

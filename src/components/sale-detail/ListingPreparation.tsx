@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/dialog";
 import { ListingDataCoverage } from "@/components/sale-detail/ListingDataCoverage";
 import { DetailPart } from "@/components/sale-detail/SaleDetailLayout";
-import { SALE_DETAIL_PIECES_HREF } from "@/components/sale-detail/sale-detail-anchors";
 import {
   getListingPublicInformation,
   type PublicListingFact,
@@ -217,9 +216,9 @@ function riskProof(proof: RiskProof, index: number) {
 
 /**
  * La partie « À vérifier avant d'enchérir », cible de l'ancre `#points-a-verifier` de la pastille de
- * la liste. Elle réunit, sans doublon, les points relevés dans le dossier (offre Analyse), les points
- * de la pastille et les informations prioritaires à confirmer ; celles qui manquent tiennent en une
- * ligne. La liste complète et une note personnelle sont dans une fenêtre.
+ * la liste. Elle réunit, sans doublon, les points relevés dans le dossier (offre Analyse ou vente
+ * débloquée), les points de la pastille et les informations prioritaires à confirmer ; celles qui
+ * manquent tiennent en une ligne. La liste complète et une note personnelle sont dans une fenêtre.
  */
 export function ListingChecks({
   points,
@@ -230,7 +229,7 @@ export function ListingChecks({
   ...props
 }: ListingInformationProps & {
   points: readonly PointToVerify[];
-  /** Points relevés dans les pièces (`sale.risks`) : réservés à l'offre Analyse ; sinon, le bloc le dit. */
+  /** Points relevés dans les pièces (`sale.risks`) : offre Analyse ou vente débloquée ; sinon, le bloc le dit. */
   access?: SaleAccessMode;
   /** Avec un identifiant, un compte connecté peut dire si la liste lui est utile. */
   saleId?: string;
@@ -241,7 +240,7 @@ export function ListingChecks({
   const { sale } = props;
   const information = useListingInformation(props);
   const procedure = useMemo(() => getSaleProcedure(sale), [sale]);
-  const risks = access === "analysis" ? (sale.risks ?? []) : [];
+  const risks = access === "analysis" || access === "unlocked" ? (sale.risks ?? []) : [];
   // Le seul compte du bloc : celui de la liste que le bouton ouvre.
   const unresolvedCount = information.priorityItems.length;
   // Un point relevé dans les pièces sur l'occupation dit déjà ce que la pastille et la grille disent.
@@ -391,16 +390,6 @@ export function ListingChecks({
           {access === "discovery"
             ? " Les points relevés dans les pièces ne figurent pas dans cette liste."
             : null}
-          {access === "unlocked" ? (
-            <>
-              {" "}
-              Les éventuels points relevés dans les pièces sont à lire dans la partie «{" "}
-              <a href={SALE_DETAIL_PIECES_HREF} className="underline underline-offset-2">
-                Les pièces
-              </a>{" "}
-              ».
-            </>
-          ) : null}
         </p>
 
         {saleId ? <SaleSignalFeedback saleId={saleId} signal="points_to_verify" /> : null}

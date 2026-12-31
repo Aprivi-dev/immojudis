@@ -166,7 +166,43 @@ const saleWithClosedFields = {
   score_confidence: 0.9,
   score_factors: [{ key: "price", label: "FACTEUR-SCORE-PRIVE", impact: 12 }],
   risk_notes: "NOTE-RISQUE-INTERNE",
-  risks: [{ risk_type: "occupation", risk_label: "RISQUE-PRIVE", evidence: "PREUVE-PRIVEE" }],
+  risks: [
+    {
+      risk_type: "works",
+      risk_label: "travaux",
+      severity: 5,
+      evidence: "La toiture à refaire impose de gros travaux.",
+      evidence_json: {
+        document_type: "source_listing",
+        document_url: SOURCE_URL,
+        document_label: "SOURCE-NOM-PRIVE",
+      },
+      occurrences: [
+        {
+          document_type: "source_listing",
+          document_url: SOURCE_URL,
+          document_label: "SOURCE-NOM-PRIVE",
+          excerpt: "La toiture à refaire impose de gros travaux.",
+        },
+      ],
+    },
+    {
+      risk_type: "occupation",
+      risk_label: "occupation",
+      severity: 5,
+      evidence: "Le bien est occupé par un locataire.",
+      evidence_json: { document_type: "pv_huissier" },
+      occurrences: [
+        {
+          document_type: "pv_huissier",
+          document_url: "https://pieces.example/pv.pdf",
+          document_label: "PV",
+          page_number: 2,
+          excerpt: "Le bien est occupé par un locataire.",
+        },
+      ],
+    },
+  ],
   source_name: "SOURCE-NOM-PRIVE",
   primary_source: "SOURCE-NOM-PRIVE",
   source_url: SOURCE_URL,
@@ -191,8 +227,6 @@ const CLOSED = [
   "autre.example",
   "SOURCE-NOM-PRIVE",
   "NOTE-RISQUE-INTERNE",
-  "RISQUE-PRIVE",
-  "PREUVE-PRIVEE",
   "FACTEUR-SCORE-PRIVE",
   "DONNEE-BRUTE",
 ];
@@ -284,7 +318,7 @@ describe("rapport d'une vente débloquée par un compte Découverte", () => {
     });
   });
 
-  it("stores no score, factor, risk, source name, source url nor raw data", async () => {
+  it("stores no score, factor, source name, source url nor raw data", async () => {
     const response = await savePropertyReport({
       auth,
       input: { saleId, reportKind: "opportunity" } as never,
@@ -295,7 +329,9 @@ describe("rapport d'une vente débloquée par un compte Découverte", () => {
     expect(row.report_snapshot.analysis.opportunity.score).toBeNull();
     expect(row.report_snapshot.analysis.opportunity.scoreConfidencePct).toBeNull();
     expect(row.report_snapshot.analysis.opportunity.scoreFactors).toEqual([]);
-    expect(row.report_snapshot.analysis.risks).toEqual([]);
+    expect(row.report_snapshot.analysis.risks.map((risk: { label: string }) => risk.label)).toEqual(
+      ["travaux", "occupation"],
+    );
     expect(row.report_snapshot.analysis.sourceName).toBeNull();
     expectNothingClosed(row);
     expectNothingClosed(response);
@@ -517,6 +553,16 @@ describe("the listing source inside sale_procedure, through an unlock", () => {
   it("is in the fixture: the offer's report shows it (the procedure parses)", () => {
     expect(getSaleProcedure(saleWithClosedFields).procedure).not.toBeNull();
     expect(JSON.stringify(snapshot("plan"))).toContain(SOURCE_URL);
+  });
+
+  it("reads the works, the occupation and the points like the offer does", () => {
+    const unlocked = snapshot("unlock").analysis;
+    const offer = snapshot("plan").analysis;
+    expect(unlocked.renovationAnalysis.status).toBe("heavy_works");
+    expect(unlocked.renovationAnalysis).toEqual(offer.renovationAnalysis);
+    expect(unlocked.occupancyAnalysis.status).toBe("rented");
+    expect(offer.occupancyAnalysis.status).toBe("rented");
+    expect(unlocked.risks).toEqual(offer.risks);
   });
 
   it("never reaches the snapshot nor the PDF of an unlocked sale", () => {

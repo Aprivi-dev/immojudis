@@ -141,8 +141,8 @@ export const PLAN_FEATURES: Record<PlanCode, PlanFeatureMatrix> = {
  * urbanisme et cadastre (avec le dossier du terrain), services à proximité, quartier et façade,
  * prévision d'audience, rapport enregistré de cette vente et son export PDF, réponses
  * enregistrées de « Ma liste pour la visite » (CGU, art. 2 : « l'ensemble des éléments de l'offre
- * Analyse propres à cette vente »). Les pièces officielles sont ouvertes par la base (vue
- * `v_auction_sales_unlocked`) ; le reste passe par le serveur (`getSaleForDoor`), aucune table
+ * Analyse propres à cette vente »). Les pièces officielles et les points détectés sont ouverts par la
+ * base (vue `v_auction_sales_unlocked`) ; le reste passe par le serveur (`getSaleForDoor`), aucune table
  * d'enfants n'est ouverte au compte.
  *
  * Ne figurent pas ici, ils restent à l'abonnement : les autres ventes, l'explorateur DPE

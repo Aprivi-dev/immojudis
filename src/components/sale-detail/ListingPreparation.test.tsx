@@ -190,7 +190,7 @@ describe("ListingPreparation", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(count);
   });
 
-  it("keeps the file's points to the Analyse offer", () => {
+  it("shows the file's points with the Analyse offer or once the sale is unlocked", () => {
     const item = sale({
       risks: [
         {
@@ -206,20 +206,12 @@ describe("ListingPreparation", () => {
     expect(screen.queryByText("Travaux à chiffrer")).toBeNull();
     expect(screen.getByText(withheld)).toBeTruthy();
 
-    rerender(<ListingChecks sale={item} points={[]} access="analysis" />);
-    expect(screen.getByText("Travaux à chiffrer")).toBeTruthy();
-    expect(screen.queryByText(withheld)).toBeNull();
-  });
-
-  it("dit où lire les points des pièces d'une vente débloquée, sans promettre qu'il y en a", () => {
-    render(<ListingChecks sale={sale()} points={[]} access="unlocked" />);
-
-    const link = screen.getByRole("link", { name: "Les pièces" });
-    expect(link.getAttribute("href")).toBe("#pieces");
-    expect(link.parentElement?.textContent).toContain(
-      "Les éventuels points relevés dans les pièces sont à lire dans la partie « Les pièces ».",
-    );
-    expect(screen.queryByText(/ne figurent pas dans cette liste/)).toBeNull();
+    for (const access of ["analysis", "unlocked"] as const) {
+      rerender(<ListingChecks sale={item} points={[]} access={access} />);
+      expect(screen.getByText("Travaux à chiffrer")).toBeTruthy();
+      expect(screen.queryByText(withheld)).toBeNull();
+      expect(screen.queryByRole("link", { name: "Les pièces" })).toBeNull();
+    }
   });
 });
 

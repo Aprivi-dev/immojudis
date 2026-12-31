@@ -17,6 +17,21 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
   vench: "Vench",
 };
 
+/** Sources dont le nom est aussi un terme courant d'une annonce (« vente aux enchères publiques »). */
+const COMMON_TERM_SOURCES: ReadonlySet<string> = new Set([
+  "cessions_etat",
+  "encheres_immobilieres",
+  "encheres_publiques",
+  "petites_affiches",
+]);
+
+/** Les noms qui, dans un texte, ne peuvent désigner que la source. */
+export function distinctiveSourceNames(): string[] {
+  return Object.entries(SOURCE_NAMES)
+    .filter(([source]) => !COMMON_TERM_SOURCES.has(source))
+    .map(([, name]) => name);
+}
+
 /** Nom lisible d'une source connue, `null` sinon (jamais une clé héritée comme `constructor`). */
 export function sourceDisplayName(sourceName: string): string | null {
   return Object.hasOwn(SOURCE_NAMES, sourceName) ? SOURCE_NAMES[sourceName] : null;

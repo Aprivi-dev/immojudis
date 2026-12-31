@@ -18,7 +18,8 @@ import { buildStreetFacadeAnalysis } from "@/lib/street-facade-analysis";
 import { buildUrbanPlanningAnalysis } from "@/lib/urban-planning-analysis";
 import type { ActiveComparableSales } from "../property-reports";
 import { asRecord } from "@/lib/guards";
-import type { AuctionSale } from "@/lib/types";
+import { distinctiveSourceNames } from "@/lib/source-names";
+import type { AuctionSale, SaleRisk } from "@/lib/types";
 
 /** Ce que dit chaque libellé d'une analyse que l'offre n'ouvre pas. */
 export const LOCKED_ANALYSIS_LABEL = "Réservé à l’offre Analyse";
@@ -123,12 +124,12 @@ export function planForSaleDoor(plan: PlanEntitlements, door: SaleFeatureDoor): 
 
 /**
  * What the unlock of a sale never opens, removed from the sale before any response or report: the
- * investment score and its factors, the risks and the pipeline's risk notes, the source names and
- * urls, the raw payload. The columns `v_auction_sales_unlocked` empties, applied again on the server
- * side so that a sale read for an unlock carries none of them whatever its origin. The source also
- * travels inside `sale_procedure`, `source_conflicts`, `source_presence` and `source_checks`
- * (`saleWithoutListingSource`): it is removed there too; the case documents of the unlocked sale keep
- * their url.
+ * investment score and its factors, the pipeline's risk notes, the source names and urls, the raw
+ * payload. The columns `v_auction_sales_unlocked` empties, applied again on the server side so that a
+ * sale read for an unlock carries none of them whatever its origin. The source also travels inside
+ * `sale_procedure`, `source_conflicts`, `source_presence`, `source_checks` (`saleWithoutListingSource`)
+ * and `risks` (`risksWithoutListingSource`): it is removed there too; the case documents of the unlocked
+ * sale keep their url.
  */
 export function unlockedSaleProjection(sale: AuctionSale): AuctionSale {
   const {
@@ -150,7 +151,7 @@ export function unlockedSaleProjection(sale: AuctionSale): AuctionSale {
     score_confidence: null,
     score_factors: [],
     risk_notes: null,
-    risks: [],
+    risks: risksWithoutListingSource(sale.risks),
     source_name: null,
     primary_source: null,
     source_url: null,
@@ -340,6 +341,134 @@ export function sourceChecksWithoutListingSource(
         ];
       }),
   );
+}
+
+/**
+ * `document_type` of a piece of the case file, as the pipeline writes them (`pdf_document_types.py`),
+ * with the older names `knownDocumentTypeLabel` still reads. `source_listing` is the listing itself; any
+ * other or unknown type is not a piece (closed by default).
+ */
+export const PIECE_DOCUMENT_TYPES: ReadonlySet<unknown> = new Set([
+  "annonce_vente",
+  "bail",
+  "cadastre",
+  "cahier_conditions",
+  "cahier_conditions_vente",
+  "conditions_vente",
+  "copropriete",
+  "diagnostics",
+  "diagnostics_techniques",
+  "document",
+  "other",
+  "pdf",
+  "procedure_saisie",
+  "proces_verbal",
+  "pv_descriptif",
+  "pv_huissier",
+  "pv_notaire",
+  "titre_propriete",
+  "urbanisme",
+]);
+
+/** The keys of a risk's proof (`evidence_json` or an occurrence) the application reads. */
+export const RISK_PROOF_KEYS = [
+  "confidence",
+  "confidence_note",
+  "decision",
+  "document_context",
+  "document_label",
+  "document_type",
+  "document_url",
+  "excerpt",
+  "fact",
+  "matched_terms",
+  "next_action",
+  "page_number",
+  "question",
+  "reasoning",
+  "risk_status",
+  "source_kind",
+  "source_status",
+  "status",
+  "updated_at",
+  "verification_priority",
+  "why_it_matters",
+] as const;
+
+/**
+ * `risks` without the listing source, for an unlocked sale: a proof keeps `RISK_PROOF_KEYS` only, and its
+ * url and label only when it comes from a piece of the case file. Any other proof (a risk read in the
+ * listing's text) keeps its texts through `textWithoutListingSource`. `score_impact` goes with the score.
+ * The database applies the same rule to `v_auction_sales_unlocked`
+ * (`app_private.risks_without_listing_source`, migration 20270105001700): the parity test
+ * `risks-without-listing-source.test.ts` passes the same cases to both.
+ */
+export function risksWithoutListingSource(value: unknown): SaleRisk[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((risk) => risk && typeof risk === "object" && !Array.isArray(risk))
+    .map((risk) => ({
+      risk_type: risk.risk_type ?? null,
+      risk_label: risk.risk_label ?? null,
+      severity: risk.severity ?? null,
+      confidence: risk.confidence ?? null,
+      // The finding is the excerpt of the retained proof: same rule.
+      evidence: riskProofWithoutListingSource({
+        document_type: asRecord(risk.evidence_json).document_type,
+        excerpt: risk.evidence ?? null,
+      }).excerpt as string | null,
+      evidence_json: riskProofWithoutListingSource(risk.evidence_json),
+      occurrences: (Array.isArray(risk.occurrences) ? risk.occurrences : []).map(
+        riskProofWithoutListingSource,
+      ) as SaleRisk["occurrences"],
+    }));
+}
+
+function riskProofWithoutListingSource(value: unknown): Record<string, unknown> {
+  const proof = asRecord(value);
+  const kept = Object.fromEntries(
+    RISK_PROOF_KEYS.filter((key) => key in proof).map((key) => [key, proof[key]]),
+  );
+  if (PIECE_DOCUMENT_TYPES.has(kept.document_type)) return kept;
+  const { document_url: _url, document_label: _label, ...text } = kept;
+  return Object.fromEntries(
+    Object.entries(text).map(([key, item]) => [
+      key,
+      Array.isArray(item) ? item.map(leafWithoutListingSource) : leafWithoutListingSource(item),
+    ]),
+  );
+}
+
+function leafWithoutListingSource(value: unknown): unknown {
+  if (typeof value === "string") return textWithoutListingSource(value);
+  // No proof key holds an object or a nested list.
+  return value && typeof value === "object" ? null : value;
+}
+
+const WORD = "a-z0-9\\u00c0-\\u00ff";
+/** « Source : » goes with what it introduces. */
+const SOURCE_PREFIX = `(?:(?<![${WORD}])sources?[ \\u00a0]*:[ \\u00a0]*)?`;
+const URL_REST = `[${WORD}/?#&=%._~:+,;@!$*-]*[${WORD}/]`;
+
+/**
+ * What names the listing source in a text, as regular expressions both PostgreSQL and JavaScript read the
+ * same way (`app_private.text_without_listing_source` holds the same strings): web addresses, with or
+ * without a scheme (the listing sites are all in .fr or .com; an amount, a date, « art. L.322-5 » or
+ * « M.Dupont » is none), then the names that are not also common words.
+ */
+export const LISTING_SOURCE_PATTERNS = [
+  `${SOURCE_PREFIX}(?:(?:https?://|www\\.)${URL_REST}|(?:[a-z0-9][a-z0-9@_-]*\\.)+(?:fr|com)(?![${WORD}@_-])(?:/(?:${URL_REST})?|[?#]${URL_REST})?)`,
+  `${SOURCE_PREFIX}(?<![${WORD}])(?:${distinctiveSourceNames()
+    .map((name) => name.replaceAll(".", "\\.").replaceAll("è", "[eèÈ]"))
+    .join("|")})(?![${WORD}])`,
+] as const;
+
+export function textWithoutListingSource(text: string): string {
+  // A space in place of each match: what surrounds it never joins into a new address.
+  return LISTING_SOURCE_PATTERNS.reduce(
+    (rest, pattern) => rest.replace(new RegExp(pattern, "gi"), " "),
+    text,
+  ).replace(/ {2,}/g, " ");
 }
 
 function withoutSourceUrlKeys(value: unknown): unknown {

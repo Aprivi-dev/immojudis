@@ -196,9 +196,9 @@ select is(
 select ok(
   (select investment_score is null and investment_summary is null and risk_notes is null
       and adjudication_price_eur is null and source_url is null
-      and score_factors = '[]'::jsonb and risks = '[]'::jsonb and source_urls = '[]'::jsonb
+      and score_factors = '[]'::jsonb and source_urls = '[]'::jsonb
     from public.v_auction_sales_unlocked where id = 'c4600000-1000-4000-8000-000000000001'),
-  'the unlocked-sale view keeps the discovery redactions: no score, no risks, no source url'
+  'the unlocked-sale view keeps the discovery redactions: no score, no risk notes, no source url'
 );
 select is(
   (select jsonb_array_length(documents_rich) from public.v_auction_sales_unlocked
@@ -233,7 +233,7 @@ select throws_ok(
   'select 1 from public.auction_risks',
   '42501',
   null,
-  'the risks and the score factors of the unlocked sale stay on Analyse'
+  'the table of risks stays closed to an unlock: the view carries them'
 );
 select throws_ok(
   'select 1 from public.auction_documents',

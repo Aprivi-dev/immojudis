@@ -256,7 +256,7 @@ const REPORTS_RESERVED_MESSAGE = "Rapports réservés à l’offre Analyse.";
 
 /**
  * Through the unlock of its sale, a report is served only when it was built through that unlock
- * (`door: "unlock"` in its snapshot: no score, no risk, no source). One built with the offer (during a
+ * (`door: "unlock"` in its snapshot: no score, no listing source). One built with the offer (during a
  * trial, for instance) carries what the unlock does not open: it has to be saved again.
  */
 function reportOpenThrough(report: Pick<SavedReportRow, "report_snapshot">, door: SaleFeatureDoor) {
@@ -351,7 +351,7 @@ export async function savePropertyReport({
     input.reportKind,
   );
 
-  // Through an unlock, the sale comes without what the unlock does not open (score, risks, sources);
+  // Through an unlock, the sale comes without what the unlock does not open (score, sources);
   // the enrichment key stays on the server.
   const { sale, enrichmentKey } = await getSaleForDoor(auth, input.saleId, door);
   const valuationConflict = listingValuationConflict(sale);

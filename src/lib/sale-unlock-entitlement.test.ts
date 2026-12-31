@@ -283,7 +283,20 @@ describe("sale read for an Analyse route, by door", () => {
     score_confidence: 0.9,
     score_factors: [{ key: "price", label: "Prix", impact: 10 }],
     risk_notes: "Note interne du pipeline",
-    risks: [{ risk_type: "occupation", risk_label: "Occupé" }],
+    risks: [
+      {
+        risk_type: "occupation",
+        risk_label: "Occupé",
+        occurrences: [
+          {
+            document_type: "source_listing",
+            document_url: "https://source.example/vente/1",
+            document_label: "licitor",
+            excerpt: "bien occupé",
+          },
+        ],
+      },
+    ],
     source_name: "licitor",
     primary_source: "licitor",
     source_url: "https://source.example/vente/1",
@@ -355,7 +368,12 @@ describe("sale read for an Analyse route, by door", () => {
       score_confidence: null,
       score_factors: [],
       risk_notes: null,
-      risks: [],
+      risks: [
+        {
+          risk_label: "Occupé",
+          occurrences: [{ document_type: "source_listing", excerpt: "bien occupé" }],
+        },
+      ],
       source_name: null,
       primary_source: null,
       source_url: null,
