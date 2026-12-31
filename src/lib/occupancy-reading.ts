@@ -1,0 +1,740 @@
+import { affirmed, normalizeText, splitSentences } from "@/lib/analysis-text";
+import { ANNEX_OR_EQUIPMENT, LEASE, NOW, PREMISES } from "@/lib/lease-mention";
+
+/**
+ * Ce qu'un texte (annonce, champ de la source, extrait de pièce) constate de l'occupation du bien vendu.
+ *
+ * - « Libre » ne se lit que d'un état présent : un doute, une obligation, une promesse ou l'absence de
+ *   bail seule n'en disent rien. C'est l'erreur la plus coûteuse pour un acheteur.
+ * - Un mot nié, supposé, passé ou pris dans une clause générale n'est pas un constat.
+ * - Une clause générale s'arrête devant un constat, et un « loué » mis en doute laisse au moins l'occupation
+ *   « À confirmer » (`reported`) : ce que la lecture écarte ne rend jamais un bien « Libre »
+ *   (`mentionsOccupation`).
+ * - Dans un texte qui dit le bien libre, seule une phrase qui parle du bien vendu le contredit : ni le
+ *   commerce du rez-de-chaussée, ni la copropriété, ni une annexe.
+ *
+ * Les motifs lisent une proposition passée par `normalizeText` (sans accents ni apostrophes).
+ */
+export type OccupancyReading = {
+  statuses: ("free" | "occupied" | "rented" | "to_confirm")[];
+  leaseSignal: boolean;
+  evictionSignal: boolean;
+  /** Une location ou une occupation écrite sans être constatée (« serait loué », « si le bien est occupé »). */
+  reported: boolean;
+  /** L'occupant cité n'est pas un locataire. */
+  withoutLease: boolean;
+};
+
+const globalPattern = (source: string) => new RegExp(source, "g");
+/** Ce qui est relu avant et après un mot : au-delà, rien ne porte plus sur lui. */
+const CONTEXT = 100;
+
+/** « en cas d'occupation » suppose ; « en cas de carence d'enchères » ne parle que de la mise à prix. */
+const IN_CASE = String.raw`cas(?!\s+(?:de\s+(?:carence|desertion)|d\s+encheres))`;
+
+// --- « Libre » ---
+
+/**
+ * « libre de » ne dit l'occupation que suivi d'elle (premier motif) : « libre de toute
+ * inscription » ou « libre d'hypothèque » parlent des charges du bien.
+ */
+const NOT_FREE_OF = String.raw`(?!-|\s+(?:de|du|d)\s)`;
+/**
+ * « part des logements vacants », « taxe sur les logements vacants » : une statistique de la
+ * commune (lue par `demographic-analysis.ts`), pas l'occupation du bien.
+ */
+const NOT_STATISTIC = String.raw`(?<!\b(?:part|taux|nombre|taxe\s+(?:d\s+habitation\s+)?sur)\s+(?:de\s+|des\s+|les\s+)?)`;
+/** Ce dont un bien se dit libre, avec la suite de l'énumération (« et de tout occupant »). */
+const ALL = String.raw`(?:(?:de|d)\s+)?(?:tou(?:t|te|s|tes)\s+)?`;
+const FREE_OF = String.raw`(?:occupations?|occupants?|locations?|locataires?|bail|baux)\b`;
+const FREE_OF_LIST = String.raw`\b(?:libre|vide)s?\s+(?:de\s+tou(?:t|te|s|tes)\s+|d\s+|(?=de\s+(?:location|bail)))${ALL}${FREE_OF}(?:\s*(?:,|/|et/ou|et|ou|ni)\s*${ALL}${FREE_OF})*`;
+
+// « libre », « vide » et « vacant » seuls disent aussi un accès, un parking visiteurs, un vide
+// sanitaire ou un terrain vacant : ils ne comptent que dans une phrase d'occupation. Un texte qui
+// n'en a pas reste « À confirmer ».
+const FREE_PATTERNS = [
+  FREE_OF_LIST,
+  String.raw`${NOT_STATISTIC}\b(?!lieux)${PREMISES}\s+(?:(?:est|sont|actuellement|desormais)\s+){0,2}(?:libre|vide|vacante?)s?\b${NOT_FREE_OF}`,
+  String.raw`\b(?:il|elle)s?\s+(?:est|sont)\s+(?:(?:actuellement|desormais)\s+)?libres?\b${NOT_FREE_OF}`,
+  String.raw`\bvendue?s?\s+libres?\b${NOT_FREE_OF}`,
+  // Champ de la source nommé d'après l'occupation (« occupation: Libre », « situationLocative:
+  // LIBRE », « occupancy_status: vacant »). « free » ne compte que là : dans un texte, il dit aussi
+  // l'opérateur Free (« fibre Orange, Free, SFR »).
+  String.raw`(?:occup|locative)[\w.[\]]*\s*:\s*(?:libres?|free|vacant)\b`,
+  String.raw`\b(?:inoccupee?|non\s+occupee?(?!\s+par))\b`,
+].map(globalPattern);
+/** « Libre de tout bail » ou « de tout locataire » dit l'absence de bail : le propriétaire peut y habiter. */
+const FREE_OF_OCCUPATION = /\b(?:occupation|occupant)/;
+
+/** « ne sont pas libres », « n'est plus vacant », « ne sera libre qu'après », « non libre ». */
+const FREE_WORD = String.raw`(?:(?:libre|vacante?|inoccupee?)s?\b(?:${NOT_FREE_OF}|(?=\s+(?:d|de\s+toute?s?)\s+occup))|vides?(?=\s+(?:d|de\s+tou\w+)\s+occup))`;
+const NOT_FREE_PATTERNS = [
+  String.raw`\b(?:${PREMISES}|il|elle|ils|elles)\s+(?:ne|n)\s+(?:est|sont|sera|seront|etai(?:t|ent))\s+(?:\S+\s+){0,2}?(?:pas|plus)\s+(?:(?:encore|actuellement|vendue?s?)\s+){0,2}${FREE_WORD}`,
+  String.raw`\b(?:ne|n)\s+(?:est|sont|sera|seront)\s+${FREE_WORD}(?=\s+(?:\S+\s+){0,3}qu\b)`,
+  String.raw`(?:^|\b${PREMISES}\s+|:\s*)(?:est\s+|sont\s+)?non\s+libres?\b(?:${NOT_FREE_OF}|(?=\s+(?:d|de\s+toute?s?)\s+occup))`,
+  // Avec son complément, « libre » n'a plus besoin de son sujet : « le bien objet de la vente n'est pas libre d'occupation ».
+  String.raw`\b(?:ne|n)\s+(?:est|sont)\s+(?:pas|plus)\s+(?:(?:encore|actuellement)\s+)?libres?(?=\s+(?:d|de\s+toute?s?)\s+occup)`,
+].map(globalPattern);
+
+/** Avant « libre », dans la même proposition : promesse, obligation, apparence, vérification à faire. */
+const NOT_ESTABLISHED = new RegExp(
+  [
+    String.raw`\b(?:devr\w+|doi(?:t|vent)|pou(?:v|rr)\w+|peu(?:t|vent)|serai(?:t|ent)|soi(?:t|ent)|semble\w*|parai\w+|presume\w*|pretend\w*|suppose\w*|repute\w*|garanti\w*)\b`,
+    String.raw`\b(?:rend\w*|remett\w+|remise|restitu\w+|delivr\w+|liber\w+|laiss\w+|engag\w+|oblig\w+|tenue?s?\s+de|charge\s+de)\b`,
+    String.raw`\b(?:si|s\s+ils?|des\s+qu\w*|lorsqu\w*|quand|jusqu\w*|une\s+fois|en\s+${IN_CASE}|a\s+compter\s+du\s+jour|condition|hypothese|sauf)\b`,
+    String.raw`\b(?:confirmer|verifier|etablir?|determiner|affirmer|preciser)\b`,
+    String.raw`\b(?:ne|n)\s.*\bque?\b`,
+  ].join("|"),
+);
+/** « sera libre au 1er janvier » : pas encore. « Sera vendu libre » dit ce que la vente livre. */
+const TO_COME = /\b(?:sera|seront)\s+(?:(?!vendu)\S+\s+)?$/;
+/** Après : « libre jusqu'en 2023 », « libre au 1er mars », « libre à compter du paiement ». */
+const FREE_LATER =
+  /^[^,;]*\b(?:jusqu|une\s+fois|des\s+qu|sous\s+reserve|en\s+apparence|a\s+(?:compter|partir)\s+d|au\s+\d+(?:er)?\s+(?:janv|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec))/;
+/** « libre après libération » : à venir, sauf si l'événement est accompli (« après l'expulsion réalisée »). */
+const FREE_AFTER = /^[^,;]*?(?<!\bd\s)\bapres\b([^,;]*)/;
+const DONE = /\b(?:realisee?s?|effectuee?s?|intervenue?s?|deces)\b/;
+/** « libre de toute occupation : non ». */
+const FREE_DENIED = /^\s*:\s*(?:non|faux|0)\b/;
+/** « libre sauf le rez-de-chaussée occupé par… » : libre en partie seulement. */
+const FREE_EXCEPT =
+  /^[^;]*\b(?:sauf|hormis|excepte|a\s+l\s+exception)\b[^;]*\b(?:occupee?s?|louee?s?)\b/;
+const ANNEX = new RegExp(String.raw`\b(?:${ANNEX_OR_EQUIPMENT})\b`);
+
+// --- Loué, occupé ---
+
+/** Désignation d'un bail : « Bail », « Bail commercial », « Contrat de bail d'habitation ». */
+const LEASE_DESIGNATION = String.raw`(?:contrat\s+de\s+)?${LEASE}`;
+/** « loyer estimé », « loyer potentiel », « loyer envisageable » : aucun loyer n'est encaissé. */
+const NOT_ESTIMATED = String.raw`(?!.{0,80}\b(?:estim|potentiel|envisag|possible|esper|previsionnel|theorique|de\s+marche))`;
+// « bail » et « loyer » dans une phrase disent aussi un bail passé ou absent (« bail à construction
+// expiré », « aucun bail annexé ») ou un loyer estimé (« loyer de marché estimé », « loyer
+// potentiel ») : ils ne comptent que dans une phrase de location en cours, ou seuls comme désignation
+// d'un bail (texte, valeur d'un champ, pièce du dossier). Un texte qui n'en a pas reste « À confirmer ».
+const RENTED_PATTERNS = [
+  // « sera loué » annonce une location, il ne la constate pas.
+  String.raw`(?<!\bser(?:a|ont)\s+)\blouee?\b`,
+  String.raw`\blocataire\b`,
+  // Champ de la source nommé d'après l'occupation ou le bail, dont la valeur est un bail
+  // (« bail: Bail commercial ») ou un locataire (« occupancy: tenant »). « tenant » ne compte que
+  // là : dans un texte français, il dit « en tenant compte de ».
+  String.raw`(?:occup|locative|bail)[\w.[\]]*\s*:\s*(?:${LEASE_DESIGNATION}|tenant)\b`,
+  String.raw`\b${LEASE}\s+en\s+cours\b`,
+  String.raw`\b(?:suivant|selon|en\s+vertu\s+d\s+un|titulaire\s+d\s+un|(?<!\bser(?:a|ont)\s+)donnee?s?\s+a)\s+bail\b`,
+  // Loyer chiffré : « loyer mensuel de 650 € », « loyer actuel : 520 € », « loyer 500 euros ».
+  String.raw`\bloyers?\s+(?:(?:mensuel|annuel|trimestriel|actuel)s?\s+)?(?:de\s+|:\s*)?\d${NOT_ESTIMATED}`,
+  String.raw`\bloyers?\s+(?:percus?|encaisses?|payes?|regles?|verses?|en\s+cours)\b`,
+  String.raw`\bmoyennant\s+(?:un\s+)?loyer\b${NOT_ESTIMATED}`,
+  String.raw`\brented\b`,
+  String.raw`\blease\b`,
+].map(globalPattern);
+
+/** Un texte qui n'est que la désignation d'un bail (« Bail commercial. »). */
+const LEASE_ONLY = new RegExp(String.raw`^${LEASE_DESIGNATION}\s*\.?$`);
+
+/** « occupé par un grand séjour », « occupée au sol » : la distribution du bien, pas un occupant. */
+const NOT_ROOMS = String.raw`(?!\s+(?:au\s+sol|(?:en\s+partie\s+)?par\s+(?:(?:une?|des|deux|trois|quatre|la|le|les|l)\s+)?(?:(?:grande?s?|vastes?|petite?s?|belles?|beaux?|anciens?|ancienne)\s+)?(?:pieces?|chambres?|cuisines?|sejours?|salons?|garages?|caves?|greniers?|dressings?|placards?|buanderies?|chaufferies?|celliers?|jardins?|terrasses?|piscines?|hangars?|escaliers?|etangs?|voirie))\b)`;
+
+const SQUATTED = String.raw`(?<!\banti[\s-]|\bete\s+)\bsquattee?\b`;
+const OCCUPIED_PATTERNS = [
+  String.raw`\boccup(?:ee?|ante?|ants)\b${NOT_ROOMS}`,
+  // « Les lieux sont occupés par la partie saisie » ; les autres pluriels parlent souvent d'autres biens.
+  String.raw`\b(?:les\s+(?:lieux|biens)|ceux-ci)\s+(?:sont|etaient|etant)\s+(?:(?:actuellement|encore|toujours)\s+)?occupes(?=\s+sans\s+droit|\s+par\s+(?:le|la|les|l|son|sa|ses|leurs?|m|mme|monsieur|madame|une?)\b(?!.{0,60}\bvoisin))${NOT_ROOMS}`,
+  String.raw`\bpresence\s+(?:d\s+|de\s+|des\s+)(?:un\s+|une\s+)?(?:occupants?|locataires?|habitants?|personnes?)\b`,
+  String.raw`(?<!\b(?:quartier|secteur|zone)\s+)\bhabite\b`,
+  SQUATTED,
+].map(globalPattern);
+
+/** Quelqu'un vit sur place : dit de l'habitant, jamais du reste de l'immeuble. */
+const PRESENCE_PATTERNS = [
+  String.raw`(?<!\bn\s+)\by\s+(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent))(?:nt)?\b(?!\s+(?:pas|plus))`,
+  String.raw`\b(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent)|occupe)(?:nt)?\s+(?:(?:encore|toujours|actuellement|personnellement)\s+)?(?:dans\s+)?(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
+  String.raw`\bdeclar\w+\s+(?:y\s+)?occuper\b`,
+  String.raw`\b(?:locataires?|occupants?|squatteurs?|debiteurs?)\s+(?:est|sont)\s+(?:(?:encore|toujours|actuellement)\s+)?dans\s+les\s+lieux\b`,
+  String.raw`\b(?:debit\w+|saisie?s?|proprietaires?|locataires?)\s+(?:(?:encore|toujours|actuellement)\s+)?occupant\s+(?:(?:encore|toujours|actuellement)\s+)?(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
+].map(globalPattern);
+
+/** « l'adjudicataire qui y réside », « le gardien occupe le logement » : pas l'occupant du bien vendu. */
+const NOT_OCCUPANT =
+  /\b(?:adjudicataire|acquereur|acheteur|toute\s+personne|gardien\w*|concierge|syndic|quelqu\s+un)\b/;
+/** « habite la maison voisine », « occupe le bien au moins cinq ans » : un autre bien, une condition. */
+const NOT_THIS_PRESENCE =
+  /^\s+(?:voisin|mitoyen|d\s+a\s+cote|d\s+en\s+face|au\s+moins|pendant\s+(?:au\s+moins|une\s+duree))/;
+/** « le saisi qui se maintient dans les lieux est redevable… » : une règle, pas une personne rencontrée. */
+const RULE_SUBJECT =
+  /\b(?:debiteurs?|saisie?s?|occupante?s?|proprietaires?|locataires?|celui|personnes?)\s+qui\s+(?:(?:se|s|y|ne)\s+)*$/;
+const RULE_VERB =
+  /\b(?:(?:est|sont|sera|seront|reste|demeure)\s+(?:redevables?|tenue?s?|expuls\w+)|perd\w*|devr\w+|doi(?:t|vent)|peu(?:t|vent)|pourr\w+|encour\w+)\b/;
+
+/** Ce qui contredit « libre » dans le même texte, une fois établi que la phrase parle du bien. */
+const RENTED_CONTRADICTIONS = [
+  String.raw`(?<!\bser(?:a|ont)\s+)\blouee?s?\b`,
+  String.raw`\blocataires?\s+(?:(?:est|sont)\s+)?en\s+place\b`,
+  String.raw`\bdonnee?s?\s+a\s+bail\b`,
+  String.raw`\b${LEASE}\s+en\s+cours\b`,
+].map(globalPattern);
+const OCCUPIED_CONTRADICTIONS = [
+  String.raw`\boccupee?s?\b${NOT_ROOMS}`,
+  String.raw`\bhabitee?s?\b`,
+  SQUATTED,
+].map(globalPattern);
+
+/** Occupant qui n'est pas un locataire : le propriétaire, le débiteur saisi ou un occupant sans titre. */
+const OCCUPIED_WITHOUT_LEASE =
+  /\bsans\s+droit\s+ni\s+titre\b|\bsquatt|\boccupee?s?\s+par\s+(?:(?:le|la|les|son|sa|ses|leurs?|l)\s+)?(?:proprietaires?|debiteurs?|debitrices?|saisie?s?|partie\s+saisie)\b/;
+
+const EVICTION_PATTERNS = [
+  String.raw`\bexpulsion\b`,
+  String.raw`\bliberation\b`,
+  String.raw`\bdelai\s+de\s+sortie\b`,
+  String.raw`\bcommandement\s+de\s+quitter\b`,
+  String.raw`\bmaintien\s+dans\s+les\s+lieux\b`,
+].map(globalPattern);
+
+/** Doute sur le bail : il porte sur tout le texte (« Loué. Bail non produit. »). */
+const LEASE_DOUBT = /\babsence\s+de\s+bail\b|\bbail\s+non\s+(?:produit|communique)\b/;
+/** Autre doute : il ne porte que sur sa phrase (« Surface à confirmer. »). */
+const SENTENCE_DOUBT =
+  /\ba\s+confirmer\b|\bnon\s+(?:renseigne|precise|stabilise|communique)\b|\binconnu\b/;
+
+// --- Ce qui retire à un mot sa valeur de constat ---
+// `lease-mention.ts` écarte toute phrase qui porte un mot de doute, où qu'il soit : il n'écrit une alerte
+// que sûr de lui. Ici, pour « loué » et « occupé », le doute doit porter sur le mot lu : « loué,
+// l'adjudicataire fera son affaire du bail » reste un bien loué.
+
+/** Rien ne nie ce qui suit : la règle commune, posée à la fin du texte qui précède le mot. */
+const NOT_DENIED = affirmed(/$/);
+/** Négations que la règle commune ne lit pas : portées par le verbe ou le sujet, à distance du mot. */
+const DENIED_FAR = new RegExp(
+  [
+    // « n'est plus », « ne sont pas actuellement », « ne peuvent plus être »
+    String.raw`\b(?:ne|n(?!\s*°))\s+(?:\S+\s+){0,3}?(?:pas|plus|point|jamais|ni|aucune?)\s+(?:(?:ete|encore|actuellement|desormais|deja|vendue?s?|donnee?s?|etre|a|de|d|une?|ni)\s+){0,4}$`,
+    String.raw`\b(?:jamais|personne\s+n)\s+$`,
+    // « aucun logement loué », « aucun locataire ou occupant »
+    String.raw`\b(?:aucune?|sans|pas\s+de)\s+(?:(?:autre|logement|lot|bien|appartement|locataires?|occupants?|bail|ou)\s+){1,3}$`,
+    // « aucun des logements n'est loué »
+    String.raw`\baucune?\s+(?:\S+\s+){1,4}(?:ne|n)\s+(?:est|sont|soit)\s+$`,
+  ].join("|"),
+);
+/** « occupant : néant », champ rempli par la négative ; « occupé par personne ». */
+const DENIED_AFTER =
+  /^\s*:\s*(?:non|neant|aucune?|sans|false|0)\b|^\s+(?:par|a)\s+personne\b(?!\s+age)/;
+
+/**
+ * « Ascenseur : non Loué : oui », « Parking : sans Locataire : M. X » : dans un tableau mis à plat, « non »
+ * est la valeur du champ qui précède.
+ */
+const PREVIOUS_FIELD = /\b(?:non|sans)\s+$/;
+const FIELD_VALUE = /^\s*:\s*\S/;
+const FIELD_NOUN = /^(?:bail|loyer)/;
+
+/** « pouvant être », « à être », « soit », « si » : une possibilité, pas un état. */
+const SUPPOSED_BEFORE = new RegExp(
+  [
+    String.raw`\b(?:pou(?:v|rr)\w+|peu(?:t|vent)|devr\w+|doi(?:t|vent)|susceptibles?\s+d|cesse\s+d|destinee?s?\s+a|pour|afin\s+d|a|condition\s+d)\s+etre\s+(?:\S+\s+){0,2}$`,
+    String.raw`\b(?:soi(?:t|ent)|eventuel(?:le)?s?)\s+$`,
+    String.raw`\b(?:si|s\s+ils?|lorsqu\w*|une\s+fois|(?:en|au|le)\s+${IN_CASE}|tant\s+qu\w*|au\s+motif)\b[^:]*$`,
+    String.raw`\b(?:hypothese|garanti(?:t|r|ssent|e\s+que))\b`,
+    String.raw`\b(?:facilement|aisement|rapidement)\s+$`,
+  ].join("|"),
+);
+/** « Une fois rénové, il serait loué » : un projet, pas une location rapportée. */
+const PROJECT_BEFORE = /\b(?:une\s+fois|apres\s+(?:travaux|renovation)|si)\b/;
+/** « serait loué », « semble occupé » : pas un constat, mais assez pour ne plus afficher « Libre ». */
+const REPORTED_BEFORE =
+  /\b(?:serai(?:t|ent)|semble(?:nt)?(?:\s+t\s+il)?(?:\s+etre)?|parai\w+(?:\s+etre)?)\s+(?:\S+\s+)?$/;
+const SUPPOSED_AFTER =
+  /^(?:\s+\S+){0,3}\s+(?:eventuel(?:le)?s?|cas\s+echeant|s\s+il\s+y\s+a\s+lieu)\b/;
+/** « tout occupant » : une clause générale ; « le tout occupé » dit l'ensemble vendu. */
+const ANYONE_BEFORE = /(?<!\ble\s)\btou(?:t|s)\s+(?:autres?\s+)?$/;
+
+/** Occupation finie : « ancien locataire », « anciennement occupé », « le locataire a quitté les lieux ». */
+const ENDED_BEFORE =
+  /\b(?:ex|ancien(?:ne)?s?|precedent(?:e)?s?|dernier(?:e)?s?|anciennement|precedemment|auparavant|autrefois|jadis)\s+$/;
+const ENDED_AFTER =
+  /^(?:\s+\S+){0,2}\s+(?:(?:a|ont|ayant)\s+(?:quitte|libere|restitue|rendu|ete\s+expulse)|(?:est|sont)\s+parti)|^\s+(?:autrefois|jadis|par\s+le\s+passe)\b/;
+/** « les maisons voisines sont occupées » : un autre bien que celui de la vente. */
+const NEIGHBOUR_BEFORE = /\bvoisine?s?\s+(?:\S+\s+){0,3}$/;
+
+const DOUBT_BEFORE = [DENIED_FAR, SUPPOSED_BEFORE, ANYONE_BEFORE, ENDED_BEFORE, NEIGHBOUR_BEFORE];
+const DOUBT_AFTER = [DENIED_AFTER, SUPPOSED_AFTER, ENDED_AFTER];
+
+/**
+ * L'imparfait reste un constat (« était occupé lors de la visite »), sauf si le même texte dit le bien
+ * libre aujourd'hui. « Sera vendu libre » ne le dit pas : la visite l'emporte.
+ */
+const WAS = /\b(?:etai(?:t|ent)|avai(?:t|ent)\s+ete)\b/;
+/** « a été louée jusqu'en 2023 », « a été occupé pendant dix ans », « a longtemps été loué » ; « louée jusqu'en 2027 » est une location en cours. */
+const HAS_BEEN = /\b(?:a|ont)\s+ete\s+(?:\S+\s+)?$/;
+const LONG_BEEN = /\b(?:a|ont)\s+longtemps\s+ete\s+$/;
+const UNTIL = /\b(?:jusqu|pendant\b)/;
+const isOver = (before: string, after: string): boolean =>
+  LONG_BEEN.test(before) || (HAS_BEEN.test(before) && UNTIL.test(after));
+
+// --- Découpage ---
+
+const OCCUPANT = String.raw`(?:(?:le|la|les|l|son|sa|ses|leurs?|une?)\s+)?(?:debit\w+|saisie?s?|partie\s+saisie|proprietaires?|locataires?|vendeu\w+|mm?|mme|mlle|monsieur|madame|tiers|squatt\w+|famille|fils|fille|preneur|societe)`;
+/**
+ * Location ou occupation affirmée au présent du bien, assez nette pour valoir au milieu d'une clause ou d'une
+ * hypothèse : « le bien étant occupé par… », « appartement loué 620 € », « le locataire en place ».
+ */
+const PRESENT_FACT = new RegExp(
+  [
+    String.raw`\b(?:${PREMISES}|ils?|elles?|ce(?:lui|lle|ux|lles)-ci|lequel|laquelle)\s+(?:(?!(?:si|voisine?s?)\s)[^\s,;:]+\s+){0,4}?(?:est|sont|etant|etai(?:t|ent))\s+${NOW}*(?:occup|lou|habit)ee?s?\b${NOT_ROOMS}`,
+    String.raw`\b(?:(?:${PREMISES}|lequel|laquelle)\s+)?${NOW}(?:occup|lou|habit)ee?s?\b`,
+    String.raw`\b(?:${PREMISES}\s+)?occupee?s?\s+${NOW}*par\s+${OCCUPANT}\b`,
+    String.raw`\b(?:${PREMISES}\s+)?(?<!\bser(?:a|ont)\s+)louee?s?\s+(?:\d|(?:a|depuis|moyennant)\s)`,
+    String.raw`\b(?:debit\w+|saisie?s?|proprietaires?|locataires?)\s+${NOW}*occupant\s`,
+    String.raw`\b(?:debit\w+|saisie?s?|proprietaires?|vendeurs?|locataires?)\s+qui\s+${NOW}*(?:occupe|habite)(?:nt)?\b`,
+    String.raw`\blocataire\s+(?:est\s+)?${NOW}*en\s+place\b`,
+    String.raw`\b${LEASE}\s+en\s+cours\s+consenti\b`,
+    String.raw`\btitulaire\s+d\s+un\s+${LEASE}\b`,
+    String.raw`\by\s+(?:reside|demeure|habite)(?:nt)?\b`,
+  ].join("|"),
+  "g",
+);
+/** Ce que l'acquéreur prend à sa charge, quelle que soit l'occupation réelle. */
+const GENERAL_CLAUSE =
+  /\b(?:(?:fer\w+|faire|fait|faisant)\s+(?:son|leur)\s+affaire|poursuivr\w+)\b/;
+/** Le constat qui suit est lui-même une hypothèse : « … si le bien est occupé », « … si, au jour de la vente, … ». */
+const SUPPOSED_FACT = new RegExp(
+  String.raw`\b(?:(?:si|s|lorsqu\w*|quand|(?:en|au|le)\s+${IN_CASE}|tant\s+qu\w*|au\s+motif|(?<!\ble\s)tou(?:t|s))\b[^,]*|si\s*,[^,]*,[^,]*)$`,
+);
+/** « … : a) Si l'immeuble est loué, … », « En cas d'occupation, … » : toute la phrase dépend de l'hypothèse. */
+const CONDITIONAL_SENTENCE = new RegExp(
+  String.raw`^(?:[^:]*:\s*)?(?:[a-z0-9]{1,2}\s*[).]\s*|[-•*–]\s*)?(?:(?:en|au|dans\s+le|pour\s+le)\s+${IN_CASE}\s+(?:d|ou)|si\s|s\s+ils?\s|dans\s+l\s+hypothese|lorsqu|tant\s+qu)[^,]*`,
+);
+/** « Le bien est-il loué ? », « Qui occupe ? » ; « T2 loué 450 €. Une question ? » n'interroge pas sur le bail. */
+const INTERROGATIVE =
+  /\b(?:est|sont|t|sera|seront)[\s-](?:ils?|elles?|ce)\b|^(?:qui|que|quel\w*|comment|combien|quand|pourquoi|ou)\b/;
+/** « Les lots 5 et 6, non compris dans la vente, sont loués » ; « charges non comprises » n'exclut aucun lot. */
+const SEPARATE_LOT = String.raw`(?:lots?|biens?|appartements?|logements?|maisons?|local|locaux|terrains?|parcelles?|garages?|caves?|parkings?|dependances?)\b`;
+const OUT_OF_SALE = new RegExp(
+  String.raw`\b${SEPARATE_LOT}(?:(?!\b(?:${SEPARATE_LOT}|mobilier|meubles?|equipements?|materiels?|cuisines?|vehicules?|stocks?|fonds)\b)[^,:]){0,60},?\s+(?:(?:est|sont)\s+)?(?:non\s+comprise?s?\s+(?:dans|a)\s+la\s+(?:presente\s+)?vente|hors\s+(?:de\s+la\s+)?vente(?!\s+d))\b`,
+);
+/** Un bien qui a son propre sujet après l'exclusion : « …, l'appartement est loué ». */
+const OWN_SUBJECT = new RegExp(String.raw`,\s+(?:(?:le|la|les|l)\s+)?${PREMISES}\b`);
+/** « vendu libre ou occupé » : les deux issues sont laissées ouvertes. */
+const EITHER_WAY =
+  /\b(?:(?:libre|vide|vacant|inoccupe)e?s?(?:\s+de\s+toute\s+occupation)?\s*,?\s+ou\s+(?:occupe|loue)e?s?|(?:occupe|loue)e?s?\s+ou\s+(?:libre|vide|vacant|inoccupe)e?s?)\b/g;
+/** « , le cas échéant » reste avec ce qu'il nuance. */
+const TRAILING_DOUBT = /,\s*(?=(?:le\s+cas\s+echeant|s\s+il\s+y\s+a\s+lieu|eventuel))/g;
+/** Entre deux propositions ; l'énumération « libre de toute location et occupation » n'est pas coupée. */
+const CLAUSE_BREAK = new RegExp(
+  String.raw`,\s+(?!(?:(?:de|d)\s+)?(?:tou(?:t|te|s|tes)\s+)${FREE_OF})|\s*[()]\s*|\s+(?:mais|puis)\s+|` +
+    String.raw`\s+et\s+(?!${ALL}${FREE_OF})`,
+);
+
+/** Une ligne qui attend sa suite : le retour à la ligne vient de la mise en page, pas de l'auteur. */
+const UNFINISHED =
+  /(?:,|\b(?:de|du|des|d|l|le|la|les|un|une|a|au|aux|et|ou|ni|par|pour|en|sur|sous|avec|dans|que|qui|ne|n|pas|plus|non|sans|jamais|est|sont|etre|ete|etait|etaient|sera|seront|serait|soit|si|bien|biens|lieux|rendue?s?|remise?s?|livree?s?|vendue?s?|laissee?s?|devra|doit|toute?|tous|aucune?))$/;
+/** Au-delà, une ligne est coupée par la largeur de la page. */
+const SHORT_LINE = 60;
+
+/** « Parking : non » : la valeur finit le champ, même quand le champ suivant est sur la même ligne. */
+const FIELD_NO =
+  /(:\s*(?:[Nn]on|NON|[Aa]ucune?|AUCUNE?|[Nn]éant|N[EÉ]ANT|[Ss]ans|SANS))(?:[^\S\n]*\n\s*|\s+(?=\p{Lu}\p{Ll}))/gu;
+/** « Loué 450 € » ouvre une ligne ; en capitales ou en minuscules, elle peut poursuivre la précédente. */
+const NEW_LINE = /^[-•*\s]*\p{Lu}\p{Ll}/u;
+
+/** Phrases du texte ; dans une annonce en liste, une ligne courte et complète en est une. */
+function splitLines(value: string): string[] {
+  const lines = value
+    .replace(FIELD_NO, "$1.\n")
+    .split("\n")
+    .map((line) => line.trim());
+  return splitSentences(
+    lines.reduce((text, line, index) => {
+      const last = lines[index - 1] ?? "";
+      const wrapped =
+        last &&
+        ((last.length > SHORT_LINE && !NEW_LINE.test(line)) ||
+          UNFINISHED.test(normalizeText(last)));
+      return `${text}${wrapped ? " " : "\n"}${line}`;
+    }, ""),
+  );
+}
+
+/** Une proposition sans aucun de ces mots ne dit rien d'un occupant ni, avec `FREE_TOPIC`, de l'occupation. */
+const OCCUPANT_TOPIC =
+  /occup|lou|loc|bail|loyer|habit|squat|resid|demeur|maint|\bvi(?!d)|expuls|liberation|sortie|quitter|presence|rented|lease|tenant/;
+const FREE_TOPIC = /libre|free|vid|vacant/;
+
+/** Où finit une clause générale : devant le premier constat, sinon à la fin. */
+function generalClauseEnd(clause: string): number {
+  for (const { index } of clause.matchAll(PRESENT_FACT)) {
+    if (!SUPPOSED_FACT.test(clause.slice(Math.max(0, index - CONTEXT), index))) return index;
+  }
+  return clause.length;
+}
+
+/** La phrase sans ses clauses générales. */
+function withoutGeneralClauses(sentence: string): string {
+  let kept = "";
+  let rest = sentence;
+  for (let start = rest.search(GENERAL_CLAUSE); start >= 0; start = rest.search(GENERAL_CLAUSE)) {
+    kept += `${rest.slice(0, start)}, `;
+    const clause = rest.slice(start);
+    rest = clause.slice(generalClauseEnd(clause));
+  }
+  return kept + rest;
+}
+
+/** La phrase sans le lot exclu de la vente ni ce qui en est dit. */
+function withoutExcludedLot(sentence: string): string {
+  const excluded = OUT_OF_SALE.exec(sentence);
+  if (!excluded) return sentence;
+  const after = sentence.slice(excluded.index + excluded[0].length);
+  const next = after.search(OWN_SUBJECT);
+  return sentence.slice(0, excluded.index) + (next < 0 ? "" : after.slice(next));
+}
+
+/** Propositions relues avant une annexe pour y trouver le logement énuméré avec elle. */
+const LISTED = 8;
+
+/** Propositions d'une phrase, sans les clauses qui ne décrivent pas le bien. */
+function clausesOf(sentence: string): Clause[] {
+  const question = sentence.endsWith("?");
+  if (question && INTERROGATIVE.test(sentence)) return [];
+  const conditional = CONDITIONAL_SENTENCE.test(sentence);
+  const clauses = withoutGeneralClauses(
+    withoutExcludedLot(conditional ? sentence.replace(CONDITIONAL_SENTENCE, "") : sentence),
+  )
+    .replace(/[\s.;!?]+$/, "")
+    .replace(EITHER_WAY, "")
+    .replace(TRAILING_DOUBT, " ")
+    .split(CLAUSE_BREAK)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  // D'une question ou d'une hypothèse, seul un constat net est retenu, jamais « libre ».
+  if (question || conditional)
+    return clauses.filter((clause) => clause.search(PRESENT_FACT) >= 0).map(withoutFree);
+  return clauses.map((clause, index) =>
+    readClause(clause, () => clauses.slice(Math.max(0, index - LISTED), index).join(", ")),
+  );
+}
+
+/** Vrai si un mot du motif constate un état : ni nié, ni supposé, ni passé, ni écarté par `accepts`. */
+function states(
+  clause: string,
+  patterns: RegExp[],
+  accepts: (before: string, after: string) => boolean = () => true,
+): boolean {
+  return patterns.some((pattern) => {
+    for (const match of clause.matchAll(pattern)) {
+      const end = match.index + match[0].length;
+      const before = clause.slice(Math.max(0, match.index - CONTEXT), match.index);
+      const after = clause.slice(end, end + CONTEXT);
+      if (
+        (NOT_DENIED.test(before) ||
+          (PREVIOUS_FIELD.test(before) &&
+            (FIELD_VALUE.test(after) || FIELD_NOUN.test(match[0])))) &&
+        !DOUBT_BEFORE.some((doubt) => doubt.test(before)) &&
+        !DOUBT_AFTER.some((doubt) => doubt.test(after)) &&
+        accepts(before, after)
+      )
+        return true;
+    }
+    return false;
+  });
+}
+
+type Clause = {
+  /** « libre » affirmé, au présent ou « vendu libre ». */
+  free: boolean;
+  /** « libre » est écrit, même promis, supposé ou limité au bail. */
+  mentionsFree: boolean;
+  /** « vendu libre » d'un bien qui « sera vendu » : un engagement, qu'une visite dément. */
+  promised: boolean;
+  notFree: boolean;
+  /** « libre : non » : le bien n'est pas dit libre, sans qu'un occupant soit cité. */
+  freeDenied: boolean;
+  /** La proposition sans « libre de tout occupant », qui ne cite pas d'occupant. */
+  rest: string;
+};
+
+const withoutFree = (clause: string): Clause => ({
+  free: false,
+  mentionsFree: false,
+  promised: true,
+  notFree: false,
+  freeDenied: false,
+  rest: clause,
+});
+
+/** « libre après… » d'un événement qui n'a pas encore eu lieu. */
+function isAfterEventToCome(after: string): boolean {
+  const event = FREE_AFTER.exec(after)?.[1];
+  if (event === undefined || DONE.test(event)) return false;
+  const year = /\ben\s+((?:19|20)\d\d)\b/.exec(event)?.[1];
+  return !year || Number(year) >= new Date().getFullYear();
+}
+
+/** Vrai si « libre » ne parle que d'une annexe, et non du logement énuméré avec elle. */
+function isAnnexOnly(before: string, previous: () => string): boolean {
+  if (!ANNEX.test(before) || HAS_DWELLING.test(before)) return false;
+  if (ANNEX_SUBJECT.test(before)) return true;
+  const listed = previous();
+  return !HAS_DWELLING.test(listed) || STATED.test(listed);
+}
+
+/** Lit une proposition ; `previous` : celles qui la précèdent dans la phrase. */
+function readClause(clause: string, previous: () => string): Clause {
+  if (!OCCUPANT_TOPIC.test(clause) && !FREE_TOPIC.test(clause)) return withoutFree(clause);
+  let freeDenied = false;
+  let free = false;
+  let mentionsFree = false;
+  let promised = true;
+  let notFree = false;
+  let rest = clause;
+  for (const pattern of NOT_FREE_PATTERNS) {
+    for (const { index } of rest.matchAll(pattern)) {
+      if (!SUPPOSED_BEFORE.test(rest.slice(Math.max(0, index - CONTEXT), index))) notFree = true;
+    }
+    rest = rest.replace(pattern, "#");
+  }
+  for (const pattern of FREE_PATTERNS) {
+    for (const match of rest.matchAll(pattern)) {
+      mentionsFree = true;
+      const end = match.index + match[0].length;
+      const before = rest.slice(Math.max(0, match.index - CONTEXT), match.index);
+      const after = rest.slice(end, end + CONTEXT);
+      if (FREE_DENIED.test(after)) {
+        freeDenied = true;
+        continue;
+      }
+      if (pattern === FREE_PATTERNS[0] && !FREE_OF_OCCUPATION.test(match[0])) continue;
+      if (
+        NOT_DENIED.test(before) &&
+        !DENIED_FAR.test(before) &&
+        !NOT_ESTABLISHED.test(before) &&
+        !(TO_COME.test(before) && !match[0].startsWith("vendu")) &&
+        !NEIGHBOUR_BEFORE.test(before) &&
+        !isAnnexOnly(before, previous) &&
+        !FREE_LATER.test(after) &&
+        !isAfterEventToCome(after)
+      ) {
+        free = true;
+        if (FREE_EXCEPT.test(after)) notFree = true;
+        if (!/\bser(?:a|ont)\s+vendue?s?\b/.test(before + match[0])) promised = false;
+      }
+    }
+    rest = rest.replace(pattern, "#");
+  }
+  return { free, mentionsFree, promised, notFree, freeDenied, rest };
+}
+
+// --- De quoi parle la phrase ---
+
+const HAS_DWELLING = new RegExp(
+  String.raw`\b(?:${PREMISES}|[tf]\s?[1-9]|(?:du|tri)plex|\d+\s+pieces|bureaux?|commerces?)\b`,
+);
+/** « le parking est libre » : l'annexe est le sujet ; « appartement, cave et garage libres » l'énumère. */
+const ANNEX_SUBJECT = new RegExp(
+  String.raw`\b(?:seule?s?|(?:le|la|l|son|sa)\s+(?:\S+\s+){0,2}?(?:${ANNEX_OR_EQUIPMENT})\s.*\best)\b`,
+);
+const STATED = /\b(?:louee?s?|occupee?s?)\b/;
+/** Le dernier bien nommé qui n'est pas un complément (« de l'immeuble », « des lots », « dont deux lots »). */
+const SUBJECT = new RegExp(
+  String.raw`(?<!\b(?:de|du|des|d|dans|dont|au|aux)\s(?:[^\s,]+\s)?)\b(${PREMISES}|il|elle|ils|elles)\b`,
+  "g",
+);
+/** Une part de la copropriété, un bien voisin ou comparable : pas le bien vendu. */
+const OTHER_PROPERTY =
+  /%|\bpour\s+moitie|\bmajoritairement|\bprincipalement|\ben\s+partie|\bvoisin|\bmitoyen|\bsimilaire|\bcomparable|\bau\s+dessus|\bdu\s+dessus|\bdu\s+dessous|\ben\s+face|\bgardien/;
+/** « libre au 1er mars, actuellement loué » : le même bien, « # » tenant la place de « libre ». */
+const SAME_AS_FREE = /#[^,]*,\s+(?:actuellement|encore|toujours)\s+$/;
+/** Un second sujet entre le bien et le mot : « appartement libre, la cave louée ». */
+const NEW_SUBJECT = /(?:^|[\s,])(?<!\b(?:de|a|par|sur|dans)\s)(?:le|la|les|l|une?|des)\s/;
+/** Rubrique d'un tableau qui parle du bien : « Occupation : occupé », « Lot 1 : loué ». */
+const OWN_LABEL = /(?:^|\s)(?:occupation|situation|etat|statut|lot|disponibilite)\b[^:]*:\s*$/;
+const NUMBERED_LOT = /\blot\s+(?:n\s*°?\s*)?\d/;
+
+const isOtherProperty = (before: string, after: string): boolean =>
+  OTHER_PROPERTY.test(before) || OTHER_PROPERTY.test(after.slice(0, 40));
+
+/**
+ * Vrai si « loué » ou « occupé », précédé de `before`, parle du bien que le texte dit libre. Un lot numéroté
+ * ou un bien énuméré avec lui (`listed`) en est toujours ; ailleurs, le local commercial, l'immeuble et
+ * les biens au pluriel n'en sont que s'ils sont ce que le texte dit libre (`freeText`).
+ */
+function isAboutSale(before: string, after: string, listed: boolean, freeText: string): boolean {
+  if (isOtherProperty(before, after)) return false;
+  if (!before.trim() || OWN_LABEL.test(before) || SAME_AS_FREE.test(before)) return true;
+  const subject = [...before.matchAll(SUBJECT)].at(-1);
+  if (!subject) return false;
+  const between = before.slice(subject.index + subject[0].length);
+  if (NEW_SUBJECT.test(between) || ANNEX.test(between)) return false;
+  if (listed || NUMBERED_LOT.test(before)) return true;
+  return (
+    !/^(?:local|locaux|immeubles?|(?!lieux|ils|elles)\w+s)$/.test(subject[1]) ||
+    new RegExp(String.raw`\b${subject[1]}\b`).test(freeText)
+  );
+}
+
+/** Vrai si l'occupant n'est cité que par une règle (« l'occupant qui se maintient peut être expulsé »). */
+const isRule = (before: string, after: string): boolean =>
+  RULE_VERB.test(after) && (RULE_SUBJECT.test(before) || /^\s+qui\b/.test(after));
+
+/** Un mot d'occupation, compris ou non par la lecture. */
+const MENTION = new RegExp(
+  [
+    String.raw`\boccupee?s?\b${NOT_ROOMS}`,
+    String.raw`\b(?:louee?|habitee?|squattee?)s?\b`,
+    String.raw`\blocataires?\s+(?:(?:est|sont)\s+)?${NOW}*en\s+place\b`,
+    String.raw`\by\s+(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent))(?:nt)?\b`,
+    String.raw`\boccup(?:ent|er)\s+${NOW}*les\s+lieux\b`,
+    String.raw`\b(?:vit|vivent|vivre)\s+${NOW}*dans\b`,
+    // Le point de « OCC. PAR » finit une phrase au découpage.
+    String.raw`\bocc(?:\.|\s+par\b)`,
+    String.raw`\bdonnee?s?\s+en\s+location\b`,
+    String.raw`\blocations?\s+en\s+cours\b`,
+    String.raw`\b${LEASE}\s+(?:(?:a|ont)\s+ete\s+)?consentis?\b`,
+    String.raw`\bresidence\s+principale\s+(?:du|de\s+la|des)\s+(?:debit|saisi|partie\s+saisie|propriet)`,
+  ].join("|"),
+  "g",
+);
+/** « n'est ni loué ni occupé », « non loué » : la source et le texte disent la même chose. */
+const PLAINLY_DENIED =
+  /\b(?:ne|n)\s+(?:est|sont)\s+(?:(?:pas|ni)\s+(?:(?:actuellement|encore|louee?s?|occupee?s?|habitee?s?|ni|ou)\s+)*)$|(?<!:\s*)\bnon\s+$|\b(?:aucun|pas\s+de)\s+$/;
+/** Une négation bornée (« pas occupé par son propriétaire », « pas loué meublé ») laisse place à un occupant. */
+const UNBOUNDED = /^\s*(?:$|[.,;!)]|(?:ni|ou|et|a\s+ce\s+jour|actuellement|depuis)\b)/;
+/** « rien n'indique que le bien n'est pas occupé », « nul ne sait si… » : un doute. */
+const UNSURE =
+  /\b(?:que?|qu\s+ils?|ignor\w+|sa(?:it|is|vent|voir|vons)|di(?:t|re|sent)|determin\w+|precis\w+|verifi\w+|demand\w+|confirm\w+|etabli\w*|indiqu\w+)\b/;
+/** « si l'immeuble est loué, … » : l'hypothèse porte sur le mot, dans sa propre proposition. */
+const HYPOTHESIS = new RegExp(
+  String.raw`\b(?:si|s\s+ils?|lorsqu\w*|(?:en|au|le)\s+${IN_CASE}|tant\s+qu\w*)\b[^,:]*$`,
+);
+/** Une occupation dite finie : « le locataire a quitté les lieux », « n'est plus occupé ». */
+const ENDED =
+  /\b(?:(?:a|ont|ayant)\s+(?:quitte|libere|restitue|rendu)|(?:est|sont)\s+partie?s?|(?:ne|n)\s+(?:est|sont)\s+plus|ancien(?:ne)?s?|anciennement|precedemment|autrefois|jadis|par\s+le\s+passe)\b/;
+/** Une autre part de l'immeuble ou ses alentours : « le local du rez-de-chaussée », « résidence habitée ». */
+const ELSEWHERE =
+  /\bdu\s+(?:rez\s+de\s+chaussee|rez-de-chaussee|rdc)\b|\b(?:residence|copropriete|quartier|secteur|zone)\s+$/;
+
+/** « … si la copropriété l'autorise Loué 600 € », « occupé par le débiteur » : le constat se lit sans son sujet. */
+const isDetailed = (mention: string): boolean => mention.search(PRESENT_FACT) === 0;
+
+/**
+ * Filet de sécurité : vrai si la phrase écrit un mot d'occupation du bien que la lecture n'a pas retenu. Quand le
+ * texte ne dit pas lui-même le bien libre, ce mot suffit à ne pas afficher « Libre » sur la foi de la source.
+ * Une clause générale, une hypothèse ou une négation nette ne disent rien d'un occupant.
+ */
+function mentionsOccupation(sentence: string): boolean {
+  if (ENDED.test(sentence)) return false;
+  const described = withoutGeneralClauses(sentence);
+  for (const match of described.matchAll(MENTION)) {
+    const end = match.index + match[0].length;
+    const before = described.slice(Math.max(0, match.index - CONTEXT), match.index);
+    const after = described.slice(end, end + CONTEXT);
+    const explained =
+      !UNSURE.test(before) &&
+      ((HYPOTHESIS.test(before) && !isDetailed(described.slice(match.index, end + CONTEXT))) ||
+        (PLAINLY_DENIED.test(before) && UNBOUNDED.test(after)));
+    if (
+      !explained &&
+      !OTHER_PROPERTY.test(before) &&
+      !ELSEWHERE.test(before) &&
+      !isOver(before, after)
+    )
+      return true;
+  }
+  return false;
+}
+
+const isPresence = (before: string, after: string): boolean =>
+  !NOT_OCCUPANT.test(before) && !NOT_THIS_PRESENCE.test(after) && !isRule(before, after);
+
+/** Lit un texte phrase par phrase, puis proposition par proposition. */
+export function readOccupancy(value: string): OccupancyReading {
+  const text = normalizeText(value);
+  const leaseDoubt = LEASE_DOUBT.test(text);
+  // « ; » sépare deux propositions d'une même énumération (« Le studio est vacant ; l'autre est loué »).
+  let list = 0;
+  const sentences = splitLines(value).map((raw) => {
+    const sentence = normalizeText(raw);
+    const read = {
+      list,
+      doubt: SENTENCE_DOUBT.test(sentence),
+      clauses: clausesOf(sentence),
+      freeText: "",
+      mentioned: mentionsOccupation(sentence),
+    };
+    if (read.clauses.some((clause) => clause.mentionsFree)) read.freeText = sentence;
+    if (!sentence.endsWith(";")) list += 1;
+    return read;
+  });
+  const freeClauses = sentences.flatMap(({ clauses }) => clauses.filter(({ free }) => free));
+  const isFree = freeClauses.length > 0;
+  // « Vendu libre après expulsion des occupants » : dès que le texte parle d'un bien libre, un mot isolé
+  // ne suffit plus, la phrase doit parler du bien.
+  const strict = sentences.some((sentence) => sentence.freeText);
+  const promised = freeClauses.every((clause) => clause.promised);
+  const freeText = sentences.map((sentence) => sentence.freeText).join(" ");
+  const freeLists = new Set(sentences.filter((s) => s.freeText).map((s) => s.list));
+
+  let rented = LEASE_ONLY.test(text);
+  let wasRented = false;
+  let leaseSignal = rented;
+  let occupied = false;
+  let withoutLease = false;
+  let evictionSignal = false;
+  let reported = !isFree && sentences.some(({ mentioned }) => mentioned);
+  for (const { list, doubt, clauses } of sentences) {
+    clauses.forEach(({ notFree, freeDenied, rest }, index) => {
+      if (freeDenied) reported = true;
+      if (!OCCUPANT_TOPIC.test(rest) && !notFree) return;
+      // Le sujet peut être dans la proposition qui précède : « l'appartement, situé au 2e, loué ».
+      const previous = index ? `${clauses[index - 1].rest.slice(-CONTEXT)}, ` : "";
+      const constates = (before: string, after: string) => {
+        if (
+          strict &&
+          !(
+            (promised || !WAS.test(before)) &&
+            isAboutSale(previous + before, after, freeLists.has(list), freeText)
+          )
+        )
+          return false;
+        if (isOver(before, after)) return false;
+        if (isRule(before, after)) return false;
+        if (!REPORTED_BEFORE.test(before)) return true;
+        if (PROJECT_BEFORE.test(previous + before)) return false;
+        reported = true;
+        return false;
+      };
+
+      const leased = states(rest, strict ? RENTED_CONTRADICTIONS : RENTED_PATTERNS, constates);
+      if (leased) leaseSignal = true;
+      // Un doute retient « Loué », pas un occupant déclaré : « se déclarant occupante ; bail non
+      // produit » reste un indice « occupé ».
+      if (leased && (doubt || leaseDoubt)) reported = true;
+      else if (leased) {
+        if (WAS.test(rest)) wasRented = true;
+        else rented = true;
+      }
+
+      if (
+        notFree ||
+        states(rest, PRESENCE_PATTERNS, (before, after) => isPresence(previous + before, after)) ||
+        states(rest, strict ? OCCUPIED_CONTRADICTIONS : OCCUPIED_PATTERNS, constates)
+      ) {
+        occupied = true;
+        if (OCCUPIED_WITHOUT_LEASE.test(rest)) withoutLease = true;
+      }
+      if (!evictionSignal) evictionSignal = states(rest, EVICTION_PATTERNS);
+    });
+  }
+
+  // « Était loué ; désormais occupé sans droit ni titre » : l'état présent l'emporte.
+  if (wasRented && !occupied) rented = true;
+
+  const statuses: OccupancyReading["statuses"] = [];
+  if (isFree) statuses.push("free");
+  if (rented) statuses.push("rented");
+  // « occupé par un locataire » est un seul constat ; un occupant sans bail en est un second.
+  if (occupied && (!rented || withoutLease)) statuses.push("occupied");
+  if (!statuses.length && (reported || leaseDoubt || sentences.some(({ doubt }) => doubt)))
+    statuses.push("to_confirm");
+  return { statuses, leaseSignal, evictionSignal, reported, withoutLease };
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { buildOccupancyAnalysis } from "@/lib/occupation-analysis";
+import type { AuctionSale } from "@/lib/types";
 
 describe("occupation analysis", () => {
   const cleanSale = {
@@ -424,5 +425,502 @@ describe("occupation analysis", () => {
 
     expect(analysis.status).toBe("to_confirm");
     expect(analysis.evidence.map((item) => item.source)).not.toContain("Notes de risques");
+  });
+
+  // Une phrase type de la collecte sur le thème « occupation » parle de bail et de locataire quel que soit
+  // le bien : elle ne prouve rien. Seuls le libellé, la preuve et les extraits du risque sont lus.
+  const COLLECTED_OCCUPATION_RISK = {
+    risk_type: "occupation",
+    risk_label: "Occupation",
+    evidence: null,
+    evidence_json: {
+      reasoning:
+        "La mention décrit une occupation, un bail, un locataire ou une occupation sans droit. Source analysée : PV descriptif / commissaire de justice.",
+      why_it_matters: "Peut retarder la jouissance, la revente ou la relocation.",
+      next_action: "Confirmer le titre d'occupation, le bail, le loyer et le délai de libération.",
+    },
+    occurrences: [],
+  } as unknown as NonNullable<AuctionSale["risks"]>[number];
+
+  it.each([
+    ["squatted", "occupied"],
+    ["owner_occupied", "occupied"],
+    ["occupied", "occupied"],
+    ["vacant", "free"],
+    ["unknown", "to_confirm"],
+    ["rented", "rented"],
+  ])("ne tire aucun bail de l'explication type d'un risque : %s", (occupancy_status, status) => {
+    const analysis = buildOccupancyAnalysis({
+      ...cleanSale,
+      occupancy_status,
+      risks: [COLLECTED_OCCUPATION_RISK],
+    });
+    expect(analysis).toMatchObject({
+      status,
+      hasLeaseSignal: status === "rented",
+      hasEvictionSignal: false,
+    });
+    expect(analysis.sources).toEqual(["Champ occupation"]);
+  });
+
+  // Un mot ne transforme jamais un squat ou un propriétaire occupant en bien loué ou libre : une vraie
+  // contradiction s'affiche « Signaux contradictoires », une phrase sans constat ne change rien.
+  it.each([
+    ["squatted", "Le bien est loué suivant bail du 3 mars 2021.", "conflicting"],
+    ["squatted", "Appartement libre.", "conflicting"],
+    ["squatted", "Occupé sans droit ni titre par l'ancien locataire.", "occupied"],
+    ["squatted", "Appartement pouvant être loué 650 € par mois.", "occupied"],
+    ["owner_occupied", "Locataire en place.", "conflicting"],
+    ["owner_occupied", "Bien vendu libre.", "conflicting"],
+    ["owner_occupied", "Le bien n'est pas loué.", "occupied"],
+    ["owner_occupied", "Éventuel locataire : se renseigner.", "occupied"],
+    // un occupant sans précision peut être un locataire
+    ["occupied", "Le bien est loué suivant bail du 3 mars 2021.", "rented"],
+    ["rented", "Le bien est occupé par le débiteur.", "conflicting"],
+    ["vacant", "Les lieux ne sont pas libres.", "conflicting"],
+    // un occupant rapporté sans être constaté suffit à ne plus afficher « Libre »
+    ["vacant", "Le bien semble occupé par le débiteur.", "to_confirm"],
+    [
+      "vacant",
+      "L'adjudicataire fera son affaire personnelle de l'expulsion de tout occupant.",
+      "free",
+    ],
+  ])("confronte le statut « %s » et « %s » : %s", (occupancy_status, description, status) => {
+    expect(buildOccupancyAnalysis({ ...cleanSale, occupancy_status, description }).status).toBe(
+      status,
+    );
+  });
+
+  it.each([
+    // « non compris » n'exclut que ce qui l'est de la vente
+    ["Appartement loué 540 € par mois, charges non comprises.", "rented", "conflicting"],
+    ["Local loué 850 € par mois, TVA non comprise.", "rented", "conflicting"],
+    ["Le locataire en place verse 540 €, eau non comprise.", "rented", "conflicting"],
+    ["Maison occupée par le débiteur, dépendances non comprises.", "occupied", "conflicting"],
+    ["Bien occupé par Mme X, hors vente du mobilier.", "occupied", "conflicting"],
+    ["Bien occupé par Mme X (mobilier non compris dans la vente).", "occupied", "conflicting"],
+    ["Appartement libre de toute occupation, meubles non compris.", "free", "free"],
+    ["Les lots 5 et 6, non compris dans la vente, sont loués.", "to_confirm", "to_confirm"],
+    // une clause générale s'arrête devant un constat
+    [
+      "L'adjudicataire fera son affaire personnelle de l'occupation du bien actuellement occupé par le débiteur.",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire de l'expulsion des occupants, le débiteur occupant toujours les lieux.",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "L'acquéreur fera son affaire personnelle du bail en cours consenti à la société X.",
+      "rented",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire du locataire en place, M. X, titulaire d'un bail du 3 mars 2018.",
+      "rented",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire de l'occupation du bien, lequel est occupé par Madame X.",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire de l'occupation : le bien est occupé par le débiteur.",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire de l'occupation des lieux (bien occupé par le débiteur).",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire de l'occupation, sachant que la maison est occupée par le débiteur.",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "L'acquéreur poursuivra l'expulsion si, au jour de la vente, le bien est occupé par un tiers.",
+      "to_confirm",
+      "free",
+    ],
+    // une annexe énumérée avec le logement n'est pas le sujet de « libre »
+    ["APPARTEMENT T3 AVEC CAVE ET GARAGE LIBRE DE TOUTE OCCUPATION.", "free", "free"],
+    ["Appartement et garage libres de toute occupation.", "free", "free"],
+    ["T3 + CAVE + PARKING - LIBRE D'OCCUPATION.", "free", "free"],
+    ["Appartement 3 pièces\nCave et parking\nLibre de toute occupation", "free", "free"],
+    ["L'appartement est loué, le parking est libre de toute occupation.", "rented", "conflicting"],
+    // une hypothèse ou une règle ne cite aucun occupant
+    [
+      "Dans le cas où les lieux ne sont pas libres, l'adjudicataire procédera à l'expulsion.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "Au cas où les lieux ne sont pas libres, l'adjudicataire en fera son affaire.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "Pour le cas où le bien n'est pas libre, l'adjudicataire en fera son affaire.",
+      "to_confirm",
+      "free",
+    ],
+    ["Tant que le bien n'est pas libre, aucune indemnité n'est due.", "to_confirm", "free"],
+    [
+      "Aucun recours ne sera admis au motif que les lieux ne sont pas libres.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "Le débiteur saisi qui demeure dans les lieux est redevable d'une indemnité d'occupation.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "Le saisi qui se maintient dans les lieux est redevable d'une indemnité d'occupation.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "Le débiteur qui occupe les lieux perd tout droit à compter de l'adjudication.",
+      "to_confirm",
+      "to_confirm",
+    ],
+    // dans une annonce en liste, une ligne ne porte pas sur les autres
+    [
+      "Appartement 2 pièces loué 450 € par mois\nUne question sur la vente ?",
+      "rented",
+      "conflicting",
+    ],
+    ["Maison\nMobilier non compris\nLouée 850 €", "rented", "conflicting"],
+    ["LE BIEN DEVRA ETRE RENDU\nLIBRE DE TOUTE OCCUPATION", "to_confirm", "free"],
+    // « libre après » un événement accompli
+    [
+      "Appartement libre de toute occupation après l'expulsion réalisée le 3 mars 2025.",
+      "free",
+      "free",
+    ],
+    ["Appartement libre de toute occupation après le départ du locataire en 2023.", "free", "free"],
+    ["Appartement libre de toute occupation après le décès de la propriétaire.", "free", "free"],
+    [
+      "Appartement libre de toute occupation après libération par le débiteur.",
+      "to_confirm",
+      "free",
+    ],
+    // un autre bien, un projet ou une location finie
+    ["Bien libre. Le gardien occupe le logement du rez-de-chaussée.", "free", "free"],
+    ["Bien libre. Le vendeur, qui habite la maison voisine, assurera les visites.", "free", "free"],
+    ["Bien libre de toute occupation. La maison a été louée 700 € jusqu'en 2023.", "free", "free"],
+    ["Bien libre de toute occupation. Appartement facilement loué 700 €.", "free", "free"],
+    [
+      "Bien libre de toute occupation. Une fois rénové, l'appartement serait loué 700 €.",
+      "free",
+      "free",
+    ],
+    [
+      "Si vous recherchez un investissement, cet appartement loué 620 € est fait pour vous.",
+      "rented",
+      "conflicting",
+    ],
+    // « libre » nié, partiel, à venir ou démenti
+    [
+      "Immeuble libre de toute occupation sauf le RDC occupé par M. X.",
+      "conflicting",
+      "conflicting",
+    ],
+    ["Le studio est libre au 1er mars, actuellement loué 400 €.", "rented", "conflicting"],
+    [
+      "Bien libre selon le vendeur. Mme X s'y maintient sans droit ni titre.",
+      "conflicting",
+      "conflicting",
+    ],
+    [
+      "Bien libre de toute occupation. Un locataire est dans les lieux depuis 2019.",
+      "conflicting",
+      "conflicting",
+    ],
+    ["Taxe d'habitation sur les logements vacants.", "to_confirm", "free"],
+    // filet : un mot d'occupation non retenu interdit « Libre » sur la foi de la source
+    ["Le bien est-il occupé ?", "to_confirm", "to_confirm"],
+    [
+      "Si l'immeuble est loué, l'adjudicataire sera subrogé dans les droits du bailleur.",
+      "to_confirm",
+      "free",
+    ],
+    ["Les maisons sont louées.", "to_confirm", "to_confirm"],
+    ["Vendu avec locataires en place.", "to_confirm", "to_confirm"],
+    ["Le bien a été squatté il y a deux ans.", "to_confirm", "to_confirm"],
+    ["Nul ne sait si le débiteur y demeure.", "to_confirm", "to_confirm"],
+    [
+      "Si l'immeuble est loué, l'adjudicataire fera son affaire du bail en cours.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "L'adjudicataire fera son affaire de toute occupation, des lieux loués ou occupés.",
+      "to_confirm",
+      "free",
+    ],
+    [
+      "Combles à aménager si la copropriété l'autorise Loué 600 € par mois",
+      "to_confirm",
+      "to_confirm",
+    ],
+    ["Les pièces ne disent pas si le bien est occupé.", "to_confirm", "to_confirm"],
+    ["Appartement donné en location à Mme X.", "to_confirm", "to_confirm"],
+    ["Le logement fait l'objet d'une location en cours.", "to_confirm", "to_confirm"],
+    ["Un bail a été consenti à M. X.", "to_confirm", "to_confirm"],
+    ["Mme X nous a indiqué occuper les lieux.", "to_confirm", "to_confirm"],
+    [
+      "Dans cette maison vit une famille ; M. X et ses enfants vivent dans deux pièces.",
+      "to_confirm",
+      "to_confirm",
+    ],
+    ["APPT T3. OCC. PAR LE PROPRIETAIRE.", "to_confirm", "to_confirm"],
+    ["L'appartement constitue la résidence principale du débiteur.", "to_confirm", "to_confirm"],
+    [
+      "Appartement libre de tout locataire. Résidence principale du débiteur.",
+      "to_confirm",
+      "to_confirm",
+    ],
+    // une négation nette dit la même chose que la source ; bornée, elle laisse place à un occupant
+    ["Le bien n'est ni loué ni occupé.", "to_confirm", "free"],
+    ["Le bien n'est pas occupé.", "to_confirm", "free"],
+    ["Appartement non loué.", "to_confirm", "free"],
+    ["Le bien n'est pas occupé par son propriétaire.", "to_confirm", "to_confirm"],
+    ["Le bien n'est pas loué meublé.", "to_confirm", "to_confirm"],
+    ["Rien n'indique que le bien n'est pas occupé.", "to_confirm", "to_confirm"],
+    // ni une occupation finie, ni un autre bien, ni la distribution des pièces
+    ["Le locataire a quitté les lieux.", "to_confirm", "free"],
+    ["Le bien n'est plus occupé.", "to_confirm", "free"],
+    ["La maison voisine est louée.", "to_confirm", "free"],
+    ["Le commerce du rez-de-chaussée, au pied des immeubles, reste ouvert.", "to_confirm", "free"],
+    ["Sous-sol occupé par un garage.", "to_confirm", "free"],
+    // « le tout » désigne l'ensemble vendu
+    ["Appartement et cave, le tout occupé.", "occupied", "conflicting"],
+    ["Un immeuble à usage mixte, le tout loué.", "rented", "conflicting"],
+    // une mise à prix sans enchères n'est pas une hypothèse sur l'occupation
+    [
+      "Baisse de mise à prix en cas de carence d'enchères, bien occupé par le débiteur.",
+      "occupied",
+      "conflicting",
+    ],
+    [
+      "Baisse de mise à prix en cas de désertion d'enchères, appartement libre de toute occupation.",
+      "free",
+      "free",
+    ],
+    // « non » finit le champ qui le porte
+    ["Parking : non\nLoué 450 €", "rented", "conflicting"],
+    ["Parking : non Loué 450 €", "rented", "conflicting"],
+    ["Ascenseur : non\nLibre de toute occupation", "free", "free"],
+    ["Ascenseur : non Libre de toute occupation", "free", "free"],
+    // une ligne longue suivie d'une majuscule est complète
+    [
+      "Appartement de 62 m² à rénover, pouvant être divisé avec accord de la copropriété\nLoué 600 €",
+      "rented",
+      "conflicting",
+    ],
+    [
+      "L'adjudicataire fera son affaire du départ du débiteur qui occupe les lieux.",
+      "occupied",
+      "conflicting",
+    ],
+    ["Appartement libre de toute occupation d'après le constat.", "free", "free"],
+    // « libre » n'est pas démenti par une location passée ou niée
+    ["Appartement libre de toute occupation. Il a été loué par le passé.", "free", "free"],
+    ["Appartement libre de toute occupation. Il a longtemps été loué.", "free", "free"],
+    ["Appartement libre de toute occupation. Il a été occupé pendant dix ans.", "free", "free"],
+    ["Appartement libre de toute occupation. Il n'est loué à personne.", "free", "free"],
+  ])("lit « %s » : %s, et %s si la source dit le bien vacant", (description, status, vacant) => {
+    const read = (occupancy_status: string) =>
+      buildOccupancyAnalysis({ ...cleanSale, occupancy_status, description }).status;
+    expect(read("unknown")).toBe(status);
+    expect(read("vacant")).toBe(vacant);
+  });
+
+  it.each([
+    "Tous les lots sont loués.",
+    "La maison est habitée.",
+    "Loué, loyer non communiqué.",
+    "Libre de toute occupation : non",
+  ])("ne dit jamais « Libre » sur « %s », même si la source dit le bien vacant", (description) => {
+    const sale = { ...cleanSale, occupancy_status: "vacant", description };
+    expect(buildOccupancyAnalysis(sale).status).toBe("to_confirm");
+  });
+
+  it("montre les deux indices d'une contradiction lue dans un même texte", () => {
+    const analysis = buildOccupancyAnalysis({
+      ...cleanSale,
+      occupancy_status: "unknown",
+      description: "Maison occupée par le propriétaire. Studio loué.",
+    });
+    expect(analysis.status).toBe("conflicting");
+    expect(analysis.evidence.map((item) => item.status)).toEqual([
+      "to_confirm",
+      "rented",
+      "occupied",
+    ]);
+  });
+
+  it("lit un long texte sans ponctuation en temps raisonnable", () => {
+    for (const word of ["loue ", "occupe ", "bien libre ", "voisin loue ", "a. ", "libre, "]) {
+      const description = word.repeat(Math.ceil(40_000 / word.length));
+      const start = performance.now();
+      buildOccupancyAnalysis({ ...cleanSale, occupancy_status: "unknown", description });
+      // Moins de 100 ms mesurés ; la marge évite un échec sur une machine chargée.
+      expect(performance.now() - start, word).toBeLessThan(500);
+    }
+  });
+
+  it("n'annonce aucun délai de libération sur la foi d'une clause générale", () => {
+    const analysis = buildOccupancyAnalysis({
+      ...cleanSale,
+      occupancy_status: "vacant",
+      description:
+        "Appartement libre. L'adjudicataire fera son affaire personnelle de l'expulsion de tout occupant.",
+    });
+    expect(analysis).toMatchObject({ status: "free", hasEvictionSignal: false });
+  });
+
+  // Statut inconnu, texte seul. Chaque règle a ses phrases : ce qui est nié, supposé ou général n'est pas
+  // un constat ; ce qui est affirmé reste lu ; deux lots donnent deux constats.
+  it.each([
+    // « libre » nié : le bien est occupé, sans que l'on sache par qui
+    ["Les lieux ne sont pas libres de toute occupation.", "occupied"],
+    ["Les lieux ne sont pas libres.", "occupied"],
+    ["Le bien n'est pas libre d'occupation.", "occupied"],
+    ["Le bien ne sera pas libre de toute occupation au jour de la vente.", "occupied"],
+    ["Bien non libre.", "occupied"],
+    ["Le bien n'est pas inoccupé.", "occupied"],
+    ["L'appartement est occupé et ne sera libre qu'après expulsion.", "occupied"],
+    // location ou occupant niés : rien n'est dit du reste
+    ["Aucun locataire, aucun bail en cours.", "to_confirm"],
+    ["Le bien n'est pas loué.", "to_confirm"],
+    ["Maison non louée.", "to_confirm"],
+    ["Le logement n'est ni loué ni occupé.", "to_confirm"],
+    ["Il n'y a pas de locataire.", "to_confirm"],
+    ["Sans locataire ni occupant.", "to_confirm"],
+    ["Absence d'occupant constatée par le commissaire de justice.", "to_confirm"],
+    ["Aucun occupant n'a été rencontré.", "to_confirm"],
+    ["Le bien n'est plus occupé depuis 2023.", "to_confirm"],
+    ["Le locataire a quitté les lieux en mars 2024.", "to_confirm"],
+    ["Le bien n'est pas loué. Il est occupé par le débiteur.", "occupied"],
+    ["Il est occupé par le débiteur, qui n'est pas locataire.", "occupied"],
+    // possibilité
+    ["Appartement pouvant être loué 650 € par mois.", "to_confirm"],
+    ["Le bien peut être loué meublé.", "to_confirm"],
+    ["Studio destiné à être loué.", "to_confirm"],
+    ["Le bien peut être loué ; loyer de 700 € envisageable.", "to_confirm"],
+    ["Le bien serait loué.", "to_confirm"],
+    // clause générale
+    ["L'adjudicataire fera son affaire personnelle de l'expulsion de tout occupant.", "to_confirm"],
+    ["En cas d'occupation, l'expulsion de l'occupant sera à sa charge.", "to_confirm"],
+    ["Il sera subrogé dans les droits du locataire, le cas échéant.", "to_confirm"],
+    ["Expulsion des occupants éventuels aux frais de l'acquéreur.", "to_confirm"],
+    ["Si le bien est loué, l'adjudicataire supportera le bail.", "to_confirm"],
+    ["L'immeuble sera vendu libre ou occupé, sans garantie.", "to_confirm"],
+    ["Le vendeur ne garantit pas que le bien soit libre de toute occupation.", "to_confirm"],
+    ["État des risques pour l'information des acquéreurs et des locataires.", "to_confirm"],
+    ["Le bien est-il loué ?", "to_confirm"],
+    // plusieurs lots, plusieurs phrases
+    ["Lot 1 : appartement loué. Lot 2 : appartement libre.", "conflicting"],
+    ["Immeuble : logement vacant au 2e étage, trois logements occupés.", "conflicting"],
+    ["Un local commercial loué et un appartement vide.", "conflicting"],
+    ["Maison occupée par le propriétaire ; studio loué.", "conflicting"],
+    ["Appartement libre. Parking loué 80 € par mois.", "free"],
+    ["Appartement libre. Les charges récupérables sont dues par le locataire.", "free"],
+    // constats clairs
+    ["Libre de toute location et occupation.", "free"],
+    ["Occupé par le débiteur.", "occupied"],
+    ["Occupé sans droit ni titre.", "occupied"],
+    ["Logement squatté depuis plusieurs mois.", "occupied"],
+    ["Lors de la visite du 03.03.2025, le logement était occupé par M. Martin.", "occupied"],
+    ["Loué suivant bail du 3 mars 2021, loyer mensuel 650 €.", "rented"],
+    ["Loué à M. Durand depuis 2019, loyer de 1.200 € par mois.", "rented"],
+    ["Appartement non meublé loué 500 €.", "rented"],
+    ["Appartement loué, l'adjudicataire fera son affaire personnelle du bail en cours.", "rented"],
+    // distribution du bien, équipement : pas un occupant
+    ["Le rez-de-chaussée est occupé par une cuisine et un séjour.", "to_confirm"],
+    ["L'étage est occupé par trois grandes chambres et un dressing.", "to_confirm"],
+    ["Maison murée, porte anti-squat.", "to_confirm"],
+    // autre chose que le bien vendu : le reste de l'immeuble, le quartier, un lot hors vente
+    ["Surface habitée : 85 m²", "to_confirm"],
+    ["Copropriété de 24 lots principalement occupés par leurs propriétaires.", "to_confirm"],
+    ["Nature des parties : privatives occupées", "to_confirm"],
+    ["Prix au m² des biens loués dans le quartier : 12 €", "to_confirm"],
+    ["Les lots 5 et 6, non compris dans la vente, sont loués.", "to_confirm"],
+    // un bien libre le reste quand la phrase voisine parle d'autre chose
+    [
+      "Appartement libre de toute occupation. Le rez-de-chaussée de l'immeuble est occupé par une banque.",
+      "free",
+    ],
+    [
+      "Appartement vendu libre. Le local commercial du rez-de-chaussée est loué à une boulangerie.",
+      "free",
+    ],
+    [
+      "Copropriété : 85 % des lots occupés par leurs propriétaires. Bien vendu libre de toute occupation.",
+      "free",
+    ],
+    ["Libre de toute occupation. Le rez-de-chaussée est occupé par un grand séjour.", "free"],
+    ["Bien libre de toute occupation. Surface habitée : 85 m².", "free"],
+    ["Bien libre de toute occupation. Les occupants ont restitué les clés le 4 mai 2024.", "free"],
+    ["Bien libre de toute occupation. Il était loué 650 € par mois jusqu'en 2023.", "free"],
+    ["Appartement libre de tout occupant avec cave et parking loué.", "free"],
+    // il ne l'est plus quand elle parle de lui
+    ["Le logement est vendu libre ; il est occupé par le débiteur.", "conflicting"],
+    ["Lot 1 : studio libre. Lot 2 : locataire en place.", "conflicting"],
+    ["Le studio est vacant ; les deux autres logements sont loués.", "conflicting"],
+    [
+      "Lors de notre visite, les lieux étaient occupés par Madame X. Le bien sera vendu libre de toute occupation.",
+      "conflicting",
+    ],
+    ["Bien libre de toute occupation. Le saisi y réside toujours.", "conflicting"],
+    // « libre de tout bail » dit l'absence de bail, pas l'absence d'occupant
+    ["Libre de tout bail.", "to_confirm"],
+    ["Bien libre de tout locataire, le propriétaire y réside.", "occupied"],
+    ["Bien libre de tout locataire ; Monsieur X, débiteur, y demeure.", "occupied"],
+    ["Le bien est libre de tout bail. La partie saisie y réside avec sa famille.", "occupied"],
+    ["Libre de toute location ; le débiteur se maintient dans les lieux.", "occupied"],
+    ["Les lieux sont libres de toute location mais occupés par le saisi.", "occupied"],
+    // « libre » promis, dû, supposé ou d'autre chose que le bien
+    ["Le saisi devra rendre les lieux libres de toute occupation.", "to_confirm"],
+    ["Le vendeur s'engage à délivrer le bien libre de toute occupation.", "to_confirm"],
+    [
+      "Dès que le bien sera libre de toute occupation, l'adjudicataire entrera en jouissance.",
+      "to_confirm",
+    ],
+    ["Le bien est présumé libre de toute occupation.", "to_confirm"],
+    ["La maison paraît inoccupée.", "to_confirm"],
+    ["Aucune garantie n'est donnée que le bien est libre de toute occupation.", "to_confirm"],
+    ["Le bien sera libre au 1er janvier.", "to_confirm"],
+    ["Deux emplacements de stationnement, un libre.", "to_confirm"],
+    ["Une façade sur rue, trois libres", "to_confirm"],
+    // entrée en jouissance
+    [
+      "a) Si l'immeuble est libre de location et d'occupation, à l'expiration du délai de surenchère.",
+      "to_confirm",
+    ],
+    [
+      "c) Si l'immeuble est loué partiellement, pour les parties libres selon le paragraphe a et pour les parties louées selon le paragraphe b.",
+      "to_confirm",
+    ],
+    [
+      "L'adjudicataire fera son affaire personnelle de la situation locative, le bien étant loué 600 € par mois.",
+      "rented",
+    ],
+    // tableau mis à plat : « non » et « sans » sont la valeur du champ qui précède
+    ["Ascenseur : non Loué : oui", "rented"],
+    ["Parking : sans Locataire : M. X", "rented"],
+    ["Bail en cours : non", "to_confirm"],
+  ])("lit « %s » comme %s", (description, status) => {
+    expect(
+      buildOccupancyAnalysis({ ...cleanSale, occupancy_status: "unknown", description }).status,
+    ).toBe(status);
   });
 });

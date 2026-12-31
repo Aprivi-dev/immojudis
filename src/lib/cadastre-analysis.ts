@@ -252,7 +252,7 @@ function textCandidatesFromSale(sale: AuctionSale): TextCandidate[] {
   }
 
   for (const risk of sale.risks ?? []) {
-    for (const text of riskTexts(risk, { excerptsOnly: true, matchedTerms: true })) {
+    for (const text of riskTexts(risk, { matchedTerms: true })) {
       addCandidate(candidates, text, "Preuves de risques", "inferred");
     }
   }

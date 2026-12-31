@@ -494,7 +494,7 @@ function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
     sourceFields: ({ path, value }) => WORKS_KEY.test(path) || hasRenovationText(value),
     documents: sale.documents_rich,
     risks: sale.risks,
-    riskOptions: { withType: true, excerptsOnly: true },
+    riskOptions: { withType: true },
   }).filter((candidate) => hasRenovationText(candidate.text));
 }
 

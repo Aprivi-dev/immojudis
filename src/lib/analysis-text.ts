@@ -33,6 +33,16 @@ export function normalizeText(value: string): string {
     .toLowerCase();
 }
 
+/**
+ * Phrases d'un texte brut. Un simple retour à la ligne au milieu d'une phrase (PDF) ne la coupe pas, ni le
+ * point d'une abréviation (« M. », « Me. »), ni celui d'un montant ou d'une date (« 1.200 », « 03.03.2021 »).
+ */
+export function splitSentences(text: string): string[] {
+  return text.split(
+    /(?<=[.;!?])(?<!(?<!\p{L})(?:MM?|Mme|Mlle|Mr|Me|art|env)\.)\s+|\n\s*\n|\n(?=\s*[-•*\p{Lu}])/u,
+  );
+}
+
 export function excerpt(value: string, maxLength = 180): string {
   const text = value.replace(/\s+/g, " ").trim();
   return text.length > maxLength ? `${text.slice(0, maxLength - 3).trim()}...` : text;
