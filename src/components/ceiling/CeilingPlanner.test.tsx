@@ -414,18 +414,18 @@ describe("CeilingPlanner headline", () => {
 });
 
 describe("CeilingPlanner readability", () => {
-  it("uses one wording for the maximal total cost", () => {
+  it("uses one wording for the maximal total budget", () => {
     const { container } = renderPlanner({ choices: { works: { key: "devis", amount: 400_000 } } });
-    expect(container.textContent).not.toContain("coût total acceptable");
-    expect(container.textContent).toContain("coût total maximal");
+    expect(container.textContent).not.toMatch(/coût total (?:acceptable|maximal)/i);
+    expect(container.textContent).toContain("Vous dépassez votre budget total maximal de ");
   });
 
-  it("calls the capped total cost the same way in the calculation steps", () => {
+  it("calls the maximal budget the same way in the calculation steps", () => {
     renderPlanner();
 
-    expect(screen.getByText("Coût total maximal")).toBeTruthy();
+    expect(screen.getByText("Budget total maximal")).toBeTruthy();
     expect(
-      screen.getByText(/sous votre coût total maximal|dépassez votre coût total maximal/),
+      screen.getByText(/sous votre budget total maximal|dépassez votre budget total maximal/),
     ).toBeTruthy();
   });
 
@@ -697,6 +697,20 @@ describe("CeilingPlanner : ventes notariales", () => {
     cleanup();
     // Les honoraires lus dans l'annonce : plus de pastille.
     renderNotarial(onlineSale, NOTARY_ONLINE_FEE_REGIME);
+    expect(screen.queryByText("Frais estimés, à confirmer")).toBeNull();
+  });
+
+  it("n'appelle pas « frais » la garantie estimée", () => {
+    renderNotarial(
+      {
+        ...onlineSale,
+        sale_conditions: { procedure: "notarial_auction" },
+        starting_price_eur: 100_000,
+      } as never,
+      NOTARY_AUCTION_FEE_REGIME,
+    );
+    const badge = screen.getByText("Montants estimés, à confirmer");
+    expect(badge.parentElement?.textContent).toContain("garantie à déposer");
     expect(screen.queryByText("Frais estimés, à confirmer")).toBeNull();
   });
 

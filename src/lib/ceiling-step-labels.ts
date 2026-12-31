@@ -7,7 +7,11 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 export const VALUE_STEP_LABEL = "Valeur estimée du bien";
 /** Marge des projets « habiter » et « louer » (« revendre » a la sienne, dans le moteur). */
 export const SAFETY_MARGIN_STEP_LABEL = "Marge de sécurité";
-export const BUDGET_STEP_LABEL = "Coût total maximal";
+/**
+ * Le budget dont part le calcul du plafond, pas la somme du plafond et de ses postes : l'enchère est
+ * ensuite arrondie vers le bas, l'addition tombe donc un peu en dessous.
+ */
+export const BUDGET_STEP_LABEL = "Budget total maximal";
 
 /**
  * Libellé de la ligne des frais de chaque régime : le `feesStepLabel` de ses textes

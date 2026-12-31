@@ -49,6 +49,7 @@ const LEGACY_PHRASES: Array<[legacy: string, current: string, producer: string]>
     "neighborhood-analysis.ts",
   ],
   ["Décote du bien loué", "Réduction pour bien loué", "bid-ceiling-engine.ts"],
+  ["Coût total maximal", "Budget total maximal", "ceiling-step-labels.ts"],
 ];
 
 describe("inCurrentWording", () => {

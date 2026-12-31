@@ -101,7 +101,7 @@ describe("shared report of a sale by offers", () => {
         scopeNote: "Hors débours et formalités du notaire.",
         reserveNotice:
           "Le vendeur n’est pas tenu de retenir la meilleure offre ; prix de réserve inconnu.",
-        estimatedFees: ["Honoraires de négociation"],
+        estimatedFeesNote: "Frais estimés, à confirmer : Honoraires de négociation.",
         safetyDiscountPct: 8,
         basisLabel: "Médiane locale",
         ...ceiling,
@@ -139,7 +139,7 @@ describe("shared report of a sale by offers", () => {
       label: undefined,
       scopeNote: null,
       reserveNotice: null,
-      estimatedFees: [],
+      estimatedFeesNote: null,
     });
     expect(html).toContain("Miseàprix");
     expect(html).toContain("Enchèreplafond(simulation)");

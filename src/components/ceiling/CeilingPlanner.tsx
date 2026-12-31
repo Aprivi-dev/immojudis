@@ -29,9 +29,10 @@ import {
   UNPROFITABLE_HEADLINE,
 } from "@/lib/bid-ceiling-gaps";
 import { overrunCostShown } from "@/lib/ceiling-overrun-cost";
+import { BUDGET_STEP_LABEL } from "@/lib/ceiling-step-labels";
 import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
 import { labelsOf, type FeeRegimeLabels } from "@/lib/fee-regime-definitions";
-import { formatPercent, formatPrice } from "@/lib/format";
+import { formatPercent, formatPrice, lowerFirst } from "@/lib/format";
 import { formatNumericInput, parseNumericInput } from "@/lib/parse-numeric-input";
 import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
@@ -696,8 +697,8 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
         className={`mt-4 font-semibold ${evaluation.headroom >= 0 ? "" : "text-danger"}`}
       >
         {evaluation.headroom >= 0
-          ? `Vous restez ${formatPrice(evaluation.headroom)} sous votre coût total maximal.`
-          : `Vous dépassez votre coût total maximal de ${formatPrice(-evaluation.headroom)}.`}
+          ? `Vous restez ${formatPrice(evaluation.headroom)} sous votre ${lowerFirst(BUDGET_STEP_LABEL)}.`
+          : `Vous dépassez votre ${lowerFirst(BUDGET_STEP_LABEL)} de ${formatPrice(-evaluation.headroom)}.`}
         {evaluation.netYieldPct != null
           ? ` ${hypotheses.rent.chargesIncluded ? "Rendement brut estimé, charges comprises" : "Rendement net estimé"} : ${formatPercent(evaluation.netYieldPct, 1)}.`
           : ""}

@@ -10,7 +10,7 @@ import {
 } from "@/lib/report-simulation";
 import { acquisitionCostBasis } from "../ceiling-notes";
 import { reportGuarantee } from "../financing-dossier";
-import { MAX_BUDGET_LABEL, bidRoundingText, ceilingTotal } from "../max-budget";
+import { bidRoundingText, ceilingTotal } from "../max-budget";
 import { reportRentReference } from "../rent-notice";
 import { formatReportPercent, positiveNumber } from "../serialization";
 import { type ReportReading, announcedGuarantee, records, texts } from "./reading";
@@ -30,7 +30,7 @@ function ceilingSteps(ceiling: Record<string, unknown>): CeilingStep[] {
       : [
           {
             key: textValue(key),
-            label: label === BUDGET_STEP_LABEL ? MAX_BUDGET_LABEL : (textValue(label) ?? ""),
+            label: textValue(label) ?? "",
             amount: Math.abs(value),
             kind: textValue(kind),
           },
@@ -223,7 +223,7 @@ const RELEASE_NOTE =
 
 function maxBudgetNote(ceiling: Record<string, unknown>, budget: number): string {
   const rounding = bidRoundingText(ceiling);
-  return `${MAX_BUDGET_LABEL} : ${formatPrice(budget)}.${
+  return `${BUDGET_STEP_LABEL} : ${formatPrice(budget)}.${
     rounding ? ` Les montants de la dernière colonne totalisent un peu moins, car ${rounding}.` : ""
   }`;
 }

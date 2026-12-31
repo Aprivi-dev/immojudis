@@ -1,3 +1,4 @@
+import { BUDGET_STEP_LABEL } from "@/lib/ceiling-step-labels";
 import { dpeSummary, isDpeImpactLevel } from "@/lib/dpe-analysis";
 import { documentReadingLabel } from "@/lib/format/documents";
 import { stringOrNumberValue } from "@/lib/guards";
@@ -61,6 +62,8 @@ const CURRENT_PHRASES: ReadonlyMap<string, string> = new Map([
   ],
   // Plafond : étape d'un bien loué.
   ["Décote du bien loué", "Réduction pour bien loué"],
+  // Plafond : étape du budget de départ.
+  ["Coût total maximal", BUDGET_STEP_LABEL],
   // Services de proximité : action sur les services mentionnés.
   [
     "Vérifier les services mentionnés dans une source POI avant de les utiliser dans la décision.",

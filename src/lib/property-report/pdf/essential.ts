@@ -1,11 +1,11 @@
 import { PROPERTY_TAX_NOT_COUNTED } from "@/lib/bid-ceiling-engine";
 import type { PdfBlock } from "@/lib/block-pdf";
+import { BUDGET_STEP_LABEL } from "@/lib/ceiling-step-labels";
 import { formatPrice, formatStartingPrice, upperFirst } from "@/lib/format";
 import { counted } from "@/lib/format/counted";
 import { asRecord, numberValue, parsedNumberValue, textValue } from "@/lib/guards";
-import { worksNotDeductedNote } from "../ceiling-notes";
+import { estimatedFeesNote, worksNotDeductedNote } from "../ceiling-notes";
 import { reportGuarantee, reportGuaranteeText, reportSaleAddress } from "../financing-dossier";
-import { MAX_BUDGET_LABEL } from "../max-budget";
 import {
   formatRenovationBudgetRange,
   positiveNumber,
@@ -13,7 +13,7 @@ import {
   reportSurfaceLabel,
 } from "../serialization";
 import { CHECKS_TITLE, type ReportCheck } from "./checks";
-import { type ReportReading, announcedGuarantee, part, records } from "./reading";
+import { type ReportReading, announcedGuarantee, part } from "./reading";
 import { lowerWord, notes, pairIf, sentence, withoutClueCount } from "./writing";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 
@@ -48,7 +48,7 @@ export function essentialBlocks(reading: ReportReading, checks: ReportCheck[]): 
           amount: formatStartingPrice(numberValue(sale.startingPrice)),
         },
         ...(maxBudget
-          ? [{ label: `${MAX_BUDGET_LABEL} (simulation)`, amount: formatPrice(maxBudget) }]
+          ? [{ label: `${BUDGET_STEP_LABEL} (simulation)`, amount: formatPrice(maxBudget) }]
           : []),
       ],
       notes: maxBid != null ? ceilingReserves(reading, maxBid) : [missingCeiling(ceiling)],
@@ -149,16 +149,13 @@ export function worksBudget(reading: ReportReading): string | null {
 function ceilingReserves(reading: ReportReading, maxBid: number): string[] {
   const { analysis, ceiling, sale, wording } = reading;
   const startingPrice = numberValue(sale.startingPrice);
-  const estimatedFees = records(ceiling.estimatedFees).flatMap(
-    ({ label }) => textValue(label) ?? [],
-  );
   return [
     textValue(ceiling.reserveNotice),
     startingPrice != null && maxBid < startingPrice ? wording.belowStartSentence : null,
     worksNotDeductedNote(analysis, ceiling),
     ceiling.propertyTaxMissing === true ? PROPERTY_TAX_NOT_COUNTED : null,
     textValue(ceiling.scopeNote),
-    estimatedFees.length ? `Frais estimés, à confirmer : ${estimatedFees.join(", ")}` : null,
+    estimatedFeesNote(ceiling),
   ].flatMap((note) => (note ? sentence(note) : []));
 }
 
