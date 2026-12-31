@@ -1,4 +1,4 @@
--- Une vente annulée rend son déblocage, comme une vente retirée (20270105002400) : déblocage gratuit et achat à
+-- Une vente annulée rend son déblocage, comme une vente retirée (20270105002000) : déblocage gratuit et achat à
 -- l'unité, un seul crédit même annulée puis retirée, aucun après remboursement ; reportée ou adjugée : rien.
 begin;
 
