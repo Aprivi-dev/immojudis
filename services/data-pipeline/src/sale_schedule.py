@@ -159,10 +159,7 @@ def settle(held: Statement, heard: Statement, history: History, *, prevails: boo
     if heard.status == "quarantined":
         return heard.dated_like(held) if prevails else held
     if heard.interrupted:
-        # La source interrompt la date qu'elle donnait déjà ; une autre a depuis annoncé une audience plus tardive.
-        own_day = heard.day is not None and history.previous is not None and history.previous.day == heard.day
-        replaced = own_day and held.day is not None and heard.day < held.day
-        if not held.interrupted and (replaced or _concerns_a_former_hearing(heard, held)):
+        if not held.interrupted and _concerns_a_former_hearing(heard, held):
             return held
         heard = heard.dated_like(history.previous)
         return heard if _interrupts(held, heard, history) else held
