@@ -16,6 +16,8 @@ const securityHeaders = buildSecurityHeaders({
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Types du code livré seulement ; ceux des tests sont contrôlés par `npx tsc --noEmit`.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   distDir: process.env.IMMOJUDIS_NEXT_DIST_DIR?.trim() || ".next",
   experimental: {
     // Synced workspaces can restore conflicting *.sst cache files ("… 2.sst"),

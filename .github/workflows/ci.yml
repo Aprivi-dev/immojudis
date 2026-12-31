@@ -49,6 +49,9 @@ jobs:
         run: npm install --global npm@11.18.0
       - run: npm ci
       - name: Typecheck
+        # Code et tests ensemble : au-delà de la limite de mémoire par défaut de Node (4 Go).
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: npx tsc --noEmit
 
   lint:
