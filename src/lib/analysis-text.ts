@@ -53,6 +53,13 @@ export function matchesAnyPattern(definition: { patterns: RegExp[] }, text: stri
   return definition.patterns.some((pattern) => pattern.test(normalized));
 }
 
+/** Un indice et ce que l'écran montre à la place, posé par `asShown` une fois les doublons écartés. */
+export type FoundItem<T> = T & { shown?: Partial<T> };
+
+export function asShown<T extends object>({ shown, ...item }: FoundItem<T>): T {
+  return { ...item, ...shown } as T;
+}
+
 /** Une preuve par statut, extrait (sans accents ni casse) et provenance : la première est gardée. */
 export function dedupeEvidence<T extends { status: string; excerpt: string; source: string }>(
   evidence: T[],

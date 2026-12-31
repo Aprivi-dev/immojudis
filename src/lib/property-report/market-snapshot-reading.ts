@@ -6,7 +6,8 @@ import {
   NO_MARKET_PRICE_SENTENCE,
   unreliableEstimateReason,
 } from "@/lib/market-estimate-display";
-import { unreliableDeviationCheckpoint } from "@/lib/valuation-audit";
+import { describeMarketGap } from "@/lib/market-gap";
+import { unreliableDeviationCheckpoint, withheldDeviationCheckpoint } from "@/lib/valuation-audit";
 import { DEVIATION_CHECKPOINT_KEY } from "@/lib/valuation-checkpoint-label";
 
 /**
@@ -91,5 +92,35 @@ export function analysisForMarketSnapshot(
           })),
         }
       : {}),
+  };
+}
+
+const WITHHELD_GAP_NOTES = (["occupied", "occupancy_unknown"] as const).map((gapWithheld) =>
+  describeMarketGap({ discountPct: null, gapWithheld }),
+);
+
+/**
+ * L'analyse d'un rapport enregistré dont l'écart au marché est volontairement non indiqué (bien occupé
+ * ou d'occupation inconnue) : le contrôle d'écart de l'audit dit le même motif, sans pourcentage, et
+ * son ancienne action est remplacée aussi dans les actions de l'audit. Le score reste celui enregistré.
+ */
+export function analysisForWithheldGap(analysis: Record<string, unknown>): Record<string, unknown> {
+  const note = asRecord(analysis.opportunity).apparentDiscountNote;
+  if (typeof note !== "string" || !WITHHELD_GAP_NOTES.includes(note)) return analysis;
+  return {
+    ...analysis,
+    ...patched(analysis, "valuationAudit", (audit) => {
+      const checkpoints = Array.isArray(audit.checkpoints) ? audit.checkpoints.map(asRecord) : [];
+      const saved = checkpoints.find(({ key }) => key === DEVIATION_CHECKPOINT_KEY);
+      if (!saved) return audit;
+      const shown = withheldDeviationCheckpoint(saved, note);
+      return {
+        ...audit,
+        checkpoints: checkpoints.map((item) => (item === saved ? shown : item)),
+        nextActions: Array.isArray(audit.nextActions)
+          ? audit.nextActions.map((action) => (action === saved.action ? shown.action : action))
+          : audit.nextActions,
+      };
+    }),
   };
 }

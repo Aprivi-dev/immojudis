@@ -6,6 +6,7 @@ import { numberValue, stringOrNumberValue } from "@/lib/guards";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { GUARANTEE_GAP_CHECK, SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
 import { PDF_PAGE_BREAK } from "@/lib/simple-pdf";
+import { acquisitionCostBasis, ceilingCosts } from "./ceiling-notes";
 import { reportWording } from "./report-wording";
 import { reportSurfaceLabel } from "./serialization";
 
@@ -171,6 +172,11 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     ceiling.available === true && positive(ceiling.maxBid) != null ? ceiling.maxBid : null;
   // Sans mise à prix, les frais ne reposent sur aucun prix : ils ne sont pas annoncés.
   const fees = startingPrice == null ? null : positive(acquisitionCosts.acquisitionFeesTotal);
+  const atCeiling = ceilingBid == null ? null : ceilingCosts(ceiling);
+  const feeFigures = [
+    ...(fees == null ? [] : [`${formatPrice(fees)} ${acquisitionCostBasis(ceiling)}`]),
+    ...(atCeiling ? [atCeiling.fees] : []),
+  ];
   const documents = positive(input.documentsCount);
 
   // Type de vente inconnu ou en conflit entre les sources : aucune règle du tribunal n'est appliquée.
@@ -194,11 +200,10 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     }. Document indicatif d’Immojudis : ni offre de prêt, ni attestation. Seul un avocat peut vous conseiller.`,
     "",
     "Le bien et la vente",
-    `Bien: ${text(input.title)}`,
-    `Localisation: ${location}`,
-    `Type: ${isQualifiedPropertyType(propertyType) ? propertyType : FINANCING_NOT_PROVIDED} ; surface: ${
+    `Bien: ${text(input.title)} ; type: ${isQualifiedPropertyType(propertyType) ? propertyType : FINANCING_NOT_PROVIDED} ; surface: ${
       positive(sale.surface) != null ? text(reportSurfaceLabel(sale)) : FINANCING_NOT_PROVIDED
     }`,
+    `Localisation: ${location}`,
     `Type de vente: ${
       venueUncertain
         ? `${FINANCING_NOT_PROVIDED} (inconnu ou sources en désaccord : garantie et délai à lire dans l’annonce)`
@@ -211,9 +216,12 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     `${typeof ceiling.label === "string" ? ceiling.label : wording.ceilingLabel}: ${euros(ceilingBid)}${
       ceilingBid == null ? "" : " (hypothèses d’Immojudis, pas un budget validé)"
     }`,
-    `Frais estimés hors travaux: ${euros(fees)}${
-      fees == null ? "" : ` (estimation par défaut : ${wording.feesCoverage})`
+    `Frais estimés hors travaux: ${
+      feeFigures.length
+        ? `${feeFigures.join(", ")} (estimation par défaut : ${wording.feesCoverage})`
+        : FINANCING_NOT_PROVIDED
     }`,
+    ...(atCeiling?.total ? [atCeiling.total] : []),
     "",
     wording.guaranteeHeading,
     ...(tribunalRules

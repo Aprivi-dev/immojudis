@@ -300,15 +300,15 @@ describe("valeurs absentes", () => {
   });
 
   it("affiche « non renseigné » pour le type, la surface et le tribunal", () => {
-    expect(valueOf(empty, "Type")).toBe("non renseigné ; surface: non renseigné");
+    expect(valueOf(empty, "Bien")).toMatch(/ ; type: non renseigné ; surface: non renseigné$/);
     expect(valueOf(empty, "Type de vente")).toBe("vente au tribunal ; tribunal: non renseigné");
   });
 
   it("n'écrit pas un type non qualifié, mais garde le libellé enregistré d'un type qualifié", () => {
     const unqualified = dossierLines({ sale: { propertyType: "Bien à qualifier" } });
-    expect(valueOf(unqualified, "Type")).toMatch(/^non renseigné ; /);
+    expect(valueOf(unqualified, "Bien")).toContain(" ; type: non renseigné ; ");
     const house = dossierLines({ sale: { propertyType: "Maison" } });
-    expect(valueOf(house, "Type")).toMatch(/^Maison ; /);
+    expect(valueOf(house, "Bien")).toContain(" ; type: Maison ; ");
   });
 
   it("n'affiche jamais 0 €, NaN ni undefined", () => {
@@ -547,4 +547,70 @@ describe("dans le PDF", () => {
     expect(text).toContain("l\\222adjudication d\\351finitive");
     expect([...text].every((character) => character.charCodeAt(0) < 128)).toBe(true);
   });
+});
+
+describe("chiffres à l'enchère plafond", () => {
+  const step = (key: string, amount: number) => ({ key, label: key, amount, kind: "minus" });
+  const ceilingWith = (steps: unknown[], extra: Record<string, unknown> = {}) => ({
+    available: true,
+    maxBid: 172_000,
+    targetTotalCost: 207_000,
+    steps,
+    ...extra,
+  });
+
+  it("écrit les frais et le coût total enregistrés, et ce que ce coût comprend", () => {
+    const lines = dossierLines({
+      ceiling: ceilingWith([
+        step("release", -6_000),
+        step("carrying", -5_000),
+        step("fees", -24_000),
+      ]),
+    });
+    expect(valueOf(lines, "Frais estimés hors travaux")).toContain(
+      `${formatPrice(14_300)} à la mise à prix, ${formatPrice(24_000)} à l’enchère plafond (estimation`,
+    );
+    expect(valueOf(lines, "Coût total maximal à l’enchère plafond")).toBe(
+      `${formatPrice(207_000)}, frais, libération et portage compris`,
+    );
+  });
+
+  it("ne cite que les étapes présentes, dans les mots d'une vente par offres", () => {
+    const lines = dossierLines({
+      ceiling: ceilingWith([step("works", -20_000), step("fees", -24_000)], {
+        regime: "notary_online",
+      }),
+    });
+    expect(valueOf(lines, "Coût total maximal à l’offre plafond")).toBe(
+      `${formatPrice(207_000)}, frais et travaux compris`,
+    );
+    expect(valueOf(lines, "Frais estimés hors travaux")).toContain(
+      `${formatPrice(14_300)} à la première offre possible, ${formatPrice(24_000)} à l’offre plafond`,
+    );
+  });
+
+  it.each([
+    ["étapes sans clé", ceilingWith([{ label: "Frais", amount: -24_000, kind: "minus" }])],
+    ["sans étape", ceilingWith([])],
+    ["plafond indisponible", ceilingWith([step("fees", -24_000)], { available: false })],
+  ])("n'ajoute rien : %s", (_label, ceiling) => {
+    expect(dossierLines({ ceiling }).join("\n")).not.toMatch(
+      /€ à l’enchère plafond|Coût total maximal/,
+    );
+  });
+
+  it.each(["judicial_seizure", "insolvency", "judicial_partition", undefined])(
+    "la page tient sur 42 lignes avec ces deux chiffres (%s)",
+    (legalFramework) => {
+      const ceiling = ceilingWith(
+        ["works", "contingency", "release", "carrying", "fees"].map((key) => step(key, -5_000)),
+      );
+      const pages = paginatePdfLines(
+        reportToPdfLines(report({ sale: { legalFramework }, ceiling }), plan),
+        REPORT_PDF_HEADINGS,
+      );
+      expect(pages.at(-1)?.[0].text).toBe(FINANCING_DOSSIER_TITLE);
+      expect(pages.at(-1)?.length).toBeLessThanOrEqual(42);
+    },
+  );
 });

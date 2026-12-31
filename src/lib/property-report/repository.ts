@@ -206,10 +206,14 @@ function urbanPlanningSignalRowToAnalysis(
   // Extrait et libellé viennent d'une pièce ou de l'annonce : même filtre des textes que le rapport.
   const shown = (label: string | null) => label && redactDocumentLabel(label, row.document_url);
   const documentLabel = shown(row.document_label);
-  // L'extrait d'une pièce sans texte lu reprend son libellé.
+  // L'extrait d'une pièce sans texte lu reprend son type, qui n'est pas montré, et son libellé.
+  const unread = `${row.document_type} ${row.document_label}`;
   const excerpt =
     row.document_label && documentLabel
-      ? row.excerpt?.replace(row.document_label, () => documentLabel)
+      ? row.excerpt?.replace(
+          row.excerpt === unread ? unread : row.document_label,
+          () => documentLabel,
+        )
       : row.excerpt;
   return {
     signalKey: row.signal_key,

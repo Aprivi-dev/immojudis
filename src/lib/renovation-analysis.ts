@@ -1,8 +1,18 @@
-import { dedupeEvidence, excerpt, normalizeText } from "@/lib/analysis-text";
+import {
+  asShown,
+  dedupeEvidence,
+  excerpt,
+  normalizeText,
+  type FoundItem,
+} from "@/lib/analysis-text";
 import type { AuctionSale } from "@/lib/types";
-import { cleanTextDeep as cleanText, type TextCandidate } from "@/lib/clean-text";
+import { cleanTextDeep as cleanText } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
-import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import {
+  collectSaleTextCandidates,
+  shownCandidate,
+  type SaleTextCandidate,
+} from "@/lib/sale-text-candidates";
 
 type RenovationConditionStatus =
   | "good"
@@ -114,7 +124,7 @@ export function buildRenovationAnalysis({
   surfaceM2: number | null;
 }): RenovationAnalysis {
   const candidates = collectTextCandidates(sale);
-  const evidence = dedupeEvidence(collectEvidence(candidates)).slice(0, 8);
+  const evidence = dedupeEvidence(collectEvidence(candidates)).slice(0, 8).map(asShown);
   const status = resolveStatus(evidence);
   const sources = [...new Set(evidence.map((item) => item.source))].slice(0, 8);
   const priority = priorityForStatus(status);
@@ -141,8 +151,8 @@ export function buildRenovationAnalysis({
   };
 }
 
-function collectEvidence(candidates: TextCandidate[]): RenovationEvidence[] {
-  const evidence: RenovationEvidence[] = [];
+function collectEvidence(candidates: SaleTextCandidate[]): FoundItem<RenovationEvidence>[] {
+  const evidence: FoundItem<RenovationEvidence>[] = [];
   for (const candidate of candidates) {
     const status = detectStatus(candidate.text);
     if (!status) continue;
@@ -151,6 +161,7 @@ function collectEvidence(candidates: TextCandidate[]): RenovationEvidence[] {
       label: statusLabel(status),
       source: candidate.source,
       excerpt: excerpt(candidate.text),
+      shown: shownCandidate(candidate),
     });
   }
   return evidence;
@@ -342,7 +353,7 @@ function limitations(status: RenovationConditionStatus): string[] {
   return items;
 }
 
-function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
+function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
   return collectSaleTextCandidates(sale, {
     descriptions: "each",
     sourceFields: ({ path, value }) => WORKS_KEY.test(path) || hasRenovationText(value),

@@ -436,3 +436,79 @@ describe("findConsignation: the characteristics of the listing", () => {
     ).toMatchObject({ amountEur: 11_000 });
   });
 });
+
+describe("signaux de frais montrés", () => {
+  const signals = (source_blocks: Record<string, unknown>, extra: Partial<AuctionSale> = {}) =>
+    buildAuctionCostAnalysis({
+      sale: {
+        ...EXAMPLE_SALE,
+        source_description: null,
+        description: null,
+        source_blocks,
+        source_blocks_by_source: null,
+        documents_rich: [],
+        risks: [],
+        ...extra,
+      },
+      acquisition: computeAcquisitionCosts({ price: 95_000 }),
+    });
+  const shown = (blocks: Record<string, unknown>, extra?: Partial<AuctionSale>) =>
+    signals(blocks, extra).sourceFeeSignals.map((text) => text.replace(/[\u00a0\u202f]/g, " "));
+
+  it.each([
+    ["consignation", 9_500, "Données source · Garantie : 9 500 €"],
+    ["taxe_fonciere", 1_200, "Données source · Taxe foncière : 1 200 €"],
+    ["frais_acheteur_pct", 5, "Données source · Frais à la charge de l’acheteur : 5 %"],
+    ["surenchere", "OUI", "Données source · Surenchère : oui"],
+    [
+      "frais_prealables",
+      "3 200 € à confirmer",
+      "Données source · Frais préalables : 3 200 € à confirmer",
+    ],
+    [
+      "frais_prealables",
+      "Frais préalables : 3 200 €",
+      "Données source · Frais préalables : 3 200 €",
+    ],
+  ])("dit ce qu'est la valeur du champ %s (%s)", (key, value, text) => {
+    expect(shown({ [key]: value })).toEqual([text]);
+  });
+
+  it("n'écrit pas un nombre dont le champ ne dit pas le sens, sans changer le reste", () => {
+    const blocks = { frais_prealables: "3 200 €", taxe_fonciere_annee: 2025, frais_divers: 480 };
+    expect(shown(blocks)).toEqual(["Données source · Frais préalables : 3 200 €"]);
+    const only = signals({ frais_divers: 480 });
+    expect(only.sourceFeeSignals).toEqual([
+      "Mention de frais ou de paiement à lire dans l’annonce.",
+    ]);
+    expect(only.nextActions).toContain(
+      "Ajouter les frais spécifiques trouvés dans les sources à la simulation de plafond.",
+    );
+  });
+
+  it("nomme la source et la pièce, sans clé de collecte ni type de pièce", () => {
+    expect(
+      shown(
+        {},
+        {
+          source_blocks_by_source: {
+            "licitor:primary": { frais_prealables: "3 200 €" },
+            source_1: { frais_de_vente: "480 €" },
+          },
+          documents_rich: [
+            {
+              url: null,
+              label: "État des frais",
+              type: "conditions_vente",
+              document_type: "conditions_vente",
+            },
+          ] as never,
+        },
+      ),
+    ).toEqual([
+      "Données source Licitor · Frais préalables : 3 200 €",
+      "Données source · Frais de vente : 480 €",
+      "Pièces du dossier · État des frais",
+    ]);
+  });
+});

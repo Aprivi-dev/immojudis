@@ -1,4 +1,6 @@
 import { counted } from "@/lib/format/counted";
+import { knownDocumentTypeLabel, surfaceSourceLabel } from "@/lib/format/documents";
+import { sourceDisplayName } from "@/lib/source-names";
 import {
   formatDate,
   formatPercent,
@@ -30,7 +32,7 @@ import { asJson } from "@/lib/supabase-json";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { estimatedSurfaceLabel, presumedSurfaceNote } from "@/lib/presumed-surface";
-import { savedCheckpointLabel } from "./saved-wording";
+import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
 import { redactReportSnapshot } from "./snapshot-redaction";
 
 export function attachPlan(report: SavedReportRow, plan: PlanEntitlements): SavedPropertyReport {
@@ -178,18 +180,26 @@ export function saleLocation(sale: AuctionSale): string | null {
   return value || null;
 }
 
+/** Un rapport enregistré peut porter un code (« cahier_conditions_vente », « licitor ») comme nom de source. */
+function savedCodeLabel(kind: string, value: string): string {
+  if (!/^[a-z_ ]+$/.test(value)) return value;
+  const code = value.replaceAll(" ", "_");
+  if (kind === "surface_evidence") return surfaceSourceLabel(code);
+  return knownDocumentTypeLabel(code) ?? sourceDisplayName(code) ?? value;
+}
+
 export function normalizeSourceTrace(value: unknown): SourceTraceEntry[] {
   if (!Array.isArray(value)) return [];
   return value
     .map((entry) => {
-      const record = asRecord(entry);
+      const record = asRecord(inCurrentWording(entry));
       const id = stringOrNumberValue(record.id, "");
       const kind = stringOrNumberValue(record.kind, "judicial_listing");
-      const label = stringOrNumberValue(record.label, "");
-      const sourceName = stringOrNumberValue(record.sourceName, "Source");
+      const label = savedCodeLabel(kind, stringOrNumberValue(record.label, ""));
+      const sourceName = savedCodeLabel(kind, stringOrNumberValue(record.sourceName, "Source"));
       const url = stringOrNumberValue(record.url, "");
       const capturedAt = stringOrNumberValue(record.capturedAt, "");
-      const confidenceLabel = stringOrNumberValue(record.confidenceLabel, "A confirmer");
+      const confidenceLabel = stringOrNumberValue(record.confidenceLabel, "À confirmer");
       const detail = stringOrNumberValue(record.detail, "");
       const limitation = stringOrNumberValue(record.limitation, "");
 
@@ -321,8 +331,7 @@ export function normalizeLegalAttentionItems(value: unknown): string[] {
         .filter(Boolean)
         .join(" | ");
     })
-    .filter(Boolean)
-    .slice(0, 10);
+    .filter(Boolean);
 }
 
 export function normalizeUrbanPlanningItems(value: unknown): string[] {
@@ -459,8 +468,7 @@ export function normalizeAudienceChecklistItems(value: unknown): string[] {
         .filter(Boolean)
         .join(" | ");
     })
-    .filter(Boolean)
-    .slice(0, 12);
+    .filter(Boolean);
 }
 
 export function positiveNumber(value: unknown): number | null {
@@ -526,16 +534,19 @@ export function formatReportMarketGap(discountPct: number): string {
   return direction ? `${direction} (base DVF)` : formatReportPercent(discountPct);
 }
 
-export function formatRenovationBudgetRange(range: Record<string, unknown>): string {
+export function formatRenovationBudgetRange(
+  range: Record<string, unknown>,
+  separator = " - ",
+): string {
   const lowEur = numberValue(range.lowEur);
   const highEur = numberValue(range.highEur);
   if (lowEur != null && highEur != null) {
-    return `${formatPrice(lowEur)} - ${formatPrice(highEur)}`;
+    return `${formatPrice(lowEur)}${separator}${formatPrice(highEur)}`;
   }
   const lowPerM2 = numberValue(range.lowPerM2);
   const highPerM2 = numberValue(range.highPerM2);
   if (lowPerM2 != null && highPerM2 != null) {
-    return `${formatPricePerM2(lowPerM2)} - ${formatPricePerM2(highPerM2)}`;
+    return `${formatPricePerM2(lowPerM2)}${separator}${formatPricePerM2(highPerM2)}`;
   }
   return "";
 }

@@ -3,6 +3,7 @@ import type { AuctionSale } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
 import { counted } from "@/lib/format/counted";
 import { describeMarketGap, isSignificantMarketGap } from "@/lib/market-gap";
+import { marketGapWithheldReason } from "@/lib/market-gap-band";
 import {
   aggregateScopeLabel,
   isAggregateFallbackEstimate,
@@ -51,6 +52,13 @@ export function buildValuationAudit({
 }): ValuationAudit {
   if (!marketEstimate) return missingAudit(marketRefusal);
 
+  // Bien occupé ou d'occupation inconnue : l'écart ne se dit pas, comme sur la fiche ; le score, lui,
+  // reste celui du contrôle.
+  const withheldGap = describeMarketGap({
+    discountPct: null,
+    gapWithheld: marketGapWithheldReason(sale.occupancy_status),
+  });
+  const deviation = discountCheckpoint({ sale, surfaceM2, marketEstimate });
   const checkpoints = [
     sampleCheckpoint(marketEstimate),
     qualityCheckpoint(marketEstimate),
@@ -58,7 +66,7 @@ export function buildValuationAudit({
     surfaceCheckpoint({ marketEstimate, surfaceM2 }),
     radiusCheckpoint(marketEstimate),
     outlierCheckpoint(marketEstimate),
-    discountCheckpoint({ sale, surfaceM2, marketEstimate }),
+    withheldGap ? withheldDeviationCheckpoint(deviation, withheldGap) : deviation,
     warningsCheckpoint(marketEstimate),
   ];
   const score = scoreFromCheckpoints(checkpoints);
@@ -390,6 +398,23 @@ export function unreliableDeviationCheckpoint(reason: string): ValuationCheckpoi
     status: "missing",
     detail: `Écart non calculé : ${reason}.`,
     action: "Comparer la mise à prix à des ventes comparables avant de fixer l’enchère plafond.",
+  };
+}
+
+/**
+ * Le contrôle de l'écart quand il est volontairement non indiqué (`reason`, la phrase de
+ * `describeMarketGap`) : le motif, sans pourcentage ni action qui dirait le sens de l'écart. Un écart
+ * qui n'a pas pu être calculé garde sa raison. Repris à la lecture d'un rapport enregistré.
+ */
+export function withheldDeviationCheckpoint<T extends { status?: unknown }>(
+  checkpoint: T,
+  reason: string,
+): T {
+  if (checkpoint.status === "missing") return checkpoint;
+  return {
+    ...checkpoint,
+    detail: reason,
+    action: "Tester le plafond avec frais, travaux, occupation et concurrence d'audience.",
   };
 }
 

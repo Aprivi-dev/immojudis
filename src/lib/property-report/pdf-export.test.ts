@@ -223,6 +223,32 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(text).toMatch(/non renseigné|à compléter|À confirmer/);
   });
 
+  it("n'écrit ni clé technique, ni mot anglais, ni chemin de champ, ni mot sans accent", async () => {
+    const { text, page } = await guaranteeWording();
+    const shown = page.replace(/<[^>]+>/g, "\n");
+    for (const said of [text, shown]) {
+      const flat = said.replace(/https?:\/\/\S+|\S+@\S+/g, "").replace(/\s+/g, " ");
+      expect(flat.match(/\b[a-z]+_[a-z_]+\b/g) ?? []).toEqual([]);
+      expect(flat.match(/\b[a-z]+(?:\[\d+\])?\.[a-z]+(?:\[\d+\])?\b(?=:| )/g) ?? []).toEqual([]);
+      expect(
+        flat.match(
+          /\b(?:neutral|positive|watch|unknown|missing|high|low|medium|demo|pending|extracted|partial|failed|POI|primary|surface_matched|matched|true|false)\b/g,
+        ) ?? [],
+      ).toEqual([]);
+      expect(flat.match(/\b(?:etre|pieces|marche|rattachee|A confirmer)\b/g) ?? []).toEqual([]);
+      expect(flat).not.toMatch(/Données source[^·|]*[·|] \d+ ?(?:$|[-|·])/);
+      expect(flat).not.toMatch(/\b(?:etat|usage|consignation): /);
+    }
+  });
+
+  it("dit que les travaux ne sont pas déduits du plafond, dans le PDF et sur la page partagée", async () => {
+    const { text, page } = await guaranteeWording();
+    const note = "Travaux non déduits de ce montant (budget indicatif : 23 800 € à 54 400 €)";
+    for (const said of [text, page]) {
+      expect(said.replace(/[\s\u202f]+/g, " ")).toContain(note);
+    }
+  });
+
   it("donne la même mise à prix, le même plafond, la même médiane et le même coût que la page partagée", async () => {
     const text = await pdfText((await exportSavedReport()).bytes);
     const page = renderToStaticMarkup(
@@ -246,7 +272,7 @@ describe("export PDF d'un rapport enregistré", () => {
     expect(onPage("Mise à prix")).toBe(startingPrice);
     expect(onPage("Enchère plafond \\(simulation\\)")).toBe(ceiling);
     expect(onPage("Prix/m² médian")).toBe(median);
-    expect(onPage("Coût complet")).toBe(totalCost);
+    expect(onPage("Coût complet à la mise à prix")).toBe(totalCost);
   });
 
   it("appelle « garantie » la somme remise avant d'enchérir, au tribunal : PDF, page et analyses", async () => {

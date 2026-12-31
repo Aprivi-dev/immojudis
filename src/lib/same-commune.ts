@@ -51,30 +51,41 @@ function collectedSpelling(text: string): string {
 }
 
 const CEDEX_NUMBER = new RegExp(`\\bcedex (\\d{1,2})\\b(?!${ORDINAL}\\b)`);
+const LONE_NUMBER = /\(\s*\d{1,2}\s*\)/g;
 const ARRONDISSEMENT = new RegExp(`\\b(?:\\d{1,2}|[ivx]{1,5})${ORDINAL}?\\b`, "g");
 
 /**
  * Les numéros écrits après le nom d'une ville à arrondissements, sans les codes postaux. Le département n'en est
  * pas un quand il est seul entre parenthèses (« Marseille (13) ») ou à côté d'un autre numéro (« Lyon 69 3e ») ; à
- * Marseille, où le 13e existe, seulement en dernier (« Marseille 8e 13 »). Le numéro d'un Cedex compte à défaut d'un
+ * Marseille, où le 13e existe, seulement en dernier (« Marseille 8e 13 »). Un nombre seul entre parenthèses après un
+ * arrondissement déjà écrit n'en est pas un second (« Paris 12e (3) »). Le numéro d'un Cedex compte à défaut d'un
  * autre, et s'il existe : « Marseille Cedex 20 » est la commune entière.
  */
 function writtenArrondissements(label: string, name: string, city: ArrondissementCity): number[] {
   const text = withoutPostalCodes(label)
     .replace(`(${city.department})`, " ")
     .replace(/\bcedex\s*\(/gi, "(");
-  const words = normalizeCommuneName(collectedSpelling(text));
-  const found = words.replace(CEDEX_NUMBER, " ").match(ARRONDISSEMENT) ?? [];
   const mayBeArrondissement = arrondissementPostalCode(city, Number(city.department)) !== null;
-  const numbers = found.filter(
-    (number, index) =>
-      number !== city.department ||
-      found.length === 1 ||
-      (mayBeArrondissement && index < found.length - 1),
-  );
-  const cedex = Number(CEDEX_NUMBER.exec(words)?.[1]);
-  if (!numbers.length) return arrondissementPostalCode(city, cedex) ? [cedex] : [];
-  return numbers.map((number) => arrondissementNumber(`${name} ${number}`) ?? 0);
+  const numbersIn = (part: string) => {
+    const words = normalizeCommuneName(collectedSpelling(part));
+    const found = words.replace(CEDEX_NUMBER, " ").match(ARRONDISSEMENT) ?? [];
+    return found
+      .filter(
+        (number, index) =>
+          number !== city.department ||
+          found.length === 1 ||
+          (mayBeArrondissement && index < found.length - 1),
+      )
+      .map((number) => arrondissementNumber(`${name} ${number}`) ?? 0);
+  };
+  const outsideLoneNumber = numbersIn(text.replace(LONE_NUMBER, " "));
+  if (outsideLoneNumber.some((number) => arrondissementPostalCode(city, number))) {
+    return outsideLoneNumber;
+  }
+  const numbers = numbersIn(text);
+  if (numbers.length) return numbers;
+  const cedex = Number(CEDEX_NUMBER.exec(normalizeCommuneName(collectedSpelling(text)))?.[1]);
+  return arrondissementPostalCode(city, cedex) ? [cedex] : [];
 }
 
 /** Le numéro de l'arrondissement que désigne un code postal ; aucun pour « 75000 » ou une autre ville. */

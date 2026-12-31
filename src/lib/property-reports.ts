@@ -40,7 +40,9 @@ import {
   sanitizeReportSnapshotForPlan,
   urbanPlanningSignalsForDoor,
 } from "./property-report/entitlements";
+import { worksNotDeductedNote } from "./property-report/ceiling-notes";
 import { savedReportForDisplay } from "./property-report/saved-report-reading";
+import { inCurrentWording } from "./property-report/saved-wording";
 import { reportToPdfLines, REPORT_PDF_HEADINGS } from "./property-report/pdf";
 import { reportWording } from "./property-report/report-wording";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
@@ -179,6 +181,8 @@ type PublicSharedCeiling = {
   scopeNote?: string | null;
   /** Mention d'une vente par offres : le vendeur n'est pas tenu de retenir la meilleure offre. */
   reserveNotice?: string | null;
+  /** Travaux non déduits du plafond, avec leur budget indicatif (`worksNotDeductedNote`) ; `null` sinon. */
+  worksNote?: string | null;
   /** Libellés des frais qui viennent d'une valeur par défaut, à confirmer. */
   estimatedFees?: string[];
   /** Ce que la raison d'un plafond indisponible dit (`NO_CEILING_REGIME_REASON`, plafond non rentable). */
@@ -809,7 +813,10 @@ export function buildPropertyReportShare(
  * sont pas rendus par cette page et ne sont donc pas renvoyés (`market_snapshot` est seulement lu,
  * par `savedReportForDisplay`). `ceiling` : le plafond tel que `savedReportForDisplay` le rend.
  */
-function buildPublicSharedCeiling(ceiling: Record<string, unknown>): PublicSharedCeiling {
+function buildPublicSharedCeiling(
+  ceiling: Record<string, unknown>,
+  analysis: Record<string, unknown>,
+): PublicSharedCeiling {
   const personalSimulation = publicReportSimulation(ceiling.personalSimulation);
   const estimatedFees = Array.isArray(ceiling.estimatedFees)
     ? ceiling.estimatedFees.flatMap((fee) => {
@@ -823,6 +830,8 @@ function buildPublicSharedCeiling(ceiling: Record<string, unknown>): PublicShare
     regime: typeof ceiling.regime === "string" ? ceiling.regime : null,
     scopeNote: typeof ceiling.scopeNote === "string" ? ceiling.scopeNote : null,
     reserveNotice: typeof ceiling.reserveNotice === "string" ? ceiling.reserveNotice : null,
+    // La phrase seule : les étapes du plafond portent des montants saisis par le propriétaire.
+    worksNote: worksNotDeductedNote(analysis, ceiling),
     estimatedFees,
     reason: typeof ceiling.reason === "string" ? ceiling.reason : null,
     maxBid: numberValue(ceiling.maxBid),
@@ -885,9 +894,9 @@ export function buildPublicSharedPropertyReport(
     plan: typeof snapshot.plan === "string" ? snapshot.plan : null,
     sale,
     analysis,
-    ceiling: buildPublicSharedCeiling(ceiling),
+    ceiling: buildPublicSharedCeiling(ceiling, analysis),
     sourceTrace: normalizeSourceTrace(traceability.entries),
-    limitations: normalizeStringList(traceability.limitations),
+    limitations: normalizeStringList(inCurrentWording(traceability.limitations)),
     disclaimer: stringOrNumberValue(traceability.complianceNotice, REPORT_COMPLIANCE_NOTICE),
   };
 }

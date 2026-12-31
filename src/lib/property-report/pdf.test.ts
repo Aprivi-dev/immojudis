@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Json } from "@/integrations/supabase/types";
+import { formatPrice } from "@/lib/format";
 import { asRecord } from "@/lib/guards";
+import { describeMarketGap } from "@/lib/market-gap";
 import { createTextPdf } from "../simple-pdf";
 import { buildPlanEntitlements } from "./entitlements";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
@@ -728,7 +730,7 @@ it("dit « non calculé », comme la page partagée, de ce que le modèle n'a pa
       "Échantillon: non calculé",
       "Écart avec le marché: non calculé",
       "Valeur médiane estimée: non calculé",
-      "Frais estimés hors travaux: non calculé",
+      "Frais estimés hors travaux, à la mise à prix: non calculé",
       "Coût complet à la mise à prix: non calculé",
       "Documents: non renseigné",
     ]),
@@ -783,4 +785,96 @@ describe("property report PDF: cadastre and valuation audit", () => {
     expect(lines).toContain("- OK | Échantillon");
     expect(lines).toContain("- Risque | Écart au marché");
   });
+});
+
+describe("travaux non déduits du plafond", () => {
+  const NOTE = `Travaux non déduits de ce montant (budget indicatif : ${formatPrice(23_800)} à ${formatPrice(54_400)})`;
+  const fees = { key: "fees", label: "Frais", amount: -24_000, kind: "minus" };
+  const linesFor = (
+    ceiling: Record<string, unknown>,
+    budgetRange: unknown = { lowEur: 23_800, highEur: 54_400 },
+  ) => {
+    const report = reportWithRentalScenario();
+    report.report_snapshot = {
+      sale: { title: "Appartement test" },
+      analysis: { renovationAnalysis: { budgetRange } },
+    } as Json;
+    report.ceiling_snapshot = { available: true, maxBid: 172_000, ...ceiling } as Json;
+    return reportToPdfLines(report, buildPlanEntitlements("analyse"));
+  };
+
+  it("le dit juste après le plafond, avec le budget indicatif", () => {
+    const lines = linesFor({ steps: [fees], propertyTaxMissing: true });
+    const index = lines.findIndex((line) => line.startsWith("Enchère plafond (simulation):"));
+    expect(lines.slice(index + 1, index + 3)).toEqual(["Taxe foncière non comptée", NOTE]);
+  });
+
+  it.each([
+    ["travaux déduits", { steps: [{ ...fees, key: "works" }, fees] }, undefined],
+    ["étapes sans clé", { steps: [{ label: "Frais", amount: -24_000 }] }, undefined],
+    ["sans étape", {}, undefined],
+    ["plafond indisponible", { available: false, steps: [fees] }, undefined],
+    ["sans budget de travaux", { steps: [fees] }, null],
+  ])("n'écrit rien : %s", (_label, ceiling, budgetRange) => {
+    expect(linesFor(ceiling, budgetRange).join("\n")).not.toContain("Travaux non déduits");
+  });
+});
+
+it("n'imprime pas de ligne pour un score du dossier absent", () => {
+  const report = reportWithRentalScenario();
+  report.report_snapshot = { sale: { title: "Appartement test" }, analysis: {} } as Json;
+  const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+  expect(lines.join("\n")).not.toContain("Score du dossier");
+});
+
+it("imprime tous les points à vérifier et toute la préparation", () => {
+  const report = reportWithRentalScenario();
+  const items = (name: string, count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      label: `${name} n° ${index + 1}`,
+      status: "to_do",
+      priority: "medium",
+    }));
+  report.report_snapshot = {
+    sale: { title: "Appartement test" },
+    analysis: {
+      audienceReadinessAnalysis: { checklist: items("Étape", 14) },
+      legalAttentionAnalysis: { items: items("Point", 12) },
+    },
+  } as Json;
+  const text = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+  expect(text.match(/Étape n° \d+/g)).toHaveLength(14);
+  expect(text.match(/Point n° \d+/g)).toHaveLength(12);
+});
+
+describe("écart au marché volontairement non indiqué, rapport enregistré", () => {
+  it.each(["occupied", "occupancy_unknown"] as const)(
+    "le contrôle d'écart dit le motif, sans pourcentage ni changement de score (%s)",
+    (gapWithheld) => {
+      const note = describeMarketGap({ discountPct: null, gapWithheld });
+      const report = reportWithRentalScenario();
+      report.report_snapshot = {
+        sale: { title: "Appartement test" },
+        analysis: {
+          opportunity: { apparentDiscountPct: null, apparentDiscountNote: note },
+          valuationAudit: {
+            score: 74,
+            checkpoints: [
+              {
+                key: "deviation",
+                status: "risk",
+                detail: "18 % au-dessus de la médiane DVF.",
+                action: "Revoir le scénario : la mise à prix dépasse déjà la médiane DVF.",
+              },
+            ],
+            nextActions: ["Revoir le scénario : la mise à prix dépasse déjà la médiane DVF."],
+          },
+        },
+      } as Json;
+      const text = reportToPdfLines(report, buildPlanEntitlements("analyse")).join("\n");
+      expect(text).toContain(`Risque | Mise à prix vs médiane DVF | ${note}`);
+      expect(text).not.toMatch(/18 %|dépasse déjà/);
+      expect(text).toContain("Score audit: 74/100");
+    },
+  );
 });

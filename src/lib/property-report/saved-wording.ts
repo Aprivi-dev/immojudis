@@ -1,4 +1,8 @@
+import { dpeSummary, isDpeImpactLevel } from "@/lib/dpe-analysis";
+import { documentReadingLabel } from "@/lib/format/documents";
 import { stringOrNumberValue } from "@/lib/guards";
+import { comparableModeLabel, isComparableMode } from "@/lib/market-comparables-analysis";
+import { shownSourceName } from "@/lib/source-field-text";
 import {
   DEVIATION_CHECKPOINT_KEY,
   DEVIATION_CHECKPOINT_LABEL,
@@ -54,7 +58,104 @@ const CURRENT_PHRASES: ReadonlyMap<string, string> = new Map([
   ],
   // Plafond : étape d'un bien loué.
   ["Décote du bien loué", "Réduction pour bien loué"],
+  // Services de proximité : action sur les services mentionnés.
+  [
+    "Vérifier les services mentionnés dans une source POI avant de les utiliser dans la décision.",
+    "Vérifier sur une carte les services mentionnés avant de les utiliser dans la décision.",
+  ],
+  // Sources et limites : phrases enregistrées sans accents.
+  ["A confirmer", "À confirmer"],
+  [
+    "Signal urbanisme, permis ou servitude rattache a la vente.",
+    "Signal urbanisme, permis ou servitude rattaché à la vente.",
+  ],
+  [
+    "Le signal doit etre recoupe avec le PLU, le cahier des conditions et les pieces officielles.",
+    "Le signal doit être recoupé avec le PLU, le cahier des conditions et les pièces officielles.",
+  ],
+  ["Diagnostic energetique rattache a la vente.", "Diagnostic énergétique rattaché à la vente."],
+  [
+    "Le rattachement ADEME doit etre recoupe avec le diagnostic joint au dossier et l'adresse exacte du bien.",
+    "Le rattachement ADEME doit être recoupé avec le diagnostic joint au dossier et l'adresse exacte du bien.",
+  ],
+  [
+    "Parcelle rattachee depuis la localisation geocodee.",
+    "Parcelle rattachée depuis la localisation géocodée.",
+  ],
+  [
+    "Le rattachement par point geocode doit etre recoupe avec le plan cadastral et les pieces officielles.",
+    "Le rattachement par point géocodé doit être recoupé avec le plan cadastral et les pièces officielles.",
+  ],
+  [
+    "La fiche doit etre relue dans sa version officielle avant toute decision.",
+    "La fiche doit être relue dans sa version officielle avant toute décision.",
+  ],
+  ["Source complementaire", "Source complémentaire"],
+  ["Source collectee", "Source collectée"],
+  [
+    "URL rattachee a la meme vente ou a une observation source.",
+    "Adresse rattachée à la même vente ou à une autre publication.",
+  ],
+  [
+    "Les doublons ou observations multiples peuvent diverger et doivent etre recoupes.",
+    "Les doublons ou observations multiples peuvent diverger et doivent être recoupés.",
+  ],
+  [
+    "Une surface erronnee modifie le prix au metre carre, les comparables et l’enchère plafond.",
+    "Une surface erronée modifie le prix au mètre carré, les comparables et l’enchère plafond.",
+  ],
+  [
+    "Le contenu doit etre confronte au document officiel complet et a ses annexes.",
+    "Le contenu doit être confronté au document officiel complet et à ses annexes.",
+  ],
+  [
+    "Ce point d'attention doit etre qualifie et chiffre avec les pieces officielles.",
+    "Ce point d'attention doit être qualifié et chiffré avec les pièces officielles.",
+  ],
+  ["Estimation marche", "Estimation de marché"],
+  ["Comparables de marche", "Comparables de marché"],
+  [
+    "Les references de marche ne captent pas toutes les qualites, defauts, travaux ou contraintes propres au bien.",
+    "Les références de marché ne captent pas toutes les qualités, défauts, travaux ou contraintes propres au bien.",
+  ],
+  [
+    "Les donnees environnementales sont indicatives et ne remplacent pas les diagnostics ni les risques locaux officiels.",
+    "Les données environnementales sont indicatives et ne remplacent pas les diagnostics ni les risques locaux officiels.",
+  ],
+  [
+    "L'estimation marche n'a pas pu etre calculee faute de localisation ou surface exploitable.",
+    "L'estimation de marché n'a pas pu être calculée, faute de localisation ou de surface exploitable.",
+  ],
+  [
+    "L'echantillon de comparables est faible : la fourchette de valeur doit etre consideree comme fragile.",
+    "L'échantillon de comparables est faible : la fourchette de valeur doit être considérée comme fragile.",
+  ],
+  [
+    "La surface retenue n'est pas encore rattachee a une preuve structuree.",
+    "La surface retenue n'est pas encore rattachée à une preuve structurée.",
+  ],
+  [
+    "Aucun risque structure n'est disponible : la revue des pieces reste indispensable.",
+    "Aucun risque structuré n'est disponible : la revue des pièces reste indispensable.",
+  ],
 ]);
+
+/**
+ * Phrases enregistrées avec un code au milieu : seule la phrase entière, avec un code que le code
+ * d'alors écrivait, est reconnue.
+ */
+function currentCodedPhrase(value: string): string | undefined {
+  const dpe = /^DPE ([A-G]) · impact (\w+) · (\d+) indices? diagnostic\.$/.exec(value);
+  if (dpe && isDpeImpactLevel(dpe[2])) return dpeSummary(dpe[1], dpe[2], Number(dpe[3]));
+  const status = /^Statut ([a-z_]+)$/.exec(value);
+  if (status) return documentReadingLabel(status[1]);
+  const market = /^(\d+ comparables?, rayon \d+ m), mode ([a-z_]+)\.$/.exec(value);
+  if (market && isComparableMode(market[2])) {
+    return `${market[1]}, ${comparableModeLabel(market[2]).toLowerCase()}.`;
+  }
+  const source = shownSourceName(value);
+  return source === value ? undefined : source;
+}
 
 /**
  * Comparables actifs (`active-comparables-analysis.ts`) : résumé d'une recherche sans bien retenu,
@@ -79,7 +180,12 @@ function currentNoRetainedSummary(value: string): string | undefined {
  */
 export function inCurrentWording(value: unknown): unknown {
   if (typeof value === "string") {
-    return CURRENT_PHRASES.get(value) ?? currentNoRetainedSummary(value) ?? value;
+    return (
+      CURRENT_PHRASES.get(value) ??
+      currentCodedPhrase(value) ??
+      currentNoRetainedSummary(value) ??
+      value
+    );
   }
   if (Array.isArray(value)) return value.map(inCurrentWording);
   if (value && typeof value === "object") {

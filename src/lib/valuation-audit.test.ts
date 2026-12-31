@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_MARKET_ESTIMATE, EXAMPLE_SALE } from "@/lib/example-sale";
+import { describeMarketGap } from "@/lib/market-gap";
+import { marketGapWithheldReason } from "@/lib/market-gap-band";
 import { buildValuationAudit } from "@/lib/valuation-audit";
 
 describe("valuation audit", () => {
@@ -213,4 +215,35 @@ describe("nombres accordés", () => {
     expect(auditOf(12, 0).summary).toMatch(/· [01] point à surveiller\.$/);
     expect(auditOf(1, 5).summary).toMatch(/· [2-9] points à surveiller\.$/);
   });
+});
+
+describe("écart au marché volontairement non indiqué", () => {
+  const auditFor = (occupancy_status: string | null, starting_price_eur: number) =>
+    buildValuationAudit({
+      sale: { ...EXAMPLE_SALE, occupancy_status, starting_price_eur },
+      surfaceM2: 68,
+      marketEstimate: EXAMPLE_MARKET_ESTIMATE,
+    });
+
+  it.each([
+    ["occupied", 95_000],
+    ["occupied", 230_000],
+    ["occupied", 300_000],
+    [null, 95_000],
+    ["unknown", 10_000],
+  ])(
+    "occupation %s, mise à prix %s : le motif, sans pourcentage, au même score",
+    (status, price) => {
+      const free = auditFor("vacant", price);
+      const withheld = auditFor(status, price);
+      const deviation = withheld.checkpoints.find(({ key }) => key === "deviation");
+      expect(deviation?.detail).toBe(
+        describeMarketGap({ discountPct: null, gapWithheld: marketGapWithheldReason(status) }),
+      );
+      expect(`${deviation?.detail} ${withheld.nextActions.join(" ")}`).not.toMatch(/%|dépasse/);
+      expect(withheld.score).toBe(free.score);
+      expect(withheld.status).toBe(free.status);
+      expect(withheld.riskFlags).toEqual(free.riskFlags);
+    },
+  );
 });

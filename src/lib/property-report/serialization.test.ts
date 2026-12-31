@@ -8,6 +8,7 @@ import {
   attachPlan,
   formatReportPercent,
   normalizeEvidence,
+  normalizeSourceTrace,
   opportunityScoreLabel,
   opportunitySummary,
 } from "./serialization";
@@ -145,4 +146,29 @@ describe("opportunitySummary", () => {
     expect(summary(0)).toBe("score 70/100 · écart avec le marché 0 %");
     expect(summary(null)).toBe("score 70/100");
   });
+});
+
+it("relit en français les sources d'un rapport enregistré avec des codes", () => {
+  const [document, surface, listing] = normalizeSourceTrace([
+    {
+      kind: "judicial_document",
+      label: "Cahier",
+      sourceName: "cahier_conditions_vente",
+      confidenceLabel: "Statut extracted",
+      limitation: "Le contenu doit etre confronte au document officiel complet et a ses annexes.",
+    },
+    { kind: "surface_evidence", label: "Surface retenue", sourceName: "source text" },
+    { kind: "judicial_listing", label: "Annonce de vente", sourceName: "licitor" },
+  ]);
+  expect(document).toMatchObject({
+    label: "Cahier",
+    sourceName: "Cahier des conditions",
+    confidenceLabel: "Texte lu",
+    limitation: "Le contenu doit être confronté au document officiel complet et à ses annexes.",
+  });
+  expect(surface).toMatchObject({
+    sourceName: "Texte de l’annonce",
+    confidenceLabel: "À confirmer",
+  });
+  expect(listing.sourceName).toBe("Licitor");
 });

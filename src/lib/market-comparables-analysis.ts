@@ -167,18 +167,23 @@ function confidenceLabel({
   return "Comparables DVF insuffisants";
 }
 
-function comparableModeLabel(mode: MarketEstimate["comparableMode"]): string {
-  const labels: Record<MarketEstimate["comparableMode"], string> = {
-    surface_matched: "Surfaces comparables",
-    surface_land_matched: "Surfaces bâties et terrains comparables",
-    land_matched: "Terrains comparables",
-    same_type_expanded: "Même type, surfaces élargies",
-    nearby_type_only: "Type proche, surfaces élargies",
-    address_history: "Historique exact d'adresse",
-    geographic_aggregate: "Médiane géographique agrégée",
-    unit_sales: "Ventes unitaires de stationnement",
-  };
-  return labels[mode];
+const COMPARABLE_MODE_LABELS: Record<MarketEstimate["comparableMode"], string> = {
+  surface_matched: "Surfaces comparables",
+  surface_land_matched: "Surfaces bâties et terrains comparables",
+  land_matched: "Terrains comparables",
+  same_type_expanded: "Même type, surfaces élargies",
+  nearby_type_only: "Type proche, surfaces élargies",
+  address_history: "Historique exact d'adresse",
+  geographic_aggregate: "Médiane géographique agrégée",
+  unit_sales: "Ventes unitaires de stationnement",
+};
+
+export function isComparableMode(value: string): value is MarketEstimate["comparableMode"] {
+  return Object.hasOwn(COMPARABLE_MODE_LABELS, value);
+}
+
+export function comparableModeLabel(mode: MarketEstimate["comparableMode"]): string {
+  return COMPARABLE_MODE_LABELS[mode];
 }
 
 function surfaceWindowLabel(estimate: MarketEstimate): string | null {

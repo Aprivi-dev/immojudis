@@ -17,6 +17,7 @@ const rows = [
     excerpt: "pv PV_TESTEUR_Jean.pdf",
     document_url: "https://example.test/pieces/PV_TESTEUR_Jean.pdf",
     document_label: "PV_TESTEUR_Jean.pdf",
+    document_type: "pv",
   },
   {
     signal_key: "zoning_risk",
@@ -59,7 +60,7 @@ describe("getUrbanPlanningSignals", () => {
     expect(pdf.documentLabel).toBe("Cahier des conditions de vente");
     expect(document.documentLabel).toBe("Pièce jointe");
     expect(document.sourceName).toBe("Pièce jointe");
-    expect(document.excerpt).toBe("pv Pièce jointe");
+    expect(document.excerpt).toBe("Pièce jointe");
     expect(document.documentUrl).toBe("https://example.test/pieces/PV_TESTEUR_Jean.pdf");
   });
 });

@@ -22,12 +22,13 @@ import {
   formatStartingPrice,
 } from "@/lib/format";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
-import { describeReportSimulation, isCurrentReportSimulation } from "@/lib/report-simulation";
+import { describeReportSimulation } from "@/lib/report-simulation";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
 import { cn } from "@/lib/utils";
 import { counted } from "@/lib/format/counted";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { LOCKED_ANALYSIS_LABEL } from "@/lib/property-report/entitlements";
+import { acquisitionCostBasis } from "@/lib/property-report/ceiling-notes";
 import { reportIndicativeNotice, reportWording } from "@/lib/property-report/report-wording";
 import { RentSourceNotice } from "@/components/RentSourceNotice";
 import { unreliableEstimateNotes } from "@/lib/property-report/market-snapshot-reading";
@@ -241,6 +242,8 @@ export default async function SharedReportPage({ params }: PageParams) {
   // Vocabulaire du régime du plafond : « mise à prix » et « enchère », ou « première offre possible »
   // et « offre » pour une vente notariale interactive.
   const wording = reportWording(ceiling.regime);
+  const costBasis = acquisitionCostBasis(ceiling);
+  const worksNote = textOrNull(ceiling.worksNote);
   const estimatedFeeLabels = Array.isArray(ceiling.estimatedFees)
     ? ceiling.estimatedFees.filter((fee): fee is string => typeof fee === "string")
     : [];
@@ -285,11 +288,15 @@ export default async function SharedReportPage({ params }: PageParams) {
         </section>
 
         {ceiling.available === true &&
-        (ceiling.reserveNotice || ceiling.scopeNote || estimatedFeeLabels.length > 0) ? (
+        (worksNote ||
+          ceiling.reserveNotice ||
+          ceiling.scopeNote ||
+          estimatedFeeLabels.length > 0) ? (
           <section
             className="border-b border-rule py-6 leading-relaxed"
             aria-label="Réserves sur le plafond"
           >
+            {worksNote ? <p className="mb-2 text-ink-soft last:mb-0">{worksNote}</p> : null}
             {typeof ceiling.reserveNotice === "string" ? (
               <p className="font-semibold">{ceiling.reserveNotice}</p>
             ) : null}
@@ -345,14 +352,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 value={formatReportPercent(ceiling.safetyDiscountPct)}
               />
               <SharedMetric label="Base retenue" value={textOrNull(ceiling.basisLabel)} />
-              <SharedMetric
-                label={
-                  isCurrentReportSimulation(ceiling.personalSimulation)
-                    ? `Coût complet à la ${wording.referencePriceLower}`
-                    : "Coût complet au prix simulé"
-                }
-                value={totalCost}
-              />
+              <SharedMetric label={`Coût complet ${costBasis}`} value={totalCost} />
             </SharedMetrics>
           </ReportSection>
         ) : null}
@@ -376,9 +376,12 @@ export default async function SharedReportPage({ params }: PageParams) {
         {hasYieldFacts ? (
           <ReportSection title="Coût et rendement">
             <SharedMetrics>
-              <SharedMetric label="Frais estimés" value={estimatedFees} />
+              <SharedMetric label={`Frais estimés, ${costBasis}`} value={estimatedFees} />
               {/* Avec un scénario personnel, le coût complet est déjà donné avec lui. */}
-              <SharedMetric label="Coût complet" value={personalSimulation ? null : totalCost} />
+              <SharedMetric
+                label={`Coût complet ${costBasis}`}
+                value={personalSimulation ? null : totalCost}
+              />
               <SharedMetric
                 label={
                   rentReference
@@ -472,7 +475,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 value={visitCount ? counted(visitCount, "mention") : null}
               />
             </SharedMetrics>
-            <SharedList items={audienceChecklistItems} limit={8} />
+            <SharedList items={audienceChecklistItems} />
             <SharedList items={audienceReadinessActions} limit={4} muted />
           </ReportSection>
         ) : null}
@@ -684,7 +687,7 @@ export default async function SharedReportPage({ params }: PageParams) {
             />
             {/* Un rapport ancien n'a que les points, sans leur détail. */}
             {legalAttentionItems.length ? (
-              <SharedList items={legalAttentionItems} limit={6} />
+              <SharedList items={legalAttentionItems} />
             ) : (
               <SharedList items={legalAttentionPoints} />
             )}

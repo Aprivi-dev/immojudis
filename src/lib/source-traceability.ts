@@ -1,5 +1,13 @@
 import { collectSaleDocuments } from "@/lib/sale-documents";
+import { formatDate } from "@/lib/format";
 import { counted } from "@/lib/format/counted";
+import {
+  documentReadingLabel,
+  knownDocumentTypeLabel,
+  surfaceSourceLabel,
+} from "@/lib/format/documents";
+import { comparableModeLabel } from "@/lib/market-comparables-analysis";
+import { sourceDisplayName } from "@/lib/source-names";
 import type { EnvironmentalContext } from "@/lib/environmental-context";
 import type { MarketEstimate } from "@/lib/market.server";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
@@ -109,7 +117,7 @@ function procedureEntries(sale: AuctionSale): SourceTraceEntry[] {
       id: stableId("sale-procedure", source.url, source.label, String(index)),
       kind: "sale_procedure",
       label: cleanText(source.label) ?? `Source de procédure ${index + 1}`,
-      sourceName: cleanText(source.source_name) ?? "Vérification Immojudis",
+      sourceName: listingSourceName(cleanText(source.source_name) ?? "Vérification Immojudis"),
       url: cleanText(source.url),
       capturedAt: cleanText(source.checked_at) ?? procedure.verifiedAt,
       confidenceLabel: saleVerificationLabel(procedure.verificationStatus),
@@ -148,11 +156,11 @@ function urbanPlanningEntries(signals: StructuredUrbanPlanningSignal[]): SourceT
             ? `${Math.round(signal.confidence * 100)}%`
             : "À confirmer",
         detail: truncate(
-          detail || "Signal urbanisme, permis ou servitude rattache a la vente.",
+          detail || "Signal urbanisme, permis ou servitude rattaché à la vente.",
           260,
         ),
         limitation:
-          "Le signal doit etre recoupe avec le PLU, le cahier des conditions et les pieces officielles.",
+          "Le signal doit être recoupé avec le PLU, le cahier des conditions et les pièces officielles.",
       };
     });
 }
@@ -163,7 +171,7 @@ function dpeEntries(diagnostics: StructuredDpeDiagnostic[]): SourceTraceEntry[] 
       diagnostic.diagnosticNumber ? `DPE ${diagnostic.diagnosticNumber}` : null,
       diagnostic.dpeClass ? `classe ${diagnostic.dpeClass}` : null,
       diagnostic.gesClass ? `GES ${diagnostic.gesClass}` : null,
-      diagnostic.establishedAt ? `etabli le ${diagnostic.establishedAt}` : null,
+      diagnostic.establishedAt ? `établi le ${formatDate(diagnostic.establishedAt)}` : null,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -179,9 +187,9 @@ function dpeEntries(diagnostics: StructuredDpeDiagnostic[]): SourceTraceEntry[] 
         typeof diagnostic.confidence === "number"
           ? `${Math.round(diagnostic.confidence * 100)}%`
           : "À confirmer",
-      detail: detail || "Diagnostic energetique rattache a la vente.",
+      detail: detail || "Diagnostic énergétique rattaché à la vente.",
       limitation:
-        "Le rattachement ADEME doit etre recoupe avec le diagnostic joint au dossier et l'adresse exacte du bien.",
+        "Le rattachement ADEME doit être recoupé avec le diagnostic joint au dossier et l'adresse exacte du bien.",
     };
   });
 }
@@ -193,7 +201,7 @@ function cadastreEntries(parcels: StructuredCadastralParcel[]): SourceTraceEntry
       parcel.section && parcel.parcelNumber
         ? `section ${parcel.section} n° ${parcel.parcelNumber}`
         : null,
-      parcel.surfaceM2 ? `contenance ${Math.round(parcel.surfaceM2)} m2` : null,
+      parcel.surfaceM2 ? `contenance ${Math.round(parcel.surfaceM2)} m²` : null,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -209,15 +217,16 @@ function cadastreEntries(parcels: StructuredCadastralParcel[]): SourceTraceEntry
         typeof parcel.confidence === "number"
           ? `${Math.round(parcel.confidence * 100)}%`
           : "À confirmer",
-      detail: reference || "Parcelle rattachee depuis la localisation geocodee.",
+      detail: reference || "Parcelle rattachée depuis la localisation géocodée.",
       limitation:
-        "Le rattachement par point geocode doit etre recoupe avec le plan cadastral et les pieces officielles.",
+        "Le rattachement par point géocodé doit être recoupé avec le plan cadastral et les pièces officielles.",
     };
   });
 }
 
 function listingEntries(sale: AuctionSale): SourceTraceEntry[] {
-  const sourceName = cleanText(sale.source_name) ?? cleanText(sale.primary_source) ?? "Annonce";
+  const primarySource = cleanText(sale.primary_source);
+  const sourceName = cleanText(sale.source_name) ?? primarySource ?? "Annonce";
   const primaryUrl = cleanText(sale.source_url);
   const capturedAt = sourceCapturedAt(sale);
   const entries: SourceTraceEntry[] = [];
@@ -227,12 +236,14 @@ function listingEntries(sale: AuctionSale): SourceTraceEntry[] {
       id: stableId("listing", primaryUrl ?? sourceName),
       kind: "judicial_listing",
       label: "Annonce de vente",
-      sourceName,
+      sourceName: listingSourceName(sourceName),
       url: primaryUrl,
       capturedAt,
       confidenceLabel: "Source primaire",
-      detail: cleanText(sale.primary_source) ?? "Fiche issue de la source de vente collectée.",
-      limitation: "La fiche doit etre relue dans sa version officielle avant toute decision.",
+      detail: primarySource
+        ? listingSourceName(primarySource)
+        : "Fiche issue de la source de vente collectée.",
+      limitation: "La fiche doit être relue dans sa version officielle avant toute décision.",
     });
   }
 
@@ -241,18 +252,23 @@ function listingEntries(sale: AuctionSale): SourceTraceEntry[] {
     entries.push({
       id: stableId("listing-extra", url),
       kind: "judicial_listing",
-      label: "Source complementaire",
-      sourceName,
+      label: "Source complémentaire",
+      sourceName: listingSourceName(sourceName),
       url,
       capturedAt,
-      confidenceLabel: "Source collectee",
-      detail: "URL rattachee a la meme vente ou a une observation source.",
+      confidenceLabel: "Source collectée",
+      detail: "Adresse rattachée à la même vente ou à une autre publication.",
       limitation:
-        "Les doublons ou observations multiples peuvent diverger et doivent etre recoupes.",
+        "Les doublons ou observations multiples peuvent diverger et doivent être recoupés.",
     });
   }
 
   return entries;
+}
+
+/** Le nom d'une source de ventes connue ; un autre nom est déjà écrit pour être lu. */
+function listingSourceName(name: string): string {
+  return sourceDisplayName(name) ?? name;
 }
 
 function surfaceEntries(sale: AuctionSale): SourceTraceEntry[] {
@@ -268,13 +284,13 @@ function surfaceEntries(sale: AuctionSale): SourceTraceEntry[] {
       id: stableId("surface", sale.id, evidence),
       kind: "surface_evidence",
       label: "Surface retenue",
-      sourceName: cleanText(sale.surface_source)?.replaceAll("_", " ") ?? "Pièce du dossier",
+      sourceName: surfaceSourceLabel(cleanText(sale.surface_source)),
       url: cleanText(sale.source_url),
       capturedAt: sourceCapturedAt(sale),
       confidenceLabel: confidence,
       detail: truncate(evidence, 260),
       limitation:
-        "Une surface erronnee modifie le prix au metre carre, les comparables et l’enchère plafond.",
+        "Une surface erronée modifie le prix au mètre carré, les comparables et l’enchère plafond.",
     },
   ];
 }
@@ -287,22 +303,27 @@ function documentEntries(documents: SaleDocumentRich[]): SourceTraceEntry[] {
     )
     .map((document, index) => {
       const label =
-        cleanText(document.label) ?? cleanText(document.type) ?? `Document ${index + 1}`;
-      const status = cleanText(document.extraction_status) ?? cleanText(document.download_status);
+        cleanText(document.label) ??
+        knownDocumentTypeLabel(document.type) ??
+        `Document ${index + 1}`;
       return {
         id: stableId("document", document.url, label, String(index)),
         kind: "judicial_document",
         label,
         sourceName:
-          cleanText(document.type) ?? cleanText(document.document_type) ?? "Pièce du dossier",
+          knownDocumentTypeLabel(document.type) ??
+          knownDocumentTypeLabel(document.document_type) ??
+          "Pièce du dossier",
         url: cleanText(document.url),
         capturedAt: null,
-        confidenceLabel: status ? `Statut ${status}` : "Pièce référencée",
+        confidenceLabel: documentReadingLabel(
+          document.extraction_status ?? document.download_status,
+        ),
         detail:
           typeof document.text_chars === "number" && document.text_chars > 0
-            ? `${document.text_chars.toLocaleString("fr-FR")} caracteres extraits`
+            ? `${document.text_chars.toLocaleString("fr-FR")} caractères extraits`
             : "Pièce référencée dans le dossier de vente.",
-        limitation: "Le contenu doit etre confronte au document officiel complet et a ses annexes.",
+        limitation: "Le contenu doit être confronté au document officiel complet et à ses annexes.",
       };
     });
 }
@@ -313,8 +334,7 @@ function riskEntries(risks: SaleRisk[]): SourceTraceEntry[] {
     .slice(0, 5)
     .map((risk, index) => {
       const occurrence = bestRiskOccurrence(risk);
-      const label =
-        cleanText(risk.risk_label) ?? cleanText(risk.risk_type) ?? `Risque ${index + 1}`;
+      const label = cleanText(risk.risk_label) ?? `Risque ${index + 1}`;
       const confidence =
         typeof risk.confidence === "number"
           ? `${Math.round(risk.confidence * 100)}%`
@@ -325,14 +345,14 @@ function riskEntries(risks: SaleRisk[]): SourceTraceEntry[] {
         label,
         sourceName:
           cleanText(occurrence?.document_label) ??
-          cleanText(occurrence?.document_type) ??
+          knownDocumentTypeLabel(occurrence?.document_type) ??
           "Preuve de risque",
         url: cleanText(occurrence?.document_url),
         capturedAt: cleanText(occurrence?.updated_at),
         confidenceLabel: confidence,
         detail: truncate(cleanText(occurrence?.excerpt) ?? cleanText(risk.evidence) ?? "", 260),
         limitation:
-          "Ce point d'attention doit etre qualifie et chiffre avec les pieces officielles.",
+          "Ce point d'attention doit être qualifié et chiffré avec les pièces officielles.",
       };
     });
 }
@@ -343,14 +363,14 @@ function marketEntries(marketEstimate: MarketEstimate | null): SourceTraceEntry[
     {
       id: stableId("market", marketEstimate.source, String(marketEstimate.radiusM)),
       kind: "market_estimate",
-      label: "Estimation marche",
-      sourceName: cleanText(marketEstimate.source) ?? "Comparables de marche",
+      label: "Estimation de marché",
+      sourceName: cleanText(marketEstimate.source) ?? "Comparables de marché",
       url: null,
       capturedAt: null,
       confidenceLabel: cleanText(marketEstimate.qualityLabel) ?? "Qualité à confirmer",
-      detail: `${counted(marketEstimate.sampleSize, "comparable")}, rayon ${marketEstimate.radiusM} m, mode ${marketEstimate.comparableMode}.`,
+      detail: `${counted(marketEstimate.sampleSize, "comparable")}, rayon ${marketEstimate.radiusM} m, ${comparableModeLabel(marketEstimate.comparableMode).toLowerCase()}.`,
       limitation:
-        "Les references de marche ne captent pas toutes les qualites, defauts, travaux ou contraintes propres au bien.",
+        "Les références de marché ne captent pas toutes les qualités, défauts, travaux ou contraintes propres au bien.",
     },
   ];
 }
@@ -370,9 +390,9 @@ function environmentEntries(environmentalContext: EnvironmentalContext | null): 
       url: null,
       capturedAt: null,
       confidenceLabel: environmentalContext.resolvedAddress.source,
-      detail: `${environmentalContext.period.years} annees analysees pour ${environmentalContext.resolvedAddress.label}.`,
+      detail: `${environmentalContext.period.years} années analysées pour ${environmentalContext.resolvedAddress.label}.`,
       limitation:
-        "Les donnees environnementales sont indicatives et ne remplacent pas les diagnostics ni les risques locaux officiels.",
+        "Les données environnementales sont indicatives et ne remplacent pas les diagnostics ni les risques locaux officiels.",
     },
   ];
 }
@@ -392,21 +412,21 @@ function buildLimitations({
     limitations.add(`L'estimation de marché n'est pas calculée : ${marketRefusal}.`);
   } else if (!marketEstimate) {
     limitations.add(
-      "L'estimation marche n'a pas pu etre calculee faute de localisation ou surface exploitable.",
+      "L'estimation de marché n'a pas pu être calculée, faute de localisation ou de surface exploitable.",
     );
   } else if (marketEstimate.sampleSize < 6) {
     limitations.add(
-      "L'echantillon de comparables est faible : la fourchette de valeur doit etre consideree comme fragile.",
+      "L'échantillon de comparables est faible : la fourchette de valeur doit être considérée comme fragile.",
     );
   }
 
   if (!sale.surface_evidence) {
-    limitations.add("La surface retenue n'est pas encore rattachee a une preuve structuree.");
+    limitations.add("La surface retenue n'est pas encore rattachée à une preuve structurée.");
   }
 
   if (!sale.risks?.length) {
     limitations.add(
-      "Aucun risque structure n'est disponible : la revue des pieces reste indispensable.",
+      "Aucun risque structuré n'est disponible : la revue des pièces reste indispensable.",
     );
   }
 

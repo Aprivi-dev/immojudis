@@ -1,9 +1,12 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import type { NearbyServicesAnalysis } from "@/lib/nearby-services";
 import type { AuctionSale } from "@/lib/types";
-import { excerpt, normalizeText } from "@/lib/analysis-text";
-import type { TextCandidate } from "@/lib/clean-text";
-import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import { asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
+import {
+  collectSaleTextCandidates,
+  shownCandidate,
+  type SaleTextCandidate,
+} from "@/lib/sale-text-candidates";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
 import { matchesAnyPattern as matches } from "@/lib/analysis-text";
 import { counted } from "@/lib/format/counted";
@@ -154,7 +157,9 @@ export function buildDemographicAnalysis({
     signalsForDefinition(definition, candidates),
   );
   const proxySignals = buildProxySignals({ marketEstimate, nearbyServices });
-  const signals = dedupeSignals([...sourceSignals, ...proxySignals]).slice(0, 12);
+  const signals = dedupeSignals([...sourceSignals, ...proxySignals])
+    .slice(0, 12)
+    .map(asShown);
   const status = resolveStatus({ sale, sourceSignals, proxySignals });
   const confidence = resolveConfidence({ status, sourceSignals, proxySignals });
   const missingData = missingDataFor(signals);
@@ -180,20 +185,24 @@ export function buildDemographicAnalysis({
 
 function signalsForDefinition(
   definition: SignalDefinition,
-  candidates: TextCandidate[],
-): DemographicSignal[] {
+  candidates: SaleTextCandidate[],
+): FoundItem<DemographicSignal>[] {
   return candidates
     .filter((candidate) => matches(definition, candidate.text))
     .slice(0, 2)
-    .map((candidate, index) => ({
-      key: `${definition.kind}_${index}_${candidate.source}`,
-      kind: definition.kind,
-      label: definition.label,
-      status: "source_signal",
-      source: candidate.source,
-      detail: excerpt(candidate.text),
-      impact: definition.impact,
-    }));
+    .map((candidate, index) => {
+      const { excerpt: detail, source } = shownCandidate(candidate);
+      return {
+        key: `${definition.kind}_${index}_${candidate.source}`,
+        kind: definition.kind,
+        label: definition.label,
+        status: "source_signal",
+        source: candidate.source,
+        detail: excerpt(candidate.text),
+        impact: definition.impact,
+        shown: { detail, source },
+      };
+    });
 }
 
 function buildProxySignals({
@@ -414,7 +423,7 @@ function nextActions({
   return dedupeStrings(actions).slice(0, 6);
 }
 
-function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
+function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
   return collectSaleTextCandidates(sale, {
     descriptions: "one",
     sourceFields: () => true,
@@ -423,7 +432,7 @@ function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
   );
 }
 
-function dedupeSignals(signals: DemographicSignal[]): DemographicSignal[] {
+function dedupeSignals(signals: FoundItem<DemographicSignal>[]): FoundItem<DemographicSignal>[] {
   const seen = new Set<string>();
   return signals.filter((signal) => {
     const key = `${signal.kind}-${signal.status}-${normalizeText(signal.detail)}`;

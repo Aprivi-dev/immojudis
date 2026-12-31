@@ -411,8 +411,8 @@ describe("valeurs absentes du rapport", () => {
       "Rendement brut potentiel",
       "Rendement net estimé",
       "Cashflow mensuel",
-      "Frais estimés",
-      "Coût complet",
+      "Frais estimés, à la mise à prix",
+      "Coût complet à la mise à prix",
       "Documents",
       "Priorité travaux",
       "Urgence",
@@ -805,5 +805,53 @@ describe("confidence and reserves of the shared analyses", () => {
       /Rapport partagé Immojudis, partagé le 1(er)? décembre 2026/,
     );
     expect(await analysisMarkup({})).not.toContain("partagé le");
+  });
+});
+
+describe("plafond, frais et points du rapport partagé", () => {
+  async function shared(analysis: Record<string, unknown>, ceiling: Record<string, unknown>) {
+    mocks.report.mockResolvedValue({
+      title: "Rapport",
+      updatedAt: "2026-12-20",
+      sharedAt: null,
+      sale: { startingPrice: 95_000 },
+      analysis,
+      ceiling,
+      sourceTrace: [],
+      limitations: [],
+    });
+    const html = renderToStaticMarkup(
+      await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
+    );
+    return html
+      .replace(/<[^>]+>/g, "|")
+      .replace(/\|+/g, "|")
+      .replace(/[\u00a0\u202f]/g, " ");
+  }
+
+  it("dit que les travaux ne sont pas déduits et sur quel prix les frais sont estimés", async () => {
+    const text = await shared(
+      {
+        opportunity: { acquisitionCosts: { acquisitionFeesTotal: 15_200, totalCost: 110_200 } },
+      },
+      { available: true, maxBid: 172_000, worksNote: "Travaux non déduits." },
+    );
+    expect(text).toContain("|Travaux non déduits.|");
+    expect(text).toContain("|Frais estimés, à la mise à prix|15 200 €|");
+    expect(text).toContain("|Coût complet à la mise à prix|110 200 €|");
+  });
+
+  it("montre tous les points à vérifier et toute la préparation", async () => {
+    const items = (name: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({ label: `${name} n° ${index + 1}` }));
+    const text = await shared(
+      {
+        audienceReadinessAnalysis: { available: true, checklist: items("Étape", 14) },
+        legalAttentionAnalysis: { available: true, items: items("Point", 12) },
+      },
+      { available: false },
+    );
+    expect(text.match(/Étape n° \d+/g)).toHaveLength(14);
+    expect(text.match(/Point n° \d+/g)).toHaveLength(12);
   });
 });

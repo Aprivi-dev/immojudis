@@ -5,12 +5,14 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { usePartSpy } from "@/components/sale-detail/SaleDetailToc";
 import { focusUnlockPanel, UNLOCK_PANEL_ID } from "@/components/sale-detail/UnlockCallToAction";
 import {
+  readerLeftServedAnchor,
   retargetPendingAnchor,
   revealAnchor,
   type SaleDetailPart,
   type SaleDetailSection,
   sectionForAnchor,
 } from "@/components/sale-detail/sale-detail-anchors";
+import { useHasHydrated } from "@/hooks/use-has-hydrated";
 
 /**
  * Navigation par ancres de la fiche vente : partie lue (sommaire), blocs lourds qu'une ancre fait
@@ -34,7 +36,9 @@ export function useSaleDetailAnchors({
   // Une visite d'ancre (arrivée sur la fiche, `hashchange`, lien interne) mène à l'ancre. Un
   // changement de `budgetTarget` ou de `statisticsAvailable` n'en est pas une : il ne fait que
   // recibler l'ancre encore en attente, sans ramener un lecteur parti lire ailleurs.
-  const anchorVisited = useRef(true);
+  // `served` : l'arrivée sur une page servie, que le lecteur a pu parcourir avant que la fiche réponde.
+  const hydrated = useHasHydrated();
+  const anchorVisit = useRef<"served" | "requested" | null>(hydrated ? "requested" : "served");
   const forceAnchor = (anchor: string) => {
     const section = sectionForAnchor(anchor, statisticsAvailable);
     if (!section) return;
@@ -57,7 +61,7 @@ export function useSaleDetailAnchors({
   }, [budgetTarget, statisticsAvailable]);
   useEffect(() => {
     const visitHash = () => {
-      anchorVisited.current = true;
+      anchorVisit.current = "requested";
       syncWithHash();
     };
     window.addEventListener("hashchange", visitHash);
@@ -67,8 +71,12 @@ export function useSaleDetailAnchors({
   const followAnchor = useEffectEvent(() => {
     const anchor = window.location.hash.slice(1);
     if (!anchor) return;
-    if (!anchorVisited.current) return retargetPendingAnchor(budgetTarget, statisticsAvailable);
-    anchorVisited.current = false;
+    const visit = anchorVisit.current;
+    if (!visit) return retargetPendingAnchor(budgetTarget, statisticsAvailable);
+    anchorVisit.current = null;
+    if (visit === "served" && readerLeftServedAnchor(anchor, budgetTarget, statisticsAvailable)) {
+      return;
+    }
     revealAnchor(anchor, budgetTarget, statisticsAvailable);
   });
   useEffect(() => {
@@ -80,7 +88,7 @@ export function useSaleDetailAnchors({
   const goToAnchor = (anchor: string) => {
     window.history.pushState(null, "", `#${anchor}`);
     forceAnchor(anchor);
-    anchorVisited.current = true;
+    anchorVisit.current = "requested";
     setAnchorSync((current) => current + 1);
   };
 
