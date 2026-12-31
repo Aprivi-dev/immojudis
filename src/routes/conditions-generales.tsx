@@ -49,16 +49,17 @@ export function TermsPage() {
             créés à partir de sa mise en ligne, le {LEGAL_DOCUMENTS.terms.effectiveDate}. Par
             rapport à la version précédente ({PREVIOUS_LEGAL_DOCUMENTS.terms.version}), une vente
             annulée donne les mêmes droits qu’une vente retirée : déblocage rendu (article 2) ou
-            crédit (article 2 bis). L’article sur la fin de l’essai gratuit, sans objet, est retiré,
-            et l’article « Modification des conditions » porte désormais le numéro 13. Ces
-            changements, favorables ou sans effet, valent aussi pour les comptes existants. Les prix
-            des articles 2 bis et 4 s’appliquent aux commandes passées à partir du{" "}
-            {TERMS_PRICES_EFFECTIVE_DATE}. La version précédente est communiquée sur demande à{" "}
-            {legalValue(publisher.contactEmail)}. L’article 2 bis (achat d’une vente à l’unité) ne
-            produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application
-            automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les
-            comptes créés sous la version {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus
-            récente.
+            crédit (article 2 bis). Une mise en avant payante d’un avocat ne donne aucune priorité
+            sur les demandes de mise en relation (article 10). L’article sur la fin de l’essai
+            gratuit, sans objet, est retiré, et l’article « Modification des conditions » porte
+            désormais le numéro 13. Ces changements, favorables ou sans effet, valent aussi pour les
+            comptes existants. Les prix des articles 2 bis et 4 s’appliquent aux commandes passées à
+            partir du {TERMS_PRICES_EFFECTIVE_DATE}. La version précédente est communiquée sur
+            demande à {legalValue(publisher.contactEmail)}. L’article 2 bis (achat d’une vente à
+            l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis.
+            L’application automatique du déblocage à la première fiche ouverte (article 2) ne
+            concerne que les comptes créés sous la version {AUTO_UNLOCK_MIN_TERMS_VERSION} ou une
+            version plus récente.
           </p>
         </header>
 
@@ -363,10 +364,12 @@ export function TermsPage() {
               Dans l’annuaire des avocats, les cabinets qui rémunèrent Immojudis, ou bénéficient
               d’une période d’essai de cette offre de mise en avant, sont affichés en premier dans
               une section distincte, signalés « Publicité · Sponsorisé » ; ils ne sont ni
-              recommandés ni notés. Un encart d’un cabinet d’avocats, signalé de la même façon, peut
-              aussi apparaître dans la liste des ventes pour une zone géographique ; il ne modifie
-              pas l’ordre des annonces et n’est ni une recommandation, ni une notation, ni une
-              garantie de résultat.
+              recommandés ni notés. Cette mise en avant ne donne aucune priorité sur les demandes de
+              mise en relation : une demande va à l’avocat choisi et, sans choix, elle est attribuée
+              à tour de rôle parmi les avocats référencés par Immojudis dans le barreau compétent.
+              Un encart d’un cabinet d’avocats, signalé de la même façon, peut aussi apparaître dans
+              la liste des ventes pour une zone géographique ; il ne modifie pas l’ordre des
+              annonces et n’est ni une recommandation, ni une notation, ni une garantie de résultat.
             </p>
             <p className="mt-3">
               Les annonces proviennent de sources publiques et d’organisateurs de ventes, ou de

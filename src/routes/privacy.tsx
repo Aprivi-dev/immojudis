@@ -733,12 +733,12 @@ export function PrivacyPage({
               énergétique publié.
             </p>
             <p className="mt-3">
-              Mise en relation avec un avocat. Si vous ne choisissez pas d’avocat, Immojudis en
-              désigne un parmi les avocats bénéficiant d’une mise en avant payante (ou en période
-              d’essai de cette offre) du barreau compétent. Cet avocat traite ensuite votre demande
-              sous sa propre responsabilité. Le récapitulatif affiché avant l’envoi vous indique
-              l’avocat destinataire, les données transmises et s’il bénéficie d’une mise en avant
-              payante.
+              Mise en relation avec un avocat. Si vous ne choisissez pas d’avocat, votre demande est
+              attribuée à tour de rôle parmi les avocats référencés par Immojudis dans le barreau
+              compétent ; une mise en avant payante ne donne aucune priorité. Cet avocat traite
+              ensuite votre demande sous sa propre responsabilité. Le récapitulatif affiché avant
+              l’envoi vous indique l’avocat destinataire, les données transmises et s’il bénéficie
+              d’une mise en avant payante.
             </p>
           </PrivacySection>
 
