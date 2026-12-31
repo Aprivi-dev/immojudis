@@ -58,7 +58,7 @@ const BETWEEN =
  * À chercher dans un texte passé par `normalizeText`.
  */
 export function affirmed(pattern: RegExp): RegExp {
-  return new RegExp(`(?<!\\b${DENIAL} (?:${BETWEEN} )*)(?:${pattern.source})`, pattern.flags);
+  return new RegExp(`(?<!\\b${DENIAL} (?:${BETWEEN} ){0,6})(?:${pattern.source})`, pattern.flags);
 }
 
 export function matchesAnyPattern(definition: { patterns: RegExp[] }, text: string): boolean {
