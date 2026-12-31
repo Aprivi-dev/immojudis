@@ -13,6 +13,7 @@ import {
  */
 type ChangedCase = { name: string; input: string; expected: string; absent: string[] };
 type UnchangedCase = { name: string; input: string };
+type FieldCase = { name: string; field: string; value: string; expected: string };
 
 const fixturePath = path.join(
   process.cwd(),
@@ -21,6 +22,7 @@ const fixturePath = path.join(
 const cases = JSON.parse(readFileSync(fixturePath, "utf8")) as {
   changed: ChangedCase[];
   unchanged: UnchangedCase[];
+  fields: FieldCase[];
 };
 
 describe("redactPersonalText : cas partagés avec le filtre Python", () => {
@@ -83,6 +85,8 @@ describe("redactPersonalText : temps linéaire sur de longues suites d'espaces",
     "longue suite de noms reliés par et": `les héritiers de ${"MARTIN et ".repeat(5000)}`,
     "espaces avant une succession": `une${spaces(20000)}succession de MARTIN`,
     "contre répété": `contre${spaces(300)}`.repeat(200),
+    "champ de personne répété": `Locataire :${spaces(300)}`.repeat(200),
+    "longue suite de noms dans un champ": `Locataire : ${"MARTIN / ".repeat(5000)}`,
   };
 
   it.each(Object.entries(texts))("%s", (_name, text) => {
@@ -98,6 +102,21 @@ describe("redactPersonalText : temps linéaire sur de longues suites d'espaces",
     expect(redactPersonalText("Madame X    née le 3 mai 1950 vend.")).toBe("Madame X vend.");
     const long = `Madame X, née le 3 mai 1950${spaces(300)}`.repeat(200);
     expect(redactPersonalText(long)).not.toContain("1950");
+  });
+});
+
+describe("redactPersonalData : valeur lue avec le nom de son champ, cas partagés avec Python", () => {
+  const shapes = (field: string, value: string) => ({
+    key: { [field]: value },
+    list: { [field]: [value] },
+    pair: [[field, value]],
+    object: { items: [{ key: "k", label: field, value, group: "divers" }] },
+  });
+
+  it.each(cases.fields)("$name", ({ field, value, expected }) => {
+    const once = redactPersonalData(shapes(field, value));
+    expect(once).toEqual(shapes(field, expected));
+    expect(redactPersonalData(once)).toEqual(once);
   });
 });
 

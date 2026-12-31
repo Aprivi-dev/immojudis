@@ -1,5 +1,5 @@
 {
-  "_comment": "Cas partagés entre le filtre TypeScript (src/lib/personal-data-filter.ts) et son miroir Python (src/personal_data.py). Exécutés par vitest (src/lib/personal-data-filter.test.ts) ET par pytest (tests/test_personal_data.py). Tous les noms sont fictifs. « changed » : le texte doit être réécrit en « expected ». « unchanged » : le texte doit rester identique (faux positifs à ne jamais toucher). Si le filtre évolue, mettre à jour les DEUX implémentations et ces cas.",
+  "_comment": "Cas partagés entre le filtre TypeScript (src/lib/personal-data-filter.ts) et son miroir Python (src/personal_data.py). Exécutés par vitest (src/lib/personal-data-filter.test.ts) ET par pytest (tests/test_personal_data.py). Tous les noms sont fictifs. « changed » : le texte doit être réécrit en « expected ». « unchanged » : le texte doit rester identique (faux positifs à ne jamais toucher). Si le filtre évolue, mettre à jour les DEUX implémentations et ces cas. « fields » : la valeur d'un champ, lue avec son nom (clé, couple [libellé, valeur] ou objet {label, value}) ; « expected » égal à « value » quand rien n'est à retirer.",
   "changed": [
     {
       "name": "occupant avec bail",
@@ -1470,6 +1470,212 @@
         "TOUR",
         "Paul"
       ]
+    },
+    {
+      "name": "champ en ligne, NOM seul",
+      "input": "Locataire : MARTIN",
+      "expected": "Locataire",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "champ en ligne, Prénom Nom en casse mixte",
+      "input": "Locataire : Paul Martin. Loyer 500 euros.",
+      "expected": "Locataire. Loyer 500 euros.",
+      "absent": [
+        "Paul",
+        "Martin"
+      ]
+    },
+    {
+      "name": "champ en ligne, virgule puis ville",
+      "input": "Propriétaire : Martin Paul, Lyon",
+      "expected": "Propriétaire, Lyon",
+      "absent": [
+        "Martin",
+        "Paul"
+      ]
+    },
+    {
+      "name": "champ en ligne, nom du locataire",
+      "input": "Nom du locataire : Kylian Duvallier",
+      "expected": "Nom du locataire",
+      "absent": [
+        "Kylian",
+        "Duvallier"
+      ]
+    },
+    {
+      "name": "champ en ligne, héritier",
+      "input": "Héritier : MARTIN Paul",
+      "expected": "Héritier",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "champ en ligne, partie saisie",
+      "input": "Vente du 12 mars. Partie saisie : MARTIN et DURAND",
+      "expected": "Vente du 12 mars. Partie saisie",
+      "absent": [
+        "MARTIN",
+        "DURAND"
+      ]
+    },
+    {
+      "name": "champ puis valeur sur la ligne suivante",
+      "input": "Débiteur\nMARTIN Paul\nMise à prix",
+      "expected": "Débiteur\nUn particulier\nMise à prix",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "rubrique suivante gardée après un nom",
+      "input": "Propriétaire : MARTIN Paul Année de construction : 1970",
+      "expected": "Propriétaire Année de construction : 1970",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "rubrique suivante en capitales gardée après un nom",
+      "input": "Locataire : MARTIN Paul CHAUFFAGE : gaz",
+      "expected": "Locataire CHAUFFAGE : gaz",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "montant après Prénom Nom",
+      "input": "Locataire : Pierre Le Goff : 500 €",
+      "expected": "Locataire : 500 €",
+      "absent": [
+        "Pierre",
+        "Goff"
+      ]
+    },
+    {
+      "name": "créancier particulier en ligne",
+      "input": "Créancier : MARTIN Paul",
+      "expected": "Créancier",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "créancier particulier avec civilité et prénom hors liste",
+      "input": "Créancier : M. Kylian DUVALLIER",
+      "expected": "Créancier",
+      "absent": [
+        "Kylian",
+        "DUVALLIER"
+      ]
+    },
+    {
+      "name": "second nom suivi d'une profession",
+      "input": "Vendeur : Paul MARTIN et Eva ROY, notaires",
+      "expected": "Vendeur, notaires",
+      "absent": [
+        "MARTIN",
+        "ROY"
+      ]
+    },
+    {
+      "name": "champ en fin de ligne, la ligne suivante reste",
+      "input": "Débiteur : MARTIN Paul\nDURAND Eva\nAvocat au barreau de Dax",
+      "expected": "Débiteur : Un particulier\nDURAND Eva\nAvocat au barreau de Dax",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "champ en fin de ligne après la naissance",
+      "input": "Débiteur : MARTIN Paul, né le 3 mai 1950 à Lyon\nDURAND Eva\nAvocat au barreau de Dax",
+      "expected": "Débiteur : Un particulier\nDURAND Eva\nAvocat au barreau de Dax",
+      "absent": [
+        "MARTIN",
+        "1950"
+      ]
+    },
+    {
+      "name": "champ en ligne, Locataire(s)",
+      "input": "Locataire(s) : MARTIN Paul",
+      "expected": "Locataire(s)",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "champ en ligne, Débiteur(s) saisi(s)",
+      "input": "Débiteur(s) saisi(s) : MARTIN Paul",
+      "expected": "Débiteur(s) saisi(s)",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "champ en ligne, Occupant(e)",
+      "input": "Occupant(e) : MARTIN Paul",
+      "expected": "Occupant(e)",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "occupé par, deux-points",
+      "input": "Occupé par : MARTIN Paul",
+      "expected": "Occupé par : un occupant",
+      "absent": [
+        "MARTIN",
+        "Paul"
+      ]
+    },
+    {
+      "name": "champ en ligne après un tiret",
+      "input": "Bien occupé - Locataire : Paul Martin",
+      "expected": "Bien occupé - Locataire",
+      "absent": [
+        "Paul",
+        "Martin"
+      ]
+    },
+    {
+      "name": "champ en ligne, personne saisie",
+      "input": "Personne saisie : Paul Martin",
+      "expected": "Personne saisie",
+      "absent": [
+        "Paul",
+        "Martin"
+      ]
+    },
+    {
+      "name": "créancier particulier en casse mixte",
+      "input": "Créancier : Paul Martin",
+      "expected": "Créancier",
+      "absent": [
+        "Paul",
+        "Martin"
+      ]
+    },
+    {
+      "name": "vendeurs en casse mixte",
+      "input": "Vendeur : Paul Martin et Eva Roy",
+      "expected": "Vendeur",
+      "absent": [
+        "Martin",
+        "Roy"
+      ]
     }
   ],
   "unchanged": [
@@ -2032,6 +2238,542 @@
     {
       "name": "Appartement famille Depuis 2019",
       "input": "Appartement famille Depuis 2019."
+    },
+    {
+      "name": "champ : Locataire : bail commercial depuis 2019",
+      "input": "Locataire : bail commercial depuis 2019"
+    },
+    {
+      "name": "champ : Locataire : Bail commercial depuis 2019",
+      "input": "Locataire : Bail commercial depuis 2019"
+    },
+    {
+      "name": "champ : Occupation : libre",
+      "input": "Occupation : libre"
+    },
+    {
+      "name": "champ : Occupant : Néant",
+      "input": "Occupant : Néant"
+    },
+    {
+      "name": "champ : Propriétaire : commune de Lyon",
+      "input": "Propriétaire : commune de Lyon"
+    },
+    {
+      "name": "champ : Propriétaire : Commune de Lyon",
+      "input": "Propriétaire : Commune de Lyon"
+    },
+    {
+      "name": "champ : Propriétaire : SCI Les Tilleuls",
+      "input": "Propriétaire : SCI Les Tilleuls"
+    },
+    {
+      "name": "champ : Vendeur : AGRASC",
+      "input": "Vendeur : AGRASC"
+    },
+    {
+      "name": "champ : Vendeur : Particulier",
+      "input": "Vendeur : Particulier"
+    },
+    {
+      "name": "champ : Créancier : BNP PARIBAS",
+      "input": "Créancier : BNP PARIBAS"
+    },
+    {
+      "name": "champ : Avocat poursuivant : L'AIGLE",
+      "input": "Avocat poursuivant : L'AIGLE"
+    },
+    {
+      "name": "champ : Avocat du vendeur : Martin",
+      "input": "Avocat du vendeur : Martin"
+    },
+    {
+      "name": "champ : Honoraires vendeur : Inclus",
+      "input": "Honoraires vendeur : Inclus"
+    },
+    {
+      "name": "champ : Saisie : Immobilière",
+      "input": "Saisie : Immobilière"
+    },
+    {
+      "name": "champ : Résidence : Martin",
+      "input": "Résidence : Martin"
+    },
+    {
+      "name": "champ : Vendeur / Contact",
+      "input": "Vendeur\nContact"
+    },
+    {
+      "name": "champ : Locataire : Paie son loyer",
+      "input": "Locataire : Paie son loyer"
+    },
+    {
+      "name": "champ : Propriétaire : 12 rue Paul Martin",
+      "input": "Propriétaire : 12 rue Paul Martin"
+    },
+    {
+      "name": "champ : Occupant : Étage : 2",
+      "input": "Occupant : Étage : 2"
+    },
+    {
+      "name": "champ : Vendeur : Référence : 123",
+      "input": "Vendeur : Référence : 123"
+    },
+    {
+      "name": "champ : Occupant : DPE : D",
+      "input": "Occupant : DPE : D"
+    },
+    {
+      "name": "champ : Créancier poursuivant : My Money Bank",
+      "input": "Créancier poursuivant : My Money Bank"
+    },
+    {
+      "name": "champ : Occupant : Squatté",
+      "input": "Occupant : Squatté"
+    },
+    {
+      "name": "champ : Vendeur : Conseil Départemental des Landes",
+      "input": "Vendeur : Conseil Départemental des Landes"
+    },
+    {
+      "name": "champ : Honoraires - Vendeur : Inclus",
+      "input": "Honoraires - Vendeur : Inclus"
+    },
+    {
+      "name": "champ : Vendeur : Vilogia",
+      "input": "Vendeur : Vilogia"
+    },
+    {
+      "name": "champ : Propriétaire : Lidl",
+      "input": "Propriétaire : Lidl"
+    }
+  ],
+  "fields": [
+    {
+      "name": "Locataire = MARTIN Paul",
+      "field": "Locataire",
+      "value": "MARTIN Paul",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "detail_locataire = MARTIN",
+      "field": "detail_locataire",
+      "value": "MARTIN",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Occupant(e) = Paul Martin",
+      "field": "Occupant(e)",
+      "value": "Paul Martin",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Nom du débiteur saisi = M. Paul MARTIN",
+      "field": "Nom du débiteur saisi",
+      "value": "M. Paul MARTIN",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Saisi = Le Gall",
+      "field": "Saisi",
+      "value": "Le Gall",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Époux = MARTIN Paul et ROY Eva",
+      "field": "Époux",
+      "value": "MARTIN Paul et ROY Eva",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Héritiers = Martin, Durand",
+      "field": "Héritiers",
+      "value": "Martin, Durand",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Débiteur = MARTIN Paul, né le 3 mai 1950 à Lyon, demeurant 3 rue des Lilas 69000 Lyon",
+      "field": "Débiteur",
+      "value": "MARTIN Paul, né le 3 mai 1950 à Lyon, demeurant 3 rue des Lilas 69000 Lyon",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Locataire = Kylian DUVALLIER loué",
+      "field": "Locataire",
+      "value": "Kylian DUVALLIER loué",
+      "expected": "Un particulier loué"
+    },
+    {
+      "name": "Locataire = MARTIN Paul Bail commercial",
+      "field": "Locataire",
+      "value": "MARTIN Paul Bail commercial",
+      "expected": "Un particulier Bail commercial"
+    },
+    {
+      "name": "Propriétaire = MARTIN Paul Résidence Les Pins",
+      "field": "Propriétaire",
+      "value": "MARTIN Paul Résidence Les Pins",
+      "expected": "Un particulier Résidence Les Pins"
+    },
+    {
+      "name": "Locataire = bail commercial depuis 2019",
+      "field": "Locataire",
+      "value": "bail commercial depuis 2019",
+      "expected": "bail commercial depuis 2019"
+    },
+    {
+      "name": "Locataire = BAIL COMMERCIAL",
+      "field": "Locataire",
+      "value": "BAIL COMMERCIAL",
+      "expected": "BAIL COMMERCIAL"
+    },
+    {
+      "name": "Locataire = En place depuis 2019",
+      "field": "Locataire",
+      "value": "En place depuis 2019",
+      "expected": "En place depuis 2019"
+    },
+    {
+      "name": "Locataire = Paie son loyer",
+      "field": "Locataire",
+      "value": "Paie son loyer",
+      "expected": "Paie son loyer"
+    },
+    {
+      "name": "Occupant = Libre",
+      "field": "Occupant",
+      "value": "Libre",
+      "expected": "Libre"
+    },
+    {
+      "name": "Occupant = Occupé par le propriétaire",
+      "field": "Occupant",
+      "value": "Occupé par le propriétaire",
+      "expected": "Occupé par le propriétaire"
+    },
+    {
+      "name": "Propriétaire = commune de Lyon",
+      "field": "Propriétaire",
+      "value": "commune de Lyon",
+      "expected": "commune de Lyon"
+    },
+    {
+      "name": "Propriétaire = COMMUNE DE LYON",
+      "field": "Propriétaire",
+      "value": "COMMUNE DE LYON",
+      "expected": "COMMUNE DE LYON"
+    },
+    {
+      "name": "Propriétaire = SCI MARTIN",
+      "field": "Propriétaire",
+      "value": "SCI MARTIN",
+      "expected": "SCI MARTIN"
+    },
+    {
+      "name": "Propriétaire = S.C.I. MARTIN",
+      "field": "Propriétaire",
+      "value": "S.C.I. MARTIN",
+      "expected": "S.C.I. MARTIN"
+    },
+    {
+      "name": "Propriétaire = MARTIN Paul SARL",
+      "field": "Propriétaire",
+      "value": "MARTIN Paul SARL",
+      "expected": "MARTIN Paul SARL"
+    },
+    {
+      "name": "Propriétaire = Martin Immobilier",
+      "field": "Propriétaire",
+      "value": "Martin Immobilier",
+      "expected": "Martin Immobilier"
+    },
+    {
+      "name": "Propriétaire = Martin et Fils",
+      "field": "Propriétaire",
+      "value": "Martin et Fils",
+      "expected": "Martin et Fils"
+    },
+    {
+      "name": "Propriétaire = Résidence Les Pins",
+      "field": "Propriétaire",
+      "value": "Résidence Les Pins",
+      "expected": "Résidence Les Pins"
+    },
+    {
+      "name": "Propriétaire = Rue Victor Hugo",
+      "field": "Propriétaire",
+      "value": "Rue Victor Hugo",
+      "expected": "Rue Victor Hugo"
+    },
+    {
+      "name": "Vendeur = AGRASC",
+      "field": "Vendeur",
+      "value": "AGRASC",
+      "expected": "AGRASC"
+    },
+    {
+      "name": "Vendeur = Particulier",
+      "field": "Vendeur",
+      "value": "Particulier",
+      "expected": "Particulier"
+    },
+    {
+      "name": "Vendeur = L'État",
+      "field": "Vendeur",
+      "value": "L'État",
+      "expected": "L'État"
+    },
+    {
+      "name": "Vendeur = Paul MARTIN, notaire",
+      "field": "Vendeur",
+      "value": "Paul MARTIN, notaire",
+      "expected": "Paul MARTIN, notaire"
+    },
+    {
+      "name": "Vendeur = Étude MARTIN",
+      "field": "Vendeur",
+      "value": "Étude MARTIN",
+      "expected": "Étude MARTIN"
+    },
+    {
+      "name": "Créancier = BNP Paribas",
+      "field": "Créancier",
+      "value": "BNP Paribas",
+      "expected": "BNP Paribas"
+    },
+    {
+      "name": "Créancier poursuivant = Syndicat des copropriétaires",
+      "field": "Créancier poursuivant",
+      "value": "Syndicat des copropriétaires",
+      "expected": "Syndicat des copropriétaires"
+    },
+    {
+      "name": "Créancier = Banque Populaire",
+      "field": "Créancier",
+      "value": "Banque Populaire",
+      "expected": "Banque Populaire"
+    },
+    {
+      "name": "Poursuivant = Maître Paul MARTIN",
+      "field": "Poursuivant",
+      "value": "Maître Paul MARTIN",
+      "expected": "Maître Paul MARTIN"
+    },
+    {
+      "name": "Locataire = Un particulier",
+      "field": "Locataire",
+      "value": "Un particulier",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Ville = MARTIN Paul",
+      "field": "Ville",
+      "value": "MARTIN Paul",
+      "expected": "MARTIN Paul"
+    },
+    {
+      "name": "Résidence = Martin",
+      "field": "Résidence",
+      "value": "Martin",
+      "expected": "Martin"
+    },
+    {
+      "name": "Avocat poursuivant = MARTIN Paul",
+      "field": "Avocat poursuivant",
+      "value": "MARTIN Paul",
+      "expected": "MARTIN Paul"
+    },
+    {
+      "name": "avocat_poursuivant = MARTIN Paul",
+      "field": "avocat_poursuivant",
+      "value": "MARTIN Paul",
+      "expected": "MARTIN Paul"
+    },
+    {
+      "name": "Honoraires vendeur = MARTIN Paul",
+      "field": "Honoraires vendeur",
+      "value": "MARTIN Paul",
+      "expected": "MARTIN Paul"
+    },
+    {
+      "name": "Contact = MARTIN Paul",
+      "field": "Contact",
+      "value": "MARTIN Paul",
+      "expected": "MARTIN Paul"
+    },
+    {
+      "name": "Saisie = MARTIN Paul",
+      "field": "Saisie",
+      "value": "MARTIN Paul",
+      "expected": "MARTIN Paul"
+    },
+    {
+      "name": "Propriétaire = MARTIN Paul Année de construction : 1970",
+      "field": "Propriétaire",
+      "value": "MARTIN Paul Année de construction : 1970",
+      "expected": "Un particulier Année de construction : 1970"
+    },
+    {
+      "name": "Vendeur = Paul MARTIN et Eva ROY, notaires",
+      "field": "Vendeur",
+      "value": "Paul MARTIN et Eva ROY, notaires",
+      "expected": "Un particulier, notaires"
+    },
+    {
+      "name": "Personne saisie = MARTIN",
+      "field": "Personne saisie",
+      "value": "MARTIN",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Créancier poursuivant = COMPTABLE PUBLIC",
+      "field": "Créancier poursuivant",
+      "value": "COMPTABLE PUBLIC",
+      "expected": "COMPTABLE PUBLIC"
+    },
+    {
+      "name": "Occupant = Squatté",
+      "field": "Occupant",
+      "value": "Squatté",
+      "expected": "Squatté"
+    },
+    {
+      "name": "Occupant = Tiers",
+      "field": "Occupant",
+      "value": "Tiers",
+      "expected": "Tiers"
+    },
+    {
+      "name": "Occupant = Indéterminé",
+      "field": "Occupant",
+      "value": "Indéterminé",
+      "expected": "Indéterminé"
+    },
+    {
+      "name": "Occupant = Débitrice",
+      "field": "Occupant",
+      "value": "Débitrice",
+      "expected": "Débitrice"
+    },
+    {
+      "name": "Occupant = Usufruitier",
+      "field": "Occupant",
+      "value": "Usufruitier",
+      "expected": "Usufruitier"
+    },
+    {
+      "name": "Occupant = Nu-propriétaire",
+      "field": "Occupant",
+      "value": "Nu-propriétaire",
+      "expected": "Nu-propriétaire"
+    },
+    {
+      "name": "Occupant = Gérant",
+      "field": "Occupant",
+      "value": "Gérant",
+      "expected": "Gérant"
+    },
+    {
+      "name": "Occupant = Gardien",
+      "field": "Occupant",
+      "value": "Gardien",
+      "expected": "Gardien"
+    },
+    {
+      "name": "Occupant = Expulsé",
+      "field": "Occupant",
+      "value": "Expulsé",
+      "expected": "Expulsé"
+    },
+    {
+      "name": "Occupant = Décédé",
+      "field": "Occupant",
+      "value": "Décédé",
+      "expected": "Décédé"
+    },
+    {
+      "name": "Locataire = Kylian Duvallier",
+      "field": "Locataire",
+      "value": "Kylian Duvallier",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Locataire = MARTIN / DURAND",
+      "field": "Locataire",
+      "value": "MARTIN / DURAND",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Occupant = CHU",
+      "field": "Occupant",
+      "value": "CHU",
+      "expected": "CHU"
+    },
+    {
+      "name": "Vendeur = MARTIN Paul",
+      "field": "Vendeur",
+      "value": "MARTIN Paul",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Vendeur = Paul Martin et Eva Roy",
+      "field": "Vendeur",
+      "value": "Paul Martin et Eva Roy",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Vendeur = M. Kylian DUVALLIER",
+      "field": "Vendeur",
+      "value": "M. Kylian DUVALLIER",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Créancier = Paul Martin",
+      "field": "Créancier",
+      "value": "Paul Martin",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Vendeur = Paul Martin / DURAND",
+      "field": "Vendeur",
+      "value": "Paul Martin / DURAND",
+      "expected": "Un particulier"
+    },
+    {
+      "name": "Vendeur = Vilogia",
+      "field": "Vendeur",
+      "value": "Vilogia",
+      "expected": "Vilogia"
+    },
+    {
+      "name": "Vendeur = Partenord Habitat",
+      "field": "Vendeur",
+      "value": "Partenord Habitat",
+      "expected": "Partenord Habitat"
+    },
+    {
+      "name": "Vendeur = Vilogia de Saint-Denis",
+      "field": "Vendeur",
+      "value": "Vilogia de Saint-Denis",
+      "expected": "Vilogia de Saint-Denis"
+    },
+    {
+      "name": "Propriétaire = Lidl",
+      "field": "Propriétaire",
+      "value": "Lidl",
+      "expected": "Lidl"
+    },
+    {
+      "name": "Créancier poursuivant = My Money Bank",
+      "field": "Créancier poursuivant",
+      "value": "My Money Bank",
+      "expected": "My Money Bank"
+    },
+    {
+      "name": "Vendeur = MARTIN",
+      "field": "Vendeur",
+      "value": "MARTIN",
+      "expected": "MARTIN"
     }
   ]
 }

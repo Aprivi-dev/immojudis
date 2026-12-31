@@ -48,6 +48,48 @@ def test_filter_is_idempotent(case: dict[str, str]) -> None:
     assert redact_personal_text(once) == once
 
 
+def _field_shapes(field: str, value: str) -> dict[str, object]:
+    """Les formes sous lesquelles les collecteurs enregistrent un couple champ + valeur."""
+    return {
+        "clé": {field: value},
+        "liste sous la clé": {field: [value]},
+        "couple": [(field, value)],
+        "objet": {"items": [{"key": "k", "label": field, "value": value, "group": "divers"}]},
+    }
+
+
+@pytest.mark.parametrize("case", _CASES["fields"], ids=lambda case: case["name"])
+def test_a_field_value_is_read_with_the_name_of_its_field(case: dict[str, str]) -> None:
+    stored = redact_payload({"source_blocks": _field_shapes(case["field"], case["value"])})["source_blocks"]
+    expected = json.loads(json.dumps(_field_shapes(case["field"], case["expected"])))
+    assert stored == expected
+    assert redact_payload({"source_blocks": stored})["source_blocks"] == expected
+
+
+def test_field_values_are_filtered_in_the_stored_row_and_its_observations() -> None:
+    blocks = {"detail_locataire": "MARTIN Paul", "operator_fields": [("Vendeur", "MARTIN Paul"), ("Ville", "Lyon")]}
+    row = redact_storage_row(
+        {"raw_payload": {"source_blocks": blocks}, "observations": [{"raw_payload": {"source_blocks": blocks}}]}
+    )
+    expected = {"detail_locataire": "Un particulier", "operator_fields": [["Vendeur", "Un particulier"], ["Ville", "Lyon"]]}
+    assert row["raw_payload"]["source_blocks"] == expected
+    assert row["observations"][0]["raw_payload"]["source_blocks"] == expected
+    assert blocks["detail_locataire"] == "MARTIN Paul"  # la collecte garde son texte
+
+
+def test_a_squatted_property_is_still_read_after_the_filter() -> None:
+    payload = redact_payload(
+        {
+            "source_name": "info_encheres",
+            "source_url": "https://example.test/squat",
+            "title": "Appartement T3",
+            "city": "Dax",
+            "description": "Appartement. Occupant : Squatté",
+        }
+    )
+    assert normalize_sale(payload).occupancy_status == "squatted"
+
+
 def test_none_and_non_strings_pass_through() -> None:
     assert redact_personal_text(None) is None
     assert redact_personal_data(42) == 42
@@ -243,6 +285,10 @@ _LONG_WHITESPACE_TEXTS = {
     "civilité répétée": lambda n: ("Monsieur" + " " * 300) * n,
     "espaces avant une civilité": lambda n: "rue" + " " * (100 * n) + "Madame Rose GAUTIER",
     "contre répété": lambda n: ("contre" + " " * 300) * n,
+    "champ de personne répété": lambda n: ("Locataire :" + " " * 300) * n,
+    "champ de personne et longues suites d'espaces": lambda n: "Locataire" + " " * (100 * n) + ": x",
+    "champ de personne sur deux lignes": lambda n: ("Locataire" + " " * 300 + ":\n" + " " * 300) * n,
+    "longue suite de noms dans un champ": lambda n: "Locataire : " + "MARTIN / " * (25 * n),
 }
 _LINEARITY_BASE_SIZE = 200
 

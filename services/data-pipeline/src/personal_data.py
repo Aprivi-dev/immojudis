@@ -44,6 +44,16 @@ avec les mêmes cas.
   Lambert » ni « la Sainte Famille ».
 - Après « héritiers de » et « succession de », un nom seul est reconnu s'il est en capitales dans une phrase qui
   ne l'est pas (« la succession de MARTIN » ; pas « UNE SUCCESSION DE TERRASSES » ni « une succession de BUREAUX »).
+- Champ et valeur : quand le libellé désigne une personne (`field_holder` : « Locataire », « Nom du débiteur »),
+  sa valeur est lue avec ce contexte, où un nom seul ou d'un prénom hors liste suffit (« MARTIN », « Kylian Duvallier » ;
+  dans le doute, le mot est pris pour un nom). `redact_personal_data` reconnaît le champ dans une clé, un couple
+  `[libellé, valeur]` ou un objet `{label, value}` : la valeur devient « Un particulier ». Écrit en ligne en début de
+  phrase (« Locataire : MARTIN »), le nom part et le libellé reste, suivi de « Un particulier » en fin de ligne ; la
+  rubrique suivante (« Étage : 2 ») n'est pas un nom ; sur la ligne qui suit le libellé, il faut un
+  prénom de la liste. Restent : statut ou bail (« Libre »), société, administration, professionnel de la vente.
+  Un vendeur, un propriétaire, un bailleur ou un créancier est souvent un organisme : le nom n'y est retiré qu'avec
+  une civilité ou un prénom de la liste (« Vendeur : MARTIN Paul »). « Vendeur : Vilogia » reste, et un nom seul
+  (« Vendeur : MARTIN ») ou d'un prénom hors liste aussi : c'est accepté.
 - « Civilité NOM Prénom » (« Monsieur DUPONT Jean-Claude »), « M. et Mme NOM », « M. J.-P. NOM » et un prénom
   absent de la liste après une civilité (« Mr. Kylian N'DIAYE ») sont reconnus.
 """
@@ -215,6 +225,7 @@ _QUICK = re.compile(
     r"|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\bnée|consort|hoir|héritier|heritier|succession|loué|loue"
     r"|d[ée]biteur|saisi|propri[ée]taire|vendeur|bailleur|cr[ée]ancier|poursuivant|d[ée]fendeur|demandeur"
     r"|requ[ée]rant|int[ée]ress|indivis|associ[ée]|famille|habit|contre|pr[ée]sence|repr[ée]sent"
+    r"|preneu|usufruit|conjoint|d[ée]bitrice|venderesse|bailleresse"
     r"|monsieur|madame|mademoiselle|messieurs|mesdames|mme|mlle|melle|mr|m\.",
     re.IGNORECASE,
 )
@@ -254,7 +265,7 @@ _REQUETE = re.compile(
     rf"(?:(?:la|le){_SP}+(?={_CIV}))?",
     re.IGNORECASE,
 )
-_OCCUPIED = re.compile(rf"{_NO_BEFORE}(?:occup|habit)[ée](?:e|s|es)?{_SP}+par{_SP}+", re.IGNORECASE)
+_OCCUPIED = re.compile(rf"{_NO_BEFORE}(?:occup|habit)[ée](?:e|s|es)?{_SP}+par(?:{_SP}*:{_SP}*|{_SP}+)", re.IGNORECASE)
 # Poursuites et procès-verbal : « contre <nom> », « représentée par <nom> » ; « à l'encontre de <nom> »,
 # « en présence de <nom> » (« de » devient « d'un particulier »).
 _AGAINST = re.compile(rf"{_NO_BEFORE}(?:contre|repr[ée]sent[ée](?:e|s|es)?{_SP}+par){_SP}+", re.IGNORECASE)
@@ -319,6 +330,56 @@ _ROLE = re.compile(
     rf"|copropriétaires?)({_ROLE_QUALIFIER})({_SP}*[:,]{_SP}*|{_SP}+)",
     re.IGNORECASE,
 )
+_FIELD_ENDING = r"(?:\([a-z]{1,4}\)){0,2}s?"  # « Locataire(s) », « Occupant(e)s »
+# Libellé d'un champ qui désigne une personne : « Locataire », « Nom du débiteur saisi », « Ancien propriétaire ».
+# « Avocat poursuivant », « Loyer du locataire » ou « Saisie » (la procédure) n'en sont pas. Groupe `org` :
+# les champs où l'on trouve souvent un organisme.
+_PERSON_FIELD = (
+    rf"(?:(?:noms?|identit[ée])(?:{_SP}+et{_SP}+pr[ée]noms?)?{_SP}+(?:(?:du|des|de{_SP}+la|de){_SP}+|de{_SP}+l{_APOS})?)?"
+    rf"(?:(?:le|la|les){_SP}+|l{_APOS})?(?:(?:anciens?|anciennes?){_SP}+)?"
+    r"(?:(?P<org>(?:co|nue?s?-)?propri[ée]taires?|vende(?:urs?|resses?)|baill(?:eurs?|eresses?)"
+    r"|cr[ée]anci(?:ers?|[èe]res?)|poursuivant(?:es|e|s)?|demande(?:urs?|resses?)|requ[ée]rant(?:es|e|s)?)"
+    r"|locataires?|preneu(?:rs?|ses?)|occupant(?:es|e|s)?|usufruiti(?:ers?|[èe]res?)"
+    rf"|indivisaires?|d[ée]bit(?:eurs?|rices?)|(?:partie|personne)s?(?:\(s\))?{_SP}+saisies?|saisis?"
+    r"|d[ée]fende(?:urs?|resses?)|h[ée]riti(?:ers?|[èe]res?)|[ée]poux|[ée]pouses?|conjoint(?:es|e|s)?)"
+    rf"{_FIELD_ENDING}(?:{_SP}+(?:saisis?|poursuivants?|occupants?|indivis|en{_SP}+place|en{_SP}+titre|actuel(?:le)?s?"
+    rf"|principa(?:l|le|ux|les)){_FIELD_ENDING})?"
+)
+_PERSON_FIELD_NAME = re.compile(_PERSON_FIELD, re.IGNORECASE)
+# Clés construites par un collecteur : « detail_locataire », « operator_vendeur », « occupant_e ».
+_FIELD_KEY_PREFIX = re.compile(r"^(?:detail|operator|critere) ")
+_FIELD_KEY_ENDING = re.compile(r" (es|e|s)$")
+# En ligne : « Locataire : … », ou le libellé seul sur sa ligne et la valeur sur la suivante.
+_FIELD_LINE = re.compile(
+    rf"{_NO_BEFORE}({_PERSON_FIELD})({_SP}*:{_SP}*|{_SP}*(?::{_SP}*)?\r?\n{_SP}*)(?=[^\s])", re.IGNORECASE
+)
+_FIELD_LINE_BEFORE = "\n\r.;:,|•·/([{«\"!?-–—"
+# Fin de ligne après un nom ; la naissance et l'adresse qui la précèdent partent avec les règles suivantes.
+_LINE_END = re.compile(
+    rf"{_SP}*(?:,{_SP}*)?(?:(?:n[ée]|demeurant|domicili|r[ée]sid)[^\r\n.]{{0,200}})?[\r\n]", re.IGNORECASE
+)
+_FIELD_VALUE_LEAD = re.compile(rf"[\s\-–•«\"(]*(?:(?:[Ss]uccession|SUCCESSION){_SP}+(?:(?:de|DE){_SP}+)?)?")
+_FIELD_NAME = re.compile(_NAMESEQ)
+_FIELD_LINK = re.compile(rf"{_SP}*[/;&+]{_SP}*")
+_WORD = re.compile(r"\S+")
+# La rubrique suivante sur la même ligne : « Année de construction : », « DPE : ». En capitales (« CHAUFFAGE : »), elle
+# ressemble à un nom : elle n'est lue qu'après un nom déjà reconnu.
+_NEXT_FIELD = re.compile(
+    rf"(?:[{_UP}][{_LOW}'’-]+(?:{_SP}+(?!loyer|bail|depuis)[{_LOW}'’-]+){{0,4}}|[{_UP}]{{2,5}}){_SP}*:"
+)
+_NEXT_FIELD_CAPITALS = re.compile(rf"[{_UP}]{{2,}}(?:{_SP}+[{_UP}'’-]+){{0,4}}{_SP}*:")
+_NAME_PARTICLES = frozenset("le la les de du des d l el al ben da di dos del van von den der".split())
+# Ce qui suit un nom et en fait une enseigne ou un professionnel : « Martin et Fils », « MARTIN Paul, notaire ».
+_FIRM_NEXT = re.compile(
+    rf"(?:{_SP}*[,(]{_SP}*|{_SP}+)(?:(?:et|ET|&){_SP}+(?:Fils|FILS|Cie|CIE|[Aa]ssociés|ASSOCI[ÉE]S)"
+    r"|SARL|SAS|SASU|EURL|SCI|SNC|SA|SCP|SELARL|[Ii]mmobilier|IMMOBILIER|[Aa]vocate?s?|[Nn]otaires?|[Hh]uissiers?"
+    r"|[Cc]ommissaires?|[Mm]andataires?|[Ll]iquidat(?:eur|rice)s?|[Aa]dministrat(?:eur|rice)s?|[Ss]yndic)"
+    rf"(?![{_L}])"
+)
+# Un mot en casse mixte suivi d'une minuscule commence une phrase (« Paie son loyer »), sauf devant ces mots.
+_SENTENCE_NEXT = re.compile(
+    rf"{_SP}+(?!(?:depuis|suivant|selon|avec|sans|et|ou|en|par|loué|occup|bail|né|née|demeurant)(?![{_L}]))[{_LOW}]"
+)
 _MARITAL_LINK = re.compile(rf"{_SP}+(?:(?:de|d{_APOS}|du){_SP}*)?")
 # Ces deux motifs commencent par leur mot-clé : un préfixe d'espaces non ancré (`SP*,?SP*`) serait
 # quadratique sur une longue suite d'espaces. L'espace et la virgule qui précèdent le mot-clé sont
@@ -333,8 +394,13 @@ _RESIDENCE = re.compile(
     re.IGNORECASE,
 )
 _SP_CHAR = re.compile(_SP)
+_MAX_FIELD_NAME = 60  # au-delà, une phrase et non un libellé
 
 _Edit = tuple[int, int, str]
+_A_PERSON = "Un particulier"
+# Qui un champ désigne (`field_holder`).
+_PERSON = "personne"
+_MAYBE_ORGANIZATION = "personne ou organisme"
 
 
 def _substitute(text: str, pattern: re.Pattern[str], handler: Callable[[str, re.Match[str]], _Edit | None]) -> str:
@@ -490,7 +556,7 @@ def _civility(text: str, match: re.Match[str]) -> _Edit | None:
     end = _person_end(text, match.start())
     if end is None:
         return None
-    return match.start(), end, "Un particulier" if _starts_sentence(text, match.start()) else "un particulier"
+    return match.start(), end, _A_PERSON if _starts_sentence(text, match.start()) else "un particulier"
 
 
 # Après un rôle sans civilité, ces mots ne commencent pas un nom (avocat, bien décrit en capitales).
@@ -498,6 +564,42 @@ _ROLE_NOT_A_NAME = frozenset(
     (
         "me maître maitre mtre appartement maison local locaux lot lots bien biens terrain studio garage "
         "parking cave villa pavillon entrepôt entrepot bâtiment batiment commerce parcelle logement fonds"
+    ).split(" ")
+)
+
+
+# Dans un champ de personne, mots (sans accent) qui disent autre chose qu'un nom : statut, bail, rubrique suivante…
+_FIELD_NOT_A_NAME = _ROLE_NOT_A_NAME | frozenset(
+    (
+        "oui non neant aucun aucune sans selon voir inconnu inconnue inconnus vide vides vacant vacante libre libres "
+        "loue louee loues louees occupe occupee occupes occupees occupation occupant occupante occupants location "
+        "locataire locataires proprietaire proprietaires debiteur debiteurs saisi saisie vendeur vendeurs bailleur "
+        "creancier creanciers poursuivant epoux epouse conjoint heritier heritiers indivision consorts hoirs famille "
+        "bail baux loyer loyers contrat convention titre droit particulier particuliers professionnel professionnels "
+        "personne personnes physique morale prive privee public publique couple enfant enfants etudiant etudiante "
+        "retraite retraitee parti partie present presente absent absente actuel actuelle ancien ancienne nouveau en "
+        "hors pas ne au par avec pour depuis suivant est a et ou confidentiel confidentielle anonyme divers plusieurs "
+        "deux trois quatre squat squatteur squatteurs meuble meublee commercial commerciale habitation precaire verbal "
+        "expire resilie conge preavis expulsion charges montant mensuel annuel euros duree date nc nd visite visites "
+        "contact tel telephone email adresse prix mise vente audience surface description documents monsieur madame "
+        "mademoiselle messieurs mesdames mr mme mlle duplex triplex immeuble chambre piece pieces squatte squattee "
+        "squattes squattees tiers indetermine indeterminee debitrice debitrices usufruitier usufruitiere usufruitiers "
+        "nu-proprietaire nue-proprietaire nus-proprietaires gerant gerante gardien gardienne expulse expulsee expulses "
+        "decede decedee decedes deces heberge hebergee heberges celibataire divorce divorcee etudiants retraites "
+        "absents partis actuellement vendu"
+    ).split(" ")
+)
+# Sociétés, administrations et professionnels que `_ORG_RE` ne connaît pas ; seulement dans un champ de personne.
+_FIELD_FIRMS = frozenset(
+    (
+        "bnp paribas lcl cic sncf ratp edf engie enedis ddfip drfip dgfip "
+        "onf ccas poste armee telecom assurance assurances etablissements ets "
+        "entreprise entreprises scea gaec earl holding invest investissement investissements promotion construction "
+        "constructions transports industrie industries distribution boulangerie boucherie coiffure salon bar cafe tabac "
+        "brasserie supermarche magasin boutique pizzeria institut fondation diocese eveche paroisse congregation "
+        "clinique ecole college lycee universite creche theatre notaire notaires avocat avocats huissier huissiers "
+        "mandataire liquidateur chu chr ehpad sdis cci cpam caf carsat msa sdc conseil "
+        "collectivite croix-rouge emmaus bank finance"
     ).split(" ")
 )
 
@@ -513,6 +615,129 @@ def _first_word(name: str) -> str:
 def _is_part(name: str) -> bool:
     word = _first_word(name)
     return word in _SUCCESSIVE_PARTS or word.removesuffix("s") in _SUCCESSIVE_PARTS
+
+
+def field_holder(name: Any) -> str | None:
+    """Qui désigne un champ (libellé lu sur la page ou clé d'un collecteur) : une personne, souvent un organisme, ou rien."""
+    if not isinstance(name, str) or len(name) > _MAX_FIELD_NAME:
+        return None
+    words = " ".join(re.sub(r"[_:.\s]+", " ", re.sub(r"[()]", "", name)).split())
+    words = _FIELD_KEY_ENDING.sub(r"\1", _FIELD_KEY_PREFIX.sub("", words))
+    return _holder(_PERSON_FIELD_NAME.fullmatch(words))
+
+
+def _holder(field: re.Match[str] | None) -> str | None:
+    if field is None:
+        return None
+    return _MAYBE_ORGANIZATION if field.group("org") else _PERSON
+
+
+def _is_firm(word: str) -> bool:
+    plain = word.replace(".", "")
+    return bool(_ORG_RE.search(plain)) or _folded(plain) in _FIELD_FIRMS
+
+
+def _folded(word: str) -> str:
+    return strip_accents(word).lower()
+
+
+def _opens_next_field(text: str, word: re.Match[str], *, name: str, known: bool) -> bool:
+    """`word` ouvre la rubrique suivante ; `name` : le nom lu avant lui, `known` : reconnu sans le champ."""
+    if not (_NEXT_FIELD.match(text, word.start()) or (known and _NEXT_FIELD_CAPITALS.match(text, word.start()))):
+        return False
+    # « Paul Martin : 500 € », « Le Goff : 500 € » : après un prénom seul ou une particule, le mot est le nom de famille.
+    parts = re.split(r"[\s'’-]+", name)
+    unfinished = parts[-1].lower() in _NAME_PARTICLES or all(part in _FIRST_NAME_SET for part in parts)
+    return not unfinished and not _has_first_name(word.group(0))
+
+
+def _is_person_name(name: str) -> bool:
+    """Un prénom de la liste et un autre mot : « Paul Martin », pas « Partenord Habitat » ni « OPH de Saint-Denis »."""
+    words = name.split()
+    return (
+        len(words) > 1
+        and _acceptable(name, "bare")
+        and not any(_folded(word) in ("saint", "sainte") for word in words)
+        and any(all(part in _FIRST_NAME_SET for part in word.split("-")) for word in words)
+    )
+
+
+def _field_name_end(text: str, pos: int) -> int | None:
+    """Fin du nom qui commence en `pos`, dans un champ dont on sait qu'il désigne une personne."""
+    if _CIVILITY.match(text, pos):
+        return _one_person(text, pos)
+    name = _FIELD_NAME.match(text, pos)
+    if not name or _first_word(name.group(0)) in _ROLE_NOT_A_NAME or name.group(0).split()[0] in _STOP_FIRST_SINGLE:
+        return None
+    bare = _PERSON_BARE.match(text, pos)
+    known_end = bare.end() if bare and _acceptable(bare.group(0), "bare") else pos
+    end, words = pos, 0
+    for word in _WORD.finditer(text, pos, name.end()):
+        if _is_firm(word.group(0)):
+            if pos < known_end <= word.start():
+                break  # « MARTIN Paul Résidence Les Pins »
+            return None  # « MARTIN Immobilier », « BNP Paribas »
+        if _folded(word.group(0)) in _FIELD_NOT_A_NAME:
+            break  # « MARTIN Paul Bail commercial »
+        if word.start() >= known_end and _opens_next_field(text, word, name=text[pos:end], known=known_end > pos):
+            break  # « MARTIN Paul Année de construction : 1970 »
+        end, words = word.end(), words + 1
+    if end == pos or text[pos:end] in ("Le", "La", "Les") or _FIRM_NEXT.match(text, end):
+        return None
+    alone = text[pos:end]
+    if words == 1 and not alone.isupper() and not _has_first_name(alone) and _SENTENCE_NEXT.match(text, end):
+        return None
+    return end
+
+
+def _field_people_end(text: str, pos: int, holder: str | None, *, whole: bool) -> int | None:
+    """Comme `_person_end`, avec le contexte du champ ; `whole` : le texte entier est la valeur du champ."""
+    end = _field_name_end(text, pos)
+    if end is None:
+        return None
+    if holder == _MAYBE_ORGANIZATION and not _CIVILITY.match(text, pos) and not _is_person_name(text[pos:end]):
+        return None
+    while True:
+        alias = _ALIAS.match(text, end)
+        after = _one_person(text, alias.end(), single=True) if alias else None
+        if after is None:
+            link = _FIELD_LINK.match(text, end) or _SEPARATOR.match(text, end)
+            # Dans une phrase, la virgule passe à autre chose (« Propriétaire : MARTIN Paul, Lyon »).
+            if link and "," in link.group(0) and not whole:
+                after = _one_person(text, link.end(), mixed=True, forename=True)
+            elif link:
+                # Ce qu'un texte sans champ reconnaît part aussi (« Paul MARTIN et Eva ROY, notaires »).
+                after = _field_name_end(text, link.end()) or _one_person(text, link.end())
+        if after is None:
+            return end
+        end = after
+
+
+def _field_line(text: str, match: re.Match[str]) -> _Edit | None:
+    before = _skip_spaces_back(text, match.start())
+    if "\n" in match.group(3):
+        # Deux lignes voisines ne forment pas toujours un couple (menu, titres) : le nom doit être reconnaissable.
+        if before and text[before - 1] not in "\r\n":
+            return None
+        end = _person_end(text, match.end(), mixed=True, forename=True)
+        if end is None or _first_word(text[match.end() : end]) in _ROLE_NOT_A_NAME or _FIRM_NEXT.match(text, end):
+            return None
+        return match.end(), end, _A_PERSON
+    if before and text[before - 1] not in _FIELD_LINE_BEFORE:
+        return None
+    end = _field_people_end(text, match.end(), _holder(match), whole=False)
+    if end is None:
+        return None
+    # Seul sur sa ligne, le libellé prendrait la ligne suivante pour sa valeur à la prochaine lecture.
+    return match.end(1), end, f" : {_A_PERSON}" if _LINE_END.match(text, end) else ""
+
+
+def _without_field_name(value: str, holder: str) -> str:
+    """La valeur d'un champ de personne, sans le nom qu'elle donne."""
+    lead = _FIELD_VALUE_LEAD.match(value)
+    start = lead.end() if lead else 0
+    end = _field_people_end(value, start, holder, whole=True)
+    return value if end is None else f"{value[:start]}{_A_PERSON}{value[end:]}"
 
 
 def _role(text: str, match: re.Match[str]) -> _Edit | None:
@@ -711,6 +936,7 @@ def _residence(text: str, match: re.Match[str]) -> _Edit | None:
 _RULES: tuple[tuple[re.Pattern[str], Callable[[str, re.Match[str]], _Edit | None]], ...] = (
     (_REQUETE, _requete),
     (_OCCUPIED, _occupied),
+    (_FIELD_LINE, _field_line),
     (_TENANT, _tenant),
     (_ROLE, _role),
     (_LEASE, _lease),
@@ -754,16 +980,35 @@ def redact_email_addresses(text: str | None) -> str | None:
     return _EMAIL.sub(EMAIL_PLACEHOLDER, text)
 
 
-def redact_personal_data(value: Any, *, _depth: int = 0) -> Any:
-    """Applique le filtre à toutes les chaînes d'une valeur JSON (liste, dict, chaîne)."""
+# Un objet qui décrit un champ : son libellé, et ce qui porte la valeur (« {"label": "Locataire", "value": "MARTIN"} »).
+_FIELD_LABEL_KEYS = ("label", "key", "field")
+_FIELD_VALUE_KEYS = frozenset({"value", "nom", "prenom", "name"})
+
+
+def redact_personal_data(value: Any, *, _depth: int = 0, _held_by: str | None = None) -> Any:
+    """Applique le filtre à toutes les chaînes d'une valeur JSON (liste, dict, chaîne).
+
+    `_held_by` : la valeur est celle d'un champ qui désigne une personne (`field_holder`).
+    """
     if _depth > 12:
         return value
     if isinstance(value, str):
-        return redact_personal_text(value)
-    if isinstance(value, list):
-        return [redact_personal_data(item, _depth=_depth + 1) for item in value]
+        return redact_personal_text(_without_field_name(value, _held_by) if _held_by else value)
+    # Un couple (libellé, valeur) est un tuple en mémoire et devient une liste en JSON.
+    if isinstance(value, (list, tuple)):
+        pair = field_holder(value[0]) if len(value) == 2 else None
+        return [
+            redact_personal_data(item, _depth=_depth + 1, _held_by=_held_by or (pair if index == 1 else None))
+            for index, item in enumerate(value)
+        ]
     if isinstance(value, dict):
-        return {key: redact_personal_data(item, _depth=_depth + 1) for key, item in value.items()}
+        told = _held_by or next(filter(None, (field_holder(value.get(key)) for key in _FIELD_LABEL_KEYS)), None)
+        return {
+            key: redact_personal_data(
+                item, _depth=_depth + 1, _held_by=field_holder(key) or (told if key in _FIELD_VALUE_KEYS else None)
+            )
+            for key, item in value.items()
+        }
     return value
 
 

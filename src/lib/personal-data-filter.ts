@@ -46,6 +46,17 @@
  * - Après « héritiers de » et « succession de », un nom seul est reconnu s'il est en capitales dans une phrase
  *   qui ne l'est pas (« la succession de MARTIN » ; pas « UNE SUCCESSION DE TERRASSES » ni « une succession de
  *   BUREAUX »).
+ * - Champ et valeur : quand le libellé désigne une personne (`fieldHolder` : « Locataire », « Nom du
+ *   débiteur »), sa valeur est lue avec ce contexte, où un nom seul ou d'un prénom hors liste suffit
+ *   (« MARTIN », « Kylian Duvallier » ; dans le doute, le mot est pris pour un nom). `redactPersonalData`
+ *   reconnaît le champ dans une clé, un couple `[libellé, valeur]` ou un objet `{label, value}` : la valeur
+ *   devient « Un particulier ». Écrit en ligne en début de phrase (« Locataire : MARTIN »), le nom part et
+ *   le libellé reste, suivi de « Un particulier » en fin de ligne ; la rubrique suivante (« Étage : 2 »)
+ *   n'est pas un nom ; sur la ligne qui suit le libellé, il faut un prénom de la liste. Restent : statut ou
+ *   bail (« Libre »), société, administration, professionnel de la vente.
+ *   Un vendeur, un propriétaire, un bailleur ou un créancier est souvent un organisme : le nom n'y est retiré
+ *   qu'avec une civilité ou un prénom de la liste (« Vendeur : MARTIN Paul »). « Vendeur : Vilogia » reste, et
+ *   un nom seul (« Vendeur : MARTIN ») ou d'un prénom hors liste aussi : c'est accepté.
  * - « Civilité NOM Prénom » (« Monsieur DUPONT Jean-Claude »), « M. et Mme NOM », « M. J.-P. NOM » et un
  *   prénom absent de la liste après une civilité (« Mr. Kylian N'DIAYE ») sont reconnus.
  * - Les contacts professionnels (« Me X, avocat, demeurant … ») ne sont pas touchés.
@@ -224,6 +235,7 @@ const QUICK = new RegExp(
     "|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\\bnée|consort|hoir|héritier|heritier|succession|loué|loue" +
     "|d[ée]biteur|saisi|propri[ée]taire|vendeur|bailleur|cr[ée]ancier|poursuivant|d[ée]fendeur|demandeur" +
     "|requ[ée]rant|int[ée]ress|indivis|associ[ée]|famille|habit|contre|pr[ée]sence|repr[ée]sent" +
+    "|preneu|usufruit|conjoint|d[ée]bitrice|venderesse|bailleresse" +
     "|monsieur|madame|mademoiselle|messieurs|mesdames|mme|mlle|melle|mr|m\\.",
   "i",
 );
@@ -264,7 +276,10 @@ const REQUETE = new RegExp(
     `(?:(?:la|le)${SP}+(?=${CIV}))?`,
   "gi",
 );
-const OCCUPIED = new RegExp(`${NO_BEFORE}(?:occup|habit)[ée](?:e|s|es)?${SP}+par${SP}+`, "gi");
+const OCCUPIED = new RegExp(
+  `${NO_BEFORE}(?:occup|habit)[ée](?:e|s|es)?${SP}+par(?:${SP}*:${SP}*|${SP}+)`,
+  "gi",
+);
 // Poursuites et procès-verbal : « contre <nom> », « représentée par <nom> » ; « à l'encontre de <nom> »,
 // « en présence de <nom> » (« de » devient « d'un particulier »).
 const AGAINST = new RegExp(
@@ -339,6 +354,61 @@ const ROLE = new RegExp(
     `|copropriétaires?)(${ROLE_QUALIFIER})(${SP}*[:,]${SP}*|${SP}+)`,
   "gi",
 );
+const FIELD_ENDING = "(?:\\([a-z]{1,4}\\)){0,2}s?"; // « Locataire(s) », « Occupant(e)s »
+// Libellé d'un champ qui désigne une personne : « Locataire », « Nom du débiteur saisi », « Ancien propriétaire ».
+// « Avocat poursuivant », « Loyer du locataire » ou « Saisie » (la procédure) n'en sont pas. Groupe
+// `org` : les champs où l'on trouve souvent un organisme.
+const PERSON_FIELD =
+  `(?:(?:noms?|identit[ée])(?:${SP}+et${SP}+pr[ée]noms?)?${SP}+(?:(?:du|des|de${SP}+la|de)${SP}+|de${SP}+l${APOS})?)?` +
+  `(?:(?:le|la|les)${SP}+|l${APOS})?(?:(?:anciens?|anciennes?)${SP}+)?` +
+  "(?:(?<org>(?:co|nue?s?-)?propri[ée]taires?|vende(?:urs?|resses?)|baill(?:eurs?|eresses?)" +
+  "|cr[ée]anci(?:ers?|[èe]res?)|poursuivant(?:es|e|s)?|demande(?:urs?|resses?)|requ[ée]rant(?:es|e|s)?)" +
+  "|locataires?|preneu(?:rs?|ses?)|occupant(?:es|e|s)?|usufruiti(?:ers?|[èe]res?)" +
+  `|indivisaires?|d[ée]bit(?:eurs?|rices?)|(?:partie|personne)s?(?:\\(s\\))?${SP}+saisies?|saisis?` +
+  "|d[ée]fende(?:urs?|resses?)|h[ée]riti(?:ers?|[èe]res?)|[ée]poux|[ée]pouses?|conjoint(?:es|e|s)?)" +
+  `${FIELD_ENDING}(?:${SP}+(?:saisis?|poursuivants?|occupants?|indivis|en${SP}+place|en${SP}+titre|actuel(?:le)?s?` +
+  `|principa(?:l|le|ux|les))${FIELD_ENDING})?`;
+const PERSON_FIELD_NAME = new RegExp(`^${PERSON_FIELD}$`, "i");
+const MAX_FIELD_NAME = 60; // au-delà, une phrase et non un libellé
+// Clés construites par un collecteur : « detail_locataire », « operator_vendeur », « occupant_e ».
+const FIELD_KEY_PREFIX = /^(?:detail|operator|critere) /;
+const FIELD_KEY_ENDING = / (es|e|s)$/;
+// En ligne : « Locataire : … », ou le libellé seul sur sa ligne et la valeur sur la suivante.
+const FIELD_LINE = new RegExp(
+  `${NO_BEFORE}(${PERSON_FIELD})(${SP}*:${SP}*|${SP}*(?::${SP}*)?\\r?\\n${SP}*)(?=[^\\s])`,
+  "gi",
+);
+const FIELD_LINE_BEFORE = '\n\r.;:,|•·/([{«"!?-–—';
+// Fin de ligne après un nom ; la naissance et l'adresse qui la précèdent partent avec les règles suivantes.
+const LINE_END = sticky(
+  `${SP}*(?:,${SP}*)?(?:(?:n[ée]|demeurant|domicili|r[ée]sid)[^\\r\\n.]{0,200})?[\\r\\n]`,
+  "i",
+);
+const FIELD_VALUE_LEAD = new RegExp(
+  `^[\\s\\-–•«"(]*(?:(?:[Ss]uccession|SUCCESSION)${SP}+(?:(?:de|DE)${SP}+)?)?`,
+);
+const FIELD_NAME = sticky(NAMESEQ);
+const FIELD_LINK = sticky(`${SP}*[/;&+]${SP}*`);
+// La rubrique suivante sur la même ligne : « Année de construction : », « DPE : ». En capitales (« CHAUFFAGE : »),
+// elle ressemble à un nom : elle n'est lue qu'après un nom déjà reconnu.
+const NEXT_FIELD = sticky(
+  `(?:[${UP}][${LOW}'’-]+(?:${SP}+(?!loyer|bail|depuis)[${LOW}'’-]+){0,4}|[${UP}]{2,5})${SP}*:`,
+);
+const NEXT_FIELD_CAPITALS = sticky(`[${UP}]{2,}(?:${SP}+[${UP}'’-]+){0,4}${SP}*:`);
+const NAME_PARTICLES = new Set(
+  "le la les de du des d l el al ben da di dos del van von den der".split(" "),
+);
+// Ce qui suit un nom et en fait une enseigne ou un professionnel : « Martin et Fils », « MARTIN Paul, notaire ».
+const FIRM_NEXT = sticky(
+  `(?:${SP}*[,(]${SP}*|${SP}+)(?:(?:et|ET|&)${SP}+(?:Fils|FILS|Cie|CIE|[Aa]ssociés|ASSOCI[ÉE]S)` +
+    "|SARL|SAS|SASU|EURL|SCI|SNC|SA|SCP|SELARL|[Ii]mmobilier|IMMOBILIER|[Aa]vocate?s?|[Nn]otaires?|[Hh]uissiers?" +
+    "|[Cc]ommissaires?|[Mm]andataires?|[Ll]iquidat(?:eur|rice)s?|[Aa]dministrat(?:eur|rice)s?|[Ss]yndic)" +
+    `(?![${L}])`,
+);
+// Un mot en casse mixte suivi d'une minuscule commence une phrase (« Paie son loyer »), sauf devant ces mots.
+const SENTENCE_NEXT = sticky(
+  `${SP}+(?!(?:depuis|suivant|selon|avec|sans|et|ou|en|par|loué|occup|bail|né|née|demeurant)(?![${L}]))[${LOW}]`,
+);
 const MARITAL_LINK = sticky(`${SP}+(?:(?:de|d${APOS}|du)${SP}*)?`);
 // Ces deux motifs commencent par leur mot-clé : un préfixe d'espaces non ancré (`SP*,?SP*`) serait
 // quadratique sur une longue suite d'espaces. L'espace et la virgule qui précèdent le mot-clé sont
@@ -352,8 +422,12 @@ const RESIDENCE = new RegExp(
     `|r[ée]sidant|r[ée]sidante)(?![${L}])`,
   "gi",
 );
+const CIVILITY_AT = sticky(`${NO_BEFORE}${CIV}`);
 const SP_CHAR = sticky(SP);
+const A_PERSON = "Un particulier";
 
+// Qui un champ désigne : une personne, ou souvent un organisme.
+type FieldHolder = "person" | "maybe-organization";
 type Edit = [start: number, end: number, replacement: string];
 type Handler = (text: string, match: RegExpExecArray) => Edit | null;
 
@@ -517,11 +591,7 @@ const civility: Handler = (text, match) => {
   if (!dotted && DOTTED_M.test(match[0]) && FIRST_NAME_SET.has(word)) return null;
   const end = personEnd(text, match.index);
   if (end === null) return null;
-  return [
-    match.index,
-    end,
-    startsSentence(text, match.index) ? "Un particulier" : "un particulier",
-  ];
+  return [match.index, end, startsSentence(text, match.index) ? A_PERSON : "un particulier"];
 };
 
 const tenant: Handler = (text, match) => {
@@ -538,6 +608,45 @@ const ROLE_NOT_A_NAME = new Set(
   ).split(" "),
 );
 
+// Dans un champ de personne, mots (sans accent) qui disent autre chose qu'un nom : statut, bail, rubrique suivante…
+const FIELD_NOT_A_NAME = new Set([
+  ...ROLE_NOT_A_NAME,
+  ...(
+    "oui non neant aucun aucune sans selon voir inconnu inconnue inconnus vide vides vacant " +
+    "vacante libre libres loue louee loues louees occupe occupee occupes occupees occupation " +
+    "occupant occupante occupants location locataire locataires proprietaire proprietaires " +
+    "debiteur debiteurs saisi saisie vendeur vendeurs bailleur creancier creanciers poursuivant " +
+    "epoux epouse conjoint heritier heritiers indivision consorts hoirs famille bail baux loyer " +
+    "loyers contrat convention titre droit particulier particuliers professionnel professionnels " +
+    "personne personnes physique morale prive privee public publique couple enfant enfants " +
+    "etudiant etudiante retraite retraitee parti partie present presente absent absente actuel " +
+    "actuelle ancien ancienne nouveau en hors pas ne au par avec pour depuis suivant est a et ou " +
+    "confidentiel confidentielle anonyme divers plusieurs deux trois quatre squat squatteur " +
+    "squatteurs meuble meublee commercial commerciale habitation precaire verbal expire resilie " +
+    "conge preavis expulsion charges montant mensuel annuel euros duree date nc nd visite " +
+    "visites contact tel telephone email adresse prix mise vente audience surface description " +
+    "documents monsieur madame mademoiselle messieurs mesdames mr mme mlle duplex triplex " +
+    "immeuble chambre piece pieces squatte squattee squattes squattees tiers indetermine " +
+    "indeterminee debitrice debitrices usufruitier usufruitiere usufruitiers nu-proprietaire " +
+    "nue-proprietaire nus-proprietaires gerant gerante gardien gardienne expulse expulsee expulses " +
+    "decede decedee decedes deces heberge hebergee heberges celibataire divorce divorcee etudiants " +
+    "retraites absents partis actuellement vendu"
+  ).split(" "),
+]);
+// Sociétés, administrations et professionnels que `ORG_RE` ne connaît pas ; seulement dans un champ de personne.
+const FIELD_FIRMS = new Set(
+  (
+    "bnp paribas lcl cic sncf ratp edf engie enedis ddfip drfip dgfip onf ccas poste armee telecom " +
+    "assurance assurances etablissements ets entreprise entreprises scea gaec earl holding " +
+    "invest investissement investissements promotion construction constructions transports " +
+    "industrie industries distribution boulangerie boucherie coiffure salon bar cafe tabac " +
+    "brasserie supermarche magasin boutique pizzeria institut fondation diocese eveche paroisse " +
+    "congregation clinique ecole college lycee universite creche theatre notaire notaires avocat " +
+    "avocats huissier huissiers mandataire liquidateur chu chr ehpad sdis cci cpam caf " +
+    "carsat msa sdc conseil collectivite croix-rouge emmaus bank finance"
+  ).split(" "),
+);
+
 // Après « succession de », des pièces ou des biens qui se suivent, pas un nom.
 const SUCCESSIVE_PARTS = new Set([
   ...ROLE_NOT_A_NAME,
@@ -551,6 +660,146 @@ function firstWord(name: string): string {
 function isPart(name: string): boolean {
   const word = firstWord(name);
   return SUCCESSIVE_PARTS.has(word) || SUCCESSIVE_PARTS.has(word.replace(/s$/, ""));
+}
+
+/** Qui désigne un champ (libellé lu sur la page ou clé d'un collecteur) : une personne, souvent un organisme, ou rien. */
+function fieldHolder(name: unknown): FieldHolder | null {
+  if (typeof name !== "string" || name.length > MAX_FIELD_NAME) return null;
+  const words = name
+    .replace(/[()]/g, "")
+    .replace(/[_:.\s]+/g, " ")
+    .trim()
+    .replace(FIELD_KEY_PREFIX, "")
+    .replace(FIELD_KEY_ENDING, "$1");
+  const field = PERSON_FIELD_NAME.exec(words);
+  return field && holder(field);
+}
+
+function holder(field: RegExpExecArray): FieldHolder {
+  return field.groups?.org ? "maybe-organization" : "person";
+}
+
+function folded(word: string): string {
+  return word.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function isFirm(word: string): boolean {
+  const plain = word.replace(/\./g, "");
+  return ORG_RE.test(plain) || FIELD_FIRMS.has(folded(plain));
+}
+
+/** Le mot en `start` ouvre la rubrique suivante ; `name` : le nom lu avant lui, `known` : reconnu sans le champ. */
+function opensNextField(text: string, start: number, name: string, known: boolean): boolean {
+  const label =
+    matchAt(NEXT_FIELD, text, start) ?? (known ? matchAt(NEXT_FIELD_CAPITALS, text, start) : null);
+  if (!label) return false;
+  // « Paul Martin : 500 € », « Le Goff : 500 € » : après un prénom seul ou une particule, le mot est le nom de famille.
+  const parts = name.split(/[\s'’-]+/);
+  const unfinished =
+    NAME_PARTICLES.has(parts[parts.length - 1].toLowerCase()) ||
+    parts.every((part) => FIRST_NAME_SET.has(part));
+  return !unfinished && !hasFirstName(label[0].split(/[\s:]/, 1)[0]);
+}
+
+/** Un prénom de la liste et un autre mot : « Paul Martin », pas « Partenord Habitat » ni « OPH de Saint-Denis ». */
+function isPersonName(name: string): boolean {
+  const words = name.split(/\s+/);
+  return (
+    words.length > 1 &&
+    acceptable(name, "bare") &&
+    !words.some((word) => ["saint", "sainte"].includes(folded(word))) &&
+    words.some((word) => word.split("-").every((part) => FIRST_NAME_SET.has(part)))
+  );
+}
+
+/** Fin du nom qui commence en `pos`, dans un champ dont on sait qu'il désigne une personne. */
+function fieldNameEnd(text: string, pos: number): number | null {
+  if (matchAt(CIVILITY_AT, text, pos)) return onePerson(text, pos);
+  const name = matchAt(FIELD_NAME, text, pos);
+  if (!name || ROLE_NOT_A_NAME.has(firstWord(name[0]))) return null;
+  if (STOP_FIRST_SINGLE.has(name[0].split(/\s/, 1)[0])) return null;
+  const bare = matchAt(PERSON_BARE, text, pos);
+  const knownEnd = bare && acceptable(bare[0], "bare") ? matchEnd(bare) : pos;
+  let end = pos;
+  let words = 0;
+  for (const word of name[0].matchAll(/\S+/g)) {
+    const start = pos + word.index;
+    if (isFirm(word[0])) {
+      if (pos < knownEnd && knownEnd <= start) break; // « MARTIN Paul Résidence Les Pins »
+      return null; // « MARTIN Immobilier », « BNP Paribas »
+    }
+    if (FIELD_NOT_A_NAME.has(folded(word[0]))) break; // « MARTIN Paul Bail commercial »
+    if (start >= knownEnd && opensNextField(text, start, text.slice(pos, end), knownEnd > pos)) {
+      break; // « MARTIN Paul Année de construction : 1970 »
+    }
+    end = start + word[0].length;
+    words += 1;
+  }
+  const alone = text.slice(pos, end);
+  if (end === pos || ["Le", "La", "Les"].includes(alone) || matchAt(FIRM_NEXT, text, end)) {
+    return null;
+  }
+  const mixedCase = alone !== alone.toUpperCase();
+  if (words === 1 && mixedCase && !hasFirstName(alone) && matchAt(SENTENCE_NEXT, text, end)) {
+    return null;
+  }
+  return end;
+}
+
+/** Comme `personEnd`, avec le contexte du champ ; `whole` : le texte entier est la valeur du champ. */
+function fieldPeopleEnd(
+  text: string,
+  pos: number,
+  heldBy: FieldHolder,
+  whole: boolean,
+): number | null {
+  let end = fieldNameEnd(text, pos);
+  if (end === null) return null;
+  if (heldBy === "maybe-organization" && !matchAt(CIVILITY_AT, text, pos)) {
+    if (!isPersonName(text.slice(pos, end))) return null;
+  }
+  for (;;) {
+    const alias = matchAt(ALIAS, text, end);
+    let after = alias ? onePerson(text, matchEnd(alias), true) : null;
+    if (after === null) {
+      const link: RegExpExecArray | null =
+        matchAt(FIELD_LINK, text, end) ?? matchAt(SEPARATOR, text, end);
+      // Dans une phrase, la virgule passe à autre chose (« Propriétaire : MARTIN Paul, Lyon »).
+      if (link && link[0].includes(",") && !whole) {
+        after = onePerson(text, matchEnd(link), false, true, true);
+      } else if (link) {
+        // Ce qu'un texte sans champ reconnaît part aussi (« Paul MARTIN et Eva ROY, notaires »).
+        after = fieldNameEnd(text, matchEnd(link)) ?? onePerson(text, matchEnd(link));
+      }
+    }
+    if (after === null) return end;
+    end = after;
+  }
+}
+
+const fieldLine: Handler = (text, match) => {
+  const before = skipSpacesBack(text, match.index);
+  const start = matchEnd(match);
+  if (match[3].includes("\n")) {
+    // Deux lignes voisines ne forment pas toujours un couple (menu, titres) : le nom doit être reconnaissable.
+    if (before > 0 && !"\r\n".includes(text[before - 1])) return null;
+    const end = personEnd(text, start, true, true);
+    if (end === null || ROLE_NOT_A_NAME.has(firstWord(text.slice(start, end)))) return null;
+    return matchAt(FIRM_NEXT, text, end) ? null : [start, end, A_PERSON];
+  }
+  if (before > 0 && !FIELD_LINE_BEFORE.includes(text[before - 1])) return null;
+  const end = fieldPeopleEnd(text, start, holder(match), false);
+  if (end === null) return null;
+  // Seul sur sa ligne, le libellé prendrait la ligne suivante pour sa valeur à la prochaine lecture.
+  const replacement = matchAt(LINE_END, text, end) ? ` : ${A_PERSON}` : "";
+  return [match.index + match[1].length, end, replacement];
+};
+
+/** La valeur d'un champ de personne, sans le nom qu'elle donne. */
+function withoutFieldName(value: string, heldBy: FieldHolder): string {
+  const start = FIELD_VALUE_LEAD.exec(value)?.[0].length ?? 0;
+  const end = fieldPeopleEnd(value, start, heldBy, true);
+  return end === null ? value : `${value.slice(0, start)}${A_PERSON}${value.slice(end)}`;
 }
 
 const role: Handler = (text, match) => {
@@ -732,6 +981,7 @@ const residence: Handler = (text, match) => {
 const RULES: ReadonlyArray<readonly [RegExp, Handler]> = [
   [REQUETE, requete],
   [OCCUPIED, occupied],
+  [FIELD_LINE, fieldLine],
   [TENANT, tenant],
   [ROLE, role],
   [LEASE, lease],
@@ -760,14 +1010,38 @@ export function redactPersonalText(text: string | null | undefined): string | nu
   return result;
 }
 
-/** Applique le filtre à toutes les chaînes d'une valeur JSON (liste, objet, chaîne). */
-export function redactPersonalData<T>(value: T, depth = 0): T {
+// Un objet qui décrit un champ : son libellé, et ce qui porte la valeur (« {"label": "Locataire", "value": "MARTIN"} »).
+const FIELD_LABEL_KEYS = ["label", "key", "field"];
+const FIELD_VALUE_KEYS = new Set(["value", "nom", "prenom", "name"]);
+
+/**
+ * Applique le filtre à toutes les chaînes d'une valeur JSON (liste, objet, chaîne). `heldBy` : la valeur est
+ * celle d'un champ qui désigne une personne (`fieldHolder`).
+ */
+export function redactPersonalData<T>(value: T, depth = 0, heldBy: FieldHolder | null = null): T {
   if (depth > 12) return value;
-  if (typeof value === "string") return redactPersonalText(value) as T;
-  if (Array.isArray(value)) return value.map((item) => redactPersonalData(item, depth + 1)) as T;
+  if (typeof value === "string") {
+    return redactPersonalText(heldBy ? withoutFieldName(value, heldBy) : value) as T;
+  }
+  if (Array.isArray(value)) {
+    const pair = value.length === 2 ? fieldHolder(value[0]) : null;
+    return value.map((item, index) =>
+      redactPersonalData(item, depth + 1, heldBy ?? (index === 1 ? pair : null)),
+    ) as T;
+  }
   if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const labelled = FIELD_LABEL_KEYS.map((key) => fieldHolder(record[key])).find(Boolean) ?? null;
+    const told = heldBy ?? labelled;
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, redactPersonalData(item, depth + 1)]),
+      Object.entries(record).map(([key, item]) => [
+        key,
+        redactPersonalData(
+          item,
+          depth + 1,
+          fieldHolder(key) ?? (FIELD_VALUE_KEYS.has(key) ? told : null),
+        ),
+      ]),
     ) as T;
   }
   return value;
