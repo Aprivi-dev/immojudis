@@ -52,7 +52,7 @@ from src.sold_lot import sale_lot_numbers_named
 from src.source_withdrawal import sale_source_names
 
 HEARING_TWIN_CONFIDENCE = "hearing_twin"
-_SAME_SURFACE = Decimal("0.02")
+_SAME_SURFACE = 0.02
 # Une somme de pièces, ou la mesure d'une partie du bien : pas une surface que l'annonce donne pour le bien.
 _DEDUCED_SURFACE_FLAGS = frozenset({"surface_calculated_from_rooms", "partial_surface_measurement"})
 # Masquée, interrompue ou close : ce que la vente est devenue ne se décide pas avec une annonce venue d'ailleurs.
@@ -197,7 +197,7 @@ def _differs(first: AuctionSale, second: AuctionSale) -> bool:
         return True
     if _in_known_different_departments(first, second) or not types_compatible(first, second):
         return True
-    if different_measures(first, second) or (_surface_gap(first, second) or 0) > _STRICT_SURFACE_TOLERANCE:
+    if different_measures(first, second) or (_gap(surface_for_comparison(first), surface_for_comparison(second)) or 0) > _STRICT_SURFACE_TOLERANCE:
         return True
     first_lots, second_lots = _cited_lots(first), _cited_lots(second)
     if first_lots and second_lots and first_lots.isdisjoint(second_lots):
@@ -221,12 +221,12 @@ def _doubts(first: AuctionSale, second: AuctionSale) -> list[str]:
     """Ce qui manque pour réunir la paire sans relecture. Tous les lots d'un dossier ont le même avocat et le même numéro,
     ceux d'un immeuble la même voie et la même parcelle : seule la surface les distingue."""
     kinds = {(sale.property_type or "").lower() for sale in (first, second)}
-    surfaces = _surface_of_the_property(first), _surface_of_the_property(second)
+    gap = _gap(_surface_of_the_property(first), _surface_of_the_property(second))
     doubts = {
         "aucun indice de dossier ni d'adresse": not _clues(first, second),
         "type de bien inconnu": len(kinds) > 1 or bool(kinds & GENERIC_TYPES),
-        "surface inconnue": not all(surfaces),
-        "surfaces à plus de 2 %": all(surfaces) and abs(surfaces[0] - surfaces[1]) > _SAME_SURFACE * max(surfaces),
+        "surface inconnue": gap is None,
+        "surfaces à plus de 2 %": gap is not None and gap > _SAME_SURFACE,
         "lots cités différemment": _cited_lots(first) != _cited_lots(second),
     }
     return [name for name, found in doubts.items() if found]
@@ -264,9 +264,9 @@ def _cited_lots(sale: AuctionSale) -> set[int | str]:
     return lots
 
 
-def _surface_gap(first: AuctionSale, second: AuctionSale) -> float | None:
-    surfaces = surface_for_comparison(first), surface_for_comparison(second)
-    return float(abs(surfaces[0] - surfaces[1]) / max(surfaces)) if all(surfaces) else None
+def _gap(first: Decimal | None, second: Decimal | None) -> float | None:
+    """L'écart de deux surfaces, en part de la plus grande."""
+    return float(abs(first - second) / max(first, second)) if first and second else None
 
 
 def _same_lawyer(first: AuctionSale, second: AuctionSale) -> bool:
