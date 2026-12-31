@@ -274,7 +274,7 @@ describe("property report sharing", () => {
         label: "Offre plafond (simulation)",
         scopeNote: "Hors débours et formalités du notaire.",
         reserveNotice: "Le vendeur n’est pas tenu de retenir la meilleure offre.",
-        estimatedFees: ["Honoraires de négociation"],
+        estimatedFeesNote: "Frais estimés, à confirmer : Honoraires de négociation.",
       });
       expect(report.analysis).toMatchObject({ opportunity: { bidCeiling: { maxBid: 120000 } } });
     });
@@ -286,7 +286,7 @@ describe("property report sharing", () => {
         maxBid: null,
         safetyDiscountPct: null,
         reason: "Plafond momentanément indisponible",
-        estimatedFees: [],
+        estimatedFeesNote: null,
         scopeNote: null,
         reserveNotice: null,
       });
@@ -580,7 +580,7 @@ describe("property report sharing", () => {
       scopeNote: null,
       reserveNotice: null,
       worksNote: null,
-      estimatedFees: [],
+      estimatedFeesNote: null,
       reason: null,
       maxBid: 98000,
       safetyDiscountPct: 8,
@@ -640,8 +640,32 @@ describe("property report sharing", () => {
       regime: "notary_online",
       reserveNotice: "Le vendeur n’est pas tenu de retenir la meilleure offre.",
       scopeNote: "Hors débours et formalités du notaire.",
-      estimatedFees: ["Honoraires de négociation"],
+      estimatedFeesNote: "Frais estimés, à confirmer : Honoraires de négociation.",
     });
+    expect(JSON.stringify(report)).not.toContain("1234");
+  });
+
+  it("n'appelle pas « frais » une garantie estimée, et tait son montant", () => {
+    const report = buildPublicSharedPropertyReport({
+      id: "report-guarantee",
+      report_kind: "opportunity",
+      report_snapshot: {} as Json,
+      market_snapshot: {} as Json,
+      environmental_snapshot: null,
+      ceiling_snapshot: {
+        available: true,
+        maxBid: 90_000,
+        regime: "notary_auction",
+        estimatedFees: [{ key: "consignation", label: "Garantie à déposer", amount: 1234 }],
+      } as Json,
+      shared_at: null,
+      share_expires_at: null,
+      share_view_count: 0,
+      updated_at: "2026-07-06T10:00:00.000Z",
+    });
+    expect(report.ceiling.estimatedFeesNote).toBe(
+      "Montants estimés, à confirmer : Garantie à déposer.",
+    );
     expect(JSON.stringify(report)).not.toContain("1234");
   });
 
@@ -665,7 +689,7 @@ describe("property report sharing", () => {
       scopeNote: null,
       reserveNotice: null,
       worksNote: null,
-      estimatedFees: [],
+      estimatedFeesNote: null,
       reason: null,
       maxBid: null,
       safetyDiscountPct: null,

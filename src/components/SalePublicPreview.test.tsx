@@ -912,7 +912,7 @@ describe("SalePublicPreview", () => {
         ["reserved", "Valeur estimée du bien", null],
         ["reserved", "Ventes comparables du secteur", null],
         ["reserved", "Marge de sécurité", null],
-        ["reserved", "Coût total maximal", null],
+        ["reserved", "Budget total maximal", null],
         ["reserved", "Frais de la vente", null],
         ["reserved", "Enchère plafond (simulation)", null],
       ]);

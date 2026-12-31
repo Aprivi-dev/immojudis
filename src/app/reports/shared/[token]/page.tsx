@@ -247,9 +247,7 @@ export default async function SharedReportPage({ params }: PageParams) {
   const wording = reportWording(ceiling.regime, sale.venueType);
   const costBasis = acquisitionCostBasis(ceiling);
   const worksNote = textOrNull(ceiling.worksNote);
-  const estimatedFeeLabels = Array.isArray(ceiling.estimatedFees)
-    ? ceiling.estimatedFees.filter((fee): fee is string => typeof fee === "string")
-    : [];
+  const estimatedFeesNote = textOrNull(ceiling.estimatedFeesNote);
 
   return (
     <PageShell
@@ -291,10 +289,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         </section>
 
         {ceiling.available === true &&
-        (worksNote ||
-          ceiling.reserveNotice ||
-          ceiling.scopeNote ||
-          estimatedFeeLabels.length > 0) ? (
+        (worksNote || ceiling.reserveNotice || ceiling.scopeNote || estimatedFeesNote) ? (
           <section
             className="border-b border-rule py-6 leading-relaxed"
             aria-label="Réserves sur le plafond"
@@ -306,11 +301,7 @@ export default async function SharedReportPage({ params }: PageParams) {
             {typeof ceiling.scopeNote === "string" ? (
               <p className="mt-2 text-ink-soft">{ceiling.scopeNote}</p>
             ) : null}
-            {estimatedFeeLabels.length > 0 ? (
-              <p className="mt-2 text-ink-soft">
-                Frais estimés, à confirmer : {estimatedFeeLabels.join(", ")}.
-              </p>
-            ) : null}
+            {estimatedFeesNote ? <p className="mt-2 text-ink-soft">{estimatedFeesNote}</p> : null}
           </section>
         ) : null}
 

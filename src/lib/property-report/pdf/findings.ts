@@ -3,11 +3,7 @@ import type { PdfBlock } from "@/lib/block-pdf";
 import { upperFirst } from "@/lib/format";
 import { asRecord, textValue } from "@/lib/guards";
 import type { ReportWording } from "../report-wording";
-import {
-  normalizeCadastralReferences,
-  normalizeNearbyCategoryLabels,
-  normalizeSourceTrace,
-} from "../serialization";
+import { normalizeCadastralReferences, normalizeSourceTrace } from "../serialization";
 import { CHECKS_TITLE, type ReportCheck, STATE_CELLS } from "./checks";
 import { type ReportReading, part, records, texts } from "./reading";
 import { prefixed, tableOf, withoutClueCount, worksSummary } from "./writing";
@@ -22,7 +18,6 @@ export function findingBlocks(reading: ReportReading): PdfBlock[] {
   const cadastral = part(reading, "cadastralAnalysis");
   const urbanPlanning = part(reading, "urbanPlanningAnalysis");
   const neighborhood = part(reading, "neighborhoodAnalysis");
-  const services = part(reading, "nearbyServices");
   const evidence = (value: unknown) =>
     records(value).map(({ excerpt, source }) => ({
       text: textValue(excerpt),
@@ -86,19 +81,10 @@ export function findingBlocks(reading: ReportReading): PdfBlock[] {
         : [],
     },
     {
-      subject: "Services cités",
-      findings: [
-        {
-          text: normalizeNearbyCategoryLabels(services.categories).join(", "),
-          source: textValue(services.confidenceLabel),
-        },
-      ],
-    },
-    {
       subject: "Quartier",
       findings: open("property.neighborhoodAnalysis")
         ? records(neighborhood.signals)
-            // Marché, services et rue sont donnés ailleurs dans le rapport.
+            // Marché et rue sont donnés ailleurs ; les services ne sont que des noms de famille.
             .filter(({ kind }) => kind === "source" || kind === "environment")
             .map(({ detail, source }) => ({ text: textValue(detail), source: sourceLabel(source) }))
         : [],

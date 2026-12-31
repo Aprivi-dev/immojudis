@@ -1,10 +1,7 @@
-import type { EstimatedFee } from "@/lib/bid-ceiling-engine";
-
-/** Le texte de la pastille : une icône et ces mots, jamais la couleur seule. */
-const ESTIMATED_FEES_TEXT = "Frais estimés, à confirmer";
+import { estimatedItemsLabel, type EstimatedFee } from "@/lib/bid-ceiling-engine";
 
 /**
- * La pastille « Frais estimés, à confirmer » : un poste important du calcul (frais préalables,
+ * La pastille « Frais estimés, à confirmer » (`estimatedItemsLabel`) : un poste important du calcul (frais préalables,
  * garantie, honoraires de négociation) vient d'une valeur par défaut et non de l'annonce. Ton
  * `warning` (à vérifier), avec une icône et le texte ; les postes concernés sont écrits à côté.
  * Rien n'est affiché quand tous les postes importants sont lus ou saisis.
@@ -22,7 +19,7 @@ export function EstimatedFeesBadge({
       className={`inline-flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 ${className ?? ""}`}
     >
       <span className="inline-flex items-center gap-2 font-semibold text-warning before:size-2 before:bg-current">
-        {ESTIMATED_FEES_TEXT}
+        {estimatedItemsLabel(items)}
       </span>
       <span>{items.map((item) => item.label.toLowerCase()).join(", ")}</span>
     </span>

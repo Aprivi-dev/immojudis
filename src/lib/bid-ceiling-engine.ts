@@ -616,7 +616,7 @@ export type BidEvaluation = {
   fees: AcquisitionCostResult;
   financing: number;
   totalCost: number;
-  /** Ce qu'il reste sous le coût total maximal (négatif : dépassement). */
+  /** Ce qu'il reste sous le budget total maximal (négatif : dépassement). */
   headroom: number;
   netYieldPct: number | null;
   resaleProfit: number | null;
@@ -665,7 +665,7 @@ export function evaluateBid(h: CeilingHypotheses, plan: CeilingPlan, price: numb
 
 /**
  * Budget travaux maximal si l'on remporte la vente à `price` : ce qui reste sous
- * le coût total maximal une fois le prix, les frais, la libération et
+ * le budget total maximal une fois le prix, les frais, la libération et
  * le portage payés. Le montant est un devis (sans imprévus ajoutés).
  */
 export function maxWorksAtBid(h: CeilingHypotheses, price: number): number {
@@ -944,7 +944,7 @@ export function propertyTaxMissing(h: CeilingHypotheses): boolean {
  * Les postes importants dont le montant vient d'une valeur par défaut (source `defaut`) : frais
  * préalables au tribunal ; garantie, honoraires de négociation et frais de publicité chez le notaire.
  * Un poste saisi par l'utilisateur (`saisie`) ou lu dans l'annonce (`document`) n'y figure plus.
- * Alimente la pastille « Frais estimés, à confirmer » du hero et du planificateur.
+ * Alimente la pastille du planificateur et la réserve du rapport (`estimatedItemsLabel`).
  */
 export function estimatedFeeItems(h: CeilingHypotheses): EstimatedFee[] {
   const labels = labelsOf(h);
@@ -979,6 +979,13 @@ export function estimatedFeeItems(h: CeilingHypotheses): EstimatedFee[] {
     });
   }
   return items;
+}
+
+/** Ce qui introduit ces postes : la garantie, rendue à qui n'emporte pas la vente, n'est pas un frais. */
+export function estimatedItemsLabel(items: readonly { key?: unknown }[]): string {
+  return items.some(({ key }) => key === "consignation")
+    ? "Montants estimés, à confirmer"
+    : "Frais estimés, à confirmer";
 }
 
 /**

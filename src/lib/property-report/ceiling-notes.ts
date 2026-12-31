@@ -1,5 +1,6 @@
+import { estimatedItemsLabel } from "@/lib/bid-ceiling-engine";
 import { formatPrice } from "@/lib/format";
-import { asRecord, numberValue } from "@/lib/guards";
+import { asRecord, numberValue, textValue } from "@/lib/guards";
 import { describeReportSimulation, isCurrentReportSimulation } from "@/lib/report-simulation";
 import { reportWording } from "./report-wording";
 import { formatRenovationBudgetRange } from "./serialization";
@@ -43,6 +44,15 @@ export function worksNotDeductedNote(
   if ((numberValue(range.lowEur) ?? numberValue(range.lowPerM2)) === 0) return null;
   const budget = formatRenovationBudgetRange(range, " à ");
   return budget ? `Travaux non déduits du plafond (budget indicatif : ${budget})` : null;
+}
+
+/** Les postes du plafond qui viennent d'une valeur par défaut, sans leur montant ; `null` : aucun. */
+export function estimatedFeesNote(ceiling: Record<string, unknown>): string | null {
+  const items = (Array.isArray(ceiling.estimatedFees) ? ceiling.estimatedFees : [])
+    .map(asRecord)
+    .filter(({ label }) => textValue(label));
+  if (!items.length) return null;
+  return `${estimatedItemsLabel(items)} : ${items.map(({ label }) => textValue(label)).join(", ")}.`;
 }
 
 /** Les postes que comprend le budget total du plafond, dans l'ordre où la page les cite. */

@@ -162,11 +162,6 @@ const OMITTED: Omission[] = [
     when: (_value, { key }) => key === "deviation",
   },
   {
-    path: /^ceiling\.steps\[\]\.label$/,
-    why: "nommé « Budget total maximal » : ce n'est pas la somme du plafond et de ses postes",
-    when: (value) => value === "Coût total maximal",
-  },
-  {
     path: /^ceiling\.basisLabel$/,
     why: "base d'un plafond qui n'est pas montré",
     when: (_value, { available }) => available !== true,
@@ -219,11 +214,11 @@ const OMITTED: Omission[] = [
   },
   {
     path: /^analysis\.neighborhoodAnalysis\.(?!signals)/,
-    why: "reformule le marché et les services, déjà donnés",
+    why: "reformule le marché, déjà donné, et les familles de services",
   },
   {
     path: /neighborhoodAnalysis\.signals\[\]\.\w+$/,
-    why: "marché, services et rue donnés ailleurs",
+    why: "marché et rue donnés ailleurs ; familles de services",
     when: (_value, { kind }) => ["market", "services", "street"].includes(String(kind)),
   },
   {
@@ -237,12 +232,11 @@ const OMITTED: Omission[] = [
   },
   {
     path: /^analysis\.nearbyServices\.(summary|source|confidenceLabel|nextActions\[\])$/,
-    why: "services cités en une ligne ; mesurer les distances n'est pas l'affaire du lecteur",
+    why: "familles de services ; mesurer les distances n'est pas l'affaire du lecteur",
   },
   {
-    path: /nearbyServices\.categories\[\]\.label$/,
-    why: "famille à mesurer, citée nulle part",
-    when: (_value, { status }) => status !== "mentioned",
+    path: /nearbyServices\.(categories\[\]\.label|mentionedCategories\[\])$/,
+    why: "nom de famille (« Services publics ») : ne dit ni quel service, ni à quelle distance",
   },
   {
     path: /^analysis\.streetFacadeAnalysis\.(label|summary|confidenceLabel|addressLabel|decisionImpact)$/,

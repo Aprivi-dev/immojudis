@@ -1,5 +1,6 @@
 import type { PdfBlock } from "@/lib/block-pdf";
 import { ruleOverPublished, SALE_GUARANTEE_SOURCE } from "@/lib/auction-cost-analysis";
+import { BUDGET_STEP_LABEL } from "@/lib/ceiling-step-labels";
 import { ruleGuarantee, type RuleGuarantee } from "@/lib/fee-regime-definitions";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
@@ -8,7 +9,7 @@ import { describeReportSimulation } from "@/lib/report-simulation";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { GUARANTEE_GAP_CHECK, SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
 import { acquisitionCostBasis, ceilingCosts } from "./ceiling-notes";
-import { MAX_BUDGET_LABEL, bidRoundingText, ceilingTotal } from "./max-budget";
+import { bidRoundingText, ceilingTotal } from "./max-budget";
 import { reportWording } from "./report-wording";
 import { positiveNumber, reportSurfaceLabel } from "./serialization";
 
@@ -256,7 +257,7 @@ export function financingDossierBlocks(input: FinancingDossierInput): PdfBlock[]
         ...(maxBudget
           ? [
               {
-                label: MAX_BUDGET_LABEL,
+                label: BUDGET_STEP_LABEL,
                 value: `${formatPrice(maxBudget.amountEur)} (simulation, pas un budget validé), ${maxBudget.included} compris${
                   rounding ? `, un peu plus que l’addition : ${rounding}` : ""
                 }.`,

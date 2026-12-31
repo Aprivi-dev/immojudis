@@ -40,7 +40,7 @@ import {
   sanitizeReportSnapshotForPlan,
   urbanPlanningSignalsForDoor,
 } from "./property-report/entitlements";
-import { worksNotDeductedNote } from "./property-report/ceiling-notes";
+import { estimatedFeesNote, worksNotDeductedNote } from "./property-report/ceiling-notes";
 import { savedReportForDisplay } from "./property-report/saved-report-reading";
 import { reportDocument } from "./property-report/pdf/document";
 import { SharedReportUnavailableError } from "./property-report/share-unavailable";
@@ -181,8 +181,8 @@ type PublicSharedCeiling = {
   reserveNotice?: string | null;
   /** Travaux non déduits du plafond, avec leur budget indicatif (`worksNotDeductedNote`) ; `null` sinon. */
   worksNote?: string | null;
-  /** Libellés des frais qui viennent d'une valeur par défaut, à confirmer. */
-  estimatedFees?: string[];
+  /** Les postes qui viennent d'une valeur par défaut, à confirmer (`estimatedFeesNote`) ; `null` : aucun. */
+  estimatedFeesNote?: string | null;
   /** Ce que la raison d'un plafond indisponible dit (`NO_CEILING_REGIME_REASON`, plafond non rentable). */
   reason?: string | null;
   maxBid: number | null;
@@ -808,21 +808,15 @@ function buildPublicSharedCeiling(
   analysis: Record<string, unknown>,
 ): PublicSharedCeiling {
   const personalSimulation = publicReportSimulation(ceiling.personalSimulation);
-  const estimatedFees = Array.isArray(ceiling.estimatedFees)
-    ? ceiling.estimatedFees.flatMap((fee) => {
-        const label = asRecord(fee).label;
-        return typeof label === "string" && label ? [label] : [];
-      })
-    : [];
   return {
     available: ceiling.available === true,
     label: typeof ceiling.label === "string" ? ceiling.label : null,
     regime: typeof ceiling.regime === "string" ? ceiling.regime : null,
     scopeNote: typeof ceiling.scopeNote === "string" ? ceiling.scopeNote : null,
     reserveNotice: typeof ceiling.reserveNotice === "string" ? ceiling.reserveNotice : null,
-    // La phrase seule : les étapes du plafond portent des montants saisis par le propriétaire.
+    // Les phrases seules : étapes et postes portent des montants saisis par le propriétaire.
     worksNote: worksNotDeductedNote(analysis, ceiling),
-    estimatedFees,
+    estimatedFeesNote: estimatedFeesNote(ceiling),
     reason: typeof ceiling.reason === "string" ? ceiling.reason : null,
     maxBid: numberValue(ceiling.maxBid),
     safetyDiscountPct: numberValue(ceiling.safetyDiscountPct),

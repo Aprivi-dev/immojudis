@@ -363,6 +363,53 @@ describe("ce que coûte l'achat", () => {
     expect(text).not.toMatch(/coût total maximal/i);
   });
 
+  it.each(["avec", "sans"])("relit l'ancien nom du budget, étapes %s clé", (keys) => {
+    const { report, plan, regimes, door } = buildReportCase("bordeaux");
+    const ceiling = asRecord(report.ceiling_snapshot);
+    ceiling.steps = (ceiling.steps as Record<string, unknown>[]).map(({ key, ...step }) => ({
+      ...step,
+      ...(keys === "avec" ? { key } : {}),
+      label: key === "budget" ? "Coût total maximal" : step.label,
+    }));
+    const text = pdfBlockLines(reportDocument(report, plan, regimes, door).blocks).join("\n");
+    expect(text).toContain(`Budget total maximal | ${formatPrice(207_000)}`);
+    expect(text).not.toContain("Coût total maximal");
+  });
+
+  it("n'appelle pas « frais » la garantie, seule ou avec des frais", () => {
+    const guarantee = { key: "consignation", label: "Garantie à déposer", amount: 19_000 };
+    const fees = { key: "negotiation", label: "Honoraires de négociation", amount: null };
+    const reserve = (estimatedFees: unknown[]) => {
+      const { report, plan, regimes, door } = buildReportCase("bougie");
+      Object.assign(asRecord(report.ceiling_snapshot), { estimatedFees });
+      return pdfBlockLines(reportDocument(report, plan, regimes, door).blocks).filter((line) =>
+        line.includes("estimés, à confirmer"),
+      );
+    };
+    expect(reserve([guarantee])).toEqual(["Montants estimés, à confirmer : Garantie à déposer."]);
+    expect(reserve([guarantee, fees])).toEqual([
+      "Montants estimés, à confirmer : Garantie à déposer, Honoraires de négociation.",
+    ]);
+    expect(reserve([fees])).toEqual(["Frais estimés, à confirmer : Honoraires de négociation."]);
+    expect(reserve([])).toEqual([]);
+  });
+
+  it("ne cite pas les familles de services, et garde le reste du relevé", () => {
+    const { report, plan, regimes, door } = buildReportCase("bordeaux");
+    const analysis = asRecord(asRecord(report.report_snapshot).analysis);
+    analysis.nearbyServices = {
+      available: true,
+      categories: [{ key: "administration", label: "Services publics", status: "mentioned" }],
+    };
+    analysis.neighborhoodAnalysis = {
+      available: true,
+      signals: [{ kind: "source", detail: "Quartier calme, proche des commerces." }],
+    };
+    const text = pdfBlockLines(reportDocument(report, plan, regimes, door).blocks).join("\n");
+    expect(text).not.toMatch(/Services cités|Services publics/);
+    expect(text).toContain("Quartier | Quartier calme, proche des commerces.");
+  });
+
   it("explique l'écart entre le budget et l'addition au plafond", () => {
     expect(linesOf("bordeaux").join("\n")).toMatch(
       /Budget total maximal : 207\s000\s€\. Les montants .* car l’enchère plafond est arrondie aux 500\s€ inférieurs\./,

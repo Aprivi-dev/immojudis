@@ -3,12 +3,6 @@ import { formatPrice } from "@/lib/format";
 import { asRecord, numberValue } from "@/lib/guards";
 import { reportWording } from "./report-wording";
 
-/**
- * `ceiling.targetTotalCost` est le budget dont part le calcul du plafond, pas la somme du plafond et
- * de ses postes : l'enchère est ensuite arrondie vers le bas, l'addition tombe donc un peu en dessous.
- */
-export const MAX_BUDGET_LABEL = "Budget total maximal";
-
 /** L'arrondi du plafond enregistré, sans point final ; `null` : rien ne dit qu'il est arrondi. */
 export function bidRoundingText(ceiling: Record<string, unknown>): string | null {
   const maxBid = ceiling.available === true ? numberValue(ceiling.maxBid) : null;

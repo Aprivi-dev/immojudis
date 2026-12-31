@@ -14,7 +14,7 @@ export type CeilingGap = {
   reason: string;
 };
 
-/** Plafond calculé, mais inatteignable : même le premier euro dépasse le coût total maximal. */
+/** Plafond calculé, mais inatteignable : même le premier euro dépasse le budget total maximal. */
 export const UNPROFITABLE_HEADLINE = "Aucun prix ne tient";
 export const UNPROFITABLE_EXPLANATION =
   "Les frais, les travaux et la libération dépassent déjà le budget que permettent la valeur du bien et vos objectifs.";
