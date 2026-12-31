@@ -38,14 +38,14 @@ export function worksNotDeductedNote(
 ): string | null {
   const steps = keyedStepAmounts(ceiling);
   if (!steps.size || steps.has("works")) return null;
-  const budget = formatRenovationBudgetRange(
-    asRecord(asRecord(analysis.renovationAnalysis).budgetRange),
-    " à ",
-  );
-  return budget ? `Travaux non déduits de ce montant (budget indicatif : ${budget})` : null;
+  const range = asRecord(asRecord(analysis.renovationAnalysis).budgetRange);
+  // Un bas de fourchette nul : le bien peut n'avoir besoin d'aucuns travaux.
+  if ((numberValue(range.lowEur) ?? numberValue(range.lowPerM2)) === 0) return null;
+  const budget = formatRenovationBudgetRange(range, " à ");
+  return budget ? `Travaux non déduits du plafond (budget indicatif : ${budget})` : null;
 }
 
-/** Les postes que comprend le coût total au plafond, dans l'ordre où la page les cite. */
+/** Les postes que comprend le budget total du plafond, dans l'ordre où la page les cite. */
 const COST_STEP_WORDS = [
   ["fees", "frais"],
   ["works", "travaux"],
@@ -55,8 +55,9 @@ const COST_STEP_WORDS = [
 ] as const;
 
 /**
- * Les frais et le coût total enregistrés à l'enchère plafond (dossier de financement) ; `null` sans
- * l'étape des frais.
+ * Les frais à l'enchère plafond et le budget total enregistrés (dossier de financement) ; `null` sans
+ * l'étape des frais. Le budget dépasse un peu la somme de ses postes : le plafond est arrondi au multiple
+ * de `BID_STEP` inférieur, dans tous les régimes. La mention est brève : la page tient sur 42 lignes.
  */
 export function ceilingCosts(
   ceiling: Record<string, unknown>,
@@ -64,15 +65,14 @@ export function ceilingCosts(
   const steps = keyedStepAmounts(ceiling);
   const fees = steps.get("fees");
   if (fees == null) return null;
-  const at = `à ${reportWording(ceiling.regime).ceilingTermWithArticle}`;
   const total = numberValue(ceiling.targetTotalCost);
   const included = COST_STEP_WORDS.filter(([key]) => steps.has(key)).map(([, word]) => word);
   const list = [included.slice(0, -1).join(", "), included.at(-1)].filter(Boolean).join(" et ");
   return {
-    fees: `${formatPrice(fees)} ${at}`,
+    fees: `${formatPrice(fees)} à ${reportWording(ceiling.regime).ceilingTermWithArticle}`,
     total:
       total != null && total > 0
-        ? `Coût total maximal ${at}: ${formatPrice(total)}, ${list} compris`
+        ? `Budget total maximal: ${formatPrice(total)}, ${list} compris (plafond arrondi)`
         : null,
   };
 }

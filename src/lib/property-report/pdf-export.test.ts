@@ -232,7 +232,7 @@ describe("export PDF d'un rapport enregistré", () => {
       expect(flat.match(/\b[a-z]+(?:\[\d+\])?\.[a-z]+(?:\[\d+\])?\b(?=:| )/g) ?? []).toEqual([]);
       expect(
         flat.match(
-          /\b(?:neutral|positive|watch|unknown|missing|high|low|medium|demo|pending|extracted|partial|failed|POI|primary|surface_matched|matched|true|false)\b/g,
+          /\b(?:neutral|positive|watch|unknown|missing|high|low|medium|demo|pending|extracted|partial|failed|POI|primary|surface_matched|matched|true|false|explicit|unavailable|inferred|observed|present|asset|sale|ambiguous|vacant|occupied|rented|free|bid|visits|judicial|tenant)\b/g,
         ) ?? [],
       ).toEqual([]);
       expect(flat.match(/\b(?:etre|pieces|marche|rattachee|A confirmer)\b/g) ?? []).toEqual([]);
@@ -243,7 +243,7 @@ describe("export PDF d'un rapport enregistré", () => {
 
   it("dit que les travaux ne sont pas déduits du plafond, dans le PDF et sur la page partagée", async () => {
     const { text, page } = await guaranteeWording();
-    const note = "Travaux non déduits de ce montant (budget indicatif : 23 800 € à 54 400 €)";
+    const note = "Travaux non déduits du plafond (budget indicatif : 23 800 € à 54 400 €)";
     for (const said of [text, page]) {
       expect(said.replace(/[\s\u202f]+/g, " ")).toContain(note);
     }

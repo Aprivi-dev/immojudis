@@ -203,10 +203,6 @@ describe("textes enregistrés avec des valeurs techniques", () => {
       "Vérifier les services mentionnés dans une source POI avant de les utiliser dans la décision.",
       "Vérifier sur une carte les services mentionnés avant de les utiliser dans la décision.",
     ],
-    ["Données source licitor:primary", "Données source Licitor"],
-    ["Données source source_1", "Données source"],
-    ["Statut extracted", "Texte lu"],
-    ["Statut demo", "Pièce référencée"],
     ["A confirmer", "À confirmer"],
     [
       "12 comparables, rayon 900 m, mode surface_matched.",
@@ -218,6 +214,24 @@ describe("textes enregistrés avec des valeurs techniques", () => {
     ],
   ])("« %s » devient « %s »", (legacy, current) => {
     expect(inCurrentWording(legacy)).toBe(current);
+  });
+
+  it.each([
+    [{ source: "Données source licitor:primary" }, { source: "Données source Licitor" }],
+    [{ sources: ["Données source source_1"] }, { sources: ["Données source"] }],
+    [{ confidenceLabel: "Statut extracted" }, { confidenceLabel: "Texte lu" }],
+    [{ confidenceLabel: "Statut demo" }, { confidenceLabel: "Pièce référencée" }],
+  ])("%j devient %j", (legacy, current) => {
+    expect(inCurrentWording(legacy)).toEqual(current);
+  });
+
+  it("laisse un extrait qui ressemble à un code ou à une provenance", () => {
+    const evidence = [
+      { excerpt: "Statut libre", source: "Description annonce" },
+      { excerpt: "Statut extracted", detail: "Données source licitor:primary" },
+      { summary: "Données source absentes" },
+    ];
+    expect(inCurrentWording({ evidence })).toEqual({ evidence });
   });
 
   it.each([

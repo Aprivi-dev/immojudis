@@ -179,7 +179,7 @@ export function reportToPdfLines(
   const valuationBacktestActions = normalizeStringList(valuationBacktest.nextActions);
   const valuationCheckpoints = normalizeValuationCheckpoints(valuationAudit.checkpoints);
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
-  const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit.riskFlags);
+  const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit);
   const opportunity = asRecord(analysis.opportunity);
   // La vente n'est pas estimée (droit partiel) : le motif, jamais « à compléter ».
   const marketRefusal = stringValue(opportunity.marketRefusal);

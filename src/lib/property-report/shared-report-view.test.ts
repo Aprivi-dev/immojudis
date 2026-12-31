@@ -85,6 +85,7 @@ describe("lecture de l'analyse écrite par buildReportSnapshot", () => {
 
   it("traduit les codes écrits par les modules d'analyse", () => {
     expect(firstParts(valuationCheckpointLines(analysis.valuationAudit.checkpoints))).toEqual([
+      "Non indiqué",
       "OK",
     ]);
     expect(firstParts(neighborhoodSignalLines(analysis.neighborhoodAnalysis.signals))).toEqual([
@@ -252,6 +253,30 @@ describe("lignes du rapport partagé", () => {
       source: "Champ occupation",
     } satisfies OccupancyAnalysis["evidence"][number];
     expect(evidenceLines([evidence])).toEqual(["Occupé · Champ occupation · Occupé"]);
+  });
+});
+
+describe("lignes identiques", () => {
+  it.each([
+    ["preuves", evidenceLines],
+    ["quartier", neighborhoodSignalLines],
+    ["démographie", demographicSignalLines],
+    ["urbanisme", urbanPlanningLines],
+  ])("une seule ligne : %s", (_label, read) => {
+    const item = {
+      status: "missing",
+      priority: "low",
+      label: "Bail",
+      source: "Données source Licitor",
+    };
+    expect(read([item, { ...item }])).toHaveLength(1);
+  });
+
+  it("dit « Non indiqué » pour un écart volontairement non indiqué, sans changer son statut", () => {
+    const checkpoint = { key: "deviation", label: "", status: "risk", withheld: true };
+    expect(valuationCheckpointLines([checkpoint])).toEqual([
+      "Non indiqué · Mise à prix vs médiane DVF",
+    ]);
   });
 });
 

@@ -23,6 +23,8 @@ type ValuationCheckpoint = {
   status: ValuationCheckpointStatus;
   detail: string;
   action: string;
+  /** Écart volontairement non indiqué : l'écran ne dit pas `status`, qui compte toujours dans le score. */
+  withheld?: true;
 };
 
 export type ValuationAudit = {
@@ -409,10 +411,11 @@ export function unreliableDeviationCheckpoint(reason: string): ValuationCheckpoi
 export function withheldDeviationCheckpoint<T extends { status?: unknown }>(
   checkpoint: T,
   reason: string,
-): T {
+): T & Pick<ValuationCheckpoint, "withheld"> {
   if (checkpoint.status === "missing") return checkpoint;
   return {
     ...checkpoint,
+    withheld: true,
     detail: reason,
     action: "Tester le plafond avec frais, travaux, occupation et concurrence d'audience.",
   };

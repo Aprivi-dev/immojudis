@@ -1,6 +1,7 @@
 import type { FlattenedValue } from "@/lib/analysis-text";
 import { cleanTextDeep } from "@/lib/clean-text";
 import { formatPercent, formatPrice } from "@/lib/format";
+import { formatPriceWithCents } from "@/lib/format/numbers";
 import { occupancyLabel } from "@/lib/format/property-labels";
 import { sourceDisplayName } from "@/lib/source-names";
 
@@ -9,7 +10,7 @@ import { sourceDisplayName } from "@/lib/source-names";
  * leurs indices dans le chemin et la valeur du champ ; ni le chemin ni un code n'est affiché.
  */
 
-type FieldUnit = "euros" | "percent";
+type FieldUnit = "euros" | "percent" | "kWh/m²/an" | "kg CO₂/m²/an";
 
 /** Champs dont le nom dit avec certitude ce qu'est la valeur, et l'unité d'une valeur chiffrée. */
 const FIELDS: Readonly<Record<string, readonly [label: string, unit?: FieldUnit]>> = {
@@ -30,6 +31,10 @@ const FIELDS: Readonly<Record<string, readonly [label: string, unit?: FieldUnit]
   taxe_fonciere: ["Taxe foncière", "euros"],
   taxe_fonciere_eur: ["Taxe foncière", "euros"],
   property_tax_eur: ["Taxe foncière", "euros"],
+  charges_copropriete_annuelles_eur: ["Charges annuelles de copropriété", "euros"],
+  charges_annuelles_copropriete: ["Charges annuelles de copropriété", "euros"],
+  coownership_charges_annual_eur: ["Charges annuelles de copropriété", "euros"],
+  annual_charges_eur: ["Charges annuelles de copropriété", "euros"],
   modalite_de_paiement: ["Modalités de paiement"],
   surenchere: ["Surenchère"],
   conditions_vente: ["Conditions de vente"],
@@ -44,8 +49,14 @@ const FIELDS: Readonly<Record<string, readonly [label: string, unit?: FieldUnit]
   occupation_declaree: ["Occupation déclarée"],
   dpe: ["DPE"],
   dpe_classe: ["Classe DPE"],
+  dpe_class: ["Classe DPE"],
+  dpe_value: ["Consommation énergétique", "kWh/m²/an"],
+  energy_consumption_kwh_m2_year: ["Consommation énergétique", "kWh/m²/an"],
   ges: ["GES"],
   ges_classe: ["Classe GES"],
+  ges_class: ["Classe GES"],
+  ges_value: ["Émissions de GES", "kg CO₂/m²/an"],
+  emissions_kg_co2_m2_year: ["Émissions de GES", "kg CO₂/m²/an"],
   servitude: ["Servitude"],
   copropriete: ["Copropriété"],
   urbanisme: ["Urbanisme"],
@@ -54,6 +65,9 @@ const FIELDS: Readonly<Record<string, readonly [label: string, unit?: FieldUnit]
   quartier: ["Quartier"],
   proximites: ["À proximité"],
 };
+
+/** Libellés d'un champ dont la valeur est « oui » ou « non », quand le nom seul ne dirait pas la question. */
+const YES_NO_LABELS: Readonly<Record<string, string>> = { surenchere: "Surenchère possible" };
 
 /** Codes des annonces notariales, recopiés tels quels dans les blocs. */
 const VALUE_WORDS: Readonly<Record<string, string>> = {
@@ -71,10 +85,20 @@ const VALUE_WORDS: Readonly<Record<string, string>> = {
 
 /** Champs qui portent un code de la collecte (« observed »), pas un texte de l'annonce. */
 const CODE_KEY =
-  /^(?:state|status|kind|code|key|id|type|method|reason|unit|category|group|source|source_name|.+_(?:type|status|mode|method|framework|version|kind|code))$/;
+  /^(?:state|status|kind|code|key|id|type|methods?|reason|unit|category|group|source|source_name|source_hint|provenance|grade|locator|origin|family|channel|field|priorities|.+_(?:type|status|mode|method|framework|version|kind|code|scope|fields|families))$/;
 
-/** Une adresse web, un nom composé avec des tirets bas, ou un nombre seul : illisible sans son champ. */
-const TECHNICAL_VALUE = /^(?:https?:\/\/\S+|[a-z0-9]+(?:_[a-z0-9]+)+|[\d\s.,]+)$/i;
+/** Un mot seul, tout en minuscules ou tout en capitales : la forme d'un code. */
+const CODE_VALUE = /^(?:[a-z0-9_.-]+|[A-Z0-9_.-]+)$/;
+
+/**
+ * Illisible sans son champ : une adresse web, un nom composé avec des tirets bas, une affectation
+ * (« works_to_plan=False »), une unité, une date de machine ou un nombre seul.
+ */
+const TECHNICAL_VALUE =
+  /^(?:https?:\/\/\S+|[a-z0-9]+(?:_[a-z0-9]+)+|[\w.]+=.*|kWh\/m²\/an|kg CO₂\/m²\/an|\d{4}-\d{2}-\d{2}(?:T\S+)?|[\d\s.,]+)$/i;
+
+/** Champs de la collecte qui disent l'occupation, dans son vocabulaire (`occupancyClass`). */
+const OCCUPANCY_KEY = /^(?:occupation|occupancy(?!_scope)|legal_possession)/;
 
 /** Le nom du champ : la dernière clé du chemin, ou celle du fait dont `value` est la valeur. */
 function fieldName(path: string): string {
@@ -95,6 +119,16 @@ function soleNumber(value: unknown): number | null {
   return Number(value.replace(/\s/g, "").replace(",", "."));
 }
 
+/** Un chiffre publié, sans l'arrondir ; un montant entier ne prend pas de centimes. */
+function amountText(amount: number, unit: FieldUnit): string {
+  if (unit === "euros") {
+    return Number.isInteger(amount) ? formatPrice(amount) : formatPriceWithCents(amount);
+  }
+  return unit === "percent"
+    ? formatPercent(amount, 6)
+    : `${amount.toLocaleString("fr-FR")}\u00a0${unit}`;
+}
+
 /**
  * La valeur d'un champ en mots, `null` quand elle ne se lit pas : absente, booléenne, codée, ou un
  * nombre dont le champ ne dit pas l'unité.
@@ -105,16 +139,16 @@ function valueText({ path, value }: FlattenedValue): string | null {
   const amount = soleNumber(value);
   const unit = fieldOf(path)?.[1];
   if (amount != null && unit) {
-    if (amount <= 0) return null;
-    return unit === "euros" ? formatPrice(amount) : formatPercent(amount, 1);
+    return amount > 0 ? amountText(amount, unit) : null;
   }
   if (Object.hasOwn(VALUE_WORDS, text)) return VALUE_WORDS[text];
-  if (fieldName(path).startsWith("occupation") && /^[a-z_]+$/.test(text)) {
-    const label = occupancyLabel(text);
+  const name = fieldName(path);
+  if (OCCUPANCY_KEY.test(name) && CODE_VALUE.test(text)) {
+    // `legal_possession` écrit « free » ; les autres champs, le vocabulaire de `occupancyClass`.
+    const label = occupancyLabel(text === "free" ? "vacant" : text);
     return TECHNICAL_VALUE.test(label) ? null : label;
   }
-  if (TECHNICAL_VALUE.test(text)) return null;
-  if (CODE_KEY.test(path.split(".").at(-1) ?? "") && /^[a-z0-9_.-]+$/.test(text)) return null;
+  if (TECHNICAL_VALUE.test(text) || (CODE_KEY.test(name) && CODE_VALUE.test(text))) return null;
   return text;
 }
 
@@ -129,7 +163,10 @@ export function readableSourceField(
   const text = valueText(field);
   if (!text) return null;
   const shown = clause(text);
-  const label = fieldOf(field.path)?.[0];
+  const name = fieldName(field.path);
+  const label = /^(?:oui|non)$/.test(text)
+    ? (YES_NO_LABELS[name] ?? fieldOf(field.path)?.[0])
+    : fieldOf(field.path)?.[0];
   const plain = (words: string) =>
     words
       .normalize("NFD")
@@ -144,7 +181,7 @@ export function shownSourceField(field: FlattenedValue): string {
     readableSourceField(field) ??
     (field.value == null || field.value === ""
       ? "Valeur non renseignée"
-      : "Mention relevée dans l’annonce")
+      : "Information présente dans les données source")
   );
 }
 

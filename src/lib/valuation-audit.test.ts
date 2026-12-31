@@ -244,6 +244,10 @@ describe("écart au marché volontairement non indiqué", () => {
       expect(withheld.score).toBe(free.score);
       expect(withheld.status).toBe(free.status);
       expect(withheld.riskFlags).toEqual(free.riskFlags);
+      expect(deviation?.withheld).toBe(true);
+      expect(deviation?.status).toBe(
+        free.checkpoints.find(({ key }) => key === "deviation")?.status,
+      );
     },
   );
 });

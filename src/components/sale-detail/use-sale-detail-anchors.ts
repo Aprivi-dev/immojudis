@@ -53,6 +53,11 @@ export function useSaleDetailAnchors({
   const syncWithHash = useEffectEvent(() => {
     const anchor = window.location.hash.slice(1);
     if (!anchor) return;
+    // Mesuré avant que les blocs montés ci-dessous ne déplacent la page sous un lecteur resté en place.
+    if (anchorVisit.current === "served") {
+      const left = readerLeftServedAnchor(anchor, budgetTarget, statisticsAvailable);
+      anchorVisit.current = left ? null : "requested";
+    }
     forceAnchor(anchor);
     setAnchorSync((current) => current + 1);
   });
@@ -71,12 +76,8 @@ export function useSaleDetailAnchors({
   const followAnchor = useEffectEvent(() => {
     const anchor = window.location.hash.slice(1);
     if (!anchor) return;
-    const visit = anchorVisit.current;
-    if (!visit) return retargetPendingAnchor(budgetTarget, statisticsAvailable);
+    if (!anchorVisit.current) return retargetPendingAnchor(budgetTarget, statisticsAvailable);
     anchorVisit.current = null;
-    if (visit === "served" && readerLeftServedAnchor(anchor, budgetTarget, statisticsAvailable)) {
-      return;
-    }
     revealAnchor(anchor, budgetTarget, statisticsAvailable);
   });
   useEffect(() => {

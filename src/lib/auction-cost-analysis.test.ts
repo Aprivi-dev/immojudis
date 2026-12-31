@@ -459,7 +459,7 @@ describe("signaux de frais montrés", () => {
     ["consignation", 9_500, "Données source · Garantie : 9 500 €"],
     ["taxe_fonciere", 1_200, "Données source · Taxe foncière : 1 200 €"],
     ["frais_acheteur_pct", 5, "Données source · Frais à la charge de l’acheteur : 5 %"],
-    ["surenchere", "OUI", "Données source · Surenchère : oui"],
+    ["surenchere", "OUI", "Données source · Surenchère possible : oui"],
     [
       "frais_prealables",
       "3 200 € à confirmer",

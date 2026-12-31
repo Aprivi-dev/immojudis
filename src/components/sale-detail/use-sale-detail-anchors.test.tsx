@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
-import { SALE_DETAIL_PARTS, type SaleDetailPart } from "./sale-detail-anchors";
+import { SALE_DETAIL_PARTS, sectionForAnchor, type SaleDetailPart } from "./sale-detail-anchors";
 import { useSaleDetailAnchors } from "./use-sale-detail-anchors";
 
 /** Les blocs où mène `#budget` selon l'offre (`budgetTarget`) ; `#budget` lui-même n'existe pas. */
@@ -86,12 +86,19 @@ describe("useSaleDetailAnchors : seule une visite d'ancre mène à l'ancre", () 
 describe("useSaleDetailAnchors : la page servie, lue avant que la fiche ne réponde", () => {
   /** `#calculation` est à 2 000 px du haut de la page. */
   const ANCHOR_TOP = 2000;
+  /** Ce qu'ajoute au-dessus d'elle, une fois monté, le contenu des blocs qu'elle fait charger. */
+  let lateContent = 0;
+  let shift = 0;
+  beforeEach(() => {
+    lateContent = shift = 0;
+  });
 
   function Page() {
-    const { goToAnchor } = useSaleDetailAnchors({
+    const { goToAnchor, forced } = useSaleDetailAnchors({
       statisticsAvailable: false,
       budgetTarget: "calculation",
     });
+    if (forced(sectionForAnchor("calculation")!)) shift = lateContent;
     return <button onClick={() => goToAnchor("calculation")}>Voir le calcul</button>;
   }
 
@@ -101,7 +108,7 @@ describe("useSaleDetailAnchors : la page servie, lue avant que la fiche ne répo
     vi.spyOn(window, "scrollY", "get").mockReturnValue(scrollY);
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(10_000);
     const block = document.getElementById("calculation")!;
-    block.getBoundingClientRect = () => ({ top: ANCHOR_TOP - scrollY }) as DOMRect;
+    block.getBoundingClientRect = () => ({ top: ANCHOR_TOP + shift - scrollY }) as DOMRect;
     const container = document.body.appendChild(document.createElement("div"));
     container.innerHTML = renderToString(<Page />);
     return render(<Page />, { container, hydrate: true });
@@ -117,6 +124,12 @@ describe("useSaleDetailAnchors : la page servie, lue avant que la fiche ne répo
     ["à l'ancre, où le navigateur l'a mené", ANCHOR_TOP],
   ])("le lecteur est %s : la fiche mène à l'ancre", (_place, scrollY) => {
     hydrateAt(scrollY);
+    expect(scrolled.calculation).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("les blocs montés à l'arrivée déplacent la page : ce n'est pas le lecteur qui est parti", () => {
+    lateContent = 500;
+    hydrateAt(ANCHOR_TOP);
     expect(scrolled.calculation).toHaveBeenCalledWith({ block: "start" });
   });
 

@@ -28,11 +28,16 @@ import {
   stringOrNumberValue,
   stringValue,
 } from "@/lib/guards";
+import { dedupeStrings } from "@/lib/dedupe-strings";
 import { asJson } from "@/lib/supabase-json";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { estimatedSurfaceLabel, presumedSurfaceNote } from "@/lib/presumed-surface";
-import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
+import {
+  inCurrentWording,
+  savedCheckpointLabel,
+  WITHHELD_CHECKPOINT_STATUS,
+} from "./saved-wording";
 import { redactReportSnapshot } from "./snapshot-redaction";
 
 export function attachPlan(report: SavedReportRow, plan: PlanEntitlements): SavedPropertyReport {
@@ -263,10 +268,14 @@ export function normalizeNearbyCategoryLabels(value: unknown): string[] {
     .slice(0, 8);
 }
 
-/** Pièces justificatives d'une analyse (occupation, DPE, travaux) : « libellé | source | extrait ». */
+/**
+ * Pièces justificatives d'une analyse (occupation, DPE, travaux) : « libellé | source | extrait ». Deux
+ * publications de la même source se montrent sous le même nom : une ligne identique ne s'écrit qu'une
+ * fois, ici et dans les autres listes d'indices ; les comptes restent ceux de l'analyse.
+ */
 export function normalizeEvidence(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
+  const lines = value
     .map((item) => {
       const record = asRecord(item);
       const label = stringOrNumberValue(record.label, "");
@@ -274,13 +283,13 @@ export function normalizeEvidence(value: unknown): string[] {
       const excerpt = stringOrNumberValue(record.excerpt, "");
       return [label, source, excerpt].filter(Boolean).join(" | ");
     })
-    .filter(Boolean)
-    .slice(0, 8);
+    .filter(Boolean);
+  return dedupeStrings(lines).slice(0, 8);
 }
 
 export function normalizeNeighborhoodSignals(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
+  const lines = value
     .map((item) => {
       const record = asRecord(item);
       const label = stringOrNumberValue(record.label, "");
@@ -291,13 +300,13 @@ export function normalizeNeighborhoodSignals(value: unknown): string[] {
         .filter(Boolean)
         .join(" | ");
     })
-    .filter(Boolean)
-    .slice(0, 10);
+    .filter(Boolean);
+  return dedupeStrings(lines).slice(0, 10);
 }
 
 export function normalizeDemographicSignals(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
+  const lines = value
     .map((item) => {
       const record = asRecord(item);
       const status = stringOrNumberValue(record.status, "");
@@ -309,8 +318,8 @@ export function normalizeDemographicSignals(value: unknown): string[] {
         .filter(Boolean)
         .join(" | ");
     })
-    .filter(Boolean)
-    .slice(0, 10);
+    .filter(Boolean);
+  return dedupeStrings(lines).slice(0, 10);
 }
 
 export function normalizeLegalAttentionItems(value: unknown): string[] {
@@ -336,7 +345,7 @@ export function normalizeLegalAttentionItems(value: unknown): string[] {
 
 export function normalizeUrbanPlanningItems(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
+  const lines = value
     .map((item) => {
       const record = asRecord(item);
       const priority = stringOrNumberValue(record.priority, "");
@@ -356,8 +365,8 @@ export function normalizeUrbanPlanningItems(value: unknown): string[] {
         .filter(Boolean)
         .join(" | ");
     })
-    .filter(Boolean)
-    .slice(0, 10);
+    .filter(Boolean);
+  return dedupeStrings(lines).slice(0, 10);
 }
 
 export function normalizeMarketComparableRows(value: unknown): string[] {
@@ -396,7 +405,11 @@ export function normalizeValuationCheckpoints(value: unknown): string[] {
       const detail = stringOrNumberValue(record.detail, "");
       const action = stringOrNumberValue(record.action, "");
       return [
-        status ? reportStatusLabel(status) : null,
+        record.withheld === true
+          ? WITHHELD_CHECKPOINT_STATUS
+          : status
+            ? reportStatusLabel(status)
+            : null,
         label,
         detail,
         action ? `Action: ${action}` : null,
@@ -408,9 +421,18 @@ export function normalizeValuationCheckpoints(value: unknown): string[] {
     .slice(0, 10);
 }
 
-/** Points à risque de l'audit enregistré : les libellés des contrôles, sans leur clé. */
-export function normalizeValuationRiskFlags(value: unknown): string[] {
-  return normalizeStringList(value).map((label) => savedCheckpointLabel({ label }));
+/**
+ * Points à risque de l'audit enregistré : les libellés des contrôles, sans leur clé. Un contrôle
+ * volontairement non indiqué n'y est pas : son rang dirait le sens de l'écart.
+ */
+export function normalizeValuationRiskFlags(audit: Record<string, unknown>): string[] {
+  const checkpoints = Array.isArray(audit.checkpoints) ? audit.checkpoints.map(asRecord) : [];
+  const withheld = checkpoints
+    .filter((checkpoint) => checkpoint.withheld === true)
+    .map(savedCheckpointLabel);
+  return normalizeStringList(audit.riskFlags)
+    .map((label) => savedCheckpointLabel({ label }))
+    .filter((label) => !withheld.includes(label));
 }
 
 export function normalizeActiveComparableItems(value: unknown): string[] {
