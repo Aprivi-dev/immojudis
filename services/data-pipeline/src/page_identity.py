@@ -43,8 +43,8 @@ def is_another_property(before: AuctionSale, after: AuctionSale) -> bool:
     return (
         different_lots(before, after)
         or _changes_place(before, after)
-        or _changes_commune(before, after)
-        or (_changes_street(before, after) and not _same_facts(before, after))
+        or changes_commune(before, after)
+        or (changes_street(before, after) and not _same_facts(before, after))
         or _changes_nature(before, after)
     )
 
@@ -62,7 +62,7 @@ def _changes_place(before: AuctionSale, after: AuctionSale) -> bool:
     return any(first[name].isdisjoint(second[name]) for name in first.keys() & second.keys())
 
 
-def _changes_commune(before: AuctionSale, after: AuctionSale) -> bool:
+def changes_commune(before: AuctionSale, after: AuctionSale) -> bool:
     (first_postal, first_city), (second_postal, second_city) = locality(before), locality(after)
     if not first_city or not second_city:
         return bool(first_postal and second_postal and first_postal != second_postal)
@@ -86,7 +86,7 @@ def _numbers_and_words(sale: AuctionSale) -> tuple[tuple[int, int] | None, froze
     return numbers, frozenset(words)
 
 
-def _changes_street(before: AuctionSale, after: AuctionSale) -> bool:
+def changes_street(before: AuctionSale, after: AuctionSale) -> bool:
     (first_numbers, first_words), (second_numbers, second_words) = _numbers_and_words(before), _numbers_and_words(after)
     if not first_words or not second_words:
         return False

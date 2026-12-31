@@ -58,11 +58,9 @@ Une annonce DÉJÀ EN BASE (même URL, ou rattachée à une vente existante) n'e
 minimum (email retiré de la fiche, par exemple), elle reste, continue de se rafraîchir et n'est pas supprimée.
 Seule la réparation ``supabase/repairs/20261108202100_delete_empty_listings.sql`` nettoie l'existant, une fois.
 
-Limite connue : une annonce sans voie (Vench, Petites Affiches) dont la vente jumelle (Licitor...) est déjà en base
-n'est pas rattachée à l'écriture (la correspondance « sans voie » de ``dedupe_streetless`` exige de charger et de
-verrouiller les ventes du même jour, ce que la requête de ``resolve_publication_identities`` ne fait pas) : elle est
-refusée, puis rattachée par le balayage de dédoublonnage quand les deux lignes sont en base. Ce balayage (rapport
-``candidates``, puis application) passe AVANT la réparation des annonces vides.
+Une annonce sans voie (Vench, Petites Affiches) dont la vente jumelle (Licitor...) est déjà en base lui est réunie à
+l'écriture si rien ne permet d'en douter (``src.hearing_twin``). Sinon elle se juge seule, et peut être refusée. Refusée
+avant l'arrivée de sa jumelle, elle n'est réexaminée qu'à sa prochaine lecture (``src.rejected_listings``).
 
 Une vente au tribunal sans email refusée parce que le référentiel des tribunaux n'a pas pu être lu
 (``CourtRegistry.unavailable``) n'est pas mémorisée dans le cache des refus (``rejected_listings``), comme une page non lue :

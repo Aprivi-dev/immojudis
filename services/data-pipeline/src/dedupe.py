@@ -28,6 +28,7 @@ from src.source_text import section_name, with_source_text
 from src.text_folding import to_ascii
 from src.title_surface import is_rounding_of
 from src.tribunal import LABEL_CONFLICT_KEY, TRIBUNAL_DEDUCED_FLAG
+from src.visit_slots import visits_of_hearing
 
 _STREET_NUMBER_RE = re.compile(r"\d")
 _POSTAL_CODE_RE = re.compile(r"\b(\d{5})\b")
@@ -401,7 +402,7 @@ def _merge_schedule(target: AuctionSale, source: AuctionSale) -> None:
 
 
 # Champs décidés ensemble, hors de la fusion champ par champ.
-_JOINTLY_MERGED_FIELDS = frozenset({*_LAWYER_FIELDS, "status", "sale_date"})
+_JOINTLY_MERGED_FIELDS = frozenset({*_LAWYER_FIELDS, "status", "sale_date", "visit_dates"})
 
 
 def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> AuctionSale:
@@ -421,7 +422,9 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
     )
     merge_lawyer(target, source)
     results = Result.announced((target, source))
+    visits = [(civil_day(sale.sale_date), sale.visit_dates) for sale in (target, source)]
     _merge_schedule(target, source)
+    target.visit_dates = visits_of_hearing(civil_day(target.sale_date), visits)
 
     for name, value in exact_surface_for(target, source).items():
         setattr(target, name, value)

@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from functools import cached_property
 from typing import Any
@@ -70,6 +70,7 @@ from src.sale_schedule import (
 )
 from src.sale_schedule import apply as apply_schedule
 from src.timestamps import KEPT_UNTIL, OPENING, SALE_DATE_ROLE, assumed_utc_timestamp, aware_timestamp, sale_window
+from src.visit_slots import is_of_hearing, slot_of, united
 
 LOGGER = logging.getLogger(__name__)
 
@@ -126,7 +127,6 @@ _FACTS = (
     _Fact(("has_air_conditioning",)),
     _Fact(("has_double_glazing",)),
     _Fact(("starting_price_eur",)),
-    _Fact(("visit_dates",)),
     _LAWYER,
     _Fact(("adjudication_price_eur",)),
     _Fact(("occupancy_status",)),
@@ -149,6 +149,7 @@ READING_VERSION = max(_CHANGED_FACTS)
 # Colonnes que la fusion décide source par source. Les autres (scores, préparation) se recalculent.
 SOURCED_COLUMNS = (
     *(column for fact in _FACTS for column in (*fact.columns, *fact.followers)), "status", "sale_date", "documents",
+    "visit_dates",
 )
 
 
@@ -663,7 +664,9 @@ def _gives(reading: Reading, fact: _Fact, value: tuple[Any, ...]) -> bool:
 class Exchange:
     """La vente enregistrée et une nouvelle lecture, vues source par source, sans la date acceptée d'un contact."""
 
-    def __init__(self, existing: AuctionSale, incoming: AuctionSale) -> None:
+    def __init__(self, existing: AuctionSale, incoming: AuctionSale, *, only_completes: bool = False) -> None:
+        # Deux annonces réunies pour la première fois sur leurs seuls faits : la vente garde les siens.
+        self.only_completes = only_completes
         self._stored_payload = existing.raw_payload
         self.existing = existing = set_accepted_date_aside(existing)
         self.incoming = incoming = set_accepted_date_aside(incoming)
@@ -750,12 +753,12 @@ class Exchange:
     @cached_property
     def same_content(self) -> bool:
         """La page n'a pas changé : une valeur différente vient alors de nos règles de lecture."""
-        proofs = [(reading, self._reading_before(key)) for key, reading in self.now.items()]
+        proofs = [(reading, self.reading_before(key)) for key, reading in self.now.items()]
         return self.reread and all(
             now and before and now.fingerprint and now.fingerprint == before.fingerprint for now, before in proofs
         )
 
-    def _reading_before(self, key: SourceKey) -> Reading | None:
+    def reading_before(self, key: SourceKey) -> Reading | None:
         return self._before[key].reading if key in self._before else None
 
     def last_given(self, before: Reading, fact: _Fact) -> AuctionSale:
@@ -770,7 +773,7 @@ class Exchange:
 
     def repeats(self, fact: _Fact) -> bool:
         for key, reading in self.now.items():
-            before = self._reading_before(key)
+            before = self.reading_before(key)
             if reading is None or before is None:
                 return False
             if set(fact.columns) & reading.relayed:
@@ -787,7 +790,7 @@ class Exchange:
         return {key: reading.stored() for key, reading in {**known, **now}.items() if reading is not None}
 
     def _with_absences(self, key: SourceKey, reading: Reading, merged: AuctionSale) -> Reading:
-        before = self._reading_before(key)
+        before = self.reading_before(key)
         if before is None:
             # La lecture précédente est perdue : la vente dit encore quelle clôture était annoncée, ou jusqu'à quand la garder.
             if key not in self._before:
@@ -823,7 +826,7 @@ class Exchange:
         key = (self.existing.source_url, self.existing.source_name)
         own_page = self.reread and key == (self.incoming.source_url, self.incoming.source_name)
         described = self.incoming if own_page else self.existing
-        if reading := self.now.get(key) or (None if own_page else self._reading_before(key)):
+        if reading := self.now.get(key) or (None if own_page else self.reading_before(key)):
             said = {name: getattr(reading.facts, name) for name in ("title", "description", "quality_flags")}
         elif own_page:
             page = _own_text(described.raw_payload)
@@ -855,6 +858,8 @@ def separate(exchange: Exchange) -> tuple[AuctionSale, AuctionSale]:
     _separate_documents(exchange, baseline, news)
     _separate_flags(exchange, baseline)
     _settle_schedule(exchange, baseline, news)
+    baseline.visit_dates = _visits(exchange, civil_day(baseline.sale_date))
+    news.visit_dates = list(baseline.visit_dates)
     return baseline, news
 
 
@@ -873,6 +878,10 @@ def _separate_fact(exchange: Exchange, fact: _Fact, baseline: AuctionSale, news:
         if exchange.reread and not origin.supported and (origin.own or (origin.orphan and unproven)):
             _fall_back(exchange, fact, baseline)
         return
+    if exchange.only_completes:
+        _complete_fact(fact, baseline, news)
+        _mute(news, fact, baseline)
+        return
     repeated = exchange.repeats(fact) or (exchange.same_content and not origin.own)
     wins = _prevails(exchange, fact, origin, repeated=repeated)
     if wins and not origin.supported and (origin.own or origin.orphan):
@@ -881,6 +890,22 @@ def _separate_fact(exchange: Exchange, fact: _Fact, baseline: AuctionSale, news:
     if _is_given(remaining):
         _replace(fact, baseline, news, remaining == heard, wins=wins, repeated=repeated)
         _mute(news, fact, baseline)
+
+
+def _complete_fact(fact: _Fact, baseline: AuctionSale, news: AuctionSale) -> None:
+    """Ce que la vente dit reste, et l'écart est noté. « Autre », ou une commune sans voie, ne dit rien encore."""
+    if fact is _LAWYER and same_lawyer(baseline.lawyer_name, news.lawyer_name):
+        merge_lawyer(baseline, news, prevails=False)
+        return
+    column = fact.columns[0]
+    says_nothing = is_vague(column, getattr(baseline, column)) or (column == "address" and _is_less_located(baseline, news))
+    for name in fact.columns:
+        before, after = getattr(baseline, name), getattr(news, name)
+        if before != after and not any(is_empty(value) or is_vague(name, value) for value in (before, after)):
+            record_conflict(baseline, news, name, before, after, incoming_selected=says_nothing)
+    if says_nothing and not is_vague(column, getattr(news, column)):
+        for name in (*fact.columns, *fact.followers):
+            setattr(baseline, name, getattr(news, name))
 
 
 @dataclass(frozen=True)
@@ -909,7 +934,7 @@ def _prevails(exchange: Exchange, fact: _Fact, origin: _Origin, *, repeated: boo
     column = fact.columns[0]
     if origin.document and not field_authority(exchange.incoming, column)[0]:
         return False
-    if column in LOCATION_FIELDS and not origin.own and _is_less_located(exchange):
+    if column in LOCATION_FIELDS and not origin.own and _is_less_located(exchange.incoming, exchange.existing):
         return False
     if repeated:
         more_precise = is_vague(column, getattr(exchange.existing, column)) and not is_vague(
@@ -939,9 +964,9 @@ def _replace(
             setattr(baseline, name, getattr(news, name))
 
 
-def _is_less_located(exchange: Exchange) -> bool:
+def _is_less_located(sale: AuctionSale, other: AuctionSale) -> bool:
     """Une annonce sans voie ne remplace pas le lieu d'une vente qui en a une."""
-    return street_class(exchange.existing) == "street" and street_class(exchange.incoming) == "none"
+    return street_class(other) == "street" and street_class(sale) == "none"
 
 
 def _mute(news: AuctionSale, fact: _Fact, baseline: AuctionSale) -> None:
@@ -988,6 +1013,45 @@ def _separate_documents(exchange: Exchange, baseline: AuctionSale, news: Auction
         baseline.documents = [item for item in baseline.documents if _document_key(item) not in retired]
     kept = _document_keys(baseline)
     news.documents = [item for item in news.documents if _document_key(item) not in kept]
+
+
+def _visits(exchange: Exchange, hearing: date | None) -> list[str]:
+    """Les créneaux que la dernière lecture de chaque source donne pour l'audience retenue, un seul par jour et heure.
+
+    Un créneau que sa source ne donne plus, ou qui préparait une autre audience, part. Celui qu'aucune lecture connue
+    n'explique (une pièce, une lecture perdue) reste tant que l'audience ne change pas.
+    """
+    given: list[str] = []
+    gone: list[str] = []
+
+    def hear(reading: Reading | None) -> None:
+        if reading:
+            announced = is_of_hearing(civil_day(reading.last_dated.sale_date), hearing)
+            (given if announced else gone).extend(reading.facts.visit_dates)
+
+    for key, reading in exchange.now.items():
+        hear(reading)
+        before = exchange.reading_before(key)
+        if reading and "visit_dates" in reading.relayed:
+            hear(before)  # la page n'a pas pu les redonner : sa lecture précédente vaut encore
+        elif before:
+            gone.extend(before.facts.visit_dates)
+    for reading in exchange.others:
+        hear(reading)
+
+    existing, incoming = exchange.existing, exchange.incoming
+    proven = field_authority(existing, "visit_dates")[0] and "superseded_document_analysis" not in incoming.raw_payload
+    answered = exchange.from_main and exchange.reread and exchange.others_known and not proven
+    explained = {slot_of(text) for text in (*given, *gone)}
+    unexplained = [
+        text
+        for sale, counts in ((existing, not answered), (incoming, exchange.reread))
+        if counts and is_of_hearing(civil_day(sale.sale_date), hearing)
+        for text in sale.visit_dates
+        if slot_of(text) not in explained
+    ]
+    # L'ordre et l'écriture de la vente d'abord : relire les mêmes pages ne la réécrit pas.
+    return united([*(text for text in existing.visit_dates if text in given), *given, *unexplained])
 
 
 def _separate_flags(exchange: Exchange, baseline: AuctionSale) -> None:
@@ -1066,7 +1130,7 @@ def _chosen_schedule(
             others_known=exchange.others_known,
             new_page=exchange.new_page,
         ),
-        prevails=authority[1] >= authority[0] and not first_and_older,
+        prevails=authority[1] >= authority[0] and not first_and_older and not exchange.only_completes,
     )
     if disagree(held, heard) and not repeated and (supported or not (own or orphan)):
         record_conflict(

@@ -206,3 +206,28 @@ def test_a_sale_kept_after_its_opening_is_not_enriched() -> None:
     main._select_enrichment_scope(run)
 
     assert (run.expired_before_enrichment, run.app_ready) == ([kept], [coming])
+
+
+def test_each_batch_is_published_knowing_the_whole_run(monkeypatch) -> None:
+    """Une seconde annonce du même site, dans un paquet suivant, doit empêcher de réunir la première à une vente."""
+    from src.hearing_twin import run_sales
+    from src.models import AuctionSale
+
+    sales = [AuctionSale(source_name="avoventes", source_url=f"https://avoventes.fr/enchere/{number}") for number in range(26)]
+    seen: list[tuple[int, int]] = []
+
+    def publish(batch):
+        seen.append((len(batch), len(run_sales() or ())))
+        return len(batch)
+
+    monkeypatch.setattr(main, "admit_sales", lambda batch, _record: batch)
+    monkeypatch.setattr(main, "upsert_sales_to_supabase", publish)
+    monkeypatch.setattr(main, "upsert_observations_to_supabase", len)
+    for name in ("finalize_sale_for_app", "derive_sale_facts", "record_sale_decisions", "ensure_catalogue_lock_held",
+                 "warm_image_validations", "update_run_progress_in_supabase"):
+        monkeypatch.setattr(main, name, lambda *_args, **_kwargs: None)
+    run = main._PipelineRun(options=main.PipelineOptions(upsert=True), settings=main.load_settings(), run_id="run-1")
+    run.canonical_sales = sales
+    main._prepare_and_publish_early(run)
+    assert seen == [(25, 26), (1, 26)]
+    assert run_sales() is None

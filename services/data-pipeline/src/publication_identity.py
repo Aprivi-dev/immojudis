@@ -7,7 +7,8 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from datetime import time as clock_time
 from itertools import combinations
 from typing import Any
 
@@ -32,8 +33,10 @@ from src.dedupe import (
     shared_listing_id,
     with_merged_source,
 )
+from src.french_dates import PARIS
 from src.freshness import invalidate_analysis, is_new_source_change
 from src.geocode import drop_precision_of_another_point
+from src.hearing_twin import find_twin, hearing_of, run_sales
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
 from src.page_conflicts import (
@@ -47,7 +50,7 @@ from src.page_conflicts import (
 from src.page_identity import is_another_property
 from src.page_texts import keep_fuller_text, settle_source_description, withdraw_page_text
 from src.property_rights import record_property_rights
-from src.retention_tombstones import drop_retired
+from src.retention_tombstones import drop_retired, is_retired
 from src.reviewed_aliases import (
     ReviewedAlias,
     ReviewedAliasRegistryError,
@@ -69,6 +72,7 @@ from src.source_readings import (
     separate,
 )
 from src.source_text import with_main_text
+from src.source_withdrawal import sale_source_names
 from src.storage.known_sale_projection import DATA_REFRESH_SALE_SELECT
 from src.timestamps import aware_timestamp, sale_window
 
@@ -486,7 +490,8 @@ def _take_result(sale: AuctionSale, result: AuctionSale) -> None:
         setattr(sale, key, getattr(result, key))
 
 
-def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
+def merge_revision(existing: AuctionSale, incoming: AuctionSale, *, only_completes: bool = False) -> AuctionSale:
+    """``only_completes`` : première réunion de deux annonces rapprochées par leur audience (``src.source_readings``)."""
     # Garde d'écho, pour toutes les branches : un groupe que la collecte n'a fait que relire en base n'est pas réécrit
     # si la base a bougé depuis (src.base_reads). ``submitted`` n'est pas modifiée ; sans mouvement, rien ne change.
     submitted = incoming
@@ -498,7 +503,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     new_checks = incoming.raw_payload.get('source_checks') or {}
     if _merge_path(existing, incoming) == STORED_ROW:
         return existing.model_copy(deep=True, update={'last_run_id': incoming.last_run_id})
-    stored, exchange = existing, Exchange(existing, incoming)
+    stored, exchange = existing, Exchange(existing, incoming, only_completes=only_completes)
     existing, incoming = exchange.existing, exchange.incoming
     from_main = existing.source_url == incoming_url and existing.source_name == incoming.source_name
     if from_main and not exchange.is_shared:
@@ -508,8 +513,8 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
             result.raw_payload['merged_sources'] = _merged_sources(existing, result, from_main=True)
     else:
         baseline, news = separate(exchange)
-        if exchange.same_content:
-            # La page n'a rien dit de neuf : la vente garde ce qui a été calculé sur toutes ses sources.
+        if exchange.same_content or only_completes:
+            # La page n'a rien dit de neuf, ou ne fait que compléter : la vente garde ce qui a été calculé sur toutes ses sources.
             keep_derived_facts(news, existing)
         result = _merge_into(
             baseline, news, confidence='source_url' if existing.source_url == incoming_url else 'persisted_identity'
@@ -584,7 +589,9 @@ class _SettlingTime:
             LOGGER.info("Merged facts left to the final publication sales=%s", self._skipped)
 
 
-def _published_revision(existing: AuctionSale, incoming: AuctionSale, settling: _SettlingTime) -> AuctionSale:
+def _published_revision(
+    existing: AuctionSale, incoming: AuctionSale, settling: _SettlingTime, *, only_completes: bool = False
+) -> AuctionSale:
     """La vente à écrire. Réunie entre plusieurs sources, son score et sa procédure se lisent sur la vente entière.
 
     ``incoming`` a été préparée sur sa seule page : sans ce calcul, la publication finale réécrirait la vente à chaque
@@ -592,7 +599,7 @@ def _published_revision(existing: AuctionSale, incoming: AuctionSale, settling: 
     des pages pourrait les défaire, la vente reste telle quelle. De même une fois le temps du lot épuisé : la publication
     finale la réécrit.
     """
-    result = merge_revision(existing, incoming)
+    result = merge_revision(existing, incoming, only_completes=only_completes)
     if has_several_sources(result) and not base_reads.moved_groups(existing.id):
         settling.settle(result)
     return result
@@ -643,7 +650,7 @@ _LISTING_ID_SOURCE_PREFIXES = (
 _LISTING_LOOKUP_ROWS_PER_ID = 10
 
 
-def _candidate_lock_query(urls, postal_codes, hashes, canonical_ids, listing_ids):
+def _candidate_lock_query(urls, postal_codes, hashes, canonical_ids, listing_ids, hearings=()):
     """Requête de verrouillage des candidats : identifiants indexés, recherche par numéro d'annonce bornée.
 
     Un motif ``like '%/vente-N-%'`` à joker initial n'est servi par aucun index : placé dans le même
@@ -651,6 +658,9 @@ def _candidate_lock_query(urls, postal_codes, hashes, canonical_ids, listing_ids
     donc isolé dans sa propre branche, ajoutée seulement quand une annonce Vench / Petites Affiches
     est en jeu, limitée à la source qui publie cet identifiant et à quelques lignes par annonce. Les
     autres prédicats (URL, source_urls, code postal, empreinte, identifiant) restent indexables.
+
+    ``hearings`` (``_hearings_to_read``) : les ventes du même jour et de la même mise à prix qu'une annonce encore inconnue,
+    lues par l'index de ``sale_date``. Une annonce déjà en base n'en charge aucune : sa ligne se trouve par son URL.
     """
     indexed = """select a.id from public.auction_sales a
         where a.source_url=any(%s) or a.source_urls ?| %s or a.postal_code=any(%s)
@@ -666,10 +676,58 @@ def _candidate_lock_query(urls, postal_codes, hashes, canonical_ids, listing_ids
           union (select b.id from public.auction_sales b where {' or '.join(conditions)}
                  order by b.id limit %s)"""
         params.append(_LISTING_LOOKUP_ROWS_PER_ID * len(listing_ids))
+    hearing_branch = ''
+    if hearings:
+        hearing_branch = """
+          union (select c.id from jsonb_to_recordset(%s) as h(url text, opens timestamptz, closes timestamptz, price numeric)
+                 join public.auction_sales c on c.sale_date >= h.opens and c.sale_date < h.closes
+                   and round(c.starting_price_eur) = h.price
+                 where not exists (select 1 from public.auction_sales k
+                                   where k.source_url = h.url or k.source_urls ? h.url))"""
+        params.append(Jsonb(list(hearings)))
     sql = f"""select s.id from public.auction_sales s
-        where s.id in ({indexed}{listing_branch})
+        where s.id in ({indexed}{listing_branch}{hearing_branch})
         order by s.id for no key update"""
     return sql, tuple(params)
+
+
+def _hearings_to_read(sales: list[AuctionSale]) -> list[dict[str, Any]]:
+    """Le jour civil de Paris, en instants, et la mise à prix de chaque annonce."""
+    hearings = []
+    for sale in sales:
+        if hearing := hearing_of(sale):
+            day, price = hearing
+            opens, closes = (
+                datetime.combine(date, clock_time.min, PARIS).isoformat() for date in (day, day + timedelta(days=1))
+            )
+            hearings.append({'url': sale.source_url, 'opens': opens, 'closes': closes, 'price': price})
+    return hearings
+
+
+_KEPT_APART_SQL = """
+select exists (select 1 from public.auction_source_state
+                where catalogue_withdrawn and lower(source_name) = any(%(sites)s))
+    or exists (select 1 from public.document_reading_exclusions where source_url = any(%(urls)s))
+    or exists (select 1 from public.source_detail_exclusions
+                where source_url = any(%(urls)s) and active and (expires_at is null or expires_at > now()))
+"""
+
+
+def _is_kept_apart(connection, *sales: AuctionSale) -> bool:
+    """L'une des ventes a un site retiré du catalogue, ou une adresse exclue ou retirée par la rétention."""
+    sites = set().union(*(sale_source_names(sale.source_name, sale.observations) for sale in sales))
+    urls = set().union(*(_urls(sale) for sale in sales))
+    row = connection.execute(_KEPT_APART_SQL, {'sites': sorted(sites), 'urls': sorted(urls)}).fetchone()
+    return bool(row and row[0]) or is_retired(connection, *sales)
+
+
+def _twin_from_another_site(connection, sale: AuctionSale, existing, sales, registry) -> AuctionSale | None:
+    """La même vente, déjà publiée par un autre site (``src.hearing_twin``), pour une annonce dont la fiche a été lue."""
+    if not base_reads.was_reread(sale.raw_payload) or listing_minimum.detail_unread(sale):
+        return None
+    # Un alias relu n'est pas une vente à part : sa ligne canonique la représente.
+    twin = find_twin(sale, [row for row in existing if registry.for_id(row.id) is None], sales)
+    return None if twin is None or _is_kept_apart(connection, sale, twin) else twin
 
 
 def _shared_listing_primary(rows: list[AuctionSale], incoming: AuctionSale) -> AuctionSale | None:
@@ -786,7 +844,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
     # UPDATE.  Keep the explicit ID predicate for reviewed aliases whose
     # current URL no longer matches the incoming source URL.
     candidate_rows = connection.execute(*_candidate_lock_query(
-        urls, postal_codes, hashes, canonical_ids, listing_ids)).fetchall()
+        urls, postal_codes, hashes, canonical_ids, listing_ids, _hearings_to_read(sales))).fetchall()
     candidate_ids = sorted({str(row[0]) for row in candidate_rows if row and row[0]})
     if candidate_ids:
         rows = connection.execute(f"""select to_jsonb(s) from (
@@ -834,6 +892,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
     resolved: dict[str, AuctionSale] = {}
     refused: list[AuctionSale] = []
     settling = _SettlingTime()
+    collected = run_sales()
     for sale in sales:
         reviewed_alias = _reviewed_alias_for_sale(registry, sale)
         if reviewed_alias is not None:
@@ -883,18 +942,22 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             else:
                 set_aside(connection, sale, matches, 'ambiguous_persisted_identity')
             continue
+        twin = None if matches else _twin_from_another_site(connection, sale, existing, collected or sales, registry)
+        if twin is not None:
+            if collected is None:
+                # Une annonce pas encore lue peut aussi y prétendre : la publication d'après collecte décidera.
+                LOGGER.info("Listing left to the end of the collection: may be a sale of another site")
+                continue
+            matches = [twin]
         if matches:
             _count_merge(_merge_path(matches[0], sale))
-            result = _published_revision(matches[0], sale, settling)
+            result = _published_revision(matches[0], sale, settling, only_completes=twin is not None)
             _take_result(sale, result)
             _replace_existing(existing_by_key, matches[0], result)
             resolved[result.source_url] = result
             continue
         # Annonce nouvelle en base (aucune ligne de même URL, aucun rapprochement) : elle doit avoir le minimum
         # (voie ou lieu-dit, email de contact, pièce, autre source). Une annonce déjà en base ne passe jamais ici.
-        # Limite connue : une annonce sans voie (Vench, Petites Affiches) dont la vente jumelle (Licitor...) est déjà en
-        # base est refusée ici, la requête de verrouillage ne charge pas les ventes du même jour. Le rattachement est fait par
-        # le balayage de dédoublonnage (dedupe_streetless.py), qui doit passer AVANT la réparation des annonces vides.
         verdict = publication_gate(sale)
         if not verdict.sufficient:
             refused.append(sale)
