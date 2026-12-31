@@ -38,21 +38,24 @@ export type LawyerReferralDeliveryState = {
 };
 
 /**
- * L'email reste-t-il à envoyer pour cette demande ? Une demande transmise sans aucune trace est
- * antérieure aux traces : elle est tenue pour envoyée. Une trace sans avocat vaut pour l'avocat assigné.
- * Le relevé mensuel lit la trace de la même façon en SQL (`admin_lawyer_monthly_statement`), à faire
- * évoluer avec cette règle ; il ne regarde pas le statut, qui peut avoir changé depuis l'envoi.
+ * L'email est-il parti à l'avocat assigné ? Une demande transmise sans aucune trace est antérieure aux
+ * traces : elle est tenue pour envoyée. Une trace sans avocat vaut pour l'avocat assigné. Le statut ne
+ * compte pas : il peut avoir changé depuis l'envoi. Le relevé mensuel lit la trace de la même façon en SQL
+ * (`admin_lawyer_monthly_statement`), à faire évoluer avec cette règle.
  */
-export function lawyerEmailOutstanding({
-  status,
+export function lawyerEmailSent({
   lawyerId,
   sentAt,
   trace,
-}: LawyerReferralDeliveryState): boolean {
-  if (status !== "sent_to_lawyer") return false;
-  if (!sentAt) return true;
-  if (!trace) return false;
-  return trace.status !== "sent" || (trace.lawyer_id !== null && trace.lawyer_id !== lawyerId);
+}: Omit<LawyerReferralDeliveryState, "status">): boolean {
+  if (!sentAt) return false;
+  if (!trace) return true;
+  return trace.status === "sent" && (trace.lawyer_id === null || trace.lawyer_id === lawyerId);
+}
+
+/** L'email reste-t-il à envoyer pour cette demande ? */
+export function lawyerEmailOutstanding(state: LawyerReferralDeliveryState): boolean {
+  return state.status === "sent_to_lawyer" && !lawyerEmailSent(state);
 }
 
 /** Enregistrer la demande avec ce statut et cet avocat envoie-t-il l'email ? */

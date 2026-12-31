@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { AuctionSale } from "@/lib/types";
+import type { MapPanelProps } from "./MapPanel";
 
 /**
  * Navigation de /sales : historique du navigateur (Retour), liens d'évitement, vérification du
@@ -17,6 +18,7 @@ const state = vi.hoisted(() => ({
   auth: { user: null as null | { id: string }, loading: false },
   fetchSearchResults: vi.fn(),
   fetchSearchCount: vi.fn(),
+  fetchSearchMapResults: vi.fn(),
   fetchAccessPlan: vi.fn(),
   router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() },
   toast: { message: vi.fn(), error: vi.fn(), success: vi.fn() },
@@ -25,7 +27,17 @@ const state = vi.hoisted(() => ({
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ ...state.auth, session: null, authError: null }),
 }));
-vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }));
+vi.mock("./MapPanel", () => ({
+  MapPanel: ({ sales, selectedSaleId, onSelect }: MapPanelProps) => (
+    <div data-testid="map-panel" data-selected={selectedSaleId}>
+      {sales.map((sale) => (
+        <button key={sale.id} type="button" onClick={() => onSelect(sale.id)}>
+          Point {sale.city}
+        </button>
+      ))}
+    </div>
+  ),
+}));
 vi.mock("@/lib/toast", () => ({ toast: state.toast }));
 vi.mock("@/integrations/supabase/lazy", () => ({
   getSupabase: async () => {
@@ -61,7 +73,7 @@ vi.mock("@/lib/client-billing", async (importOriginal) => ({
 vi.mock("@/lib/search/search-service", () => ({
   fetchSearchResults: state.fetchSearchResults,
   fetchSearchCount: state.fetchSearchCount,
-  fetchSearchMapResults: vi.fn(async () => []),
+  fetchSearchMapResults: state.fetchSearchMapResults,
   fetchSearchPhotoMirrors: vi.fn(async () => new Map()),
 }));
 
@@ -127,8 +139,11 @@ function renderSales(
 
 const pushStateCalls = () =>
   (window.history.pushState as unknown as Mock).mock.calls.map(([, , url]) => String(url));
+/** Les adresses remplacées ; un appel sans adresse ne change que l'état de l'entrée. */
 const replaceStateCalls = () =>
-  (window.history.replaceState as unknown as Mock).mock.calls.map(([, , url]) => String(url));
+  (window.history.replaceState as unknown as Mock).mock.calls.flatMap(([, , url]) =>
+    url == null ? [] : [String(url)],
+  );
 
 beforeEach(() => {
   // jsdom ne fait ni défilement ni mise au point d'un conteneur : la page les demande à un changement de page.
@@ -136,6 +151,7 @@ beforeEach(() => {
   state.auth = { user: null, loading: false };
   state.fetchSearchResults.mockReset().mockResolvedValue(sales);
   state.fetchSearchCount.mockReset().mockResolvedValue(100);
+  state.fetchSearchMapResults.mockReset().mockResolvedValue([]);
   state.fetchAccessPlan.mockReset();
   state.router.push.mockReset();
   state.toast.message.mockReset();
@@ -445,6 +461,28 @@ describe("/sales : ville tapée sans la valider", () => {
     expect(await screen.findByText(/^1\/\d biens sélectionnés/)).toBeTruthy();
     // Les lignes de la recherche précédente se filtrent ensuite, en attendant les nouvelles.
     await waitFor(() => expect(screen.queryAllByRole("article")).toHaveLength(0));
+  });
+
+  it("compte connecté : le point cliqué sur la carte reste en place, et le clic agit", async () => {
+    state.auth = { user: { id: "user-a" }, loading: false };
+    state.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", hasAnalysisAccess: true, features: {} },
+    });
+    state.fetchSearchMapResults.mockResolvedValue(
+      sales.map((sale) => ({ ...sale, latitude: 48.9, longitude: 2.4 })),
+    );
+    renderSales("/sales?map=true");
+    const point = await screen.findByRole("button", { name: "Point Ville 1" });
+    await pause();
+    state.fetchSearchMapResults.mockReturnValue(new Promise(() => undefined));
+    // Un prix que la vente cliquée dépasse : le second passage local écarte son point.
+    fireEvent.change(screen.getByLabelText("Prix maximum"), { target: { value: "1000" } });
+    fireEvent.click(point);
+    expect(screen.getByTestId("map-panel").dataset.selected).toBe(saleId(1));
+    // Les points de la recherche précédente se filtrent ensuite, en attendant les nouveaux.
+    await waitFor(() =>
+      expect(screen.queryAllByRole("button", { name: /^Point/ })).toHaveLength(0),
+    );
   });
 
   it("un tri choisi aussitôt au clavier (sans clic) garde la ville", async () => {

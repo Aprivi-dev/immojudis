@@ -6,12 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OfferOpeningRequest } from "./OfferOpeningRequest";
 
 const mocks = vi.hoisted(() => ({
+  userId: "investor",
   fetchOfferOpeningNotification: vi.fn(),
   updateOfferOpeningNotification: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { id: "investor" }, loading: false }),
+  useAuth: () => ({ user: { id: mocks.userId }, loading: false }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/client-billing", () => ({
@@ -25,6 +26,7 @@ vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.userId = "investor";
   document.body.innerHTML = "";
 });
 
@@ -99,6 +101,48 @@ describe("OfferOpeningRequest", () => {
 
     await act(async () => answer({ notification: { requested: true } }));
     expect(document.activeElement?.textContent).toContain("Votre demande est enregistrée");
+  });
+
+  it("retire la demande une seule fois, garde le focus pendant l'envoi puis le donne au bouton qui revient", async () => {
+    mocks.fetchOfferOpeningNotification.mockResolvedValue({ notification: { requested: true } });
+    let answer!: (value: { notification: { requested: boolean } }) => void;
+    mocks.updateOfferOpeningNotification.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<OfferOpeningRequest source="offers_page" />);
+    const withdraw = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Retirer ma demande",
+    });
+    withdraw.focus();
+    fireEvent.click(withdraw);
+    fireEvent.click(withdraw);
+    expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledTimes(1);
+    // Un bouton `disabled` perd le focus dans un navigateur, pas dans jsdom.
+    expect(withdraw.disabled).toBe(false);
+    expect(withdraw.getAttribute("aria-disabled")).toBe("true");
+
+    await act(async () => answer({ notification: { requested: false } }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Me prévenir de l’ouverture" }),
+    );
+  });
+
+  it("un échec n'arme pas le focus : un affichage plus tard, sans clic, ne le déplace pas", async () => {
+    mocks.fetchOfferOpeningNotification.mockResolvedValue({ notification: { requested: false } });
+    mocks.updateOfferOpeningNotification.mockRejectedValue(new Error("panne"));
+    const { rerender } = render(<OfferOpeningRequest source="offers_page" />);
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Me prévenir de l’ouverture" }));
+    await act(async () => undefined);
+
+    // Un autre compte, dont la demande est déjà enregistrée.
+    mocks.fetchOfferOpeningNotification.mockResolvedValue({ notification: { requested: true } });
+    mocks.userId = "other";
+    rerender(<OfferOpeningRequest source="offers_page" />);
+    expect(await screen.findByText(/Votre demande est enregistrée/)).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("ne déplace pas le focus vers une demande déjà enregistrée", async () => {

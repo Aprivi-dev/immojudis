@@ -26,9 +26,9 @@ export function FiltersLoadingFallback() {
         aria-modal="true"
         aria-labelledby="filters-loading-title"
         tabIndex={-1}
-        className="fixed inset-0 z-50 bg-brand-navy/55 backdrop-blur-sm outline-none"
+        className="fixed inset-0 z-50 bg-ink-black/60 outline-none"
       >
-        <div className="absolute inset-y-0 right-0 grid w-full max-w-3xl place-items-center bg-white px-6 shadow-xl">
+        <div className="absolute inset-y-0 right-0 grid w-full max-w-3xl place-items-center bg-surface px-6">
           <h2 id="filters-loading-title" className="sr-only">
             Tous les filtres
           </h2>

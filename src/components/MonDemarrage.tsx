@@ -61,12 +61,13 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
     userId: null,
     closed: false,
   });
+  const [unfolded, setUnfolded] = useState(false);
   useEffect(() => {
+    setUnfolded(false);
     if (userId) setStored({ userId, closed: readStartCardClosed(userId) });
   }, [userId]);
   const closed = stored.userId !== userId || stored.closed;
   const active = Boolean(userId) && !loading && !closed;
-  const [unfolded, setUnfolded] = useState(false);
 
   const favoritesQuery = useQuery({
     queryKey: queryKeys.accountStart(userId),

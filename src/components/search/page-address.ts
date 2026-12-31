@@ -21,7 +21,10 @@ function subscribe(reader: () => void) {
   };
 }
 
-/** Écrit l'adresse ; `usePageQuery` la rend aussitôt. */
+/**
+ * Écrit l'adresse ; `usePageQuery` la rend aussitôt. L'état `null` efface aussi la marque de fenêtre de
+ * l'entrée (`useWindowHistoryEntry`).
+ */
 export function writeAddressNow(url: string, mode: HistoryMode) {
   if (mode === "push") window.history.pushState(null, "", url);
   else window.history.replaceState(null, "", url);

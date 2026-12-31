@@ -12,7 +12,7 @@ export function useMobileMap(
   mapInAddress: SalesSearchParams["map"],
   updateSearch: (patch: Partial<SalesSearchParams>, mode?: HistoryMode) => void,
 ) {
-  const entry = useWindowHistoryEntry();
+  const entry = useWindowHistoryEntry("mobileMap");
   const openMap = useCallback(() => {
     entry.add(() => updateSearch({ map: true }, "push"));
   }, [entry, updateSearch]);
@@ -20,7 +20,8 @@ export function useMobileMap(
     if (!entry.undo()) updateSearch({ map: false });
   }, [entry, updateSearch]);
   useEffect(() => {
-    if (!mapInAddress) entry.release();
+    if (mapInAddress) entry.resume();
+    else entry.release();
   }, [entry, mapInAddress]);
 
   return { open: Boolean(mapInAddress), openMap, closeMap };
