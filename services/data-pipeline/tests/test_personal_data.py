@@ -284,6 +284,7 @@ _LONG_WHITESPACE_TEXTS = {
     "associé répété": lambda n: ("l'associé de" + " " * 300) * n,
     "civilité répétée": lambda n: ("Monsieur" + " " * 300) * n,
     "espaces avant une civilité": lambda n: "rue" + " " * (100 * n) + "Madame Rose GAUTIER",
+    "bail au profit de répété": lambda n: ("bail" + " " * 300 + "au profit de" + " " * 300) * (n // 2),
     "contre répété": lambda n: ("contre" + " " * 300) * n,
     "champ de personne répété": lambda n: ("Locataire :" + " " * 300) * n,
     "champ de personne et longues suites d'espaces": lambda n: "Locataire" + " " * (100 * n) + ": x",

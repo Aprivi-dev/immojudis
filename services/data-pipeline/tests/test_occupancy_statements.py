@@ -3,6 +3,10 @@
 Chaque extrait vient d'une vente en ligne (préfixe d'identifiant en commentaire), page source ou pièce jointe.
 """
 
+import json
+import time
+from pathlib import Path
+
 import pytest
 
 from src.known_document_backfill import backfill_document_occupancy_from_known
@@ -363,102 +367,39 @@ def test_occupancy_read_in_the_documents_survives_a_page_without_one() -> None:
     assert backfill_document_occupancy_from_known({"occupancy_status": None}, {"raw_payload": {}}) == 0
 
 
-@pytest.mark.parametrize(
-    ("text", "status"),
-    [
-        ("Occupation : par le propriétaire", "owner_occupied"),
-        ("Occupation : propriétaire", "owner_occupied"),
-        ("Statut d'occupation : débiteurs saisis.", "owner_occupied"),
-        ("Le débiteur demeure sur place.", "owner_occupied"),
-        ("Les débiteurs demeurent toujours dans les lieux.", "owner_occupied"),
-        ("Bail d'habitation du 1er mars 2020 au profit de Monsieur EXEMPLE.", "rented"),
-        ("Le bien n'est pas libre de location.", "rented"),
-        ("Les lieux ne sont plus libres de tout bail.", "rented"),
-        ("Le bien n'est pas libre d'occupation.", "occupied"),
-        ("Le bien n'est pas libre de toute location ou occupation.", "occupied"),
-        ("Le logement est libre d'occupation mais n'est pas libre de location.", "unknown"),
-        # Le champ ne dit pas qui occupe.
-        ("Occupation : propriétaire à contacter", None),
-        ("Occupation : propriétaire non occupant", None),
-        ("Occupation : libre, propriétaire absent", "vacant"),
-        ("Indemnité d'occupation : propriétaire", None),
-        # Négation, passé, conditionnel, hypothèse, règle, autre personne, autre bien, autre sens de « demeure ».
-        ("Le débiteur ne demeure plus sur place.", None),
-        ("Le débiteur demeurait dans les lieux.", None),
-        ("Le débiteur demeurerait sur place.", None),
-        ("Si le débiteur demeure dans les lieux, il devra une indemnité.", None),
-        ("Le débiteur demeure dans les lieux jusqu'à la vente en qualité de séquestre.", None),
-        ("Le propriétaire voisin demeure sur place.", None),
-        ("La maison voisine, dont le propriétaire demeure sur place, est mitoyenne.", None),
-        ("Le débiteur demeure redevable des charges.", None),
-        ("Aucun bail d'habitation au profit d'un tiers.", None),
-        ("Le bien n'était pas libre de location en 2019.", None),
-        ("Le bien ne sera pas libre de location.", None),
-        ("Si le bien n'est pas libre de location, l'acquéreur reprendra le bail.", None),
-        ("L'appartement voisin n'est pas libre de location.", None),
-        ("Le parking n'est pas libre de location.", None),
-        ("Le bien est libre de toute location.", "vacant"),
-    ],
-)
-def test_who_occupies_and_what_the_property_is_not_free_of(text: str, status: str | None) -> None:
-    assert occupancy_status_from_text(text) == status
+# Phrases communes avec le site, lues aussi par ``src/lib/occupation-analysis.test.ts``.
+_SHARED = json.loads((Path(__file__).parent / "fixtures" / "occupancy_statement_cases.json").read_text("utf-8"))
+_SAME_MEANING = {
+    None: {"to_confirm"},
+    "unknown": {"to_confirm", "conflicting"},
+    "vacant": {"free"},
+    "rented": {"rented"},
+    "occupied": {"occupied"},
+    "owner_occupied": {"occupied"},
+    "squatted": {"occupied"},
+}
 
 
-# Mêmes phrases que « lit … comme … » de ``src/lib/occupation-analysis.test.ts``.
-@pytest.mark.parametrize(
-    ("text", "status"),
-    [
-        # Bail fini, ancien ou en projet.
-        ("Le bail d'habitation a été résilié.", None),
-        ("Le bail commercial est expiré depuis 2022.", None),
-        ("Loué suivant bail commercial expiré le 30 juin 2023.", None),
-        ("Le bien faisait l'objet d'un bail d'habitation, aujourd'hui caduc.", None),
-        ("Le bien était loué à un tiers, le bail est résilié.", None),
-        ("Le contrat de location est résilié, moyennant un loyer mensuel de 500 euros.", None),
-        ("Le bien est loué suivant bail résilié.", None),
-        ("Un ancien bail d'habitation avait été consenti.", None),
-        ("Projet de bail commercial en cours de négociation.", None),
-        ("Maison anciennement louée.", None),
-        ("Bail d'habitation au profit d'un tiers. Ce bail a été résilié.", None),
-        # Bail en cours, même s'il finira ou si un autre a fini.
-        ("Le bien est loué à ce jour.", "rented"),
-        ("Le bien est loué, le locataire a donné congé pour le 30 juin.", "rented"),
-        ("Le bail d'habitation n'a pas été résilié.", "rented"),
-        ("Le bail expire le 30 juin 2028, le bien est loué.", "rented"),
-        ("Bail commercial, loyer payable à terme échu.", "rented"),
-        ("Le bien est actuellement loué, l'ancien bail ayant expiré.", "rented"),
-        ("Un bail d'habitation a été consenti en 2020 ; le précédent bail est résilié.", "rented"),
-        # Bien voisin ou annexe.
-        ("L'appartement voisin est loué.", None),
-        ("La maison voisine est louée moyennant un loyer de 500 euros.", None),
-        ("Bail d'habitation portant sur la maison voisine.", None),
-        ("Bail d'habitation portant sur le garage.", None),
-        ("Le garage est loué.", None),
-        ("Appartement voisin de la gare, loué à un tiers.", "rented"),
-        ("La maison voisine est louée et le bien est loué.", "rented"),
-        ("L'appartement et le garage sont loués.", "rented"),
-        ("Bail d'habitation portant sur l'appartement et la cave.", "rented"),
-        ("Un parking loué.", "rented"),
-        # Le débiteur parti.
-        ("Le débiteur ne réside plus dans les lieux.", None),
-        ("Le débiteur n'habite plus les lieux.", None),
-        ("Le propriétaire n'y habite plus.", None),
-        ("Le débiteur a quitté les lieux.", None),
-        ("Le débiteur réside dans les lieux.", "owner_occupied"),
-        ("Le débiteur ne travaille plus et réside dans les lieux.", "occupied"),
-        ("Le débiteur ne réside plus dans les lieux, occupés par son fils.", "occupied"),
-        # « Libre » promis ou mis en doute.
-        ("Le bien sera libre de location.", None),
-        ("L'ensemble immobilier sera libre de toute occupation au 31 décembre 2025", None),
-        ("Le bien est occupé et sera libre de toute occupation en 2028.", "occupied"),
-        ("Il n'est pas certain que le bien soit libre de location.", "unknown"),
-        ("Le bien devrait être libre de toute occupation.", "unknown"),
-        ("Le bien est occupé mais devrait être libre de toute occupation en 2028.", "occupied"),
-        ("Le bien est libre à la vente.", "vacant"),
-        ("Le bien sera vendu libre de toute occupation.", "vacant"),
-        ("Le bien sera libre de toute occupation au jour de l'adjudication.", "vacant"),
-        ("Le bien est libre de location, il devra être rénové.", "vacant"),
-    ],
-)
-def test_an_ended_foreign_or_promised_state_is_not_the_present_one(text: str, status: str | None) -> None:
-    assert occupancy_status_from_text(text) == status
+@pytest.mark.parametrize("case", _SHARED["cases"], ids=lambda case: case["text"])
+def test_statements_shared_with_the_site(case: dict[str, str]) -> None:
+    assert occupancy_status_from_text(case["text"]) == case["pipeline"]
+
+
+@pytest.mark.parametrize("case", _SHARED["cases"], ids=lambda case: case["text"])
+def test_a_status_that_differs_from_the_site_is_explained(case: dict[str, str]) -> None:
+    same = case["site"] in _SAME_MEANING[case["pipeline"]]
+    assert same != (case.get("difference") in _SHARED["differences"])
+
+
+def test_a_document_sentence_alone_does_not_make_the_annex_the_property() -> None:
+    assert read_occupancy_statement("Le garage est loué.") is None
+    assert read_occupancy_statement("Le bien était loué, le bail est résilié.") is None
+
+
+@pytest.mark.parametrize("phrase", ["n'est pas libre de location ", "bail au ", "bail résilié, ", "le garage est loué "])
+def test_a_long_text_without_punctuation_is_read_in_linear_time(phrase: str) -> None:
+    text = (phrase * (80_000 // len(phrase) + 1))[:80_000]
+    started = time.process_time()
+    occupancy_status_from_text(text)
+    # Moins de 200 ms mesurés ; un temps quadratique dépasse la seconde.
+    assert time.process_time() - started < 0.8

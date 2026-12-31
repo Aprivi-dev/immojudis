@@ -223,7 +223,7 @@ _TITLE_RE = re.compile(
 )
 
 _QUICK = re.compile(
-    r"occup|locataire|bail|requête|requete|appartenant|appartien|propriété|propriete|\bné|demeur|domicili"
+    r"occup|locataire|bail|baux|contrats?\s+de\s+location|requête|requete|appartenant|appartien|propriété|propriete|\bné|demeur|domicili"
     r"|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\bnée|consort|hoir|héritier|heritier|succession|loué|loue"
     r"|d[ée]biteur|saisi|propri[ée]taire|vendeur|bailleur|cr[ée]ancier|poursuivant|d[ée]fendeur|demandeur"
     r"|requ[ée]rant|int[ée]ress|indivis|associ[ée]|famille|habit|contre|pr[ée]sence|repr[ée]sent"
@@ -301,9 +301,13 @@ _LEASE = re.compile(
 )
 # « bail d'habitation du 1er mars 2020 au profit de <nom> » ; pas un bail commercial ou professionnel : le preneur peut
 # être une enseigne qui porte un nom de personne.
+_SP_OR_NEW_LINE = rf"(?:{_SP}*\r?\n{_SP}*|{_SP}+)"
+_LEASE_WORD = rf"{_SP}+(?!commercia|professionnel)[^\s.,;:]+"
 _LEASE_HOLDER = re.compile(
-    rf"{_NO_BEFORE}bail(?:{_SP}+(?!commercial|professionnel)[^\s.,;:]+){{0,8}}?{_SP}+au{_SP}+(?:profit|b[ée]n[ée]fice)"
-    rf"({_SP}+(?:de{_SP}+|d{_APOS}))",
+    rf"{_NO_BEFORE}(?:bail|baux|contrats?{_SP}+de{_SP}+location)(?:{_LEASE_WORD}){{0,8}}?"
+    # « bail d'habitation, signé le 1er mars 2020, au profit de »
+    rf"(?:,{_SP}+(?:sign[ée]|conclu|consenti|dat[ée])s?(?:{_LEASE_WORD}){{0,6}}?,)?"
+    rf"{_SP_OR_NEW_LINE}au{_SP}+(?:profit|b[ée]n[ée]fice)({_SP}+(?:de{_SP_OR_NEW_LINE}|d{_APOS}))",
     re.IGNORECASE,
 )
 _OWNER_AT = re.compile(rf"{_NO_BEFORE}appartien(?:t|nent)|{_NO_BEFORE}appartenant", re.IGNORECASE)

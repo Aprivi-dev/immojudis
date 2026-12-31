@@ -206,18 +206,29 @@ const OTHER_RATING_BEFORE =
 const OTHER_RATING_AFTER =
   /^\s*(?:(?:[-,;/|]|et|ou|à)?\s*[A-G](?![\p{L}\p{N}'’])|,?\s*\(?(?:apr[èe]s|projet|vis[ée]e))/u;
 
+/** Une classe souhaitée, ou obligatoire à une échéance, n'est pas celle du bien. */
+const WISHED_BEFORE = /(?<!\p{L})(?:souhait|exige|impose)\p{L}*[^.;\n]*$/iu;
+const WISHED_AFTER =
+  /^\s*,?\s*(?:(?:est|sera|deviendra)\s+)?(?:obligatoire|exig[ée]|requis|impos[ée]|minim|d['’]ici)/iu;
+const isWished = (before: string, after: string): boolean =>
+  WISHED_BEFORE.test(before) || WISHED_AFTER.test(after);
+
 /**
  * La classe écrite en toutes lettres : « le DPE est de classe E », « étiquette énergie E ». Miroir :
- * `stated_energy_class_match` (`services/data-pipeline/src/text_property_facts.py`).
+ * `_stated_energy_classes` (`services/data-pipeline/src/text_property_facts.py`).
  */
 function statedRatings(value: string): DpeClass[] {
   return [...value.matchAll(STATED_RATING)]
-    .filter(
-      (match) =>
+    .filter((match) => {
+      const before = value.slice(Math.max(0, match.index - 120), match.index);
+      const after = value.slice(match.index + match[0].length);
+      return (
         match[1] === match[1].toUpperCase() &&
-        !OTHER_RATING_BEFORE.test(value.slice(Math.max(0, match.index - 120), match.index)) &&
-        !OTHER_RATING_AFTER.test(value.slice(match.index + match[0].length)),
-    )
+        !OTHER_RATING_BEFORE.test(before) &&
+        !OTHER_RATING_AFTER.test(after) &&
+        !isWished(before, after)
+      );
+    })
     .map((match) => match[1] as DpeClass);
 }
 
@@ -230,7 +241,11 @@ function dpeClassesInText(value: string): Set<DpeClass> {
     if (match[1] !== match[1].toUpperCase()) continue;
     const after = value.slice(match.index + match[0].length);
     const before = value.slice(Math.max(0, match.index - 120), match.index);
-    if (startsClassRange(match[1] + after.slice(0, 60)) || statesHousingRule(before, after))
+    if (
+      startsClassRange(match[1] + after.slice(0, 60)) ||
+      statesHousingRule(before, after) ||
+      isWished(before, after)
+    )
       continue;
     if (/^\s+(?:confirmer|vérifier|verifier|rechercher|lire)\b/i.test(after)) continue;
     classes.add(match[1] as DpeClass);
