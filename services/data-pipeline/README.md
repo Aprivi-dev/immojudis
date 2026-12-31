@@ -650,6 +650,10 @@ Une fiche annulée, retirée ou masquée reçoit l'annonce de l'autre site pour 
 autre date, c'est une nouvelle vente. Si la fiche masquée est aussi exclue ou retirée par la rétention, l'annonce est mise de
 côté.
 
+Une annonce qui peut être plusieurs fiches de la même adresse, sans rien qui les départage, a sa propre fiche, que ses
+lectures suivantes mettent à jour. Le rapport des doublons propose alors chaque paire possible : la bonne se choisit à la
+relecture. Si l'une des fiches possibles est masquée, interrompue ou exclue, l'annonce est mise de côté.
+
 À la première réunion avec une fiche en ligne, l'annonce ne remplit que ce que la fiche ne dit pas ; chaque écart est noté dans
 `source_conflicts`. Une annonce annulée, reportée ou retirée, vue pour la première fois sur l'autre site, n'est ni réunie ni
 proposée : la fiche en ligne reste « à venir » jusqu'à ce que son propre site le dise.
@@ -672,8 +676,9 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
    conservée / supprimée est celui de la liste. Chaque paire est vérifiée en base au moment d'écrire
    (`src/dedupe_approval.py`) : les deux fiches existent, avec le même jour d'audience, la même mise à prix et le même
    département, et aucune n'est masquée, interrompue, close, protégée, exclue, retirée par la rétention ou d'un site
-   retiré. Une seule paire refusée, ou plus de `DEDUPE_RECONCILE_MAX_MERGES` paires (100 au plus), et rien n'est écrit.
-   Tout s'écrit en une transaction, annulée si les fiches supprimées ne sont pas exactement celles de la liste. Chaque
+   retiré. Aucun compte ne doit y perdre une vente débloquée, une note ou une demande en cours, et aucun échange avec
+   un professionnel ne doit être attaché à la fiche supprimée. Une seule paire refusée, ou plus de
+   `DEDUPE_RECONCILE_MAX_MERGES` paires (100 au plus), et rien n'est écrit. Tout s'écrit en une transaction, annulée si les fiches supprimées ne sont pas exactement celles de la liste. Chaque
    suppression est affichée.
 
    Lancé avec `approved_pairs` mais sans `apply`, le même workflow donne le verdict de chaque paire, par son numéro d'ordre

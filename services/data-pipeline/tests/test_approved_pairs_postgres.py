@@ -6,6 +6,7 @@ import re
 import uuid
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,10 +17,11 @@ from test_run_twins import AVOVENTES, LAWYER, LICITOR, STREET, SURFACE, VENCH, p
 from test_run_twins_postgres import _finish, _rows
 from test_run_twins_postgres import new_run as new_run
 
-from src import catalogue_lock, merge_guards
+from src import catalogue_lock, dedupe_apply, dedupe_approval, merge_guards
 from src.catalogue_lock import CatalogueLockHandle, CatalogueLockLost
 from src.dedupe_apply import apply_duplicate_sweep
-from src.merge_guards import MergeGuardRefused
+from src.merge_guards import MERGE_TRIGGERS, MergeGuardRefused, merge_triggers_deployed
+from src.outcome_ingestion import catalogue_bridge
 from src.storage import supabase_client as storage
 
 MIGRATIONS = Path(__file__).parents[3] / "supabase" / "migrations"
@@ -35,7 +37,13 @@ PAGES = {
 @pytest.fixture
 def online(base, new_run, monkeypatch) -> dict[str, str]:
     """Trois fiches en ligne : l'identifiant de chacune par l'adresse de sa page."""
-    monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda _url: True)
+    monkeypatch.setattr(merge_guards, "merge_triggers_deployed", lambda _url: True)
+    for table, columns in ACCOUNT_TABLES.items():
+        base.other_writer.execute(
+            f"create table public.{table}(id uuid primary key default gen_random_uuid(), user_id uuid, {_sale_column(table)} uuid"
+            f" references public.auction_sales(id) on delete {'set null' if table in DETACHED else 'cascade'}{columns and ', '}{columns})"
+        )
+    base.other_writer.execute(AGENT_CASES)
     base.other_writer.execute("create table public.auction_observations(source_url text)")
     # Le choix de la fiche conservée est celui des déclencheurs de report des migrations.
     base.other_writer.execute("create table public.moved(sale_id uuid, kept_id uuid)")
@@ -251,6 +259,20 @@ ACCOUNT_TABLES = {
     "sale_reminder_dispatches": "reminder_kind text default 'audience_j7', dedupe_key text default 'a'",
     "sale_completion_notices": "kind text",
 }
+# Les tables dont la ligne se détache de la fiche supprimée.
+DETACHED = {"lawyer_referral_requests": "sale_id", "listing_publication_requests": "published_sale_id",
+            "sale_signal_feedback": "sale_id", "information_agent_missions": "sale_id"}
+ACCOUNT_TABLES |= dict.fromkeys(DETACHED, "")
+
+
+def _sale_column(table: str) -> str:
+    return DETACHED.get(table, "sale_id")
+
+
+# Un dossier de l'agent n'appartient pas à un compte et disparaît avec la fiche.
+AGENT_CASES = """create table public.information_agent_cases(
+    sale_id uuid not null references public.auction_sales(id) on delete cascade, sent_at timestamptz)"""
+
 OTHER_TABLES = """
 create schema app_private;
 create table app_private.auction_sale_merges(
@@ -272,14 +294,9 @@ def _latest_function(name: str) -> str:
 
 def _install_account_triggers(database) -> None:
     database.execute(OTHER_TABLES)
-    for table, columns in ACCOUNT_TABLES.items():
-        database.execute(
-            f"create table public.{table}(id uuid primary key, user_id uuid,"
-            f" sale_id uuid references public.auction_sales(id) on delete cascade{', ' if columns else ''}{columns})"
-        )
     for function in ("carry_sale_unlocks", "carry_sale_user_data", "carry_favorite_dossier"):
         database.execute(_latest_function(f"{function}_to_merged_sale"))
-        database.execute(f"create trigger {function} before delete on public.auction_sales"
+        database.execute(f"create trigger auction_sales_{function} before delete on public.auction_sales"
                          f" for each row execute function app_private.{function}_to_merged_sale()")
     database.execute(_latest_function("get_merged_sale_target"))
 
@@ -288,7 +305,7 @@ def test_the_data_of_the_accounts_and_the_old_address_follow_the_kept_sale(base,
     database, account = base.other_writer, uuid.uuid4()
     _install_account_triggers(database)
     kept, removed = online[LICITOR], online[AVOVENTES]
-    rows = {table: uuid.uuid4() for table in ACCOUNT_TABLES}
+    rows = {table: uuid.uuid4() for table in ACCOUNT_TABLES if table not in DETACHED}
     for table, identifier in rows.items():
         database.execute(f"insert into public.{table}(id, user_id, sale_id) values (%s, %s, %s)", (identifier, account, removed))
     database.execute("update user_favorites set personal_status = 'interesse', bid_ceiling_eur = 70000")
@@ -308,6 +325,126 @@ def test_the_data_of_the_accounts_and_the_old_address_follow_the_kept_sale(base,
         "interesse", Decimal(70000)
     )
     assert database.execute("select app_private.get_merged_sale_target(%s)::text", (removed,)).fetchone()[0] == kept
+
+
+def _give(base, table: str, *sales: str, account: uuid.UUID | None = None) -> None:
+    """Une ligne par fiche, toutes au même compte."""
+    account = account or uuid.uuid4()
+    for sale in sales:
+        base.other_writer.execute(f"insert into public.{table}(user_id, {_sale_column(table)}) values (%s, %s)", (account, sale))
+
+
+@pytest.mark.parametrize(("table", "reason"), [
+    ("user_sale_unlocks", "un même compte a ouvert les deux fiches"), ("sale_workspaces", "un même compte a des notes sur les deux fiches"),
+])
+def test_an_account_with_the_same_thing_on_both_sales_cancels_the_whole_list(base, online, table, reason) -> None:
+    kept, removed, other = online[LICITOR], online[AVOVENTES], online[VENCH]
+    _give(base, table, kept)
+    _give(base, table, removed)  # deux comptes différents : rien ne se perd
+    assert storage.approved_pairs_verdict([(kept, removed)]) == {}
+    _give(base, table, removed, other)
+    assert storage.approved_pairs_verdict([(kept, removed)]) == {}
+    # Réunies à la même fiche, les deux supprimées lui apporteraient deux fois la même chose.
+    assert storage.approved_pairs_verdict([(kept, removed), (kept, other)]) == {(kept, removed): reason, (kept, other): reason}
+    base.other_writer.execute(f"delete from public.{table}")
+    _give(base, table, kept, removed)
+    _assert_refused(base, online, reason)
+
+
+FOLLOW_UP, EXCHANGE = (f"{what} est attaché à la fiche supprimée" for what in ("un suivi", "un échange avec un professionnel"))
+
+
+@pytest.mark.parametrize("table", DETACHED)
+def test_a_request_attached_to_the_removed_sale_cancels_the_whole_list(base, online, table) -> None:
+    _give(base, table, online[LICITOR])
+    assert storage.approved_pairs_verdict([(online[LICITOR], online[AVOVENTES])]) == {}
+    _give(base, table, online[AVOVENTES])
+    _assert_refused(base, online, EXCHANGE if table == "information_agent_missions" else FOLLOW_UP)
+
+
+def test_a_message_sent_to_a_professional_about_the_removed_sale_cancels_the_whole_list(base, online) -> None:
+    kept, removed = online[LICITOR], online[AVOVENTES]
+    add = "insert into public.information_agent_cases(sale_id, sent_at) values (%s, %s)"
+    base.other_writer.execute(add, (kept, "2026-01-05"))
+    base.other_writer.execute(add, (removed, None))  # un brouillon jamais envoyé
+    assert storage.approved_pairs_verdict([(kept, removed)]) == {}
+    base.other_writer.execute(add, (removed, "2026-01-05"))
+    _assert_refused(base, online, EXCHANGE)
+
+
+@pytest.mark.parametrize("table", ["information_agent_missions", "information_agent_cases"])
+def test_the_exchanges_must_be_readable_too(table) -> None:
+    connection = SimpleNamespace(execute=lambda _query, parameters: SimpleNamespace(fetchone=lambda: (table in parameters[0],)))
+    with pytest.raises(MergeGuardRefused, match="ne lit pas toutes les données"):
+        dedupe_approval._account_losses(connection, [])
+
+
+def test_a_role_that_does_not_read_every_account_cannot_approve_anything(base, online) -> None:
+    base.other_writer.execute("alter table public.user_sale_unlocks enable row level security")
+    base.other_writer.execute("create role lecteur_limite")
+    try:
+        base.other_writer.execute("grant usage on schema public to lecteur_limite")
+        base.other_writer.execute("grant select on all tables in schema public to lecteur_limite")
+        base.other_writer.execute("set role lecteur_limite")
+        with pytest.raises(MergeGuardRefused, match="ne lit pas toutes les données"):
+            dedupe_approval._account_losses(base.other_writer, [(online[LICITOR], online[AVOVENTES])])
+    finally:
+        base.other_writer.execute("reset role")
+        base.other_writer.execute("drop owned by lecteur_limite; drop role lecteur_limite")
+
+
+def test_every_trigger_that_moves_account_data_must_be_there(base, online) -> None:
+    url = storage.load_settings()["supabase_db_url"]
+    assert not merge_triggers_deployed(url)
+    _install_account_triggers(base.other_writer)
+    assert merge_triggers_deployed(url)
+    for trigger in MERGE_TRIGGERS:
+        base.other_writer.execute(f"alter table public.auction_sales disable trigger {trigger}")
+        assert not merge_triggers_deployed(url)
+        base.other_writer.execute(f"alter table public.auction_sales enable trigger {trigger}")
+
+
+def _refuse_the_kept_row(database) -> None:
+    database.execute("alter table public.auction_sales add constraint une_seule check (jsonb_array_length(source_urls) < 2) not valid")
+
+
+def _refuse_the_deletion(database) -> None:
+    database.execute("""create function public.stop() returns trigger language plpgsql as
+        $$ begin raise exception 'Failing row contains (%, %)', old.address, old.lawyer_name; end $$""")
+    database.execute("create trigger z_stop before delete on public.auction_sales for each row execute function public.stop()")
+
+
+def _break_a_row(database) -> None:
+    database.execute("update public.auction_sales set raw_payload = '\"12 rue Pasteur\"' where source_url = %s", (AVOVENTES,))
+
+
+@pytest.mark.parametrize("applied", [True, False])
+@pytest.mark.parametrize("change", [None, _refuse_the_kept_row, _refuse_the_deletion, _break_a_row])
+def test_the_public_log_never_shows_the_values_of_a_sale(base, online, monkeypatch, tmp_path, capsys, caplog, applied, change) -> None:
+    settings = {**storage.load_settings(), "dedupe_reconcile_enabled": applied}
+    monkeypatch.setattr(dedupe_apply, "load_settings", lambda: settings)
+    monkeypatch.setattr(dedupe_apply, "merge_triggers_deployed", lambda _url: True)
+    monkeypatch.setattr(catalogue_bridge, "bridge_auction_sales_before_cleanup",
+                        lambda _settings: SimpleNamespace(scanned_count=3, created_count=0, reused_count=3))
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    if change:
+        change(base.other_writer)
+    before = _rows(base)
+    caplog.clear()
+    capsys.readouterr()
+
+    code = apply_duplicate_sweep(approved_pairs=f"{online[LICITOR]}:{online[AVOVENTES]}")
+
+    fails = change is _break_a_row or (applied and change is not None)
+    assert code == int(fails)
+    assert (_rows(base) == before) is (fails or not applied)
+    printed = capsys.readouterr()
+    shown = "\n".join([printed.out, printed.err, caplog.text, summary.read_text(encoding="utf-8")])
+    assert ("arrêt sur une erreur" in shown) is fails
+    assert not re.search(r"http|dax|pasteur|marché|durand|martin|@|traceback|failing row", shown, re.IGNORECASE)
+    if applied and not fails:
+        assert f"SUPPRIMEE {online[AVOVENTES]} -> CONSERVEE {online[LICITOR]}" in shown
 
 
 def test_a_past_hearing_of_another_day_is_not_the_same_sale(base, new_run, online) -> None:

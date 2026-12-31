@@ -40,6 +40,7 @@ from src.visit_slots import visits_of_hearing
 
 # Pour chaque vente (``id()``), celles qui peuvent être le même bien.
 _Partners = dict[int, dict[int, AuctionSale]]
+Pair = tuple[AuctionSale, AuctionSale]
 
 _STREET_NUMBER_RE = re.compile(r"\d")
 _POSTAL_CODE_RE = re.compile(r"\b(\d{5})\b")
@@ -843,15 +844,20 @@ def another_listing_fits(match: AuctionSale, sale: AuctionSale, others: Iterable
     )
 
 
-def _kept_apart(
-    sales: list[AuctionSale], published_apart: Callable[[AuctionSale, AuctionSale], bool]
-) -> dict[int, set[int]]:
-    """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des biens différents y sont en jeu.
+def undecided_at_one_address(sales: list[AuctionSale]) -> list[list[Pair]]:
+    """Les paires que rien ne départage à la même adresse, par groupe : seul un lecteur des annonces peut choisir."""
+    partners = _partners_at_one_address(sales)
+    groups = (
+        [
+            (first, second) for first, second in combinations(group, 2)
+            if id(second) in partners[id(first)] and not different_measures(first, second)
+        ]
+        for group in _linked(sales, partners)
+    )
+    return [pairs for pairs in groups if pairs]
 
-    Dès que deux ventes d'un groupe se contredisent, viennent du même site ou ont chacune leur fiche en ligne, le type
-    doit être le même ; si cela ne suffit pas, seules celles qui ont la même surface au centième ou les mêmes lots, et
-    elles seules, se rejoignent. Se décide avant la première fusion : l'ordre de lecture n'y change rien.
-    """
+
+def _partners_at_one_address(sales: list[AuctionSale]) -> _Partners:
     by_key: dict[str, list[AuctionSale]] = {}
     for sale in sales:
         for key in _address_dedupe_keys(sale):
@@ -862,6 +868,19 @@ def _kept_apart(
             if _same_property(first, second):
                 partners[id(first)][id(second)] = second
                 partners[id(second)][id(first)] = first
+    return partners
+
+
+def _kept_apart(
+    sales: list[AuctionSale], published_apart: Callable[[AuctionSale, AuctionSale], bool]
+) -> dict[int, set[int]]:
+    """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des biens différents y sont en jeu.
+
+    Dès que deux ventes d'un groupe se contredisent, viennent du même site ou ont chacune leur fiche en ligne, le type
+    doit être le même ; si cela ne suffit pas, seules celles qui ont la même surface au centième ou les mêmes lots, et
+    elles seules, se rejoignent. Se décide avant la première fusion : l'ordre de lecture n'y change rien.
+    """
+    partners = _partners_at_one_address(sales)
     apart: dict[int, set[int]] = {id(sale): set() for sale in sales}
     for group in _linked(sales, partners):
         if not _is_contested(group, partners, published_apart):

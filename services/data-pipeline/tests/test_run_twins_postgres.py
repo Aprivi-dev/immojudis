@@ -13,6 +13,7 @@ from test_run_twins import (
     AVOVENTES,
     BIS,
     FLAT,
+    GARAGE,
     HOUSE,
     KEPT_APART,
     LAWYER,
@@ -20,6 +21,7 @@ from test_run_twins import (
     SITES,
     STREET,
     SURFACE,
+    UNSAID,
     VENCH,
     kept_apart,
     page,
@@ -117,7 +119,6 @@ def test_a_sale_already_online_with_two_sites_stays_one(base, new_run, first, se
         assert float(row["starting_price_eur"]) == float(change.get("starting_price_eur", 60000))
 
 
-GARAGE = {"property_type": "parking", "title": "Garage"}
 SECOND_PAGE = AVOVENTES.replace("2002", "2003")
 
 
@@ -150,6 +151,75 @@ def test_a_flat_and_a_house_at_one_address_never_mix(base, new_run, sites, house
         _finish(new_run(*(second_site[::-1] if house_first else second_site)))
         houses = {SECOND_PAGE, house["source_url"]} if sites == 2 else {SECOND_PAGE}
         assert sorted(map(sorted, _pages_by_row(base))) == sorted(map(sorted, ({LICITOR, AVOVENTES}, houses)))
+
+
+TWO_FLATS = {"sans surface": (FLAT, FLAT), "surfaces entières": ({**FLAT, "surface_m2": "40"}, {**FLAT, "surface_m2": "45"})}
+UNDECIDED = {
+    **{name: [(LICITOR, first), (LICITOR, second), (AVOVENTES, first), (AVOVENTES, second)] for name, (first, second) in TWO_FLATS.items()},
+    "lots 1 et 2, annonce muette": [(LICITOR, {"description": "Premier lot"}), (LICITOR, {"description": "Deuxième lot"}), (AVOVENTES, FLAT)],
+    "types vagues": [(LICITOR, FLAT), (LICITOR, GARAGE), (AVOVENTES, UNSAID), (AVOVENTES, UNSAID)],
+}
+
+
+def _pages_of(listings) -> list[dict[str, Any]]:
+    return [
+        page(url, **{**STREET, **facts, "source_url": url.replace("1001", f"100{number}").replace("2002", f"200{number}")})
+        for number, (url, facts) in enumerate(listings, 1)
+    ]
+
+
+@pytest.mark.parametrize("one_run", [True, False])
+@pytest.mark.parametrize("listings", UNDECIDED.values(), ids=UNDECIDED)
+def test_every_page_read_is_on_exactly_one_sale_in_any_order(base, new_run, listings, one_run) -> None:
+    pages = _pages_of(listings)
+    # Les deux sites, puis les deux biens d'un site, jouent le même rôle : la première annonce lue peut être fixée.
+    for order in ([pages[0], *rest] for rest in permutations(pages[1:])):
+        base.other_writer.execute("delete from public.auction_sales")
+        for run in [order] if one_run else [[one] for one in order]:
+            _finish(new_run(*run))
+        published = {url: (row["id"], row["status"], row["source_urls"]) for url, row in _rows(base).items()}
+        assert sorted(url for *_, urls in published.values() for url in urls) == sorted(raw["source_url"] for raw in pages)
+        _finish(new_run(*order[::-1]))
+        assert {url: (row["id"], row["status"], row["source_urls"]) for url, row in _rows(base).items()} == published
+
+
+def _undecided_listing(base, new_run) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Deux biens en ligne sur un site, puis la même annonce sur l'autre, sans rien qui dise laquelle des deux."""
+    first, second, listing = _pages_of([(LICITOR, FLAT), (LICITOR, FLAT), (AVOVENTES, FLAT)])
+    _finish(new_run(first, second))
+    return [first, second], listing
+
+
+def test_a_listing_with_a_sale_of_its_own_is_kept_up_to_date_and_proposed_to_a_reader(base, new_run) -> None:
+    online, listing = _undecided_listing(base, new_run)
+    _finish(new_run(listing))
+    identifier = _rows(base)[listing["source_url"]]["id"]
+    _finish(new_run({**listing, "starting_price_eur": "45000"}))
+    row = _rows(base)[listing["source_url"]]
+    assert (row["id"], float(row["starting_price_eur"]), len(_rows(base))) == (identifier, 45000.0, 3)
+    _finish(new_run(listing))
+
+    sales = [AuctionSale.model_validate(row) for row in _rows(base).values()]
+    plan = build_plan(sales, registry_from_rows([]), to_review=True)
+    ids = {row["source_url"]: row["id"] for row in _rows(base).values()}
+    assert {frozenset((group.primary.id, *(row.id for row in group.secondaries))) for group in plan.groups} == {
+        frozenset((identifier, ids[raw["source_url"]])) for raw in online
+    }
+    assert {group.reason for group in plan.groups} == {"undecided_address"}
+    assert build_plan(sales, registry_from_rows([])).groups == []  # sans relecture, rien n'est marqué ni proposé
+
+
+@pytest.mark.parametrize("hold", ["status = 'cancelled'", "status = 'quarantined'", None], ids=["annulée", "masquée", "exclue"])
+def test_a_listing_that_may_be_a_sale_set_aside_waits_with_it(base, new_run, hold) -> None:
+    online, listing = _undecided_listing(base, new_run)
+    held = online[0]["source_url"]
+    if hold:
+        base.other_writer.execute(f"update public.auction_sales set {hold} where source_url = %s", (held,))
+    else:
+        base.other_writer.execute("insert into document_reading_exclusions values (%s)", (held,))
+    for _ in range(2):
+        _finish(new_run(listing))
+        assert set(_rows(base)) == {raw["source_url"] for raw in online}
 
 
 def test_one_property_under_two_types_waits_for_the_end_of_the_collection(base, new_run) -> None:

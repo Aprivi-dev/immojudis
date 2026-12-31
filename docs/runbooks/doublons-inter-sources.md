@@ -54,11 +54,21 @@ Une paire est refusée si l'une des deux fiches :
 - n'existe plus, est protégée par une relecture, ou figure ailleurs dans la liste comme fiche supprimée ;
 - est masquée, annulée, reportée, retirée ou close, ou ne vient que de sites retirés ;
 - porte une page exclue, sous opposition ou retirée par la rétention ;
+- est la fiche à supprimer, et une demande d'avocat, une demande de publication ou un avis sur un signal y est attaché ;
+- est la fiche à supprimer, et une demande de l'agent d'information ou un message déjà envoyé à un professionnel y est attaché
+  (un brouillon jamais envoyé ne bloque pas) : inverser alors la paire, pour garder la fiche qui porte l'échange ;
 - n'a pas le même jour d'audience, la même mise à prix ou le même département que l'autre, ou si l'un d'eux est inconnu.
 
-Une paire est aussi refusée si la fiche réunie serait masquée. Une seule paire refusée annule toute la liste : le résumé donne
+Une paire est aussi refusée si un même compte a débloqué les deux fiches ou pris des notes sur les deux, ou si la fiche
+réunie serait masquée. Une seule paire refusée annule toute la liste : le résumé donne
 son numéro d'ordre et le motif. Retirer la paire, ou corriger la fiche, puis relancer. Au plus 100 fiches sont supprimées par
 passage.
+
+Quand plusieurs annonces d'une même adresse se ressemblent, le rapport propose toutes les paires possibles (« choisir la bonne
+paire ») : n'en approuver qu'une par annonce, après avoir lu les pages.
+
+Le journal est public. Ce workflow n'y écrit que des identifiants de fiches, des numéros de paires et des motifs ; une erreur
+n'y laisse que son type et son code SQL. Le détail des paires à relire est dans « Dedupe candidates report ».
 
 La fiche conservée garde ce qu'elle dit et reçoit ce qui lui manque. Les favoris, suivis, ventes débloquées, alertes
 envoyées, dossiers et rapports des comptes la rejoignent, et l'ancienne adresse y renvoie. Les collectes suivantes mettent à

@@ -140,6 +140,19 @@ def test_a_source_that_first_appears_with_another_date_does_not_lift_a_cancellat
     assert _schedule(catalogue.read(page(BETA, sale_date=NEW))) == ("cancelled", OLD_DAY)
 
 
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+@pytest.mark.parametrize("new_date_first", [True, False])
+def test_an_interruption_is_about_its_own_hearing_when_another_source_announces_a_later_one(status, new_date_first):
+    catalogue = Catalogue()
+    for url in (ALPHA, BETA):
+        catalogue.read(page(url))
+    readings = [page(BETA, sale_date=NEW), page(ALPHA, status=status)]
+    for _ in range(2):
+        for reading in readings if new_date_first else readings[::-1]:
+            schedule = _schedule(catalogue.read(reading))
+        assert schedule == ("upcoming", NEW_DAY)
+
+
 def test_a_cancellation_newer_than_a_postponement_wins_when_it_is_about_the_new_hearing():
     catalogue = _announced("postponed", NEW)
     assert _schedule(catalogue.read(page(BETA, status="cancelled"))) == ("postponed", NEW_DAY)

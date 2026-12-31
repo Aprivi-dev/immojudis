@@ -9,6 +9,7 @@ from merged_sale_rounds import ALPHA, BETA, Catalogue, hearing, page, pdf
 from src import sale_finalization, source_detail
 from src.admission import QUARANTINE_PAYLOAD_KEYS
 from src.dedupe import _normalize_street_text
+from src.hearing_twin import whole_run
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity, resolve_publication_identities, take_merge_counts
 from src.reviewed_aliases import registry_from_rows
@@ -279,14 +280,18 @@ def _two_lots():
     return lots
 
 
-def test_a_listing_too_vague_to_choose_is_the_only_one_set_aside():
+def test_a_listing_too_vague_to_choose_waits_for_the_whole_run_then_has_a_sale_of_its_own(monkeypatch):
+    monkeypatch.setattr("src.publication_identity.has_excluded_page", lambda *_args: False)
     base = Base(*_two_lots())
     vague = normalize_sale(page(VAGUE, source_name="vench"))
     other = normalize_sale(page(ALPHA, address="7 rue Neuve", documents=[pdf("https://avoventes.fr/doc/a.pdf", "PV")]))
     other.internal_contacts = [{"email": "contact@exemple.test", "name": "Maître Exemple"}]
     results = resolve_publication_identities(base, [vague, other])
-    assert VAGUE not in {sale.source_url for sale in results}
-    assert vague.status == "quarantined"
+    assert [sale.source_url for sale in results] == [ALPHA]
+    with whole_run([vague, other]):
+        results = resolve_publication_identities(base, [vague, other])
+    assert {sale.source_url: sale.source_urls for sale in results}[VAGUE] == [VAGUE]
+    assert vague.status == "upcoming"
     assert base.updates == []
 
 

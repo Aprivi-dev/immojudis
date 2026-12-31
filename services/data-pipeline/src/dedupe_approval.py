@@ -34,6 +34,22 @@ from src.source_withdrawal import sale_source_names
 
 APPROVED_CONFIDENCE = "approved_pair"
 
+# Une seule ligne par compte et par vente : celle de la fiche supprimée se perd si le compte en a déjà une à garder.
+_ONE_PER_ACCOUNT = {
+    "user_sale_unlocks": "un même compte a ouvert les deux fiches",
+    "sale_workspaces": "un même compte a des notes sur les deux fiches",
+}
+_FOLLOW_UP = "un suivi est attaché à la fiche supprimée"
+_EXCHANGE = "un échange avec un professionnel est attaché à la fiche supprimée"
+# Ce qui ne suit pas la fiche conservée : (table, colonne de la fiche, lignes qui comptent, motif).
+_LEFT_BEHIND = (
+    ("lawyer_referral_requests", "sale_id", "true", _FOLLOW_UP),
+    ("listing_publication_requests", "published_sale_id", "true", _FOLLOW_UP),
+    ("sale_signal_feedback", "sale_id", "true", _FOLLOW_UP),
+    ("information_agent_missions", "sale_id", "true", _EXCHANGE),
+    ("information_agent_cases", "sale_id", "sent_at is not null", _EXCHANGE),
+)
+
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _PAIR_RE = re.compile(rf"({_ID}):({_ID})")
 _PAIRS_RE = re.compile(rf"{_ID}:{_ID}(?:[\s,]+{_ID}:{_ID})*")
@@ -87,11 +103,49 @@ def refusals(connection: Any, approved: Sequence[Pair], sales: dict[str, Auction
             found[pair] = "une des deux fiches est exclue ou retirée par la rétention"
         elif reason := _difference(*rows):
             found[pair] = reason
+    for pair, reason in _account_losses(connection, approved).items():
+        found.setdefault(pair, reason)
     for kept, removed in _groups(approved).items():
         group = [(kept, identifier) for identifier in removed]
         if found.keys().isdisjoint(group) and is_set_aside(join_approved(sales, kept, removed)):
             found.update(dict.fromkeys(group, "la fiche réunie serait masquée"))
     return found
+
+
+def _account_losses(connection: Any, approved: Sequence[Pair]) -> dict[Pair, str]:
+    """Les paires dont la réunion ferait perdre une donnée d'un compte ou un échange : ce que la base ne reporte pas."""
+    _require_every_row_is_readable(connection, [*_ONE_PER_ACCOUNT, *(table for table, *_ in _LEFT_BEHIND)])
+    found: dict[Pair, str] = {}
+    identifiers = sorted({identifier for pair in approved for identifier in pair})
+    for table, reason in _ONE_PER_ACCOUNT.items():
+        accounts: dict[str, set[str]] = {}
+        for sale, account in connection.execute(
+            f"select sale_id::text, user_id::text from public.{table} where sale_id = any(%s::uuid[])", (identifiers,)
+        ).fetchall():
+            accounts.setdefault(sale, set()).add(account)
+        for kept, removed in _groups(approved).items():
+            for identifier in removed:
+                others = set().union(*(accounts.get(other, set()) for other in (kept, *removed) if other != identifier))
+                if others & accounts.get(identifier, set()):
+                    found.setdefault((kept, identifier), reason)
+    for table, column, counted, reason in _LEFT_BEHIND:
+        rows = connection.execute(
+            f"select distinct {column}::text from public.{table} where {column} = any(%s::uuid[]) and {counted}", (identifiers,)
+        ).fetchall()
+        followed = {sale for (sale,) in rows}
+        for pair in approved:
+            if pair[1] in followed:
+                found.setdefault(pair, reason)
+    return found
+
+
+def _require_every_row_is_readable(connection: Any, tables: Sequence[str]) -> None:
+    """Un rôle soumis aux règles de ligne lirait des tables vides, et tout semblerait permis."""
+    row = connection.execute(
+        "select bool_or(row_security_active(('public.' || name)::regclass)) from unnest(%s::text[]) name", (list(tables),)
+    ).fetchone()
+    if row is None or row[0] is not False:
+        raise MergeGuardRefused("Le rôle utilisé ne lit pas toutes les données des comptes : rien n'est vérifiable.")
 
 
 def _difference(kept: AuctionSale, removed: AuctionSale) -> str | None:

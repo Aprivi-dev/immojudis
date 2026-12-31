@@ -15,7 +15,7 @@ name: Dedupe sweep
 #   * one transaction, cancelled if the rows deleted are not exactly the approved ones;
 #   * at most 100 secondary rows are deleted per pass (a longer list is refused);
 #   * the data of the accounts attached to a deleted row moves to the kept sale in the database
-#     (migration 20261028110000, to apply before the first real run).
+#     (the triggers listed in src/merge_guards.py; if one is missing or disabled, the launch is refused).
 on:
   workflow_dispatch:
     inputs:
@@ -108,7 +108,7 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           # Checked against a strict pattern before anything is read (src/dedupe_approval.py), never echoed.
           DEDUPE_APPROVED_PAIRS: ${{ inputs.approved_pairs }}
-        run: python -m src.dedupe_apply --output data/audits/dedupe-sweep-candidates.json
+        run: python -m src.dedupe_apply
 
       # Invalidation du cache public après les suppressions : un déclencheur de auction_sales note dans
       # app_private.catalogue_invalidations les ventes qui quittent le catalogue (une ligne secondaire supprimée
@@ -127,12 +127,3 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SITE_URL: ${{ vars.SITE_URL || 'https://immojudis.com' }}
         run: python -m src.cache_invalidation --flush
-
-      - name: Save the candidate list
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dedupe-sweep-candidates
-          path: services/data-pipeline/data/audits/dedupe-sweep-candidates.json
-          if-no-files-found: ignore
-          retention-days: 14

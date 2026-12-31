@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
@@ -18,12 +19,15 @@ import httpx
 
 from src.config import write_step_summary
 from src.dedupe import (
+    _choose_primary,
     merge_duplicate_sales,
     surface_for_comparison,
+    undecided_at_one_address,
 )
 from src.dedupe_close_addresses import merge_close_addresses
 from src.dedupe_streetless import merge_streetless_sales
-from src.hearing_twin import merge_hearing_twins
+from src.hearing_twin import is_set_aside, merge_hearing_twins
+from src.merge_guards import Pair
 from src.models import AuctionSale
 from src.reviewed_aliases import ReviewedAliasRegistry
 from src.storage.column_sets import DEDUPLICATION_SALE_SELECT
@@ -41,10 +45,12 @@ _TIMEOUT = httpx.Timeout(120.0, connect=30.0)
 # il reste à relire à la main.
 MAX_GROUP_ROWS = 5
 
+UNDECIDED = "undecided_address"
 # Raisons internes (dedupe_confidence) rendues lisibles.
 REASON_LABELS = {
     "listing_id": "identifiant d'annonce commun (Vench / Petites Affiches), même lieu, même jour ou même prix",
     "address": "même adresse précise",
+    UNDECIDED: "même adresse précise, même audience, et plusieurs annonces possibles : choisir la bonne paire",
     "content_hash": "même contenu (hash)",
     "source_url": "même URL source",
     "streetless": "annonce sans voie rattachée à la vente qui a l'adresse (même tribunal, même audience, même commune, mise à prix à 1 % près)",
@@ -104,7 +110,7 @@ class DuplicateSweepPlan:
 
     @property
     def secondary_count(self) -> int:
-        return sum(len(group.secondaries) for group in self.groups)
+        return len({row.source_url for group in self.groups for row in group.secondaries})
 
 
 @dataclass
@@ -288,7 +294,26 @@ def build_plan(
                 detail=details.get(sale.source_url),
             )
         )
+    if to_review and not truncated:
+        _propose_undecided(plan, [sale for sale in merged if sale.source_url not in protected_urls], summaries)
     return plan
+
+
+def _propose_undecided(
+    plan: DuplicateSweepPlan, sales: list[AuctionSale], summaries: dict[str, DuplicateRowSummary]
+) -> None:
+    for pairs in undecided_at_one_address([sale for sale in sales if not is_set_aside(sale)]):
+        if len({id(sale) for pair in pairs for sale in pair}) > MAX_GROUP_ROWS:
+            plan.oversized_groups += 1
+            continue
+        for first, second in pairs:
+            primary = _choose_primary(first, second)
+            secondary = second if primary is first else first
+            plan.groups.append(
+                DuplicateMergeGroup(
+                    primary=summaries[primary.source_url], secondaries=(summaries[secondary.source_url],), reason=UNDECIDED
+                )
+            )
 
 
 # --- Rapport de candidats (lecture seule) -------------------------------------------------------
@@ -429,9 +454,9 @@ def emit_candidates_report(
         output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def report_deletions(deletions: list[tuple[str, str, str]]) -> None:
-    """Affiche chaque ligne supprimée : identifiant, URL source, fiche conservée."""
-    lines = [f"SUPPRIMEE {sale_id} | {source_url} -> CONSERVEE {kept_id}" for sale_id, source_url, kept_id in deletions]
+def report_deletions(pairs: Sequence[Pair]) -> None:
+    """Affiche chaque ligne supprimée et la fiche conservée, par leurs seuls identifiants."""
+    lines = [f"SUPPRIMEE {removed} -> CONSERVEE {kept}" for kept, removed in pairs]
     for line in lines:
         LOGGER.info("DUPLICATE_DELETED %s", line)
     write_step_summary("\n".join(["### Lignes supprimées après fusion", *(f"- {line}" for line in lines)]) + "\n")

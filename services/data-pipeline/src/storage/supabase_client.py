@@ -52,7 +52,7 @@ from src.merge_guards import (
     MERGEABLE_STATUSES,
     MergeGuardRefused,
     Pair,
-    require_merge_trigger,
+    require_merge_triggers,
     require_under_cap,
 )
 from src.models import AuctionSale
@@ -2570,7 +2570,7 @@ def _auction_sale_from_row(row: dict[str, Any]) -> AuctionSale | None:
     try:
         return AuctionSale.model_validate(row)
     except Exception as exc:
-        LOGGER.warning("Could not hydrate auction sale %s for LLM backfill: %s", row.get("source_url"), exc)
+        LOGGER.warning("Could not hydrate auction sale %s: %s", row.get("id"), type(exc).__name__)
         return None
 
 
@@ -2623,7 +2623,7 @@ def reconcile_duplicate_sales_in_supabase(*, approved_pairs: Sequence[Pair]) -> 
 
     settings = load_settings()
     # Sans le déclencheur de report des données des comptes, une suppression effacerait favoris et notes.
-    require_merge_trigger(settings)
+    require_merge_triggers(settings)
     require_under_cap(len(approved_pairs), settings)
 
     now = datetime.now(UTC).isoformat()
@@ -2633,13 +2633,13 @@ def reconcile_duplicate_sales_in_supabase(*, approved_pairs: Sequence[Pair]) -> 
         token = _PUBLICATION_CONNECTION.set(connection)
         try:
             _transaction_write("auction_sales", [_merged_row(sale, now) for sale in sales], "source_url")
-            deletions = _delete_approved_rows(connection, approved_pairs)
+            _delete_approved_rows(connection, approved_pairs)
             _sync_normalized_sale_tables(sales, now)
             _upsert_asset_tables(sales, now)
         finally:
             _PUBLICATION_CONNECTION.reset(token)
-    report_deletions(deletions)
-    return len(deletions)
+    report_deletions(approved_pairs)
+    return len(approved_pairs)
 
 
 def _merged_row(sale: AuctionSale, now: str) -> dict[str, Any]:
@@ -2648,7 +2648,7 @@ def _merged_row(sale: AuctionSale, now: str) -> dict[str, Any]:
     return {**row, "updated_at": now, "last_seen_at": data.get("last_seen_at") or now}
 
 
-def _delete_approved_rows(connection: Any, approved_pairs: Sequence[Pair]) -> list[tuple[str, str, str]]:
+def _delete_approved_rows(connection: Any, approved_pairs: Sequence[Pair]) -> None:
     """Delete exactly the approved rows; raising rolls the caller's transaction back."""
     # ``kept``: the row the delete triggers will move the account data to (same choice as
     # app_private.carry_sale_user_data_to_merged_sale).
@@ -2685,7 +2685,6 @@ def _delete_approved_rows(connection: Any, approved_pairs: Sequence[Pair]) -> li
     ).fetchall()
     if {sale_id for (sale_id,) in deleted} != {removed for _kept, removed in approved_pairs}:
         raise MergeGuardRefused("Les fiches réellement supprimées ne sont pas celles de la liste approuvée.")
-    return [(sale_id, source_url, kept_id) for sale_id, source_url, kept_id in rows]
 
 
 def _fetch_dedupe_candidate_sales(
