@@ -162,7 +162,25 @@ export function opportunitySummary({
   if (!ceilingAvailable) {
     parts.push(marketRefusal ? `plafond non calculé (${marketRefusal})` : "plafond à compléter");
   }
-  return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
+  return joinedSummary(parts);
+}
+
+const SUMMARY_SEPARATOR = " · ";
+
+function joinedSummary(parts: string[]): string {
+  return parts.join(SUMMARY_SEPARATOR) || "Données à compléter avant décision.";
+}
+
+/** Le résumé enregistré d'une vente dont les frais sont inconnus : ni rendement ni plafond. */
+export function opportunitySummaryWithoutFees(saved: string | null): string | null {
+  if (saved == null) return null;
+  return joinedSummary(
+    saved
+      .split(SUMMARY_SEPARATOR)
+      .filter(
+        (part) => !/^(?:rendement brut estimé|plafond (?:à compléter|non calculé)) ?/.test(part),
+      ),
+  );
 }
 
 /** Titre d'un rapport enregistré, construit de la vente de son instantané. */

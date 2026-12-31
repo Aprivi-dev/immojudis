@@ -4,6 +4,8 @@ import { asRecord, numberValue, textValue } from "@/lib/guards";
 import { computeRentabilityScore, UNKNOWN_FEES_REASON } from "@/lib/profitability";
 import { NO_CEILING_REGIME_REASON } from "./ceiling-snapshot";
 import { patched } from "./market-snapshot-reading";
+import { withoutCeilingInstructions } from "./no-ceiling-wording";
+import { opportunitySummaryWithoutFees } from "./serialization";
 
 /**
  * Le plafond enregistré dit que la vente n'a pas de régime de frais. Un rapport antérieur aux régimes
@@ -16,17 +18,19 @@ function hasNoFeeRegime(ceiling: Record<string, unknown>): boolean {
 /**
  * L'analyse d'une vente sans régime de frais, telle que le PDF et la page partagée la rendent : ni
  * frais, ni coût complet, ni rendement (un rapport enregistré peut en porter, au barème du tribunal),
- * et aucun point « Enchère plafond » à compléter. `acquisitionCosts.unknownFeesReason` dit pourquoi.
+ * aucun point « Enchère plafond » à compléter ni consigne qui renvoie à son calcul.
+ * `acquisitionCosts.unknownFeesReason` dit pourquoi.
  */
 export function analysisForUnknownFees(
   analysis: Record<string, unknown>,
   ceiling: Record<string, unknown>,
 ): Record<string, unknown> {
   if (!hasNoFeeRegime(ceiling)) return analysis;
-  return {
+  return withoutCeilingInstructions({
     ...analysis,
     ...patched(analysis, "opportunity", (opportunity) => ({
       ...opportunity,
+      summary: opportunitySummaryWithoutFees(textValue(opportunity.summary)),
       grossYieldPct: null,
       rentReference: null,
       rentabilityScore: {
@@ -64,16 +68,20 @@ export function analysisForUnknownFees(
       const saved = listOf(preparation.checklist).map(asRecord);
       const checklist = saved.filter((item) => !isCeilingPoint(item));
       if (checklist.length === saved.length) return preparation;
+      const items = checklist.map((item) => ({
+        ...item,
+        action: typeof item.action === "string" ? item.action : "",
+      }));
       return {
         ...preparation,
         checklist,
-        ...checklistProgress(checklist as Parameters<typeof checklistProgress>[0], {
+        ...checklistProgress(items as unknown as Parameters<typeof checklistProgress>[0], {
           dated: preparation.status !== "missing_date",
           daysUntilAudience: numberValue(preparation.daysUntilAudience),
         }),
       };
     }),
-  };
+  });
 }
 
 /** Le point du plafond, à sa clé ou, dans un rapport sans clé, à son libellé. */

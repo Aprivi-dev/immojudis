@@ -196,6 +196,7 @@ const OMITTED: Omission[] = [
     when: (value) =>
       [
         "Prévoir une enveloppe de travaux ou d'amélioration énergétique dans le plafond.",
+        "Prévoir une enveloppe de travaux ou d’amélioration énergétique dans votre budget.",
         "Reporter les délais de paiement et de surenchère dans le dossier de suivi.",
       ].includes(value),
   },
@@ -263,8 +264,8 @@ const OMITTED: Omission[] = [
   },
   {
     path: /renovationAnalysis\.nextActions\[\]$/,
-    why: "remplacé par la réserve sous le plafond",
-    when: (value) => value.startsWith("Tester le plafond avec "),
+    why: "remplacé par la réserve sous le plafond, ou par le budget travaux imprimé",
+    when: (value) => /^(Tester le plafond avec|Comparer votre budget travaux à) /.test(value),
   },
   {
     path: /^trace\.entries\[\]\.url$/,

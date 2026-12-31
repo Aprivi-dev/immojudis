@@ -14,8 +14,10 @@ import {
   DEVIATION_CHECKPOINT_LABEL,
 } from "@/lib/valuation-checkpoint-label";
 import { reportWording } from "../report-wording";
+import { analysisForUnknownFees } from "../unknown-fees-reading";
 import { reportChecks } from "./checks";
 import { reportDocument } from "./document";
+import { readReport } from "./reading";
 
 vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 
@@ -505,6 +507,24 @@ describe("vente sans régime de frais", () => {
     expect(text).not.toMatch(/Enchère plafond :|pour calculer le plafond|Plafond indisponible/);
   });
 
+  it.each(WITHOUT_FEE_REGIME)("aucune consigne ne renvoie au plafond : %s", (name) => {
+    const lines = linesOf(name);
+    const text = lines.join("\n");
+    expect(text).toContain("Noter tous les frais annoncés.");
+    expect(text).toContain("Ajouter une enveloppe travaux à votre budget");
+    expect(text).not.toMatch(/simulation de plafond|simulation doit|calcul d’enchère plafond/);
+    expect(text).not.toMatch(/(?:dans|au|avec|fixer|figer) (?:le |l’enchère )?plafond/);
+    const dossier = lines.slice(lines.indexOf("Chiffres du dossier"));
+    expect(dossier.join("\n")).not.toMatch(/plafond/i);
+  });
+
+  it("n'enregistre aucune consigne qui renvoie au plafond", () => {
+    const { report } = buildReportCase("notaire-sans-mode");
+    const saved = JSON.stringify(asRecord(report.report_snapshot).analysis);
+    expect(saved).not.toMatch(/plafond/i);
+    expect(saved).toContain("Frais particuliers : Noter tous les frais annoncés.");
+  });
+
   it("garde le prix de départ, la valeur, l'écart et les travaux", () => {
     const text = linesOf("notaire-sans-mode").join("\n");
     expect(text).toContain(formatPrice(160_000));
@@ -545,6 +565,55 @@ describe("vente sans régime de frais", () => {
       totalCount: checklist.length,
       doneCount: checklist.filter(({ status }) => status === "done").length,
     });
+  });
+
+  it("ancien rapport : le résumé enregistré perd son rendement et son plafond", () => {
+    const { report } = buildReportCase("notaire-sans-mode-ancien");
+    const summaryOf = (summary: string) =>
+      asRecord(
+        analysisForUnknownFees({ opportunity: { summary } }, asRecord(report.ceiling_snapshot))
+          .opportunity,
+      ).summary;
+    expect(
+      summaryOf(
+        "score 78/100 · mise à prix 30 % sous la valeur · rendement brut estimé 6,3 % · plafond à compléter",
+      ),
+    ).toBe("score 78/100 · mise à prix 30 % sous la valeur");
+    expect(summaryOf("rendement brut estimé 6,3 % · plafond non calculé (droit partiel)")).toBe(
+      "Données à compléter avant décision.",
+    );
+  });
+
+  it("ancien rapport : un point prioritaire sans consigne n'empêche pas la lecture", () => {
+    const { report, plan, regimes, door } = buildReportCase("notaire-sans-mode-ancien");
+    const preparation = asRecord(
+      asRecord(asRecord(report.report_snapshot).analysis).audienceReadinessAnalysis,
+    );
+    const open = { status: "to_do", priority: "high" };
+    preparation.checklist = [
+      { ...open, key: "bid_ceiling", label: "Enchère plafond" },
+      { ...open, key: "consignation", label: "Garantie" },
+      { ...open, key: "occupation", label: "Occupation", action: 12 },
+      { ...open, key: "visits", label: "Visite", action: "Demander une visite." },
+    ];
+    expect(
+      readReport(report, plan, regimes, door).analysis.audienceReadinessAnalysis,
+    ).toMatchObject({
+      totalCount: 3,
+      highPriorityOpenCount: 3,
+      nextActions: ["Demander une visite."],
+    });
+  });
+
+  it("cession de l'État : ni mot du tribunal, ni notaire", () => {
+    const lines = linesOf("domaniale");
+    const text = lines.slice(0, lines.lastIndexOf("[saut de page]")).join("\n");
+    expect(text).not.toMatch(
+      /d'audience|l'audience|avant audience|adjudicataire|frais taxés|Procédure|Tribunal|votre notaire ou|le notaire/,
+    );
+    const dossier = lines.slice(lines.indexOf("Dossier de financement")).join("\n");
+    expect(dossier).toContain("Lieu de la vente: ");
+    expect(dossier).toContain("accord avant la vente");
   });
 
   it("reconnaît un rapport sans clé `regime` à la raison de son plafond", () => {

@@ -1,5 +1,5 @@
-import type { FeeRegime } from "@/lib/fee-regime";
 import { asRecord } from "@/lib/guards";
+import type { OutOfCourtWording } from "./report-wording";
 import { LEGACY_DEVIATION_CHECKPOINT_LABEL } from "./saved-wording";
 
 const REVIEW_CLAUSES = [
@@ -195,6 +195,21 @@ const NOTARIAL_PHRASES: ReadonlyMap<string, readonly [auction: string | null, of
     ]),
   );
 
+/**
+ * Pour une cession de l'État : les mots de l'adjudication, sauf ces phrases, qui y nomment le notaire.
+ * `null` : la phrase d'origine convient.
+ */
+const STATE_PHRASES: ReadonlyMap<string, string | null> = new Map(
+  Object.entries({
+    "Les modalités d'audience, de garantie et de paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.":
+      "Les modalités de la vente, de la garantie et du paiement doivent être confirmées dans les pièces officielles ou auprès de votre avocat.",
+    "Faire confirmer délai de paiement, délai de surenchère et modalités de règlement.":
+      "Faire confirmer le délai et les modalités de paiement, et si une surenchère est prévue.",
+    "Confirmer l'absence d'occupation le jour de la visite ou auprès de votre avocat.": null,
+    "Demander à votre avocat les conséquences pratiques avant de déposer la garantie.": null,
+  }),
+);
+
 /** Début ou totalité d'un texte écrit avec un compte : le reste est gardé. */
 const NOTARIAL_PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/^(\d+ jours?) avant audience$/, "$1 avant la vente"],
@@ -202,10 +217,9 @@ const NOTARIAL_PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/^Audience passée ou à requalifier(?= · \d)/, "Vente passée ou à confirmer"],
 ];
 
-/** Un texte ou un instantané dans les mots d'une vente chez le notaire ; tel quel pour les autres. */
-export function inSaleWording(value: unknown, regime: FeeRegime | null): unknown {
-  if (regime?.kind !== "notarial") return value;
-  return reworded(value, regime.labels.byOffers ? 1 : 0);
+/** Un texte ou un instantané dans les mots de la vente ; tel quel pour une vente au tribunal. */
+export function inSaleWording(value: unknown, wording: OutOfCourtWording | null): unknown {
+  return wording ? reworded(value, wording) : value;
 }
 
 /**
@@ -214,9 +228,9 @@ export function inSaleWording(value: unknown, regime: FeeRegime | null): unknown
  */
 export function analysisInSaleWording(
   analysis: Record<string, unknown>,
-  regime: FeeRegime | null,
+  wording: OutOfCourtWording | null,
 ): Record<string, unknown> {
-  if (regime?.kind !== "notarial") return analysis;
+  if (!wording) return analysis;
   const { legalAttentionAnalysis, legalAttentionPoints } = analysis;
   const legal = asRecord(legalAttentionAnalysis);
   return asRecord(
@@ -239,7 +253,7 @@ export function analysisInSaleWording(
             }
           : {}),
       },
-      regime,
+      wording,
     ),
   );
 }
@@ -251,19 +265,20 @@ function isSeizurePoint({ key, label }: Record<string, unknown>): boolean {
   return key ? key === "procedure_context" : label === SEIZURE_POINT;
 }
 
-function reworded(value: unknown, column: 0 | 1): unknown {
+function reworded(value: unknown, wording: OutOfCourtWording): unknown {
   if (typeof value === "string") {
+    if (wording === "state" && STATE_PHRASES.has(value)) return STATE_PHRASES.get(value) ?? value;
     const phrase = NOTARIAL_PHRASES.get(value);
-    if (phrase) return phrase[column] ?? value;
+    if (phrase) return phrase[wording === "offers" ? 1 : 0] ?? value;
     return NOTARIAL_PATTERNS.reduce(
-      (text, [pattern, wording]) => text.replace(pattern, wording),
+      (text, [pattern, replacement]) => text.replace(pattern, replacement),
       value,
     );
   }
-  if (Array.isArray(value)) return value.map((item) => reworded(item, column));
+  if (Array.isArray(value)) return value.map((item) => reworded(item, wording));
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([name, item]) => [name, reworded(item, column)]),
+      Object.entries(value).map(([name, item]) => [name, reworded(item, wording)]),
     );
   }
   return value;

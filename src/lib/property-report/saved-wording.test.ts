@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { analysisForWithheldGap } from "./market-snapshot-reading";
 import { analysisInSaleWording, inSaleWording } from "./notarial-wording";
-import { wordingRegime } from "./report-wording";
+import { outOfCourtWording } from "./report-wording";
 import { inCurrentWording, savedCheckpointLabel } from "./saved-wording";
 
 /** Phrases enregistrées par une version antérieure du code, et celle que le code écrit aujourd'hui. */
@@ -267,7 +267,7 @@ describe("mots d'une vente chez le notaire", () => {
       [undefined, undefined],
       ["inconnu", "domanial"],
     ]) {
-      expect(analysisInSaleWording(saved, wordingRegime(regime, venue))).toBe(saved);
+      expect(analysisInSaleWording(saved, outOfCourtWording(regime, venue))).toBe(saved);
     }
   });
 
@@ -276,7 +276,7 @@ describe("mots d'une vente chez le notaire", () => {
     ["notary_online", "notary", "avant toute offre"],
     [null, "notary", "avant la vente"],
   ])("remplace les phrases entières, pas les extraits : %s, %s", (regime, venue, moment) => {
-    expect(analysisInSaleWording(saved, wordingRegime(regime, venue))).toEqual({
+    expect(analysisInSaleWording(saved, outOfCourtWording(regime, venue))).toEqual({
       legalAttentionAnalysis: {
         items: [
           {
@@ -293,7 +293,7 @@ describe("mots d'une vente chez le notaire", () => {
 
   it("garde une pièce nommée « Procédure de saisie » parmi les sources", () => {
     const sources = { entries: [{ kind: "judicial_document", label: "Procédure de saisie" }] };
-    expect(inSaleWording(sources, wordingRegime("notary_auction", "notary"))).toEqual(sources);
+    expect(inSaleWording(sources, outOfCourtWording("notary_auction", "notary"))).toEqual(sources);
   });
 });
 
