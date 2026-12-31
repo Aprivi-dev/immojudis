@@ -30,6 +30,7 @@ from src.admission import QUARANTINE_PAYLOAD_KEYS, quarantine_reason
 from src.base_reads import was_reread
 from src.dedupe import (
     SURFACE_TOLERANCE,
+    Pair,
     _address_dedupe_keys,
     _choose_primary,
     _in_known_different_departments,
@@ -58,6 +59,7 @@ from src.page_identity import NUMBER_SUFFIX, PLACE_NAMES, STREET_TYPES, changes_
 from src.sale_finalization import derive_sale_facts
 from src.sale_schedule import INTERRUPTED, civil_day
 from src.source_withdrawal import sale_source_names
+from src.tribunal import fill_tribunal
 
 LOGGER = logging.getLogger(__name__)
 
@@ -77,7 +79,6 @@ _AFTER_THE_STREET = frozenset({
 })
 
 Hearing = tuple[date, int]
-Pair = tuple[AuctionSale, AuctionSale]
 
 _RUN_SALES: ContextVar[Sequence[AuctionSale] | None] = ContextVar("run_sales", default=None)
 
@@ -189,18 +190,23 @@ def _merge_new_twins(
     sales: list[AuctionSale], rows: Mapping[str, str], free_to_join: Callable[[list[Pair]], list[Pair]]
 ) -> list[AuctionSale]:
     new = Counter(hearing_of(sale) for sale in sales if not _online_rows(sale, rows))
-    compared = [(sale, _as_published(sale)) for sale in sales if hearing_of(sale) and new[hearing_of(sale)] > 1]
-    originals = {id(ready): sale for sale, ready in compared}
-    twins = [
-        pair for pair in _pairs([ready for _sale, ready in compared])
-        if not any(_online_rows(sale, rows) for sale in pair) and all(map(is_page_read, pair))
-        and not any(map(is_masked, pair)) and not _at_two_addresses(*pair) and _is_certain(*pair)
+    compared = [(sale, _with_its_court(sale)) for sale in sales if hearing_of(sale) and new[hearing_of(sale)] > 1]
+    originals = {id(located): sale for sale, located in compared}
+    # Les textes ne se lisent que pour les paires encore possibles : c'est ce qui coûte.
+    pairs = [
+        tuple(originals[id(located)] for located in pair) for pair in _pairs([located for _sale, located in compared])
+        if not any(_online_rows(sale, rows) for sale in pair) and all(map(is_page_read, pair)) and not _at_two_addresses(*pair)
     ]
+    twins = [pair for pair in pairs if _is_certain_once_published(*pair)]
     merged_away = {
-        id(_merged(*(originals[id(ready)] for ready in pair), confidence=HEARING_TWIN_CONFIDENCE)[1])
-        for pair in (free_to_join(twins) if twins else [])
+        id(_merged(*pair, confidence=HEARING_TWIN_CONFIDENCE)[1]) for pair in (free_to_join(twins) if twins else [])
     }
     return [sale for sale in sales if id(sale) not in merged_away]
+
+
+def _is_certain_once_published(first: AuctionSale, second: AuctionSale) -> bool:
+    ready = _prepared(first, derive_sale_facts), _prepared(second, derive_sale_facts)
+    return not any(map(is_masked, ready)) and _is_certain(*ready)
 
 
 def _at_two_addresses(first: AuctionSale, second: AuctionSale) -> bool:
@@ -210,11 +216,15 @@ def _at_two_addresses(first: AuctionSale, second: AuctionSale) -> bool:
     return all(keys) and keys[0].isdisjoint(keys[1])
 
 
-def _as_published(sale: AuctionSale) -> AuctionSale:
-    """Copie avec le tribunal et la surface qu'aura la vente à sa publication : la même règle y lit les mêmes faits."""
+def _with_its_court(sale: AuctionSale) -> AuctionSale:
+    return _prepared(sale, fill_tribunal)
+
+
+def _prepared(sale: AuctionSale, prepare: Callable[[AuctionSale], object]) -> AuctionSale:
+    """Copie avec les faits qu'aura la vente à sa publication : la même règle y lit les mêmes faits."""
     ready = sale.model_copy(deep=True)
     try:
-        derive_sale_facts(ready)
+        prepare(ready)
     except Exception as exc:  # noqa: BLE001 - la préparation de chaque vente, plus loin, note et isole l'échec
         LOGGER.warning("Listing not compared with the other sites error=%s", type(exc).__name__)
         return sale.model_copy(deep=True, update={"tribunal_code": None})

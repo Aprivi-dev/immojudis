@@ -41,7 +41,7 @@ _ONLY_LOT_RE = re.compile(r"\blot\s+unique\b|\b(?:seul|unique)\s+lot\b")
 # Une annonce appelle l'un ce que l'autre appelle l'autre.
 _GROUND_FLOORS = frozenset({0, "rez-de-jardin"})
 # Un même texte se compare à tous ceux de la même adresse ou de la même audience : il ne se lit qu'une fois.
-_TEXTS_KEPT = 512
+_TEXTS_KEPT = 2048
 
 
 class _Lots(NamedTuple):

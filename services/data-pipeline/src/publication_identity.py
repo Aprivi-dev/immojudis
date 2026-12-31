@@ -5,7 +5,7 @@ import logging
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from datetime import time as clock_time
@@ -741,6 +741,30 @@ def _twin_from_another_site(sale: AuctionSale, existing, sales, registry) -> Auc
     return find_twin(sale, [row for row in existing if registry.for_id(row.id) is None], sales)
 
 
+def _place_at_its_address(
+    connection, sale: AuctionSale, existing: list[AuctionSale], collected: Sequence[AuctionSale] | None, sales: list[AuctionSale]
+) -> tuple[list[AuctionSale], bool] | None:
+    """Les ventes que l'annonce peut être à son adresse, et si elle a sa propre fiche ; ``None`` : attendre la fin de la collecte."""
+    keys = set(_address_dedupe_keys(sale))
+    matches = same_property_among([row for row in existing if keys & set(_address_dedupe_keys(row))], sale)
+    if not matches:
+        return [], False
+    if len(matches) > 1:
+        if collected is None:
+            return None
+        # Rien ne les départage : l'annonce a sa fiche, et le rapport des doublons propose les paires
+        # (``undecided_at_one_address``). Si l'une des ventes possibles est mise de côté ou exclue, elle attend : ce
+        # serait la remettre en ligne.
+        held = any(is_set_aside(row) or has_excluded_page(connection, row) for row in matches)
+        return (matches, False) if held else ([], True)
+    [match] = matches
+    if same_type_named(match, sale):
+        return matches, False
+    if collected is None and not types_compatible(match, sale):
+        return None  # un autre bien de cette adresse, pas encore lu, peut être celui de la fiche
+    return ([] if another_listing_fits(match, sale, [*existing, *(collected or sales)]) else matches), False
+
+
 def _stays_apart(connection, sale: AuctionSale, twin: AuctionSale) -> bool:
     """Une annonce interrompue ne change pas la vente en ligne d'un autre site ; masquée, elle ne rejoint rien."""
     only_here = is_masked(sale) or (is_set_aside(sale) and not is_set_aside(twin))
@@ -942,16 +966,13 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
         existing = list(existing_by_key.values())
         exact = [row for row in existing if _urls(row) & _urls(sale)]
         matches = exact or [row for row in existing if same_shared_listing(row, sale)]
+        own_sale = False
         if not matches:
-            matches = same_property_among(
-                [row for row in existing if set(_address_dedupe_keys(row)) & set(_address_dedupe_keys(sale))], sale)
-            if len(matches) == 1 and not same_type_named(matches[0], sale):
-                if collected is None and not types_compatible(matches[0], sale):
-                    # Un autre bien de cette adresse, pas encore lu, peut être celui de la fiche.
-                    LOGGER.info("Listing left to the end of the collection: its type is not the one of the sale online")
-                    continue
-                if another_listing_fits(matches[0], sale, [*existing, *(collected or sales)]):
-                    matches = []
+            place = _place_at_its_address(connection, sale, existing, collected, sales)
+            if place is None:
+                LOGGER.info("Listing left to the end of the collection: may be one of several properties at its address")
+                continue
+            matches, own_sale = place
         if len(matches) > 1 and (primary := _shared_listing_primary(matches, sale)) is not None:
             matches = [primary]
         if len(matches) > 1 and _urls(sale) == {sale.source_url}:
@@ -968,7 +989,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             else:
                 set_aside(connection, sale, matches, 'ambiguous_persisted_identity')
             continue
-        twin = None if matches else _twin_from_another_site(sale, existing, collected or sales, registry)
+        twin = None if matches or own_sale else _twin_from_another_site(sale, existing, collected or sales, registry)
         # Une fiche exclue et masquée ne revient pas en ligne par la page d'un autre site : cette page attend avec elle.
         withheld = twin is not None and is_set_aside(twin) and has_excluded_page(connection, sale, twin)
         if twin is not None and not withheld and _stays_apart(connection, sale, twin):
