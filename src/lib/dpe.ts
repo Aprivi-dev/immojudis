@@ -197,8 +197,32 @@ export function dpeClassFromText(value: string): DpeClass | null {
   return classes.size === 1 ? [...classes][0] : null;
 }
 
+const STATED_RATING =
+  /(?<!\p{L})(?:DPE\s+(?:est\s+)?(?:de|en)\s+classe|[ée]tiquette\s+[ée]nerg(?:ie|[ée]tique)(?:\s+est)?)\s*[:=-]?\s*(?:classe\s+)?([A-G])(?![\p{L}\p{N}'’])/giu;
+/** Avant la classe, dans la même phrase : une classe visée, un autre bien, une règle sur tous les logements. */
+const OTHER_RATING_BEFORE =
+  /(?<!\p{L})(?:apr[èe]s\s+(?:travaux|r[ée]novation)|objectif|vis(?:e|er|ant)|atteindre|obtenir|passer|voisine?s?|logements|biens|habitations|(?:un|tout|chaque)\s+(?:logement|bien))(?!\p{L})[^.;\n]*$/iu;
+/** Après : une plage ou l'échelle entière (« F ou G », « A B C »), une classe visée. */
+const OTHER_RATING_AFTER =
+  /^\s*(?:(?:[-,;/|]|et|ou|à)?\s*[A-G](?![\p{L}\p{N}'’])|,?\s*\(?(?:apr[èe]s|projet|vis[ée]e))/u;
+
+/**
+ * La classe écrite en toutes lettres : « le DPE est de classe E », « étiquette énergie E ». Miroir :
+ * `stated_energy_class_match` (`services/data-pipeline/src/text_property_facts.py`).
+ */
+function statedRatings(value: string): DpeClass[] {
+  return [...value.matchAll(STATED_RATING)]
+    .filter(
+      (match) =>
+        match[1] === match[1].toUpperCase() &&
+        !OTHER_RATING_BEFORE.test(value.slice(Math.max(0, match.index - 120), match.index)) &&
+        !OTHER_RATING_AFTER.test(value.slice(match.index + match[0].length)),
+    )
+    .map((match) => match[1] as DpeClass);
+}
+
 function dpeClassesInText(value: string): Set<DpeClass> {
-  const classes = new Set<DpeClass>();
+  const classes = new Set<DpeClass>(statedRatings(value));
   const pattern =
     /\b(?:DPE|classe\s+(?:énergie|energie|énergétique|energetique))\s*[:=-]?\s*(?:classe\s+)?([A-G])(?=$|[\s,;.()])/giu;
   for (const match of value.matchAll(pattern)) {

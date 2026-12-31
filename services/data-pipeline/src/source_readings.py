@@ -144,7 +144,7 @@ _SURFACES = frozenset({
 # comprises. Les autres gardent leur valeur et leur absence : la page enregistrée ne dit ni ce qu'une source a cessé de
 # donner, ni le prix ou la date qu'une vignette a annoncés depuis ; les oublier ferait passer un ancien prix pour neuf.
 _ALL_FACTS = frozenset(fact.columns[0] for fact in _RETURNING)
-_CHANGED_FACTS = {2: _ALL_FACTS, 3: _SURFACES}
+_CHANGED_FACTS = {2: _ALL_FACTS, 3: _SURFACES, 4: frozenset({"occupancy_status"})}
 READING_VERSION = max(_CHANGED_FACTS)
 # Colonnes que la fusion décide source par source. Les autres (scores, préparation) se recalculent.
 SOURCED_COLUMNS = (

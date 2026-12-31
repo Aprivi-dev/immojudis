@@ -572,10 +572,11 @@ function consignationFromSourceText(
 }
 
 // Do not take the first number in a paragraph mentioning a deposit. In
-// particular, a starting price, a percentage or a lease deposit is not a deposit amount.
+// particular, a starting price, a percentage, a lease deposit or a secured debt
+// (« créance garantie : 120 000 € ») is not a deposit amount.
 const guaranteeMention = (linkingWords: string) =>
   new RegExp(
-    `\\b(?:consignation|caution|garantie)(?:\\s+(?:${linkingWords})){0,6}\\s*[:=]?\\s*([0-9][0-9\\s.,]*?)\\s*(?:EUR\\b|€|euros?\\b)`,
+    `\\b(?:consignation|caution|(?<!\\bcr[ée]ances?(?:[^\\S\\n]+[a-zà-ÿ]+)?[^\\S\\n]+)garantie)(?:\\s+(?:${linkingWords})){0,6}\\s*[:=]?\\s*([0-9][0-9\\s.,]*?)\\s*(?:EUR\\b|€|euros?\\b)`,
     "gi",
   );
 const LINKING_WORDS = "de|d['’]un|d['’]une|est|fixée|fixe|à|bancaire|irrévocable|montant";

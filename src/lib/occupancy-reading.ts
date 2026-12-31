@@ -66,6 +66,27 @@ const FREE_PATTERNS = [
 /** « Libre de tout bail » ou « de tout locataire » dit l'absence de bail : le propriétaire peut y habiter. */
 const FREE_OF_OCCUPATION = /\b(?:occupation|occupant)/;
 
+/** Le propriétaire du bien vendu, sous les noms que lui donne une saisie. */
+const OWNER = String.raw`(?:(?:co-?)?proprietaires?|(?:co-?)?indivisaires?|debit(?:eur|rice)s?|parties?\s+saisies?|saisie?s?|emprunteurs?|vendeurs?)(?:\s+saisie?s?)?`;
+/** Tournures réécrites dans les mots que lisent les motifs. */
+const RESTATED: [RegExp, string][] = [
+  // « Occupation : par le propriétaire » ; sans « par », le champ entier : « propriétaire à contacter » n'occupe pas.
+  [
+    new RegExp(
+      String.raw`(^|,\s*)(?:(?:statut|etat|situation|mode)\s+d\s+)?occupation\s*:\s*(?:par\s+(?:(?:le|la|les|son|sa|ses|leurs?)\s+)?${OWNER}\b(?!\s+(?:voisin|d[eu]s?\b|d\s))|(?:(?:le|la|les)\s+)?${OWNER}(?=\s*[.;]?$))`,
+    ),
+    "$1occupe par le proprietaire",
+  ],
+  [
+    new RegExp(
+      String.raw`\b(?=ne?\s)(?<!\b(?:${ANNEX_OR_EQUIPMENT})\b[^,]*)(?:ne|n)\s+(?:est|sont)\s+(?:pas|plus)\s+(?:(?:encore|actuellement)\s+)?libres?\s+(?!(?:\S+\s+){0,6}occup)de\s+(?:toute?s?\s+)?(?:locations?|locataires?|bail|baux)\b`,
+    ),
+    "est loue",
+  ],
+];
+const restated = (sentence: string): string =>
+  RESTATED.reduce((text, [pattern, words]) => text.replace(pattern, words), sentence);
+
 /** « ne sont pas libres », « n'est plus vacant », « ne sera libre qu'après », « non libre ». */
 const FREE_WORD = String.raw`(?:(?:libre|vacante?|inoccupee?)s?\b(?:${NOT_FREE_OF}|(?=\s+(?:d|de\s+toute?s?)\s+occup))|vides?(?=\s+(?:d|de\s+tou\w+)\s+occup))`;
 const NOT_FREE_PATTERNS = [
@@ -73,7 +94,7 @@ const NOT_FREE_PATTERNS = [
   String.raw`\b(?:ne|n)\s+(?:est|sont|sera|seront)\s+${FREE_WORD}(?=\s+(?:\S+\s+){0,3}qu\b)`,
   String.raw`(?:^|\b${PREMISES}\s+|:\s*)(?:est\s+|sont\s+)?non\s+libres?\b(?:${NOT_FREE_OF}|(?=\s+(?:d|de\s+toute?s?)\s+occup))`,
   // Avec son complément, « libre » n'a plus besoin de son sujet : « le bien objet de la vente n'est pas libre d'occupation ».
-  String.raw`\b(?:ne|n)\s+(?:est|sont)\s+(?:pas|plus)\s+(?:(?:encore|actuellement)\s+)?libres?(?=\s+(?:d|de\s+toute?s?)\s+occup)`,
+  String.raw`\b(?:ne|n)\s+(?:est|sont)\s+(?:pas|plus)\s+(?:(?:encore|actuellement)\s+)?libres?(?=\s+(?:de\s+(?:toute?s?\s+)?(?:locations?|locataires?|bail|baux)\s*(?:,|et|ou|ni)\s*)?(?:de?\s+)?(?:toute?s?\s+)?occupa)`,
 ].map(globalPattern);
 
 /** Avant « libre », dans la même proposition : promesse, obligation, apparence, vérification à faire. */
@@ -129,6 +150,16 @@ const RENTED_PATTERNS = [
   String.raw`\blease\b`,
 ].map(globalPattern);
 
+/**
+ * « Bail d'habitation du 1er mars 2020 au profit de… » : la sorte du bail est écrite, et rien d'autre que sa date ou
+ * sa signature ne la sépare du preneur. Ne compte pas dans un texte qui dit un bail fini (`LEASE_OVER`).
+ */
+const LEASE_HOLDER = globalPattern(
+  String.raw`\b(?=bail\s)(?<!\b(?:projet|promesse|voisine?s?|mitoyen\w*|${ANNEX_OR_EQUIPMENT})\b[^,]*)${LEASE}(?<!\bbail)(?:\s+a\s+ete)?(?:\s+(?:consenti|conclu|signe))?(?:\s+(?:en\s+date\s+)?(?:du|le)\s+\d\S*(?:\s+[a-z]+\s+\d{4})?)?\s+au\s+(?:profit|benefice)\s+d(?!.*\b(?:voisin|mitoyen|${ANNEX_OR_EQUIPMENT})\b)`,
+);
+const LEASE_OVER =
+  /\b(?:resili\w+|expir\w+|echue?s?|caduc\w*|conge|(?:a|ont)\s+(?:quitte|libere|pris\s+fin))\b/;
+
 /** Un texte qui n'est que la désignation d'un bail (« Bail commercial. »). */
 const LEASE_ONLY = new RegExp(String.raw`^${LEASE_DESIGNATION}\s*\.?$`);
 
@@ -149,6 +180,7 @@ const OCCUPIED_PATTERNS = [
 const PRESENCE_PATTERNS = [
   String.raw`(?<!\bn\s+)\by\s+(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent))(?:nt)?\b(?!\s+(?:pas|plus))`,
   String.raw`\b(?:reside|demeure|habite|vi(?:t|vent)|maintien(?:t|nent)|occupe)(?:nt)?\s+(?:(?:encore|toujours|actuellement|personnellement)\s+)?(?:dans\s+)?(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
+  String.raw`(?<!\bdont\s+(?:l[ae]s?|l)\s+)\b${OWNER}\s+(?:(?:encore|toujours|actuellement)\s+)?(?:reside|demeure|habite|vi(?:t|vent))(?:nt)?\s+(?:(?:encore|toujours|actuellement)\s+)?sur\s+place\b`,
   String.raw`\bdeclar\w+\s+(?:y\s+)?occuper\b`,
   String.raw`\b(?:locataires?|occupants?|squatteurs?|debiteurs?)\s+(?:est|sont)\s+(?:(?:encore|toujours|actuellement)\s+)?dans\s+les\s+lieux\b`,
   String.raw`\b(?:debit\w+|saisie?s?|proprietaires?|locataires?)\s+(?:(?:encore|toujours|actuellement)\s+)?occupant\s+(?:(?:encore|toujours|actuellement)\s+)?(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
@@ -653,7 +685,7 @@ export function readOccupancy(value: string): OccupancyReading {
   // « ; » sépare deux propositions d'une même énumération (« Le studio est vacant ; l'autre est loué »).
   let list = 0;
   const sentences = splitLines(value).map((raw) => {
-    const sentence = normalizeText(raw);
+    const sentence = restated(normalizeText(raw));
     const read = {
       list,
       doubt: SENTENCE_DOUBT.test(sentence),
@@ -673,6 +705,10 @@ export function readOccupancy(value: string): OccupancyReading {
   const promised = freeClauses.every((clause) => clause.promised);
   const freeText = sentences.map((sentence) => sentence.freeText).join(" ");
   const freeLists = new Set(sentences.filter((s) => s.freeText).map((s) => s.list));
+
+  const rentedPatterns = strict
+    ? RENTED_CONTRADICTIONS
+    : [...RENTED_PATTERNS, ...(LEASE_OVER.test(text) ? [] : [LEASE_HOLDER])];
 
   let rented = LEASE_ONLY.test(text);
   let wasRented = false;
@@ -704,7 +740,7 @@ export function readOccupancy(value: string): OccupancyReading {
         return false;
       };
 
-      const leased = states(rest, strict ? RENTED_CONTRADICTIONS : RENTED_PATTERNS, constates);
+      const leased = states(rest, rentedPatterns, constates);
       if (leased) leaseSignal = true;
       // Un doute retient « Loué », pas un occupant déclaré : « se déclarant occupante ; bail non
       // produit » reste un indice « occupé ».

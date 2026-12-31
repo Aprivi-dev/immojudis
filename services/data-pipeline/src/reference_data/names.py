@@ -40,6 +40,7 @@ def department_from_insee(code_insee: str) -> str:
 # ``app_private.commune_lookup_name`` (migration 20261108120000).
 _TRAILING_DEPARTMENT = re.compile(r"\s*\((?:\d{2}|2[AB]|97\d)\)\s*$", re.IGNORECASE)
 _ARRONDISSEMENT = re.compile(r"\b\d{1,2} ?(?:er|ere|e|eme)\b")
+_LISTED_NUMBER = re.compile(r"\b(\d{1,2}) ?(?:er|ere|e|eme)\b|\b(?:et|ou) (\d{1,2})\b|\b(\d{1,2}) (?:et|ou)\b")
 _ARRONDISSEMENT_WORD = re.compile(r"\b(?:arrondissement|arr)\b")
 _CEDEX = re.compile(r"\bcedex(?: \d+)?\b")
 _BIG_CITY_NUMBER = re.compile(r"^(paris|lyon|marseille) (?:\d{1,2}|[ivx]{1,5}(?:er|ere|e|eme)?)$")
@@ -72,8 +73,14 @@ def commune_lookup_name(value: str | None) -> str:
 
 
 def arrondissement_number(value: str | None) -> int | None:
-    """Number of the arrondissement named in a label (``Marseille 8e`` -> 8, ``Paris XVIème`` -> 16), else ``None``."""
+    """Number of the arrondissement named in a label (``Marseille 8e`` -> 8, ``Paris XVIème`` -> 16), else ``None``.
+
+    A label that names several (``Paris 11e et 12e``) gives none of them.
+    """
     name = normalize_commune_name(_TRAILING_DEPARTMENT.sub("", value or ""))
+    listed = {int(number) for groups in _LISTED_NUMBER.findall(name) for number in groups if number}
+    if len(listed) > 1:
+        return None
     match = re.search(r"\b(\d{1,2}) ?(?:er|ere|e|eme)\b", name)
     if match is None:
         match = re.fullmatch(r"(?:paris|lyon|marseille) (\d{1,2})", name)

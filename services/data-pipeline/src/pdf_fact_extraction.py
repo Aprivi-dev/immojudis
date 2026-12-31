@@ -68,6 +68,7 @@ from src.pdf_tribunal import apply_pdf_tribunal
 from src.room_counts import extract_bedrooms_count_from_text, extract_rooms_count_from_text
 from src.sale_local_files import sale_storage_id
 from src.text_folding import strip_accents
+from src.text_property_facts import stated_energy_class_match
 
 
 def enrich_sale_from_pdf_text(sale: AuctionSale, pdf_texts: list[dict[str, object]] | list[str]) -> AuctionSale:
@@ -850,7 +851,7 @@ def _extract_energy_diagnostics_with_evidence(text: str) -> dict[str, object] | 
     # recommendations and is not a diagnostic by itself.
     if not re.search(
         r"\b(?:dpe|diagnostic\s+de\s+performance\s+energetique|diagnostic\s+de\s+performance\s+[ée]nerg[ée]tique|"
-        r"classe\s+(?:energie|énergie|energetique|énergétique)|etiquette\s+(?:energie|énergie)|"
+        r"classe\s+(?:energie|énergie|energetique|énergétique)|[ée]tiquette\s+[ée]nerg(?:ie|[ée]tique)|"
         r"ges|gaz\s+a\s+effet\s+de\s+serre|gaz\s+à\s+effet\s+de\s+serre)\b",
         text,
         re.I,
@@ -871,10 +872,10 @@ def _extract_energy_diagnostics_with_evidence(text: str) -> dict[str, object] | 
             # prevents ``DPE à des fins...`` from being read as class A after
             # accent stripping and case-insensitive matching.
             r"\bDPE\s+(?:classe\s+)?(?-i:([A-G]))\b",
-            r"\b(?:dpe|classe\s+energie|classe\s+energetique|etiquette\s+energie|performance\s+energetique)\s*(?::|=|-)\s*(?:classe\s*)?(?-i:([A-G]))\b",
+            r"\b(?:dpe|classe\s+energie|classe\s+energetique|performance\s+energetique)\s*(?::|=|-)\s*(?:classe\s*)?(?-i:([A-G]))\b",
             r"\bdiagnostic\s+de\s+performance\s+energetique[^.\n]{0,120}?\b(?:classe|etiquette)\s*(?:energie|energetique)?\s*(?::|=|-)?\s*(?-i:([A-G]))\b",
         ),
-    )
+    ) or stated_energy_class_match(text)
     ges_match = _first_energy_class_match(
         text,
         (

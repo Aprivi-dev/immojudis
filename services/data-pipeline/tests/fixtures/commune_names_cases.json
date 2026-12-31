@@ -154,6 +154,34 @@
   ],
   "arrondissement": [
     {
+      "input": "Paris 11 - 12",
+      "expected": null
+    },
+    {
+      "input": "Paris 11e et 12e",
+      "expected": null
+    },
+    {
+      "input": "Paris 11 et 12e",
+      "expected": null
+    },
+    {
+      "input": "Paris 11e et 12",
+      "expected": null
+    },
+    {
+      "input": "Lyon 3e, 6e",
+      "expected": null
+    },
+    {
+      "input": "Marseille 8e 13",
+      "expected": 8
+    },
+    {
+      "input": "Paris 11e (11e)",
+      "expected": 11
+    },
+    {
       "input": "Marseille 8e",
       "expected": 8
     },
