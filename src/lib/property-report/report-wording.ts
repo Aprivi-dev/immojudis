@@ -16,6 +16,9 @@ function wordingRegime(regimeKey: unknown, venueType: unknown): FeeRegime | null
 /** Les mots d'une vente hors du tribunal : adjudication ou offres chez le notaire, cession de l'État. */
 export type OutOfCourtWording = "auction" | "offers" | "state";
 
+/** Une cession de l'État se fait aux enchères, par appel d'offres ou à l'amiable. */
+export const BEFORE_ANY_STATE_BID = "avant toute offre ou enchère";
+
 /** Les mots de la vente ; `null` : ceux du tribunal, dans lesquels les analyses sont écrites. */
 export function outOfCourtWording(
   regimeKey: unknown,
@@ -30,7 +33,7 @@ export function outOfCourtWording(
  * Vocabulaire des rapports enregistrés (PDF, dossier de financement, page partagée), choisi d'après
  * le régime de `wordingRegime`. Sans lui (rapport antérieur aux régimes, vente sans plafond), c'est
  * le vocabulaire du tribunal, celui d'origine (« mise à prix », « enchère », « frais de poursuite »),
- * sauf le lieu et le moment d'une cession de l'État (`outOfCourtWording`). Une vente notariale par
+ * sauf le lieu, le moment et la garantie d'une cession de l'État (`outOfCourtWording`). Une vente notariale par
  * offres n'a ni mise à prix ni enchère : « première offre possible », « offre plafond ».
  */
 export type ReportWording = {
@@ -72,25 +75,36 @@ const NOTARY_FEES_COVERAGE: Partial<Record<FeeRegimeKey, string>> = {
 export function reportWording(regimeKey: unknown, venueType?: unknown): ReportWording {
   const regime = wordingRegime(regimeKey, venueType);
   const labels = regime?.labels;
-  const outOfCourt = outOfCourtWording(regimeKey, venueType) != null;
+  const saleWording = outOfCourtWording(regimeKey, venueType);
+  const outOfCourt = saleWording != null;
+  const state = saleWording === "state";
   const byOffers = labels?.byOffers === true;
+  const beforeAnyBid = state
+    ? BEFORE_ANY_STATE_BID
+    : byOffers
+      ? "avant toute offre"
+      : "avant toute enchère";
   const referencePriceLower = labels?.referencePriceTerm ?? "mise à prix";
   return {
     venueLabel: outOfCourt ? "Lieu de la vente" : "Tribunal",
     audiencePreparation: outOfCourt ? "Préparation de la vente" : "Préparation audience",
-    guaranteeHeading: byOffers
-      ? "Garantie à remettre avant votre offre"
-      : "Garantie à remettre avant les enchères",
-    beforeHearing: outOfCourt ? "avant la vente" : "avant l’audience",
-    footerSentence: `Immojudis - rapport indicatif. Vérifiez les pièces officielles avec votre avocat ou votre notaire ${
-      byOffers ? "avant toute offre" : "avant toute enchère"
-    }.`,
+    guaranteeHeading: state
+      ? "Garantie à remettre avec votre offre ou avant les enchères"
+      : byOffers
+        ? "Garantie à remettre avant votre offre"
+        : "Garantie à remettre avant les enchères",
+    beforeHearing: state
+      ? BEFORE_ANY_STATE_BID
+      : outOfCourt
+        ? "avant la vente"
+        : "avant l’audience",
+    footerSentence: `Immojudis - rapport indicatif. Vérifiez les pièces officielles avec votre avocat ou votre notaire ${beforeAnyBid}.`,
     referencePrice: capitalize(referencePriceLower),
     referencePriceLower,
     marketGapLabel: `Écart entre la ${referencePriceLower} et la valeur estimée`,
     ceilingLabel: labels?.ceilingSimulationLabel ?? "Enchère plafond (simulation)",
     ceilingTermWithArticle: labels?.ceilingTermWithArticle ?? "l’enchère plafond",
-    beforeAnyBid: byOffers ? "avant toute offre" : "avant toute enchère",
+    beforeAnyBid,
     // Les frais simulés sans régime sont ceux du tribunal, quels que soient les mots du rapport.
     feesCoverage:
       NOTARY_FEES_COVERAGE[regimeKey as FeeRegimeKey] ??

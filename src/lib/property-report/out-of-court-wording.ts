@@ -1,6 +1,6 @@
 import { asRecord } from "@/lib/guards";
-import type { OutOfCourtWording } from "./report-wording";
-import { LEGACY_DEVIATION_CHECKPOINT_LABEL, mapTexts } from "./saved-wording";
+import { BEFORE_ANY_STATE_BID, type OutOfCourtWording } from "./report-wording";
+import { LEGACY_DEVIATION_CHECKPOINT_LABEL, mapTexts, rewrittenPhrase } from "./saved-wording";
 
 const REVIEW_CLAUSES = [
   "Relire clauses particulières, frais, délai de paiement, surenchère si elle est prévue et obligations de l’acquéreur.",
@@ -194,7 +194,7 @@ const PHRASES: ReadonlyMap<string, readonly [auction: string | null, offers: str
 );
 
 /**
- * Pour une cession de l'État : les mots de l'adjudication, sauf ces phrases, qui y nomment le notaire.
+ * Pour une cession de l'État : les mots de l'adjudication (`STATE_PATTERNS`), sauf ces phrases, qui y nomment le notaire.
  * `null` : la phrase d'origine convient.
  */
 const STATE_PHRASES: ReadonlyMap<string, string | null> = new Map(
@@ -208,6 +208,16 @@ const STATE_PHRASES: ReadonlyMap<string, string | null> = new Map(
   }),
 );
 
+/**
+ * Une cession de l'État se fait aux enchères, par appel d'offres ou à l'amiable : les mots de
+ * l'adjudication y deviennent vrais dans les trois cas.
+ */
+const STATE_PATTERNS: readonly (readonly [RegExp, string])[] = [
+  [/avant (?:la vente|toute enchère(?: offensive)?|enchère)(?=\.$)/, BEFORE_ANY_STATE_BID],
+  [/la concurrence le jour de la vente/, "la concurrence d’autres acquéreurs"],
+  [/avant (?:stratégie d'enchère|d'arrêter la stratégie d'enchère)/, "avant de fixer votre prix"],
+];
+
 /** Début ou totalité d'un texte écrit avec un compte : le reste est gardé. */
 const PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/^(\d+ jours?) avant audience$/, "$1 avant la vente"],
@@ -217,7 +227,7 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
 
 /** Un texte ou un instantané dans les mots de la vente ; tel quel pour une vente au tribunal. */
 export function inSaleWording(value: unknown, wording: OutOfCourtWording | null): unknown {
-  return wording ? mapTexts(value, (text) => reworded(text, wording)) : value;
+  return wording ? mapTexts(value, (text, key) => reworded(text, key, wording)) : value;
 }
 
 /**
@@ -263,12 +273,24 @@ function isSeizurePoint({ key, label }: Record<string, unknown>): boolean {
   return key ? key === "procedure_context" : label === SEIZURE_POINT;
 }
 
-function reworded(text: string, wording: OutOfCourtWording): string {
-  if (wording === "state" && STATE_PHRASES.has(text)) return STATE_PHRASES.get(text) ?? text;
-  const phrase = PHRASES.get(text);
-  if (phrase) return phrase[wording === "offers" ? 1 : 0] ?? text;
-  return PATTERNS.reduce(
+function reworded(text: string, key: string, wording: OutOfCourtWording): string {
+  return (
+    rewrittenPhrase(text, key, (phrase) => phraseIn(phrase, wording)) ??
+    PATTERNS.reduce((result, [pattern, replacement]) => result.replace(pattern, replacement), text)
+  );
+}
+
+/** Une phrase des analyses dans les mots de la vente ; `undefined` : phrase inconnue. */
+function phraseIn(phrase: string, wording: OutOfCourtWording): string | undefined {
+  const known = PHRASES.get(phrase);
+  if (!known) return undefined;
+  const [auction, offers] = known;
+  if (wording === "offers") return offers;
+  if (wording === "auction") return auction ?? phrase;
+  const own = STATE_PHRASES.get(phrase);
+  if (own !== undefined) return own ?? phrase;
+  return STATE_PATTERNS.reduce(
     (result, [pattern, replacement]) => result.replace(pattern, replacement),
-    text,
+    auction ?? phrase,
   );
 }

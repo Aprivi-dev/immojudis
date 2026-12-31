@@ -291,6 +291,50 @@ describe("mots d'une vente chez le notaire", () => {
     });
   });
 
+  it.each([
+    ["notary_auction", "notary", "avant la vente"],
+    ["notary_online", "notary", "avant toute offre"],
+    [null, "state", "avant toute offre ou enchère"],
+  ])("reconnaît une consigne précédée de son libellé : %s, %s", (regime, venue, moment) => {
+    expect(
+      inSaleWording(
+        {
+          legalAttentionPoints: [
+            "Garantie : Identifier la garantie exigée avant audience.",
+            "Audience : Confirmer date, heure et lieu d'audience.",
+            "Pièce : lue avant audience.",
+          ],
+        },
+        outOfCourtWording(regime, venue),
+      ),
+    ).toEqual({
+      legalAttentionPoints: [
+        `Garantie : Identifier montant, bénéficiaire et forme de paiement exigés ${moment}.`,
+        "Date de vente : Confirmer la date et les modalités de la vente.",
+        "Pièce : lue avant audience.",
+      ],
+    });
+  });
+
+  it("cession de l'État : des mots vrais aux enchères, sur offres ou à l'amiable", () => {
+    expect(
+      inSaleWording(
+        [
+          "Contrôler les accès, servitudes, limites de lot et éventuelles indivisions avant enchère.",
+          "Demander un avis technique ou un chiffrage artisan avant toute enchère offensive.",
+          "La médiane DVF peut cadrer le scénario, en gardant une marge pour frais, travaux et audience.",
+          "Transformer les travaux repérés en enveloppe basse, médiane et haute avant stratégie d'enchère.",
+        ],
+        "state",
+      ),
+    ).toEqual([
+      "Contrôler les accès, servitudes, limites de lot et éventuelles indivisions avant toute offre ou enchère.",
+      "Demander un avis technique ou un chiffrage artisan avant toute offre ou enchère.",
+      "La médiane DVF peut cadrer le scénario, en gardant une marge pour les frais, les travaux et la concurrence d’autres acquéreurs.",
+      "Transformer les travaux repérés en enveloppe basse, médiane et haute avant de fixer votre prix.",
+    ]);
+  });
+
   it("garde une pièce nommée « Procédure de saisie » parmi les sources", () => {
     const sources = { entries: [{ kind: "judicial_document", label: "Procédure de saisie" }] };
     expect(inSaleWording(sources, outOfCourtWording("notary_auction", "notary"))).toEqual(sources);

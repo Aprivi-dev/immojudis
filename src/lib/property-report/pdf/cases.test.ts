@@ -484,6 +484,8 @@ describe("sources", () => {
 const WITHOUT_FEE_REGIME = [
   "notaire-sans-mode",
   "notaire-sans-mode-ancien",
+  "notaire-sans-mode-occupe",
+  "notaire-sans-mode-fragile",
   "licitation-notaire",
   "domaniale",
 ] as const;
@@ -514,6 +516,10 @@ describe("vente sans régime de frais", () => {
     expect(text).toContain("Ajouter une enveloppe travaux à votre budget");
     expect(text).not.toMatch(/simulation de plafond|simulation doit|calcul d’enchère plafond/);
     expect(text).not.toMatch(/(?:dans|au|avec|fixer|figer) (?:le |l’enchère )?plafond/);
+    const { report, plan, regimes, door } = buildReportCase(name);
+    expect(JSON.stringify(readReport(report, plan, regimes, door).analysis)).not.toMatch(
+      /plafond/i,
+    );
     const dossier = lines.slice(lines.indexOf("Chiffres du dossier"));
     expect(dossier.join("\n")).not.toMatch(/plafond/i);
   });
@@ -613,7 +619,12 @@ describe("vente sans régime de frais", () => {
     );
     const dossier = lines.slice(lines.indexOf("Dossier de financement")).join("\n");
     expect(dossier).toContain("Lieu de la vente: ");
-    expect(dossier).toContain("accord avant la vente");
+    expect(dossier).toContain("accord avant toute offre ou enchère");
+    expect(dossier).toContain("Garantie à remettre avec votre offre ou avant les enchères");
+    expect(lines.join("\n")).not.toMatch(
+      /avant (?:la vente|enchère|toute enchère)|le jour de la vente/,
+    );
+    expect(documentOf("domaniale").footer).toMatch(/avant toute offre ou enchère\.$/);
   });
 
   it("reconnaît un rapport sans clé `regime` à la raison de son plafond", () => {

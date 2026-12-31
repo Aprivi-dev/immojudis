@@ -36,18 +36,24 @@ it.each(ANALYSES)("%s : aucune phrase ne garde le plafond", (name) => {
   );
 });
 
-it("garde le montant, le score et le libellé écrits avec la phrase", () => {
+it("garde le montant et le score écrits avec la phrase", () => {
   expect(
     withoutCeilingInstructions([
       "Tester le plafond avec 10 200 € à 23 800 €.",
       "Estimation robuste pour cadrer le plafond · score 90/100 · 0 point à surveiller.",
-      "Frais particuliers : Reporter tous les frais spécifiques dans la simulation de plafond.",
     ]),
   ).toEqual([
     "Comparer votre budget travaux à la fourchette de 10 200 € à 23 800 €.",
     "Estimation robuste · score 90/100 · 0 point à surveiller.",
-    "Frais particuliers : Noter tous les frais annoncés.",
   ]);
+});
+
+it("reconnaît la consigne d'un point juridique, pas celle d'un extrait", () => {
+  const text = "Frais : Reporter tous les frais spécifiques dans la simulation de plafond.";
+  expect(withoutCeilingInstructions({ legalAttentionPoints: [text], extract: text })).toEqual({
+    legalAttentionPoints: ["Frais : Noter tous les frais annoncés."],
+    extract: text,
+  });
 });
 
 it("ne réécrit pas un extrait de pièce qui contient une phrase", () => {
