@@ -517,8 +517,6 @@ function subscriptionsPayload(state: ManagementState) {
   return {
     subscriptions: state.subscriptionGranted ? [subscriptionSummary()] : [],
     total: state.subscriptionGranted ? 1 : 0,
-    activeCount: state.subscriptionGranted ? 1 : 0,
-    truncated: false,
     offset: 0,
     limit: 50,
     hasMore: false,
@@ -532,10 +530,6 @@ function subscriptionSummary() {
     planCode: "analyse",
     status: "active",
     currentPeriodEnd: "2026-10-30T00:00:00.000Z",
-    stripeCustomerId: null,
-    stripeSubscriptionId: null,
-    metadata: {},
-    createdAt: "2026-09-19T09:00:00.000Z",
     updatedAt: "2026-09-19T10:00:00.000Z",
   };
 }

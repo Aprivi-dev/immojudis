@@ -28,10 +28,6 @@ function subscription(index: number): AdminSubscriptionSummary {
     planCode: "analyse",
     status: "active",
     currentPeriodEnd: "2099-12-31T23:59:59.000Z",
-    stripeCustomerId: null,
-    stripeSubscriptionId: null,
-    metadata: {},
-    createdAt: "2026-11-01T09:00:00.000Z",
     updatedAt: "2026-11-01T09:00:00.000Z",
   };
 }
@@ -40,8 +36,6 @@ function page({ offset = 0, limit = 50 }: { offset?: number; limit?: number }) {
   const count = Math.max(0, Math.min(limit, TOTAL - offset));
   return {
     subscriptions: Array.from({ length: count }, (_, index) => subscription(offset + index)),
-    activeCount: TOTAL,
-    truncated: true,
     ...adminPageMeta({ offset, limit, total: TOTAL }),
   } satisfies AdminSubscriptionListResponse;
 }
