@@ -24,6 +24,7 @@ import type { AuctionSale } from "@/lib/types";
 import { emptyFavoriteDossier, type FavoriteDossier } from "@/lib/favorite-dossier-shared";
 import type { MarketEstimate } from "@/lib/market.server";
 import { AI_REVIEW_FIELD_KEYS, type AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
+import type { SaleSheetContents } from "@/lib/sale-sheet-contents";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
 import { rememberSearchTrail } from "@/lib/search/search-trail";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
@@ -2231,6 +2232,7 @@ describe("the free unlock on the sale page", () => {
   function renderFree(
     status: SaleUnlockStatus | null,
     sale: AuctionSale = EXAMPLE_SALE_RECORDS.bordeaux.sale,
+    sheet: SaleSheetContents | "loading" | null = null,
   ) {
     mocks.authUser = { id: "free-account" };
     mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
@@ -2238,7 +2240,12 @@ describe("the free unlock on the sale page", () => {
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <FreeSaleDetailView sale={sale} adjudicationStatisticsEnabled unlockStatus={status} />
+        <FreeSaleDetailView
+          sale={sale}
+          adjudicationStatisticsEnabled
+          unlockStatus={status}
+          sheet={sheet}
+        />
       </QueryClientProvider>,
     );
   }
@@ -2299,6 +2306,122 @@ describe("the free unlock on the sale page", () => {
     expect(
       screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
     ).toBeTruthy();
+  });
+
+  /** Un appartement sans surface publiée : le calcul en retient une provisoire, sans estimation exploitable. */
+  const provisionalSurfaceSale: AuctionSale = {
+    ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+    id: "33333333-3333-4333-8333-333333333333",
+    title: "Appartement",
+    property_type: "apartment",
+    app_surface_m2: null,
+    habitable_surface_m2: null,
+    carrez_surface_m2: null,
+    rooms_count: null,
+    bedrooms_count: null,
+  };
+
+  it("avant le déblocage, traite une surface provisoire comme absente pour l'estimation et le plafond", async () => {
+    mocks.favoriteDossier = { dossier: {} as FavoriteDossier };
+    renderFree(unlockStatus(), provisionalSurfaceSale);
+
+    expect(screen.getByTestId("sale-sheet-summary").textContent).toContain(
+      "Estimation du prix de marché : impossible : surface absente",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    );
+    expect((await screen.findByTestId("unlock-ceiling-gap")).textContent).toContain(
+      "restera à compléter : surface absente. Vous pourrez saisir",
+    );
+  });
+
+  it("après le déblocage, une surface provisoire propose de saisir celle des pièces", async () => {
+    mocks.favoriteDossier = { dossier: {} as FavoriteDossier };
+    renderUnlocked(provisionalSurfaceSale, {
+      ...EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate,
+      actionable: false,
+      subjectSurfaceEstimated: true,
+    });
+
+    expect((await screen.findByTestId("unlock-ceiling-gap")).textContent).toContain(
+      "reste à compléter : surface absente",
+    );
+    // Dans la carte et sous le plafond.
+    const links = screen.getAllByRole("link", {
+      name: "Saisir la surface lue dans les pièces",
+      hidden: true,
+    });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.getAttribute("href")).toBe("#mon-dossier");
+  });
+
+  const serverSheet: SaleSheetContents = {
+    surface: "published",
+    occupancy: "published",
+    pieceCount: 2,
+    reading: "pending",
+    estimate: "comparables",
+    references: null,
+    photoCount: 1,
+  };
+
+  it("pendant la lecture du serveur : les cinq lignes et le bouton sont déjà là", () => {
+    renderFree(unlockStatus(), EXAMPLE_SALE_RECORDS.bordeaux.sale, "loading");
+    const summary = screen.getByTestId("sale-sheet-summary");
+    expect(within(summary).getAllByRole("listitem")).toHaveLength(5);
+    expect(summary.textContent).toContain("Estimation du prix de marché : vérification en cours");
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Débloquer cette vente avec mon compte gratuit",
+      }).disabled,
+    ).toBe(false);
+  });
+
+  it("surface déjà saisie dans « Mon dossier » : la carte dit l'estimation à calculer sur elle", async () => {
+    mocks.favoriteDossier = { dossier: { userSurfaceM2: 48 } as FavoriteDossier };
+    renderFree(unlockStatus(), provisionalSurfaceSale, { ...serverSheet, estimate: "surface" });
+    await waitFor(() =>
+      expect(screen.getByTestId("sale-sheet-summary").textContent).toContain(
+        "à calculer sur votre surface",
+      ),
+    );
+    expect(screen.queryByTestId("sale-sheet-warning")).toBeNull();
+  });
+
+  it("terrain : « plafond non calculé », sans inviter à saisir une surface", async () => {
+    mocks.favoriteDossier = { dossier: {} as FavoriteDossier };
+    renderFree(
+      unlockStatus(),
+      {
+        ...provisionalSurfaceSale,
+        title: "Terrain",
+        property_type: "land",
+        land_surface_m2: 800,
+      },
+      { ...serverSheet, estimate: "possible" },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    );
+    expect((await screen.findByTestId("unlock-ceiling-gap")).textContent).toBe(
+      "Plafond non calculé pour un terrain.",
+    );
+    expect(document.body.textContent).not.toContain("surface absente");
+  });
+
+  it("dit ce que le serveur a calculé de la fiche, et le motif du plafond", async () => {
+    mocks.favoriteDossier = { dossier: {} as FavoriteDossier };
+    renderFree(unlockStatus(), EXAMPLE_SALE_RECORDS.bordeaux.sale, serverSheet);
+    const summary = screen.getByTestId("sale-sheet-summary").textContent;
+    expect(summary).toContain("2 pièces, pas encore lues");
+    expect(summary).toContain("pas assez de ventes comparables");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    );
+    expect((await screen.findByTestId("unlock-ceiling-gap")).textContent).toContain(
+      "restera à compléter : pas assez de ventes comparables.",
+    );
   });
 
   it("says before the unlock that partial rights leave no ceiling, without asking for a surface", async () => {

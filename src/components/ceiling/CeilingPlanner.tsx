@@ -27,6 +27,7 @@ import {
   ceilingGapText,
   UNPROFITABLE_EXPLANATION,
   UNPROFITABLE_HEADLINE,
+  type CeilingGap,
 } from "@/lib/bid-ceiling-gaps";
 import { overrunCostShown } from "@/lib/ceiling-overrun-cost";
 import { BUDGET_STEP_LABEL } from "@/lib/ceiling-step-labels";
@@ -36,6 +37,7 @@ import { formatPercent, formatPrice, lowerFirst } from "@/lib/format";
 import { formatNumericInput, parseNumericInput } from "@/lib/parse-numeric-input";
 import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
+import type { BuiltSurfaceGap } from "@/lib/surface";
 import { dpeRentalNote } from "@/lib/works-guidance";
 import { CeilingHypothesesPanel } from "@/components/ceiling/CeilingHypothesesPanel";
 import { EstimatedFeesBadge } from "@/components/ceiling/EstimatedFeesBadge";
@@ -66,6 +68,7 @@ export function CeilingPlanner({
   dpeClass = null,
   saveAction = null,
   surfaceEntryHref = null,
+  surfaceGap = null,
 }: {
   hypotheses: CeilingHypotheses;
   plan: CeilingPlan;
@@ -88,6 +91,8 @@ export function CeilingPlanner({
    * saisir la surface que l'annonce ne donne pas : proposée sous « À compléter : surface manquante ».
    */
   surfaceEntryHref?: string | null;
+  /** Pourquoi la vente n'a pas de surface utilisable (`builtSurfaceGap`) ; `null` : elle en a une. */
+  surfaceGap?: BuiltSurfaceGap | null;
 }) {
   const [hypothesesOpen, setHypothesesOpen] = useState(false);
   // Un choix fait hors du panneau remonte ses champs : aucun ne garde l'erreur d'une saisie abandonnée.
@@ -109,6 +114,7 @@ export function CeilingPlanner({
   const gap = ceilingGap(plan, valueReason, {
     partialRights,
     manualPricePerM2: choices.manualPricePerM2,
+    surfaceGap,
   });
   // Un plafond chiffré et à jour : le coût d'un dépassement et la trésorerie s'y rapportent.
   const ceilingShown = gap == null && !marketLoading && plan.available && plan.reachable;
@@ -206,12 +212,7 @@ export function CeilingPlanner({
           </a>
         ) : null}
         {plan.available ? <CeilingSteps steps={plan.steps} /> : null}
-        <Verdict
-          hypotheses={hypotheses}
-          plan={plan}
-          labels={regimeLabels}
-          refused={gap?.kind === "refused"}
-        />
+        <Verdict hypotheses={hypotheses} plan={plan} labels={regimeLabels} gapKind={gap?.kind} />
         {gap == null && hypotheses.surfaceEnteredByUser ? (
           <p data-testid="entered-surface" className={CEILING_CAUTION}>
             Calculée avec la surface saisie par vous ({Math.round(hypotheses.surface ?? 0)} m²), lue
@@ -383,13 +384,13 @@ function Verdict({
   hypotheses,
   plan,
   labels,
-  refused,
+  gapKind,
 }: {
   hypotheses: CeilingHypotheses;
   plan: CeilingPlan;
   labels: FeeRegimeLabels;
-  /** La vente n'est pas estimée (droit partiel) : seul un prix au m² saisi donne un plafond. */
-  refused: boolean;
+  /** `refused` : la vente n'est pas estimée (droit partiel), seul un prix au m² saisi donne un plafond. */
+  gapKind?: CeilingGap["kind"];
 }) {
   const start = positiveAmount(hypotheses.startingPrice);
   const startGap = describeCeilingStartGap(plan, start, labels);
@@ -397,8 +398,12 @@ function Verdict({
   return (
     <>
       <p className="mt-3 max-w-xl leading-relaxed">
-        {refused ? (
+        {gapKind === "land" ? (
+          "Ce calcul repose sur une surface bâtie : il ne s’applique pas à un terrain."
+        ) : gapKind === "refused" ? (
           "Saisissez votre prix au m² dans les hypothèses ci-dessus pour calculer un plafond."
+        ) : !plan.available && !hypotheses.surface ? (
+          "Un prix au m² ne suffit pas : votre plafond se calcule aussi sur la surface du bien."
         ) : !plan.available ? (
           `${plan.reason}. Complétez-la dans les hypothèses ci-dessus pour obtenir votre plafond.`
         ) : !plan.reachable ? (

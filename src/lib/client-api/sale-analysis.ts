@@ -16,6 +16,7 @@ import type {
   SaleUnlockStatus,
   SaleUnlocksOverview,
 } from "@/lib/sale-unlocks";
+import type { SaleSheetContents } from "@/lib/sale-sheet-contents";
 import { SALE_UNLOCK_QUOTA_MESSAGE } from "@/lib/sale-unlock-quota-message";
 import type { StructuredUrbanPlanningSignal } from "@/lib/urban-planning-analysis";
 import type { ValuationAdminResponse } from "@/lib/valuation-admin";
@@ -66,6 +67,19 @@ export async function fetchSaleUnlockStatus(saleId: string): Promise<SaleUnlockS
       `/api/sales/${encodeURIComponent(saleId)}/unlock`,
     )
   ).status;
+}
+
+/** Au-delà, la carte du déblocage dit ce que la fiche sait déjà, sans attendre. */
+const SHEET_CONTENTS_TIMEOUT_MS = 3_000;
+
+/** Ce que contient la fiche d'une vente que ce compte peut ouvrir. */
+export async function fetchSaleSheetContents(saleId: string): Promise<SaleSheetContents> {
+  return (
+    await apiRequest<{ contents: SaleSheetContents }>(
+      `/api/sales/${encodeURIComponent(saleId)}/sheet-contents`,
+      { timeoutMs: SHEET_CONTENTS_TIMEOUT_MS },
+    )
+  ).contents;
 }
 
 /** The account's free unlock (used or not) and the sales it unlocked. Consumes nothing. */

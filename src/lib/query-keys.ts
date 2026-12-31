@@ -108,6 +108,9 @@ export const salePepite = (saleId: string, view: "criteria" | "detail", userKey:
   ["sale-pepite", saleId, view, userKey] as const;
 export const saleUnlock = (saleId: string, userKey: Id) =>
   ["sale-unlock", saleId, userKey] as const;
+/** Ce que contient la fiche d'une vente que le compte peut ouvrir. */
+export const saleSheetContents = (saleId: string, userKey: Id) =>
+  ["sale-sheet-contents", saleId, userKey] as const;
 /** Déblocage du compte gratuit et ventes débloquées (Mon compte, ventes débloquées, listes de ventes). */
 export const saleUnlocksOverview = (userKey: Id) => ["sale-unlocks-overview", userKey] as const;
 export const documentReading = (saleId: string, access: SaleAccessMode, userKey?: Id) =>

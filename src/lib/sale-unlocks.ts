@@ -98,6 +98,11 @@ export type SaleUnlockQuotaReachedResponse = {
   status: SaleUnlockStatus;
 };
 
+const REFERENCE_ITEMS = {
+  sales: "les ventes de référence à proximité",
+  median: "la médiane des ventes du secteur",
+} as const;
+
 /**
  * Ce qu'un déblocage ouvre sur cette vente, en une phrase : l'analyse complète de la vente,
  * c'est-à-dire tout ce que l'offre Analyse donne sur une vente (décision du propriétaire du
@@ -105,30 +110,45 @@ export type SaleUnlockQuotaReachedResponse = {
  * après « Pour cette vente seulement : ». Le montant plafond n'existe que pour une vente dont un régime de frais est ouvert
  * (`ceiling` : son libellé avec l'article, « l’enchère plafond » ou « l’offre plafond », ou `null`
  * quand la vente n'en a pas) et les statistiques du tribunal tant que leur drapeau est ouvert : on ne
- * promet jamais un élément que la fiche n'affiche pas.
+ * promet jamais un élément que la fiche n'affiche pas. Les pièces, leur lecture et l'estimation ne sont
+ * citées que si la vente les a (`sheetOpenedItems`) ; sans pièces ou sans estimation, l'analyse n'est plus
+ * dite complète.
  */
 export function unlockedItemsText({
   ceiling,
   statistics,
   pepite = false,
+  pieces = true,
+  reading = true,
+  estimate = true,
+  references = null,
 }: {
   ceiling: string | null;
   statistics: boolean;
   /** La vente est une pépite : le détail du repère (montant, prix probable, critères) s'ouvre aussi. */
   pepite?: boolean;
+  pieces?: boolean;
+  reading?: boolean;
+  estimate?: boolean;
+  /** Sans estimation fiable, ce que la fiche montre quand même : des ventes de référence, ou une médiane seule. */
+  references?: "sales" | "median" | null;
 }): string {
   const items = [
     ...(ceiling ? [ceiling] : []),
     ...(pepite ? ["le détail de la pépite"] : []),
-    "l’estimation détaillée et les ventes comparables",
-    "la lecture des pièces",
+    ...(estimate
+      ? ["l’estimation détaillée et les ventes comparables"]
+      : references
+        ? [REFERENCE_ITEMS[references]]
+        : []),
+    ...(reading ? ["la lecture des pièces"] : []),
     "l’historique de la vente",
     ...(statistics ? ["les statistiques du tribunal"] : []),
     "l’urbanisme et le cadastre",
-    "les pièces du dossier",
-    "le rapport PDF",
+    ...(pieces ? ["les pièces du dossier"] : []),
   ];
-  return `l’analyse complète de la vente (${items.slice(0, -1).join(", ")} et ${items[items.length - 1]})`;
+  const list = `${items.join(", ")}${pieces ? " et" : ", ainsi que"} le rapport PDF`;
+  return pieces && estimate ? `l’analyse complète de la vente (${list})` : list;
 }
 
 /** Ce qui entoure le nom du plafond dans les deux textes courts ci-dessous. */

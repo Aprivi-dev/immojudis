@@ -115,6 +115,6 @@ describe("SaleDetailPiecesSection : ce que dit le bloc replié", () => {
 
   it("annonce sans pièce : le dit", () => {
     renderSection({ documents: [], documents_rich: [], document_count: 0 }, false);
-    expect(conclusion()).toBe("Les piècesAucune pièce attachée à cette annonce");
+    expect(conclusion()).toBe("Les piècesAucune pièce publiée à ce jour");
   });
 });

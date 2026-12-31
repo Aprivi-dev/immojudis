@@ -101,13 +101,15 @@ export function DocumentReadingHighlights({
  * « Lecture des pièces »: what the case documents say about occupation, works,
  * diagnostics, co-ownership… Every point quotes the document and links to the
  * cited page. A free account only reads that the block is closed (no count), until the sale is
- * opened.
+ * opened. Without any published document there is nothing to read nor to wait for: the list of
+ * documents, just above, already says so.
  */
 export function DocumentReadingSection({
   saleId,
   enabled,
   access = "discovery",
   userKey = null,
+  noPieces = false,
 }: {
   saleId: string;
   enabled: boolean;
@@ -115,9 +117,13 @@ export function DocumentReadingSection({
   access?: SaleAccessMode;
   /** The signed-in account, so that a cached reading never crosses accounts. */
   userKey?: string | null;
+  /** The sale has no published document. */
+  noPieces?: boolean;
 }) {
   const query = useDocumentReading({ saleId, enabled, access, userKey });
   if (!enabled) return null;
+  if (noPieces && !(query.data?.access === "full" && query.data.status === "completed"))
+    return null;
   // Trois états visibles avant la lecture, à hauteur réservée : chargement, erreur (avec
   // « Réessayer ») et pièces non lisibles. Aucun ne dépend de ce que le compte a le droit de lire :
   // le cas « teaser » plus bas reste inchangé.

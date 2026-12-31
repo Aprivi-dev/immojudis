@@ -18,3 +18,16 @@ export async function getDocumentReading(
   if (error) throw error;
   return redactReadingTexts(mapDocumentReading(data));
 }
+
+/** L'état de la lecture enregistrée, sans son contenu ; `null` : aucune lecture. */
+export async function getDocumentReadingState(
+  saleId: string,
+): Promise<{ status: string; partial: boolean } | null> {
+  const { data, error } = await supabaseAdmin
+    .from("auction_document_readings")
+    .select("status,input_truncated")
+    .eq("sale_id", saleId)
+    .maybeSingle();
+  if (error) throw error;
+  return data && { status: data.status, partial: data.input_truncated === true };
+}

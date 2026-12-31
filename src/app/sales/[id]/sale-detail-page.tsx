@@ -28,7 +28,7 @@ import { withLawyerFactSources } from "@/lib/lawyer-fact-sources";
 import { getSaleLawyerFactSources } from "@/lib/sale-lawyer-fact-sources.client";
 import { withDocumentFactSources } from "@/lib/document-fact-sources";
 import { withLawyerPieces } from "@/lib/lawyer-pieces";
-import { fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
+import { fetchSaleSheetContents, fetchSaleUnlockStatus, unlockSaleRequest } from "@/lib/client-api";
 import { useSalePurchaseReturn } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import {
   SALE_RETURN_PARAM,
@@ -248,6 +248,21 @@ function SaleDetailContent({
     !unlockEnabled || ((unlockQuery.isSuccess || unlockQuery.isError) && !autoUnlockPending);
   const unlocked = unlockEnabled && unlockQuery.data?.unlocked === true;
   const accessMode: SaleAccessMode = !discovery ? "analysis" : unlocked ? "unlocked" : "discovery";
+  // Ce que contient la fiche, pour la carte du déblocage : lu à part, la fiche ne l'attend jamais. Rien
+  // n'est lu quand le déblocage gratuit va s'appliquer de lui-même, ni une fois la vente ouverte.
+  const sheetQuery = useQuery({
+    queryKey: queryKeys.saleSheetContents(id, sessionKey),
+    queryFn: () => fetchSaleSheetContents(id),
+    enabled:
+      unlockEnabled &&
+      unlockStatus?.unlockable === true &&
+      !unlocked &&
+      !unlockStatus.analysisAccess &&
+      !autoUnlockPending,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const sheet = sheetQuery.isLoading ? "loading" : (sheetQuery.data ?? null);
   const accessReady = !session || (Boolean(entitlementsData) && unlockReady);
   const [justUnlocked, setJustUnlocked] = useState(false);
   const handleSaleUnlocked = (result: SaleUnlockResult) => {
@@ -548,6 +563,7 @@ function SaleDetailContent({
           housingTension={housingTension}
           partialRights={partialRights}
           unlockStatus={unlockQuery.data ?? null}
+          sheet={sheet}
           justUnlocked={justUnlocked}
           onSaleUnlocked={handleSaleUnlocked}
           onUnlockStatusStale={refreshUnlockStatus}
@@ -676,6 +692,7 @@ function SaleDetailContent({
         housingTension={housingTension}
         partialRights={partialRights}
         unlockStatus={unlockQuery.data ?? null}
+        sheet={sheet}
         onSaleUnlocked={handleSaleUnlocked}
         onUnlockStatusStale={refreshUnlockStatus}
         purchaseReturn={purchaseReturn}

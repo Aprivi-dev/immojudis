@@ -368,6 +368,11 @@ describe("budget travaux et surface", () => {
     expect(buildCeilingHypotheses(other, estimate, confort(9_000)).works.amount).toBe(9_000);
   });
 
+  it("ne garde pas un montant chiffré sur une surface provisoire", () => {
+    const studio = { ...unpublished, title: "Studio", description: null } as AuctionSale;
+    expect(buildCeilingHypotheses(studio, estimate, confort(9_000)).works.amount).toBe(0);
+  });
+
   it("ne recalcule jamais un montant chiffré par l'utilisateur", () => {
     const works = { key: "devis" as const, amount: 84 * 1_440 };
     const smaller = { ...sale, app_surface_m2: 60 } as AuctionSale;

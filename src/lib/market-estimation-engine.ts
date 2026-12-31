@@ -1,6 +1,10 @@
 import { gridDistance, latLngToCell } from "h3-js";
 import { counted } from "@/lib/format/counted";
-import { MARKET_JACKKNIFE_MIN_COMPARABLES } from "@/lib/market-comparable-minimums";
+import {
+  MARKET_ACTIONABLE_MIN_COMPARABLES,
+  MARKET_ACTIONABLE_MIN_EFFECTIVE_SAMPLE,
+  MARKET_JACKKNIFE_MIN_COMPARABLES,
+} from "@/lib/market-comparable-minimums";
 import { round } from "@/lib/rounding";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
 import { propertyFamily } from "@/lib/property-type-family";
@@ -108,7 +112,6 @@ export type MarketEngineResult = {
   warnings: string[];
 };
 
-const MIN_ACTIONABLE_SAMPLE = 4;
 const MAX_COMPARABLES = 18;
 const TARGET_INTERVAL_COVERAGE = 0.8 as const;
 
@@ -238,10 +241,10 @@ export function analyzeMarketCandidates(input: {
 
   let mode: MarketComparableMode;
   let selected = normalized;
-  if (primaryAndLandMatched.length >= MIN_ACTIONABLE_SAMPLE) {
+  if (primaryAndLandMatched.length >= MARKET_ACTIONABLE_MIN_COMPARABLES) {
     mode = "surface_land_matched";
     selected = primaryAndLandMatched;
-  } else if (primaryMatched.length >= MIN_ACTIONABLE_SAMPLE) {
+  } else if (primaryMatched.length >= MARKET_ACTIONABLE_MIN_COMPARABLES) {
     mode = input.segment === "land" ? "land_matched" : "surface_matched";
     selected = primaryMatched;
   } else {
@@ -288,13 +291,15 @@ export function analyzeMarketCandidates(input: {
   const effectiveSampleSize = effectiveSample(scored.map((candidate) => candidate.weight));
   const dispersion = median > 0 ? (p75 - p25) / median : 1;
   const actionable =
-    scored.length >= MIN_ACTIONABLE_SAMPLE &&
-    effectiveSampleSize >= 3 &&
+    scored.length >= MARKET_ACTIONABLE_MIN_COMPARABLES &&
+    effectiveSampleSize >= MARKET_ACTIONABLE_MIN_EFFECTIVE_SAMPLE &&
     dispersion <= 0.75 &&
     mode !== "same_type_expanded";
   const warnings: string[] = [];
-  if (scored.length < MIN_ACTIONABLE_SAMPLE) warnings.push("échantillon inférieur à 4 ventes");
-  if (effectiveSampleSize < 3) warnings.push("échantillon effectif trop concentré");
+  if (scored.length < MARKET_ACTIONABLE_MIN_COMPARABLES)
+    warnings.push("échantillon inférieur à 4 ventes");
+  if (effectiveSampleSize < MARKET_ACTIONABLE_MIN_EFFECTIVE_SAMPLE)
+    warnings.push("échantillon effectif trop concentré");
   if (mode === "same_type_expanded") warnings.push("surfaces élargies dans le même type de bien");
   if (input.segment === "house" && subjectLandSurface && mode !== "surface_land_matched") {
     warnings.push("terrains comparables insuffisants");
@@ -529,7 +534,7 @@ function removePriceOutliers<T extends { candidate: MarketEngineCandidate }>(
   const filtered = values.filter(
     (value) => value.candidate.pricePerM2 >= lower && value.candidate.pricePerM2 <= upper,
   );
-  return filtered.length >= MIN_ACTIONABLE_SAMPLE
+  return filtered.length >= MARKET_ACTIONABLE_MIN_COMPARABLES
     ? { values: filtered, removed: values.length - filtered.length }
     : { values, removed: 0 };
 }
