@@ -630,6 +630,34 @@ describe("executeContractWithdrawal : M4 et F3", () => {
       expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
     });
 
+    it("litige illisible : rien n'est résilié", async () => {
+      arrange("2026-11-16T09:00:00.000Z");
+      disputed();
+      mocks.disputesList.mockRejectedValue(new Error("Stripe indisponible"));
+      await expect(run("full", processed)).rejects.toThrow("Stripe indisponible");
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+      expect(mocks.updatePrivacyRequest).not.toHaveBeenCalled();
+    });
+
+    it("déjà remboursée, puis contestée : la relance clôt sans rembourser", async () => {
+      arrange("2026-11-16T09:00:00.000Z");
+      mocks.chargesList.mockResolvedValue({
+        data: [
+          {
+            ...charge("ch_1", "pi_latest", {
+              amount_refunded: 5_900,
+              refunds: [{ ...withdrawalRefund, amount: 5_900 }],
+            }),
+            disputed: true,
+          },
+        ],
+        has_more: false,
+      });
+      expect(await run("full", processed)).toMatchObject({ refundedCents: 0 });
+      expect(mocks.refundsCreate).not.toHaveBeenCalled();
+      expect(mocks.updatePrivacyRequest).toHaveBeenCalled();
+    });
+
     it("litige gagné : la rétractation s'exécute", async () => {
       arrange("2026-11-16T09:00:00.000Z");
       disputed();

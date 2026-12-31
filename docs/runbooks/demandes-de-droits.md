@@ -221,8 +221,8 @@ Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de l
   liste élargie (fériés nationaux, Vendredi saint, 26 décembre, fériés d'outre-mer) ; **fin légale prudente** = minuit
   à la fin de ce dernier jour ; **fin d'affichage** (marge d'outre-mer) = le même calcul depuis le jour de la
   conclusion à Wallis-et-Futuna, où le jour commence le plus tôt, puis 24 heures de plus. Elle suit la fin légale
-  prudente d'au moins 24 heures, et de plusieurs jours quand la conclusion, le soir à Paris, tombe déjà le lendemain
-  outre-mer et que ce jour change le report. La garde avant effacement attend la fin d'affichage.
+  prudente d'au moins 24 heures, et de plusieurs jours quand la conclusion, à partir de 13 h (14 h en été) à Paris,
+  tombe déjà le lendemain à Wallis-et-Futuna. La garde avant effacement attend la fin d'affichage.
 - **Date qui compte** : la date d'**envoi** de la demande, à l'heure du territoire du client, pour le délai comme pour
   le montant. L'état « dans la marge d'outre-mer » se lit donc en faveur du client : sauf preuve qu'il n'est pas
   outre-mer, cocher la confirmation et exécuter. Exemple : le dernier jour à 23 h 30 en Martinique, il est déjà 4 h 30

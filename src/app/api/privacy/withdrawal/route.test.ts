@@ -244,7 +244,7 @@ describe("/api/privacy/withdrawal", () => {
       expect(body.contracts).toHaveLength(25);
     });
 
-    it("garde un achat jusqu'à la fin d'affichage (fin légale prudente + 24 heures)", async () => {
+    it("garde un achat jusqu'à la fin d'affichage", async () => {
       // Payé il y a 15 jours : hors des 14 jours, mais le délai reporté et la marge le gardent
       // au moins jusqu'au lendemain du quatorzième jour.
       seed({ sale_unlock_purchases: [purchase(PURCHASE, { paid_at: daysAgo(15) })] });

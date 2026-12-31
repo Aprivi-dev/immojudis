@@ -501,8 +501,9 @@ la rétractation d'un achat à l'unité), et dans cinq cas :
   bouton ne rembourse qu'une facture ; ou le client a souscrit un nouvel abonnement. Si la demande vise un abonnement
   antérieur, déjà terminé, ne pas toucher à celui en cours : sauter l'étape 2, ne rembourser à l'étape 3 que les
   paiements de l'abonnement visé, et vérifier à l'étape 4 que l'abonnement en cours est intact ;
-- « Paiement … contesté auprès de la banque » : Stripe ne rembourse pas un paiement contesté. Litige ouvert : dans
-  Stripe, l'accepter (la banque rend la somme au client) ou attendre sa clôture ; résilier sans attendre (étape 2).
+- « Paiement … contesté auprès de la banque » : Stripe ne rembourse pas un paiement contesté. Commencer par l'étape 1 :
+  si un remboursement existe déjà, ne pas accepter le litige, y répondre avec la preuve du remboursement. Sinon, litige
+  ouvert : dans Stripe, l'accepter (la banque rend la somme au client) ou attendre sa clôture ; résilier sans attendre (étape 2).
   Litige perdu : la banque a déjà rendu la somme, ne rien rembourser de plus (étapes 2, 4 et 5). Litige gagné :
   relancer le bouton, ou rembourser à la main si l'abonnement a changé depuis.
 
