@@ -10945,6 +10945,74 @@ export type Database = {
         };
         Relationships: [];
       };
+      sale_completion_email_optouts: {
+        Row: {
+          unsubscribed_at: string;
+          user_id: string;
+        };
+        Insert: {
+          unsubscribed_at?: string;
+          user_id: string;
+        };
+        Update: {
+          unsubscribed_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      sale_completion_notices: {
+        Row: {
+          attempts: number;
+          created_at: string;
+          error: string | null;
+          id: string;
+          kind: string;
+          message_id: string | null;
+          sale_id: string;
+          sent_at: string | null;
+          sent_on: string;
+          status: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          attempts?: number;
+          created_at?: string;
+          error?: string | null;
+          id?: string;
+          kind: string;
+          message_id?: string | null;
+          sale_id: string;
+          sent_at?: string | null;
+          sent_on: string;
+          status?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          attempts?: number;
+          created_at?: string;
+          error?: string | null;
+          id?: string;
+          kind?: string;
+          message_id?: string | null;
+          sale_id?: string;
+          sent_at?: string | null;
+          sent_on?: string;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "sale_completion_notices_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: false;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       sale_data_exports: {
         Row: {
           created_at: string;
@@ -16541,6 +16609,10 @@ export type Database = {
           severity: string;
         }[];
       };
+      claim_sale_completion_email: {
+        Args: { p_now?: string; p_user_id: string };
+        Returns: Json;
+      };
       claim_sale_flood_risk_lease: {
         Args: { p_ttl_seconds: number };
         Returns: string;
@@ -17115,6 +17187,8 @@ export type Database = {
           value: string;
         }[];
       };
+      get_sale_completion: { Args: { p_sale_id: string }; Returns: Json };
+      get_sale_completion_queue: { Args: { p_now?: string }; Returns: Json };
       get_sale_dpe: {
         Args: { p_sale_id: string };
         Returns: {
@@ -17371,6 +17445,7 @@ export type Database = {
         Returns: string | null;
       };
       observe_autonomous_pipeline: { Args: { p_now?: string }; Returns: Json };
+      observe_sale_completions: { Args: { p_now?: string }; Returns: number };
       oppose_auction_fact_claim: {
         Args: { p_claim_id: string; p_reason_code?: string };
         Returns: Json;
@@ -17497,6 +17572,10 @@ export type Database = {
         Returns: number;
       };
       purge_onboarding_email_notices: {
+        Args: { p_older_than?: string };
+        Returns: number;
+      };
+      purge_sale_completion_notices: {
         Args: { p_older_than?: string };
         Returns: number;
       };

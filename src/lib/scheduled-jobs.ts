@@ -44,6 +44,8 @@ export const CRON_JOBS = {
   "precompute-valuations": { pgCron: true },
   "replies-review-digest": { vercel: ["5 7 * * *"], catchUp: { schedule: "5 9 * * *" } },
   "sale-change-monitor": { vercel: ["45 6 * * *"], catchUp: { schedule: "45 8 * * *" } },
+  // Après les alertes du matin, avant le récapitulatif hebdomadaire ; rattrapage le même jour, seul jour de reprise.
+  "sale-completions": { vercel: ["30 10 * * *"], catchUp: { schedule: "30 12 * * *" } },
   "sale-flood-risk": { pgCron: true, catchUp: { schedule: "35 5 * * *", successWindowHours: 2 } },
   "sale-pepites": { pgCron: true, catchUp: { schedule: "42 5 * * *", successWindowHours: 2 } },
   // Après le suivi des changements, dont les rappels lisent les événements.

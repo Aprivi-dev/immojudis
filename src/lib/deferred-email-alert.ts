@@ -7,6 +7,7 @@ export const DEFERRED_EMAIL_JOBS = [
   "alert-notifications",
   "sale-reminders",
   "sale-results",
+  "sale-completions",
   "weekly-digest",
   "trial-end-email",
   "onboarding-email",

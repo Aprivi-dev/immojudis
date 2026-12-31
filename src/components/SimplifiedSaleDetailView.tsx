@@ -198,6 +198,8 @@ type SaleDetailProps = {
    * seulement pour une pépite) : la liste de toutes les pépites n'est alors pas relue côté client.
    */
   pepiteKnown?: boolean;
+  /** « Complété le 3 janvier 2027 : surface » (`get_sale_completion`), pour une fiche ouverte au compte. */
+  completion?: string | null;
   /** Where the account stands this month; drives the « Débloquer cette vente » panel. */
   unlockStatus?: SaleUnlockStatus | null;
   /** The sale was unlocked on this page a moment ago: the result takes the focus. */
@@ -250,6 +252,7 @@ function SaleDetailWorkspace({
   onUnlockStatusStale,
   purchaseReturn = null,
   pepiteKnown,
+  completion = null,
   access,
 }: SaleDetailProps & { access: SaleDetailAccess }) {
   const [financingDraft, setFinancingDraft] = useState<FinancingDraft | null>(null);
@@ -848,6 +851,7 @@ function SaleDetailWorkspace({
                 pepiteFloodExposed={pepite?.flood?.verdict === "exposed"}
                 showAddress
               />
+              {completion ? <p className="mt-2 text-note text-ink-soft">{completion}</p> : null}
               {overNotice ? <SaleOverNotice notice={overNotice} /> : null}
               <ListingActions sale={displaySale} shareTitle={saleTitle} publicDemo={publicDemo} />
             </>

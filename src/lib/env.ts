@@ -129,6 +129,7 @@ const SERVER_KEYS = [
   "SALE_RESULTS_MODE",
   "MARKETING_EMAILS_MODE",
   "ONBOARDING_EMAIL_MODE",
+  "SALE_COMPLETION_EMAIL_MODE",
   "ALERT_NOTIFICATIONS_MODE",
   "REPLIES_REVIEW_DIGEST_MODE",
   "PEPITE_RULE_V2_ENABLED",
@@ -362,6 +363,10 @@ export function serverEnv(source?: EnvSource) {
     onboardingEmail: {
       /** Valeur brute de `ONBOARDING_EMAIL_MODE` ; `onboardingEmailMode()` la ramène à off, internal ou on. */
       mode: env.ONBOARDING_EMAIL_MODE,
+    },
+    saleCompletionEmail: {
+      /** Valeur brute de `SALE_COMPLETION_EMAIL_MODE` ; `saleCompletionEmailMode()` la ramène à off, internal ou on. */
+      mode: env.SALE_COMPLETION_EMAIL_MODE,
     },
     alertNotifications: {
       /** Valeur brute de `ALERT_NOTIFICATIONS_MODE` ; `alertNotificationsMode()` la ramène à off, internal ou on. */

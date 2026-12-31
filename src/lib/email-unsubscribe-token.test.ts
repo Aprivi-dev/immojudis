@@ -157,6 +157,7 @@ describe("unsubscribe tokens", () => {
       { kind: "offer-opening" },
       { kind: "launch-offer-end" },
       { kind: "onboarding-email" },
+      { kind: "sale-completions" },
     ] as const;
     for (const scope of scopes) {
       const token = createUnsubscribeToken({ userId, scope, now, env });

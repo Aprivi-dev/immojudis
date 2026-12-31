@@ -21,6 +21,7 @@ const EDITABLE_LATER = [
   "sale_result",
   "trial_end",
   "onboarding",
+  "sale_completion",
   "offer_opening",
   "payment_failed",
   "payment_action_required",

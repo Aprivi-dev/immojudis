@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   revokeTrialEnd: vi.fn(),
   revokeOpening: vi.fn(),
   revokeOnboarding: vi.fn(),
+  revokeCompletion: vi.fn(),
   rpc: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ vi.mock("@/lib/email-alerts", () => ({
   revokeLaunchOfferEndNotice: mocks.revokeTrialEnd,
   revokeOfferOpeningRequest: mocks.revokeOpening,
   revokeOnboardingEmail: mocks.revokeOnboarding,
+  revokeSaleCompletionEmail: mocks.revokeCompletion,
 }));
 
 import {
@@ -406,6 +408,7 @@ describe("revokeAllEmailConsents", () => {
       mocks.revokeTrialEnd,
       mocks.revokeOpening,
       mocks.revokeOnboarding,
+      mocks.revokeCompletion,
     ]) {
       mock.mockResolvedValue({});
     }
@@ -456,6 +459,7 @@ describe("revokeAllEmailConsents", () => {
     expect(mocks.revokeTrialEnd).toHaveBeenCalled();
     expect(mocks.revokeOpening).toHaveBeenCalled();
     expect(mocks.revokeOnboarding).toHaveBeenCalled();
+    expect(mocks.revokeCompletion).toHaveBeenCalledWith({ userId: "user-1" });
   });
 
   it("arrête aussi l'email unique de prise en main, par sa liste d'exclusion", async () => {

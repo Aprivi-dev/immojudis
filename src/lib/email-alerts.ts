@@ -145,6 +145,8 @@ export const EMAIL_CATEGORIES = [
   "launch_offer_end",
   // Email unique de prise en main, le lendemain de l'inscription.
   "onboarding",
+  // Une vente débloquée dont la fiche a été complétée.
+  "completion",
   "lawyer",
   "agent",
   "operations",
@@ -488,6 +490,14 @@ export async function revokeLaunchOfferEndNotice({ userId }: { userId: string })
 export async function revokeOnboardingEmail({ userId }: { userId: string }): Promise<void> {
   const { error } = await supabaseAdmin
     .from("onboarding_email_optouts")
+    .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+/** Opposition à l'email « vente débloquée complétée », possible même quand son envoi est éteint. Rien d'autre ne change. */
+export async function revokeSaleCompletionEmail({ userId }: { userId: string }): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("sale_completion_email_optouts")
     .upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
   if (error) throw error;
 }

@@ -264,10 +264,12 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
 }
 
 /**
- * Issue d'un envoi notée dans son journal (rappels d'audience, alertes de résultat) : les deux
+ * Issue d'un envoi notée dans son journal (rappels d'audience, alertes de résultat, ventes complétées) : les trois
  * tables ont les mêmes colonnes d'état et changent ensemble.
  */
-export function dispatchJournalMarks(table: "sale_reminder_dispatches" | "sale_result_dispatches") {
+export function dispatchOutcomeMarks(
+  table: "sale_reminder_dispatches" | "sale_result_dispatches" | "sale_completion_notices",
+) {
   return {
     async markSent(ids: string[], { messageId, at }: { messageId: string | null; at: Date }) {
       if (!ids.length) return;
@@ -292,7 +294,13 @@ export function dispatchJournalMarks(table: "sale_reminder_dispatches" | "sale_r
         .in("id", ids);
       if (error) throw error;
     },
+  };
+}
 
+/** Les mêmes issues, plus l'essai rendu après un refus pour limite (rappels d'audience, alertes de résultat). */
+export function dispatchJournalMarks(table: "sale_reminder_dispatches" | "sale_result_dispatches") {
+  return {
+    ...dispatchOutcomeMarks(table),
     async release(ids: string[]) {
       for (const id of ids) await releaseEmailClaim(table, { id });
     },

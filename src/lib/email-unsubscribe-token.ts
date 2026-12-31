@@ -36,7 +36,9 @@ export type UnsubscribeScope =
   | { kind: "launch-offer-end" }
   // Email unique de prise en main, le lendemain de l'inscription : opposition dédiée (liste
   // d'exclusion `onboarding_email_optouts`), aucun autre email n'est touché.
-  | { kind: "onboarding-email" };
+  | { kind: "onboarding-email" }
+  // Vente débloquée complétée : opposition dédiée (`sale_completion_email_optouts`), aucun autre email n'est touché.
+  | { kind: "sale-completions" };
 
 export type UnsubscribeClaims = {
   userId: string;
@@ -68,6 +70,7 @@ function scopeToString(scope: UnsubscribeScope): string {
   if (scope.kind === "offer-opening") return "offer-opening";
   if (scope.kind === "launch-offer-end") return "launch-offer-end";
   if (scope.kind === "onboarding-email") return "onboarding-email";
+  if (scope.kind === "sale-completions") return "sale-completions";
   return scope.kind === "alert" ? `alert:${scope.alertId}` : "alerts";
 }
 
@@ -80,6 +83,7 @@ function scopeFromString(value: string): UnsubscribeScope | null {
   if (value === "offer-opening") return { kind: "offer-opening" };
   if (value === "launch-offer-end") return { kind: "launch-offer-end" };
   if (value === "onboarding-email") return { kind: "onboarding-email" };
+  if (value === "sale-completions") return { kind: "sale-completions" };
   const match = /^alert:(.+)$/.exec(value);
   return match && isUuid(match[1]) ? { kind: "alert", alertId: match[1] } : null;
 }
