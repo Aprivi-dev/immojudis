@@ -317,8 +317,8 @@ export async function executeContractWithdrawal({
       409,
     );
   }
-  // Stripe refuse de rembourser un paiement contesté : lu avant la résiliation.
-  if (charge?.disputed) {
+  // Stripe refuse de rembourser un paiement contesté : lu avant la résiliation, si un remboursement reste à émettre.
+  if (charge?.disputed && !previousRefund) {
     const disputes = await disputeStatesOf(stripe, charge);
     if (!disputes.length || disputes.some((state) => state !== "cleared")) {
       throw new PublicApiError(
