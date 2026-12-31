@@ -6970,10 +6970,7 @@
      "fact_key": "surface_m2",
      "id": "F8-06-fact-001",
      "message_id": "F8-06-message",
-     "metadata": {
-      "semantic_agreement": true,
-      "semantic_extraction_method": "semantic_evidence_v3"
-     },
+     "metadata": {},
      "proposed_value": {
       "unit": "m2",
       "value": 37
