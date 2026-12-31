@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildAuctionCostAnalysis,
   findConsignation,
+  guaranteeGapEur,
+  guaranteeOverriddenEur,
   saleGuarantee,
 } from "@/lib/auction-cost-analysis";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
@@ -510,5 +512,172 @@ describe("signaux de frais montrés", () => {
       "Données source · Frais de vente : 480 €",
       "Pièces du dossier · État des frais",
     ]);
+  });
+});
+
+describe("garantie du bail et garantie pour enchérir", () => {
+  const read = (description: string, source_blocks: Record<string, unknown> = {}) =>
+    findConsignation({
+      ...EXAMPLE_SALE,
+      title: "Appartement",
+      description,
+      source_description: null,
+      sale_conditions: null,
+      raw_payload: null,
+      source_blocks,
+      source_blocks_by_source: null,
+    } as AuctionSale)?.amountEur ?? null;
+
+  it.each([
+    "Appartement loué 650 € par mois. Dépôt de garantie : 650 €.",
+    "Loyer mensuel : 650 €. Caution : 650 €.",
+    "Studio en location. Caution de 480 €.",
+    "Bail en cours depuis 2021. Garantie : 900 €.",
+    "Bien loué, loyer 700 €, dépôt de garantie 700 €, mise à prix 50 000 €.",
+    "Loyer 650 €, caution 650 €, chèque de banque de 5 000 € pour enchérir.",
+    "Loyer 650 €. Le dépôt de garantie de 650 € sera à remettre au locataire en fin de bail.",
+    "Loyer 650 €. L'adjudicataire devra remettre au locataire son dépôt de garantie de 650 €.",
+    "Bien loué 3 500 €. Chèque du locataire remis en dépôt de garantie : 3 500 €.",
+    "Bail commercial, loyer 1 500 € par mois. Caution bancaire de 4 500 € fournie par le preneur.",
+    "Local commercial, loyer 3 500 €, caution 3 500 €.",
+    "Loyer mensuel : 3 500 €. Caution : 3 500 €.",
+    "Loyer de 1 500 € par mois. Garantie : 4 500 €.",
+    "Mise à prix 150 000 €. Loyer 5 000 €, dépôt de garantie 15 000 €.",
+    "Loyer annuel : 30 000 €. Garantie : 7 500 €.",
+    "Bail commercial. Caution bancaire de 20 000 € fournie par le preneur.",
+    "Premier lot : appartement loué. Garantie : 8 000 €. Second lot : parking loué. Garantie : 2 000 €.",
+    "Bien libre. Consignation préalable de 4 200 € à valoir sur les frais.",
+    "Bien libre. Consignation obligatoire de 4 200 € au titre des frais taxés.",
+    "Bien libre. Consignation préalable de 4 200 € sur les frais.",
+    "Caution obligatoire de 12 000 € pour le preneur.",
+    "Bien loué 700 € par mois. Caution à verser : 1 400 €.",
+  ])("ne lit pas la caution du bail : %s", (description) => {
+    expect(read(description)).toBeNull();
+  });
+
+  it.each([
+    ["Consignation de 10 000 € pour enchérir. Appartement loué 650 € par mois.", 10_000],
+    [
+      "Appartement loué 650 € par mois, dépôt de garantie 650 €. Consignation de 10 000 € pour enchérir.",
+      10_000,
+    ],
+    ["Appartement loué. Caution de 10 000 € pour enchérir.", 10_000],
+    ["Appartement loué. Caution pour enchérir : 10 000 €.", 10_000],
+    ["Bien loué, garantie de 12 000 €, par chèque de banque, 48 h avant l'audience.", 12_000],
+    ["Bail commercial en cours. Caution bancaire irrévocable de 8 000 €.", 8_000],
+    ["Bien loué 700 € par mois. Garantie : 10 000 €.", 10_000],
+    ["Bien loué, mise à prix 100 000 €. Caution : 10 000 €.", 10_000],
+    ["Consignation obligatoire de 10 000 € pour enchérir.", 10_000],
+    ["Consignation préalable de 5 000 €.", 5_000],
+    ["Garantie exigée : 6 000 €.", 6_000],
+    ["Garantie à verser avant la visite : 5 000 €.", 5_000],
+    ["Dépôt de garantie : 5 000 €. Appartement libre.", 5_000],
+    ["Aucun locataire. Garantie : 5 000 €.", 5_000],
+    ["Libre de tout bail. Garantie : 5 000 €.", 5_000],
+    ["Local loué. Dépôt de garantie : 3 500 €.", 3_500],
+    [
+      "Première offre possible 80 000 €. Dépôt de garantie 8 000 € par virement. Vendu loué.",
+      8_000,
+    ],
+    ["Les enchérisseurs verseront un dépôt de garantie de 15 000 €. Bien loué 900 €.", 15_000],
+    [
+      "Un dépôt de garantie de 15 000 € est exigé pour porter les enchères. Bien loué 900 €.",
+      15_000,
+    ],
+    ["Bien loué. Dépôt de garantie de 5 000 € à l'ordre de la CARPA.", 5_000],
+    ["Appartement T3 loué 700 € par mois\nMise à prix : 50 000 €\nGarantie : 10 000 €", 10_000],
+    ["Garantie à verser avant la visite : 200 €. Consignation 10 000 €", 10_000],
+    ["Garage loué 80 € par mois. Dépôt de garantie : 2 500 € pour participer à la vente.", 2_500],
+    ["Bail en cours (loyer 400 €), garantie de 5 000 € à remettre avant l'audience", 5_000],
+    ["Bien loué 900 €. Dépôt de garantie de 2 700 € à remettre avant la vente.", 2_700],
+    ["Loyer 1 000 €. Garantie : 3 000 €. Mise à prix 12 000 €", 3_000],
+    ["Bien loué 5 000 €. Mise à prix 150 000 €. Garantie : 15 000 €", 15_000],
+    ["Consignation préalable de 2 500 € pour les frais. Consignation : 10 000 €", 10_000],
+    ["Mise à prix : 80 000 €, loyer 650 €, garantie 8 000 €, visite le 12 mars.", 8_000],
+    ["Mise à prix : 80 000 € / Loyer : 650 € / Garantie : 8 000 € / Visite : 12/03/2027", 8_000],
+    ["Appartement T3 • loyer 650 € • mise à prix 80 000 € • garantie 8 000 €", 8_000],
+    ["Appartement avec locataire - Mise à prix : 60 000 € - Garantie : 6 000 € - Visite", 6_000],
+    ["loyer : 650 €\nmise à prix : 80 000 €\ngarantie : 8 000 €\nvisite le 12 mars", 8_000],
+    ["Mise à prix 80 000 €, loyer 700 €, garantie : 10 000 €. Visite.", 10_000],
+    ["Studio loué 1 000 € par mois. Mise à prix fixée à 28 000 €. Garantie : 3 000 €.", 3_000],
+    ["Loué 2 000 € par mois. Garantie : 6 000 €. Prix de départ : 60 000 €.", 6_000],
+    [
+      "Loué 2 000 € par mois. Mise à prix : SOIXANTE MILLE EUROS (60 000 €). Garantie : 6 000 €.",
+      6_000,
+    ],
+  ])("lit la garantie pour enchérir : %s", (description, amount) => {
+    expect(read(description)).toBe(amount);
+  });
+
+  it("hors tribunal, le minimum légal n'écarte rien, un mois de loyer reste la caution du bail", () => {
+    const venues = {
+      notary: { sale_venue_type: "notary", sale_legal_framework: "voluntary_notarial" },
+      state: { sale_venue_type: "state", sale_legal_framework: "state_sale" },
+    };
+    const readAt = (venue: keyof typeof venues, description: string, source_blocks = {}) =>
+      findConsignation({
+        ...EXAMPLE_SALE,
+        ...venues[venue],
+        sale_verification_status: "cross_checked",
+        tribunal: null,
+        tribunal_code: null,
+        tribunal_name: null,
+        title: "Bien",
+        starting_price_eur: 35_000,
+        description,
+        source_description: null,
+        sale_conditions: null,
+        raw_payload: null,
+        source_blocks,
+        source_blocks_by_source: null,
+      } as unknown as AuctionSale)?.amountEur ?? null;
+    const garage =
+      "Vente interactive. Garage loué 60 € par mois. Dépôt de garantie : 1 000 €. Première offre : 20 000 €.";
+    const studio =
+      "Studio loué 310 € par mois. Dépôt de garantie : 1 750 €. Première offre : 35 000 €.";
+    expect(readAt("notary", garage)).toBe(1_000);
+    expect(readAt("notary", studio)).toBe(1_750);
+    const land = "Terrain grevé d'un bail rural.";
+    expect(readAt("state", `${land} Dépôt de garantie : 1 000 €.`)).toBe(1_000);
+    expect(readAt("state", land, { caution: "1 000 €" })).toBe(1_000);
+    const lease = "Appartement loué 720 €, dépôt de garantie : 720 €.";
+    expect(readAt("notary", lease)).toBeNull();
+    expect(readAt("state", lease)).toBeNull();
+    expect(read(lease)).toBeNull();
+  });
+
+  it.each([
+    ["mentions répétées", "loué garantie de 4 000 € a ".repeat(1_500)],
+    ["retours à la ligne", `Garantie : 5 000 €${"\n".repeat(40_000)}fin`],
+    ["retours et espaces", `Garantie : 5 000 €${"\n   ".repeat(10_000)}fin`],
+  ])("reste rapide sur un long texte : %s", (_, text) => {
+    const start = performance.now();
+    read(text);
+    // Large marge : une recherche qui relit tout le texte à chaque mention prend plus d'une seconde.
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("un champ « caution » d'un bien loué se juge à son montant, un champ « consignation » jamais", () => {
+    expect(read("Appartement loué.", { caution: 650 })).toBeNull();
+    expect(read("Appartement loué.", { consignation: 900 })).toBe(900);
+    expect(read("Appartement loué 700 € par mois.", { garantie: 10_000 })).toBe(10_000);
+    expect(read("Loyer mensuel : 3 500 €.", { caution: 3_500 })).toBeNull();
+    expect(read("Local commercial.", { bail: { caution: 9_000 } })).toBeNull();
+    expect(read("Appartement libre.", { caution: 9_000 })).toBe(9_000);
+  });
+
+  it("au tribunal, la caution du bail ne crée pas d'écart avec la garantie calculée", () => {
+    const guarantee = saleGuarantee({
+      ...EXAMPLE_SALE,
+      starting_price_eur: 90_000,
+      description: "Appartement loué 650 € par mois. Dépôt de garantie : 650 €.",
+      source_description: null,
+      sale_conditions: null,
+      raw_payload: null,
+      source_blocks: {},
+      source_blocks_by_source: null,
+    } as AuctionSale);
+    expect(guaranteeGapEur(guarantee)).toBeNull();
+    expect(guaranteeOverriddenEur(guarantee)).toBeNull();
   });
 });

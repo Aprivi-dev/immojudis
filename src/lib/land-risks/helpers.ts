@@ -213,7 +213,7 @@ export function categoryFromText(value: string): LandRiskCategory {
     )
   )
     return "ground_movement";
-  if (/pollution|casias|sis|sol pollue|ancien site/.test(normalized)) return "pollution";
+  if (/pollution|casias|\bsis\b|sol pollue|ancien site/.test(normalized)) return "pollution";
   if (
     /icpe|technolog|nucleaire|seveso|canalisation|barrage|marchandises dangereuses|transport.*dangereux|\btmd\b/.test(
       normalized,

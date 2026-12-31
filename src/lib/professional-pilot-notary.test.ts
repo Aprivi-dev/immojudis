@@ -232,3 +232,23 @@ describe("notarial professional pilot", () => {
     ).toThrow("pilote notarial");
   });
 });
+
+describe("pièce citée pour les conditions de la vente", () => {
+  it.each([
+    ["Relevé des charges", false],
+    ["Règlement de copropriété", false],
+    ["Cahier des charges", true],
+    ["Conditions générales de vente", true],
+    ["Règlement de la vente", true],
+    ["Vente notariale", true],
+  ])("%s : %s", (label, cited) => {
+    const url = "https://docs.test/piece.pdf";
+    const definition = buildNotaryPilot(
+      sale({
+        documents: [],
+        documents_rich: [{ url, label, type: "pdf", extraction_status: null }],
+      }),
+    );
+    expect(fact(definition, "Conditions de paiement")?.sourceUrl === url).toBe(cited);
+  });
+});

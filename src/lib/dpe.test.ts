@@ -150,3 +150,35 @@ describe("DPE helpers", () => {
     expect(dpeMatches(null, [])).toBe(true);
   });
 });
+
+describe("classe du bien ou règle générale", () => {
+  it.each([
+    "Logements classés DPE F ou G : audit énergétique obligatoire.",
+    "Audit obligatoire : DPE F, G.",
+    "Audit obligatoire pour un DPE E, F ou G.",
+    "Interdiction progressive : DPE F à G.",
+    "Les logements classés DPE G sont interdits à la location.",
+    "Un audit accompagne tout logement de classe énergie F.",
+  ])("ne lit pas de classe dans « %s »", (text) => {
+    expect(dpeClassFromText(text)).toBeNull();
+  });
+
+  it.each([
+    ["DPE : F", "F"],
+    ["Appartement de classe énergie F.", "F"],
+    ["DPE F / GES C", "F"],
+    ["DPE F, GES G", "F"],
+    ["DPE F et GES G", "F"],
+    ["Logement classé DPE G.", "G"],
+    ["DPE F, garage et cave.", "F"],
+    ["DPE C, D pour le GES", "C"],
+    ["Classe énergie : E, F en GES", "E"],
+    ["DPE E, a proximité des commerces", "E"],
+    ["Vente de 2 logements DPE E", "E"],
+    ["Logement DPE F, audit énergétique obligatoire fourni", "F"],
+    ["Logement DPE G, interdit à la location", "G"],
+    ["Immeuble de 3 logements classe énergie E", "E"],
+  ])("« %s » : %s", (text, dpeClass) => {
+    expect(dpeClassFromText(text)).toBe(dpeClass);
+  });
+});

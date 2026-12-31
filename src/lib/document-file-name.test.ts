@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCadastralAnalysis, formatCadastralReference } from "./cadastre-analysis";
-import { isFileNameLabel, readableDocumentLabel } from "./document-file-name";
+import { isDocumentOfKind, isFileNameLabel, readableDocumentLabel } from "./document-file-name";
 import { EXAMPLE_SALE } from "./example-sale";
 import { leaseMentionSources } from "./lease-mention";
 import { buildStatePilot } from "./professional-pilot-state";
@@ -151,5 +151,93 @@ describe("les analyses lisent le nom d'origine, l'écran le nom lisible", () => 
     expect(checks.find(({ id }) => id === "state-conditions")?.sourceUrl).toBe(
       url("règlement MARTINEAU.pdf"),
     );
+  });
+});
+
+describe("famille d'une pièce", () => {
+  it.each([
+    ["Relevé des charges", []],
+    ["Conditions de visite", []],
+    ["PV d'assemblée générale", []],
+    ["PV_AG_2025.pdf", []],
+    ["État descriptif de division", []],
+    ["Cahier des conditions de vente", ["conditions"]],
+    ["Cahier des charges", ["conditions"]],
+    ["ccv_1.pdf", ["conditions"]],
+    ["conditions.docx", ["conditions"]],
+    ["Conditions générales de vente", ["conditions"]],
+    ["PV descriptif", ["pv"]],
+    ["PV_descriptif.pdf", ["pv"]],
+    ["PVD.pdf", ["pv"]],
+    ["Procès-verbal", ["pv"]],
+    ["Procès-verbal d'assemblée générale", []],
+    ["Procès-verbal de carence", []],
+    ["Condition_de_vente.pdf", ["conditions"]],
+    ["Constat d'huissier", ["pv"]],
+    ["Procès-verbal de description", ["pv"]],
+    ["DPE et GES", ["diagnostics"]],
+    ["Constat amiante", ["diagnostics"]],
+    ["PV descriptif et diagnostics", ["pv", "diagnostics"]],
+    ["Conditions de paiement", []],
+    ["Rapport de constat", ["pv"]],
+    ["Conditions de la mise à prix", []],
+    ["Constat d'état des lieux", []],
+    ["PV1.pdf", ["pv"]],
+    ["PV2", ["pv"]],
+    ["Procès-verbaux", ["pv"]],
+    ["Procès-verbaux de description", ["pv"]],
+    ["Conditions de cession", ["conditions"]],
+    ["Conditions d'enchères", ["conditions"]],
+    ["Conditions de participation", ["conditions"]],
+    ["Clauses et conditions", ["conditions"]],
+    ["Charges et conditions", ["conditions"]],
+    ["ConditionsVente.pdf", ["conditions"]],
+  ])("%s", (label, expected) => {
+    const kinds = (["conditions", "pv", "diagnostics"] as const).filter((kind) =>
+      isDocumentOfKind({ label, type: "pdf" }, kind),
+    );
+    expect(kinds).toEqual(expected);
+  });
+
+  it.each([
+    "PV AGO 2023",
+    "PV AGE",
+    "PV des AG",
+    "PV des assemblées générales",
+    "PV d'adjudication",
+    "PV de carence",
+  ])("%s n'est jamais le PV descriptif", (label) => {
+    for (const type of ["pdf", "copropriete", "pv_huissier"]) {
+      expect(isDocumentOfKind({ label, type }, "pv")).toBe(false);
+    }
+  });
+
+  it.each([
+    "Conditions de visite : commissaire de justice",
+    "Signification du jugement par commissaire de justice",
+    "Visite sur place - huissier",
+  ])("%s, typé procès-verbal par la collecte, n'est pas le PV descriptif", (label) => {
+    expect(isDocumentOfKind({ label, type: "pv_huissier" }, "pv")).toBe(false);
+  });
+
+  it.each([
+    "Conditions générales",
+    "Conditions de la vente interactive",
+    "Conditions particulières",
+    "Clauses et conditions",
+  ])("%s, typé pv_notaire d'après son adresse, reste les conditions", (label) => {
+    const document = { label, type: "pv_notaire", document_type: "pv_notaire" };
+    expect(isDocumentOfKind(document, "conditions")).toBe(true);
+    expect(isDocumentOfKind(document, "pv")).toBe(false);
+  });
+
+  it("un type précis d'une autre famille l'emporte sur le libellé", () => {
+    const document = { label: "Conditions d'occupation", type: "bail" };
+    expect(isDocumentOfKind(document, "conditions")).toBe(false);
+  });
+
+  it("lit aussi le type, quel que soit le libellé", () => {
+    expect(isDocumentOfKind({ label: "Annexe 2", document_type: "pv_huissier" }, "pv")).toBe(true);
+    expect(isDocumentOfKind({ label: "Annexe 2", type: "diagnostics" }, "diagnostics")).toBe(true);
   });
 });

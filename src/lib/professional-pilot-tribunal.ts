@@ -1,5 +1,6 @@
 import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPercent, formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
+import { isDocumentOfKind, type DocumentKind } from "@/lib/document-file-name";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
@@ -48,9 +49,9 @@ export function buildTribunalPilot(sale: AuctionSale): PilotDefinition {
     sale.source_url,
   );
   const listingSource = safeDocumentUrl(sale.source_url);
-  const conditionsSource = documentSource(documents, /cahier|condition/i);
-  const descriptiveReportSource = documentSource(documents, /pv|descriptif|huissier|constat/i);
-  const diagnosticsSource = documentSource(documents, /diagnostic|dpe|amiante|plomb|termite/i);
+  const conditionsSource = documentSource(documents, "conditions");
+  const descriptiveReportSource = documentSource(documents, "pv");
+  const diagnosticsSource = documentSource(documents, "diagnostics");
   const occupationSource =
     riskSource(sale, /occupation|occupant|locataire|bail/) ??
     descriptiveReportSource ??
@@ -287,15 +288,9 @@ function check(id: string, label: string, reason: string, sourceUrl: string | nu
 
 function documentSource(
   documents: Array<SaleDocumentRich & { name?: string }>,
-  pattern: RegExp,
+  kind: DocumentKind,
 ): string | null {
-  return (
-    documents.find((document) =>
-      pattern.test(
-        `${document.label ?? ""} ${document.type ?? ""} ${document.document_type ?? ""}`,
-      ),
-    )?.url ?? null
-  );
+  return documents.find((document) => isDocumentOfKind(document, kind))?.url ?? null;
 }
 
 function moneyValue(value: number | null | undefined): string | null {

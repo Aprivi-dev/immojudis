@@ -610,3 +610,30 @@ describe("chauffage : tout ce que la vente en porte", () => {
     );
   });
 });
+
+describe("pièces attendues d'un dossier", () => {
+  const present = (label: string) => {
+    const result = getListingPublicInformation(
+      sale({
+        documents: [],
+        documents_rich: [
+          { url: "https://docs.test/piece.pdf", label, type: "pdf", extraction_status: "ready" },
+        ],
+      }),
+    );
+    return ["conditions_sale", "pv_description", "diagnostics_documents"].filter(
+      (id) => item(result, id)?.value,
+    );
+  };
+
+  it.each([
+    ["Relevé des charges", []],
+    ["Conditions de visite", []],
+    ["PV d'assemblée générale", []],
+    ["Cahier des conditions de vente", ["conditions_sale"]],
+    ["PV descriptif", ["pv_description"]],
+    ["Diagnostics techniques", ["diagnostics_documents"]],
+  ])("%s", (label, expected) => {
+    expect(present(label)).toEqual(expected);
+  });
+});

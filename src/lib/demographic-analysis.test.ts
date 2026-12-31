@@ -248,3 +248,44 @@ describe("profondeur de marché", () => {
     );
   });
 });
+
+describe("population ou description du bien", () => {
+  const kinds = (description: string) => [
+    ...new Set(
+      buildDemographicAnalysis({
+        sale: {
+          ...EXAMPLE_SALE,
+          description,
+          source_description: null,
+          source_blocks: null,
+          source_blocks_by_source: null,
+        },
+        marketEstimate: null,
+        nearbyServices: EMPTY_NEARBY,
+      }).signals.map(({ kind }) => kind),
+    ),
+  ];
+
+  it.each([
+    "Appartement situé 12 rue de l'Université.",
+    "Deux chambres dont une chambre d'enfant.",
+    "Séjour avec cheminée à foyer ouvert.",
+    "Maison de famille avec jardin.",
+    "Bien occupé par le débiteur et ses enfants.",
+    "Studio place du Campus.",
+  ])("rien sur la population dans « %s »", (text) => {
+    expect(kinds(text)).toEqual([]);
+  });
+
+  it.each([
+    ["À deux pas de l'université.", "student"],
+    ["Studio proche du campus.", "student"],
+    ["Quartier recherché par les familles.", "age"],
+    ["Idéal pour une famille.", "age"],
+    ["Convient à une famille nombreuse.", "age"],
+    ["La commune compte 40 % de familles avec enfants.", "age"],
+    ["Taille moyenne des foyers : 2,1 personnes.", "household"],
+  ])("« %s » : %s", (text, kind) => {
+    expect(kinds(text)).toEqual([kind]);
+  });
+});

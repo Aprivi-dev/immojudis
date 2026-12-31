@@ -1,3 +1,4 @@
+import { isDocumentOfKind } from "./document-file-name";
 import { collectSaleDocuments } from "./sale-documents";
 import { listingVisits } from "./sale-listing";
 import { saleSession, saleWindow } from "./sale-window";
@@ -795,23 +796,11 @@ function directFieldValue(
     case 116:
       return direct(rawValue(["technical_diagnostics"], ["source_energy_diagnostics"]));
     case 120:
-      return direct(
-        docsWithType.filter((doc) =>
-          /pv|proc[eè]s|descriptif/i.test(`${doc.type ?? ""} ${doc.label ?? ""}`),
-        ),
-      );
+      return direct(docsWithType.filter((doc) => isDocumentOfKind(doc, "pv")));
     case 121:
-      return direct(
-        docsWithType.filter((doc) =>
-          /cahier|conditions|ccv/i.test(`${doc.type ?? ""} ${doc.label ?? ""}`),
-        ),
-      );
+      return direct(docsWithType.filter((doc) => isDocumentOfKind(doc, "conditions")));
     case 122:
-      return direct(
-        docsWithType.filter((doc) =>
-          /dpe|diagnostic|ges/i.test(`${doc.type ?? ""} ${doc.label ?? ""}`),
-        ),
-      );
+      return direct(docsWithType.filter((doc) => isDocumentOfKind(doc, "diagnostics")));
     case 123:
       return direct(
         docsWithType.filter((doc) =>

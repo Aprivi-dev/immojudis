@@ -234,3 +234,52 @@ describe("urban planning analysis", () => {
     );
   });
 });
+
+describe("servitudes et copropriété : mention ou absence", () => {
+  const kinds = (description: string) => [
+    ...new Set(
+      buildUrbanPlanningAnalysis({
+        sale: {
+          ...EXAMPLE_SALE,
+          description,
+          source_description: null,
+          source_blocks: null,
+          source_blocks_by_source: null,
+        },
+        documents: [],
+        risks: [],
+      }).items.map(({ kind }) => kind),
+    ),
+  ];
+
+  it.each([
+    "Aucune servitude n'est signalée. Hors copropriété.",
+    "Appartement dans une résidence avec accès sécurisé.",
+    "Servitudes : néant. Copropriété : non.",
+    "Maison de plain-pied, accès direct au jardin.",
+    "Loyer de 650 € charges comprises.",
+    "Consulter le cahier des charges.",
+  ])("aucun contrôle pour « %s »", (text) => {
+    expect(kinds(text)).toEqual([]);
+  });
+
+  it.each([
+    ["Servitude de passage au profit du fonds voisin.", "servitude"],
+    ["Aucune servitude connue. Droit de passage sur la cour.", "servitude"],
+    ["Accès par la parcelle voisine.", "servitude"],
+    ["Terrain enclavé.", "servitude"],
+    ["Lot de copropriété n° 12, 150 tantièmes.", "coownership"],
+    ["Charges annuelles : 1 200 €.", "coownership"],
+    ["Immeuble géré par un syndic.", "coownership"],
+    ["Accès par une cour commune.", "servitude"],
+    ["Accès par une allée partagée.", "servitude"],
+    ["Accès par la cour indivise.", "servitude"],
+    ["Accès par une voie privée.", "servitude"],
+    ["Accès par un passage privé.", "servitude"],
+    ["Problème d'accès.", "servitude"],
+    ["Charges impayées : 3 000 €.", "coownership"],
+    ["Quote-part des charges : 850 €.", "coownership"],
+  ])("« %s » : %s", (text, kind) => {
+    expect(kinds(text)).toEqual([kind]);
+  });
+});

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel, LandRisksInput } from "./land-report-types";
 import { fetchLandRisks } from "./land-risks-provider";
+import { categoryFromText } from "./land-risks/helpers";
 
 const parcel: LandParcel = {
   id: "02691000CT0190",
@@ -392,5 +393,18 @@ describe("fetchLandRisks", () => {
       message: expect.stringContaining("limite"),
     });
     expect(result.checks.find((check) => check.key === "mvt")?.status).toBe("empty");
+  });
+});
+
+describe("catégorie d'un risque d'après son libellé", () => {
+  it.each([
+    ["Secousse Sismique", "earthquake"],
+    ["Zone de sismicité 3", "earthquake"],
+    ["Séisme", "earthquake"],
+    ["Secteur d'information sur les sols (SIS)", "pollution"],
+    ["SIS", "pollution"],
+    ["Ancien site industriel", "pollution"],
+  ])("%s : %s", (label, category) => {
+    expect(categoryFromText(label)).toBe(category);
   });
 });

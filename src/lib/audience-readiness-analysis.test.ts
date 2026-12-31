@@ -344,3 +344,27 @@ describe("nombres accordés", () => {
     );
   });
 });
+
+describe("pièces repérées dans la liste d'audience", () => {
+  const present = (label: string) =>
+    buildAudienceReadinessAnalysis({
+      sale: EXAMPLE_SALE,
+      documents: [
+        { url: "https://example.test/piece.pdf", label, type: "pdf", extraction_status: null },
+      ],
+      occupancyAnalysis: occupancyAnalysis("free"),
+      renovationAnalysis: renovationAnalysis("good"),
+      legalAttentionAnalysis: legalAttentionAnalysis("low"),
+      bidCeilingAvailable: true,
+      now,
+    }).checklist.flatMap(({ key, detail }) => (detail === "Pièce repérée." ? [key] : []));
+
+  it.each([
+    ["Conditions de visite", 0],
+    ["PV d'assemblée générale", 0],
+    ["CCV.pdf", 1],
+    ["Cahier des conditions de vente", 1],
+  ])("%s : %i pièce attendue repérée", (label, count) => {
+    expect(present(label)).toHaveLength(count);
+  });
+});

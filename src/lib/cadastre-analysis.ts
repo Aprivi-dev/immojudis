@@ -68,11 +68,35 @@ const NUMBER_KEYS =
 const COMPACT_REFERENCE_KEY =
   /(?:^|\.)(?:cadastre|reference_cadastrale|cadastral_reference|parcelle|parcel_reference)$/i;
 
+const UNIT = "(?:m[2²]?|metres?|km|ha|hectares?|ares?|ca|centiares?|€|eur|euros?|%|min(?:utes?)?)";
+/** Les lettres d'une section, sans couper un mot en deux, sauf devant un « n° » collé. */
+const SECTION = "(?<section>[A-Z]{1,4})(?:(?![A-Z])|(?=n(?:o|umero)?\\s?[°º.]|numero))\\s*";
+const NUMBER_MARK = "n(?:umero|o|°|º)?\\.?\\s*";
+/**
+ * Un numéro de parcelle. Après « n° » (`thousands`, `marked`), ses milliers peuvent être séparés (« 1 250 »), sauf dans
+ * une liste (« n° 5 125 et 126 ») ; sans « n° », une mesure n'est pas un numéro (« 450 m² »).
+ */
+const PARCEL_NUMBER = `(?:${NUMBER_MARK}(?<thousands>[1-9]\\s\\d{3}(?!\\d|\\s?${UNIT}(?![a-z0-9])|\\s*(?:,|et|a|-)\\s*\\d))|${NUMBER_MARK}(?<marked>[0-9]{1,5}[A-Z]?)|(?!\\d+(?:[.,]\\d+)?\\s?${UNIT}(?![a-z0-9]))(?<bare>[0-9]{1,5}[A-Z]?))(?![a-z0-9])`;
+
 const REFERENCE_PATTERNS = [
-  /\bsection\s+(?:[0-9]{3}\s+)?([A-Z]{1,4})\s*(?:,|\s|-)*(?:parcelle\s*)?(?:n(?:umero|o|°|º)?\.?\s*)?([0-9]{1,5}[A-Z]?)\b/gi,
-  /\bparcelle(?:s)?(?:\s+cadastr(?:ee|e|ees|ees))?\s*(?:section\s*)?([A-Z]{1,4})\s*(?:n(?:umero|o|°|º)?\.?\s*)?([0-9]{1,5}[A-Z]?)\b/gi,
-  /\bcadastre(?:e|es|s)?\s*(?:section\s*)?([A-Z]{1,4})\s*(?:n(?:umero|o|°|º)?\.?\s*)?([0-9]{1,5}[A-Z]?)\b/gi,
-];
+  `\\bsection\\s+(?:[0-9]{3}\\s+)?${SECTION}(?:,|\\s|-)*(?:parcelle\\s*)?${PARCEL_NUMBER}`,
+  `\\b(?<keyword>parcelles?)(?:\\s+cadastree?s?)?\\s*${SECTION}${PARCEL_NUMBER}`,
+  `\\b(?<keyword>cadastree?s?)\\s*${SECTION}${PARCEL_NUMBER}`,
+].map((pattern) => new RegExp(pattern, "gi"));
+
+/**
+ * Sans le mot « section », les lettres qui suivent « parcelle » ou « cadastré » peuvent être un mot de la
+ * phrase : « parcelle de 450 », « cadastré pour 12 ». Une vraie section DE, LE ou LA se reconnaît à ses
+ * majuscules dans un texte en minuscules, ou à son « n° ».
+ */
+function isSentenceWord(groups: Record<string, string | undefined>): boolean {
+  const { keyword, section = "", bare } = groups;
+  if (!keyword) return false;
+  if (section.length > 2) return true;
+  const standsOut = section === section.toUpperCase() && keyword !== keyword.toUpperCase();
+  const linkingWord = /^(?:au|de|du|en|et|la|le|n|no|ou|un)$/i.test(section);
+  return linkingWord && !standsOut && bare != null;
+}
 
 export function buildCadastralAnalysis(
   sale: AuctionSale,
@@ -261,21 +285,26 @@ function textCandidatesFromSale(sale: AuctionSale): TextCandidate[] {
 }
 
 function extractReferencesFromCandidate(candidate: TextCandidate): CadastralReference[] {
-  const normalizedText = normalizeForMatching(candidate.text);
+  // « Parcelle à 450 » : la préposition accentuée n'est pas une section A.
+  const normalizedText = withoutAccents(
+    candidate.text.normalize("NFC").replace(/(?<!section\s+)à(?=\s)/gi, "@"),
+  );
   if (!CADASTRAL_CONTEXT.test(normalizedText)) return [];
 
   const references: CadastralReference[] = [];
   for (const pattern of REFERENCE_PATTERNS) {
     pattern.lastIndex = 0;
     for (const match of normalizedText.matchAll(pattern)) {
-      const section = normalizeSection(match[1]);
-      const number = normalizeParcelNumber(match[2]);
+      const groups = match.groups ?? {};
+      if (isSentenceWord(groups)) continue;
+      const section = normalizeSection(groups.section);
+      const number = normalizeParcelNumber(groups.thousands ?? groups.marked ?? groups.bare);
       if (!section || !number) continue;
       references.push({
         section,
         number,
         prefix: /\bsection\s+([0-9]{3})\s+/i.exec(match[0])?.[1] ?? null,
-        raw: match[0].trim(),
+        raw: match[0].trim().toUpperCase(),
         source: candidate.source,
         confidence: candidate.confidence,
       });
@@ -546,13 +575,17 @@ function normalizeParcelNumber(value: unknown): string | null {
 }
 
 function normalizeForMatching(value: string): string {
+  return withoutAccents(value).toUpperCase();
+}
+
+/** Sans accents ni espaces superflus ; la casse reste, elle distingue la section DE du mot « de ». */
+function withoutAccents(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[’']/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .toUpperCase();
+    .trim();
 }
 
 function positiveNumber(value: unknown): number | null {

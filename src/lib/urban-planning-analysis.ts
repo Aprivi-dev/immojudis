@@ -1,4 +1,4 @@
-import { asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
+import { affirmed, asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
 import { cleanTextDeep as cleanText } from "@/lib/clean-text";
@@ -71,6 +71,13 @@ type SignalDefinition = {
   action: string;
 };
 
+/** « Servitudes : néant », « copropriete: non » : le mot est là pour dire qu'il n'y en a pas. */
+const NONE_DECLARED =
+  "(?! ?: ?(?:(?:neant|false)\\b|(?:non|aucune?|sans objet)(?: ?(?:[.,;()]|$)| (?:connue?|signalee?|declaree?)s?\\b)))";
+/** Un accès qui décrit le confort du bien, sauf s'il passe « par » quelque chose. */
+const PLAIN_ACCESS =
+  "(?! (?:securise|direct|facile|rapide|immediat|pmr|handicapes?|internet|(?:au|aux|a la|a l) (?:jardins?|terrasses?|balcons?|piscine))\\b(?![^.;]{0,60}\\bpar\\b))";
+
 const SIGNAL_DEFINITIONS: SignalDefinition[] = [
   {
     kind: "zoning",
@@ -108,14 +115,12 @@ const SIGNAL_DEFINITIONS: SignalDefinition[] = [
     label: "Servitudes et accès",
     priority: "high",
     patterns: [
-      /\bservitude(?:s)?\b/i,
-      /\bdroit de passage\b/i,
-      /\bacces\b/i,
-      /\baccès\b/i,
-      /\bmitoyennete\b/i,
-      /\bmitoyenneté\b/i,
-      /\bindivision\b/i,
-      /\benclave\b/i,
+      affirmed(new RegExp(`\\bservitudes?\\b${NONE_DECLARED}`)),
+      /\bdroit de passage\b/,
+      new RegExp(`\\bacces\\b${PLAIN_ACCESS}`),
+      affirmed(/\bmitoyennete\b/),
+      affirmed(/\bindivision\b/),
+      affirmed(/\benclave\b/),
     ],
     action: "Qualifier l'impact sur l'accès, l'usage, les travaux et la revente.",
   },
@@ -124,14 +129,15 @@ const SIGNAL_DEFINITIONS: SignalDefinition[] = [
     label: "Copropriété",
     priority: "medium",
     patterns: [
-      /\bcopropriete\b/i,
-      /\bcopropriété\b/i,
-      /\breglement de copro\b/i,
-      /\brèglement de copro\b/i,
-      /\bcharges\b/i,
-      /\bsyndic\b/i,
-      /\btantieme(?:s)?\b/i,
-      /\bassembl[ée]e generale\b/i,
+      affirmed(new RegExp(`\\bcopropriete\\b${NONE_DECLARED}`)),
+      /\breglement de copro\b/,
+      // Les charges d'un loyer et le cahier des charges ne sont pas celles d'une copropriété.
+      affirmed(
+        /(?<!\b(?:cahiers? des|libres? de(?: toutes)?) )\bcharges\b(?! (?:comprises?|incluses?|recuperables|locatives)\b)/,
+      ),
+      /\bsyndic\b/,
+      /\btantiemes?\b/,
+      /\bassemblee generale\b/,
     ],
     action: "Relire règlement, charges, travaux votés, tantièmes et impayés éventuels.",
   },

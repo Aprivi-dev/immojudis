@@ -1,4 +1,8 @@
-import { readableDocumentLabel } from "@/lib/document-file-name";
+import {
+  isDocumentOfKind,
+  readableDocumentLabel,
+  type DocumentKind,
+} from "@/lib/document-file-name";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { occupancyLabel, propertyTypeLabel } from "@/lib/format/property-labels";
@@ -501,7 +505,7 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     priority: 5,
     readValue: (sale) => documentsForKind(sale, "conditions"),
     formatValue: formatDocuments,
-    documentMatcher: (document) => documentMatchesKind(document, "conditions"),
+    documentMatcher: (document) => isDocumentOfKind(document, "conditions"),
   },
   {
     id: "pv_description",
@@ -511,7 +515,7 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     importance: "high",
     readValue: (sale) => documentsForKind(sale, "pv"),
     formatValue: formatDocuments,
-    documentMatcher: (document) => documentMatchesKind(document, "pv"),
+    documentMatcher: (document) => isDocumentOfKind(document, "pv"),
   },
   {
     id: "diagnostics_documents",
@@ -521,7 +525,7 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     importance: "high",
     readValue: (sale) => documentsForKind(sale, "diagnostics"),
     formatValue: formatDocuments,
-    documentMatcher: (document) => documentMatchesKind(document, "diagnostics"),
+    documentMatcher: (document) => isDocumentOfKind(document, "diagnostics"),
   },
 ];
 
@@ -1164,21 +1168,9 @@ function formatSaleDate(value: unknown, timeZone: string | undefined): string | 
 
 function documentsForKind(
   sale: AuctionSale,
-  kind: "conditions" | "pv" | "diagnostics",
+  kind: DocumentKind,
 ): ReturnType<typeof collectSaleDocuments> {
-  return collectSaleDocuments(sale).filter((document) => documentMatchesKind(document, kind));
-}
-
-function documentMatchesKind(
-  document: ReturnType<typeof collectSaleDocuments>[number],
-  kind: "conditions" | "pv" | "diagnostics",
-): boolean {
-  const haystack = normalize(
-    `${document.label ?? ""} ${document.name ?? ""} ${document.type ?? ""}`,
-  );
-  if (kind === "conditions") return /cahier|condition|ccv/.test(haystack);
-  if (kind === "pv") return /\bpv\b|descriptif/.test(haystack);
-  return /diagnostic|dpe|ges|energie|énergie/.test(haystack);
+  return collectSaleDocuments(sale).filter((document) => isDocumentOfKind(document, kind));
 }
 
 function formatBoolean(value: unknown): string | null {

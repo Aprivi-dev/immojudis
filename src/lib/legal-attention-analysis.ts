@@ -3,6 +3,7 @@ import type { CadastralAnalysis } from "@/lib/cadastre-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
+import { isDocumentOfKind, type DocumentKind } from "@/lib/document-file-name";
 import { counted } from "@/lib/format/counted";
 import { occupancyDetail } from "@/lib/occupancy-status";
 import { redactDocumentLabel } from "@/lib/personal-data-filter";
@@ -75,7 +76,7 @@ export function buildLegalAttentionAnalysis({
 
 function documentControlItems(documents: SaleDocumentRich[]): LegalAttentionItem[] {
   const items: LegalAttentionItem[] = [];
-  const hasConditions = hasDocument(documents, /cahier|conditions/i);
+  const hasConditions = hasKind(documents, "conditions");
   const hasProcedure = hasDocument(documents, /procedure|saisie|commandement|jugement/i);
 
   if (!hasConditions) {
@@ -229,7 +230,7 @@ function diagnosticsItems({
   hasDiagnostics: boolean;
 }): LegalAttentionItem[] {
   if (hasDiagnostics) return [];
-  const hasDiagnosticDocument = hasDocument(documents, /diagnostic|dpe|amiante|plomb|termite/i);
+  const hasDiagnosticDocument = hasKind(documents, "diagnostics");
   return [
     {
       key: "diagnostics_missing",
@@ -302,10 +303,8 @@ function buildMissingDocuments({
   hasDiagnostics: boolean;
 }): string[] {
   const missing: string[] = [];
-  if (!hasDocument(documents, /cahier|conditions/i)) missing.push("Cahier des conditions");
-  if (!hasDocument(documents, /pv|descriptif|commissaire|huissier/i)) {
-    missing.push("PV descriptif ou constat");
-  }
+  if (!hasKind(documents, "conditions")) missing.push("Cahier des conditions");
+  if (!hasKind(documents, "pv")) missing.push("PV descriptif ou constat");
   if (!hasDiagnostics) missing.push("Diagnostics techniques");
   if (!cadastralAnalysis.available) missing.push("Plan ou référence cadastrale");
   return missing;
@@ -359,6 +358,10 @@ function confidenceLabel({
   if (items.some((item) => item.priority === "high")) return "Points bloquants à arbitrer";
   if (items.length) return "Revue opérationnelle à compléter";
   return "Aucun point structuré détecté";
+}
+
+function hasKind(documents: SaleDocumentRich[], kind: DocumentKind): boolean {
+  return documents.some((document) => isDocumentOfKind(document, kind));
 }
 
 function hasDocument(documents: SaleDocumentRich[], pattern: RegExp): boolean {

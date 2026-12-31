@@ -111,3 +111,34 @@ describe("readable source evidence for completeness", () => {
     ).toBe(true);
   });
 });
+
+describe("pièces comptées dans la complétude", () => {
+  const known = (label: string) => {
+    const { fields } = getListingCompleteness(
+      listing({
+        documents_rich: [
+          {
+            url: "https://source.example/piece.pdf",
+            label,
+            type: "pdf",
+            extraction_status: "extracted",
+          },
+        ],
+      }),
+    );
+    return ["conditions_sale", "pv_description", "diagnostics_documents"].filter(
+      (id) => fields.find((field) => field.id === id)?.state === "observed",
+    );
+  };
+
+  it.each([
+    ["Conditions de visite", []],
+    ["Relevé des charges", []],
+    ["Procès-verbal d'assemblée générale", []],
+    ["Cahier des charges", ["conditions_sale"]],
+    ["Procès-verbal", ["pv_description"]],
+    ["DPE", ["diagnostics_documents"]],
+  ])("%s", (label, expected) => {
+    expect(known(label)).toEqual(expected);
+  });
+});
