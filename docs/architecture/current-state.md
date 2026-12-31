@@ -63,7 +63,7 @@ Le schéma complet est construit par les migrations `supabase/migrations`. Les g
 ### Enrichissement et valorisation
 
 - `dvf_import_batches`, `dvf_transactions` et `dvf_market_statistics` fournissent les comparables de marché.
-- `auction_cadastre_parcels`, `auction_dpe_diagnostics` et `auction_urban_planning_signals` enrichissent les annonces.
+- `auction_cadastre_parcels`, `auction_sale_dpe` et `auction_urban_planning_signals` enrichissent les annonces.
 - `valuation_model_versions`, `valuation_estimates` et `auction_sale_market_estimates` versionnent l’estimation de marché. Ils peuvent alimenter un snapshot, mais ne remplacent ni `model_versions` ni `auction_predictions` d’Outcome Graph.
 - `auction_features`, `auction_surfaces`, `auction_risks`, `auction_risk_occurrences`, `auction_score_factors` et `auction_scoring_versions` portent l’analyse d’investissement actuelle. Leur score n’est pas l’indice de pression concurrentielle spécifié.
 

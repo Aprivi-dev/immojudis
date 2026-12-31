@@ -54,9 +54,9 @@ reste silencieuse.
 | Rétention des données                                                                                               | Vercel Cron        | dimanche 04:15                                                                               | `/api/cron/data-retention`              | oui                                                                                          | 8 jours                       |
 | Complétude des annonces (palier de classement de /sales)                                                            | Supabase `pg_cron` | toutes les heures à :20                                                                      | `/api/cron/listing-completeness`        | oui                                                                                          | 3 h                           |
 | Complétude des annonces (filet quotidien)                                                                           | Vercel Cron        | 05:50, sans effet si `pg_cron` a réussi dans les 2 h                                         | `/api/cron/listing-completeness`        | oui (même tâche, même seuil)                                                                 | 3 h                           |
-| Risque d'inondation des ventes (règle `pepite-v2.1`)                                                                | Supabase `pg_cron` | tick à :25 de chaque heure, passage toutes les 2 h                                           | `/api/cron/sale-flood-risk`             | oui                                                                                          | 5 h                           |
+| Risque d'inondation des ventes (règle `pepite-v2.2`)                                                                | Supabase `pg_cron` | tick à :25 de chaque heure, passage toutes les 2 h                                           | `/api/cron/sale-flood-risk`             | oui                                                                                          | 5 h                           |
 | Risque d'inondation des ventes (filet quotidien)                                                                    | Vercel Cron        | 05:35, sans effet si la passe a réussi dans les 2 h                                          | `/api/cron/sale-flood-risk`             | oui (même tâche, même seuil)                                                                 | 5 h                           |
-| Pépites des ventes (règle `pepite-v1.2` ou `pepite-v2.1`)                                                           | Supabase `pg_cron` | toutes les heures à :35                                                                      | `/api/cron/sale-pepites`                | oui                                                                                          | 3 h                           |
+| Pépites des ventes (règle `pepite-v1.3` ou `pepite-v2.2`)                                                           | Supabase `pg_cron` | toutes les heures à :35                                                                      | `/api/cron/sale-pepites`                | oui                                                                                          | 3 h                           |
 | Pépites des ventes (filet quotidien)                                                                                | Vercel Cron        | 05:42, sans effet si `pg_cron` a réussi dans les 2 h                                         | `/api/cron/sale-pepites`                | oui (même tâche, même seuil)                                                                 | 3 h                           |
 | Rapprochement Stripe / droits (lecture seule)                                                                       | Vercel Cron        | 05:20, rattrapage 07:20, sans effet si Stripe n'est pas configuré                            | `/api/cron/billing-reconciliation`      | oui, et une seule alerte `billing.reconciliation.mismatch`, renotifiée à chaque nouvel écart | 27 h                          |
 | Contrôle du registre des pièces (alertes `fact_registry.*` ; relance planifiée de la projection, fermée par défaut) | Vercel Cron        | 05:28, sans effet tant que la migration `20261117100500` n'est pas appliquée                 | `/api/cron/fact-registry-check`         | oui                                                                                          | 27 h                          |
@@ -217,7 +217,7 @@ Si plus de 3 h séparent l'application de la migration `20261024100100` et le d�
 qui n'existe pas encore. Il suffit alors d'appeler la route une fois, avec `CRON_SECRET`
 (`Authorization: Bearer $CRON_SECRET` sur `/api/cron/listing-completeness`), pour la refermer.
 
-Le calcul des pépites (route `/api/cron/sale-pepites`, règles `pepite-v1.2` et `pepite-v2.1`, migrations
+Le calcul des pépites (route `/api/cron/sale-pepites`, règles `pepite-v1.3` et `pepite-v2.2`, migrations
 `20261104100000` et `20261104100100`) tourne chaque heure à :35, par lots de 300 ventes (variable
 `SALE_PEPITES_BATCH_LIMIT`) : une vente jamais évaluée, modifiée, dont l'estimation a été recalculée, évaluée avec
 une autre version de la règle, du moteur de plafond ou d'un régime, ou évaluée il y a plus de 24 h, est
@@ -245,10 +245,10 @@ attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis 
 
 ## Règle `pepite-v1.2` : marché local, coût énergétique, taille et copropriété (validée le 29/10/2026)
 
-La règle `pepite-v1.2` remplace `pepite-v1.1` comme règle appliquée interrupteur fermé ; `PEPITE_RULE_V2_ENABLED` ouvre
-désormais `pepite-v2.1` (= `pepite-v1.2` + le critère d'inondation de `pepite-v2`). `pepite-v1`, `pepite-v1.1` et
+La règle `pepite-v1.2` a remplacé `pepite-v1.1` comme règle appliquée interrupteur fermé, avant d'être remplacée par
+`pepite-v1.3` (ci-dessous) ; `PEPITE_RULE_V2_ENABLED` ouvrait alors `pepite-v2.1` (= `pepite-v1.2` + le critère d'inondation de `pepite-v2`). `pepite-v1`, `pepite-v1.1` et
 `pepite-v2` restent rejouables. Les seuils des tests B et C ne changent pas. Elle lit en plus le DPE
-(`auction_dpe_diagnostics`, puis l'annonce), les pièces lues (`auction_document_readings`) et l'agrégat du marché local
+(la base de l'ADEME, puis l'annonce), les pièces lues (`auction_document_readings`) et l'agrégat du marché local
 `app_private.commune_market_trends`, recalculé depuis `dvf_transactions`.
 
 **Ordre de mise en production** (aucune étape n'est automatique) :
@@ -262,14 +262,25 @@ désormais `pepite-v2.1` (= `pepite-v1.2` + le critère d'inondation de `pepite-
    Import » le recalcule à la fin de son étape d'import (`python -m src.dvf_market_trends`), et le workflow manuel « Refresh commune market trends » le recalcule seul (premier calcul compris), sans nouvelle planification.
 3. Déployer le code : la version appliquée devient `pepite-v1.2`, chaque pépite publiée est réévaluée en priorité au
    premier passage horaire et sort si elle ne remplit plus les critères (DPE F ou G, marché peu liquide ou en baisse,
-   bien de plus de 250 m² ou de plus de 1 500 000 €, copropriété en difficulté). Renseigner alors
-   `PEPITE_V1_2_EFFECTIVE_DATE` (`src/app/methode-pepites/method.ts`).
+   bien de plus de 250 m² ou de plus de 1 500 000 €, copropriété en difficulté).
 
 Sans agrégat (migration absente, commune sans vente), les critères de marché sont réussis : déployer avant l'étape 2
 n'exclut rien. Un import DVF « replace_existing » remplace la table : l'importeur construit l'index sur la table de
 chargement avant l'échange (`services/data-pipeline/src/dvf_import.py`, `STAGING_INDEX_SUFFIXES`), il survit donc au
 remplacement. Un test vérifie que tout index de `dvf_transactions` construit par le script d'index l'est aussi par
 l'importeur.
+
+## Règles `pepite-v1.3` et `pepite-v2.2` : la classe de DPE de la vente d'abord
+
+`pepite-v1.3` est `pepite-v1.2` avec un autre ordre pour la classe de DPE : l'annonce, sinon les pièces de la vente
+(classe extraite ou lecture des pièces, si elles concordent), sinon, pour une maison seulement, le diagnostic de l'ADEME
+rapproché avec une confiance d'au moins 0,8. Le diagnostic rapproché d'un appartement n'est jamais lu.
+`pepite-v2.2` est la même chose à partir de `pepite-v2.1` : c'est la version qu'ouvre `PEPITE_RULE_V2_ENABLED`. Les
+versions précédentes restent rejouables à l'identique.
+
+Mise en production : appliquer `20270105002100` et `20270105002101`, puis déployer. Le changement de version lève le gel
+des 7 derniers jours : chaque vente en ligne est réévaluée aux passages suivants, pépites publiées d'abord. Renseigner
+alors `PEPITE_V1_3_EFFECTIVE_DATE` (`src/app/methode-pepites/method.ts`).
 
 ## Règle `pepite-v2` : risque d'inondation, mise en production en deux temps
 
@@ -608,6 +619,21 @@ autres, `failed` dans le compte rendu). Le passage ne tourne pas quand la file d
 coordonnées, les drapeaux de position et les clés `geo_precision`, `geocode` et `commune` de `raw_payload`. Son code
 de sortie est noté dans `auction_runs.summary` (`address_positions_exit_code`) ; `ADDRESS_POSITIONS_ENABLED=false`
 le suspend.
+
+La recherche du DPE des ventes à venir dans la base publique de l'ADEME (`src.dpe`) suit le même chemin, sans
+planification nouvelle. Elle est **éteinte par défaut** : la variable de dépôt `DPE_ENRICH_ENABLED=true` l'allume, toute
+autre valeur l'arrête sans commit. Un passage lit au plus 10 ventes à l'adresse précise (l'audience la plus proche
+d'abord), avec 2 secondes entre deux appels, en une minute environ ; au plus 17 passages par jour, donc 187 appels au plus (170 ventes, et
+un contrôle du jeu de données par passage). Une vente est relue quand son adresse, sa surface ou son type change, sinon après 90 jours (diagnostic retenu) ou 14 jours (rien de sûr). Une panne est retentée
+après 6 heures ; un 429 suspend tous les appels pendant le délai demandé (entre une heure et un jour, dans
+`app_private.dpe_search_pause`) ; un jeu déplacé, modifié, figé depuis plus de 30 jours ou qui ignore le filtre de distance
+arrête le passage sans rien écrire. Il ne prend pas le verrou des écritures du
+catalogue. Son code de sortie est noté dans `auction_runs.summary` (`dpe_search_exit_code`).
+
+Éteindre la recherche ne masque pas les diagnostics déjà retenus : ils disparaissent seuls après 120 jours sans recherche
+aboutie. Pour les masquer tout de suite, sans redéploiement, en une commande à faire exécuter par le propriétaire :
+`update public.auction_sale_dpe set rule_version = 'masque', next_check_at = now();`. La vue ne rend plus rien ; chaque
+vente retrouve une ligne de la version en cours à sa prochaine recherche.
 
 ## Workflows GitHub Actions
 

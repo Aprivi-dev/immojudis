@@ -54,10 +54,10 @@ import { byEvaluationDate, MAX_REPORTED_ERRORS, recordBatchFailure } from "@/lib
  * `computeSaleCeiling`), lu avec le rôle de service sur `v_auction_sales_app`, puis la règle
  * de la version appliquée (`pepite-policy.ts`) et sa stabilité.
  *
- * Règle appliquée : `pepite-v1.2` tant que l'interrupteur serveur `PEPITE_RULE_V2_ENABLED` est fermé (défaut : le
- * traitement ne lit alors pas la table d'inondation) ; `pepite-v2.1` quand il est ouvert : le verdict d'inondation
+ * Règle appliquée : `pepite-v1.3` tant que l'interrupteur serveur `PEPITE_RULE_V2_ENABLED` est fermé (défaut : le
+ * traitement ne lit alors pas la table d'inondation) ; `pepite-v2.2` quand il est ouvert : le verdict d'inondation
  * de chaque vente est lu dans la table privée alimentée par `/api/cron/sale-flood-risk` (jamais un appel réseau
- * ici). Voir `pepite-rule-switch.server.ts`. Les versions v1.2 et v2.1 lisent en plus, par lot de ventes, le DPE, les pièces
+ * ici). Voir `pepite-rule-switch.server.ts`. Les versions v1.2 et suivantes lisent en plus, par lot de ventes, le DPE, les pièces
  * lues, l'agrégat de marché de la commune et le loyer de référence des badges (`pepite-context.server.ts`).
  *
  * Mode (`app_private.sale_pepite_settings`) : `off`, la passe ne fait rien ; `shadow`, les résultats sont
@@ -680,9 +680,10 @@ async function activeModelIds(estimates: readonly EstimateRow[]): Promise<Set<st
   return new Set((data ?? []).map((row) => row.id));
 }
 
-// `dpe_listing_class` : la classe DPE publiée par l'annonce (règle pepite-v1.2 et suivantes, repli du DPE de l'ADEME).
+// `dpe_listing_class` et `dpe_pieces_class` : la classe DPE publiée par l'annonce, et celle extraite d'une pièce (règle
+// pepite-v1.2 et suivantes ; l'ordre est dans `pepite-energy.ts`).
 const AUCTION_SALE_SELECT =
-  `${SALE_INPUT_SELECT},score_status:raw_payload->>score_status,dpe_listing_class:raw_payload->source_energy_diagnostics->>dpe_class` as const;
+  `${SALE_INPUT_SELECT},score_status:raw_payload->>score_status,dpe_listing_class:raw_payload->source_energy_diagnostics->>dpe_class,dpe_pieces_class:raw_payload->pdf_energy_diagnostics->>dpe_class` as const;
 
 type SalePepitesBatchOptions = {
   limit?: number;
@@ -850,6 +851,9 @@ async function runPass({
           sales,
           listingDpeClass: new Map(
             (inputsRead.data ?? []).map((row) => [row.id, row.dpe_listing_class]),
+          ),
+          extractedDpeClass: new Map(
+            (inputsRead.data ?? []).map((row) => [row.id, row.dpe_pieces_class]),
           ),
           rentLookup,
         });

@@ -17,8 +17,10 @@ import {
   PEPITE_RULE_CAPABILITIES,
   PEPITE_V1_1_RULE_VERSION,
   PEPITE_V1_2_RULE_VERSION,
+  PEPITE_V1_3_RULE_VERSION,
   PEPITE_V1_RULE_VERSION,
   PEPITE_V2_1_RULE_VERSION,
+  PEPITE_V2_2_RULE_VERSION,
   PEPITE_V2_RULE_VERSION,
   applyPepiteStability,
   energyRenovationCostEur,
@@ -109,18 +111,22 @@ const evaluate = (input: PepiteInput, version: PepiteRuleVersion = PEPITE_V1_2_R
   evaluatePepite(input, version);
 
 describe("versions et table de capacités", () => {
-  it("nomme les cinq versions", () => {
+  it("nomme les sept versions", () => {
     expect(PEPITE_V1_RULE_VERSION).toBe("pepite-v1");
     expect(PEPITE_V1_1_RULE_VERSION).toBe("pepite-v1.1");
     expect(PEPITE_V2_RULE_VERSION).toBe("pepite-v2");
     expect(PEPITE_V1_2_RULE_VERSION).toBe("pepite-v1.2");
     expect(PEPITE_V2_1_RULE_VERSION).toBe("pepite-v2.1");
+    expect(PEPITE_V1_3_RULE_VERSION).toBe("pepite-v1.3");
+    expect(PEPITE_V2_2_RULE_VERSION).toBe("pepite-v2.2");
     expect(Object.keys(PEPITE_RULE_CAPABILITIES).sort()).toEqual([
       "pepite-v1",
       "pepite-v1.1",
       "pepite-v1.2",
+      "pepite-v1.3",
       "pepite-v2",
       "pepite-v2.1",
+      "pepite-v2.2",
     ]);
   });
 
@@ -130,8 +136,15 @@ describe("versions et table de capacités", () => {
       localMarket: false,
       sizeValueCap: false,
       coproDistress: false,
+      saleDpeFirst: false,
     };
-    const all = { energyCost: true, localMarket: true, sizeValueCap: true, coproDistress: true };
+    const all = {
+      energyCost: true,
+      localMarket: true,
+      sizeValueCap: true,
+      coproDistress: true,
+      saleDpeFirst: false,
+    };
     expect(pepiteRuleCapabilities("pepite-v1")).toEqual({
       corrected: false,
       flood: false,
@@ -149,6 +162,16 @@ describe("versions et table de capacités", () => {
       ...all,
     });
     expect(pepiteRuleCapabilities("pepite-v2.1")).toEqual({ corrected: true, flood: true, ...all });
+    for (const [version, before] of [
+      ["pepite-v1.3", "pepite-v1.2"],
+      ["pepite-v2.2", "pepite-v2.1"],
+    ] as const) {
+      expect(pepiteRuleCapabilities(version)).toEqual({
+        ...pepiteRuleCapabilities(before),
+        saleDpeFirst: true,
+      });
+      expect(readsPepiteV12Data(version)).toBe(true);
+    }
     expect(readsPepiteV12Data("pepite-v1")).toBe(false);
     expect(readsPepiteV12Data("pepite-v1.1")).toBe(false);
     expect(readsPepiteV12Data("pepite-v2")).toBe(false);

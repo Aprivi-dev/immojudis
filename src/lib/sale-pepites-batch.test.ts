@@ -56,6 +56,7 @@ const db = vi.hoisted(() => ({
   dpeError: null as unknown,
   readingRows: [] as Row[],
   listingDpe: new Map<string, string>(),
+  piecesDpe: new Map<string, string>(),
   marketRows: [] as Row[],
   marketError: null as unknown,
   /** Lectures de la règle v1.2 reçues par le calcul, par vente. */
@@ -132,7 +133,7 @@ vi.mock("@/lib/pepite-input", () => ({
       ...entry,
       facts: {
         ...entry.facts,
-        flood: ruleVersion === "pepite-v2" || ruleVersion === "pepite-v2.1" ? flood : null,
+        flood: ruleVersion === "pepite-v2" || ruleVersion === "pepite-v2.2" ? flood : null,
       },
     };
   },
@@ -293,10 +294,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
               score_status: null,
               property_rights_kinds: db.partialRights.has(id) ? ["undivided_share"] : null,
               dpe_listing_class: db.listingDpe.get(id) ?? null,
+              dpe_pieces_class: db.piecesDpe.get(id) ?? null,
             })),
           error: null,
         };
-      case "auction_dpe_diagnostics":
+      case "auction_sale_dpe_matches":
         if (db.dpeError) return { data: null, error: db.dpeError };
         return { data: db.dpeRows, error: null };
       case "auction_document_readings":
@@ -493,6 +495,7 @@ beforeEach(() => {
   db.dpeError = null;
   db.readingRows = [];
   db.listingDpe = new Map();
+  db.piecesDpe = new Map();
   db.marketRows = [];
   db.marketError = null;
   db.v12Args = new Map();
@@ -561,28 +564,28 @@ describe("pickPendingSales", () => {
     expect(pickPendingSales([online("a")], [old], dates, VERSIONS, NOW)).toEqual(["a"]);
   });
 
-  it("une évaluation stockée « pepite-v1.2 » (valeur littérale) n'est obsolète que si l'interrupteur v2 est ouvert", () => {
-    const evaluation = stored("a", { ruleVersion: "pepite-v1.2" });
+  it("une évaluation stockée « pepite-v1.3 » (valeur littérale) n'est obsolète que si l'interrupteur v2 est ouvert", () => {
+    const evaluation = stored("a", { ruleVersion: "pepite-v1.3" });
     const closed = currentPepiteVersions({});
     const open = currentPepiteVersions({ PEPITE_RULE_V2_ENABLED: "true" });
-    expect(closed.rule).toBe("pepite-v1.2");
-    expect(open.rule).toBe("pepite-v2.1");
-    // Interrupteur absent : la règle v1.2 reste appliquée, rien à refaire.
+    expect(closed.rule).toBe("pepite-v1.3");
+    expect(open.rule).toBe("pepite-v2.2");
+    // Interrupteur absent : la règle v1.3 reste appliquée, rien à refaire.
     expect(isObsoleteEvaluation(evaluation, closed)).toBe(false);
     expect(pickPendingSales([online("a")], [evaluation], dates, closed, NOW)).toEqual([]);
-    // Interrupteur ouvert : l'évaluation v1.2 est obsolète et la vente est réévaluée.
+    // Interrupteur ouvert : l'évaluation v1.3 est obsolète et la vente est réévaluée.
     expect(isObsoleteEvaluation(evaluation, open)).toBe(true);
     expect(pickPendingSales([online("a")], [evaluation], dates, open, NOW)).toEqual(["a"]);
-    // Et réciproquement : une évaluation « pepite-v2.1 » est obsolète une fois l'interrupteur refermé (retour arrière).
-    const v21 = stored("a", { ruleVersion: "pepite-v2.1" });
-    expect(isObsoleteEvaluation(v21, closed)).toBe(true);
-    expect(isObsoleteEvaluation(v21, open)).toBe(false);
+    // Et réciproquement : une évaluation « pepite-v2.2 » est obsolète une fois l'interrupteur refermé (retour arrière).
+    const v22 = stored("a", { ruleVersion: "pepite-v2.2" });
+    expect(isObsoleteEvaluation(v22, closed)).toBe(true);
+    expect(isObsoleteEvaluation(v22, open)).toBe(false);
   });
 
-  it("les évaluations des règles antérieures (v1.1 et v2) sont obsolètes, sous l'un comme sous l'autre interrupteur, et réévaluées pépites publiées d'abord", () => {
+  it("les évaluations des règles antérieures (v1.1, v1.2, v2 et v2.1) sont obsolètes, sous l'un comme sous l'autre interrupteur, et réévaluées pépites publiées d'abord", () => {
     const closed = currentPepiteVersions({});
     const open = currentPepiteVersions({ PEPITE_RULE_V2_ENABLED: "true" });
-    for (const ruleVersion of ["pepite-v1.1", "pepite-v2"]) {
+    for (const ruleVersion of ["pepite-v1.1", "pepite-v1.2", "pepite-v2", "pepite-v2.1"]) {
       const old = stored("old", { ruleVersion });
       const published = stored("published", { ruleVersion, isPepite: true });
       for (const versions of [closed, open]) {
@@ -931,7 +934,7 @@ describe("runSalePepitesBatch", () => {
       first_pepite_at: NOW.toISOString(),
       input_starting_price_eur: 80_000,
       input_estimate_computed_at: "2026-10-30T08:00:00.000Z",
-      rule_version: "pepite-v1.2",
+      rule_version: "pepite-v1.3",
       engine_version: CEILING_ENGINE_VERSION,
     });
     expect(rows.second.reason_codes).toEqual(
@@ -1324,15 +1327,15 @@ describe("runSalePepitesBatch : interrupteur de la règle pepite-v2", () => {
     };
   }
 
-  it("fermé (défaut) : la règle appliquée est pepite-v1.2 et la table d'inondation n'est jamais lue", async () => {
+  it("fermé (défaut) : la règle appliquée est pepite-v1.3 et la table d'inondation n'est jamais lue", async () => {
     setPositioned(["a"]);
     const result = await runSalePepitesBatch({ now: NOW });
 
-    expect(result).toMatchObject({ ruleVersion: "pepite-v1.2", evaluated: 1, floodVerdicts: null });
+    expect(result).toMatchObject({ ruleVersion: "pepite-v1.3", evaluated: 1, floodVerdicts: null });
     expect(db.touched).not.toContain("auction_sale_flood_risk");
     // La table des communes est lue par lot (code DVF du marché local), jamais en entier pour l'inondation.
-    expect(db.floodArgs.get("a")?.ruleVersion).toBe("pepite-v1.2");
-    expect(db.upserts.flat()[0]).toMatchObject({ rule_version: "pepite-v1.2" });
+    expect(db.floodArgs.get("a")?.ruleVersion).toBe("pepite-v1.3");
+    expect(db.upserts.flat()[0]).toMatchObject({ rule_version: "pepite-v1.3" });
     expect((db.upserts.flat()[0].details as Row).flood).toBeNull();
   });
 
@@ -1344,7 +1347,7 @@ describe("runSalePepitesBatch : interrupteur de la règle pepite-v2", () => {
     expect(db.floodArgs.get("a")?.flood).toMatchObject({ verdict: "unknown" });
   });
 
-  it("ouvert : la règle appliquée est pepite-v2.1, le verdict stocké est lu et gardé dans le détail", async () => {
+  it("ouvert : la règle appliquée est pepite-v2.2, le verdict stocké est lu et gardé dans le détail", async () => {
     vi.stubEnv("PEPITE_RULE_V2_ENABLED", "true");
     setPositioned(["a"]);
     db.floodRows = [floodRow("a")];
@@ -1352,12 +1355,12 @@ describe("runSalePepitesBatch : interrupteur de la règle pepite-v2", () => {
     const result = await runSalePepitesBatch({ now: NOW });
 
     expect(result).toMatchObject({
-      ruleVersion: "pepite-v2.1",
+      ruleVersion: "pepite-v2.2",
       evaluated: 1,
       floodVerdicts: { exposed: 1, high: 0, none_found: 0, no_signal: 0, unknown: 0 },
     });
     expect(db.floodArgs.get("a")).toEqual({
-      ruleVersion: "pepite-v2.1",
+      ruleVersion: "pepite-v2.2",
       flood: {
         verdict: "exposed",
         observedAt: "2026-10-20T08:00:00.000Z",
@@ -1366,7 +1369,7 @@ describe("runSalePepitesBatch : interrupteur de la règle pepite-v2", () => {
       },
     });
     const row = db.upserts.flat()[0];
-    expect(row.rule_version).toBe("pepite-v2.1");
+    expect(row.rule_version).toBe("pepite-v2.2");
     // Le détail ne garde que le verdict, deux dates et le drapeau des PPRi : ni coordonnée, ni commune.
     expect((row.details as Row).flood).toEqual({
       verdict: "exposed",
@@ -1429,13 +1432,13 @@ describe("runSalePepitesBatch : interrupteur de la règle pepite-v2", () => {
     setPositioned(["fresh", "published"]);
     db.stored = [
       storedRow("published", {
-        ruleVersion: "pepite-v2.1",
+        ruleVersion: "pepite-v2.2",
         isPepite: true,
         favorableStreak: 2,
         status: "pepite",
         evaluatedAt: EVALUATED,
       }),
-      storedRow("fresh", { ruleVersion: "pepite-v2.1", evaluatedAt: EVALUATED }),
+      storedRow("fresh", { ruleVersion: "pepite-v2.2", evaluatedAt: EVALUATED }),
     ];
     db.floodRows = [floodRow("published", { verdict_changed_at: AFTER })];
 
@@ -1498,7 +1501,7 @@ describe("n° 21 : gel à J-7, les détails de l'évaluation publiée ne sont pa
 
   it("ne garde pas les détails d'une évaluation stockée sous une autre version de la règle : réévaluée aux seuils de sortie", async () => {
     arrange(degraded());
-    db.stored = [published({ ruleVersion: "pepite-v1" })];
+    db.stored = [published({ ruleVersion: "pepite-v1.2" })];
 
     await runSalePepitesBatch({ now: NOW });
 
@@ -1839,7 +1842,7 @@ describe("n° 25 : version du modèle de valeur et moteur de l'estimation dans l
   });
 });
 
-describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", () => {
+describe("pepite-v1.3 : lectures complémentaires du lot et détails stockés", () => {
   function setV12Sale(id: string) {
     setSales([id]);
     db.fullRows.set(id, {
@@ -1892,6 +1895,7 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
   it("lit par lot le DPE de l'ADEME et de l'annonce, les pièces terminées, le code commune DVF et l'agrégat de marché", async () => {
     setV12Sale("a");
     db.listingDpe.set("a", "G");
+    db.piecesDpe.set("a", "F");
     db.dpeRows = [
       {
         source_url: "https://source.example/a",
@@ -1899,6 +1903,7 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
         dpe_class: "E",
         established_at: "2025-02-01",
         confidence: 0.92,
+        property_type: "maison",
       },
     ];
     db.readingRows = [
@@ -1952,10 +1957,10 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
 
     const result = await runSalePepitesBatch({ now: NOW });
 
-    expect(result).toMatchObject({ evaluated: 1, failed: 0, ruleVersion: "pepite-v1.2" });
+    expect(result).toMatchObject({ evaluated: 1, failed: 0, ruleVersion: "pepite-v1.3" });
     expect(db.touched).toEqual(
       expect.arrayContaining([
-        "auction_dpe_diagnostics",
+        "auction_sale_dpe_matches",
         "auction_document_readings",
         "auction_sale_communes",
         "rpc:get_commune_market_trends",
@@ -1964,12 +1969,16 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
     const read = db.v12Args.get("a") as {
       dpeDiagnostics: Array<{ dpeClass: string; confidence: number }>;
       listingDpeClass: unknown;
+      extractedDpeClass: unknown;
       readingPoints: Array<{ theme: string; title: string }> | null;
       marketAggregates: Record<string, unknown>;
       rent: unknown;
     };
-    expect(read.dpeDiagnostics).toMatchObject([{ dpeClass: "E", confidence: 0.92 }]);
+    expect(read.dpeDiagnostics).toMatchObject([
+      { dpeClass: "E", confidence: 0.92, propertyType: "maison" },
+    ]);
     expect(read.listingDpeClass).toBe("G");
+    expect(read.extractedDpeClass).toBe("F");
     expect(read.readingPoints).toMatchObject([
       { theme: "copropriete", title: "Plan de sauvegarde" },
     ]);
@@ -2012,6 +2021,7 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
     expect(db.v12Args.get("a")).toMatchObject({
       dpeDiagnostics: [],
       listingDpeClass: null,
+      extractedDpeClass: null,
       readingPoints: null,
       marketAggregates: {},
     });
@@ -2068,7 +2078,7 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
           },
         },
       }),
-      "pepite-v1.2",
+      "pepite-v1.3",
     );
     expect(evaluation.status).toBe("pepite");
     const badge = {
@@ -2106,7 +2116,7 @@ describe("pepite-v1.2 : lectures complémentaires du lot et détails stockés", 
   it("un DPE inconnu est signalé par dpeClass nul dans les détails, sans coût ajouté", () => {
     const evaluation = evaluatePepite(
       v12Input({ energy: { dpeClass: null, dpeSource: null } }),
-      "pepite-v1.2",
+      "pepite-v1.3",
     );
     const details = pepiteDetails(evaluation, facts() as never) as Row;
     expect(details).toMatchObject({

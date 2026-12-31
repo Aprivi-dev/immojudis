@@ -21,7 +21,7 @@ from src.catalogue_lock import (
 from src.config import PDF_TEXTS_DIR, SOURCE_NAMES, EncheresPubliquesAccessNotAuthorized, load_settings
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
 from src.document_reading_exclusions import unreadable_exclusions
-from src.dpe import enrich_dpe_sales
+from src.dpe import search_dpe
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
 from src.enrichment.extract_structured import (
     LLMEnrichmentDeferred,
@@ -119,7 +119,6 @@ from src.storage.supabase_client import (
     restore_persisted_pdf_progress_for_sale,
     retry_fact_claims_to_supabase,
     upsert_cadastre_parcels_to_supabase,
-    upsert_dpe_diagnostics_to_supabase,
     upsert_sales_to_supabase,
 )
 
@@ -333,14 +332,18 @@ def run_data_refresh_request(request: dict[str, object]) -> int:
             summary["cadastre_rows"] = len(cadastre_rows)
             summary["cadastre_upserted"] = upsert_cadastre_parcels_to_supabase(cadastre_rows)
         if request_kind in {"dpe", "full"}:
-            dpe_rows = enrich_dpe_sales([sale], settings=settings)
-            summary["dpe_rows"] = len(dpe_rows)
-            summary["dpe_upserted"] = upsert_dpe_diagnostics_to_supabase(dpe_rows)
+            summary["dpe"] = search_dpe(settings, source_url=source_url)
     except Exception as exc:
         LOGGER.exception("Data refresh request failed: %s", exc)
         finish_data_refresh_request_in_supabase(request_id, "failed", summary, str(exc))
         return 1
 
+    search = summary.get("dpe")
+    not_searched = search.get("skipped") or search.get("stopped") if isinstance(search, dict) else None
+    if request_kind == "dpe" and not_searched:
+        # Rien n'a été cherché : la demande n'est pas satisfaite. Pour « full », le cadastre l'a été ; le résumé dit le reste.
+        finish_data_refresh_request_in_supabase(request_id, "failed", summary, f"DPE search not done: {not_searched}")
+        return 0
     finish_data_refresh_request_in_supabase(request_id, "completed", summary)
     print(f"Completed Immojudis data refresh: {request_id}")
     return 0

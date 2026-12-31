@@ -26,7 +26,6 @@ def test_ordinary_pipeline_skips_unauthorized_ep_document_before_enrichment(monk
         "pipeline_llm_max_targets": 0,
         "pipeline_enrichment_queue_enabled": False,
         "cadastre_enrich_enabled": False,
-        "dpe_enrich_enabled": False,
         "enable_encheres_publiques_benchmark": False,
         "encheres_publiques_access_authorized": False,
     }

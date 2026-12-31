@@ -20,7 +20,7 @@ import { chunks } from "@/lib/chunks";
 
 /**
  * Lectures de la règle `pepite-v1.2` et suivantes, pour un lot de ventes (rôle de service, jamais un appel réseau
- * externe) : diagnostics de l'ADEME rapprochés de la vente (`auction_dpe_diagnostics`), lecture des pièces
+ * externe) : diagnostics de l'ADEME rapprochés de la vente (`auction_sale_dpe_matches`), lecture des pièces
  * (`auction_document_readings`), code commune (`auction_sale_communes`) et agrégat de marché de la commune
  * (`app_private.commune_market_trends`, par `public.get_commune_market_trends`). Rien d'un avocat, de la publicité
  * ni du score d'investissement.
@@ -36,11 +36,12 @@ async function readDpeDiagnostics(sourceUrls: readonly string[]) {
   const bySource = new Map<string, ReturnType<typeof pepiteDpeDiagnostic>[]>();
   for (const urls of chunks([...new Set(sourceUrls)])) {
     const { data, error } = await supabaseAdmin
-      .from("auction_dpe_diagnostics")
-      .select("source_url, diagnostic_number, dpe_class, established_at, confidence")
+      .from("auction_sale_dpe_matches")
+      .select("source_url, diagnostic_number, dpe_class, established_at, confidence, property_type")
       .in("source_url", urls);
     if (error) throw error;
     for (const row of data ?? []) {
+      if (!row.source_url) continue;
       const list = bySource.get(row.source_url) ?? [];
       list.push(pepiteDpeDiagnostic(row));
       bySource.set(row.source_url, list);
@@ -101,17 +102,20 @@ async function readMarketAggregates(inseeCodes: readonly string[]) {
 }
 
 /**
- * Les lectures de la règle v1.2 pour un lot de ventes. `listingDpeClass` : `raw_payload.source_energy_diagnostics
- * .dpe_class` de chaque vente (lu avec la ligne de `auction_sales`). `rentLookup` : références de loyer déjà
+ * Les lectures de la règle v1.2 pour un lot de ventes. `listingDpeClass` et `extractedDpeClass` : `dpe_class` de
+ * `raw_payload.source_energy_diagnostics` (annonce) et de `raw_payload.pdf_energy_diagnostics` (pièces) de chaque
+ * vente, lues avec la ligne de `auction_sales`. `rentLookup` : références de loyer déjà
  * chargées (carte ANIL) ; absentes, les badges n'ont pas de loyer.
  */
 export async function readPepiteV12Sources({
   sales,
   listingDpeClass,
+  extractedDpeClass,
   rentLookup,
 }: {
   sales: readonly AuctionSale[];
   listingDpeClass: ReadonlyMap<string, unknown>;
+  extractedDpeClass: ReadonlyMap<string, unknown>;
   rentLookup: RentLookup | null;
 }): Promise<Map<string, PepiteV12Source>> {
   const ids = sales.map((sale) => sale.id);
@@ -134,6 +138,7 @@ export async function readPepiteV12Sources({
     result.set(sale.id, {
       dpeDiagnostics: (sale.source_url ? dpeBySource.get(sale.source_url) : null) ?? [],
       listingDpeClass: listingDpeClass.get(sale.id) ?? null,
+      extractedDpeClass: extractedDpeClass.get(sale.id) ?? null,
       marketAggregates,
       readingPoints: pointsBySale.get(sale.id) ?? null,
       rent: rentLookup ? rentLookup(sale) : null,

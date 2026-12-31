@@ -231,11 +231,11 @@ def _contradicts(first: AuctionSale, second: AuctionSale) -> bool:
             return True
     if _different_occupancy(first.occupancy_status, second.occupancy_status):
         return True
-    first_text, second_text = _text(first), _text(second)
-    first_floor, second_floor = _floor(first, first_text), _floor(second, second_text)
+    first_text, second_text = sale_text(first), sale_text(second)
+    first_floor, second_floor = unit_floor(first, first_text), unit_floor(second, second_text)
     if None not in (first_floor, second_floor) and first_floor != second_floor:
         return True
-    first_places, second_places = _places(first_text), _places(second_text)
+    first_places, second_places = named_places(first_text), named_places(second_text)
     if any(
         not (first_places[name] <= second_places[name] or second_places[name] <= first_places[name])
         for name in first_places.keys() & second_places.keys()
@@ -263,17 +263,17 @@ def _different_occupancy(first: str | None, second: str | None) -> bool:
     return not (OCCUPIED in (first, second) and same_occupancy_family(first, second))
 
 
-def _text(sale: AuctionSale) -> str:
+def sale_text(sale: AuctionSale) -> str:
     parts = (sale.title, sale.address, sale.description, sale.raw_text)
     return unicodedata.normalize("NFC", "\n".join(part for part in parts if part))
 
 
-def _floor(sale: AuctionSale, text: str) -> int | str | None:
+def unit_floor(sale: AuctionSale, text: str) -> int | str | None:
     claim = select_unit_floor(unit_floor_claims(text, sale.property_type))
     return claim.value if claim else None
 
 
-def _places(text: str) -> dict[str, set[str]]:
+def named_places(text: str) -> dict[str, set[str]]:
     """Bâtiments, escaliers, portes, appartements… que le texte nomme ; une liste ne se lit qu'après un pluriel."""
     places: dict[str, set[str]] = {}
     # Le nom se lit sans accent ; la valeur, dans le texte d'origine, où « à » n'est pas « A ».

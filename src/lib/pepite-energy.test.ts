@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { DpeClass } from "@/lib/dpe";
 import { pepiteDpeDiagnostic, selectPepiteDpe, type PepiteDpeRow } from "./pepite-energy";
 
 const row = (overrides: Partial<PepiteDpeRow> = {}): PepiteDpeRow => ({
@@ -6,13 +7,24 @@ const row = (overrides: Partial<PepiteDpeRow> = {}): PepiteDpeRow => ({
   dpe_class: "F",
   established_at: "2025-03-01",
   confidence: 0.9,
+  property_type: "maison",
   ...overrides,
 });
-const select = (rows: PepiteDpeRow[], listingClass: unknown = null) =>
-  selectPepiteDpe({ diagnostics: rows.map(pepiteDpeDiagnostic), listingClass });
+const select = (
+  rows: PepiteDpeRow[],
+  listingClass: unknown = null,
+  piecesClass: DpeClass | null = null,
+  saleDpeFirst = true,
+) =>
+  selectPepiteDpe({
+    diagnostics: rows.map(pepiteDpeDiagnostic),
+    listingClass,
+    piecesClass,
+    saleDpeFirst,
+  });
 
 describe("DPE retenu pour le coût de rénovation énergétique", () => {
-  it("retient la classe de l'ADEME quand sa confiance est d'au moins 0,8", () => {
+  it("retient la classe de l'ADEME d'une maison quand sa confiance est d'au moins 0,8", () => {
     expect(select([row({ dpe_class: "G", confidence: 0.8 })])).toEqual({
       dpeClass: "G",
       dpeSource: "ademe",
@@ -23,26 +35,38 @@ describe("DPE retenu pour le coût de rénovation énergétique", () => {
     });
   });
 
-  it("préfère l'ADEME à l'annonce quand les deux sources se contredisent", () => {
-    expect(select([row({ dpe_class: "E", confidence: 0.95 })], "G")).toEqual({
+  it("ne lit jamais le diagnostic d'un appartement ou d'un logement de type inconnu", () => {
+    for (const property_type of ["appartement", "immeuble", null]) {
+      expect(select([row({ property_type, confidence: 1 })])).toEqual({
+        dpeClass: null,
+        dpeSource: null,
+      });
+    }
+  });
+
+  it("ne fait jamais passer l'ADEME devant l'annonce ou une pièce, avec ou sans diagnostic", () => {
+    for (const rows of [[], [row({ dpe_class: "E", confidence: 0.95 })]]) {
+      expect(select(rows, "G")).toEqual({ dpeClass: "G", dpeSource: "listing" });
+      expect(select(rows, null, "C")).toEqual({ dpeClass: "C", dpeSource: "documents" });
+      expect(select(rows, "D", "C")).toEqual({ dpeClass: "D", dpeSource: "listing" });
+    }
+  });
+
+  it("rejoue l'ordre de pepite-v1.2 et v2.1 : l'ADEME d'abord, puis l'annonce, jamais les pièces", () => {
+    const replay = (rows: PepiteDpeRow[], listing: unknown, pieces: DpeClass | null = null) =>
+      select(rows, listing, pieces, false);
+    expect(replay([row({ dpe_class: "E", confidence: 0.95 })], "G")).toEqual({
       dpeClass: "E",
       dpeSource: "ademe",
     });
-    expect(select([row({ dpe_class: "G", confidence: 0.85 })], "C")).toEqual({
-      dpeClass: "G",
-      dpeSource: "ademe",
-    });
-  });
-
-  it("retombe sur l'annonce quand la confiance de l'ADEME est sous 0,8", () => {
-    expect(select([row({ dpe_class: "G", confidence: 0.79 })], "D")).toEqual({
+    expect(replay([row({ property_type: "appartement", confidence: 0.8 })], "D").dpeClass).toBe(
+      "F",
+    );
+    expect(replay([row({ confidence: 0.79 })], "D", "C")).toEqual({
       dpeClass: "D",
       dpeSource: "listing",
     });
-    expect(select([row({ dpe_class: "G", confidence: 0.5 })], "F")).toEqual({
-      dpeClass: "F",
-      dpeSource: "listing",
-    });
+    expect(replay([], null, "C")).toEqual({ dpeClass: null, dpeSource: null });
   });
 
   it("ne retient jamais une classe ADEME de confiance faible quand l'annonce ne dit rien", () => {

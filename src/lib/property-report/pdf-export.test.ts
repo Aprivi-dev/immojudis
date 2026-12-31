@@ -94,6 +94,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
   };
   return { supabaseAdmin: { from, rpc: mocks.rpc } };
 });
+vi.mock("@/lib/pieces-dpe.server", () => ({ readPiecesDpeClasses: async () => new Map() }));
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: async () => undefined }));
 vi.mock("@/lib/sale-market-estimates", () => ({
   getStoredSaleMarketContext: async () =>

@@ -1,4 +1,4 @@
-// Règles « pepite » (v1 à v2.1) : ce qu'est une pépite, et comment un résultat devient publiable. Module pur :
+// Règles « pepite » (v1 à v2.2) : ce qu'est une pépite, et comment un résultat devient publiable. Module pur :
 // aucune donnée, aucun import serveur. Les seuils sont des constantes exportées, que la page
 // « Comment repérons-nous les pépites ? » (`src/app/methode-pepites/method.ts`) relit : un seuil
 // change ici ou nulle part, et toute modification crée une nouvelle version (`PepiteRuleVersion`).
@@ -39,22 +39,29 @@ import type { FloodVerdict } from "@/lib/flood-risk";
  *  - `pepite-v1.2` (validée le 29/10/2026) : `pepite-v1.1` plus le coût de rénovation énergétique dans le test C
  *    (DPE F ou G), le marché local (liquidité et tendance des prix de la commune, d'après les ventes DVF), le
  *    plafond de taille et de valeur, et la copropriété en difficulté (bloquant). Les seuils des tests B et C ne
- *    changent pas. C'est la règle APPLIQUÉE tant que l'interrupteur serveur `PEPITE_RULE_V2_ENABLED` est fermé
- *    (`pepite-rule-switch.server.ts`) ;
- *  - `pepite-v2.1` (dernière version) : `pepite-v1.2` plus le critère d'inondation de `pepite-v2`. Appliquée
- *    quand l'interrupteur est ouvert.
+ *    changent pas ;
+ *  - `pepite-v2.1` : `pepite-v1.2` plus le critère d'inondation de `pepite-v2` ;
+ *  - `pepite-v1.3` : `pepite-v1.2`, avec un autre ordre pour la classe de DPE : celle de l'annonce, sinon celle des
+ *    pièces, sinon celle de l'ADEME pour une maison seulement (`pepite-energy.ts`). C'est la règle APPLIQUÉE tant que
+ *    l'interrupteur serveur `PEPITE_RULE_V2_ENABLED` est fermé (`pepite-rule-switch.server.ts`) ;
+ *  - `pepite-v2.2` (dernière version) : `pepite-v1.3` plus le critère d'inondation. Appliquée quand l'interrupteur est
+ *    ouvert.
  */
 export const PEPITE_V1_RULE_VERSION = "pepite-v1";
 export const PEPITE_V1_1_RULE_VERSION = "pepite-v1.1";
 export const PEPITE_V2_RULE_VERSION = "pepite-v2";
 export const PEPITE_V1_2_RULE_VERSION = "pepite-v1.2";
 export const PEPITE_V2_1_RULE_VERSION = "pepite-v2.1";
+export const PEPITE_V1_3_RULE_VERSION = "pepite-v1.3";
+export const PEPITE_V2_2_RULE_VERSION = "pepite-v2.2";
 export type PepiteRuleVersion =
   | typeof PEPITE_V1_RULE_VERSION
   | typeof PEPITE_V1_1_RULE_VERSION
   | typeof PEPITE_V2_RULE_VERSION
   | typeof PEPITE_V1_2_RULE_VERSION
-  | typeof PEPITE_V2_1_RULE_VERSION;
+  | typeof PEPITE_V2_1_RULE_VERSION
+  | typeof PEPITE_V1_3_RULE_VERSION
+  | typeof PEPITE_V2_2_RULE_VERSION;
 
 /** Ce que chaque version de la règle évalue : une capacité absente, la version se comporte comme avant elle. */
 export type PepiteRuleCapabilities = {
@@ -64,6 +71,8 @@ export type PepiteRuleCapabilities = {
   flood: boolean;
   /** Coût de rénovation énergétique (DPE F ou G) ajouté au coût total du test C. */
   energyCost: boolean;
+  /** La classe de DPE de la vente (annonce, puis pièces) passe devant celle de l'ADEME, réservée aux maisons. */
+  saleDpeFirst: boolean;
   /** Marché local : `market_liquid` et `market_not_declining`. */
   localMarket: boolean;
   /** Plafond de taille et de valeur : `size_value_supported`. */
@@ -76,6 +85,7 @@ const NO_CAPABILITY: PepiteRuleCapabilities = {
   corrected: false,
   flood: false,
   energyCost: false,
+  saleDpeFirst: false,
   localMarket: false,
   sizeValueCap: false,
   coproDistress: false,
@@ -89,6 +99,8 @@ const V1_2: PepiteRuleCapabilities = {
   coproDistress: true,
 };
 
+const V1_3: PepiteRuleCapabilities = { ...V1_2, saleDpeFirst: true };
+
 /** Table de capacités par version : c'est elle, et elle seule, qui décide de ce qu'une version évalue. */
 export const PEPITE_RULE_CAPABILITIES: Readonly<
   Record<PepiteRuleVersion, Readonly<PepiteRuleCapabilities>>
@@ -98,6 +110,8 @@ export const PEPITE_RULE_CAPABILITIES: Readonly<
   "pepite-v2": { ...CORRECTED, flood: true },
   "pepite-v1.2": V1_2,
   "pepite-v2.1": { ...V1_2, flood: true },
+  "pepite-v1.3": V1_3,
+  "pepite-v2.2": { ...V1_3, flood: true },
 };
 
 export function pepiteRuleCapabilities(ruleVersion: PepiteRuleVersion): PepiteRuleCapabilities {
@@ -191,7 +205,7 @@ export const PEPITE_ENERGY_RENOVATION_EUR_PER_M2: Readonly<Record<"F" | "G", num
   F: 250,
   G: 400,
 };
-/** Confiance minimale du rapprochement ADEME (`auction_dpe_diagnostics.confidence`) pour que son DPE prime sur celui de l'annonce. */
+/** Confiance minimale du rapprochement ADEME (`auction_sale_dpe_matches.confidence`) pour que son DPE soit lu. */
 export const PEPITE_DPE_MIN_CONFIDENCE = 0.8;
 /** Marché local, liquidité : ventes DVF minimales de logements du même type dans la commune sur les 12 derniers mois disponibles. */
 export const PEPITE_MARKET_MIN_SALES_12_MONTHS = 20;
@@ -383,13 +397,12 @@ type PepiteSignals = {
 };
 
 /**
- * DPE retenu pour le coût de rénovation énergétique (pepite-v1.2) : la classe de l'ADEME quand son rapprochement a
- * une confiance d'au moins `PEPITE_DPE_MIN_CONFIDENCE`, sinon celle de l'annonce (`pepite-energy.ts`). `dpeClass`
- * nul : DPE inconnu, aucun coût ajouté, signalé dans les détails.
+ * DPE retenu pour le coût de rénovation énergétique, choisi par `selectPepiteDpe` (`pepite-energy.ts`) dans l'ordre de
+ * la version de la règle. `dpeClass` nul : DPE inconnu, aucun coût ajouté, signalé dans les détails.
  */
 export type PepiteEnergyInput = {
   dpeClass: DpeClass | null;
-  dpeSource: "ademe" | "listing" | null;
+  dpeSource: "listing" | "documents" | "ademe" | null;
 };
 
 /**
@@ -503,7 +516,7 @@ type PepiteMetrics = {
    * inconnu ou surface habitable inconnue).
    */
   dpeClass?: DpeClass | null;
-  dpeSource?: "ademe" | "listing" | null;
+  dpeSource?: "listing" | "documents" | "ademe" | null;
   energyRenovationEur?: number | null;
   /** Surface habitable lue pour le coût énergétique et le plafond de taille. */
   habitableSurfaceM2?: number | null;

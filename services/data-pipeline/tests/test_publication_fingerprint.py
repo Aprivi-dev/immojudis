@@ -219,7 +219,7 @@ def test_a_notarial_sale_is_written_once_through_every_stage(publishing_run, mon
     assert sale.title == "Appartement lumineux"
     run.canonical_sales = [sale]
     run.options = main.PipelineOptions(source="notaires", upsert=True, use_llm=False, heavy_enrichment=False)
-    run.settings = {**load_settings(), "cadastre_enrich_enabled": False, "dpe_enrich_enabled": False}
+    run.settings = {**load_settings(), "cadastre_enrich_enabled": False}
     monkeypatch.setattr(main, "autonomous_run_id", lambda: "run-1")  # collecte planifiée : aucun géocodage en ligne
     monkeypatch.setattr(main, "export_sales", lambda _sales: (None, None))
 

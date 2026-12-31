@@ -9,6 +9,10 @@ vi.mock("@/lib/plans", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/plans")>()),
   featureIncluded: () => true,
 }));
+const pieces = vi.hoisted(() => ({
+  read: vi.fn(async (_: string[]) => new Map<string, string>()),
+}));
+vi.mock("@/lib/pieces-dpe.server", () => ({ readPiecesDpeClasses: pieces.read }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 
 import {
@@ -74,6 +78,29 @@ describe("dpe explorer", () => {
     const input = dpeExplorerQuerySchema.parse({ city: "50%_\\*" });
     await getDpeExplorer({ auth, input });
     expect(cityFilter).toHaveBeenCalledWith("city", "50%_\\\\\\*");
+  });
+
+  it("donne la classe des pièces quand l'annonce est muette, sans diagnostic de l'ADEME", async () => {
+    const row = (id: string, dpe: string | null) => ({
+      id,
+      title: id,
+      source_blocks: dpe ? { dpe_class: dpe } : null,
+      documents_rich: null,
+    });
+    const query = {
+      then: (resolve: (value: unknown) => void) =>
+        resolve({ data: [row("silent", null), row("stated", "C")], error: null }),
+    };
+    const chain = { select: () => chain, order: () => chain, limit: () => query };
+    const auth = { supabase: { from: () => chain } } as unknown as SupabaseAuthContext;
+    pieces.read.mockResolvedValueOnce(new Map([["silent", "D"]]));
+
+    const explorer = await getDpeExplorer({ auth, input: dpeExplorerQuerySchema.parse({}) });
+    expect(pieces.read).toHaveBeenLastCalledWith(["silent"]);
+    expect(explorer.items.map((item) => [item.id, item.dpeClass, item.dpeSource])).toEqual([
+      ["silent", "D", "documents"],
+      ["stated", "C", "source_blocks"],
+    ]);
   });
 
   it.each([

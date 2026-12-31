@@ -154,7 +154,7 @@ export async function getDpeDiagnostics(
   if (!sourceUrl) return [];
 
   const { data, error } = await supabaseAdmin
-    .from("auction_dpe_diagnostics")
+    .from("auction_sale_dpe_matches")
     .select("*")
     .eq("source_url", sourceUrl)
     .order("confidence", { ascending: false })

@@ -25,7 +25,7 @@ import { PEPITE_METHOD_PATH } from "@/lib/pepite-copy";
 import {
   PEPITE_RULE_PARAMS,
   PEPITE_V12_RULE_PARAMS,
-  pepiteV12EffectiveClause,
+  pepiteV13EffectiveClause,
   pepiteV2EffectiveClause,
 } from "./method";
 
@@ -39,7 +39,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /**
- * Cette page décrit la règle appliquée, `pepite-v1.2` (`pepite-v2.1` quand l'interrupteur est ouvert) : seuils dans
+ * Cette page décrit la règle appliquée, `pepite-v1.3` (`pepite-v2.2` quand l'interrupteur est ouvert) : seuils dans
  * `./method.ts`, qui vient des constantes de la règle, et lissage recopié du SQL. Le repère est affiché depuis le
  * 26 octobre 2026 : ce qui est en vigueur s'écrit au présent de l'indicatif. Le conditionnel est réservé à ce qui
  * est seulement prévu (archivage des résultats des ventes notariales). La page ne dit toujours pas combien de
@@ -71,9 +71,9 @@ const NOT_MEASURED = [
 ] as const;
 
 /**
- * Règle `pepite-v2.1` (risque d'inondation) : ces textes ne s'affichent que si l'interrupteur serveur
- * `PEPITE_RULE_V2_ENABLED` est ouvert (`pepiteV2EnabledFromEnv`). Fermé, la page décrit `pepite-v1.2`, la règle
- * appliquée. `pepite-v2.1` = `pepite-v1.2` + ce contrôle. Rédaction validée par `juridique-rgpd` le 26/10/2026, tampon de
+ * Règle `pepite-v2.2` (risque d'inondation) : ces textes ne s'affichent que si l'interrupteur serveur
+ * `PEPITE_RULE_V2_ENABLED` est ouvert (`pepiteV2EnabledFromEnv`). Fermé, la page décrit `pepite-v1.3`, la règle
+ * appliquée. `pepite-v2.2` = `pepite-v1.3` + ce contrôle. Rédaction validée par `juridique-rgpd` le 26/10/2026, tampon de
  * rue, parcelles et renvoi à l'état des risques mis à jour le 28/10/2026 (n° 28, suite) : à relire à nouveau.
  */
 const NOT_LIST_V2 = [
@@ -144,12 +144,12 @@ export default function Page() {
 
 function PageContent() {
   const contactEmail = publicLegalPublisher().contactEmail;
-  // Interrupteur serveur de la règle pepite-v2.1 : fermé (défaut), la page décrit pepite-v1.2, la règle appliquée.
+  // Interrupteur serveur de la règle pepite-v2.2 : fermé (défaut), la page décrit pepite-v1.3, la règle appliquée.
   const v2 = pepiteV2EnabledFromEnv();
   const sections = Object.values(SECTIONS).filter(({ id }) => v2 || !V2_SECTIONS.has(id));
-  // « pepite-v1.2 » s'écrit « 1.2 » pour le lecteur.
+  // « pepite-v1.3 » s'écrit « 1.3 » pour le lecteur.
   const version = activePepiteRuleVersion().replace("pepite-v", "");
-  const effectiveClause = v2 ? pepiteV2EffectiveClause() : pepiteV12EffectiveClause();
+  const effectiveClause = v2 ? pepiteV2EffectiveClause() : pepiteV13EffectiveClause();
   const v12 = PEPITE_V12_RULE_PARAMS;
   const notList = v2 ? [...NOT_LIST, ...NOT_LIST_V2] : [...NOT_LIST];
   const guardrails = v2 ? [...GUARDRAILS, GUARDRAIL_FLOOD_V2] : [...GUARDRAILS];
@@ -227,6 +227,14 @@ function PageContent() {
             Le repère est affiché depuis le 26 octobre 2026. Une modification des critères ou des
             seuils donne lieu à une nouvelle version de la règle. Version appliquée : {version}
             {effectiveClause}.
+            {v2 ? null : (
+              <>
+                {" "}
+                Par rapport à la version précédente, un seul point change : l’origine de la classe
+                énergie du bien, décrite dans{" "}
+                <a href={`#${SECTIONS.version12.id}`}>« {SECTIONS.version12.title} »</a>.
+              </>
+            )}
           </p>
           <h3>Les ventes comparables</h3>
           <p>
@@ -329,12 +337,15 @@ function PageContent() {
                 coût de rénovation énergétique estimé : {v12.energyRenovationFEurPerM2}&nbsp;€ par
                 m² habitable pour un diagnostic de performance énergétique (DPE) de classe F,{" "}
                 {v12.energyRenovationGEurPerM2}&nbsp;€ par m² pour la classe G. Les autres classes
-                n’ajoutent aucun coût. La classe retenue est celle du diagnostic de l’ADEME
-                rapproché du bien, quand ce rapprochement est assez fiable (confiance d’au moins{" "}
-                {String(v12.dpeMinConfidence).replace(".", ",")}), sinon celle de l’annonce. Sans
-                DPE connu, aucun coût n’est ajouté, et le calcul le signale. Ce coût est forfaitaire
-                : il ne remplace ni un audit énergétique ni un devis, et il n’entre pas dans
-                l’enchère plafond estimée.
+                n’ajoutent aucun coût. La classe retenue est celle de l’annonce, sinon celle que
+                donnent les pièces de la vente lues par Immojudis quand elles concordent, sinon,
+                pour une maison seulement, celle du diagnostic de la base publique de l’ADEME établi
+                à la même adresse, quand ce rapprochement est assez fiable (confiance d’au moins{" "}
+                {String(v12.dpeMinConfidence).replace(".", ",")}). Pour un appartement, cette base
+                n’est pas utilisée : le diagnostic peut être celui d’un voisin. Sans DPE connu,
+                aucun coût n’est ajouté, et le calcul le signale. Ce coût est forfaitaire : il ne
+                remplace ni un audit énergétique ni un devis, et il n’entre pas dans l’enchère
+                plafond estimée.
               </li>
               <li>
                 <strong>Marché local actif.</strong> La commune compte au moins {v12.marketMinSales}{" "}

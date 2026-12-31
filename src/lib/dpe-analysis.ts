@@ -1,4 +1,5 @@
 import {
+  ademeGapNotice,
   extractDpe,
   dpeClassFromText,
   type DpeClass,
@@ -59,11 +60,14 @@ const DPE_CONTEXT =
 export function buildDpeAnalysis(
   sale: AuctionSale,
   diagnostics: StructuredDpeDiagnostic[] = [],
+  piecesClass: DpeClass | null = null,
 ): DpeAnalysis {
-  const extracted = extractDpe(sale, diagnostics);
   const candidates = collectTextCandidates(sale);
-  const evidence = collectEvidence({ extracted, candidates });
   const riskClass = dpeClassFromText(candidates.map((candidate) => candidate.text).join("\n"));
+  const withAdeme = extractDpe(sale, diagnostics, piecesClass);
+  // Une classe écrite dans le dossier passe, elle aussi, devant celle rapprochée de la base ADEME.
+  const extracted = riskClass && withAdeme.source === "ademe" ? extractDpe(sale) : withAdeme;
+  const evidence = collectEvidence({ extracted, candidates });
   const dpeClass = extracted.class ?? riskClass;
   const source = extracted.source ?? (riskClass ? "risk_evidence" : null);
   const status = resolveStatus({ dpeClass, extractedSource: extracted.source, evidence });
@@ -78,7 +82,10 @@ export function buildDpeAnalysis(
     source,
     status,
     diagnostic: extracted.diagnostic,
-    notice: extracted.notice,
+    notice:
+      riskClass && withAdeme.source === "ademe"
+        ? ademeGapNotice("text", riskClass, withAdeme.class)
+        : extracted.notice,
     confidence: confidenceForStatus({ status, source, dpeClass }),
     confidenceLabel: confidenceLabel({ status, source, dpeClass }),
     impactLevel,

@@ -11,7 +11,7 @@ import { PEPITE_METHOD_PATH } from "@/lib/pepite-copy";
 import {
   PEPITE_RULE_PARAMS,
   PEPITE_V12_RULE_PARAMS,
-  pepiteV12EffectiveClause,
+  pepiteV13EffectiveClause,
   pepiteV2EffectiveClause,
 } from "./method";
 import Page, { metadata } from "./page";
@@ -150,15 +150,17 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     );
   });
 
-  it("donne les seuils de pepite-v1.2 à partir des constantes de la règle", () => {
+  it("donne les seuils de pepite-v1.3 à partir des constantes de la règle", () => {
     render(<Page />);
     const text = sectionText("Les critères et les seuils");
-    // Interrupteur fermé (défaut) : la page décrit la règle appliquée, pepite-v1.2.
+    // Interrupteur fermé (défaut) : la page décrit la règle appliquée, pepite-v1.3.
     expect(policy.PEPITE_V1_RULE_VERSION).toBe("pepite-v1");
     expect(policy.PEPITE_V1_1_RULE_VERSION).toBe("pepite-v1.1");
     expect(policy.PEPITE_V1_2_RULE_VERSION).toBe("pepite-v1.2");
-    expect(policy.PEPITE_V2_1_RULE_VERSION).toBe("pepite-v2.1");
-    expect(text).toContain("Version appliquée : 1.2.");
+    expect(policy.PEPITE_V1_3_RULE_VERSION).toBe("pepite-v1.3");
+    expect(text).toContain(
+      "Version appliquée : 1.3. Par rapport à la version précédente, un seul point change : l’origine de la classe énergie du bien, décrite dans « Les contrôles complémentaires ».",
+    );
     expect(text).not.toContain("indiquée sur cette page");
     expect(PEPITE_RULE_PARAMS.chanceMinPct).toBe(70);
     expect(PEPITE_RULE_PARAMS.maxCostShareCourtPct).toBe(75);
@@ -263,7 +265,10 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(text).toContain(
       "250 € par m² habitable pour un diagnostic de performance énergétique (DPE) de classe F, 400 € par m² pour la classe G",
     );
-    expect(text).toContain("confiance d’au moins 0,8");
+    expect(text).toContain(
+      "La classe retenue est celle de l’annonce, sinon celle que donnent les pièces de la vente lues par Immojudis quand elles concordent, sinon, pour une maison seulement, celle du diagnostic de la base publique de l’ADEME établi à la même adresse, quand ce rapprochement est assez fiable (confiance d’au moins 0,8).",
+    );
+    expect(text).toContain("Pour un appartement, cette base n’est pas utilisée");
     expect(text).toContain("Sans DPE connu, aucun coût n’est ajouté, et le calcul le signale.");
     expect(text).toContain("il n’entre pas dans l’enchère plafond estimée");
     expect(text).toContain(
@@ -283,11 +288,11 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(text).toContain("ne retirent pas à eux seuls un repère figé 7 jours avant la vente");
     expect(text).not.toMatch(/inondation|Géorisques|PPRi/);
     // Pas de date réservée tant qu'elle n'est pas renseignée.
-    expect(pepiteV12EffectiveClause(null)).toBe("");
-    expect(pepiteV12EffectiveClause("29 octobre 2026")).toBe(" (en vigueur le 29 octobre 2026)");
+    expect(pepiteV13EffectiveClause(null)).toBe("");
+    expect(pepiteV13EffectiveClause("29 octobre 2026")).toBe(" (en vigueur le 29 octobre 2026)");
   });
 
-  it("règle pepite-v2.1 fermée (défaut) : aucune trace du risque d'inondation sur la page", () => {
+  it("règle pepite-v2.2 fermée (défaut) : aucune trace du risque d'inondation sur la page", () => {
     const { container } = render(<Page />);
     const text = plain(container.textContent ?? "");
     expect(screen.queryByRole("region", { name: "Le risque d’inondation" })).toBeNull();
@@ -453,13 +458,13 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
   });
 });
 
-describe("page de méthode : règle pepite-v2.1 (interrupteur PEPITE_RULE_V2_ENABLED ouvert)", () => {
+describe("page de méthode : règle pepite-v2.2 (interrupteur PEPITE_RULE_V2_ENABLED ouvert)", () => {
   beforeEach(() => vi.stubEnv("PEPITE_RULE_V2_ENABLED", "true"));
 
   it("annonce la version pepite-v2.1 et garde les mêmes seuils que la v1", () => {
     render(<Page />);
     const text = sectionText("Les critères et les seuils");
-    expect(text).toContain("Version appliquée : 2.1.");
+    expect(text).toContain("Version appliquée : 2.2.");
     expect(text).toContain(`Au moins ${PEPITE_RULE_PARAMS.chanceMinPct} % des ventes comparables`);
   });
 

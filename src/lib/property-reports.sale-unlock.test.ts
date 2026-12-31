@@ -66,6 +66,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     }),
   },
 }));
+vi.mock("@/lib/pieces-dpe.server", () => ({ readPiecesDpeClasses: async () => new Map() }));
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: mocks.daily }));
 vi.mock("@/lib/environmental-context", () => ({ getEnvironmentalContext: mocks.environment }));
 vi.mock("@/lib/sale-market-estimates", () => ({

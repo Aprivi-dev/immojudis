@@ -165,6 +165,9 @@ jobs:
       # automatique après la file d'enrichissement). Allumé par défaut ; la variable de dépôt
       # PDF_PHOTOS_ENABLED=false l'éteint (seuls les retraits s'appliquent alors).
       PDF_PHOTOS_ENABLED: ${{ vars.PDF_PHOTOS_ENABLED || 'true' }}
+      # Recherche du DPE dans la base publique de l'ADEME (src/dpe.py, étape bornée du lanceur automatique). Éteinte
+      # par défaut ; la variable de dépôt DPE_ENRICH_ENABLED=true l'allume, une autre valeur l'arrête sans commit.
+      DPE_ENRICH_ENABLED: ${{ vars.DPE_ENRICH_ENABLED || 'false' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

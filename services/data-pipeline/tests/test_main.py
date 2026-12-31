@@ -979,66 +979,6 @@ def test_pipeline_enriches_cadastre_after_final_geocode(monkeypatch) -> None:
     ]
 
 
-def test_pipeline_enriches_dpe_after_final_geocode(monkeypatch) -> None:
-    calls: list[str] = []
-    settings = _settings()
-    settings.update(
-        {
-            "dpe_enrich_enabled": True,
-            "dpe_api_url": "https://data.ademe.test/lines",
-            "dpe_geo_radius_m": 120,
-            "dpe_max_results": 5,
-            "dpe_timeout_seconds": 12,
-        }
-    )
-
-    monkeypatch.setattr(main, "load_settings", lambda: settings)
-    monkeypatch.setattr(main, "create_run_in_supabase", lambda *args, **kwargs: "run-1")
-    monkeypatch.setattr(main, "finish_run_in_supabase", lambda *args, **kwargs: None)
-    monkeypatch.setattr(main, "fetch_enriched_content_hashes", lambda hashes, **kwargs: set())
-    monkeypatch.setattr(main, "fetch_known_sale_details", lambda: {})
-    monkeypatch.setattr(main, "scrape_avoventes_aquitaine_result", lambda known=None: ScrapeResult([_raw_sale()], []))
-    _fake_geocode.calls = calls
-    monkeypatch.setattr(sale_finalization, "geocode_sale", _fake_geocode)
-    monkeypatch.setattr(sale_finalization, "fill_tribunal", lambda sale: None)
-    monkeypatch.setattr(sale_finalization, "normalize_asset_features", lambda sale: sale)
-    monkeypatch.setattr(main, "export_sales", lambda sales: ("out.json", "out.csv"))
-    monkeypatch.setattr(main, "build_quality_report", lambda *args, **kwargs: {})
-    monkeypatch.setattr(main, "format_quality_report", lambda report: [])
-    monkeypatch.setattr(main, "mark_past_sales_in_supabase", lambda: 0)
-    monkeypatch.setattr(main, "upsert_sales_to_supabase", lambda sales: calls.append("upsert") or len(sales))
-    monkeypatch.setattr(
-        main, "upsert_observations_to_supabase", lambda sales: calls.append("observations") or len(sales)
-    )
-
-    def enrich_dpe(sales, settings):
-        calls.append("dpe_enrich")
-        assert sales[0].latitude == Decimal("44.84")
-        assert settings["dpe_enrich_enabled"] is True
-        return [{"source_url": sales[0].source_url, "diagnostic_number": "2133E0178774F"}]
-
-    monkeypatch.setattr(main, "enrich_dpe_sales", enrich_dpe)
-    monkeypatch.setattr(
-        main,
-        "upsert_dpe_diagnostics_to_supabase",
-        lambda rows: calls.append(f"dpe_upsert:{len(rows)}") or len(rows),
-    )
-
-    assert (
-        main.run_pipeline(main.PipelineOptions(source="avoventes", use_llm=False, heavy_enrichment=False, upsert=True))
-        == 0
-    )
-    assert calls == [
-        "upsert",
-        "observations",
-        "geocode",
-        "dpe_enrich",
-        "upsert",
-        "observations",
-        "dpe_upsert:1",
-    ]
-
-
 @pytest.mark.parametrize("autonomous", [False, True])
 def test_incremental_skip_only_skips_heavy_enrichment_not_publication(
     tmp_path, monkeypatch, autonomous

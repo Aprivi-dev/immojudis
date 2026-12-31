@@ -40,24 +40,20 @@ function ademe(dpeClass: DpeClass): StructuredDpeDiagnostic {
     establishedAt: "2025-05-10",
     validUntil: "2035-05-09",
     propertyType: "appartement",
-    address: "10 Rue Exemple 33000 Bordeaux",
-    city: "Bordeaux",
-    postalCode: "33000",
-    inseeCode: "33063",
-    department: "33",
     surfaceM2: 41,
     energyConsumptionKwhM2Year: 120,
     emissionsKgCo2M2Year: 12,
-    latitude: 44.8378,
-    longitude: -0.5792,
-    matchKind: "address",
     confidence: 0.95,
     sourceApi: "ADEME DPE Open Data",
   };
 }
 
 /** Ce que lisent le rapport enregistré et son PDF, après l'aller-retour JSON du stockage. */
-function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
+function report(
+  sale: AuctionSale,
+  dpeDiagnostics: StructuredDpeDiagnostic[],
+  piecesDpeClass: DpeClass | null = null,
+) {
   const plan = buildPlanEntitlements("analyse");
   const snapshot = JSON.parse(
     JSON.stringify(
@@ -67,6 +63,7 @@ function report(sale: AuctionSale, dpeDiagnostics: StructuredDpeDiagnostic[]) {
         activeComparables: { scopeLabel: "", sales: [] },
         cadastreParcels: [],
         dpeDiagnostics,
+        piecesDpeClass,
         urbanPlanningSignals: [],
         valuationBacktest: null,
         ceilingSnapshot: buildCeilingSnapshot(
@@ -124,6 +121,15 @@ describe("une seule règle DPE pour la fiche, le filtre et le rapport", () => {
     const { dpe, pdfLines } = report(sale, []);
     expect(dpe).toMatchObject({ class: "F", notice: null });
     expect(pdfLines.some((line) => line.includes("ADEME"))).toBe(false);
+  });
+
+  it("pièce : sa classe entre au rapport sans diagnostic de l’ADEME, et passe devant lui", () => {
+    const sale = saleWithListingDpe(null);
+    expect(report(sale, [], "D").dpe).toMatchObject({ class: "D", notice: null });
+    expect(report(sale, [ademe("G")], "D").dpe).toMatchObject({
+      class: "D",
+      notice: "Les pièces indiquent DPE D ; la base ADEME indique DPE G pour cette adresse.",
+    });
   });
 
   it("ADEME seule : le rapport donne la classe rapprochée par adresse, en le disant", () => {

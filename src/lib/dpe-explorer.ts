@@ -18,6 +18,7 @@ import type { SaleDocumentRich } from "@/lib/types";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 import type { SelectedRow } from "@/lib/supabase-select";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToExplorer } from "@/lib/dpe-diagnostic-row";
+import { readPiecesDpeClasses } from "@/lib/pieces-dpe.server";
 import { emptyDpeCounts } from "@/lib/dpe-counts";
 import { cityContainsPattern } from "@/lib/city-pattern";
 import { storedPostalCodes } from "@/lib/postal-codes";
@@ -138,8 +139,17 @@ export async function getDpeExplorer({
 
   const rows = await queryDpeSales({ auth, input });
   const dpeBySourceUrl = await getDpeDiagnosticsBySourceUrl(rows.map((row) => row.source_url));
+  const piecesClasses = await readPiecesDpeClasses(
+    rows.flatMap((row) => (row.id && !extractDpe(saleOfRow(row)).class ? [row.id] : [])),
+  );
   const items = rows
-    .map((row) => rowToDpeItem(row, dpeBySourceUrl.get(row.source_url ?? "") ?? []))
+    .map((row) =>
+      rowToDpeItem(
+        row,
+        dpeBySourceUrl.get(row.source_url ?? "") ?? [],
+        piecesClasses.get(row.id ?? "") ?? null,
+      ),
+    )
     .filter((item): item is DpeExplorerItem => Boolean(item))
     .filter((item) => !input.dpeClasses.length || dpeClassMatches(item.dpeClass, input.dpeClasses))
     .slice(0, input.limit);
@@ -190,7 +200,8 @@ export function buildDpeExplorerSummary(
   return {
     total: items.length,
     knownClassCount: items.filter((item) => item.dpeClass).length,
-    documentOnlyCount: items.filter((item) => item.dpeSource === "documents").length,
+    documentOnlyCount: items.filter((item) => item.dpeSource === "documents" && !item.dpeClass)
+      .length,
     mapPointCount: mapPoints.length,
     classCounts,
     sourceCounts: {
@@ -251,7 +262,7 @@ async function getDpeDiagnosticsBySourceUrl(
   if (!unique.length) return new Map();
 
   const { data, error } = await supabaseAdmin
-    .from("auction_dpe_diagnostics")
+    .from("auction_sale_dpe_matches")
     .select("*")
     .in("source_url", unique.slice(0, 1000))
     .order("confidence", { ascending: false })
@@ -273,22 +284,24 @@ async function getDpeDiagnosticsBySourceUrl(
   return bySource;
 }
 
+function saleOfRow(row: DpeSaleRow): Parameters<typeof extractDpe>[0] {
+  return {
+    source_blocks:
+      row.source_blocks && typeof row.source_blocks === "object"
+        ? (row.source_blocks as Record<string, unknown>)
+        : null,
+    documents_rich: Array.isArray(row.documents_rich)
+      ? (row.documents_rich as SaleDocumentRich[])
+      : null,
+  };
+}
+
 function rowToDpeItem(
   row: DpeSaleRow,
-  structuredDiagnostics: StructuredDpeDiagnostic[] = [],
+  structuredDiagnostics: StructuredDpeDiagnostic[],
+  piecesClass: DpeClass | null,
 ): DpeExplorerItem | null {
-  const dpe = extractDpe(
-    {
-      source_blocks:
-        row.source_blocks && typeof row.source_blocks === "object"
-          ? (row.source_blocks as Record<string, unknown>)
-          : null,
-      documents_rich: Array.isArray(row.documents_rich)
-        ? (row.documents_rich as SaleDocumentRich[])
-        : null,
-    },
-    structuredDiagnostics,
-  );
+  const dpe = extractDpe(saleOfRow(row), structuredDiagnostics, piecesClass);
 
   if (!dpe.source) return null;
 

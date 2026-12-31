@@ -1,409 +1,355 @@
+"""Recherche du DPE des ventes à venir dans la base publique de l'ADEME, à part de la collecte.
+
+Passage court du lanceur planifié (``src.autonomous_runner``), éteint tant que ``DPE_ENRICH_ENABLED`` ne vaut pas
+« true ». Il lit au plus ``MAX_SALES_PER_PASS`` ventes à l'adresse précise, l'audience la plus proche d'abord, applique
+la règle de ``src.dpe_match`` et écrit une ligne par vente dans ``public.auction_sale_dpe`` : le résultat, la date du
+prochain essai, et le seul diagnostic retenu s'il y en a un. Rien d'un diagnostic écarté n'est gardé ni journalisé.
+
+Une vente est relue quand son adresse, sa surface, son type ou son étage change (``match_input_key``), et à l'échéance de son
+dernier résultat. Une vente exclue (``src.document_reading_exclusions``) n'est jamais envoyée.
+
+Le passage s'arrête à la première panne, au premier 429 (il note alors dans ``app_private.dpe_search_pause`` le délai
+demandé, respecté par tous les passages suivants) et dès que le jeu de données n'est plus celui attendu ou n'est plus
+mis à jour : ce n'est jamais « aucun diagnostic ».
+
+Verrou : aucun. Le passage n'écrit pas dans le catalogue ; chaque vente est écrite dans sa propre transaction.
+Code de sortie : 0, ou 1 si l'ADEME ou la base est en panne, ou si le jeu a changé.
+"""
+
 from __future__ import annotations
 
+import json
 import logging
-import math
-import re
-from collections.abc import Iterable
-from dataclasses import dataclass
-from datetime import date
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import astuple, dataclass, fields
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
 
 from src.config import DEFAULT_USER_AGENT, load_settings
-from src.geocode import coordinates_are_verified
-from src.models import AuctionSale, add_quality_flag
-from src.normalize import clean_text
-from src.null_text import is_null_text
-from src.text_folding import strip_accents
+from src.document_reading_exclusions import EXCLUDED_SALE_SQL
+from src.dpe_match import (
+    MATCH_RULE_VERSION,
+    OPTIONAL_FIELDS,
+    REQUIRED_FIELDS,
+    RetainedDiagnostic,
+    date_value,
+    match_input_key,
+    match_target,
+    retained_diagnostic,
+)
+from src.models import AuctionSale
 
 LOGGER = logging.getLogger(__name__)
-SOURCE_API_NAME = "ADEME DPE Open Data"
-DPE_CLASSES = {"A", "B", "C", "D", "E", "F", "G"}
-DPE_SELECT_FIELDS = (
-    "numero_dpe",
-    "etiquette_dpe",
-    "etiquette_ges",
-    "date_etablissement_dpe",
-    "date_fin_validite_dpe",
-    "date_derniere_modification_dpe",
-    "adresse_ban",
-    "adresse_complete_brut",
-    "code_postal_ban",
-    "nom_commune_ban",
-    "code_insee_ban",
-    "code_departement_ban",
-    "score_ban",
-    "_geopoint",
-    "type_batiment",
-    "surface_habitable_logement",
-    "surface_habitable_immeuble",
-    "conso_5_usages_par_m2_ep",
-    "emission_ges_5_usages_par_m2",
+
+# Une vente = un appel, plus un appel par passage pour l'état du jeu. Au plus 17 passages par jour
+# (``autonomous_runner.EXTERNAL_PASS_MIN_INTERVAL``), donc au plus 187 appels.
+MAX_SALES_PER_PASS = 10
+PAUSE_SECONDS = 2.0
+BUDGET_SECONDS = 60.0
+READ_LIMIT = 3000
+# Le point de la vente et celui du diagnostic viennent de la BAN ou du cadastre : même immeuble, à quelques dizaines
+# de mètres près. Une réponse incomplète (plus de RESULT_LIMIT diagnostics) ne prouve pas qu'un candidat est seul.
+RADIUS_M = 60
+RESULT_LIMIT = 500
+# Plus de diagnostics que n'en compte un quartier entier : l'API n'applique plus le filtre de distance.
+IMPLAUSIBLE_TOTAL = 20_000
+
+DATASET_SLUG = "dpe03existant"
+DATASET_TITLE = "DPE Logements existants"
+# Jeu mis à jour chaque semaine. Au-delà, il est figé : un diagnostic récent y manquerait.
+DATASET_MAX_AGE = timedelta(days=30)
+
+MATCHED_RECHECK = timedelta(days=90)
+UNMATCHED_RECHECK = timedelta(days=14)
+FAILURE_RETRY = timedelta(hours=6)
+RATE_LIMIT_RETRY = timedelta(hours=1)
+RATE_LIMIT_MAX = timedelta(days=1)
+
+CANDIDATES_SQL = f"""
+select sale.id, sale.source_name, sale.source_url,
+       case when sale.property_type = 'apartment' then sale.title end as title,
+       case when sale.property_type = 'apartment' then left(sale.description, 4000) end as description,
+       sale.address, sale.city, sale.postal_code, sale.department,
+       sale.latitude, sale.longitude, sale.property_type, sale.habitable_surface_m2, sale.carrez_surface_m2,
+       sale.app_surface_m2, sale.app_surface_kind, sale.quality_flags,
+       jsonb_strip_nulls(jsonb_build_object(
+         'geo_precision', sale.raw_payload->'geo_precision',
+         'commune', sale.raw_payload->'commune',
+         'invalid_address_evidence', sale.raw_payload->'invalid_address_evidence'
+       )) as raw_payload,
+       dpe.input_key, dpe.next_check_at, dpe.diagnostic_number
+  from public.auction_sales sale
+  left join public.auction_sale_dpe dpe on dpe.sale_id = sale.id
+ where sale.status in ('upcoming', 'unknown', 'postponed')
+   and (sale.sale_date is null or sale.sale_date >= now())
+   and (sale.raw_payload->>'geo_precision' in ('address', 'parcel') or dpe.diagnostic_number is not null)
+   and (%(source_url)s::text is null or sale.source_url = %(source_url)s)
+   and not {EXCLUDED_SALE_SQL}
+ order by sale.sale_date nulls last, sale.id
+ limit %(limit)s
+"""
+SALE_COLUMNS = (
+    "id", "source_name", "source_url", "title", "description", "address", "city", "postal_code", "department",
+    "latitude", "longitude", "property_type", "habitable_surface_m2", "carrez_surface_m2", "app_surface_m2", "app_surface_kind",
+    "quality_flags", "raw_payload",
 )
+
+PAUSED_UNTIL_SQL = "select max(paused_until) from app_private.dpe_search_pause"
+WRITE_PAUSE_SQL = """
+insert into app_private.dpe_search_pause (singleton, paused_until) values (true, %s)
+on conflict (singleton) do update set paused_until = excluded.paused_until
+"""
+
+_DIAGNOSTIC_COLUMNS = (*(field.name for field in fields(RetainedDiagnostic)), "dataset_updated_on")
+_RESULT_COLUMNS = ("rule_version", "input_key", "outcome", "next_check_at", *_DIAGNOSTIC_COLUMNS)
+# Le résultat complet de la recherche remplace le précédent, diagnostic compris.
+WRITE_RESULT_SQL = f"""
+insert into public.auction_sale_dpe (sale_id, checked_at, {", ".join(_RESULT_COLUMNS)})
+values (%s, now(), {", ".join(["%s"] * len(_RESULT_COLUMNS))})
+on conflict (sale_id) do update
+   set checked_at = now(), {", ".join(f"{column} = excluded.{column}" for column in _RESULT_COLUMNS)}
+"""
+# Panne sur une vente inchangée : seul le prochain essai est consigné. Le diagnostic déjà retenu reste, et
+# ``checked_at`` aussi : la vue cesse de le rendre quand aucune recherche n'a abouti depuis longtemps.
+WRITE_FAILURE_SQL = "update public.auction_sale_dpe set outcome = %s, next_check_at = %s where sale_id = %s"
+
+
+class AdemeUnavailable(Exception):
+    """L'ADEME n'a pas donné de réponse exploitable ; ``code`` : ``rate_limited``, ``unavailable``…"""
+
+    def __init__(self, code: str, retry_after: timedelta = FAILURE_RETRY) -> None:
+        super().__init__(code)
+        self.code = code
+        self.retry_after = retry_after
+
+
+class DatasetUnusable(Exception):
+    """Le jeu a été déplacé, vidé, renommé, changé de structure, ou n'est plus mis à jour."""
 
 
 @dataclass(frozen=True)
-class DpeDiagnostic:
-    source_url: str
-    diagnostic_number: str
-    dpe_class: str | None
-    ges_class: str | None
-    established_at: str | None
-    valid_until: str | None
-    last_modified_at: str | None
-    property_type: str | None
-    address: str | None
-    city: str | None
-    postal_code: str | None
-    insee_code: str | None
-    department: str | None
-    surface_m2: float | None
-    energy_consumption_kwh_m2_year: float | None
-    emissions_kg_co2_m2_year: float | None
-    ban_score: float | None
-    latitude: float | None
-    longitude: float | None
-    match_kind: str
-    confidence: float
-    source_api_url: str
-    raw_payload: dict[str, Any]
-
-    def to_storage_row(self) -> dict[str, object]:
-        return {
-            "source_url": self.source_url,
-            "diagnostic_number": self.diagnostic_number,
-            "dpe_class": self.dpe_class,
-            "ges_class": self.ges_class,
-            "established_at": self.established_at,
-            "valid_until": self.valid_until,
-            "last_modified_at": self.last_modified_at,
-            "property_type": self.property_type,
-            "address": self.address,
-            "city": self.city,
-            "postal_code": self.postal_code,
-            "insee_code": self.insee_code,
-            "department": self.department,
-            "surface_m2": self.surface_m2,
-            "energy_consumption_kwh_m2_year": self.energy_consumption_kwh_m2_year,
-            "emissions_kg_co2_m2_year": self.emissions_kg_co2_m2_year,
-            "ban_score": self.ban_score,
-            "latitude": self.latitude,
-            "longitude": self.longitude,
-            "match_kind": self.match_kind,
-            "confidence": self.confidence,
-            "source_api": SOURCE_API_NAME,
-            "source_api_url": self.source_api_url,
-            "raw_payload": self.raw_payload,
-        }
+class Dataset:
+    updated_on: date
+    select: str
 
 
-def enrich_dpe_sales(
-    sales: Iterable[AuctionSale],
-    *,
-    settings: dict[str, object] | None = None,
-) -> list[dict[str, object]]:
-    settings = settings or load_settings()
-    if not bool(settings.get("dpe_enrich_enabled", False)):
-        return []
+@dataclass(frozen=True)
+class Candidate:
+    sale: AuctionSale
+    input_key: str
+    stored_key: str | None
+    next_check_at: datetime | None
+    has_diagnostic: bool
 
-    rows: list[dict[str, object]] = []
-    for sale in sales:
-        try:
-            rows.extend(
-                diagnostic.to_storage_row()
-                for diagnostic in fetch_dpe_diagnostics_for_sale(
-                    sale,
-                    api_url=str(settings.get("dpe_api_url") or ""),
-                    geo_radius_m=int(settings.get("dpe_geo_radius_m") or 120),
-                    max_results=int(settings.get("dpe_max_results") or 5),
-                    timeout_seconds=float(settings.get("dpe_timeout_seconds") or 12),
-                    user_agent=str(settings.get("user_agent") or DEFAULT_USER_AGENT),
-                )
-            )
-        except Exception as exc:
-            LOGGER.warning("DPE enrichment failed for %s: %s", sale.source_url, exc)
-            add_quality_flag(sale.quality_flags, "dpe_enrichment_failed")
-    return rows
+    @property
+    def changed(self) -> bool:
+        return self.input_key != self.stored_key
+
+    def is_due(self, now: datetime) -> bool:
+        return self.changed or self.next_check_at is None or self.next_check_at <= now
 
 
-def fetch_dpe_diagnostics_for_sale(
-    sale: AuctionSale,
-    *,
-    api_url: str = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines",
-    geo_radius_m: int = 120,
-    max_results: int = 5,
-    timeout_seconds: float = 12,
-    user_agent: str = DEFAULT_USER_AGENT,
-) -> list[DpeDiagnostic]:
-    if not sale.source_url:
-        return []
-    endpoint = api_url.strip() or "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines"
-    params = dpe_query_params_for_sale(sale, geo_radius_m=geo_radius_m, max_results=max_results)
-    if not params:
-        return []
+class AdemeClient:
+    """Les deux lectures de l'API Data Fair : l'état du jeu, puis les diagnostics autour d'un point."""
 
-    response = httpx.get(
-        endpoint,
-        params=params,
-        headers={"User-Agent": user_agent},
-        timeout=timeout_seconds,
-    )
-    response.raise_for_status()
-    payload = response.json()
-    return dpe_rows_from_payload(sale, payload, source_api_url=endpoint, request_params=params)
+    def __init__(
+        self, api_url: str, *, timeout_seconds: float, user_agent: str = DEFAULT_USER_AGENT,
+        get: Callable[..., Any] | None = None,
+    ) -> None:
+        self._lines_url = api_url
+        self._timeout = timeout_seconds
+        self._headers = {"User-Agent": user_agent}
+        self._get = get or httpx.get
 
+    def dataset(self, *, now: datetime) -> Dataset:
+        """Le jeu attendu, encore mis à jour ; ``DatasetUnusable`` sinon."""
+        payload = self._read(self._lines_url.removesuffix("/lines"), {})
+        if payload.get("slug") != DATASET_SLUG or not str(payload.get("title") or "").startswith(DATASET_TITLE):
+            raise DatasetUnusable("dataset_moved")
+        if not payload.get("count"):
+            raise DatasetUnusable("dataset_empty")
+        schema = payload.get("schema")
+        keys = {field.get("key") for field in schema if isinstance(field, dict)} if isinstance(schema, list) else set()
+        if not keys.issuperset(REQUIRED_FIELDS):
+            raise DatasetUnusable("dataset_changed")
+        updated_on = date_value(payload.get("dataUpdatedAt"))
+        if updated_on is None or now.date() - updated_on > DATASET_MAX_AGE:
+            raise DatasetUnusable("dataset_stale")
+        optional = [field for field in OPTIONAL_FIELDS if field in keys]
+        return Dataset(updated_on=updated_on, select=",".join([*REQUIRED_FIELDS, *optional]))
 
-def dpe_query_params_for_sale(
-    sale: AuctionSale,
-    *,
-    geo_radius_m: int,
-    max_results: int,
-) -> dict[str, object] | None:
-    params: dict[str, object] = {
-        "size": max(1, max_results),
-        "select": ",".join(DPE_SELECT_FIELDS),
-    }
-    if sale.latitude is not None and sale.longitude is not None and coordinates_are_verified(sale):
-        params["geo_distance"] = f"{float(sale.longitude)}:{float(sale.latitude)}:{max(10, geo_radius_m)}"
-        if sale.department:
-            params["code_departement_ban_eq"] = sale.department
-        return params
-
-    query = clean_text(" ".join(part for part in [sale.address, sale.postal_code, sale.city] if part))
-    if not query:
-        return None
-    params["q"] = query
-    if sale.department:
-        params["code_departement_ban_eq"] = sale.department
-    return params
-
-
-def dpe_rows_from_payload(
-    sale: AuctionSale,
-    payload: dict[str, Any],
-    *,
-    source_api_url: str,
-    request_params: dict[str, object] | None = None,
-) -> list[DpeDiagnostic]:
-    results = payload.get("results") if isinstance(payload, dict) else None
-    if not isinstance(results, list):
-        return []
-
-    rows: list[DpeDiagnostic] = []
-    seen: set[str] = set()
-    for result in results:
-        if not isinstance(result, dict):
-            continue
-        diagnostic = dpe_diagnostic_from_result(
-            sale,
-            result,
-            source_api_url=source_api_url,
-            request_params=request_params or {},
+    def diagnostics_near(self, sale: AuctionSale, dataset: Dataset) -> list[dict[str, Any]] | None:
+        """Tous les diagnostics autour de la vente ; ``None`` si la réponse est incomplète."""
+        payload = self._read(
+            self._lines_url,
+            {
+                "geo_distance": f"{float(sale.longitude)}:{float(sale.latitude)}:{RADIUS_M}",
+                "size": RESULT_LIMIT,
+                "select": dataset.select,
+            },
         )
-        if diagnostic is None or diagnostic.diagnostic_number in seen:
-            continue
-        seen.add(diagnostic.diagnostic_number)
-        rows.append(diagnostic)
-    return rows
+        results, total = payload.get("results"), payload.get("total")
+        if not isinstance(results, list) or not isinstance(total, int):
+            raise AdemeUnavailable("unreadable")
+        if total > IMPLAUSIBLE_TOTAL:
+            raise DatasetUnusable("distance_filter_ignored")
+        return [row for row in results if isinstance(row, dict)] if total <= len(results) else None
+
+    def _read(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
+        try:
+            response = self._get(url, params=params, headers=self._headers, timeout=self._timeout)
+        except httpx.HTTPError as exc:
+            raise AdemeUnavailable("unavailable") from exc
+        status = int(response.status_code)
+        if status == 429:
+            raise AdemeUnavailable("rate_limited", _retry_after(response.headers.get("Retry-After")))
+        if 300 <= status < 400 or status in (404, 410):
+            raise DatasetUnusable("dataset_moved")
+        if status != 200:
+            raise AdemeUnavailable("unavailable")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise AdemeUnavailable("unreadable") from exc
+        if not isinstance(payload, dict):
+            raise AdemeUnavailable("unreadable")
+        return payload
 
 
-def dpe_diagnostic_from_result(
-    sale: AuctionSale,
-    result: dict[str, Any],
-    *,
-    source_api_url: str,
-    request_params: dict[str, object],
-) -> DpeDiagnostic | None:
-    diagnostic_number = text_value(result.get("numero_dpe"))
-    if not diagnostic_number:
-        return None
+def _retry_after(value: str | None) -> timedelta:
+    try:
+        return min(RATE_LIMIT_MAX, max(RATE_LIMIT_RETRY, timedelta(seconds=int(value or ""))))
+    except (ValueError, OverflowError):
+        return RATE_LIMIT_RETRY
 
-    latitude, longitude = geopoint(result.get("_geopoint"))
-    match_kind = "geo_distance" if "geo_distance" in request_params else "address_query"
-    address_matches = strong_address_match(sale, result)
-    confidence = match_confidence(
-        sale,
-        result,
-        latitude=latitude,
-        longitude=longitude,
-        match_kind=match_kind,
-        address_matches=address_matches,
+
+def _candidate(row: tuple[Any, ...]) -> Candidate:
+    values = dict(zip(SALE_COLUMNS, row, strict=False))
+    sale = AuctionSale(
+        **{
+            **values,
+            "id": str(values["id"]),
+            "quality_flags": [flag for flag in values["quality_flags"] or [] if isinstance(flag, str)],
+        }
     )
-    return DpeDiagnostic(
-        source_url=sale.source_url,
-        diagnostic_number=diagnostic_number,
-        dpe_class=normalize_dpe_class(result.get("etiquette_dpe")),
-        ges_class=normalize_dpe_class(result.get("etiquette_ges")),
-        established_at=date_value(result.get("date_etablissement_dpe")),
-        valid_until=date_value(result.get("date_fin_validite_dpe")),
-        last_modified_at=date_value(result.get("date_derniere_modification_dpe")),
-        property_type=text_value(result.get("type_batiment")),
-        address=text_value(result.get("adresse_ban")) or text_value(result.get("adresse_complete_brut")),
-        city=text_value(result.get("nom_commune_ban")),
-        postal_code=text_value(result.get("code_postal_ban")),
-        insee_code=text_value(result.get("code_insee_ban")),
-        department=text_value(result.get("code_departement_ban")) or sale.department,
-        surface_m2=positive_float(result.get("surface_habitable_logement"))
-        or positive_float(result.get("surface_habitable_immeuble")),
-        energy_consumption_kwh_m2_year=positive_float(result.get("conso_5_usages_par_m2_ep")),
-        emissions_kg_co2_m2_year=positive_float(result.get("emission_ges_5_usages_par_m2")),
-        ban_score=bounded_float(result.get("score_ban"), minimum=0, maximum=1),
-        latitude=latitude,
-        longitude=longitude,
-        match_kind=match_kind,
-        confidence=confidence,
-        source_api_url=source_api_url,
-        raw_payload={
-            "request": request_params,
-            "result": result,
-            "address_match": address_matches,
-        },
+    stored_key, next_check_at, diagnostic_number = row[len(SALE_COLUMNS) :]
+    return Candidate(sale, match_input_key(sale), stored_key, next_check_at, diagnostic_number is not None)
+
+
+def _write_result(
+    connection: Any, candidate: Candidate, outcome: str, next_check_at: datetime,
+    diagnostic: RetainedDiagnostic | None = None, dataset_updated_on: date | None = None,
+) -> None:
+    values = (*astuple(diagnostic), dataset_updated_on) if diagnostic else (None,) * len(_DIAGNOSTIC_COLUMNS)
+    connection.execute(
+        WRITE_RESULT_SQL,
+        (candidate.sale.id, MATCH_RULE_VERSION, candidate.input_key, outcome, next_check_at, *values),
     )
 
 
-def match_confidence(
-    sale: AuctionSale,
-    result: dict[str, Any],
-    *,
-    latitude: float | None,
-    longitude: float | None,
-    match_kind: str,
-    address_matches: bool,
-) -> float:
-    confidence = 0.62 if match_kind == "address_query" else 0.72
-    if sale.department and text_value(result.get("code_departement_ban")) == sale.department:
-        confidence += 0.05
-    if sale.postal_code and text_value(result.get("code_postal_ban")) == sale.postal_code:
-        confidence += 0.08
-    if sale.city and same_text(sale.city, text_value(result.get("nom_commune_ban"))):
-        confidence += 0.05
-
-    ban_score = bounded_float(result.get("score_ban"), minimum=0, maximum=1)
-    if ban_score is not None:
-        confidence += min(0.08, max(0, ban_score - 0.55) / 5)
-
-    if sale.latitude is not None and sale.longitude is not None and latitude is not None and longitude is not None:
-        distance = haversine_m(float(sale.latitude), float(sale.longitude), latitude, longitude)
-        if distance <= 35:
-            confidence += 0.12
-        elif distance <= 120:
-            confidence += 0.06
-        else:
-            confidence -= 0.12
-
-    if address_matches:
-        confidence += 0.08
+def _write_failure(connection: Any, candidate: Candidate, failure: AdemeUnavailable, now: datetime) -> None:
+    next_check_at = now + failure.retry_after
+    if candidate.changed:
+        _write_result(connection, candidate, failure.code, next_check_at)
     else:
-        confidence = min(confidence, 0.69)
-
-    return round(min(0.95, max(0.35, confidence)), 2)
+        connection.execute(WRITE_FAILURE_SQL, (failure.code, next_check_at, candidate.sale.id))
 
 
-def strong_address_match(sale: AuctionSale, result: dict[str, Any]) -> bool:
-    source_address = clean_text(sale.address)
-    candidate_address = clean_text(result.get("adresse_ban")) or clean_text(result.get("adresse_complete_brut"))
-    if not source_address or not candidate_address:
-        return False
+def run_pass(
+    connection_factory: Callable[[], Any],
+    client: AdemeClient,
+    *,
+    source_url: str | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Un passage. ``source_url`` : cette vente seule, même si son dernier résultat n'est pas échu."""
+    started = clock()
+    now = now or datetime.now(UTC)
+    with connection_factory() as connection:
+        paused_until = connection.execute(PAUSED_UNTIL_SQL).fetchone()[0]
+        rows = connection.execute(CANDIDATES_SQL, {"source_url": source_url, "limit": READ_LIMIT}).fetchall()
+    counts: dict[str, Any] = {"read": len(rows), "calls": 0, "matched": 0, "unmatched": 0}
+    due = [
+        candidate for candidate in map(_candidate, rows) if source_url is not None or candidate.is_due(now)
+    ]
+    for candidate in due:
+        if candidate.has_diagnostic and candidate.changed:
+            # Retenu pour une autre adresse, une autre surface ou un autre type : il ne vaut plus, recherche faite ou non.
+            with connection_factory() as connection:
+                _write_result(connection, candidate, "sale_changed", now)
+    searchable = [candidate for candidate in due if match_target(candidate.sale) is not None]
+    counts["due"] = len(searchable)
+    if paused_until is not None and paused_until > now:
+        return {**counts, "stopped": "rate_limited"}
+    if not searchable:
+        return counts
 
-    source_number = _street_number(source_address)
-    candidate_number = _street_number(candidate_address)
-    if source_number and source_number != candidate_number:
-        return False
-
-    excluded = set(_address_tokens(sale.city or ""))
-    source_terms = _address_terms(source_address, excluded=excluded)
-    candidate_terms = _address_terms(candidate_address, excluded=excluded)
-    shared_terms = source_terms & candidate_terms
-    if source_number:
-        return bool(shared_terms)
-    return len(shared_terms) >= 2 and len(shared_terms) >= math.ceil(len(source_terms) * 0.6)
-
-
-def _street_number(value: str) -> str | None:
-    match = re.search(r"(?<!\d)(\d{1,4})(?!\d)", value)
-    return match.group(1).lstrip("0") or "0" if match else None
-
-
-def _address_terms(value: str, *, excluded: set[str]) -> set[str]:
-    ignored = {"de", "des", "du", "la", "le", "les", "a", "au", "aux", "france"}
-    return {
-        token
-        for token in _address_tokens(value)
-        if len(token) >= 3 and not token.isdigit() and token not in ignored and token not in excluded
-    }
-
-
-def _address_tokens(value: str) -> list[str]:
-    normalized = strip_accents(clean_text(value) or "").casefold()
-    return re.findall(r"[a-z0-9]+", normalized)
-
-
-def geopoint(value: object) -> tuple[float | None, float | None]:
-    text = text_value(value)
-    if not text or "," not in text:
-        return None, None
-    lat_text, lng_text = text.split(",", 1)
-    lat = bounded_float(lat_text, minimum=-90, maximum=90)
-    lng = bounded_float(lng_text, minimum=-180, maximum=180)
-    return lat, lng
-
-
-def normalize_dpe_class(value: object) -> str | None:
-    text = text_value(value)
-    if not text:
-        return None
-    normalized = text.strip().upper()[:1]
-    return normalized if normalized in DPE_CLASSES else None
-
-
-def text_value(value: object) -> str | None:
-    if value is None:
-        return None
-    text = str(value).replace("\x00", "").strip()
-    return None if is_null_text(text) else text or None
-
-
-def date_value(value: object) -> str | None:
-    text = text_value(value)
-    if not text:
-        return None
+    selected = searchable[:MAX_SALES_PER_PASS]
+    candidate = selected[0]
     try:
-        return date.fromisoformat(text[:10]).isoformat()
-    except ValueError:
-        return None
+        counts["calls"] += 1
+        dataset = client.dataset(now=now)
+        for candidate in selected:
+            sleep(PAUSE_SECONDS)
+            if clock() - started >= BUDGET_SECONDS:
+                return {**counts, "stopped": "budget"}
+            counts["calls"] += 1
+            outcome, diagnostic = _search(client, candidate.sale, dataset, today=now.date())
+            recheck = MATCHED_RECHECK if diagnostic else UNMATCHED_RECHECK
+            with connection_factory() as connection:
+                _write_result(connection, candidate, outcome, now + recheck, diagnostic, dataset.updated_on)
+            counts["matched" if diagnostic else "unmatched"] += 1
+    except DatasetUnusable as exc:
+        return {**counts, "stopped": str(exc)}
+    except AdemeUnavailable as exc:
+        with connection_factory() as connection:
+            if exc.code == "rate_limited":
+                connection.execute(WRITE_PAUSE_SQL, (now + exc.retry_after,))
+            else:
+                _write_failure(connection, candidate, exc, now)
+        return {**counts, "stopped": exc.code}
+    return counts
 
 
-def positive_float(value: object) -> float | None:
-    number = bounded_float(value, minimum=0)
-    return number if number is not None and number > 0 else None
+def _search(
+    client: AdemeClient, sale: AuctionSale, dataset: Dataset, *, today: date
+) -> tuple[str, RetainedDiagnostic | None]:
+    target = match_target(sale)
+    results = client.diagnostics_near(sale, dataset)
+    if target is None or results is None:
+        return "too_many_results", None
+    return retained_diagnostic(sale, target, results, today=today)
 
 
-def bounded_float(value: object, *, minimum: float, maximum: float | None = None) -> float | None:
-    if value in (None, ""):
-        return None
-    try:
-        number = float(str(value).replace(",", "."))
-    except ValueError:
-        return None
-    if math.isnan(number) or number < minimum:
-        return None
-    if maximum is not None and number > maximum:
-        return None
-    return number
+def search_dpe(settings: dict[str, Any], *, source_url: str | None = None) -> dict[str, Any]:
+    """Le passage avec les réglages du projet ; éteint, aucune requête ne part."""
+    if not settings.get("dpe_enrich_enabled"):
+        return {"skipped": "DPE_ENRICH_ENABLED is off"}
+    db_url = str(settings.get("supabase_db_url") or "")
+    if not db_url:
+        raise RuntimeError("SUPABASE_DB_URL is required for the DPE search")
+    from src.storage.supabase_client import connect
+
+    client = AdemeClient(
+        str(settings["dpe_api_url"]),
+        timeout_seconds=float(settings["dpe_timeout_seconds"]),
+        user_agent=str(settings.get("user_agent") or DEFAULT_USER_AGENT),
+    )
+    return run_pass(lambda: connect(db_url), client, source_url=source_url)
 
 
-def same_text(left: str, right: str | None) -> bool:
-    if not right:
-        return False
-    return clean_text(left).casefold() == clean_text(right).casefold()
+def main() -> int:
+    counts = search_dpe(load_settings())
+    print(json.dumps(counts, ensure_ascii=False))
+    return 0 if counts.get("stopped") in (None, "budget", "rate_limited") else 1
 
 
-def haversine_m(first_lat: float, first_lng: float, second_lat: float, second_lng: float) -> float:
-    radius = 6_371_000
-    phi1 = math.radians(first_lat)
-    phi2 = math.radians(second_lat)
-    delta_phi = math.radians(second_lat - first_lat)
-    delta_lambda = math.radians(second_lng - first_lng)
-    a = math.sin(delta_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
-    return radius * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
+    sys.exit(main())
