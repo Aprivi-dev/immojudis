@@ -57,10 +57,7 @@ from src.llm_requests import (
     llm_request_context,
 )
 from src.llm_task_deadline import LLMTaskDeadlineExceeded, llm_task_deadline_scope
-from src.main import (
-    PipelineOptions,
-    run_pipeline,
-)
+from src.main import PipelineOptions, run_pipeline
 from src.pdf_deadline import PdfDeadlineExceeded, PdfExtractionDeferred, PdfHostTurnBusy, pdf_deadline_scope
 from src.pdf_enrichment import PDF_FINALIZATION_MARGIN_SECONDS, enrich_sale_from_pdfs
 from src.pdf_failure_diagnostics import format_pdf_failure_diagnostics
@@ -338,9 +335,8 @@ def run_data_refresh_request(request: dict[str, object]) -> int:
         finish_data_refresh_request_in_supabase(request_id, "failed", summary, str(exc))
         return 1
 
-    search = summary.get("dpe")
-    not_searched = search.get("skipped") or search.get("stopped") if isinstance(search, dict) else None
-    if request_kind == "dpe" and not_searched:
+    search = summary["dpe"] if request_kind == "dpe" else {}
+    if not_searched := search.get("skipped") or search.get("stopped"):
         # Rien n'a été cherché : la demande n'est pas satisfaite. Pour « full », le cadastre l'a été ; le résumé dit le reste.
         finish_data_refresh_request_in_supabase(request_id, "failed", summary, f"DPE search not done: {not_searched}")
         return 0
