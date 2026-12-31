@@ -30,6 +30,7 @@ import { isRentApplicable, resolveRentReference, type RentReference } from "@/li
 import {
   acceptsEnteredBuiltSurface,
   getMarketValuationSurfaces,
+  publishedBuiltSurface,
   validEnteredSurface,
 } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -152,12 +153,11 @@ export function buildCeilingHypotheses(
   enteredSurfaceM2: number | null = null,
 ): CeilingHypotheses {
   const choices = limitCeilingChoices(userChoices);
-  const surfaces = getMarketValuationSurfaces(sale);
   // Surface lue dans les pièces par l'utilisateur (« Mon dossier ») : elle ne remplace qu'une surface
-  // que l'annonce ne publie pas (absente ou estimée), jamais une surface publiée.
+  // que l'annonce ne publie pas (absente ou estimée), jamais une surface publiée. Sans l'une ni l'autre,
+  // aucune surface : une surface provisoire ne chiffre ni la valeur, ni les travaux, ni le loyer.
   const entered = acceptsEnteredBuiltSurface(sale) ? validEnteredSurface(enteredSurfaceM2) : null;
-  const surface = entered ?? surfaces.builtSurfaceM2;
-  const surfaceEstimated = entered == null && surfaces.builtSurfaceEstimated;
+  const surface = entered ?? publishedBuiltSurface(sale);
   const apartment = propertyFamily(sale.property_type) === "apartment";
   // Un bien qui n'est pas un logement (terrain, parking, local…) n'a aucun loyer de référence.
   const reference = isRentApplicable(sale)
@@ -193,10 +193,13 @@ export function buildCeilingHypotheses(
       : null;
   const consignationPublishedEur = consignation == null ? guaranteeGapEur(guarantee) : null;
   const works = choices.works ?? { key: "aucun" as const, amount: 0 };
-  // Un scénario au m² suit la surface retenue ; un montant chiffré par l'utilisateur (« devis »), jamais.
-  const worksPerM2 = surface ? WORKS_SCENARIOS.find((item) => item.key === works.key) : undefined;
+  // Un scénario au m² suit la surface retenue. Sans elle, son montant enregistré reste, sauf s'il a pu
+  // être chiffré sur une surface provisoire. Un montant de l'utilisateur (« devis ») ne change jamais.
+  const worksPerM2 = WORKS_SCENARIOS.find((item) => item.key === works.key);
   const worksAmount =
-    surface && worksPerM2 ? estimateWorksBudget(surface, worksPerM2.key) : works.amount;
+    worksPerM2 && (surface || getMarketValuationSurfaces(sale).builtSurfaceEstimated)
+      ? estimateWorksBudget(surface, worksPerM2.key)
+      : works.amount;
   // 0 n'est pas un loyer : un champ vidé ou à 0 revient au loyer de référence, ou à « absent ».
   const manualRent = positive(choices.monthlyRent);
   const buyerFees = regime?.buyerFeesFromListing ? buyerFeesHypothesis(conditions, choices) : null;
@@ -215,7 +218,7 @@ export function buildCeilingHypotheses(
     surface,
     ...(entered != null ? { surfaceEnteredByUser: true } : {}),
     startingPrice,
-    value: valueHypothesis(estimate, surface, surfaceEstimated, choices),
+    value: valueHypothesis(estimate, surface, choices),
     works: {
       key: works.key,
       amount: Math.max(0, Math.round(worksAmount || 0)),
@@ -376,7 +379,6 @@ function buyerFeesHypothesis(
 function valueHypothesis(
   estimate: CeilingMarketEstimate | null,
   surface: number | null,
-  surfaceEstimated: boolean,
   choices: CeilingUserChoices,
 ): CeilingHypotheses["value"] {
   const manual = positive(choices.manualPricePerM2);
@@ -387,7 +389,7 @@ function valueHypothesis(
       upperAmount: null,
       reliability: "saisie",
       sampleSize: null,
-      surfaceEstimated,
+      surfaceEstimated: false,
     };
   }
   const usable = estimate?.actionable === true ? estimate : null;
@@ -402,7 +404,7 @@ function valueHypothesis(
     reliability: (usable?.qualityLabel as ValueReliability | undefined) ?? "fragile",
     sampleSize: usable?.effectiveSampleSize ?? usable?.sampleSize ?? null,
     salesCount: usable && Number.isInteger(usable.sampleSize) ? usable.sampleSize : null,
-    surfaceEstimated: surfaceEstimated || usable?.subjectSurfaceEstimated === true,
+    surfaceEstimated: usable?.subjectSurfaceEstimated === true,
   };
 }
 

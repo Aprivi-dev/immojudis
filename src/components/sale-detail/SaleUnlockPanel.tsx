@@ -11,6 +11,7 @@ import {
   UNLOCK_PANEL_TITLE_ID,
 } from "@/components/sale-detail/UnlockCallToAction";
 import { SaleUnlockPurchaseChoices } from "@/components/sale-detail/SaleUnlockPurchaseChoices";
+import { SaleSheetSummary } from "@/components/sale-detail/SaleSheetSummary";
 import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
 import { SaleUnlockQuotaReachedError, unlockSaleRequest } from "@/lib/client-api";
@@ -28,8 +29,10 @@ import {
   type SaleUnlockResult,
   type SaleUnlockStatus,
 } from "@/lib/sale-unlocks";
+import { isSparseSheet, sheetOpenedItems, type SaleSheetContents } from "@/lib/sale-sheet-contents";
 import { SALE_UNLOCK_QUOTA_MESSAGE } from "@/lib/sale-unlock-quota-message";
 import {
+  UNLOCK_CHOICE_PARTIAL_TEXT,
   UNLOCK_CHOICE_TEXT,
   UNLOCK_CONFIRMATION_TEXT,
   unlockQuotaReachedText,
@@ -53,6 +56,7 @@ import { userMessage } from "@/lib/user-messages";
  * confirmation, une seule fois, et ne s'affiche jamais à un abonné Analyse. Pas de compte à rebours
  * ni de rareté artificielle : le compte gratuit en comprend un, et on le dit.
  */
+const LAND_CEILING_TEXT = "Plafond non calculé pour un terrain.";
 /** Au-dessus du titre de la carte, dans chacun de ses états avant le déblocage. */
 const UNLOCK_EYEBROW = "Déblocage du compte gratuit";
 /** Retour du paiement de cette vente : titre et texte de la carte, selon ce que le serveur dit. */
@@ -73,6 +77,7 @@ export function SaleUnlockPanel({
     ceilingTerm: ceilingTermText(),
     statistics: true,
   },
+  contents = null,
   announce = false,
   purchaseReturn = null,
   offer,
@@ -104,6 +109,8 @@ export function SaleUnlockPanel({
      */
     ceilingGap?: UnlockCeilingGap | null;
   };
+  /** Ce que contient la fiche : rien n'est promis au-delà. `null` : inconnu. */
+  contents?: SaleSheetContents | null;
   /** The sale was unlocked a moment ago: move the focus to the result so it is announced. */
   announce?: boolean;
   /**
@@ -124,9 +131,20 @@ export function SaleUnlockPanel({
   onStatusStale: (status?: SaleUnlockStatus) => void;
   onUnlocked: (result: SaleUnlockResult) => void;
 }) {
-  const items = unlockedItemsText(opens);
   const ceilingLabel = opens.ceiling;
   const gap = ceilingLabel ? (opens.ceilingGap ?? null) : null;
+  const opened = sheetOpenedItems(contents);
+  // Un plafond qui resterait à compléter a sa propre phrase : il n'est pas dans ce qui s'ouvre.
+  const items = unlockedItemsText({ ...opens, ...opened, ceiling: gap ? null : ceilingLabel });
+  const complete = opened.pieces && opened.estimate;
+  // Sans pièce publiée, il n'y a pas de surface à y lire.
+  const surfaceToEnter = opened.pieces
+    ? "la surface lue dans les pièces"
+    : "la surface du bien, si vous la connaissez";
+  // L'avertissement d'une fiche presque vide énumère déjà ce qui s'ouvre.
+  const opensText = isSparseSheet(contents)
+    ? "L’ouverture vaut pour cette vente seulement."
+    : `Ouvre, pour cette vente seulement : ${items}.`;
   // « L’enchère plafond », « L’offre plafond » ; « Le plafond » quand les deux termes restent possibles.
   const gapSubject =
     ceilingLabel && opens.ceilingTerm
@@ -191,11 +209,13 @@ export function SaleUnlockPanel({
               data-testid="unlock-ceiling-gap"
               className="mt-2 text-base font-medium leading-relaxed text-foreground"
             >
-              {gap.refused
-                ? `Plafond non calculé : ${gap.reason}. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.`
-                : `${opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à compléter : ${gap.reason}.`}
+              {gap.land
+                ? LAND_CEILING_TEXT
+                : gap.refused
+                  ? `Plafond non calculé : ${gap.reason}. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.`
+                  : `${opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à compléter : ${gap.reason}.`}
               {gap.surface
-                ? " Saisissez dans « Mon dossier » la surface lue dans les pièces pour la calculer."
+                ? ` Saisissez dans « Mon dossier » ${surfaceToEnter} pour la calculer.`
                 : ""}
             </p>
           ) : null}
@@ -322,7 +342,9 @@ export function SaleUnlockPanel({
     const title =
       ceilingLabel && !gap
         ? "Chiffrer aussi cette vente"
-        : "Analyse complète : fermée pour cette vente";
+        : complete
+          ? "Analyse complète : fermée pour cette vente"
+          : "Analyse : fermée pour cette vente";
     return (
       <>
         {liveRegion}
@@ -334,7 +356,12 @@ export function SaleUnlockPanel({
             offer={offer}
             credits={status.credits ?? 0}
             items={items}
-            gapWarning={gap ? <CeilingGapWarning subject={gapSubject} gap={gap} /> : null}
+            contents={contents}
+            gapWarning={
+              gap ? (
+                <CeilingGapWarning subject={gapSubject} gap={gap} surfaceToEnter={surfaceToEnter} />
+              ) : null
+            }
             onConflict={refusePurchase}
             onAnnounce={setLive}
           />
@@ -356,21 +383,23 @@ export function SaleUnlockPanel({
           <>
             <p className="mt-2 font-medium">{UNLOCK_CREDIT_TEXT}</p>
             <p className="mt-2 leading-relaxed text-ink-soft">
-              Ouvre, pour cette vente seulement : {items}. Elle reste accessible tant qu’elle est en
-              ligne, dans la limite de 24 mois.
+              {opensText} Elle reste accessible tant qu’elle est en ligne, dans la limite de 24
+              mois.
             </p>
           </>
         ) : (
           <>
             <p className="mt-2 leading-relaxed text-ink-soft">
-              Ouvre, pour cette vente seulement : {items}. Elle reste accessible tant qu’elle est en
-              ligne, dans la limite de 24 mois. Compris dans le compte Découverte, sans carte
-              bancaire.
+              {opensText} Elle reste accessible tant qu’elle est en ligne, dans la limite de 24
+              mois. Compris dans le compte Découverte, sans carte bancaire.
             </p>
-            <p className="mt-2 font-medium">{UNLOCK_CHOICE_TEXT}</p>
+            <p className="mt-2 font-medium">
+              {complete ? UNLOCK_CHOICE_TEXT : UNLOCK_CHOICE_PARTIAL_TEXT}
+            </p>
             <NextSaleHint saleId={saleId} offer={offer} />
           </>
         )}
+        {contents ? <SaleSheetSummary contents={contents} items={items} /> : null}
         {step === "idle" ? (
           <Button
             variant="primary"
@@ -391,7 +420,9 @@ export function SaleUnlockPanel({
             <p className="leading-relaxed">
               {withCredit ? UNLOCK_CREDIT_CONFIRMATION_TEXT : UNLOCK_CONFIRMATION_TEXT}
             </p>
-            {gap ? <CeilingGapWarning subject={gapSubject} gap={gap} /> : null}
+            {gap ? (
+              <CeilingGapWarning subject={gapSubject} gap={gap} surfaceToEnter={surfaceToEnter} />
+            ) : null}
             {ceilingLabel ? (
               <p className="mt-2 leading-relaxed">
                 Si l’annonce ne les donne pas, les frais sont estimés : vous pourrez les corriger
@@ -498,15 +529,23 @@ function NextSaleHint({ saleId, offer }: { saleId: string; offer: SaleUnlockPurc
  * Ce que l'ouverture de la vente lui ferait, dit avant tout bouton : le plafond restera à compléter ou
  * non calculé (`unlockCeilingGap`), avec le motif. Information seulement : ni le décompte ni le prix n'en dépendent.
  */
-function CeilingGapWarning({ subject, gap }: { subject: string; gap: UnlockCeilingGap }) {
+function CeilingGapWarning({
+  subject,
+  gap,
+  surfaceToEnter,
+}: {
+  subject: string;
+  gap: UnlockCeilingGap;
+  surfaceToEnter: string;
+}) {
   return (
     <p data-testid="unlock-ceiling-gap" className="mt-2 font-semibold leading-relaxed">
-      {gap.refused
-        ? `Plafond non calculé : ${gap.reason}. Après le déblocage, vous pourrez saisir votre prix au m².`
-        : `${subject} restera à compléter : ${gap.reason}.`}
-      {gap.surface
-        ? " Vous pourrez saisir dans « Mon dossier » la surface lue dans les pièces."
-        : ""}
+      {gap.land
+        ? LAND_CEILING_TEXT
+        : gap.refused
+          ? `Plafond non calculé : ${gap.reason}. Après le déblocage, vous pourrez saisir votre prix au m².`
+          : `${subject} restera à compléter : ${gap.reason}.`}
+      {gap.surface ? ` Vous pourrez saisir dans « Mon dossier » ${surfaceToEnter}.` : ""}
     </p>
   );
 }
@@ -527,6 +566,7 @@ function ExhaustedNotice({
   offer,
   credits,
   items,
+  contents,
   gapWarning,
   onConflict,
   onAnnounce,
@@ -538,6 +578,7 @@ function ExhaustedNotice({
   credits: number;
   /** Ce que l'ouverture donne sur cette vente (`unlockedItemsText`). */
   items: string;
+  contents: SaleSheetContents | null;
   /** La mention « … restera à compléter », placée avant tout bouton ; `null` sans écart. */
   gapWarning: ReactNode;
   onConflict: (text: string) => void;
@@ -547,6 +588,10 @@ function ExhaustedNotice({
     opening === "purchase" && offer.status === "ready" && offer.purchase
       ? { ...offer, purchase: offer.purchase }
       : null;
+  const sparse = isSparseSheet(contents);
+  const opensText = sparse
+    ? "L’achat vaut pour cette vente seulement."
+    : `L’achat de cette vente ouvre, pour elle seulement : ${items}.`;
   return (
     <>
       <p className="mt-2 leading-relaxed">
@@ -558,17 +603,22 @@ function ExhaustedNotice({
           Voir la vente débloquée
         </Link>
       </p>
-      <p className="mt-2 leading-relaxed text-ink-soft">
-        {purchaseOffer
-          ? `L’achat de cette vente ouvre, pour elle seulement : ${items}. Elle reste accessible tant qu’elle est en ligne, dans la limite de 24 mois.`
-          : `Sur cette vente : ${items}.`}
-      </p>
+      {purchaseOffer || !sparse ? (
+        <p className="mt-2 leading-relaxed text-ink-soft">
+          {purchaseOffer
+            ? `${opensText} Elle reste accessible tant qu’elle est en ligne, dans la limite de 24 mois.`
+            : `Sur cette vente : ${items}.`}
+        </p>
+      ) : null}
       {gapWarning}
+      {contents && !purchaseOffer ? <SaleSheetSummary contents={contents} items={items} /> : null}
       {purchaseOffer ? (
         <SaleUnlockPurchaseChoices
           saleId={saleId}
           credits={credits}
           offer={purchaseOffer}
+          items={items}
+          contents={contents}
           onConflict={onConflict}
           onAnnounce={onAnnounce}
         />

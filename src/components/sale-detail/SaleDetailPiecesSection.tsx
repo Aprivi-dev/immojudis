@@ -10,6 +10,7 @@ import type { SaleAccessMode } from "@/lib/query-keys";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { cahierConsultationLine } from "@/lib/sale-procedure-labels";
+import { salePieceCount } from "@/lib/sale-sheet-contents";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -47,7 +48,7 @@ export function SaleDetailPiecesSection({
           ? `${documentCount} pièce${documentCount > 1 ? "s" : ""}, leur lecture et les écarts avec l’annonce`
           : locked && (sale.document_count ?? 0) > 0
             ? CLOSED_FOR_SALE_TEXT
-            : "Aucune pièce attachée à cette annonce"
+            : "Aucune pièce publiée à ce jour"
       }
     >
       {cahier ? (
@@ -77,6 +78,7 @@ export function SaleDetailPiecesSection({
           enabled={readingEnabled}
           access={access}
           userKey={userKey}
+          noPieces={salePieceCount(sale, { locked }) === 0}
         />
         <ListingGapsSection
           saleId={saleId}

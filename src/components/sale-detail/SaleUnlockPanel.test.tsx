@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { offersPathFromSale } from "@/lib/navigation";
@@ -42,6 +42,7 @@ vi.mock("@/components/OfferOpeningRequest", () => ({
 }));
 
 import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
+import type { SaleSheetContents } from "@/lib/sale-sheet-contents";
 import { SaleUnlockPanel as SaleUnlockPanelWithOffer } from "./SaleUnlockPanel";
 import { focusUnlockPanel } from "./UnlockCallToAction";
 
@@ -86,6 +87,15 @@ const status = (overrides: Partial<SaleUnlockStatus> = {}): SaleUnlockStatus => 
   remaining: 1,
   ...overrides,
 });
+const sparseContents: SaleSheetContents = {
+  surface: "missing",
+  occupancy: "missing",
+  pieceCount: 0,
+  reading: "pending",
+  estimate: "surface",
+  references: null,
+  photoCount: 0,
+};
 const result: SaleUnlockResult = {
   ...status({ unlocked: true, used: 1, remaining: 0 }),
   alreadyUnlocked: false,
@@ -1114,6 +1124,103 @@ describe("SaleUnlockPanel, achat d'une vente à l'unité (lot 3)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("fiche sans pièce ni estimation : avertie au-dessus du bouton et dans le récapitulatif, sans case de plus", () => {
+    openPurchase();
+    render(
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={spent()}
+        unlocked={false}
+        contents={sparseContents}
+        onUnlocked={vi.fn()}
+      />,
+    );
+    const warning =
+      "À ce jour, cette fiche ne contient ni pièce ni estimation. Nous ne pouvons pas dire si elles seront ajoutées. Le déblocage ouvre seulement : l’enchère plafond ou l’offre plafond, l’historique de la vente, les statistiques du tribunal, l’urbanisme et le cadastre, ainsi que le rapport PDF.";
+    expect(screen.getByTestId("sale-sheet-warning").textContent).toBe(warning);
+    expect(bodyText()).not.toMatch(/lecture des pièces|les pièces du dossier|estimation détaillée/);
+    const open = screen.getByRole("button", { name: "Ouvrir cette vente pour 19 € TTC" });
+    const list = screen.getByRole("list", { name: "Ce que contient cette fiche" });
+    expect(list.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(open);
+    const recap = screen.getByRole("group", { name: "Avant le paiement" });
+    expect(within(recap).getByTestId("sale-sheet-warning").textContent).toBe(warning);
+    expect(within(recap).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(recap).getAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it("déblocage gratuit d'une fiche presque vide : averti, sans promesse d'analyse complète", () => {
+    render(
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={status()}
+        unlocked={false}
+        contents={sparseContents}
+        opens={{
+          ceiling: "l’enchère plafond",
+          ceilingTerm: "enchère plafond",
+          statistics: true,
+          ceilingGap: { reason: "surface absente", surface: true },
+        }}
+        onUnlocked={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("sale-sheet-warning")).toBeTruthy();
+    expect(bodyText()).not.toContain("analyse complète");
+    expect(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    );
+    // Aucune pièce : pas de surface à y lire.
+    expect(screen.getByTestId("unlock-ceiling-gap").textContent).toBe(
+      "L’enchère plafond restera à compléter : surface absente. Vous pourrez saisir dans « Mon dossier » la surface du bien, si vous la connaissez.",
+    );
+  });
+
+  it("fiche presque vide dont la fiche ouverte montre des ventes de référence : elles sont citées", () => {
+    render(
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={status()}
+        unlocked={false}
+        contents={{ ...sparseContents, estimate: "approximate_location", references: "sales" }}
+        onUnlocked={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("sale-sheet-warning").textContent).toMatch(
+      /ni pièce ni estimation fiable\..*ouvre seulement : .*les ventes de référence à proximité, l’historique/,
+    );
+  });
+
+  it.each([false, true])("terrain (débloqué : %s) : pas de plafond, rien à saisir", (unlocked) => {
+    render(
+      <SaleUnlockPanel
+        saleId={saleId}
+        status={status({ unlocked })}
+        unlocked={unlocked}
+        opens={{
+          ceiling: "l’enchère plafond",
+          ceilingTerm: "enchère plafond",
+          statistics: true,
+          ceilingGap: { reason: "terrain", surface: false, land: true },
+        }}
+        onUnlocked={vi.fn()}
+      />,
+    );
+    if (!unlocked) {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+      );
+    }
+    expect(screen.getByTestId("unlock-ceiling-gap").textContent).toBe(
+      "Plafond non calculé pour un terrain.",
+    );
+    expect(screen.queryByRole("link", { name: /Saisir la surface/ })).toBeNull();
   });
 
   it("cancelling the consent goes back to the two choices, without paying", () => {

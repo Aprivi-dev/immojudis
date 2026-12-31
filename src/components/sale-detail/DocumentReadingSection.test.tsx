@@ -185,6 +185,26 @@ describe("DocumentReadingSection", () => {
     expect((await loadedSection()).textContent).toContain("en préparation");
   });
 
+  it.each(["pending", "no_text", "failed"] as const)(
+    "says nothing of a reading (%s) when the sale has no published document",
+    async (status) => {
+      mocks.fetchDocumentReading.mockResolvedValue({
+        access: "full",
+        status,
+        points: [],
+        generatedAt: null,
+        partial: false,
+      });
+      const { container } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <DocumentReadingSection saleId="sale-1" enabled access="unlocked" noPieces />
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(mocks.fetchDocumentReading).toHaveBeenCalled());
+      expect(container.textContent).toBe("");
+    },
+  );
+
   it("reserves the place and says that the reading is under way while it loads", async () => {
     mocks.fetchDocumentReading.mockReturnValue(new Promise(() => {}));
     renderSection();

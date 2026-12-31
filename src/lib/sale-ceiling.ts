@@ -21,7 +21,7 @@ import type { CeilingMarketEstimate } from "@/lib/market-estimate-ceiling";
 import type { RentReference } from "@/lib/rent-reference";
 import {
   acceptsEnteredBuiltSurface,
-  getMarketValuationSurfaces,
+  publishedBuiltSurface,
   validEnteredSurface,
 } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -53,7 +53,7 @@ export type SaleCeilingInputs = {
     /** L'un des quatre : le plafond n'est pas calculé. */
     critical: boolean;
   };
-  /** Surface retenue pour la valeur ; `null` quand un champ critique est bloqué. */
+  /** Surface retenue pour la valeur ; `null` sans surface publiée ou quand un champ critique est bloqué. */
   surface: number | null;
   /** `surface` est celle que l'utilisateur a lue dans les pièces (voir `withEnteredSurface`). */
   surfaceEnteredByUser?: boolean;
@@ -90,7 +90,7 @@ export function assessSaleCeilingInputs({
     displaySale,
     valuationConflict: listingValuationConflict(sale),
     blocked: { price, surface: surfaceBlocked, propertyType, rooms, critical },
-    surface: critical ? null : getMarketValuationSurfaces(displaySale).builtSurfaceM2,
+    surface: critical ? null : publishedBuiltSurface(displaySale),
   };
 }
 

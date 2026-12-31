@@ -19,8 +19,12 @@ describe("valueGapReason", () => {
   it("explains a market estimate that is not ready", () => {
     expect(valueGapReason({ surface: 60, marketStatus: "queued" })).toBe("estimation en cours");
     expect(valueGapReason({ surface: 60, marketStatus: "refreshing" })).toBe("estimation en cours");
-    expect(valueGapReason({ surface: 60, marketStatus: "insufficient_data" })).toBe(
+    const insufficient = { surface: 60, marketStatus: "insufficient_data" } as const;
+    expect(valueGapReason({ ...insufficient, marketCode: "NO_COMPARABLES" })).toBe(
       "pas assez de ventes comparables",
+    );
+    expect(valueGapReason({ ...insufficient, marketCode: "UNSUPPORTED_SEGMENT" })).toBe(
+      "estimation indisponible",
     );
     expect(valueGapReason({ surface: 60, marketStatus: "failed" })).toBe("estimation indisponible");
     expect(valueGapReason({ surface: 60 })).toBe("valeur de marché manquante");
@@ -97,6 +101,38 @@ describe("unlockCeilingGap", () => {
       surface: true,
     });
     expect(UNLOCK_GAP_SURFACE).toBe("surface absente");
+  });
+
+  it("terrain et surface trop petite : leur motif, sans rien à saisir", () => {
+    const noSurface = { available: false, reachable: false, reason: "Surface du bien manquante" };
+    const none = inputs({ surface: null });
+    expect(unlockCeilingGap({ inputs: none, surfaceGap: "land" })).toEqual({
+      reason: "terrain",
+      surface: false,
+      land: true,
+    });
+    expect(ceilingGapText(ceilingGap(noSurface, "x", { surfaceGap: "land" })!)).toBe(
+      "Non calculé\u00a0: terrain",
+    );
+    expect(unlockCeilingGap({ inputs: none, surfaceGap: "too_small" })).toEqual({
+      reason: "surface trop petite pour ce calcul",
+      surface: false,
+    });
+    expect(ceilingGap(noSurface, "x", { surfaceGap: "too_small" })?.reason).toBe(
+      "surface trop petite pour ce calcul",
+    );
+  });
+
+  it("dit un conflit connu du serveur seul avant « terrain » et avant la surface", () => {
+    for (const surfaceGap of ["land", "missing"] as const) {
+      expect(
+        unlockCeilingGap({
+          inputs: inputs({ surface: null }),
+          gap: { kind: "incomplete", reason: UNLOCK_GAP_CONFLICT },
+          surfaceGap,
+        }),
+      ).toEqual({ reason: UNLOCK_GAP_CONFLICT, surface: false });
+    }
   });
 
   it("puts a valuation conflict and an AI review block before the surface", () => {

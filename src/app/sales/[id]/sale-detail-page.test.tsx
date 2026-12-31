@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   scroll: vi.fn(),
   entitlements: vi.fn(),
   unlockStatus: vi.fn(),
+  sheet: vi.fn(),
   unlock: vi.fn(),
   termsVersion: null as string | null,
   sale: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock("@/integrations/supabase/lazy", () => ({ hasSupabaseAuthHint: () => mock
 vi.mock("@/hooks/use-viewed-sales", () => ({ markSaleViewed: vi.fn() }));
 vi.mock("@/lib/client-api", () => ({
   fetchSaleUnlockStatus: mocks.unlockStatus,
+  fetchSaleSheetContents: mocks.sheet,
   unlockSaleRequest: mocks.unlock,
 }));
 vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: mocks.entitlements }));
@@ -92,16 +94,19 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
     onUnlockStatusStale,
     purchaseReturn,
     partialRights,
+    sheet,
   }: {
     unlockStatus?: { remaining: number | null } | null;
     onSaleUnlocked?: (result: unknown) => void;
     onUnlockStatusStale?: (status?: unknown) => void;
     purchaseReturn?: string | null;
     partialRights?: boolean | null;
+    sheet?: unknown;
   }) => (
     <div>
       Offre Découverte
       <span data-testid="remaining">{String(unlockStatus?.remaining ?? "inconnu")}</span>
+      <span data-testid="sheet">{typeof sheet === "string" ? sheet : JSON.stringify(sheet)}</span>
       <span data-testid="partial-rights">{String(partialRights)}</span>
       <span data-testid="purchase-return">{purchaseReturn ?? "aucun"}</span>
       <button type="button" onClick={() => onUnlockStatusStale?.()}>
@@ -687,6 +692,41 @@ describe("the free unlock on the sale page", () => {
     expect(mocks.lawyerPieceReads).toEqual([]);
   });
 
+  it("shows the sheet and its actions without waiting for what the sheet contains", async () => {
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
+    mocks.unlockStatus.mockResolvedValue(status(false));
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.sheet.mockReturnValue(new Promise((done) => (answer = done)));
+
+    renderPage();
+
+    // La lecture ne répond pas : la fiche et le compteur sont là.
+    await screen.findByText("Offre Découverte");
+    expect(screen.getByTestId("remaining").textContent).toBe("1");
+    await waitFor(() => expect(screen.getByTestId("sheet").textContent).toBe("loading"));
+    answer({ pieceCount: 2 });
+    await waitFor(() => expect(screen.getByTestId("sheet").textContent).toBe('{"pieceCount":2}'));
+
+    // Ouvrir pendant la lecture reste possible.
+    fireEvent.click(screen.getByRole("button", { name: "Simuler le déblocage" }));
+    await screen.findByText("Vente débloquée");
+    expect(mocks.sheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the sheet when what it contains cannot be read, without retrying", async () => {
+    mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
+    mocks.unlockStatus.mockResolvedValue(status(false));
+    mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
+    mocks.sheet.mockRejectedValue(new Error("Délai dépassé"));
+
+    renderPage();
+
+    await screen.findByText("Offre Découverte");
+    await waitFor(() => expect(mocks.sheet).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("sheet").textContent).toBe("null"));
+  });
+
   it("serves the full rows, and the unlocked view, for a sale the account unlocked", async () => {
     mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: false } });
     mocks.unlockStatus.mockResolvedValue(status(true));
@@ -699,6 +739,7 @@ describe("the free unlock on the sale page", () => {
     // The full catalogue view stays closed to an unlock: the sale comes from its own view.
     expect(mocks.sale).not.toHaveBeenCalledWith("sale", { discovery: false, unlocked: false });
     expect(screen.queryByText("Offre Découverte")).toBeNull();
+    expect(mocks.sheet).not.toHaveBeenCalled();
     // Une vente débloquée reçoit ses pièces : les pièces de l'avocat sont lues.
     await waitFor(() => expect(mocks.lawyerPieceReads).toEqual(["sale"]));
   });
@@ -1168,6 +1209,7 @@ describe("déblocage automatique de la première vente ouverte", () => {
     expect(screen.queryByText("Offre Découverte")).toBeNull();
     resolve(unlockedResult);
     await screen.findByText("Vente débloquée");
+    expect(mocks.sheet).not.toHaveBeenCalled();
   });
 
   it("laisse le choix et la confirmation à un compte créé avant", async () => {

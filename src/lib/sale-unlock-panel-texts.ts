@@ -11,6 +11,10 @@
 export const UNLOCK_CHOICE_TEXT =
   "Votre déblocage gratuit est disponible : utilisez-le sur cette vente pour voir son analyse complète.";
 
+/** Le même texte quand la vente n'a pas de pièce ou pas d'estimation : rien de complet n'est promis. */
+export const UNLOCK_CHOICE_PARTIAL_TEXT =
+  "Votre déblocage gratuit est disponible : vous pouvez l’utiliser sur cette vente.";
+
 /**
  * Dit avant le clic que ce déblocage est celui du compte gratuit (il n'y en a qu'un), et quand il est
  * rendu. Les offres et les conditions générales (article 2) disent qu'il est définitif.

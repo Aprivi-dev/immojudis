@@ -22,7 +22,7 @@ import {
   computeSaleCeiling,
   withEnteredSurface,
 } from "@/lib/sale-ceiling";
-import { getMarketValuationSurfaces } from "@/lib/surface";
+import { getMarketValuationSurfaces, publishedBuiltSurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
 function sale(overrides: Record<string, unknown> = {}): AuctionSale {
@@ -99,7 +99,7 @@ function legacyViewCeiling({
     AI_REVIEW_SURFACE_FIELD_KEYS.some((key) => blocked(key)) ||
     blocked("property.property_type") ||
     blocked("property.rooms_count");
-  const surface = critical ? null : getMarketValuationSurfaces(displaySale).builtSurfaceM2;
+  const surface = critical ? null : publishedBuiltSurface(displaySale);
   const enabled = fullData && ceilingVenue && !valuationConflict && !critical;
   const built = buildCeilingHypotheses(displaySale, enabled ? marketEstimate : null, choices);
   const hypotheses = { ...built, surface: enabled ? surface : null };
@@ -606,6 +606,36 @@ describe("surface saisie par l'utilisateur (« Surface lue dans les pièces »)"
     // Elle est dite « saisie par vous » dans le détail de la valeur.
     const valueStep = ceiling.plan.steps.find((step) => /saisie par vous/.test(step.detail));
     expect(valueStep).toBeDefined();
+  });
+
+  it("une surface provisoire ne chiffre rien : ni plafond sur un prix saisi, ni travaux, loyer ou charges", () => {
+    const studio = sale({ title: "Studio", app_surface_m2: null });
+    const choices: CeilingUserChoices = {
+      manualPricePerM2: 3_000,
+      works: { key: "confort", amount: 14_000 },
+    };
+    const provisional = computeSaleCeiling({ assessed: assess(studio), estimate: null, choices });
+    expect(provisional.surface).toBeNull();
+    expect(provisional.plan.available).toBe(false);
+    expect(provisional.hypotheses).toMatchObject({
+      surface: null,
+      value: { amount: null },
+      works: { amount: 0 },
+      carrying: { monthlyCharges: 0 },
+    });
+    // Un montant chiffré par l'utilisateur ne dépend d'aucune surface.
+    expect(
+      buildCeilingHypotheses(studio, null, { works: { key: "devis", amount: 9_000 } }).works.amount,
+    ).toBe(9_000);
+
+    const entered = computeSaleCeiling({
+      assessed: withEnteredSurface(assess(studio), 24),
+      estimate: null,
+      choices,
+    });
+    expect(entered.plan.available).toBe(true);
+    expect(entered.hypotheses.value.amount).toBe(72_000);
+    expect(entered.hypotheses.works.amount).toBeGreaterThan(0);
   });
 
   it("remplace une surface seulement estimée, jamais une surface publiée", () => {

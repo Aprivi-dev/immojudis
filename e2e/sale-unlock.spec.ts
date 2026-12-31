@@ -56,6 +56,7 @@ const sale = {
   status: "upcoming",
   documents_rich: [],
   documents: [],
+  document_count: 3,
   risks: [],
   score_factors: [],
   quality_flags: [],
@@ -89,6 +90,25 @@ type Status = {
   used: number;
   remaining: number | null;
 };
+/** Ce que contient la fiche, calculé par le serveur : une vente complète, une vente presque vide. */
+const completeSheet = {
+  surface: "published",
+  occupancy: "published",
+  pieceCount: 3,
+  reading: "completed",
+  estimate: "possible",
+  references: "sales" as "sales" | null,
+  photoCount: 0,
+};
+const sparseSheet = {
+  ...completeSheet,
+  surface: "missing",
+  occupancy: "missing",
+  pieceCount: 0,
+  reading: "pending",
+  estimate: "surface",
+  references: null,
+};
 /** Le compte gratuit comprend un déblocage : `status(0)` disponible, `status(1)` déjà utilisé. */
 const status = (used: number, overrides: Partial<Status> = {}): Status => ({
   saleId: SALE_ID,
@@ -119,6 +139,7 @@ async function setup(
   page: Page,
   options: {
     initial: Status | "error";
+    sheet?: typeof completeSheet | null;
     /** Réponse au n-ième POST (1 = le premier). Par défaut : le déblocage réussit. */
     post?: (call: number) => Reply;
     /** La relecture de la vente débloquée (`v_auction_sales_unlocked`), n-ième appel. */
@@ -229,6 +250,12 @@ async function setup(
       route.fulfill({ status: 403, json: { error: "Accès réservé." } }),
     );
   }
+  await page.route(`**/api/sales/${SALE_ID}/sheet-contents`, (route) =>
+    // `null` : la lecture ne répond jamais.
+    options.sheet === null
+      ? undefined
+      : route.fulfill({ json: { contents: options.sheet ?? completeSheet } }),
+  );
   await page.route("**/api/market-estimate", (route) =>
     route.fulfill({ status: 503, json: { ok: false, estimate: null } }),
   );
@@ -603,9 +630,14 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
 });
 
 /** Achat à l'unité ouvert, déblocage utilisé : la page de paiement simulée et les POST reçus. */
-async function setupPurchase(page: Page) {
+async function setupPurchase(
+  page: Page,
+  sheet: typeof completeSheet | null = completeSheet,
+  title = CLOSED_TITLE,
+) {
   await setup(page, {
     initial: status(1),
+    sheet,
     saleUnlock: { open: true, label: "9 € TTC", amountCents: 900 },
   });
   const bodies: unknown[] = [];
@@ -618,7 +650,7 @@ async function setupPurchase(page: Page) {
   );
   await page.goto(`/sales/${SALE_ID}`);
   const card = page.locator("#debloquer");
-  await expect(card.getByRole("heading", { name: CLOSED_TITLE })).toBeVisible({
+  await expect(card.getByRole("heading", { name: title })).toBeVisible({
     timeout: 15_000,
   });
   return { card, bodies };
@@ -697,4 +729,27 @@ test("achat à l'unité : le bouton à 9 € ouvre « Avant le paiement », aucu
   await page.waitForTimeout(500);
   expect(bodies).toHaveLength(0);
   await expect(page).toHaveURL(new RegExp(`/sales/${SALE_ID}`));
+});
+
+test("lecture du contenu sans réponse : la fiche s'affiche et l'achat s'ouvre", async ({
+  page,
+}) => {
+  const { card } = await setupPurchase(page, null);
+  await expect(card.getByTestId("sale-sheet-summary")).toContainText("vérification en cours");
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 9 € TTC" }).click();
+  await expect(card.getByRole("group", { name: "Avant le paiement" })).toBeVisible();
+});
+
+test("achat d'une fiche sans pièce ni estimation : l'avertissement au-dessus du bouton, puis avant le paiement", async ({
+  page,
+}) => {
+  const { card } = await setupPurchase(page, sparseSheet, "Analyse : fermée pour cette vente");
+  const warning = "À ce jour, cette fiche ne contient ni pièce ni estimation.";
+  await expect(card.getByTestId("sale-sheet-warning")).toContainText(warning);
+
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 9 € TTC" }).click();
+  const recap = card.getByRole("group", { name: "Avant le paiement" });
+  await expect(recap.getByTestId("sale-sheet-warning")).toContainText(warning);
+  await expect(recap.getByRole("listitem")).toHaveCount(5);
+  await expect(recap.getByRole("checkbox")).toHaveCount(2);
 });

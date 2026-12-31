@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/primitives";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
+import { SaleSheetSummary } from "@/components/sale-detail/SaleSheetSummary";
 import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
 import { rememberCreditsBeforePurchase } from "@/components/sale-detail/use-sale-unlock-purchase-return";
 import { startSaleUnlockCheckout } from "@/lib/client-sale-unlock-checkout";
@@ -18,6 +19,7 @@ import {
   SALE_UNLOCK_CHECKOUT_CONFLICT_TEXTS,
   saleUnlockPurchaseChoiceTexts,
 } from "@/lib/sale-unlock-purchase-texts";
+import type { SaleSheetContents } from "@/lib/sale-sheet-contents";
 import { SALE_PURCHASE_WITHDRAWAL_TEXT } from "@/lib/withdrawal-mentions";
 import { trackProductEvent } from "@/lib/product-events";
 import { userMessage } from "@/lib/user-messages";
@@ -39,6 +41,8 @@ export function SaleUnlockPurchaseChoices({
   saleId,
   credits,
   offer,
+  items,
+  contents,
   onConflict,
   onAnnounce,
 }: {
@@ -46,6 +50,10 @@ export function SaleUnlockPurchaseChoices({
   /** Crédits du compte avant le paiement : au retour, un crédit de plus dit que l'achat en est devenu un. */
   credits: number;
   offer: ReadyOffer;
+  /** Ce que l'ouverture donne sur cette vente (`unlockedItemsText`). */
+  items: string;
+  /** Ce que contient la fiche, dit au-dessus du bouton puis dans le récapitulatif ; `null` : inconnu. */
+  contents: SaleSheetContents | null;
   /** Le serveur a refusé l'achat (409) : le message à montrer ; la fiche relit la situation. */
   onConflict: (text: string) => void;
   /** Texte à annoncer aux lecteurs d'écran (région `aria-live` de la carte). */
@@ -140,6 +148,7 @@ export function SaleUnlockPurchaseChoices({
       <p data-testid="sale-purchase-offer" className="leading-relaxed">
         {nonBreakingUnits(texts.offer)}
       </p>
+      {contents && step === "idle" ? <SaleSheetSummary contents={contents} items={items} /> : null}
       {step === "idle" ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
           <Button ref={triggerRef} variant="primary" onClick={openConsent}>
@@ -168,6 +177,7 @@ export function SaleUnlockPurchaseChoices({
             Déblocage de cette vente : {purchase.label}, paiement unique par carte sur la page
             sécurisée de Stripe, qui affiche le montant avant confirmation.
           </p>
+          {contents ? <SaleSheetSummary contents={contents} items={items} heading="h4" /> : null}
           <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 leading-relaxed">
             <input
               ref={firstBoxRef}

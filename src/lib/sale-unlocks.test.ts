@@ -224,6 +224,19 @@ describe("texts of the unlock", () => {
     );
   });
 
+  it("ne promet ni pièces, ni lecture, ni estimation à une vente qui n'en a pas", () => {
+    const base = { ceiling: null, statistics: false };
+    expect(unlockedItemsText({ ...base, pieces: false, reading: false, estimate: false })).toBe(
+      "l’historique de la vente, l’urbanisme et le cadastre, ainsi que le rapport PDF",
+    );
+    expect(unlockedItemsText({ ...base, estimate: false })).toBe(
+      "la lecture des pièces, l’historique de la vente, l’urbanisme et le cadastre, les pièces du dossier et le rapport PDF",
+    );
+    expect(unlockedItemsText({ ...base, reading: false })).toBe(
+      "l’analyse complète de la vente (l’estimation détaillée et les ventes comparables, l’historique de la vente, l’urbanisme et le cadastre, les pièces du dossier et le rapport PDF)",
+    );
+  });
+
   it("opens the whole Analyse offer on the sale: estimate, comparables, land, PDF report", () => {
     const text = unlockedItemsText({ ceiling: null, statistics: false });
     expect(text).toMatch(/^l’analyse complète de la vente \(/);

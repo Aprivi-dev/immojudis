@@ -4,10 +4,14 @@
  * au marché (`market-gap-band.ts`, miroir de la migration 20261029120000).
  *
  * Avant ce module, le moteur arrêtait l'élargissement du rayon dès 4 comparables
- * (`MIN_ACTIONABLE_SAMPLE`) alors que la porte publique en exige 6 (intervalle jackknife) ou 8 : une
+ * (`MARKET_ACTIONABLE_MIN_COMPARABLES`) alors que la porte publique en exige 6 (intervalle jackknife) ou 8 : une
  * estimation à 4 ou 5 comparables ne pouvait jamais franchir la porte, quel que soit le rayon
  * que le moteur aurait pu essayer ensuite.
  */
+
+/** Sous ce nombre de comparables, ou sous cet effectif pondéré, une estimation n'est pas exploitable. */
+export const MARKET_ACTIONABLE_MIN_COMPARABLES = 4;
+export const MARKET_ACTIONABLE_MIN_EFFECTIVE_SAMPLE = 3;
 
 /** Nombre minimal de résidus (donc de comparables) pour que l'intervalle soit « local_jackknife ». */
 export const MARKET_JACKKNIFE_MIN_COMPARABLES = 6;

@@ -35,7 +35,7 @@ export function SaleDocumentsSection({
           {locked && (sale.document_count ?? 0) > 0 ? (
             <ClosedForSale />
           ) : (
-            "Aucune pièce attachée à cette annonce pour le moment."
+            "Aucune pièce publiée à ce jour."
           )}
         </p>
       )}

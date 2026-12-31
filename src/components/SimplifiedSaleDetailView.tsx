@@ -74,7 +74,7 @@ import {
   withEnteredSurface,
 } from "@/lib/sale-ceiling";
 import { investorProfileFinancingDraft, investorProfileToChoices } from "@/lib/investor-profile";
-import { acceptsEnteredBuiltSurface, getSaleSurface } from "@/lib/surface";
+import { acceptsEnteredBuiltSurface, builtSurfaceGap, getSaleSurface } from "@/lib/surface";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
 import { SaleOverNotice } from "@/components/sale-detail/SaleOverNotice";
 import { useDocumentReading } from "@/components/sale-detail/DocumentReadingSection";
@@ -92,6 +92,14 @@ import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
 import { limitCeilingChoices, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { ceilingGap, unlockCeilingGap, valueGapReason } from "@/lib/bid-ceiling-gaps";
+import {
+  salePieceCount,
+  saleSheetContents,
+  sheetCeilingGap,
+  sheetReading,
+  sheetWithEnteredSurface,
+  type SaleSheetContents,
+} from "@/lib/sale-sheet-contents";
 import { PARTIAL_RIGHTS_BAND } from "@/lib/market-gap-band";
 import {
   choicesWithoutWorksBreakdown,
@@ -202,6 +210,8 @@ type SaleDetailProps = {
   completion?: string | null;
   /** Where the account stands this month; drives the « Débloquer cette vente » panel. */
   unlockStatus?: SaleUnlockStatus | null;
+  /** Ce que contient la fiche d'une vente fermée, dit par le serveur ; absent ou `null` : pas lu. */
+  sheet?: SaleSheetContents | "loading" | null;
   /** The sale was unlocked on this page a moment ago: the result takes the focus. */
   justUnlocked?: boolean;
   onSaleUnlocked?: (result: SaleUnlockResult) => void;
@@ -247,6 +257,7 @@ function SaleDetailWorkspace({
   partialRights: serverPartialRights,
   aiReviewProjections = null,
   unlockStatus = null,
+  sheet = null,
   justUnlocked = false,
   onSaleUnlocked,
   onUnlockStatusStale,
@@ -521,15 +532,18 @@ function SaleDetailWorkspace({
       ? (marketFailure ??
         userMessage(marketQuery.error, "L’estimation est momentanément indisponible."))
       : null;
+  const surfaceGap = surfaceEnteredByUser ? null : builtSurfaceGap(displaySale);
   const valueReason = marketPending
     ? "estimation en cours"
     : valueGapReason({
         surface,
         marketStatus: ceilingMarketQuery.data?.status,
+        marketCode: ceilingMarketQuery.data?.code,
       });
   const ceilingMissing = ceilingGap(ceilingPlan, valueReason, {
     partialRights,
     manualPricePerM2: ceilingChoices.choices.manualPricePerM2,
+    surfaceGap,
   });
   // Aucun travaux n'est supposé tant que l'utilisateur n'en a pas chiffré.
   const retainedWorks =
@@ -645,17 +659,34 @@ function SaleDetailWorkspace({
       : "Pas encore d’estimation";
   // Mention illisible côté serveur, et estimation (qui la relit) pas encore reçue.
   const partialRightsUnknown = serverPartialRights === null && marketQuery.data == null;
+  // Ce que contient la fiche : dit par le serveur avant le déblocage ; pendant cette lecture, sans elle, et
+  // une fois la vente ouverte, d'après ce que la fiche a lu.
+  const serverSheet = !fullData && sheet !== "loading" ? sheet : null;
+  const listingSheet =
+    serverSheet ??
+    saleSheetContents({
+      sale,
+      inputs: ceilingInputs,
+      pieceCount: salePieceCount(displaySale, { locked: !fullData }),
+      market: fullData ? ceilingMarketQuery.data : null,
+      reading: reading?.access === "full" ? sheetReading(reading) : null,
+      surfaceEntered: fullData && surfaceEnteredByUser,
+      checking: !fullData && sheet === "loading",
+    });
+  const sheetContents =
+    !fullData && surfaceEnteredByUser ? sheetWithEnteredSurface(listingSheet) : listingSheet;
   // Ce qui empêchera (avant le déblocage) ou empêche (après) le plafond d'être chiffré : la carte du
   // déblocage le dit avant la confirmation et ne titre pas « plafond débloqué ». Avant le déblocage,
-  // seules les gardes lisibles sur la vente gratuite comptent (surface, droit partiel dit par la
-  // bande) ; une estimation ou une relecture en cours n'est pas un manque.
+  // s'y ajoute ce qui rend l'estimation impossible ; une estimation ou une relecture en cours n'est pas
+  // un manque.
   const unlockGap =
     ceilingTerms && !dossierQuery.isLoading
       ? unlockCeilingGap({
           inputs: ceilingInputs,
-          gap: fullData ? ceilingMissing : null,
-          pending: !fullData || marketPending || aiReviewStatus === "loading",
+          gap: fullData ? ceilingMissing : sheetCeilingGap(sheetContents),
+          pending: fullData && (marketPending || aiReviewStatus === "loading"),
           partialRights: !fullData && listingSaysPartialRights,
+          surfaceGap,
         })
       : null;
   // Action principale du haut de page : créer un compte (visiteur), sinon préparer l'enchère. Ouvrir
@@ -778,6 +809,7 @@ function SaleDetailWorkspace({
           pepite: pepite != null,
           ceilingGap: unlockGap,
         }}
+        contents={sheetContents}
         announce={justUnlocked}
         purchaseReturn={purchaseReturn}
         offer={purchaseOffer}
@@ -996,6 +1028,7 @@ function SaleDetailWorkspace({
             surface={surface}
             surfaceEnteredByUser={surfaceEnteredByUser}
             surfaceEntryOpen={surfaceEntryOpen}
+            surfaceGap={surfaceGap}
             saveAction={
               access === "analysis" && user && !publicDemo ? (
                 <SaveCeilingButton saleId={sale.id} ceiling={heroCeiling} />

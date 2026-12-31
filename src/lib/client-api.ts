@@ -139,6 +139,7 @@ export {
   fetchSaleFactReliabilities,
   fetchPrecomputedMarketEstimate,
   fetchDocumentReading,
+  fetchSaleSheetContents,
   fetchSaleUnlockStatus,
   fetchSaleUnlocksOverview,
   unlockSaleRequest,

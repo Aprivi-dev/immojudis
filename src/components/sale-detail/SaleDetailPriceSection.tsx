@@ -18,7 +18,7 @@ import { formatSurface } from "@/lib/format";
 import { leaseMentionText } from "@/lib/lease-mention";
 import { isMarketGapPosition, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import { getMarketValuationSurfaces } from "@/lib/surface";
+import { getMarketValuationSurfaces, type BuiltSurfaceGap } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
 // « Mon plafond face au tribunal » (n° 92) : chargé à la demande, hors du JavaScript initial de la fiche.
@@ -68,6 +68,7 @@ export function SaleDetailPriceSection({
   surface,
   surfaceEnteredByUser,
   surfaceEntryOpen,
+  surfaceGap,
   saveAction,
   statisticsAvailable,
 }: {
@@ -118,6 +119,7 @@ export function SaleDetailPriceSection({
   surface: number | null;
   surfaceEnteredByUser: boolean;
   surfaceEntryOpen: boolean;
+  surfaceGap: BuiltSurfaceGap | null;
   /** « Enregistrer ce plafond » (offre Analyse), chargé avec « Mon dossier ». */
   saveAction: ReactNode;
   statisticsAvailable: boolean;
@@ -156,6 +158,7 @@ export function SaleDetailPriceSection({
         partialRights={partialRights}
         dpeClass={dpeClass}
         surfaceEntryHref={surfaceEntryOpen && userId ? "#mon-dossier" : null}
+        surfaceGap={surfaceGap}
         saveAction={saveAction}
       />
       {statisticsAvailable && heroCeiling != null && userId && !publicDemo ? (
@@ -232,8 +235,8 @@ export function SaleDetailPriceSection({
             ) : getMarketValuationSurfaces(displaySale).builtSurfaceEstimated ? (
               <p className={panelStyles.surfaceCaution}>
                 Surface provisoire :{" "}
-                {getMarketValuationSurfaces(displaySale).builtSurfaceAssumption}. À confirmer avant
-                de retenir ce plafond.
+                {getMarketValuationSurfaces(displaySale).builtSurfaceAssumption}. Aucun plafond
+                n’est calculé sur elle.
               </p>
             ) : null}
           </>

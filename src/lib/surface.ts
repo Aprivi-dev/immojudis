@@ -165,9 +165,29 @@ export function validEnteredSurface(value: number | null | undefined): number | 
  * calcul. Jamais pour un terrain nu, dont la valeur ne repose pas sur une surface bâtie.
  */
 export function acceptsEnteredBuiltSurface(sale: SurfaceSaleLike): boolean {
-  if (isLandOnlySurface(sale)) return false;
-  const surfaces = getMarketValuationSurfaces(sale);
-  return surfaces.builtSurfaceM2 == null || surfaces.builtSurfaceEstimated;
+  const gap = builtSurfaceGap(sale);
+  return gap !== null && gap !== "land";
+}
+
+/**
+ * Pourquoi l'annonce ne donne pas de surface bâtie utilisable ; `null` quand elle en publie une. `land` :
+ * un terrain nu n'en a pas. `too_small` : publiée, mais sous `MIN_DWELLING_SURFACE_M2`.
+ */
+export type BuiltSurfaceGap = "land" | "too_small" | "missing";
+
+export function builtSurfaceGap(sale: SurfaceSaleLike): BuiltSurfaceGap | null {
+  if (isLandOnlySurface(sale)) return "land";
+  if (publishedBuiltSurface(sale) != null) return null;
+  return getRecordedSurface(sale) != null ? "too_small" : "missing";
+}
+
+/**
+ * La surface bâtie que l'annonce publie : la seule sur laquelle un plafond est calculé, avec celle que
+ * l'utilisateur saisit. Une surface provisoire (`builtSurfaceEstimated`) n'en est pas une.
+ */
+export function publishedBuiltSurface(sale: SurfaceSaleLike): number | null {
+  const { builtSurfaceM2, builtSurfaceEstimated } = getMarketValuationSurfaces(sale);
+  return builtSurfaceEstimated ? null : builtSurfaceM2;
 }
 
 function estimateBuiltSurface(

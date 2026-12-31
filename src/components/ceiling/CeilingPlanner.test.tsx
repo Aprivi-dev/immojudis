@@ -14,6 +14,7 @@ import {
 import { formatPrice } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
 import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
+import { builtSurfaceGap } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import { CeilingPlanner } from "./CeilingPlanner";
 
@@ -70,6 +71,7 @@ function renderPlanner({
       valueReason={valueReason}
       onEditWorks={onEditWorks}
       partialRights={partialRights}
+      surfaceGap={builtSurfaceGap(saleOverride)}
     />,
   );
 }
@@ -410,6 +412,37 @@ describe("CeilingPlanner headline", () => {
 
     renderPlanner({ market: null, valueReason: "estimation en cours" });
     expect(screen.getByText("À compléter : estimation en cours")).toBeTruthy();
+  });
+});
+
+describe("CeilingPlanner sans surface publiée", () => {
+  const studio = {
+    ...sale,
+    title: "Studio",
+    property_type: "apartment",
+    app_surface_m2: null,
+  } as unknown as AuctionSale;
+
+  it("surface provisoire et prix au m² saisi : pas de plafond, et la raison", () => {
+    const { container } = renderPlanner({
+      saleOverride: studio,
+      market: null,
+      choices: { manualPricePerM2: 3_000 },
+    });
+    expect(screen.getByText("À compléter : surface manquante")).toBeTruthy();
+    expect(container.textContent).toContain(
+      "Un prix au m² ne suffit pas : votre plafond se calcule aussi sur la surface du bien.",
+    );
+  });
+
+  it("terrain : non calculé, sans rien demander", () => {
+    const { container } = renderPlanner({
+      saleOverride: { ...studio, title: "Terrain", property_type: "land", land_surface_m2: 800 },
+      market: null,
+    });
+    expect(screen.getByText("Non calculé : terrain")).toBeTruthy();
+    expect(container.textContent).toContain("il ne s’applique pas à un terrain.");
+    expect(container.textContent).not.toContain("Un prix au m² ne suffit pas");
   });
 });
 
