@@ -211,8 +211,11 @@ describe("DPE analysis", () => {
 
 describe("nombre d'indices", () => {
   it.each([
-    [["DPE classe D."], /· 1 indice diagnostic\.$/],
-    [["DPE classe D.", "Diagnostic amiante annexé."], /· [2-9] indices diagnostic\.$/],
+    [["DPE classe D."], /^DPE D · impact énergétique neutre · 1 indice dans les sources\.$/],
+    [
+      ["DPE classe D.", "Diagnostic amiante annexé."],
+      /^DPE D · impact énergétique neutre · [2-9] indices dans les sources\.$/,
+    ],
   ])("%j", (texts, summary) => {
     const analysis = buildDpeAnalysis({
       ...EXAMPLE_SALE,
@@ -229,5 +232,31 @@ describe("nombre d'indices", () => {
       risks: [],
     });
     expect(analysis.summary).toMatch(summary);
+  });
+});
+
+describe("texte montré", () => {
+  it("nomme la pièce et le champ, sans type ni chemin", () => {
+    const { evidence } = buildDpeAnalysis({
+      ...EXAMPLE_SALE,
+      source_blocks: { dpe_classe: "D" },
+      source_blocks_by_source: { "licitor:primary": { dpe_classe: "D" } },
+      documents_rich: [
+        {
+          url: null,
+          label: "Diagnostics - exemple",
+          type: "diagnostics_techniques",
+          document_type: "diagnostics_techniques",
+        },
+      ] as never,
+      risks: [],
+    });
+    expect(evidence.map(({ source, excerpt }) => `${source} | ${excerpt}`)).toEqual(
+      expect.arrayContaining([
+        "Données source | Classe DPE : D",
+        "Données source Licitor | Classe DPE : D",
+        "Pièces du dossier | Diagnostics - exemple",
+      ]),
+    );
   });
 });

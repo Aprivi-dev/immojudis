@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { MarketEstimate } from "@/lib/market.server";
@@ -114,10 +116,56 @@ describe("source traceability", () => {
 
     expect(traceability.limitations).toEqual(
       expect.arrayContaining([
-        "L'estimation marche n'a pas pu etre calculee faute de localisation ou surface exploitable.",
-        "La surface retenue n'est pas encore rattachee a une preuve structuree.",
-        "Aucun risque structure n'est disponible : la revue des pieces reste indispensable.",
+        "L'estimation de marché n'a pas pu être calculée, faute de localisation ou de surface exploitable.",
+        "La surface retenue n'est pas encore rattachée à une preuve structurée.",
+        "Aucun risque structuré n'est disponible : la revue des pièces reste indispensable.",
       ]),
+    );
+  });
+
+  it.each([
+    ["extracted", "Texte lu"],
+    ["partial", "Texte lu en partie"],
+    ["incomplete", "Texte lu en partie"],
+    ["pending", "Lecture à venir"],
+    ["failed", "Texte non lu"],
+    ["empty", "Texte non lu"],
+    ["demo", "Pièce référencée"],
+    [null, "Pièce référencée"],
+  ])("dit en français une pièce de type et de statut codés (%s)", (extraction_status, status) => {
+    const { entries } = buildReportTraceability({
+      sale: {
+        ...EXAMPLE_SALE,
+        source_blocks: null,
+        documents: [],
+        documents_rich: [
+          {
+            url: "https://example.test/a.pdf",
+            label: "Cahier",
+            type: "cahier_conditions_vente",
+            extraction_status,
+          },
+        ] as never,
+      },
+      marketEstimate: MARKET_ESTIMATE,
+    });
+    expect(entries.find((entry) => entry.kind === "judicial_document")).toMatchObject({
+      label: "Cahier",
+      sourceName: "Cahier des conditions",
+      confidenceLabel: status,
+    });
+    expect(entries.find((entry) => entry.kind === "surface_evidence")?.sourceName).toBe(
+      "PV descriptif",
+    );
+    expect(entries.find((entry) => entry.kind === "market_estimate")?.detail).toBe(
+      "12 comparables, rayon 900 m, surfaces comparables.",
+    );
+  });
+
+  it("n'écrit aucun mot sans ses accents", () => {
+    const source = readFileSync(join(__dirname, "source-traceability.ts"), "utf8");
+    expect(source).not.toMatch(
+      /\b(?:rattache|rattachee|etre|recoupe|recoupes|pieces|energetique|geocode|geocodee|collectee|decision|complementaire|caracteres|metre|erronnee|confronte|qualifie|chiffre|marche|references|qualites|defauts|annees|analysees|donnees|echantillon|structuree|calculee|etabli)\b(?=[^"`\n]* [^"`\n]*["`])/i,
     );
   });
 

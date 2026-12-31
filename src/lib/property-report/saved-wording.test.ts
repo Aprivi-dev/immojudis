@@ -188,3 +188,44 @@ describe("savedCheckpointLabel", () => {
     );
   });
 });
+
+describe("textes enregistrés avec des valeurs techniques", () => {
+  it.each([
+    [
+      "DPE D · impact neutral · 7 indices diagnostic.",
+      "DPE D · impact énergétique neutre · 7 indices dans les sources.",
+    ],
+    [
+      "DPE G · impact risk · 1 indice diagnostic.",
+      "DPE G · impact énergétique défavorable · 1 indice dans les sources.",
+    ],
+    [
+      "Vérifier les services mentionnés dans une source POI avant de les utiliser dans la décision.",
+      "Vérifier sur une carte les services mentionnés avant de les utiliser dans la décision.",
+    ],
+    ["Données source licitor:primary", "Données source Licitor"],
+    ["Données source source_1", "Données source"],
+    ["Statut extracted", "Texte lu"],
+    ["Statut demo", "Pièce référencée"],
+    ["A confirmer", "À confirmer"],
+    [
+      "12 comparables, rayon 900 m, mode surface_matched.",
+      "12 comparables, rayon 900 m, surfaces comparables.",
+    ],
+    [
+      "Le contenu doit etre confronte au document officiel complet et a ses annexes.",
+      "Le contenu doit être confronté au document officiel complet et à ses annexes.",
+    ],
+  ])("« %s » devient « %s »", (legacy, current) => {
+    expect(inCurrentWording(legacy)).toBe(current);
+  });
+
+  it.each([
+    "impact neutral du chantier",
+    "Données source · 9500",
+    "Statut à vérifier",
+    "12 comparables",
+  ])("laisse « %s » tel quel", (text) => {
+    expect(inCurrentWording(text)).toBe(text);
+  });
+});

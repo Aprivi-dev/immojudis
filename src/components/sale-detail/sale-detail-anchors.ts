@@ -325,6 +325,21 @@ export function revealAnchor(anchor: string, budgetTarget: string, allowStatisti
 }
 
 /**
+ * Vrai quand la page servie a été lue avant que la fiche ne réponde et que le lecteur n'est plus là où
+ * le navigateur l'a mené : il a fait défiler la page, ou l'a rechargée plus loin. Encore en haut de la
+ * page, rien ne dit qu'il est parti.
+ */
+export function readerLeftServedAnchor(
+  anchor: string,
+  budgetTarget: string,
+  allowStatistics = true,
+): boolean {
+  if (window.scrollY <= 0) return false;
+  const target = anchorTarget(anchor, budgetTarget, allowStatistics);
+  return !target || Math.abs(window.scrollY - scrollDestination(target)) > READER_SCROLL_PX;
+}
+
+/**
  * Ce dont dépend la cible a changé sans visite d'ancre (le plafond s'ouvre après coup, par
  * exemple) : l'ancre encore en attente suit sa nouvelle cible. Rien si le lecteur l'a quittée.
  */

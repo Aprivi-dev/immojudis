@@ -129,3 +129,14 @@ describe("familles de services", () => {
     expect(analysis.summary).toContain(summary);
   });
 });
+
+it("renvoie à une carte pour vérifier les services mentionnés", () => {
+  const { nextActions } = buildNearbyServicesAnalysis({
+    ...EXAMPLE_SALE,
+    source_description: "Appartement proche des écoles et du tramway.",
+  });
+  expect(nextActions).toContain(
+    "Vérifier sur une carte les services mentionnés avant de les utiliser dans la décision.",
+  );
+  expect(nextActions.join(" ")).not.toContain("POI");
+});

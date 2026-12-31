@@ -3,9 +3,19 @@ import { counted } from "@/lib/format/counted";
 import { listingOccupation } from "@/lib/listing-evidence";
 import { occupancyClass, type OccupancyClass } from "@/lib/occupancy-status";
 import type { AuctionSale } from "@/lib/types";
-import { dedupeEvidence, excerpt, normalizeText } from "@/lib/analysis-text";
-import { cleanText, type TextCandidate } from "@/lib/clean-text";
-import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import {
+  asShown,
+  dedupeEvidence,
+  excerpt,
+  normalizeText,
+  type FoundItem,
+} from "@/lib/analysis-text";
+import { cleanText } from "@/lib/clean-text";
+import {
+  collectSaleTextCandidates,
+  shownCandidate,
+  type SaleTextCandidate,
+} from "@/lib/sale-text-candidates";
 
 type OccupancyStatusKind = "free" | "occupied" | "rented" | "to_confirm" | "conflicting";
 
@@ -151,10 +161,11 @@ export function buildOccupancyAnalysis(sale: AuctionSale): OccupancyAnalysis {
     seenStatuses.add(item.status);
     return true;
   });
-  const evidence = [
+  const foundEvidence = [
     ...firstByStatus,
     ...allEvidence.filter((item) => !firstByStatus.includes(item)),
   ].slice(0, 8);
+  const evidence = foundEvidence.map(asShown);
   const atConstat = listingOccupation(sale) === "Inoccupé au constat";
   const resolvedStatus = resolveStatus(allEvidence);
   const status = atConstat && resolvedStatus === "free" ? "to_confirm" : resolvedStatus;
@@ -162,7 +173,7 @@ export function buildOccupancyAnalysis(sale: AuctionSale): OccupancyAnalysis {
   const hasLeaseSignal =
     evidence.some((item) => item.status === "rented") || hasPattern(candidates, RENTED_PATTERNS);
   const hasEvictionSignal = hasPattern(candidates, EVICTION_PATTERNS);
-  const confidence = resolveConfidence({ status, evidence, fieldEvidence });
+  const confidence = resolveConfidence({ status, evidence: foundEvidence, fieldEvidence });
 
   return {
     available: status !== "to_confirm" || evidence.length > 0,
@@ -215,8 +226,8 @@ function evidenceFromOccupancyStatus(status: AuctionSale["occupancy_status"]): O
   ];
 }
 
-function collectTextEvidence(candidates: TextCandidate[]): OccupancyEvidence[] {
-  const evidence: OccupancyEvidence[] = [];
+function collectTextEvidence(candidates: SaleTextCandidate[]): FoundItem<OccupancyEvidence>[] {
+  const evidence: FoundItem<OccupancyEvidence>[] = [];
   for (const candidate of candidates) {
     const detected = detectStatus(candidate.text);
     if (!detected) continue;
@@ -225,6 +236,7 @@ function collectTextEvidence(candidates: TextCandidate[]): OccupancyEvidence[] {
       label: statusLabel(detected),
       excerpt: excerpt(candidate.text),
       source: candidate.source,
+      shown: shownCandidate(candidate),
     });
   }
   return evidence;
@@ -407,7 +419,7 @@ function statusLabel(status: OccupancyStatusKind): string {
   return labels[status];
 }
 
-function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
+function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
   return collectSaleTextCandidates(sale, {
     descriptions: "each",
     sourceFields: ({ path, value }) => OCCUPANCY_KEY.test(path) || hasOccupancyText(value),
@@ -416,7 +428,7 @@ function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
   }).filter((candidate) => hasOccupancyText(candidate.text));
 }
 
-function hasPattern(candidates: TextCandidate[], patterns: RegExp[]): boolean {
+function hasPattern(candidates: SaleTextCandidate[], patterns: RegExp[]): boolean {
   return candidates.some((candidate) =>
     patterns.some((pattern) => pattern.test(normalizeText(candidate.text))),
   );

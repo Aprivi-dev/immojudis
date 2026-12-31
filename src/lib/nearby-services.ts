@@ -3,6 +3,7 @@ import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import { shownSourceName } from "@/lib/source-field-text";
 
 type NearbyServiceCategoryKey =
   | "transport"
@@ -155,7 +156,7 @@ function buildCategory(
     const normalizedText = normalizeText(candidate.text);
     if (!definition.patterns.some((pattern) => pattern.test(normalizedText))) continue;
     evidence.push(excerpt(candidate.text, 160));
-    sources.add(candidate.source);
+    sources.add(shownSourceName(candidate.source));
     if (evidence.length >= 3) break;
   }
 
@@ -260,7 +261,7 @@ function nearbyNextActions({
 
   if (mentionedCategories.length) {
     actions.push(
-      "Vérifier les services mentionnés dans une source POI avant de les utiliser dans la décision.",
+      "Vérifier sur une carte les services mentionnés avant de les utiliser dans la décision.",
     );
   } else {
     actions.push(

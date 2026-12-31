@@ -11,6 +11,7 @@ import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-op
 import { savedReportForDisplay } from "./saved-report-reading";
 import { aggregateScopeLabel, isAggregateFallbackEstimate } from "@/lib/market-estimate-display";
 import { featureOpenFor, sanitizeReportSnapshotForPlan } from "./entitlements";
+import { acquisitionCostBasis, worksNotDeductedNote } from "./ceiling-notes";
 import { reportWording } from "./report-wording";
 import { RENT_SOURCE_URL, rentSourceNotice } from "@/lib/rent-source-notice";
 import { reportRentReference } from "./rent-notice";
@@ -48,6 +49,7 @@ import {
   reportSurfaceLabel,
   snapshotReportTitle,
 } from "./serialization";
+import { inCurrentWording } from "./saved-wording";
 import { redactReportSnapshot } from "./snapshot-redaction";
 import { unreliableEstimateNotes } from "./market-snapshot-reading";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
@@ -147,7 +149,7 @@ export function reportToPdfLines(
   );
   const traceability = asRecord(snapshot.sourceTraceability);
   const sourceTrace = normalizeSourceTrace(traceability.entries);
-  const limitations = normalizeStringList(traceability.limitations);
+  const limitations = normalizeStringList(inCurrentWording(traceability.limitations));
   const complianceNotice = stringOrNumberValue(
     traceability.complianceNotice,
     REPORT_COMPLIANCE_NOTICE,
@@ -218,6 +220,8 @@ export function reportToPdfLines(
       : "Postes de charges à 0 €: valeurs saisies explicitement"
     : "Origine des postes à 0 €: non conservée pour ce rapport antérieur";
   const acquisitionCosts = asRecord(opportunity.acquisitionCosts);
+  const costBasis = acquisitionCostBasis(ceiling);
+  const worksNote = worksNotDeductedNote(analysis, ceiling);
   const presumedSurfaceNote = reportPresumedSurfaceNote(sale);
   // Une étape sans montant ne s'écrit pas : « - 0 € » se lirait comme un calcul sans effet.
   const calculationSteps = (Array.isArray(ceiling.steps) ? ceiling.steps : []).flatMap((step) => {
@@ -418,7 +422,11 @@ export function reportToPdfLines(
     "Lecture opportunité",
     // Valeur estimée, écart et rendement calculés sur une surface présumée : dit avant les chiffres.
     ...(presumedSurfaceNote ? [presumedSurfaceNote] : []),
-    `Score du dossier, distinct du scénario personnel: ${opportunityScore != null ? `${opportunityScore}/100 - ${opportunityScoreLabel(opportunityScore)}` : "à compléter"}`,
+    ...(opportunityScore != null
+      ? [
+          `Score du dossier, distinct du scénario personnel: ${opportunityScore}/100 - ${opportunityScoreLabel(opportunityScore)}`,
+        ]
+      : []),
     // Écart absent : la phrase de `describeMarketGap` (bien occupé, écart non significatif) plutôt
     // qu'un tiret.
     `Écart avec le marché: ${
@@ -481,11 +489,11 @@ export function reportToPdfLines(
     `Confiance frais: ${stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "à confirmer")}`,
     `Garantie: ${reportGuaranteeText(reportGuarantee(sale, consignation)) ?? "à confirmer"}`,
     acquisitionCosts.acquisitionFeesTotal
-      ? `Frais estimés hors travaux: ${formatPrice(numberValue(acquisitionCosts.acquisitionFeesTotal))}`
-      : `Frais estimés hors travaux: ${NOT_COMPUTED}`,
+      ? `Frais estimés hors travaux, ${costBasis}: ${formatPrice(numberValue(acquisitionCosts.acquisitionFeesTotal))}`
+      : `Frais estimés hors travaux, ${costBasis}: ${NOT_COMPUTED}`,
     acquisitionCosts.totalCost
-      ? `Coût complet à la ${wording.referencePriceLower}: ${formatPrice(numberValue(acquisitionCosts.totalCost))}`
-      : `Coût complet à la ${wording.referencePriceLower}: ${NOT_COMPUTED}`,
+      ? `Coût complet ${costBasis}: ${formatPrice(numberValue(acquisitionCosts.totalCost))}`
+      : `Coût complet ${costBasis}: ${NOT_COMPUTED}`,
     `Travaux / état: ${stringOrNumberValue(renovationAnalysis.summary, "état à qualifier")}`,
     `Priorité travaux: ${stringOrNumberValue(renovationAnalysis.priorityLabel, "à qualifier")}`,
     renovationBudgetRange
@@ -520,6 +528,7 @@ export function reportToPdfLines(
     // Taxe foncière non renseignée : le plafond est plus élevé qu'avec elle (absent des rapports
     // enregistrés avant cette mention : aucune ligne).
     ...(ceiling.available && ceiling.propertyTaxMissing === true ? [PROPERTY_TAX_NOT_COUNTED] : []),
+    ...(worksNote ? [worksNote] : []),
     // Vente notariale : ce que le calcul ne couvre pas, la mention d'une vente par offres et les
     // frais qui viennent d'une valeur par défaut.
     ...(typeof ceiling.scopeNote === "string" && ceiling.available ? [ceiling.scopeNote] : []),
@@ -553,7 +562,7 @@ export function reportToPdfLines(
     `Progression: ${formatPercent(audienceReadinessAnalysis.progressPct, NOT_COMPUTED)}`,
     `Points prioritaires ouverts: ${formatCount(audienceReadinessAnalysis.highPriorityOpenCount)}`,
     ...(audienceChecklistItems.length
-      ? audienceChecklistItems.slice(0, 8).map((item) => `- ${item}`)
+      ? audienceChecklistItems.map((item) => `- ${item}`)
       : ["- Checklist à compléter dans le dossier."]),
     ...(audienceReadinessActions.length
       ? [
@@ -710,7 +719,7 @@ export function reportToPdfLines(
     `Synthèse: ${stringOrNumberValue(legalAttentionAnalysis.summary, "points juridiques à relire")}`,
     `Niveau: ${stringOrNumberValue(legalAttentionAnalysis.confidenceLabel, "à vérifier")}`,
     ...(legalAttentionItems.length
-      ? legalAttentionItems.slice(0, 6).map((item) => `- ${item}`)
+      ? legalAttentionItems.map((item) => `- ${item}`)
       : [`- Relire les pièces officielles ${wording.beforeAnyBid}.`]),
     ...(legalAttentionActions.length
       ? ["Actions juridiques", ...legalAttentionActions.slice(0, 4).map((action) => `- ${action}`)]

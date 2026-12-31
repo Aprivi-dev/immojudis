@@ -3,10 +3,14 @@ import type { MarketEstimate } from "@/lib/market.server";
 import type { NearbyServicesAnalysis } from "@/lib/nearby-services";
 import type { StreetFacadeAnalysis } from "@/lib/street-facade-analysis";
 import type { AuctionSale } from "@/lib/types";
-import { excerpt, normalizeText } from "@/lib/analysis-text";
-import { cleanTextDeep as cleanText, type TextCandidate } from "@/lib/clean-text";
+import { asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
+import { cleanTextDeep as cleanText } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
-import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import {
+  collectSaleTextCandidates,
+  shownCandidate,
+  type SaleTextCandidate,
+} from "@/lib/sale-text-candidates";
 
 type NeighborhoodStatus = "profiled" | "market_only" | "location_only" | "missing";
 type NeighborhoodSignalKind = "market" | "services" | "street" | "environment" | "source";
@@ -247,19 +251,21 @@ function environmentSignal(context: EnvironmentalContext | null): NeighborhoodSi
 
 function collectSourceSignals(sale: AuctionSale): NeighborhoodSignal[] {
   const candidates = collectTextCandidates(sale);
-  const signals: NeighborhoodSignal[] = [];
+  const signals: FoundItem<NeighborhoodSignal>[] = [];
   for (const candidate of candidates) {
     const status = sourceSignalStatus(candidate.text);
     if (!status) continue;
+    const { excerpt: detail, source } = shownCandidate(candidate);
     signals.push({
       kind: "source",
       label: status === "watch" ? "Point quartier à vérifier" : "Atout quartier",
       status,
       source: candidate.source,
       detail: excerpt(candidate.text),
+      shown: { detail, source },
     });
   }
-  return dedupeSignals(signals).slice(0, 4);
+  return dedupeSignals(signals).slice(0, 4).map(asShown);
 }
 
 function sourceSignalStatus(value: string): NeighborhoodSignalStatus | null {
@@ -399,7 +405,7 @@ function limitations(status: NeighborhoodStatus): string[] {
   return items;
 }
 
-function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
+function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
   return collectSaleTextCandidates(sale, {
     descriptions: "each",
     sourceFields: ({ path, value }) => NEIGHBORHOOD_KEY.test(path) || hasNeighborhoodSignal(value),
@@ -413,7 +419,7 @@ function hasNeighborhoodSignal(value: unknown): boolean {
   return Boolean(text && sourceSignalStatus(text));
 }
 
-function dedupeSignals(signals: NeighborhoodSignal[]): NeighborhoodSignal[] {
+function dedupeSignals(signals: FoundItem<NeighborhoodSignal>[]): FoundItem<NeighborhoodSignal>[] {
   const seen = new Set<string>();
   return signals.filter((signal) => {
     const key = `${signal.status}-${normalizeText(signal.detail)}-${signal.source}`;

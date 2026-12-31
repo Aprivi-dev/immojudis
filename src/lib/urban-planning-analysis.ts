@@ -1,10 +1,15 @@
-import { excerpt, normalizeText } from "@/lib/analysis-text";
+import { asShown, excerpt, normalizeText, type FoundItem } from "@/lib/analysis-text";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
 import { cleanTextDeep as cleanText } from "@/lib/clean-text";
-import { shownDocumentLabel } from "@/lib/document-file-name";
+import { shownDocuments } from "@/lib/document-file-name";
+import { knownDocumentTypeLabel } from "@/lib/format/documents";
 import { matchesAnyPattern as matches } from "@/lib/analysis-text";
-import { collectSaleTextCandidates, type SaleTextCandidate } from "@/lib/sale-text-candidates";
+import {
+  collectSaleTextCandidates,
+  shownCandidate,
+  type SaleTextCandidate,
+} from "@/lib/sale-text-candidates";
 
 type UrbanPlanningSignalKind =
   | "zoning"
@@ -57,9 +62,6 @@ export type UrbanPlanningAnalysis = {
   nextActions: string[];
   limitations: string[];
 };
-
-/** `shownDetail` remplace `detail` à l'écran, une fois les doublons écartés d'après le libellé d'origine. */
-type FoundItem = UrbanPlanningItem & { shownDetail?: string };
 
 type SignalDefinition = {
   kind: UrbanPlanningSignalKind;
@@ -182,7 +184,7 @@ export function buildUrbanPlanningAnalysis({
   const documentItems = documentEvidenceItems(documents);
   const items = dedupeItems([...structuredItems, ...detectedItems, ...documentItems])
     .slice(0, 12)
-    .map(({ shownDetail, ...item }) => ({ ...item, detail: shownDetail ?? item.detail }));
+    .map(asShown);
   const missingChecks = missingChecksForItems(items);
   const status = resolveStatus(items);
   const confidence = resolveConfidence(status);
@@ -220,14 +222,14 @@ function structuredSignalItems(signals: StructuredUrbanPlanningSignal[]): UrbanP
     return {
       key: `structured_${signal.signalKey}`,
       kind: signal.signalKind,
-      label: cleanText(signal.label) ?? definition?.label ?? signal.signalKind,
+      label: cleanText(signal.label) ?? definition?.label ?? "Signal urbanisme",
       priority: signal.priority ?? definition?.priority ?? "medium",
       status: signal.status,
       source: `${source}${page}`,
       detail:
         cleanText(signal.excerpt) ??
         cleanText(signal.documentLabel) ??
-        cleanText(signal.documentType) ??
+        knownDocumentTypeLabel(signal.documentType) ??
         definition?.label ??
         "Signal urbanisme structuré",
       action:
@@ -241,26 +243,29 @@ function structuredSignalItems(signals: StructuredUrbanPlanningSignal[]): UrbanP
 function itemsForDefinition(
   definition: SignalDefinition,
   candidates: SaleTextCandidate[],
-): FoundItem[] {
+): FoundItem<UrbanPlanningItem>[] {
   return candidates
     .filter((candidate) => matches(definition, candidate.text))
     .slice(0, 3)
-    .map((candidate, index) => ({
-      key: `${definition.kind}_${index}_${candidate.source}`,
-      kind: definition.kind,
-      label: definition.label,
-      priority: definition.priority,
-      status: "to_verify",
-      source: candidate.source,
-      detail: excerpt(candidate.text),
-      shownDetail: candidate.displayText && excerpt(candidate.displayText),
-      action: definition.action,
-    }));
+    .map((candidate, index) => {
+      const { excerpt: detail, source } = shownCandidate(candidate);
+      return {
+        key: `${definition.kind}_${index}_${candidate.source}`,
+        kind: definition.kind,
+        label: definition.label,
+        priority: definition.priority,
+        status: "to_verify",
+        source: candidate.source,
+        detail: excerpt(candidate.text),
+        action: definition.action,
+        shown: { detail, source },
+      };
+    });
 }
 
-function documentEvidenceItems(documents: SaleDocumentRich[]): FoundItem[] {
+function documentEvidenceItems(documents: SaleDocumentRich[]): FoundItem<UrbanPlanningItem>[] {
   return documents
-    .map((document): FoundItem | null => {
+    .map((document): FoundItem<UrbanPlanningItem> | null => {
       const text = `${document.type ?? ""} ${document.document_type ?? ""} ${document.label ?? ""}`;
       const definition = SIGNAL_DEFINITIONS.find((item) => matches(item, text));
       if (!definition) return null;
@@ -272,11 +277,11 @@ function documentEvidenceItems(documents: SaleDocumentRich[]): FoundItem[] {
         status: "to_verify",
         source: "Pièces du dossier",
         detail: document.label ?? document.type ?? definition.label,
-        shownDetail: shownDocumentLabel(document) ?? undefined,
+        shown: { detail: shownDocuments([document])[0].label },
         action: definition.action,
       };
     })
-    .filter((item): item is FoundItem => Boolean(item));
+    .filter((item): item is FoundItem<UrbanPlanningItem> => Boolean(item));
 }
 
 function resolveStatus(items: UrbanPlanningItem[]): UrbanPlanningAnalysis["status"] {
@@ -384,7 +389,7 @@ function isDedicatedSourceField({ path }: { path: string }): boolean {
   );
 }
 
-function dedupeItems(items: FoundItem[]): FoundItem[] {
+function dedupeItems(items: FoundItem<UrbanPlanningItem>[]): FoundItem<UrbanPlanningItem>[] {
   const seen = new Set<string>();
   return items.filter((item) => {
     const key = `${item.kind}-${normalizeText(item.detail)}-${item.source}`;

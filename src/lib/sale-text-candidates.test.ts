@@ -91,11 +91,13 @@ describe("collectSaleTextCandidates", () => {
         text: "occupation: Loué",
         source: "Données source",
         field: { path: "occupation", value: "Loué" },
+        displayText: "Occupation : Loué",
       },
       {
         text: "occupation: Libre",
         source: "Données source licitor",
         field: { path: "occupation", value: "Libre" },
+        displayText: "Occupation : Libre",
       },
     ]);
   });
@@ -111,6 +113,64 @@ describe("collectSaleTextCandidates", () => {
       "Preuves de risques | Bien occupé",
       "Preuves de risques | occupé",
       "Preuves de risques | bail en cours",
+    ]);
+  });
+});
+
+describe("texte montré d'un candidat", () => {
+  const shown = (overrides: Partial<AuctionSale>, options: { withType?: boolean } = {}) => {
+    const subject = sale({ source_blocks: null, source_blocks_by_source: null, ...overrides });
+    return collectSaleTextCandidates(subject, {
+      sourceFields: () => true,
+      documents: subject.documents_rich,
+      risks: subject.risks,
+      riskOptions: options,
+    }).map(({ text, displayText }) => displayText ?? text);
+  };
+
+  it.each([
+    [{ etat: "Rafraîchissement à prévoir" }, "État : Rafraîchissement à prévoir"],
+    [{ usage: "Habitation" }, "Usage : Habitation"],
+    [{ etat: "RENOVER" }, "État : à rénover"],
+    [{ occupation: "owner_occupied" }, "Occupation : Occupé par le propriétaire"],
+    [{ a: { bien: [{ remarque: "Toiture à refaire" }] } }, "Toiture à refaire"],
+    [{ travaux: { state: "observed", value: "Toiture à refaire" } }, "Travaux : Toiture à refaire"],
+    [{ travaux: "Travaux à prévoir" }, "Travaux à prévoir"],
+    [{ travaux: null }, "Valeur non renseignée"],
+    [{ urbanisme: { schema_version: "urban_v1" } }, "Mention relevée dans l’annonce"],
+    [{ dpe: { score_interne: 230 } }, "Mention relevée dans l’annonce"],
+  ])("champ %j : « %s »", (blocks, text) => {
+    const texts = shown({ source_blocks: blocks });
+    expect(texts).toContain(text);
+    expect(texts.join(" ")).not.toMatch(/[a-z]+_[a-z]+|\.[a-z]|\[\d|observed/);
+  });
+
+  it("une pièce par son nom, un risque par ses mots", () => {
+    expect(
+      shown(
+        {
+          documents_rich: [
+            { type: "pv_huissier", document_type: "pv_huissier", label: "PV - exemple" },
+            { type: "cahier_conditions_vente", document_type: null, label: null },
+          ] as never,
+          risks: [
+            {
+              risk_type: "works_risk",
+              risk_label: "Travaux",
+              evidence: "Toiture",
+              occurrences: [{ document_type: "diagnostics_techniques", document_label: null }],
+            },
+          ] as never,
+        },
+        { withType: true },
+      ),
+    ).toEqual([
+      "PV - exemple",
+      "Cahier des conditions",
+      "Travaux",
+      "Travaux",
+      "Toiture",
+      "Diagnostics techniques",
     ]);
   });
 });

@@ -1,14 +1,27 @@
-import { flattenKeyValues, type FlattenedValue } from "@/lib/analysis-text";
+import { excerpt, flattenKeyValues, type FlattenedValue } from "@/lib/analysis-text";
 import { cleanTextDeep, type TextCandidate } from "@/lib/clean-text";
 import { riskTexts, type RiskTextOptions } from "@/lib/sale-risk-texts";
-import { readableDocumentLabel, shownDocumentLabel } from "@/lib/document-file-name";
+import { readableDocumentLabel, shownDocuments } from "@/lib/document-file-name";
+import { knownDocumentTypeLabel } from "@/lib/format/documents";
+import { shownSourceField, shownSourceName } from "@/lib/source-field-text";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 
 /**
  * Un texte lu, et le champ des blocs source dont il vient, s'il vient d'un bloc. `displayText` : ce que l'écran
- * en montre, quand le texte recopie le nom de fichier d'une pièce.
+ * en montre, quand le texte porte un chemin de champ, un code ou le nom de fichier d'une pièce.
  */
 export type SaleTextCandidate = TextCandidate & { field?: FlattenedValue; displayText?: string };
+
+/**
+ * L'extrait et la provenance d'un candidat à l'écran. À poser après les doublons et les comptes, qui se
+ * font sur le texte et la provenance d'origine.
+ */
+export function shownCandidate({ text, displayText, source }: SaleTextCandidate): {
+  excerpt: string;
+  source: string;
+} {
+  return { excerpt: excerpt(displayText ?? text), source: shownSourceName(source) };
+}
 
 /** Ce qu'une analyse lit d'une vente ; une source absente n'est pas lue. */
 type SaleTextSources = {
@@ -38,9 +51,9 @@ export function collectSaleTextCandidates(
   sources: SaleTextSources,
 ): SaleTextCandidate[] {
   const candidates: SaleTextCandidate[] = [];
-  const add = (value: unknown, source: string, field?: FlattenedValue) => {
+  const add = (value: unknown, source: string) => {
     const text = cleanTextDeep(value);
-    if (text) candidates.push(field ? { text, source, field } : { text, source });
+    if (text) candidates.push({ text, source });
   };
 
   if (sources.descriptions === "each") {
@@ -54,7 +67,9 @@ export function collectSaleTextCandidates(
   if (sourceFields) {
     const addFields = (blocks: unknown, source: string) => {
       for (const field of flattenKeyValues(blocks)) {
-        if (sourceFields(field)) add(`${field.path}: ${cleanTextDeep(field.value)}`, source, field);
+        if (!sourceFields(field)) continue;
+        const text = `${field.path}: ${cleanTextDeep(field.value)}`;
+        candidates.push({ text, source, field, displayText: shownSourceField(field) });
       }
     };
     addFields(sale.source_blocks ?? {}, "Données source");
@@ -72,24 +87,31 @@ export function collectSaleTextCandidates(
       );
   };
   for (const document of sources.documents ?? []) {
-    const withLabel = (label: string | null | undefined) =>
-      `${document.type ?? ""} ${document.document_type ?? ""} ${label ?? ""}`;
     addShown(
-      withLabel(document.label),
+      `${document.type ?? ""} ${document.document_type ?? ""} ${document.label ?? ""}`,
       "Pièces du dossier",
-      withLabel(shownDocumentLabel(document)),
+      shownDocuments([document])[0].label,
     );
   }
 
   for (const risk of sources.risks ?? []) {
-    const shownLabels = new Map(
-      (risk.occurrences ?? []).map(({ document_label: label, document_url, document_type }) => [
-        cleanTextDeep(label),
-        label && readableDocumentLabel(label, document_url, document_type),
-      ]),
-    );
+    const shownTexts = new Map<string | null, string | null | undefined>([
+      [cleanTextDeep(risk.risk_type), risk.risk_label ?? "Point relevé dans le dossier"],
+      ...(risk.occurrences ?? []).flatMap(
+        ({ document_label: label, document_url, document_type }) => [
+          [
+            cleanTextDeep(document_type),
+            knownDocumentTypeLabel(document_type) ?? "Pièce du dossier",
+          ] as const,
+          [
+            cleanTextDeep(label),
+            label && readableDocumentLabel(label, document_url, document_type),
+          ] as const,
+        ],
+      ),
+    ]);
     for (const text of riskTexts(risk, sources.riskOptions))
-      addShown(text, "Preuves de risques", shownLabels.get(text));
+      addShown(text, "Preuves de risques", shownTexts.get(text));
   }
 
   return candidates;

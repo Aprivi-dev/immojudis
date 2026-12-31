@@ -4,6 +4,7 @@ import { cleanText } from "@/lib/clean-text";
 import { shownDocumentLabel } from "@/lib/document-file-name";
 import { counted } from "@/lib/format/counted";
 import { riskTexts } from "@/lib/sale-risk-texts";
+import { shownSourceName } from "@/lib/source-field-text";
 
 export type CadastralReference = {
   prefix?: string | null;
@@ -124,7 +125,7 @@ function collectCadastralReferences(
     ...referencesFromStructuredParcels(structuredParcels),
     ...directReferencesFromBlocks(sale.source_blocks, "Données source"),
     ...Object.entries(sale.source_blocks_by_source ?? {}).flatMap(([sourceName, blocks]) =>
-      directReferencesFromBlocks(blocks, `Données source ${sourceName}`),
+      directReferencesFromBlocks(blocks, shownSourceName(`Données source ${sourceName}`)),
     ),
     ...textCandidatesFromSale(sale).flatMap(extractReferencesFromCandidate),
   ];
@@ -177,7 +178,7 @@ function directReferencesFromBlocks(
       section: normalizedSection,
       number: normalizedNumber,
       raw: `${normalizedSection} ${normalizedNumber}`,
-      source: `${source} (${section.path}, ${number.path})`,
+      source,
       confidence: "direct",
     });
   }
@@ -194,13 +195,13 @@ function directReferencesFromBlocks(
         section: normalizeSection(compact[1]),
         number: normalizeParcelNumber(compact[2]),
         raw: text,
-        source: `${source} (${item.path})`,
+        source,
         confidence: "direct",
       });
     references.push(
       ...extractReferencesFromCandidate({
         text,
-        source: `${source} (${item.path})`,
+        source,
         confidence: "inferred",
       }),
     );
@@ -231,7 +232,12 @@ function textCandidatesFromSale(sale: AuctionSale): TextCandidate[] {
   for (const [sourceName, blocks] of Object.entries(sale.source_blocks_by_source ?? {})) {
     for (const item of flattenKeyValues(blocks)) {
       if (CADASTRAL_KEY.test(item.path) || CADASTRAL_CONTEXT.test(cleanText(item.value) ?? "")) {
-        addCandidate(candidates, cleanText(item.value), `Données source ${sourceName}`, "inferred");
+        addCandidate(
+          candidates,
+          cleanText(item.value),
+          shownSourceName(`Données source ${sourceName}`),
+          "inferred",
+        );
       }
     }
   }

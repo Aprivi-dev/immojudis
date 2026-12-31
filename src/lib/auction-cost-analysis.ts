@@ -1,5 +1,5 @@
 import type { AcquisitionCostResult } from "@/lib/profitability";
-import { excerpt, flattenKeyValues } from "@/lib/analysis-text";
+import { excerpt, flattenKeyValues, type FlattenedValue } from "@/lib/analysis-text";
 import { ruleGuarantee, type RuleGuarantee } from "@/lib/fee-regime-definitions";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatPercent, formatPrice } from "@/lib/format";
@@ -10,7 +10,8 @@ import { consignationMention, saleProcedureIsConfirmed } from "@/lib/sale-proced
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
-import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import { collectSaleTextCandidates, type SaleTextCandidate } from "@/lib/sale-text-candidates";
+import { readableSourceField, shownSourceName } from "@/lib/source-field-text";
 
 /**
  * La garantie pour enchérir lue dans les sources (`findConsignation`) : `sale`, lue pour cette vente ;
@@ -532,29 +533,41 @@ function characteristicsGuarantee(sale: AuctionSale): { depositEur: unknown; tex
 }
 
 function collectPaymentTerms(sale: AuctionSale): string[] {
-  const terms = [
+  const signals = [
     ...dedicatedFeeSources(sale)
       .filter(
         (item) => PAYMENT_KEY.test(item.path) || PAYMENT_KEY.test(cleanText(item.value) ?? ""),
       )
-      .map((item) => formatSignal(item.value, item.source, PAYMENT_KEY)),
+      .map((item) => fieldSignal(item, PAYMENT_KEY)),
     ...collectTextCandidates(sale)
       .filter((candidate) => PAYMENT_KEY.test(candidate.text))
-      .map((candidate) => formatSignal(candidate.text, candidate.source, PAYMENT_KEY)),
+      .map((candidate) => textSignal(candidate, PAYMENT_KEY)),
   ];
-  return dedupeStrings(terms).slice(0, 6);
+  return readableSignals(signals, 6);
 }
 
 function collectSourceFeeSignals(sale: AuctionSale): string[] {
   const signals = [
     ...dedicatedFeeSources(sale)
       .filter((item) => COST_KEY.test(item.path) || COST_CONTEXT.test(cleanText(item.value) ?? ""))
-      .map((item) => formatSignal(item.value, item.source)),
+      .map((item) => fieldSignal(item, COST_CONTEXT)),
     ...collectTextCandidates(sale)
       .filter((candidate) => COST_CONTEXT.test(candidate.text))
-      .map((candidate) => formatSignal(candidate.text, candidate.source)),
+      .map((candidate) => textSignal(candidate, COST_CONTEXT)),
   ];
-  return dedupeStrings(signals).slice(0, 8);
+  return readableSignals(signals, 8);
+}
+
+/**
+ * Les signaux à afficher. Un signal dont la valeur ne se lit pas (`null`) n'est pas recopié ; s'il n'y a
+ * que ceux-là, une phrase le dit : le statut, les actions et les points à vérifier comptent toujours
+ * la mention.
+ */
+function readableSignals(signals: Array<string | null>, limit: number): string[] {
+  const readable = dedupeStrings(signals.filter((signal) => signal !== null)).slice(0, limit);
+  return signals.length && !readable.length
+    ? ["Mention de frais ou de paiement à lire dans l’annonce."]
+    : readable;
 }
 
 function dedicatedFeeSources(sale: AuctionSale) {
@@ -567,9 +580,7 @@ function dedicatedFeeSources(sale: AuctionSale) {
   );
 }
 
-function flattenSaleSources(
-  sale: AuctionSale,
-): Array<{ path: string; value: unknown; source: string }> {
+function flattenSaleSources(sale: AuctionSale): Array<FlattenedValue & { source: string }> {
   return [
     ...flattenKeyValues(sale.source_blocks ?? {}).map((item) => ({
       ...item,
@@ -584,7 +595,7 @@ function flattenSaleSources(
   ];
 }
 
-function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
+function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
   // Sans blocs source : `dedicatedFeeSources` les lit à part, champ par champ.
   return collectSaleTextCandidates(sale, {
     descriptions: "one",
@@ -618,14 +629,22 @@ function roundOne(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
 }
 
-function formatSignal(value: unknown, source: string, pattern = COST_CONTEXT): string {
-  const text = cleanText(value) ?? "Signal frais";
-  const match = pattern.exec(text);
-  // Keep the cost clause visible even when the source starts with a long heading.
-  const start = Math.max(0, (match?.index ?? 0) - 45);
-  const boundary = start ? text.indexOf(" ", start) : 0;
-  const offset = boundary >= 0 && boundary < (match?.index ?? 0) ? boundary + 1 : start;
-  return `${source} · ${offset ? "… " : ""}${excerpt(text.slice(offset))}`;
+function fieldSignal(item: FlattenedValue & { source: string }, pattern: RegExp): string | null {
+  const shown = readableSourceField(item, (text) => clauseAround(text, pattern));
+  return shown && `${shownSourceName(item.source)} · ${shown}`;
+}
+
+function textSignal(candidate: SaleTextCandidate, pattern: RegExp): string {
+  const text = candidate.displayText ?? candidate.text;
+  return `${shownSourceName(candidate.source)} · ${clauseAround(text, pattern)}`;
+}
+
+/** La partie du texte où se lit le frais, même quand le texte commence par un long titre. */
+function clauseAround(text: string, pattern: RegExp): string {
+  const index = pattern.exec(text)?.index ?? 0;
+  if (index <= 45) return excerpt(text);
+  const boundary = text.indexOf(" ", index - 45);
+  return `… ${excerpt(text.slice(boundary >= 0 && boundary < index ? boundary + 1 : index - 45))}`;
 }
 
 function formatMoney(value: number): string {

@@ -32,6 +32,13 @@ describe("isSaleInCommune", () => {
     expect(isSaleInCommune({ city, postal_code }, "Paris 5e")).toBe(false);
   });
 
+  it("un nombre seul entre parenthèses après l'arrondissement n'en est pas un second", () => {
+    const sale = { city: "Paris 12e (3)", postal_code: null };
+    expect(isSaleInCommune(sale, "Paris 12e")).toBe(true);
+    expect(isSaleInCommune(sale, "Paris")).toBe(true);
+    expect(isSaleInCommune(sale, "Paris 3e")).toBe(false);
+  });
+
   it("retient la vente par son code postal ou par son nom quand ils se contredisent", () => {
     const sale = { city: "Paris 11e", postal_code: "75012" };
     expect(isSaleInCommune(sale, "Paris 12e")).toBe(true);
@@ -81,6 +88,12 @@ describe("isSaleInCommune", () => {
     ["Marseille (13)", "marseille", []],
     ["Marseille 8e 13", "marseille", [8]],
     ["Lyon 69 3e", "lyon", [3]],
+    ["Paris 12e (3)", "paris", [12]],
+    ["Paris 12e arrondissement (3)", "paris", [12]],
+    ["Paris XIIe (13)", "paris", [12]],
+    ["Marseille 8e (13)", "marseille", [8]],
+    ["Paris 11e (12e)", "paris", [11, 12]],
+    ["Paris Cedex (12)", "paris", [12]],
   ])("lit « %s » : « %s », arrondissements %j", (city, name, arrondissements) => {
     expect(readCommuneLabel(city)).toMatchObject({ name, arrondissements });
   });

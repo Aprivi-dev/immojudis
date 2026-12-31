@@ -6,10 +6,14 @@ import {
   type StructuredDpeDiagnostic,
 } from "@/lib/dpe";
 import type { AuctionSale } from "@/lib/types";
-import { excerpt } from "@/lib/analysis-text";
+import { asShown, excerpt, type FoundItem } from "@/lib/analysis-text";
 import { cleanText } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
-import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
+import {
+  collectSaleTextCandidates,
+  shownCandidate,
+  type SaleTextCandidate,
+} from "@/lib/sale-text-candidates";
 
 type DpeImpactLevel = "positive" | "neutral" | "watch" | "risk" | "unknown";
 
@@ -41,11 +45,12 @@ export type DpeAnalysis = {
   limitations: string[];
 };
 
-type TextCandidate = {
-  text: string;
-  source: string;
-  displayText?: string;
-  sourceField?: string;
+const IMPACT_WORDS: Record<DpeImpactLevel, string> = {
+  positive: "favorable",
+  neutral: "neutre",
+  watch: "à surveiller",
+  risk: "défavorable",
+  unknown: "à qualifier",
 };
 
 const DPE_CONTEXT =
@@ -171,11 +176,20 @@ function summary({
   evidence: DpeEvidence[];
 }): string {
   if (dpeClass) {
-    return `DPE ${dpeClass} · impact ${impactLevel} · ${counted(evidence.length, "indice")} diagnostic.`;
+    return dpeSummary(dpeClass, impactLevel, evidence.length);
   }
   if (status === "document_to_read") return "Diagnostic repéré dans les pièces, classe DPE à lire.";
   if (status === "risk_evidence") return "Indice diagnostic ou énergie détecté dans les preuves.";
   return "DPE et diagnostics à rechercher ou confirmer.";
+}
+
+export function isDpeImpactLevel(value: string): value is DpeImpactLevel {
+  return Object.hasOwn(IMPACT_WORDS, value);
+}
+
+/** La phrase d'une classe connue, reprise pour un rapport enregistré avec le code de l'impact. */
+export function dpeSummary(dpeClass: string, impact: DpeImpactLevel, clues: number): string {
+  return `DPE ${dpeClass} · impact énergétique ${IMPACT_WORDS[impact]} · ${counted(clues, "indice")} dans les sources.`;
 }
 
 function nextActions({
@@ -222,9 +236,9 @@ function collectEvidence({
   candidates,
 }: {
   extracted: ReturnType<typeof extractDpe>;
-  candidates: TextCandidate[];
+  candidates: SaleTextCandidate[];
 }): DpeEvidence[] {
-  const evidence: DpeEvidence[] = [];
+  const evidence: FoundItem<DpeEvidence>[] = [];
   if (extracted.source) {
     evidence.push({
       label: extracted.label ?? "DPE repéré",
@@ -246,34 +260,24 @@ function collectEvidence({
         ? `DPE ${dpeClassFromText(candidate.text)}`
         : "Indice diagnostic",
       source: candidate.source,
-      excerpt: excerpt(candidate.displayText ?? candidate.text),
-      ...(candidate.sourceField ? { sourceField: candidate.sourceField } : {}),
+      excerpt: excerpt(candidate.field ? (cleanText(candidate.field.value) ?? "") : candidate.text),
+      shown: shownCandidate(candidate),
+      ...(candidate.field ? { sourceField: candidate.field.path } : {}),
     });
   }
-  return dedupeEvidence(evidence).slice(0, 8);
+  return dedupeEvidence(evidence).slice(0, 8).map(asShown);
 }
 
-function collectTextCandidates(sale: AuctionSale): TextCandidate[] {
+function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
   return collectSaleTextCandidates(sale, {
     sourceFields: ({ path, value }) =>
       DPE_CONTEXT.test(path) || DPE_CONTEXT.test(cleanText(value) ?? ""),
     documents: sale.documents_rich,
     risks: sale.risks,
-  })
-    .filter((candidate) => DPE_CONTEXT.test(candidate.text))
-    .map(({ text, source, field }) =>
-      field
-        ? {
-            text,
-            source,
-            displayText: cleanText(field.value) ?? "Valeur non renseignée",
-            sourceField: field.path,
-          }
-        : { text, source },
-    );
+  }).filter((candidate) => DPE_CONTEXT.test(candidate.text));
 }
 
-function dedupeEvidence(evidence: DpeEvidence[]): DpeEvidence[] {
+function dedupeEvidence(evidence: FoundItem<DpeEvidence>[]): FoundItem<DpeEvidence>[] {
   const seen = new Set<string>();
   return evidence.filter((item) => {
     const key = `${item.label}-${item.source}-${item.excerpt}`.toLowerCase();

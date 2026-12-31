@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { SALE_DETAIL_PARTS, type SaleDetailPart } from "./sale-detail-anchors";
 import { useSaleDetailAnchors } from "./use-sale-detail-anchors";
@@ -79,6 +80,57 @@ describe("useSaleDetailAnchors : seule une visite d'ancre mène à l'ancre", () 
     fireEvent.wheel(window);
     act(() => view.result.current.goToAnchor("budget"));
     expect(scrolled.summary).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useSaleDetailAnchors : la page servie, lue avant que la fiche ne réponde", () => {
+  /** `#calculation` est à 2 000 px du haut de la page. */
+  const ANCHOR_TOP = 2000;
+
+  function Page() {
+    const { goToAnchor } = useSaleDetailAnchors({
+      statisticsAvailable: false,
+      budgetTarget: "calculation",
+    });
+    return <button onClick={() => goToAnchor("calculation")}>Voir le calcul</button>;
+  }
+
+  /** La page servie avec son ancre, le lecteur à `scrollY` quand la fiche se met à répondre. */
+  function hydrateAt(scrollY: number, address = "/annonce-exemple#calculation") {
+    window.history.replaceState(null, "", address);
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(scrollY);
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(10_000);
+    const block = document.getElementById("calculation")!;
+    block.getBoundingClientRect = () => ({ top: ANCHOR_TOP - scrollY }) as DOMRect;
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(<Page />);
+    return render(<Page />, { container, hydrate: true });
+  }
+
+  it("le lecteur est parti lire ailleurs : la fiche le laisse où il est", () => {
+    hydrateAt(5000);
+    expect(scrolled.calculation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["encore en haut de la page", 0],
+    ["à l'ancre, où le navigateur l'a mené", ANCHOR_TOP],
+  ])("le lecteur est %s : la fiche mène à l'ancre", (_place, scrollY) => {
+    hydrateAt(scrollY);
+    expect(scrolled.calculation).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("un lien de la fiche mène à l'ancre, même loin d'elle", () => {
+    const view = hydrateAt(5000, "/annonce-exemple");
+    fireEvent.click(view.getByRole("button"));
+    expect(scrolled.calculation).toHaveBeenCalledWith({ block: "start" });
+  });
+
+  it("une fiche montée après coup (vente débloquée) mène à l'ancre, où que soit le lecteur", () => {
+    window.history.replaceState(null, "", "/sales/sale-1#calculation");
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(5000);
+    renderAnchors("calculation");
+    expect(scrolled.calculation).toHaveBeenCalledWith({ block: "start" });
   });
 });
 
