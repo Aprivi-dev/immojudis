@@ -40,7 +40,7 @@ from src.visit_slots import visits_of_hearing
 
 # Pour chaque vente (``id()``), celles qui peuvent être le même bien.
 _Partners = dict[int, dict[int, AuctionSale]]
-Pair = tuple[AuctionSale, AuctionSale]
+SalePair = tuple[AuctionSale, AuctionSale]
 
 _STREET_NUMBER_RE = re.compile(r"\d")
 _POSTAL_CODE_RE = re.compile(r"\b(\d{5})\b")
@@ -844,7 +844,7 @@ def another_listing_fits(match: AuctionSale, sale: AuctionSale, others: Iterable
     )
 
 
-def undecided_at_one_address(sales: list[AuctionSale]) -> list[list[Pair]]:
+def undecided_at_one_address(sales: list[AuctionSale]) -> list[list[SalePair]]:
     """Les paires que rien ne départage à la même adresse, par groupe : seul un lecteur des annonces peut choisir."""
     partners = _partners_at_one_address(sales)
     groups = (
