@@ -1,4 +1,4 @@
-import { excerpt, normalizeText } from "@/lib/analysis-text";
+import { affirmed, excerpt, normalizeText } from "@/lib/analysis-text";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
@@ -50,7 +50,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
       /\bmetro\b/i,
       /\bbus\b/i,
       /\bgare\b/i,
-      /\bstation\b/i,
+      /\bstation\b(?! (?:d epuration|de (?:pompage|relevage)|balneaire|thermale))/i,
       /\baeroport\b/i,
       /\btransport(?:s)?\b/i,
     ],
@@ -71,9 +71,9 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     key: "commerce",
     label: "Commerces",
     patterns: [
-      /\bcommerce(?:s)?\b/i,
+      /\b(?<!\b(?:fonds|tribunal|registre|local|locaux|bail|usage) (?:de|du) )commerce(?:s)?\b/i,
       /\bcommercant\b/i,
-      /\bmarche\b/i,
+      /\b(?<!\b(?:minutes?|min|m|metres|distance) (?:de|a la) )marche\b(?! immobilier)/i,
       /\bsupermarche\b/i,
       /\bboulangerie\b/i,
       /\brestaurant(?:s)?\b/i,
@@ -96,10 +96,11 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     key: "green_space",
     label: "Espaces verts",
     patterns: [
-      /\bparc\b/i,
-      /\bjardin(?:s)?\b/i,
+      /\bparc\b(?! de stationnement)/i,
+      /\bjardins? (?:public|municipal|botanique|des plantes)/i,
       /\bespace(?:s)? vert(?:s)?\b/i,
-      /\bbois\b/i,
+      // Un jardin ou un bois peut être celui du bien : il ne compte que s'il est dit proche.
+      /\b(?:proche|proximite|deux pas|a cote|\d+ ?(?:m|metres|km|minutes|min)) (?:(?:de|du|des|d|la|l|un) )*(?:bois|jardins?)\b/i,
       /\bplage\b/i,
       /\bpromenade\b/i,
     ],
@@ -111,7 +112,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
       /\bmairie\b/i,
       /\btribunal\b/i,
       /\bprefecture\b/i,
-      /\bposte\b/i,
+      /\bposte\b(?! (?:electrique|de|edf))/i,
       /\bservice(?:s)? public(?:s)?\b/i,
     ],
   },
@@ -152,9 +153,10 @@ function buildCategory(
   const evidence: string[] = [];
   const sources = new Set<string>();
 
+  const patterns = definition.patterns.map(affirmed);
   for (const candidate of candidates) {
     const normalizedText = normalizeText(candidate.text);
-    if (!definition.patterns.some((pattern) => pattern.test(normalizedText))) continue;
+    if (!patterns.some((pattern) => pattern.test(normalizedText))) continue;
     evidence.push(excerpt(candidate.text, 160));
     sources.add(shownSourceName(candidate.source));
     if (evidence.length >= 3) break;
@@ -313,7 +315,7 @@ function distanceSentences(value: unknown, source: string): TextCandidate[] {
   return text
     .split(/[.!?;\n]+/)
     .filter((sentence) =>
-      /\b(?:proche|proximite|deux pas|a cote|distance|a pied)\b|\b\d+\s*(?:m|metres|km|minutes|min)\b/i.test(
+      /\b(?:proche|proximite|deux pas|a cote|(?<!\ba )distance|distance (?:de|du|des)|a pied)\b|\b\d+\s*(?:m|metres|km|minutes|min)\b(?!²)/i.test(
         normalizeText(sentence),
       ),
     )

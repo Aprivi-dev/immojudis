@@ -140,3 +140,33 @@ it("renvoie à une carte pour vérifier les services mentionnés", () => {
   );
   expect(nextActions.join(" ")).not.toContain("POI");
 });
+
+describe("mots à double sens et négations", () => {
+  it.each([
+    ["Maison avec jardin de 200 m².", []],
+    ["Maison avec jardin, proche tram.", ["Transports"]],
+    ["Porte en bois à côté du cellier.", []],
+    ["Parc de stationnement à proximité.", []],
+    ["Gare à 10 minutes de marche.", ["Transports"]],
+    ["Poste électrique à 10 m de la limite.", []],
+    ["Station d'épuration à 300 m.", []],
+    ["Fonds de commerce de 45 m² au rez-de-chaussée.", []],
+    ["Enchères à distance impossibles, se présenter au tribunal.", []],
+    ["Aucun commerce à proximité.", []],
+    ["Pas de commerces ni d'écoles à proximité.", []],
+    ["Maison éloignée des commerces, gare à 8 km.", ["Transports"]],
+    ["À proximité du marché et de la poste.", ["Commerces", "Services publics"]],
+    ["À 200 m d'un bois.", ["Espaces verts"]],
+    ["Proche du parc et du jardin public.", ["Espaces verts"]],
+    ["À 2 km de la gare.", ["Transports"]],
+  ])("%s", (source_description, expected) => {
+    const { mentionedCategories } = buildNearbyServicesAnalysis({
+      ...EXAMPLE_SALE,
+      description: null,
+      source_description,
+      source_blocks: null,
+      source_blocks_by_source: null,
+    });
+    expect(mentionedCategories).toEqual(expected);
+  });
+});
