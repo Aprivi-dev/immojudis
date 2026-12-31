@@ -145,7 +145,7 @@ describe("versions précédentes archivées", () => {
   });
 
   it("garde la version précédente des CGU applicable jusqu'à l'entrée en vigueur de la nouvelle", () => {
-    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.version).toBe("2026-12-04.1");
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.version).toBe("2026-12-30.1");
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.applicableUntil).toBe(
       LEGAL_DOCUMENTS.terms.effectiveDate,
     );

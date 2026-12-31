@@ -757,23 +757,68 @@ export const PRIVACY_CONVERSIONS_EFFECTIVE_DATE = "28 décembre 2026";
  */
 export const TERMS_PRICES_EFFECTIVE_DATE = "30 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-31.1.
+ *
+ * - Ligne « Compte, authentification et sécurité » : date de confirmation de l'adresse, comparaison du domaine à la liste
+ *   d'adresses jetables ; durée exacte au lieu d'un « archivage » sans durée. La ligne de l'essai gratuit est retirée.
+ *   À publier avec les migrations 20270105001900 à 20270105001902.
+ * - Ligne « Publication professionnelle » : supprimée avec le compte (`CASCADED_ACCOUNT_TABLES`, `privacy-requests.ts`).
+ * - Ligne « Déblocage de vente » : rendu aussi quand la vente est annulée.
+ * - Nouvelles lignes : « Vente débloquée complétée », « Ordre de nos demandes d'information aux professionnels »
+ *   (à publier avant d'allumer l'un ou l'autre) et diagnostic de l'ADEME (à publier avant la première recherche), cité
+ *   aussi parmi les destinataires.
+ * - Replicate : une phrase, il ne reçoit plus rien. À publier avec le retrait de son code.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2026-12-28.1 est archivée. Aucun consentement n'est redemandé : la version n'est qu'enregistrée avec
+ * l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux comptes existants de la ré-accepter.
+ * En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si
+ * elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
+
+/**
+ * CGV 2026-12-31.1 : une vente annulée est traitée comme une vente retirée. À publier avec le code de cette règle.
+ *
+ * - Articles 2 et 2 bis : déblocage rendu, ou achat devenu crédit, si la vente est retirée ou annulée avant d'avoir lieu.
+ * - Article « Fin de l'essai gratuit à l'inscription » retiré, sans objet. « Modification des conditions » passe du
+ *   numéro 14 au numéro 13 : aucun texte publié ne citait ces numéros.
+ * - En-tête : ce qui change ; les prix du 30/12/2026 valent toujours pour les commandes passées à partir de cette date.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2026-12-30.1 est archivée. En vigueur à la mise en ligne pour tous les comptes, sans le préavis de 30 jours :
+ * un changement est favorable au client, l'autre n'a pas d'effet. Date de rédaction ; à décaler à la date réelle de mise
+ * en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const TERMS_CANCELLED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
+
+/**
+ * Mentions légales 2026-12-31.1 : Supabase, hébergeur de la base de données et des fichiers, cité sous Vercel ; ADEME
+ * ajoutée aux données publiques réutilisées. Aucun autre mot ne change.
+ *
+ * La version 2026-12-21.1 est archivée. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la
+ * date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const LEGAL_DATABASE_HOST_EFFECTIVE_DATE = "31 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
-    version: "2026-12-21.1",
-    sha256: "6a28fd66d1f617bc9b7a8ab558762db40845e6c003e5a16823390632207ce98c",
-    effectiveDate: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
+    version: "2026-12-31.1",
+    sha256: "5573af54fe837e3adbe4106729942e1b878089c076d632f49d36cc43d6ff269c",
+    effectiveDate: LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
     path: "/legal",
   },
   terms: {
-    version: "2026-12-30.1",
-    sha256: "c4c490180fc850e5aa9d097aabef4738f55a3b4a8f41682f0bf35bb9ea8217bf",
-    effectiveDate: TERMS_PRICES_EFFECTIVE_DATE,
+    version: "2026-12-31.1",
+    sha256: "087bc013277c4ba28dc0514f01d9ba93a452bf861906c642c56dfafb29f453c1",
+    effectiveDate: TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-28.1",
-    sha256: "b5b35baa619d27b0e22f5e1d3b2115a5dd975c8e89bacf3577941461f719c80b",
-    effectiveDate: PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
+    version: "2026-12-31.1",
+    sha256: "e4cafe44b52f97bf46b778569b87a053c3014aa7071aaabc2d993784957d8ef4",
+    effectiveDate: PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;
@@ -815,6 +860,12 @@ export const VERCEL_HOSTING_PROVIDER = {
   name: "Vercel Inc.",
   address: "440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis",
   website: "https://vercel.com",
+} as const;
+
+export const SUPABASE_HOSTING_PROVIDER = {
+  name: "Supabase Pte. Ltd.",
+  address: "65 Chulia Street #38-02/03, OCBC Centre, Singapour 049513",
+  website: "https://supabase.com",
 } as const;
 
 export function publicLegalPublisher(): LegalPublisher {

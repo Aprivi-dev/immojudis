@@ -20,6 +20,8 @@ import {
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
+  PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
+  TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
   TERMS_PRICES_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
 import { PREVIOUS_LEGAL_DOCUMENTS } from "@/lib/legal-documents-previous";
@@ -177,10 +179,11 @@ describe("conditions générales : classement, référencement et mise en avant"
     expect(text).toContain("12. Réclamations, médiation et droit applicable");
   });
 
-  it("portent la version 2026-12-30.1 (nouveaux prix), ancrée par l'empreinte de leur source ; les 2026-12-04.1, 2026-11-15.3, 2026-11-15.2, 2026-11-15.1, 2026-11-10.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
-    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-30.1");
-    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.version).toBe("2026-12-04.1");
+  it("portent la version 2026-12-31.1 (ventes annulées), ancrée par l'empreinte de leur source ; les 2026-12-30.1, 2026-12-04.1, 2026-11-15.3, 2026-11-15.2, 2026-11-15.1, 2026-11-10.1, 2026-10-26.1 et 2026-10-25.1 sont archivées", () => {
+    expect(LEGAL_DOCUMENTS.terms.version).toBe("2026-12-31.1");
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.version).toBe("2026-12-30.1");
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier.map((earlier) => earlier.version)).toEqual([
+      "2026-12-04.1",
       "2026-11-15.3",
       "2026-11-15.2",
       "2026-11-15.1",
@@ -188,16 +191,16 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[0].applicableUntil).toBe(
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[1].applicableUntil).toBe(
       AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
     );
-    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[1].applicableUntil).toBe(
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[2].applicableUntil).toBe(
       SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
     );
-    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[2].applicableUntil).toBe(
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[3].applicableUntil).toBe(
       FULL_SALE_UNLOCK_EFFECTIVE_DATE,
     );
-    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[3].applicableUntil).toBe(
+    expect(PREVIOUS_LEGAL_DOCUMENTS.terms.earlier[4].applicableUntil).toBe(
       FREE_UNLOCK_EFFECTIVE_DATE,
     );
   });
@@ -205,7 +208,7 @@ describe("conditions générales : classement, référencement et mise en avant"
   it("précisent dans l'en-tête ce qui change, pour qui, et où obtenir la version précédente", () => {
     const text = pageText(<TermsPage />);
     expect(text).toContain(
-      `Version 2026-12-30.1, applicable dès l’inscription pour les comptes créés à partir de sa mise en ligne, le ${TERMS_PRICES_EFFECTIVE_DATE}. Par rapport à la version précédente (2026-12-04.1), elle ne modifie que les prix : celui de l’achat d’une vente à l’unité (article 2 bis) et celui de l’offre Analyse (article 4). Pour les comptes existants, ces prix s’appliquent aux commandes passées à partir de cette date ; les autres stipulations restent celles de la version précédente, communiquée sur demande à contact@immojudis.example. L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les comptes créés sous la version ${AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente.`,
+      `Version 2026-12-31.1, applicable dès l’inscription pour les comptes créés à partir de sa mise en ligne, le ${TERMS_CANCELLED_SALES_EFFECTIVE_DATE}. Par rapport à la version précédente (2026-12-30.1), une vente annulée donne les mêmes droits qu’une vente retirée : déblocage rendu (article 2) ou crédit (article 2 bis). L’article sur la fin de l’essai gratuit, sans objet, est retiré, et l’article « Modification des conditions » porte désormais le numéro 13. Ces changements, favorables ou sans effet, valent aussi pour les comptes existants. Les prix des articles 2 bis et 4 s’appliquent aux commandes passées à partir du ${TERMS_PRICES_EFFECTIVE_DATE}. La version précédente est communiquée sur demande à contact@immojudis.example. L’article 2 bis (achat d’une vente à l’unité) ne produit d’effet qu’à compter de l’ouverture de cet achat sur Immojudis. L’application automatique du déblocage à la première fiche ouverte (article 2) ne concerne que les comptes créés sous la version ${AUTO_UNLOCK_MIN_TERMS_VERSION} ou une version plus récente.`,
     );
     expect(PREVIOUS_LEGAL_DOCUMENTS.terms.applicableUntil).toBe(
       LEGAL_DOCUMENTS.terms.effectiveDate,
@@ -242,12 +245,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-28.1 (conversions Google Analytics) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-28.1");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2026-12-31.1 (ventes débloquées complétées, diagnostics de l'ADEME) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-31.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-28.1",
       "2026-12-26.1",
       "2026-12-25.1",
       "2026-12-24.1",
@@ -273,14 +277,15 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[4].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[5].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[6].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[5].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[6].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[7].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -293,40 +298,13 @@ describe("conditions générales : classement, référencement et mise en avant"
   });
 });
 
-describe("conditions générales : fin de l'essai gratuit à l'inscription (15/11/2026)", () => {
-  it("remplacent l'article 13 par la fin de l'essai : retour à Découverte sans frais ni perte de données", () => {
+describe("conditions générales : l'essai gratuit n'existe plus", () => {
+  it("ne citent « essai » que pour l'écarter de l'abonnement et pour la mise en avant des avocats (article 10)", () => {
     const text = pageText(<TermsPage />);
-    expect(text).toContain("13. Fin de l’essai gratuit à l’inscription");
-    expect(text).toContain(
-      `L’essai gratuit de l’offre Analyse à l’inscription n’est plus proposé depuis le ${FREE_UNLOCK_EFFECTIVE_DATE}, date d’entrée en vigueur de cet article. Les comptes qui en bénéficiaient à cette date sont revenus à l’offre Découverte, sans frais, sans paiement automatique et sans suppression des données. Leurs données (favoris, alertes, rapports enregistrés) restent conservées dans les conditions de la politique de confidentialité.`,
-    );
-    expect(text).not.toContain("13. Essai gratuit à l’inscription");
-    expect(text).not.toContain("13. Offre de lancement");
-  });
-
-  it("ne décrivent plus d'essai proposé ni ne renvoient à « l'essai gratuit de l'article 13 »", () => {
-    const text = pageText(<TermsPage />);
-    for (const gone of [
-      "l’essai gratuit de l’article 13",
-      "l’essai gratuit est proposé",
-      "sauf pour l’essai gratuit",
-      "obtenir plusieurs fois l’essai gratuit",
-      "pendant l’essai gratuit",
-      "À la fin de l’abonnement ou de l’essai",
-      "Cet article est spécial à l’essai",
-    ]) {
-      expect(text).not.toContain(gone);
-    }
-    // « essai » ne reste que dans l'article 13 (fin de l'essai), dans « L'abonnement ne comprend pas
-    // de période d'essai » et dans la période d'essai de la mise en avant des avocats (article 10).
-    const article13 = text.slice(
-      text.indexOf("13. Fin de l’essai"),
-      text.indexOf("14. Modification"),
-    );
-    const rest = text.replace(article13, "");
-    expect(rest.match(/\bessais?\b/gi)).toEqual(["essai", "essai"]);
-    expect(rest).toContain("L’abonnement ne comprend pas de période d’essai.");
-    expect(rest).toContain("bénéficient d’une période d’essai de cette offre de mise en avant");
+    expect(text.match(/\bessais?\b/gi)).toEqual(["essai", "essai", "essai"]);
+    expect(text).toContain("L’article sur la fin de l’essai gratuit, sans objet, est retiré");
+    expect(text).toContain("L’abonnement ne comprend pas de période d’essai.");
+    expect(text).toContain("bénéficient d’une période d’essai de cette offre de mise en avant");
   });
 
   it("n'affirment pas que les titulaires de compte ont été prévenus 30 jours avant ce changement", () => {
@@ -334,9 +312,9 @@ describe("conditions générales : fin de l'essai gratuit à l'inscription (15/1
     expect(text).not.toMatch(/(ont été|avez été) (prévenus?|informés?)/);
   });
 
-  it("gardent l'article 14 : modification des conditions avec 30 jours de préavis, sans exception pour l'essai", () => {
+  it("gardent l'article 13 : modification des conditions avec 30 jours de préavis, sans exception pour l'essai", () => {
     const text = pageText(<TermsPage />);
-    expect(text).toContain("14. Modification des conditions");
+    expect(text).toContain("13. Modification des conditions");
     expect(text).toContain(
       "au moins 30 jours avant l’entrée en vigueur, sauf obligation légale ou impératif de sécurité. Une modification n’est jamais appliquée à un abonnement en cours sans l’accord du client.",
     );
@@ -429,7 +407,7 @@ describe("conditions générales : un déblocage de vente en tout", () => {
       "Un déblocage rendu ou redevenu disponible s’utilise de la même façon : automatiquement à la prochaine fiche ouverte pour un compte créé sous la version 2026-12-04.1 ou une version plus récente, après confirmation pour les autres comptes.",
     );
     expect(text).toContain(
-      "Il est rendu automatiquement si la vente est retirée avant d’avoir lieu, par la juridiction, le notaire ou la source.",
+      "Il est rendu automatiquement si la vente est retirée ou annulée avant d’avoir lieu, par la juridiction, le notaire ou la source.",
     );
     expect(text).toContain(
       "Si Immojudis retire elle-même la vente ou en suspend la publication pour une raison qui lui est imputable (par exemple une erreur de publication ou la suspension d’une source décidée par Immojudis), le déblocage est rendu sur simple demande adressée à contact@immojudis.example, qui reçoit une réponse sous un mois. Il n’est pas rendu si la vente est reportée ou adjugée.",
@@ -518,7 +496,7 @@ describe("conditions générales : achat d'une vente à l'unité (article 2 bis)
     ]);
     expect(titles).toContain("6. Droit de rétractation");
     expect(titles).toContain("9. Compte et usages autorisés");
-    expect(titles).toContain("14. Modification des conditions");
+    expect(titles.at(-1)).toBe("13. Modification des conditions");
   });
 
   it("décrivent l'objet, le prix, la fourniture immédiate, la confirmation, le crédit, la déduction et le caractère personnel", () => {
@@ -533,7 +511,7 @@ describe("conditions générales : achat d'une vente à l'unité (article 2 bis)
       "L’analyse de la vente est un contenu numérique fourni dès la confirmation du paiement, à la demande expresse du client. Avant le paiement, le client demande cet accès immédiat et reconnaît perdre son droit de rétractation une fois l’accès fourni (article 6). L’achat est confirmé par email.",
     );
     expect(text).toContain(
-      "Si la vente est retirée avant d’avoir lieu, ou si elle n’est plus disponible au moment où le paiement aboutit, l’achat n’est pas remboursé : il devient un crédit qui permet de débloquer une autre vente",
+      "Si la vente est retirée ou annulée avant d’avoir lieu, ou si elle n’est plus disponible au moment où le paiement aboutit, l’achat n’est pas remboursé : il devient un crédit qui permet de débloquer une autre vente",
     );
     expect(text).toContain(
       "Les achats à l’unité payés dans les 30 jours qui précèdent la souscription de l’offre Analyse sont déduits du prix du premier mois d’abonnement, dans la limite de ce prix.",
@@ -571,6 +549,18 @@ describe("conditions générales : achat d'une vente à l'unité (article 2 bis)
   });
 });
 
+describe("mentions légales : hébergement", () => {
+  it("nomment Vercel, puis Supabase pour la base de données et les fichiers, avec un lien vers chacun", () => {
+    const { container } = render(<LegalPage />);
+    expect((container.textContent ?? "").replace(/\s+/g, " ")).toContain(
+      "Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis. Site : vercel.com.Base de données et fichiers : Supabase Pte. Ltd., 65 Chulia Street #38-02/03, OCBC Centre, Singapour 049513. Site : supabase.com. Données hébergées dans l’Union européenne (Irlande).",
+    );
+    for (const host of ["vercel.com", "supabase.com"]) {
+      expect(container.querySelector(`a[href="https://${host}"]`)?.textContent).toBe(host);
+    }
+  });
+});
+
 describe("mentions légales : données publiques réutilisées", () => {
   it("cite Géorisques, le Géoportail de l'urbanisme, la DVF, la carte des loyers de l'ANIL et le zonage tendu", () => {
     const text = pageText(<LegalPage />);
@@ -584,6 +574,9 @@ describe("mentions légales : données publiques réutilisées", () => {
       "« Estimations ANIL, à partir des données du Groupe SeLoger et de leboncoin »",
     );
     expect(text).toContain("Zonage des communes en zone tendue");
+    expect(text).toContain(
+      "ADEME : diagnostics de performance énergétique des logements existants, Licence Ouverte 2.0",
+    );
     expect(text.match(/Licence Ouverte 2\.0/g)?.length).toBeGreaterThanOrEqual(5);
     expect(text).toContain("ne signifient pas que ces organismes cautionnent");
   });
@@ -597,16 +590,17 @@ describe("mentions légales : données publiques réutilisées", () => {
 });
 
 describe("mentions légales : rétractation depuis « Renoncer au contrat ici »", () => {
-  it("portent la version 2026-12-21.1, en vigueur le 21 décembre 2026 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+  it("portent la version 2026-12-31.1, en vigueur le 31 décembre 2026 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
     const text = pageText(<LegalPage />);
-    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-12-21.1");
-    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("21 décembre 2026");
+    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-12-31.1");
+    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("31 décembre 2026");
     expect(text).toContain(
       `Version ${LEGAL_DOCUMENTS.legal.version}, en vigueur le ${LEGAL_DOCUMENTS.legal.effectiveDate}.`,
     );
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.legal;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-21.1",
       "2026-12-13.1",
       "2026-10-26.2",
       "2026-10-26.1",
@@ -733,20 +727,60 @@ describe("politique de confidentialité", () => {
       "Exécution du contrat : appliquer l’avantage et sa limite prévus par les conditions générales",
     );
     expect(text).toContain(
-      "24 mois au plus après le déblocage, et suppression avec le compte. Si la vente est supprimée du site, le lien avec la vente est coupé : seuls l’identifiant de compte et la date du déblocage sont gardés, dans la même limite de 24 mois, pour que le déblocage reste compté. Un déblocage rendu n’est plus compté, et cette trace est effacée avec la vente : il est rendu quand la vente est retirée, ou supprimée sans date connue, sauf si elle est reportée ou adjugée.",
+      "24 mois au plus après le déblocage, et suppression avec le compte. Si la vente est supprimée du site, le lien avec la vente est coupé : seuls l’identifiant de compte et la date du déblocage sont gardés, dans la même limite de 24 mois, pour que le déblocage reste compté. Un déblocage rendu n’est plus compté, et cette trace est effacée avec la vente : il est rendu quand la vente est retirée ou annulée, ou supprimée sans date connue, sauf si elle est reportée ou adjugée.",
     );
     expect(text).not.toContain("mois civil");
   });
 
-  it("dit que l'essai gratuit à l'inscription n'est plus proposé", () => {
+  it("ne traite plus l'adresse d'un compte pour l'essai que par la liste d'adresses jetables, sans rien enregistrer", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Essai gratuit de l’offre Analyse à l’inscription, qui n’est plus proposé, et prévention des abus",
+      "domaine de l’adresse, comparé à une courte liste de services d’adresses jetables pour l’essai gratuit, qui n’est plus proposé (le résultat n’est pas enregistré)",
+    );
+    expect(text).not.toMatch(/forme normalisée|comptes multiples|sous-adresse/);
+  });
+
+  it("donne une durée ou une règle à chaque ligne, jamais un archivage sans terme", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain(
+      "Tant que le compte existe ; suppression avec le compte. Compteurs qui limitent les demandes répétées : 2 jours, puis suppression à la purge hebdomadaire. Journaux techniques : voir la ligne « Mesure, qualité et exploitation ». Les preuves d’achat et les demandes de droits suivent les durées indiquées à leurs lignes",
     );
     expect(text).toContain(
-      "Intérêt légitime : réserver l’essai, tant qu’il était proposé, à une fois par personne et prévenir les comptes multiples.",
+      "Tant que le compte existe ; la demande et les pièces déposées sont supprimées avec le compte",
     );
-    expect(text).not.toContain("si l’essai ne vous est pas accordé");
+    expect(text).not.toContain("archivage");
+  });
+
+  it("décrit l'email « vente débloquée complétée » : bases, un par jour, arrêt en un clic, 180 jours", () => {
+    const text = pageText(<PrivacyPage />);
+    for (const sentence of [
+      "Email du compte, vente, type d’information ajoutée, date et état de l’envoi, opposition. Un email par jour au plus, sans contenu commercial.",
+      "Exécution du contrat pour une vente achetée ; intérêt légitime à vous informer pour une vente débloquée gratuitement. Arrêt en un clic, par le lien de chaque email",
+      "Journal d’envoi : 180 jours, puis suppression à la purge hebdomadaire ; opposition : tant que le compte existe ; suppression avec le compte",
+    ]) {
+      expect(text).toContain(sentence);
+    }
+  });
+
+  it("dit que les ventes débloquées ou suivies peuvent passer d'abord, et comment s'y opposer (texte validé mot pour mot)", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain(
+      "Le fait qu’une vente soit débloquée ou suivie peut la faire passer plus tôt dans l’ordre de nos demandes d’information aux professionnels. Ni votre identité ni l’existence de votre compte ne leur sont transmises.",
+    );
+    expect(text).toContain(
+      "Intérêt légitime à compléter d’abord les fiches utilisées. Vous pouvez vous y opposer depuis /mes-droits (demande d’opposition)",
+    );
+  });
+
+  it("déclare la recherche d'un diagnostic auprès de l'ADEME : position transmise, un seul diagnostic retenu", () => {
+    const text = pageText(<PrivacyPage />);
+    for (const sentence of [
+      "Position d’une vente à venir (jamais celle d’un visiteur ni les données d’un compte), transmise à l’ADEME pour rechercher un diagnostic publié. Pour une vente, seul le diagnostic rapproché de son adresse est retenu",
+      "Vous pouvez demander la correction ou le retrait de ce diagnostic par email, sans compte",
+      "La position d’une vente est aussi transmise à l’ADEME pour rechercher un diagnostic de performance énergétique publié.",
+    ]) {
+      expect(text).toContain(sentence);
+    }
   });
 
   it("dit que le journal d’usage relie un compte à la vente débloquée, pendant 24 mois au plus", () => {
@@ -1201,14 +1235,13 @@ describe("politique de confidentialité", () => {
 
   it("nomme le prestataire d'IA et GitHub, sans affirmer de mécanisme de transfert non vérifié", () => {
     const text = pageText(<PrivacyPage />);
-    expect(text).not.toContain("(Replicate, États-Unis)");
     expect(text).toContain("Resend (envoi et réception des courriels)");
     expect(text).toContain("GitHub (exécution des traitements automatisés)");
     expect(text).toContain(
-      "Pour obtenir une copie des garanties qui existent, écrivez à contact@immojudis.example ; aucun compte n’est nécessaire. Pour Replicate, aucune garantie n’est établie à ce jour (voir ci-dessus).",
+      "Pour obtenir une copie des garanties, écrivez à contact@immojudis.example ; aucun compte n’est nécessaire.",
     );
     expect(text).toContain(
-      "Nos sous-traitants agissent sur nos instructions, dans le cadre d’un contrat, sauf les exceptions indiquées ci-dessous (Resend pour ses propres données d’usage, et Replicate, prestataire d’IA de secours).",
+      "Nos sous-traitants agissent sur nos instructions, dans le cadre d’un contrat, sauf Resend pour ses propres données d’usage (voir ci-dessous).",
     );
     // Les clauses contractuelles types sont citées pour Resend (son accord de sous-traitance) et, depuis la
     // correction du 29/11/2026 validée par le propriétaire (compte API soumis aux conditions commerciales), pour
@@ -1225,30 +1258,16 @@ describe("politique de confidentialité", () => {
     );
     expect(text).toContain("Plus Five Five, Inc.");
     expect(text).not.toContain("se déclare certifié");
-    // « Décision d'adéquation » n'apparaît que pour dire qu'aucune ne s'applique à Replicate.
-    expect(text.split("décision d’adéquation")).toHaveLength(2);
-    expect(text).toContain("aucune décision d’adéquation ne s’applique donc");
+    expect(text).not.toContain("décision d’adéquation");
   });
 
-  it("garde Replicate en secours, sans envoi tant que le réglage n'est pas rebasculé, et sans garantie de transfert vérifiée (J18)", () => {
+  it("ne dit de Replicate que ce qu'il a lu avant Anthropic, et qu'il ne reçoit plus rien", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Replicate (Replicate, LLC, à San Francisco, États-Unis), qui nous donnait jusqu’ici accès au modèle d’IA de référence « qwen/qwen3-7-plus », conçu par l’équipe Qwen du groupe Alibaba, reste prévu en secours. Il ne reçoit aucune donnée tant que nous ne l’avons pas de nouveau choisi dans nos réglages.",
+      "Avant le passage à Anthropic, Replicate (Replicate, LLC, États-Unis) a lu des textes et des photos pour Immojudis ; il ne reçoit plus rien.",
     );
-    expect(text).toContain(
-      "S’il l’était, il recevrait à la place d’Anthropic les mêmes textes, filtrés de la même façon, et les mêmes photos ; les pages des pièces des ventes judiciaires ne lui sont pas envoyées.",
-    );
-    expect(text).toContain(
-      "Ces données seraient alors transférées aux États-Unis. À la date de cette version, ce transfert ne reposerait sur aucune garantie prévue par le RGPD que nous ayons pu vérifier. Replicate ne figure pas, à notre connaissance, parmi les organisations certifiées au cadre de protection des données UE–États-Unis : aucune décision d’adéquation ne s’applique donc. Aucun accord de sous-traitance ni aucune clause contractuelle type n’est signé avec lui. Nous ne savons pas non plus si Replicate fait exécuter ce modèle par un autre prestataire, ni dans quel pays.",
-    );
-    // Données déjà envoyées : rien n'est affirmé sur leur durée de conservation chez Replicate.
-    expect(text).toContain(
-      "Avant le passage à Anthropic, Replicate a reçu le texte des annonces et le texte tiré de leurs pièces, les réponses des professionnels contactés et les photos à lire : elles pouvaient contenir des données personnelles, par exemple le nom d’un professionnel ou d’une personne citée dans une pièce. Les versions précédentes de cette page n’indiquaient pas combien de temps Replicate les conserve, et nous ne l’avons pas vérifié à la date de cette version. Pour toute question, écrivez à contact@immojudis.example.",
-    );
-    // Aucune promesse sur ce qui se passerait avant une rebascule.
-    expect(text).not.toContain("Nous mettrons cette page à jour");
-    expect(text).not.toContain("Replicate reçoit");
-    expect(text).not.toContain("Deux points restent à confirmer");
+    expect(text.match(/Replicate/g)).toHaveLength(2);
+    expect(text).not.toContain("secours");
   });
 
   it("déclare Anthropic pour tous les usages d'IA : textes filtrés des noms, photos et pages des pièces telles quelles", () => {
@@ -1263,10 +1282,7 @@ describe("politique de confidentialité", () => {
     expect(text).toContain(
       "Claude Haiku 5.5 et Claude Sonnet 5.5 lisent aussi les pièces publiques des ventes judiciaires (cahier des conditions de vente, procès-verbal descriptif, diagnostics) pour en relever la surface, le terrain, le nombre de pièces, l’occupation et les dates de visite. Pour cette lecture, Anthropic reçoit les pages elles-mêmes : chaque fichier PDF est joint directement à la demande, tel qu’il est publié, sans retirer les noms. Ces pages peuvent contenir des données personnelles, notamment le nom des parties à la procédure (la personne dont le bien est saisi) et celui des occupants.",
     );
-    expect(text).toContain(
-      "notre prestataire d’IA (Anthropic, et Replicate s’il était de nouveau utilisé en secours)",
-    );
-    expect(text).not.toContain("les prestataires d’IA (Replicate et Anthropic)");
+    expect(text).toContain("notre prestataire d’IA (Anthropic), GitHub");
   });
 
   it("dit aux professionnels contactés qu'Anthropic lit leurs réponses et pièces jointes, textes filtrés", () => {

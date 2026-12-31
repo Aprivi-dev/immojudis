@@ -25,10 +25,10 @@ export const Route = createFileRoute("/privacy")({
 const processingRows = [
   {
     purpose: "Compte, authentification et sécurité",
-    data: "Identité de compte, email, rôles, sessions, journaux nécessaires à la sécurité",
+    data: "Identité de compte, email, date de confirmation de l’adresse, rôles, sessions, journaux nécessaires à la sécurité ; domaine de l’adresse, comparé à une courte liste de services d’adresses jetables pour l’essai gratuit, qui n’est plus proposé (le résultat n’est pas enregistré)",
     basis: "Exécution du contrat et intérêt légitime à sécuriser le service",
     retention:
-      "Pendant le compte, puis suppression ou archivage restreint selon les obligations applicables",
+      "Tant que le compte existe ; suppression avec le compte. Compteurs qui limitent les demandes répétées : 2 jours, puis suppression à la purge hebdomadaire. Journaux techniques : voir la ligne « Mesure, qualité et exploitation ». Les preuves d’achat et les demandes de droits suivent les durées indiquées à leurs lignes",
   },
   {
     purpose: "Fonctions Découverte et Analyse",
@@ -61,20 +61,28 @@ const processingRows = [
       "Preuves contractuelles et comptables jusqu’à 10 ans ; données carte conservées par Stripe, pas par Immojudis",
   },
   {
-    purpose:
-      "Essai gratuit de l’offre Analyse à l’inscription, qui n’est plus proposé, et prévention des abus",
-    data: "Date de confirmation de l’adresse email ; forme normalisée de l’adresse (sans sous-adresse ni points pour Gmail) comparée à celle des autres comptes ; domaine de l’adresse comparé à une liste d’adresses jetables",
-    basis:
-      "Intérêt légitime : réserver l’essai, tant qu’il était proposé, à une fois par personne et prévenir les comptes multiples. Vous pouvez vous y opposer en nous écrivant",
-    retention: "Pendant le compte ; la forme normalisée de l’adresse est supprimée avec le compte",
-  },
-  {
     purpose: "Déblocage de vente (offre Découverte)",
     data: "Identifiant de compte, vente débloquée, date du déblocage",
     basis:
       "Exécution du contrat : appliquer l’avantage et sa limite prévus par les conditions générales",
     retention:
-      "24 mois au plus après le déblocage, et suppression avec le compte. Si la vente est supprimée du site, le lien avec la vente est coupé : seuls l’identifiant de compte et la date du déblocage sont gardés, dans la même limite de 24 mois, pour que le déblocage reste compté. Un déblocage rendu n’est plus compté, et cette trace est effacée avec la vente : il est rendu quand la vente est retirée, ou supprimée sans date connue, sauf si elle est reportée ou adjugée.",
+      "24 mois au plus après le déblocage, et suppression avec le compte. Si la vente est supprimée du site, le lien avec la vente est coupé : seuls l’identifiant de compte et la date du déblocage sont gardés, dans la même limite de 24 mois, pour que le déblocage reste compté. Un déblocage rendu n’est plus compté, et cette trace est effacée avec la vente : il est rendu quand la vente est retirée ou annulée, ou supprimée sans date connue, sauf si elle est reportée ou adjugée.",
+  },
+  {
+    purpose: "Vente débloquée complétée",
+    data: "Email du compte, vente, type d’information ajoutée, date et état de l’envoi, opposition. Un email par jour au plus, sans contenu commercial. L’envoi passe par Resend",
+    basis:
+      "Exécution du contrat pour une vente achetée ; intérêt légitime à vous informer pour une vente débloquée gratuitement. Arrêt en un clic, par le lien de chaque email",
+    retention:
+      "Journal d’envoi : 180 jours, puis suppression à la purge hebdomadaire ; opposition : tant que le compte existe ; suppression avec le compte",
+  },
+  {
+    purpose: "Ordre de nos demandes d’information aux professionnels",
+    data: "Ventes débloquées et ventes suivies (favoris, « Mon dossier »). Le fait qu’une vente soit débloquée ou suivie peut la faire passer plus tôt dans l’ordre de nos demandes d’information aux professionnels. Ni votre identité ni l’existence de votre compte ne leur sont transmises.",
+    basis:
+      "Intérêt légitime à compléter d’abord les fiches utilisées. Vous pouvez vous y opposer depuis /mes-droits (demande d’opposition) ou par écrit, à l’adresse de contact indiquée en tête de cette page",
+    retention:
+      "Aucune conservation propre : l’ordre est recalculé à chaque fois, sans être enregistré",
   },
   {
     purpose: "Alertes email",
@@ -145,7 +153,8 @@ const processingRows = [
     purpose: "Publication professionnelle",
     data: "Identité, pièces et demande du professionnel",
     basis: "Mesures précontractuelles et exécution du service",
-    retention: "Durée du traitement puis archivage limité aux délais de preuve applicables",
+    retention:
+      "Tant que le compte existe ; la demande et les pièces déposées sont supprimées avec le compte",
   },
   {
     purpose: "Annuaire d’avocats",
@@ -255,6 +264,13 @@ const processingRows = [
     data: "Coordonnées géographiques d’une vente (jamais celles d’un visiteur ni les données d’un compte), transmises aux services de l’État ; résultat du contrôle conservé pour chaque vente (les coordonnées ne sont pas copiées ; la position n’est gardée que sous la forme d’une empreinte, une pseudonymisation)",
     basis:
       "Intérêt légitime à informer le public sur des ventes publiques avec un repère fiable. Opposition et retrait par email, sans compte",
+    retention: "Supprimé avec la vente",
+  },
+  {
+    purpose: "Diagnostic de performance énergétique (DPE) publié par l’ADEME",
+    data: "Position d’une vente à venir (jamais celle d’un visiteur ni les données d’un compte), transmise à l’ADEME pour rechercher un diagnostic publié. Pour une vente, seul le diagnostic rapproché de son adresse est retenu : numéro, dates, classes énergie et climat, surface, type de bien, étage et, si la vente a plusieurs numéros de rue, celui du diagnostic. L’adresse et la surface cherchées ne sont gardées que sous la forme d’une empreinte, une pseudonymisation. La fiche présente ce diagnostic comme une donnée publique, qui peut concerner un autre logement à cette adresse",
+    basis:
+      "Intérêt légitime à informer le public sur les ventes à partir de données publiques. Vous pouvez demander la correction ou le retrait de ce diagnostic par email, sans compte",
     retention: "Supprimé avec la vente",
   },
   {
@@ -628,8 +644,8 @@ export function PrivacyPage({
               l’envoi automatique décrit dans « Professionnels contactés par Immojudis ». Dans ce
               dernier cas, seules les informations nécessaires à l’enrichissement du dossier et au
               suivi de la réponse sont transmises. Nos sous-traitants agissent sur nos instructions,
-              dans le cadre d’un contrat, sauf les exceptions indiquées ci-dessous (Resend pour ses
-              propres données d’usage, et Replicate, prestataire d’IA de secours).
+              dans le cadre d’un contrat, sauf Resend pour ses propres données d’usage (voir
+              ci-dessous).
             </p>
             <p className="mt-3">
               Resend envoie et reçoit nos courriels. Il conserve le contenu des messages et les
@@ -705,31 +721,16 @@ export function PrivacyPage({
               automatique des pièces ».
             </p>
             <p className="mt-3">
-              Replicate (Replicate, LLC, à San Francisco, États-Unis), qui nous donnait jusqu’ici
-              accès au modèle d’IA de référence « qwen/qwen3-7-plus », conçu par l’équipe Qwen du
-              groupe Alibaba, reste prévu en secours. Il ne reçoit aucune donnée tant que nous ne
-              l’avons pas de nouveau choisi dans nos réglages. S’il l’était, il recevrait à la place
-              d’Anthropic les mêmes textes, filtrés de la même façon, et les mêmes photos ; les
-              pages des pièces des ventes judiciaires ne lui sont pas envoyées. Ces données seraient
-              alors transférées aux États-Unis. À la date de cette version, ce transfert ne
-              reposerait sur aucune garantie prévue par le RGPD que nous ayons pu vérifier.
-              Replicate ne figure pas, à notre connaissance, parmi les organisations certifiées au
-              cadre de protection des données UE–États-Unis : aucune décision d’adéquation ne
-              s’applique donc. Aucun accord de sous-traitance ni aucune clause contractuelle type
-              n’est signé avec lui. Nous ne savons pas non plus si Replicate fait exécuter ce modèle
-              par un autre prestataire, ni dans quel pays. Avant le passage à Anthropic, Replicate a
-              reçu le texte des annonces et le texte tiré de leurs pièces, les réponses des
-              professionnels contactés et les photos à lire : elles pouvaient contenir des données
-              personnelles, par exemple le nom d’un professionnel ou d’une personne citée dans une
-              pièce. Les versions précédentes de cette page n’indiquaient pas combien de temps
-              Replicate les conserve, et nous ne l’avons pas vérifié à la date de cette version.
-              Pour toute question, écrivez à {legalValue(publisher.contactEmail)}.
+              Avant le passage à Anthropic, Replicate (Replicate, LLC, États-Unis) a lu des textes
+              et des photos pour Immojudis ; il ne reçoit plus rien.
             </p>
             <p className="mt-3">
               Les coordonnées géographiques d’une vente (et non celles d’une personne) sont aussi
               transmises au Bureau de recherches géologiques et minières (Géorisques) et à
               l’Institut national de l’information géographique et forestière (API Carto, Géoportail
-              de l’urbanisme) pour contrôler les risques et les servitudes du bien.
+              de l’urbanisme) pour contrôler les risques et les servitudes du bien. La position
+              d’une vente est aussi transmise à l’ADEME pour rechercher un diagnostic de performance
+              énergétique publié.
             </p>
             <p className="mt-3">
               Mise en relation avec un avocat. Si vous ne choisissez pas d’avocat, Immojudis en
@@ -744,16 +745,14 @@ export function PrivacyPage({
           <PrivacySection title="Transferts hors de l’Espace économique européen">
             <p>
               Certains prestataires peuvent traiter des données aux États-Unis ou dans d’autres
-              pays, notamment Resend, notre prestataire d’IA (Anthropic, et Replicate s’il était de
-              nouveau utilisé en secours), GitHub et Google (Google Analytics, uniquement avec votre
-              accord ; Google est certifié au cadre de protection des données UE–États-Unis). Pour
-              obtenir une copie des garanties qui existent, écrivez à{" "}
-              {legalValue(publisher.contactEmail)} ; aucun compte n’est nécessaire. Pour Replicate,
-              aucune garantie n’est établie à ce jour (voir ci-dessus). Pour Anthropic, notre
-              cocontractant est établi en Irlande, mais les données sont stockées aux États-Unis et
-              peuvent être traitées dans d’autres pays. Anthropic : clauses contractuelles types de
-              la Commission européenne (décision d’exécution (UE) 2021/914), prévues par son avenant
-              relatif au traitement des données.
+              pays, notamment Resend, notre prestataire d’IA (Anthropic), GitHub et Google (Google
+              Analytics, uniquement avec votre accord ; Google est certifié au cadre de protection
+              des données UE–États-Unis). Pour obtenir une copie des garanties, écrivez à{" "}
+              {legalValue(publisher.contactEmail)} ; aucun compte n’est nécessaire. Pour Anthropic,
+              notre cocontractant est établi en Irlande, mais les données sont stockées aux
+              États-Unis et peuvent être traitées dans d’autres pays. Anthropic : clauses
+              contractuelles types de la Commission européenne (décision d’exécution (UE) 2021/914),
+              prévues par son avenant relatif au traitement des données.
             </p>
           </PrivacySection>
 

@@ -4,6 +4,7 @@ import {
   FREE_UNLOCK_EFFECTIVE_DATE,
   FULL_SALE_UNLOCK_EFFECTIVE_DATE,
   LEGAL_API_REMOVAL_EFFECTIVE_DATE,
+  LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
   LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
   PEPITE_LEGAL_EFFECTIVE_DATE,
   PEPITE_TERMS_EFFECTIVE_DATE,
@@ -15,6 +16,7 @@ import {
   PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
+  PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
   PRIVACY_COMPLETION_EFFECTIVE_DATE,
   PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
   PRIVACY_COURT_REGISTRY_EFFECTIVE_DATE,
@@ -30,6 +32,7 @@ import {
   PRIVACY_UNROUTED_MESSAGES_EFFECTIVE_DATE,
   PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
+  TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
   TERMS_PRICES_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
 
@@ -44,13 +47,20 @@ import {
  */
 export const PREVIOUS_LEGAL_DOCUMENTS = {
   terms: {
-    version: "2026-12-04.1",
-    sha256: "c07045d71c9909bbc05ca8dc7a9b55e998466eb9a6c45a3f81571485f53dae14",
-    effectiveDate: AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
-    applicableUntil: TERMS_PRICES_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/conditions-generales-2026-12-04.1.tsx.txt",
+    version: "2026-12-30.1",
+    sha256: "c4c490180fc850e5aa9d097aabef4738f55a3b4a8f41682f0bf35bb9ea8217bf",
+    effectiveDate: TERMS_PRICES_EFFECTIVE_DATE,
+    applicableUntil: TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/conditions-generales-2026-12-30.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-12-04.1",
+        sha256: "c07045d71c9909bbc05ca8dc7a9b55e998466eb9a6c45a3f81571485f53dae14",
+        effectiveDate: AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
+        applicableUntil: TERMS_PRICES_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/conditions-generales-2026-12-04.1.tsx.txt",
+      },
       {
         version: "2026-11-15.3",
         sha256: "caca834bbfc7fb409b5817de73bd703ea61845cc25c14517022ab3244fd49a1e",
@@ -96,13 +106,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   legal: {
-    version: "2026-12-13.1",
-    sha256: "3df3827f21641705a25721e0398cf8510a7b72c7283b5fdef77077cbbd7f0793",
-    effectiveDate: LEGAL_API_REMOVAL_EFFECTIVE_DATE,
-    applicableUntil: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/legal-2026-12-13.1.tsx.txt",
+    version: "2026-12-21.1",
+    sha256: "6a28fd66d1f617bc9b7a8ab558762db40845e6c003e5a16823390632207ce98c",
+    effectiveDate: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
+    applicableUntil: LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/legal-2026-12-21.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-12-13.1",
+        sha256: "3df3827f21641705a25721e0398cf8510a7b72c7283b5fdef77077cbbd7f0793",
+        effectiveDate: LEGAL_API_REMOVAL_EFFECTIVE_DATE,
+        applicableUntil: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/legal-2026-12-13.1.tsx.txt",
+      },
       {
         version: "2026-10-26.2",
         sha256: "dde9d6be17b0ad750cb04fbcca4b51555c90324e143b9605523004ccca674247",
@@ -127,13 +144,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   privacy: {
-    version: "2026-12-26.1",
-    sha256: "194fc644fdefbeed66a685be534fdd425fbb152e54ce7f4f02def994a7c3e1b0",
-    effectiveDate: PRIVACY_THANK_YOU_EFFECTIVE_DATE,
-    applicableUntil: PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/privacy-2026-12-26.1.tsx.txt",
+    version: "2026-12-28.1",
+    sha256: "b5b35baa619d27b0e22f5e1d3b2115a5dd975c8e89bacf3577941461f719c80b",
+    effectiveDate: PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
+    applicableUntil: PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/privacy-2026-12-28.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-12-26.1",
+        sha256: "194fc644fdefbeed66a685be534fdd425fbb152e54ce7f4f02def994a7c3e1b0",
+        effectiveDate: PRIVACY_THANK_YOU_EFFECTIVE_DATE,
+        applicableUntil: PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/privacy-2026-12-26.1.tsx.txt",
+      },
       {
         version: "2026-12-25.1",
         sha256: "b809e3b450c415e57ecd29aa9b48d8f57a5a4e1c1003b1fd638be8f85e366bee",
