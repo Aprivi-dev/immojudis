@@ -66,7 +66,7 @@ const SIGNATURE_WORDS = new Set(
     "avocat avocate avocats associe associee associes notaire notaires huissier commissaire commissaires justice " +
     "clerc secretariat assistante assistant juridique cabinet etude office selarl selas scp aarpi bp cs " +
     "barreau cour tribunal rue avenue boulevard place cours allee quai impasse chemin route bis ter cedex tel telephone " +
-    "fax telecopie mobile portable port ligne directe standard site mail email courriel"
+    "fax telecopie mobile portable port ligne directe standard site mail email courriel siret siren tva rcs"
   ).split(" "),
 );
 /** Une majuscule ne fait pas un nom propre : ligne qui parle d'une date, d'un état ou d'une consigne. */
@@ -75,12 +75,32 @@ const STATE_OR_INSTRUCTION = new RegExp(
     "complet|supprim|erreur|errone|errat|rectif|corrig|correct|inexact|\\bfau(?:x|sse)\\b|obsolet|perim|caduc|expir",
     "\\bferme(?:e|s|es|ture)?\\b|absen|conges?\\b|vacances|indispo|suspen|remis|retir|retrait|termin|clotur|vendue?s?\\b",
     "refus|hostil|occupant|locataire|\\bgreve\\b|deced|maintenu|differe|attache|\\bavec\\b",
+    "ajourn|repouss|radi(?:e|ation)|abandon|contest|chang|demenag|brouillon|\\bprojet\\b|plutot|impossible|finalement|defavorable",
     "telephone[rz]|\\bvoir\\b|rappel|attention|importan|urgen|\\bnotes?\\b|\\bnb\\b|nouve(?:au|l)|attente|\\bstop\\b",
     "\\bdates?\\b|horaire|\\bheures?\\b|\\blistes?\\b|veille|lendemain|demain|\\bdu \\d+ au\\b",
   ].join("|"),
 );
 const CONTACT_DETAILS =
   /\S+@\S+|(?:https?:\/\/|www\.)\S+|(?<!\d)(?:\+33[ .]?|0)\d(?:[ .]?\d{2}){4}(?!\d)/gi;
+const HOURS_RANGE = String.raw`(?:de\s+)?\d{1,2}\s*h(?:\s*\d{2})?\s*(?:-|–|à)\s*\d{1,2}\s*h(?:\s*\d{2})?`;
+/** Horaires d'un secrétariat, nommé juste avant : « du lundi au vendredi, 9 h - 12 h et 14 h - 17 h ». */
+const OFFICE_HOURS = new RegExp(
+  String.raw`(?<=(?<!\p{L})(?:secr[ée]tariat|standard|accueil|cabinet|[ée]tude|office)\s*[:,]?\s*)du lundi au (?:jeudi|vendredi|samedi)(?:\s*[,:]?\s*${HOURS_RANGE}(?:\s*(?:,|/|et)\s*${HOURS_RANGE})?)?(?![\p{L}\d])`,
+  "giu",
+);
+/** Ligne qu'un téléphone ou une messagerie ajoute seul : rien d'autre ne doit y être écrit. */
+const DEVICE_LINE = new RegExp(
+  [
+    "^[ \\t]*(?:",
+    "(?:envoy[ée] (?:de|depuis|avec|[àa] partir de)|sent from) (?:mon |my |l['’]application )?",
+    "(?:iphone|ipad|mobile(?: phone| device)?|phone|smartphone|t[ée]l[ée]phone(?: mobile| portable)?|portable|tablette",
+    "|appareil(?: mobile)?(?: android| samsung)?|android(?: phone)?|(?:samsung )?galaxy",
+    "|(?:yahoo )?mail(?: orange)?(?: (?:pour|for) windows)?|outlook(?: (?:pour|for) (?:ios|android))?)",
+    "|(?:t[ée]l[ée]charger|obtenir|get) outlook (?:pour|for) (?:ios|android)",
+    ")(?:[ \\t]*<\\S*)?[ \\t.]*$",
+  ].join(""),
+  "gimu",
+);
 const PROPER_NAME = /(?<!\p{L})\p{Lu}[\p{L}-]*/gu;
 
 /** Civilité et nom propre : « Maître Exemple », « Mme Jeanne EXEMPLE ». */
@@ -111,7 +131,7 @@ const OTHER_TOPIC_WORDS =
   "sont joint jointe jointes ci dessous veuillez trouver trouverez nous vous je informe informons que il s agit " +
   // « réalisé » au masculin seulement : une vente réalisée n'aura pas lieu.
   "dpe ges diagnostic diagnostics classe ete realise realises b c e f g " +
-  "un une deux trois quatre cinq six et en par son sa";
+  "un une deux trois quatre cinq six et en par son sa comprend consultable greffe";
 const DATED_TOPIC_VOCABULARY = new Set(DATED_TOPIC_WORDS.split(" "));
 const OTHER_TOPIC_VOCABULARY = new Set(OTHER_TOPIC_WORDS.split(" "));
 /** « Pour rappel, » : n'ajoute rien à la phrase, alors que « pour » seul peut restreindre la visite. */
@@ -237,8 +257,12 @@ function isSignature(line: string): boolean {
 
 function sentencesOf(text: string): string[] {
   return text
+    .replace(DEVICE_LINE, " ")
     .replace(NAMED_PERSON, (person) =>
-      STATE_OR_INSTRUCTION.test(normalized(person)) ? person : "maitre",
+      // « Me Anne Remis » est un nom ; en capitales, « Me EXEMPLE ABSENT » dit peut-être un état.
+      STATE_OR_INSTRUCTION.test(normalized((person.match(/\p{Lu}{2,}/gu) ?? []).join(" ")))
+        ? person
+        : "maitre",
     )
     .split(/[!?\n;]|\.(?!\d)/);
 }
@@ -246,17 +270,19 @@ function sentencesOf(text: string): string[] {
 /**
  * Créneaux annoncés par la phrase de visite qui occupe `[start, end[` dans la réponse, ou `null`. Toutes les dates de la
  * réponse qui peuvent être des visites doivent être dans cette phrase, et chaque autre phrase doit être une formule de
- * politesse, un autre sujet ou la signature : sinon aucune n'est retenue.
+ * politesse, un autre sujet ou la signature : sinon aucune n'est retenue. `belowReply` : ce qui suit le séparateur de
+ * signature, où une annulation peut être écrite.
  */
 export function readVisitAnnouncement(
   reply: string,
   [start, end]: [number, number],
+  belowReply: string,
   receivedAt: string | null,
 ): string[] | null {
   const receivedTime = Date.parse(receivedAt ?? "");
   if (!Number.isFinite(receivedTime)) return null;
   const received = Date.parse(isoDay(receivedTime));
-  if (CONDITION.test(normalized(reply))) return null;
+  if (CONDITION.test(normalized(`${reply}\n${belowReply}`))) return null;
 
   const sentenceStart =
     Math.max(...[".", "!", "?", "\n", ";"].map((mark) => reply.lastIndexOf(mark, start - 1))) + 1;
@@ -264,7 +290,11 @@ export function readVisitAnnouncement(
   if (/^\s*\?/.test(after)) return null;
   const closing = CLOSING_LINE_RE.exec(after)?.index ?? after.length;
   const body = sentencesOf(`${reply.slice(0, sentenceStart)}\n${after.slice(0, closing)}`);
-  const signature = sentencesOf(after.slice(closing).replace(CONTACT_DETAILS, " "));
+  const signature = sentencesOf(
+    `${after.slice(closing)}\n${belowReply}`
+      .replace(CONTACT_DETAILS, " ")
+      .replace(OFFICE_HOURS, " "),
+  );
   if (!body.every(isUnrelated)) return null;
   if (!signature.every((sentence) => isUnrelated(sentence) || isSignature(sentence))) return null;
 

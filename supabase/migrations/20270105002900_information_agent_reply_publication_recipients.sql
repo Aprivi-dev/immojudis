@@ -9,8 +9,8 @@ set local statement_timeout = '60s';
 --      (app_private.information_agent_contacted_sender) : seules définitions en base de ces deux règles.
 --   2. à 4. Champs, conditions et journaux : la visite devient un champ éligible, à ses propres conditions.
 --   5. à 7. Publication : un destinataire établi remplace « l'avocat poursuivant » ; les autres contrôles ne changent pas.
---   8. et 9. Affichage : qualité du professionnel, jamais son nom ; visite réduite à ses créneaux, retirée une fois passée
---      ou contredite (app_private.information_agent_visit_outdated).
+--   8. et 9. Affichage : qualité du professionnel, jamais son nom ; visite réduite à ses créneaux, retirée une fois passée,
+--      dès qu'un message plus récent arrive ou que l'annonce change (app_private.information_agent_visit_outdated).
 --
 -- Ordre : À APPLIQUER AVANT LE CODE, qui lit les fonctions de 1, 8 et 9. Le code précédent fonctionne sur cette base.
 -- Verrous : remplacement de fonctions et de contraintes (ACCESS EXCLUSIVE bref). Aucune ligne écrite.
@@ -1759,27 +1759,6 @@ comment on function public.get_public_sale_reply_fact_sources(uuid) is
 -- Définitions de 20270104230000 et 20270102100000, avec la qualité de l'expéditeur et les visites publiées sans
 -- relecture : elles s'ajoutent à la dernière acceptée par une personne. Accès inchangé.
 
--- Le corps d'un message peut-il toucher à une visite ? Mot de visite ou de report, jour, date ou heure, accents ôtés. Large
--- exprès : retirer une visite à tort se corrige, une visite annulée encore affichée non. Un numéro pointé n'est pas une date.
-create function app_private.information_agent_may_affect_visit(p_body text)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
-  select pg_catalog.regexp_replace(pg_catalog.normalize(coalesce(p_body, ''), 'NFKD'), '[\u0300-\u036f]', '', 'g') ~* (
-    'visit|rendez[[:space:]-]*vous|\mrdv|creneau|annul|report|deplac|decal'
-    || '|\m(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)'
-    || '|\d[[:space:]]*(h|heures?)([[:space:]]*\d{2})?\M|\m\d{1,2}:\d{2}\M'
-    || '|\m\d{1,2}(er)?[[:space:]]+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre'
-    || '|janv|fevr?|avr|juil|sept|oct|nov|dec)\M'
-    || '|(?<![\d./])(0?[1-9]|[12]\d|3[01])[./](0?[1-9]|1[0-2])([./](\d{4}|\d{2}))?(?!\d|[./]\d)'
-  );
-$$;
-
-revoke all on function app_private.information_agent_may_affect_visit(text)
-  from public, anon, authenticated, service_role;
-
 -- Empreinte des visites de l'annonce, gardée à la publication d'une visite et comparée à l'affichage.
 create function app_private.information_agent_listed_visits_md5(p_visit_dates jsonb)
 returns text
@@ -1793,9 +1772,10 @@ $$;
 revoke all on function app_private.information_agent_listed_visits_md5(jsonb)
   from public, anon, authenticated, service_role;
 
--- Une visite publiée sans relecture quitte la fiche quand un message reçu depuis, dans tout dossier de la vente, peut y
--- toucher (une personne tranche, ou la visite que ce message donne est publiée à sa place), ou quand les visites de
--- l'annonce ont changé : l'annonce, plus récente, l'emporte.
+-- Une visite publiée sans relecture quitte la fiche dès qu'un message est reçu depuis, dans tout dossier de la vente et
+-- quel que soit son texte : une annulation s'écrit de trop de façons pour une liste de mots. Une personne tranche, ou la
+-- visite que ce message donne est publiée à sa place. Elle la quitte aussi quand les visites de l'annonce ont changé :
+-- l'annonce, plus récente, l'emporte.
 create function app_private.information_agent_visit_outdated(p_fact_id uuid)
 returns boolean
 language sql
@@ -1818,7 +1798,6 @@ as $$
             and later.direction = 'inbound'
             and (coalesce(later.received_at, later.created_at), later.created_at, later.id)
               > (coalesce(message.received_at, message.created_at), message.created_at, message.id)
-            and app_private.information_agent_may_affect_visit(later.body_text)
         )
       )
   );

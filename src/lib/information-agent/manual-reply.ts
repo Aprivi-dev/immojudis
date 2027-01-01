@@ -6,7 +6,7 @@ import type { InformationAgentAdminActionPayload } from "@/lib/information-agent
 import { detectInformationAgentContactOptOut } from "@/lib/information-agent-inbound/reply-intent";
 import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
 import { persistFactCandidates } from "@/lib/information-agent-inbound/attachments";
-import { cleanInboundBody, replyTextForExtraction } from "@/lib/information-agent-inbound/text";
+import { cleanInboundBody } from "@/lib/information-agent-inbound/text";
 import { recordInformationAgentContactOpposition } from "@/lib/information-agent/contacts";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 
@@ -67,10 +67,7 @@ export async function recordManualMissionReply({
     });
   }
 
-  const extractedFacts = extractInformationAgentFacts(
-    replyTextForExtraction(replyText),
-    replyReceivedAt,
-  );
+  const extractedFacts = extractInformationAgentFacts(replyText, replyReceivedAt);
   await persistFactCandidates({
     sharedCase,
     messageId: message.id,

@@ -1259,7 +1259,6 @@ $$;`,
       "(p_fact_id uuid) returns text[]",
     ],
     ["app_private.information_agent_visit_outdated", "(p_fact_id uuid) returns boolean"],
-    ["app_private.information_agent_may_affect_visit", "(p_body text) returns boolean"],
   ])("refuse un autre corps de %s, quelle que soit sa forme", (rule, signature) => {
     for (const [create, quote] of [
       ["create or replace function", "$$"],

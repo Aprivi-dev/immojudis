@@ -4,7 +4,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(65);
+select plan(63);
 
 insert into auth.users (id) values ('99980000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -244,26 +244,7 @@ select ok(
   'the accesses are unchanged'
 );
 
--- Corps qui peuvent toucher à une visite, et corps qui n'en disent rien.
-select is(
-  (select array_agg(body) from unnest(array[
-    'Les Visites prévues sont annulées.', 'Le rendez-vous du 12 mars est annulé.', 'RDV décalé', 'LE CRÉNEAU EST DÉPLACÉ',
-    normalize('Le créneau est déplacé', NFD), 'Finalement ce sera le 15 mars à 10h.', 'Plutôt à 14 h 30', 'à 14:30',
-    'vers 14 heures', 'le 1er février', 'le 12/03', 'le 12.03.2027', 'Ce sera vendredi']) body
-   where not app_private.information_agent_may_affect_visit(body)),
-  null,
-  'a message about a visit, a day or an hour may affect the visit'
-);
-select is(
-  (select array_agg(body) from unnest(array[
-    null, '', 'Bien reçu, merci.', 'Tél. 05.56.00.00.00', 'Tél. 01 02.03.04.05', 'Tél. 05/56/00/00/00', 'Tél. 05 56 00 00 00',
-    'Le diagnostic suivra.', 'Le terrain fait 12 ha.', '12 maisons, 13 Marseille', 'RG 27/01234']) body
-   where app_private.information_agent_may_affect_visit(body)),
-  null,
-  'a thank-you, a dotted phone number or a surface does not'
-);
-
--- Un message reçu depuis, dans tout dossier de la vente, retire la visite de la fiche ; son objet n'est pas lu.
+-- Tout message reçu depuis, dans tout dossier de la vente, retire la visite de la fiche.
 insert into public.information_agent_cases (
   id, sale_id, created_by, status, recipient_kind, recipient_email, normalized_recipient_email, subject, body_text,
   question_keys, missing_information, sent_at
@@ -286,10 +267,8 @@ $$;
 create function pg_temp.shown_9998(n integer default 31) returns integer language sql as $$
   select count(*)::integer from public.list_sale_accepted_reply_facts() where sale_id = pg_temp.id_9998('1000', n)
 $$;
-select pg_temp.later_9998(131, 'Re: Dates de visites', 'Bien reçu, merci.');
-select is(pg_temp.shown_9998(), 1, 'the subject of a later message, which repeats ours, leaves the visit');
-select pg_temp.later_9998(132, 'Re: Demande', 'Le rendez-vous est annulé.');
-select is(pg_temp.shown_9998(), 0, 'a later message about a visit hides the one published without review');
+select pg_temp.later_9998(132, 'Re: Demande', 'Bien reçu, merci.');
+select is(pg_temp.shown_9998(), 0, 'any later message, even a thank-you, hides the visit published without review');
 select is(
   (select count(*)::integer from public.preview_information_agent_reply_facts(array[pg_temp.id_9998('5000', 31)])),
   0,
@@ -305,10 +284,12 @@ select is(pg_temp.shown_9998(), 1, 'the visit published from the latest message 
 update public.information_agent_fact_candidates set message_id = pg_temp.id_9998('4000', 31)
 where id = pg_temp.id_9998('5000', 31);
 delete from public.information_agent_messages where id = pg_temp.id_9998('4000', 132);
-select pg_temp.later_9998(133, 'Re: Demande', 'Finalement ce sera le 15 mars à 10h.', 131);
+select pg_temp.later_9998(133, 'Re: Demande', 'Bien reçu, merci.', 131);
 select is(pg_temp.shown_9998(), 0, 'a later message of another case of the sale counts');
-delete from public.information_agent_messages
-where id in (pg_temp.id_9998('4000', 131), pg_temp.id_9998('4000', 133));
+update public.information_agent_messages set received_at = now() - interval '60 hours'
+where id = pg_temp.id_9998('4000', 133);
+select is(pg_temp.shown_9998(), 1, 'an earlier message leaves it');
+delete from public.information_agent_messages where id = pg_temp.id_9998('4000', 133);
 
 -- L'annonce modifiée depuis la publication l'emporte.
 update public.auction_sales set visit_dates = '["Visite modifiée"]' where id = pg_temp.id_9998('1000', 31);
@@ -337,7 +318,8 @@ create function pg_temp.visit_case_9998(published text, displayed boolean, reply
 language plpgsql as $$
 begin
   update public.information_agent_messages
-  set body_text = case when displayed then 'Bien reçu.' else 'Je confirme la visite.' end
+  -- Reçu avant la visite publiée, le message la laisse sur la fiche.
+  set received_at = now() - case when displayed then interval '60 hours' else interval '1 day' end
   where id = pg_temp.id_9998('4000', 40);
   update public.information_agent_fact_candidates fact
   set proposed_value = jsonb_build_object('value', 'Visite', 'slots', (

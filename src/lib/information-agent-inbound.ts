@@ -880,7 +880,7 @@ async function ingestReceivedEmail({
       };
     }
     const replyText = replyTextForExtraction(bodyText);
-    const extractedFacts = extractInformationAgentFacts(replyText, receivedAt);
+    const extractedFacts = extractInformationAgentFacts(bodyText, receivedAt);
     // Vente à plusieurs lots et réponse sans numéro de lot : ce qui en est tiré ne peut pas être
     // rattaché à un lot. Les propositions restent en relecture, marquées « lot non identifié ».
     await ensureInboundJobLease(assertJobLease);

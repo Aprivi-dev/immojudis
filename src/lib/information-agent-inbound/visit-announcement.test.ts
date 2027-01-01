@@ -50,6 +50,10 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     "Le DPE a été réalisé en 2025, classe F. Visite le 12 mars 2027 à 14h.",
     "Visite le 12 mars 2027 à 14h. Pour rappel, la mise à prix est de 50 000 €. La maison est louée.",
     "Visite le 12 mars 2027 à 14h.\nCordialement,\nCABINET EXEMPLE\nJeanne EXEMPLE, avocate associée\n12 avenue des Exemples\n33000 BORDEAUX\nTéléphone : 05 56 00 00 00\nStandard : 05 56 00 00 01",
+    "L’appartement comprend 3 pièces.\nLe cahier des conditions de vente est consultable au greffe.\nVisite le 12 mars 2027 à 14h.",
+    "Visite le 12 mars 2027 à 14h.\nCordialement,\nMe Anne Remis\n12 rue Radio\nSIRET 123 456 789 00012 - TVA FR12345678901\nRCS Bordeaux 123 456 789",
+    "Visite le 12 mars 2027 à 14h.\n--\nJeanne Exemple\nAvocate au barreau de Bordeaux\nTél. 05 56 00 00 00",
+    "Visite le 12 mars 2027 à 14h.\n--\nJeanne Exemple\nStandard : 05 56 00 00 00 - Secrétariat du lundi au vendredi, 9 h - 12 h et 14h à 17h30",
   ])("réponse ordinaire : « %s »", (text) => {
     expect(slots(text)).toEqual(["2027-03-12 14:00"]);
   });
@@ -202,9 +206,58 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     "OCCUPANT HOSTILE",
     "PRENDRE ATTACHE AVEC LE CABINET",
     "TOUT EST CHANGE",
+    "Visite Repoussée",
+    "Ajournement Du Dossier",
+    "Affaire Radiée",
+    "Brouillon",
+    "Projet",
+    "Avis Défavorable",
+    "Plutôt Jeudi",
   ])("sous la signature, « %s » reste à relire", (line) => {
     const text = `Visite le 12 mars 2027 à 14h.\nCordialement,\nJeanne Exemple\n${line}`;
     expect(slots(text) ?? null).toBeNull();
+  });
+
+  it.each([
+    "--\nJeanne Exemple\nPS : la visite est annulée",
+    "--\nFinalement impossible",
+    "--\nVisites du lundi au vendredi, 9 h - 12 h",
+    "--\nCabinet fermé du lundi au vendredi",
+    "--\nSecrétariat du lundi au vendredi, 9 h - 12 h, mardi 10 h",
+    "-- \nLe locataire refuse",
+    "Envoyé de mon iPhone\nFinalement le locataire refuse",
+    "Envoyé depuis mon mobile\nFinalement le locataire refuse",
+    "--\nJeanne Exemple\n\n[Dans notre message]\nRendez-vous à fixer",
+  ])("sous le séparateur de signature, « %s » reste à relire", (below) => {
+    expect(slots(`Visite le 12 mars 2027 à 14h.\n${below}`) ?? null).toBeNull();
+  });
+
+  it.each([
+    "Envoyé de mon iPhone",
+    "Envoyé depuis mon mobile",
+    "Envoyé depuis mon téléphone portable",
+    "Envoyé à partir de Outlook pour Android",
+    "Envoyé depuis l’application Mail Orange",
+    "Sent from my iPhone",
+    "Télécharger Outlook pour iOS",
+    "Télécharger Outlook pour Android<https://aka.ms/exemple>",
+    "Get Outlook for iOS",
+  ])("« %s » ne renvoie pas à la relecture", (line) => {
+    for (const closing of ["", "Cordialement,\nJeanne Exemple\n", "--\nJeanne Exemple\n"]) {
+      const text = `Visite le 12 mars 2027 à 14h.\n${closing}${line}`;
+      expect(slots(text), text).toEqual(["2027-03-12 14:00"]);
+    }
+  });
+
+  it("l'historique cité sous la signature n'est pas lu, et les autres lectures s'arrêtent à la signature", () => {
+    const text =
+      "Visite le 12 mars 2027 à 14h.\n--\nJeanne Exemple\n\nLe lun. 1 mars 2027 à 10:12, Immojudis a écrit :\nLa visite est-elle annulée ?";
+    expect(slots(text)).toEqual(["2027-03-12 14:00"]);
+    const facts = extractInformationAgentFacts(
+      "Le bien est occupé.\n--\nSurface habitable : 45 m2",
+      RECEIVED,
+    );
+    expect(facts.map((fact) => fact.factKey)).toEqual(["occupancy_status"]);
   });
 
   it("sans date de réception, aucune date n'est retenue", () => {
