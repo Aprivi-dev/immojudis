@@ -16,6 +16,7 @@ import {
   PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_LICITOR_EFFECTIVE_DATE,
+  PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
   PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
   PRIVACY_COMPLETION_EFFECTIVE_DATE,
   PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
@@ -145,13 +146,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   privacy: {
-    version: "2026-12-31.1",
-    sha256: "12ac9c39523e7b64c115c3c36048b3127f538966c18585947ae8acdc2ef51864",
-    effectiveDate: PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
-    applicableUntil: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/privacy-2026-12-31.1.tsx.txt",
+    version: "2027-01-01.1",
+    sha256: "b23b20912b4adf6ae3bdbf00ccda673ca47c32e18f8400c1ea52c7fd2cfef5d6",
+    effectiveDate: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
+    applicableUntil: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/privacy-2027-01-01.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-12-31.1",
+        sha256: "12ac9c39523e7b64c115c3c36048b3127f538966c18585947ae8acdc2ef51864",
+        effectiveDate: PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
+        applicableUntil: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/privacy-2026-12-31.1.tsx.txt",
+      },
       {
         version: "2026-12-28.1",
         sha256: "b5b35baa619d27b0e22f5e1d3b2115a5dd975c8e89bacf3577941461f719c80b",

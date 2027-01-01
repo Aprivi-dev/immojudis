@@ -9,6 +9,7 @@ import {
   LEGAL_DOCUMENTS,
   legalValue,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
+  PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
   publicLegalPublisher,
 } from "@/lib/legal-documents";
 
@@ -206,12 +207,12 @@ const processingRows = [
   },
   {
     purpose:
-      "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
+      "Professionnels contactés par Immojudis (avocats, notaires, services de l’État, commissaires de justice, gestionnaires, organisateurs de ventes)",
     data: "Nom, fonction, cabinet, étude ou service, adresse professionnelle, source de l’adresse (type, lien et date de relevé), annonce, questions, messages, réponses, pièces et décisions de validation, prises par un membre de l’équipe ou, pour la publication automatique, par un modèle d’IA ; valeurs transmises et affichées sur la fiche de la vente, sans nom ; pièces transmises jamais diffusées (la fiche indique seulement le type de pièce, la qualité de l’expéditeur, la date de réception et, pour une valeur tirée d’une pièce, la page d’où elle vient) ; réponses et pièces jointes lues par un modèle d’IA d’Anthropic (une pièce est lue par morceaux, dans la limite de 300 pages et d’un plafond de lecture par pièce), après retrait automatique des noms, signatures, numéros de téléphone et adresses e-mail des textes (les photos jointes sont réduites, réenregistrées en JPEG et privées de leurs métadonnées, sans filtre sur leur contenu) ; date du premier relevé de l’adresse ; pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",
     basis:
-      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
+      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement à un professionnel ou à un service dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
-      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; adresse et identité signalées comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Formulaire de contact",
@@ -354,20 +355,20 @@ export function PrivacyPage({
             </div>
           </PrivacySection>
 
-          <PrivacySection title="Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)">
+          <PrivacySection title="Professionnels contactés par Immojudis (avocats, notaires, services de l’État, commissaires de justice, gestionnaires, organisateurs de ventes)">
             <p>
               Pour obtenir une information sur une vente, Immojudis peut écrire à l’avocat, au
-              notaire, au commissaire de justice ou au gestionnaire qui la mène. Nous utilisons son
-              nom, sa fonction et son adresse professionnelle, relevés dans l’annonce publique de la
-              vente, dans un annuaire professionnel officiel (annuaire des avocats du CNB, annuaires
-              de certains barreaux, annuaire des commissaires de justice) ou sur le site de son
-              cabinet ou de son étude. La source et la date de relevé sont indiquées dans chaque
-              demande. Base juridique : intérêt légitime à publier des informations exactes sur les
-              ventes. Les messages ne contiennent aucune offre commerciale. Chaque message est relu
-              et validé par un membre de l’équipe avant son envoi, sauf les envois automatiques
-              décrits ci-dessous. Ces adresses et nos échanges ne servent jamais à proposer ou
-              vendre la mise en avant payante d’Immojudis, ni au classement des avocats, ni à la
-              mise en relation.
+              notaire, au service de l’État, au commissaire de justice, au gestionnaire ou à
+              l’organisateur que l’annonce désigne. Nous utilisons son nom, sa fonction et son
+              adresse professionnelle, relevés dans l’annonce publique de la vente, dans un annuaire
+              professionnel officiel (annuaire des avocats du CNB, annuaires de certains barreaux,
+              annuaire des commissaires de justice) ou sur le site de son cabinet ou de son étude.
+              La source et la date de relevé sont indiquées dans chaque demande. Base juridique :
+              intérêt légitime à publier des informations exactes sur les ventes. Les messages ne
+              contiennent aucune offre commerciale. Chaque message est relu et validé par un membre
+              de l’équipe avant son envoi, sauf les envois automatiques décrits ci-dessous. Ces
+              adresses et nos échanges ne servent jamais à proposer ou vendre la mise en avant
+              payante d’Immojudis, ni au classement des avocats, ni à la mise en relation.
             </p>
             <p className="mt-3">
               Les adresses professionnelles figurant dans les annonces publiées sur Licitor, dont
@@ -448,40 +449,43 @@ export function PrivacyPage({
               mois), seulement pour pouvoir répondre d’une réclamation, puis supprimés. Seules votre
               adresse, votre identité professionnelle et la date de votre opposition sont gardées
               au-delà, pour ne plus vous solliciter. Si vous nous répondez que notre message ne vous
-              concernait pas, votre identité professionnelle (fonction, nom, barreau ou ville) est
-              gardée 24 mois, pour qu’aucun message ne vous soit plus préparé automatiquement, et un
-              membre de l’équipe vérifiera avant toute nouvelle prise de contact. Pour ne plus du
-              tout être contacté, utilisez le lien « Ne plus être contacté ». Vous pouvez aussi
-              demander l’accès, la rectification ou l’effacement, et saisir la CNIL. Pour exercer
-              ces droits, écrivez à {legalValue(publisher.contactEmail)} ; aucun compte n’est
-              nécessaire.
+              concernait pas, votre adresse et, si nous la connaissons, votre identité
+              professionnelle (fonction, nom, barreau ou ville) sont gardées 24 mois, pour qu’aucun
+              message ne vous soit plus préparé automatiquement, et un membre de l’équipe vérifiera
+              avant toute nouvelle prise de contact. Pour ne plus du tout être contacté, utilisez le
+              lien « Ne plus être contacté ». Vous pouvez aussi demander l’accès, la rectification
+              ou l’effacement, et saisir la CNIL. Pour exercer ces droits, écrivez à{" "}
+              {legalValue(publisher.contactEmail)} ; aucun compte n’est nécessaire.
             </p>
             <p className="mt-3">
-              Envoi automatique aux avocats poursuivants. Depuis le{" "}
-              {PRIVACY_AUTOPILOT_EFFECTIVE_DATE}, une partie de nos demandes est envoyée
-              automatiquement par un outil d’Immojudis, sans relecture humaine avant l’envoi. Seul
-              l’avocat poursuivant dont l’adresse professionnelle figure dans l’annonce publique de
-              la vente, y compris une adresse masquée sur Licitor (voir plus haut), peut recevoir un
-              message automatique ; jamais un greffe, un notaire, un commissaire de justice, un
-              gestionnaire, une adresse de messagerie grand public, ni une adresse retrouvée par une
-              recherche ou saisie par l’équipe. Le message suit un modèle fixe, qui n’est pas rédigé
-              par une IA, et ne pose que des questions d’une liste fermée sur les informations
-              absentes de l’annonce. L’outil n’envoie une demande que si l’adresse a été relevée
-              pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et
-              au plus une demande par période de 30 jours, sans relance. Il n’envoie plus de demande
-              pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans
-              réponse. Il respecte des plafonds quotidiens, n’écrit qu’en semaine aux heures de
-              bureau, et s’arrête de lui-même en cas de plainte, de rebonds ou d’oppositions en
-              nombre anormal. Cet envoi ne produit aucun effet juridique à votre égard et ne vous
-              affecte pas de manière importante : selon notre analyse, il ne s’agit pas d’une
-              décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif. Si
-              vous nous signalez que vous n’êtes pas l’avocat de la vente, l’outil ne vous écrit
-              plus pendant 24 mois et l’envoi automatique est suspendu jusqu’à vérification par
-              l’équipe. Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ;
-              certaines informations, y compris celles d’une pièce jointe, peuvent être publiées
-              sans vérification préalable par un membre de l’équipe (voir ci-dessous). L’opposition,
-              les durées de conservation et les droits décrits ci-dessus s’appliquent de la même
-              façon.
+              Envoi automatique. Depuis le {PRIVACY_AUTOPILOT_EFFECTIVE_DATE}, une partie de nos
+              demandes est envoyée automatiquement par un outil d’Immojudis, sans relecture humaine
+              avant l’envoi. D’abord réservé à l’avocat poursuivant, cet envoi peut aussi, depuis le{" "}
+              {PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE}, être adressé au notaire, au service de
+              l’État, au commissaire de justice, au gestionnaire ou à l’organisateur de la vente. Il
+              est ouvert progressivement, par type de destinataire, et seulement si l’adresse
+              professionnelle figure dans l’annonce publique de la vente, y compris, pour l’avocat,
+              une adresse masquée sur Licitor (voir plus haut). Ne reçoivent jamais de message
+              automatique : un greffe, un contact dont le rôle n’est pas établi, une adresse de
+              messagerie grand public, une adresse retrouvée par une recherche ou saisie par
+              l’équipe. Le message suit un modèle fixe, qui n’est pas rédigé par une IA, et ne pose
+              que des questions d’une liste fermée sur les informations absentes de l’annonce.
+              L’outil n’envoie une demande que si l’adresse a été relevée pour la première fois il y
+              a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une demande par
+              période de 30 jours, sans relance. Il n’envoie plus de demande pendant 90 jours après
+              une réponse, ni pendant 6 mois après deux messages restés sans réponse. Il respecte
+              des plafonds quotidiens, n’écrit qu’en semaine aux heures de bureau, et s’arrête de
+              lui-même en cas de plainte, de rebonds ou d’oppositions en nombre anormal. Cet envoi
+              ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière
+              importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens
+              de l’article 22 du RGPD. Répondre reste facultatif. Si vous répondez « mauvais
+              destinataire », l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique, au
+              moins pour votre type de contact, est suspendu jusqu’à vérification par l’équipe. Vos
+              réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines
+              informations transmises par l’avocat poursuivant, y compris dans une pièce jointe,
+              peuvent être publiées sans vérification préalable par un membre de l’équipe (voir
+              ci-dessous). L’opposition, les durées de conservation et les droits décrits ci-dessus
+              s’appliquent de la même façon.
             </p>
             <p className="mt-3">
               Message de remerciement. Si l’avocat poursuivant répond par email à une demande qui
@@ -815,15 +819,15 @@ export function PrivacyPage({
               pas l’accès à une vente. Ils doivent être vérifiés à partir des sources affichées et
               des pièces officielles. Un outil détecte les informations manquantes et prépare la
               demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux
-              professionnels sont validées par un membre de l’équipe, sauf les envois automatiques à
-              l’avocat poursuivant décrits dans la section « Professionnels contactés par Immojudis
-              » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du
-              destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune
-              demande n’est lancée directement par un utilisateur Analyse. Une information transmise
-              par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la
-              fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant,
-              pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture
-              préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées
+              professionnels sont validées par un membre de l’équipe, sauf les envois automatiques
+              décrits dans la section « Professionnels contactés par Immojudis » ; selon notre
+              analyse, ces envois ne produisent aucun effet juridique à l’égard du destinataire et
+              ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est
+              lancée directement par un utilisateur Analyse. Une information transmise par un
+              professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche,
+              sauf certaines informations d’une réponse par email de l’avocat poursuivant, pièces
+              jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable
+              (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées
               automatiquement dans les pièces publiques des ventes sont affichées sans relecture
               préalable, avec leur source, et peuvent être signalées. Le message précise qu’une IA
               aide à lire et classer les réponses, et si des informations peuvent être reprises sur
