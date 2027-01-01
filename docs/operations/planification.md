@@ -57,7 +57,7 @@ reste silencieuse.
 | Complétude des annonces (filet quotidien)                                                                           | Vercel Cron        | 05:50, sans effet si `pg_cron` a réussi dans les 2 h                                         | `/api/cron/listing-completeness`        | oui (même tâche, même seuil)                                                                 | 3 h                           |
 | Risque d'inondation des ventes (règle `pepite-v2.2`)                                                                | Supabase `pg_cron` | tick à :25 de chaque heure, passage toutes les 2 h                                           | `/api/cron/sale-flood-risk`             | oui                                                                                          | 5 h                           |
 | Risque d'inondation des ventes (filet quotidien)                                                                    | Vercel Cron        | 05:35, sans effet si la passe a réussi dans les 2 h                                          | `/api/cron/sale-flood-risk`             | oui (même tâche, même seuil)                                                                 | 5 h                           |
-| Dossier du terrain des ventes à venir (cadastre, urbanisme, risques)                                                | Vercel Cron        | 03:10 et 15:10                                                                               | `/api/cron/sale-land-reports`           | non (sans dossier prêt, il est calculé à l'ouverture)                                        | —                             |
+| Dossier du terrain des ventes à venir (cadastre, urbanisme, risques)                                                | Vercel Cron        | 03:10 et 15:10                                                                               | `/api/cron/sale-land-reports`           | oui (sans dossier prêt, il est calculé à l'ouverture)                                        | 27 h                          |
 | Pépites des ventes (règle `pepite-v1.3` ou `pepite-v2.2`)                                                           | Supabase `pg_cron` | toutes les heures à :35                                                                      | `/api/cron/sale-pepites`                | oui                                                                                          | 3 h                           |
 | Pépites des ventes (filet quotidien)                                                                                | Vercel Cron        | 05:42, sans effet si `pg_cron` a réussi dans les 2 h                                         | `/api/cron/sale-pepites`                | oui (même tâche, même seuil)                                                                 | 3 h                           |
 | Rapprochement Stripe / droits (lecture seule)                                                                       | Vercel Cron        | 05:20, rattrapage 07:20, sans effet si Stripe n'est pas configuré                            | `/api/cron/billing-reconciliation`      | oui, et une seule alerte `billing.reconciliation.mismatch`, renotifiée à chaque nouvel écart | 27 h                          |
@@ -243,7 +243,7 @@ nécessaire quand les secrets Vault sont configurés ; sans secret, l'appel ne f
 première passe horaire, à :35, prend le relais. `cron.stale` signale la tâche tant qu'elle n'a jamais réussi (voir
 « Ajouter une tâche supervisée » ci-dessous). Toute redéfinition de `app_private.evaluate_operational_health` doit
 garder `('sale-pepites', interval '3 hours')` **et** `('sale-flood-risk', interval '5 hours')` dans sa liste de tâches
-attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte dix-neuf tâches depuis `20270105002301` (`sale-completions`) : voir « Ajouter une tâche supervisée ».
+attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte vingt tâches depuis `20270106000300` (`sale-land-reports`) : voir « Ajouter une tâche supervisée ».
 
 ## Règle `pepite-v1.2` : marché local, coût énergétique, taille et copropriété (validée le 29/10/2026)
 
@@ -687,6 +687,7 @@ exécute `src/jobs/sale-land-report-runner.ts` et range un dossier par vente dan
 
 Le résumé d'une passe (`operational_job_runs.summary`, tâche `sale-land-reports`) ne porte que des codes et des comptes :
 `pending`, `prepared`, `complete`, `unchanged`, `left`, `failures`, `calls`, `risksSkipped`, `stoppedBy`.
+Supervisé par `cron.stale` (27 h, migration `20270106000300`, appliquée après une première passe réussie).
 
 ## Workflows GitHub Actions
 

@@ -27,7 +27,7 @@ language sql as $$
     'data-retention', 'sale-retention', 'information-agent-inbound', 'listing-completeness',
     'sale-pepites', 'sale-flood-risk', 'sale-reminders', 'sale-results', 'weekly-digest',
     'fact-registry-check', 'billing-reconciliation', 'trial-end-email', 'onboarding-email',
-    'replies-review-digest', 'sale-completions'
+    'replies-review-digest', 'sale-completions', 'sale-land-reports'
   ]) as job_name
   where not (job_name = any (skipped));
 $$;

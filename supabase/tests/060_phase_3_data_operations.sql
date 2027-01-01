@@ -119,7 +119,7 @@ from unnest(array[
   'billing-reconciliation',
   'trial-end-email',
   'onboarding-email',
-  'replies-review-digest', 'sale-completions'
+  'replies-review-digest', 'sale-completions', 'sale-land-reports'
 ]) as job_name;
 
 -- The inbound worker is checked with a ten-minute freshness window. Keep a
