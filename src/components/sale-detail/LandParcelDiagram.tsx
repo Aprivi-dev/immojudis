@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { polygonsOf } from "@/lib/land-planning/interior-point";
 import type { LandGeometry, LandParcel, LandZone } from "@/lib/land-report-types";
 
 const COLORS = ["#b8d7c0", "#d4c4a2", "#c1d1e7", "#dcc5d8"];
@@ -19,7 +20,7 @@ export function LandParcelDiagram({
   dashed?: boolean;
 }) {
   const clipId = useId().replace(/:/g, "");
-  const points = parcels.flatMap((parcel) => polygons(parcel.geometry).flat(2));
+  const points = parcels.flatMap((parcel) => polygonsOf(parcel.geometry).flat(2));
   if (!points.length || points.some((point) => !point.every(Number.isFinite))) return null;
   const minX = Math.min(...points.map((point) => point[0]));
   const maxX = Math.max(...points.map((point) => point[0]));
@@ -37,7 +38,7 @@ export function LandParcelDiagram({
     yOffset + (maxY - y) * scale,
   ];
   const path = (geometry: LandGeometry) =>
-    polygons(geometry)
+    polygonsOf(geometry)
       .flatMap((polygon) =>
         polygon.map(
           (ring) =>
@@ -133,10 +134,4 @@ export function LandParcelDiagram({
       )}
     </figure>
   );
-}
-
-function polygons(geometry: LandGeometry): number[][][][] {
-  return geometry.type === "Polygon"
-    ? [geometry.coordinates as number[][][]]
-    : (geometry.coordinates as number[][][][]);
 }

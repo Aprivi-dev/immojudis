@@ -244,7 +244,7 @@ export function landZoneFamily(zone: Pick<LandZone, "label" | "type">): LandZone
 }
 
 /** The families (U, AU, A, N) of the official zones found, in this order, without repeats. */
-export function landZoneFamilies(zones: Pick<LandZone, "label" | "type">[]): LandZoneFamily[] {
+function landZoneFamilies(zones: Pick<LandZone, "label" | "type">[]): LandZoneFamily[] {
   const found = new Set(zones.map(landZoneFamily));
   return (["U", "AU", "A", "N"] as const).filter((family) => found.has(family));
 }
