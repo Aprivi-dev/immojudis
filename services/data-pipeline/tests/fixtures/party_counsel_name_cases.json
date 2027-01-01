@@ -1,0 +1,105 @@
+{
+  "about": "Le conseil d'une autre partie (`counsel`) porte-t-il le nom du professionnel publié (`name`) ? Cas communs à `counsel_shares_name` (`src/sources/licitor_extraction.py`) et `informationAgentCounselSharesName` (`src/lib/information-agent/listing-contacts.ts`). Noms fictifs.",
+  "cases": [
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Jeanne Exemple - avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Jeanne Exemple – avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Jeanne Exemple (avocat du débiteur)",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Avocat du débiteur : Maître Jeanne Exemple",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Exemple, avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Exemple avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Madame Jeanne Exemple, avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Me EXEMPLE Jeanne, conseil du saisi",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Jeanne Exemple, SELARL Modèle, avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Propriétaire représenté par Maître Jeanne Exemple, avocat",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Jeanne Exemple, avocat adverse",
+      "same": true
+    },
+    {
+      "name": "SELARL Exemple, Avocats",
+      "counsel": "Maître Jeanne Exemple, SELARL Exemple, avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, membre de la SELARL Modèle, Avocat",
+      "counsel": "Maître Jeanne Exemple, SCP Fictive, avocat du débiteur",
+      "same": true
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat au Barreau de Paris",
+      "counsel": "Avocat du débiteur, barreau de Paris",
+      "same": false
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Paul Fictif, avocat du débiteur",
+      "same": false
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Maître Paul Exemple, avocat du débiteur",
+      "same": false
+    },
+    {
+      "name": "SELARL Exemple, Avocats",
+      "counsel": "SELARL Fictive, conseil du saisi",
+      "same": false
+    },
+    {
+      "name": "Maître Jeanne Exemple, Avocat",
+      "counsel": "Avocat du débiteur",
+      "same": false
+    },
+    {
+      "name": "Avocat",
+      "counsel": "Maître Jeanne Exemple, avocat du débiteur",
+      "same": false
+    },
+    {
+      "name": "",
+      "counsel": "Maître Jeanne Exemple, avocat du débiteur",
+      "same": false
+    }
+  ]
+}

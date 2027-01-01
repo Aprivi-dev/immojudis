@@ -354,6 +354,62 @@
       "quality": "party_counsel"
     },
     {
+      "title": "Maître Paul Exemple, avocat défendeur",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocate défenderesse",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du défendeur",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la défenderesse",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la partie défenderesse",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat adverse",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocats adverses",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, conseil adverse",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la partie adverse",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du demandeur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat poursuivant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Adverse",
+      "quality": null
+    },
+    {
+      "title": "Maître Adverse, Avocat",
+      "quality": "lawyer"
+    },
+    {
+      "title": "SELARL d'avocats Adverse",
+      "quality": "lawyer"
+    },
+    {
       "title": "SCP Exemple & Associés",
       "quality": null
     },

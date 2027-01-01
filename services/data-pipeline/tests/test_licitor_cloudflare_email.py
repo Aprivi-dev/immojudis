@@ -7,6 +7,7 @@ l'agent d'information (``internal_contacts``) et n'apparaît dans aucun champ pu
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 from bs4 import BeautifulSoup
@@ -18,7 +19,7 @@ from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sources.common import decode_cloudflare_email, extract_cloudflare_emails, is_plausible_email
 from src.sources.licitor import _internal_lawyer_contacts, parse_licitor_detail_html
-from src.sources.licitor_extraction import refresh_licitor_raw_sale, title_quality
+from src.sources.licitor_extraction import counsel_shares_name, refresh_licitor_raw_sale, title_quality
 from src.storage.column_sets import UPSERT_COLUMNS
 from tests.test_licitor_extraction import DETAIL_HTML, MULTI_LOT_TEXT, URL
 
@@ -137,6 +138,20 @@ def test_the_counsel_of_another_party_never_reaches_the_registry(title: str) -> 
 # Intitulés communs avec le site, lus aussi par ``src/lib/information-agent-listing-recipients.test.ts``.
 _TITLES = json.loads((Path(__file__).parent / "fixtures" / "professional_title_cases.json").read_text("utf-8"))["cases"]
 _QUALITY = {"lawyer": "avocat", "notary": "notaire"}
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads((Path(__file__).parent / "fixtures" / "party_counsel_name_cases.json").read_text("utf-8"))["cases"],
+    ids=lambda case: f"{case['counsel']} / {case['name']}",
+)
+def test_the_counsel_of_another_party_is_recognised_by_the_words_of_the_name(case: dict[str, Any]) -> None:
+    assert counsel_shares_name(case["counsel"], case["name"]) is case["same"]
+
+
+def test_a_firm_whose_lawyer_is_the_counsel_of_another_party_is_never_used() -> None:
+    other = _trust("Maître Jeanne Exemple, SELARL Exemple, avocat du débiteur", email=CONFRERE_EMAIL)
+    assert _read(_page(_trust("SELARL Exemple, Avocats", email=LAWYER_EMAIL), other)) == ("SELARL Exemple, Avocats", [])
 
 
 @pytest.mark.parametrize("case", _TITLES, ids=lambda case: case["title"] or "vide")
@@ -544,7 +559,14 @@ def test_two_blocks_with_the_very_same_address_are_one_interlocutor(other: str, 
         ("Maître Paul Fictif, avocat du débiteur", (), LAWYER_EMAIL, False),
         ("Maître Paul Fictif, avocat du débiteur", (_data_cfemail_block(CONFRERE_EMAIL),), LAWYER_EMAIL, False),
         ("Maître Paul Exemple, avocat du débiteur", (), CONFRERE_EMAIL, True),
-        ("Cabinet d'avocats Exemple, conseil du saisi", (), CONFRERE_EMAIL, True),
+        ("Cabinet d'avocats Fictif, conseil du saisi", (), CONFRERE_EMAIL, True),
+        ("Maître Jeanne Exemple - avocat du débiteur", (), CONFRERE_EMAIL, False),
+        ("Maître Jeanne Exemple (avocat du débiteur)", (), CONFRERE_EMAIL, False),
+        ("Avocat du débiteur : Maître Jeanne Exemple", (), CONFRERE_EMAIL, False),
+        ("Maître Exemple, avocat du débiteur", (), CONFRERE_EMAIL, False),
+        ("Madame Jeanne Exemple, avocat du débiteur", (), CONFRERE_EMAIL, False),
+        ("Maître Jeanne Exemple, avocat adverse", (), CONFRERE_EMAIL, False),
+        ("Maître Paul Fictif, avocat du débiteur", ("2, rue Jeanne Exemple - 75001 Paris",), CONFRERE_EMAIL, True),
     ],
 )
 @pytest.mark.parametrize("title", ["Maître Jeanne Exemple, Avocat", LAWYER_NAME])

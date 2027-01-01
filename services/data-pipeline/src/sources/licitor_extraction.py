@@ -102,7 +102,10 @@ _INVOLVED_PERSON = (
     r"|concierges?|personnes? (?:condamnee|saisie)s?"
 )
 _CO_OWNER = r"heriti(?:er|ere)s?|epou(?:x|ses?)|indivisaires?"
-_OPPOSING_PARTY = r"defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?|vendeurs? particuliers?"
+_OPPOSING_PARTY = (
+    r"defend(?:eur|eresse)s?|parties? (?:adverse|defenderesse)s?|adversaires?|creanciers? inscrits?|colicitants?"
+    r"|acquereurs?|vendeurs? particuliers?"
+)
 _COUNSEL = r"(?:avocate?|conseil|notaire|huissier|commissaire de justice)s?"
 
 
@@ -110,6 +113,9 @@ def _counsel_of(people: str) -> re.Pattern[str]:
     return re.compile(
         rf"\b{_COUNSEL} (?:du |de la |de l |des |de |d une? )(?:ancien(?:ne)?s? )?"
         rf"(?:{people}|{_OPPOSING_PARTY}|saisie?s?(?! immobiliere))\b"
+        # Accord exigé pour « adverse » : « Cabinet d'avocats Adverse » est un nom.
+        r"|\b(?:(?:avocate?|conseil) adverse|(?:avocate?|conseil)s adverses)\b"
+        rf"|\b{_COUNSEL} defend(?:eur|eresse)s?\b"
         rf"|\b(?:{people})\b(?:(?!poursuivant).)*\b(?:(?:represente|assiste|defendu)e?s? par"
         rf"|(?:son|leurs?|dont l|dont le) {_COUNSEL})\b"
     )
@@ -193,6 +199,42 @@ def title_quality(title: str | None) -> str | None:
     if _CO_OWNER_COUNSEL_RE.search(folded) or _UNLISTED_CLIENT_RE.search(folded):
         return "unestablished"
     return professional_role(title) or ("unestablished" if _COURT_TRUSTEE_RE.search(folded) else None)
+
+
+# Mots d'un intitulé qui ne sont pas le nom : civilités, formes d'exercice, professions, liaisons.
+_NOT_A_NAME = frozenset(
+    "maitre maitres me mes mr mm mme mmes mlle monsieur madame mademoiselle messieurs mesdames scp sel selarl selas "
+    "selafa selurl aarpi sarl sas sasu eurl societe cabinet etude office avocat avocate avocats avocates conseil "
+    "conseils notaire notaires huissier huissiers commissaire commissaires justice associe associee associes associees "
+    "membre poursuivant poursuivante postulant plaidant constitue de du des la le les un une et ou en au aux par pour".split()
+)
+_BAR_RE = re.compile(r"\b(?:barreau|a la cour)\b[^,;:|()]*")
+_NAME_END_RE = re.compile(r"[,;:|()]| - ")
+
+
+def _name_words(title: str | None) -> list[set[str]]:
+    """Mots du nom que porte l'intitulé entier, et de sa première partie qui en a (« Maître X, membre de la SCP Y »)."""
+    text = _fold_title(re.sub("[–—]", "-", title or ""))
+    text = _BAR_RE.sub(" ", _PARTY_COUNSEL_RE.sub(" ", text))
+
+    def words(part: str) -> set[str]:
+        return {
+            word for word in re.findall(r"[a-z0-9]+", part)
+            if len(word) > 1 and not word.isdigit() and word not in _NOT_A_NAME
+        }
+
+    named = list(filter(None, map(words, _NAME_END_RE.split(text))))
+    return [words(text), named[0]] if named else []
+
+
+def counsel_shares_name(counsel: str | None, name: str | None) -> bool:
+    """Le conseil d'une autre partie peut-il être ce professionnel : les mots d'un nom sont-ils tous dans l'autre ?
+
+    Comparaison large, pour REFUSER une adresse seulement : « Maître Exemple » y est « Maître Jeanne Exemple ». Un intitulé
+    sans nom ne compare rien. MIROIR de ``informationAgentCounselSharesName`` (``listing-contacts.ts``) ; cas communs dans
+    ``tests/fixtures/party_counsel_name_cases.json``.
+    """
+    return any(left <= right or right <= left for left in _name_words(counsel) for right in _name_words(name))
 
 
 def _amount(text: str | None) -> int | None:
@@ -1130,6 +1172,7 @@ __all__ = [
     "DISPLAY_SCHEMA_VERSION",
     "FEATURES_SCHEMA_VERSION",
     "apply_licitor_fields",
+    "counsel_shares_name",
     "dedupe_licitor_images",
     "extract_licitor_fields",
     "licitor_department",

@@ -27,6 +27,7 @@ import {
 import { normalizedEmailsInText, replaceEmailsInText } from "@/lib/information-agent/email-in-text";
 import { isInformationAgentExcludedAddress } from "@/lib/information-agent/excluded-addresses";
 import {
+  informationAgentCounselSharesName,
   informationAgentFieldNamesOtherParty,
   informationAgentImpliedOrganizerType,
   informationAgentListingBlockRole,
@@ -524,7 +525,10 @@ export function resolveInformationAgentListingContacts(
       if (!email || barred.has(email)) continue;
       // Le professionnel que la vente publie est le conseil d'une autre partie : une adresse relevée sous un intitulé plus
       // ancien, ou retrouvée à son nom, peut être la sienne.
-      const role = titles.publishesPartyCounsel ? null : registryContactRole(contact);
+      const role =
+        titles.publishesPartyCounsel || titles.servesOtherParty(contact.displayName)
+          ? null
+          : registryContactRole(contact);
       if (!role) refuse("not_sale_interlocutor", email);
       else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
         refuse("role_not_sale_interlocutor", email);
@@ -581,7 +585,8 @@ export function resolveInformationAgentListingContacts(
 /**
  * Adresses de l'« avocat » de l'annonce (`lawyer_contact`, bloc avocat) dont l'intitulé dit qu'il est le conseil d'une
  * autre partie, ou n'établit pas son rôle. Le nom de la vente vaut aussi pour le bloc qui nomme la même personne.
- * `publishesPartyCounsel` : le nom ou le contact publié est celui de ce conseil, qu'il porte une adresse ou non.
+ * `publishesPartyCounsel` : le nom ou le contact publié est celui de ce conseil, qu'il porte une adresse ou non, ou une autre
+ * rubrique avocat donne cette qualité au même nom. `servesOtherParty` : la même question pour un autre nom.
  */
 function saleLawyerTitles(sale: InformationAgentContactSale) {
   const partyCounsel = new Set<string>();
@@ -591,7 +596,12 @@ function saleLawyerTitles(sale: InformationAgentContactSale) {
     if (quality === "party_counsel") partyCounsel.add(email);
     if (quality === "unestablished") unestablished.add(email);
   };
-  const otherParty = informationAgentFieldNamesOtherParty(sale.lawyer_contact ?? "");
+  const counsels = partyCounselNames(sale);
+  const servesOtherParty = (name: string | null | undefined) =>
+    counsels.some((counsel) => informationAgentCounselSharesName(counsel, name));
+  const otherParty =
+    informationAgentFieldNamesOtherParty(sale.lawyer_contact ?? "") ||
+    servesOtherParty(sale.lawyer_name);
   for (const email of normalizedEmailsInText(sale.lawyer_contact)) {
     read(email, sale.lawyer_name);
     if (otherParty) partyCounsel.add(email);
@@ -601,12 +611,40 @@ function saleLawyerTitles(sale: InformationAgentContactSale) {
     ({ lawyer }) => lawyer,
   )) {
     read(email, name);
+    if (servesOtherParty(name)) partyCounsel.add(email);
     const words = normalizeInformationAgentIdentityName(name).split(" ").filter(Boolean);
     if (words.every((word) => saleName.has(word))) read(email, sale.lawyer_name);
   }
   const publishesPartyCounsel =
     otherParty || informationAgentTitleQuality(sale.lawyer_name ?? "") === "party_counsel";
-  return { partyCounsel, unestablished, publishesPartyCounsel };
+  return { partyCounsel, unestablished, publishesPartyCounsel, servesOtherParty };
+}
+
+/**
+ * Noms que les rubriques avocat de l'annonce (bloc structuré, bloc cité) donnent au conseil d'une autre partie. Si la ligne
+ * de sa qualité ne le nomme pas, toutes les lignes de la rubrique comptent.
+ */
+function partyCounselNames(sale: InformationAgentContactSale): string[] {
+  const titles = [
+    sale.lawyer_name ?? "",
+    ...(sale.listing_contact_blocks ?? []).flatMap(({ lawyer }) =>
+      lawyer.map(({ name }) => name ?? ""),
+    ),
+    ...lawyerBlockTexts(sale.source_blocks),
+    ...lawyerBlockTexts(sale.source_blocks_by_source),
+  ];
+  return titles.flatMap((title) => {
+    const lines = replaceEmailsInText(title, " ").split(/[|;\n\r]/);
+    const counsels = lines.filter((line) => informationAgentTitleQuality(line) === "party_counsel");
+    const named = counsels.filter((line) => informationAgentCounselSharesName(line, line));
+    return named.length || !counsels.length ? named : lines;
+  });
+}
+
+function lawyerBlockTexts(value: unknown, field = ""): string[] {
+  if (typeof value === "string") return /avocat|lawyer/.test(field) ? [value] : [];
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, child]) => lawyerBlockTexts(child, key));
 }
 
 /**
