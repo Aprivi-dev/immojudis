@@ -767,19 +767,25 @@ export function autopilotArt14Refusal(
 
 /**
  * Identité, adresse et réglage Licitor : contrôles communs au tri de la file (`autopilotQueueRefusal`) et à la
- * règle du destinataire (`autopilotRecipientRefusal`).
+ * règle du destinataire (`autopilotRecipientRefusal`). Une adresse Licitor décodée n'est admise que pour un avocat, et
+ * si le réglage l'ouvre. RÈGLE LIÉE : la politique de confidentialité l'annonce (« Envoi automatique »).
  */
 function contactRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    "identityComplete" | "addressHygieneIssue" | "consumerDomain" | "licitorDecoded"
+    | "recipientType"
+    | "identityComplete"
+    | "addressHygieneIssue"
+    | "consumerDomain"
+    | "licitorDecoded"
   >,
   settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
 ): string | null {
   if (!facts.identityComplete) return "identity_incomplete";
   if (facts.addressHygieneIssue) return "address_invalid";
   if (facts.consumerDomain) return "consumer_domain";
-  return facts.licitorDecoded && !settings.allowLicitorDecoded ? "licitor_decoded_refused" : null;
+  const decodedAllowed = settings.allowLicitorDecoded && facts.recipientType === "lawyer";
+  return facts.licitorDecoded && !decodedAllowed ? "licitor_decoded_refused" : null;
 }
 
 /**
@@ -788,7 +794,7 @@ function contactRefusal(
  * les a lues, brouillon d'un administrateur, première collecte de l'adresse et envois précédents. Un fait absent
  * (non lu) ne refuse jamais. Chaque refus rendu ici, `evaluateAutopilotCandidate` le prononcerait aussi (mêmes
  * prédicats) : la file n'écarte jamais un candidat que la vérification complète aurait admis. Le code peut différer
- * du premier motif de la vérification complète. Le type du destinataire se contrôle après
+ * du premier motif de la vérification complète. L'ouverture du type du destinataire se contrôle après
  * (`autopilotRecipientTypeRefusal`), pour que le journal compte les ventes que seul un type fermé écarte.
  *
  * Article 14 : une date de première collecte absente ne refuse pas ici. L'examen la lit en entier et refuse
@@ -797,7 +803,7 @@ function contactRefusal(
 export function autopilotQueueRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    "identityComplete" | "consumerDomain" | "licitorDecoded" | "saleDate"
+    "recipientType" | "identityComplete" | "consumerDomain" | "licitorDecoded" | "saleDate"
   > &
     Partial<
       Pick<

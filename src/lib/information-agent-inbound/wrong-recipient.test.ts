@@ -76,7 +76,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
 });
 
 import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
+import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipient-templates";
+import { DELIVERED, GMAIL_HEADER, OUTLOOK_HEADER, quoted, SENT } from "./delivered-message.fixture";
 import { detectWrongRecipientSignal } from "./reply-intent";
+import { cleanInboundBody } from "./text";
 import { applyWrongRecipient, stopAutopilotForUnverifiedWrongRecipient } from "./wrong-recipient";
 
 beforeEach(() => {
@@ -104,6 +107,21 @@ describe("détection « ce n'est pas moi »", () => {
     "Mauvais destinataire.",
     "Je ne suis pas la bonne personne pour ce dossier.",
     "Je ne suis pas concerné par ce dossier.",
+    "Nous ne sommes pas concernés par cette vente.",
+    "Je ne suis pas concernée par ce bien.",
+    "Cette vente ne me concerne pas.",
+    "Bonjour, la vente ne nous concerne pas, merci de vérifier.",
+    "Je vous informe que ce dossier ne nous concerne pas\n\nMe Fictel",
+    "Ce bien ne me concerne pas ; voyez l'étude voisine.",
+    "Je ne suis pas le notaire de cette vente.",
+    "Je ne suis pas le commissaire de justice de ce dossier.",
+    "Nous ne sommes pas l’étude chargée de cette vente.",
+    "Nous ne sommes pas l'organisateur de cette vente.",
+    "Nous ne sommes pas les gestionnaires de ce dossier.",
+    "Je ne suis pas en charge de ce dossier.",
+    "Nous ne sommes pas chargés de cette vente.",
+    "Notre service ne gère pas cette vente.",
+    "Notre étude ne s’occupe pas de ce dossier.",
     "I am not the right person for this.",
     "Wrong recipient, sorry.",
   ])("formule sans ambiguïté : %s", (text) => {
@@ -115,6 +133,9 @@ describe("détection « ce n'est pas moi »", () => {
     "Je ne suis pas concernée.",
     "Je vous invite à contacter mon confrère.",
     "Ce n'est pas notre dossier.",
+    "Cette vente ne me concerne pas directement mais je transmets.",
+    "Ce n'est pas que cette vente ne me concerne pas.",
+    "Je ne suis plus le notaire de cette vente, voyez mon confrère.",
   ])("vocabulaire voisin : le doute va en relecture humaine (%s)", (text) => {
     expect(detectWrongRecipientSignal(text)).toBe("possible");
   });
@@ -122,9 +143,40 @@ describe("détection « ce n'est pas moi »", () => {
   it.each([
     "Bonjour, voici le cahier des conditions de vente. Cordialement.",
     "Oui, d'accord, pièces ci-jointes.",
+    "La question ne nous concerne pas.",
+    "Les visites ne nous concernent pas.",
+    "La publicité de cette vente ne nous concerne pas.",
+    "Nous ne sommes pas chargés des visites.",
+    "Je ne suis pas le seul avocat de ce dossier.",
+    "Ce n'est pas que cette vente ne nous concerne pas.",
+    "Cette vente ne nous concerne pas directement, mais voici la surface.",
+    "Nous ne sommes pas chargés de cette vente, mais le bien est libre.",
+    "Notre étude ne gère pas cette vente seule.",
     "",
   ])("aucun signal : %j", (text) => {
     expect(detectWrongRecipientSignal(text)).toBeNull();
+  });
+
+  it("notre propre consigne citée ou recopiée ne déclenche rien", () => {
+    const instruction = "Si cette vente ne vous concerne pas, répondez « mauvais destinataire ».";
+    expect(JSON.stringify(informationAgentAudienceTemplate("other"))).toContain(instruction);
+    expect(DELIVERED).toContain("répondez « mauvais destinataire »");
+    const withInstruction = (text: string) =>
+      text.replace("Merci par avance.", () => `${instruction}\n\nMerci par avance.`);
+    const sent = withInstruction(SENT);
+    const delivered = withInstruction(DELIVERED);
+    expect(delivered).toContain(instruction);
+    for (const quote of [
+      `${GMAIL_HEADER}\n\n${quoted(delivered)}`,
+      `${OUTLOOK_HEADER}\n\n${quoted(delivered, "", 90)}`,
+    ]) {
+      const reply = `Bonjour, le bien est libre.\n\n${quote}`;
+      // Notre message reconnu et retiré, ou inconnu et laissé à la coupe de l'historique cité.
+      expect(detectWrongRecipientSignal(cleanInboundBody(reply, null, sent))).toBeNull();
+      expect(detectWrongRecipientSignal(cleanInboundBody(reply, null))).toBeNull();
+    }
+    expect(detectWrongRecipientSignal(instruction)).toBeNull();
+    expect(detectWrongRecipientSignal(`${instruction}\n\nMauvais destinataire.`)).toBe("strong");
   });
 
   it("ignore l'historique cité", () => {

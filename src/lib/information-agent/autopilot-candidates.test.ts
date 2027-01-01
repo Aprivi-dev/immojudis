@@ -330,7 +330,11 @@ describe("types de destinataires", () => {
 describe("file du pilote : les ventes refusées d'avance ne consomment pas les 25 examens", () => {
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   /** Vente dont la seule adresse est une adresse Licitor décodée (registre interne). */
-  const licitorOnly = (n: number) =>
+  const licitorOnly = (
+    n: number,
+    displayName = `Maître Paul Licitor${n}`,
+    overrides: Record<string, unknown> = {},
+  ) =>
     sale({
       id: id(n),
       source_name: "licitor",
@@ -339,13 +343,14 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       registry_contacts: [
         {
           email: `me.avocat${n}@cabinet-licitor-${n}.example.test`,
-          displayName: `Maître Paul Licitor${n}`,
+          displayName,
           role: "lawyer",
           sourceName: "licitor",
           sourceUrl: `https://annonces.example.test/licitor/${n}`,
           observedAt: "2026-11-01T10:00:00Z",
         },
       ],
+      ...overrides,
     });
   const eligible = (n: number) =>
     sale({
@@ -391,6 +396,25 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     // Aucun relevé enregistré ni aucune lecture du registre pour les ventes écartées d'avance.
     expect(mocks.persist).toHaveBeenCalledTimes(3);
     expect(mocks.registry).toHaveBeenCalledTimes(3);
+  });
+
+  it("adresses Licitor décodées, réglage activé : l'avocat est retenu, un commissaire de justice ou un notaire écarté par la file", async () => {
+    queue([
+      licitorOnly(1, "Maître Paul Licitor, commissaire de justice"),
+      licitorOnly(2, "Maître Paul Licitor, notaire", {
+        sale_procedure: { organizer_type: "notary" },
+      }),
+      licitorOnly(3),
+    ]);
+    const result = await search({
+      allowLicitorDecoded: true,
+      recipientTypes: ["lawyer", "notary", "judicial_officer"],
+    });
+    expect(result.candidates.map(({ saleId, recipientType }) => [saleId, recipientType])).toEqual([
+      [id(3), "lawyer"],
+    ]);
+    expect(result.skipped).toEqual({ licitor_decoded_refused: 2 });
+    expect(result.examined).toBe(1);
   });
 
   it("toute une page de ventes refusées d'avance : la suivante est triée, sans relire la file", async () => {

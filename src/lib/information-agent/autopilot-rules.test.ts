@@ -754,6 +754,21 @@ describe("candidat du pilote", () => {
     expect(verdict({ licitorDecoded: true }, { allowLicitorDecoded: true })).toEqual({ ok: true });
   });
 
+  it.each(["notary", "judicial_officer"] as const)(
+    "adresse Licitor décodée, réglage activé, type ouvert (%s) : refusée, à la file comme à la vérification complète",
+    (recipientType) => {
+      const opened = {
+        allowLicitorDecoded: true,
+        recipientTypes: ["lawyer", recipientType] as const,
+      };
+      const decoded = { ...ok, recipientType, licitorDecoded: true };
+      expect(verdict(decoded, opened)).toEqual({ ok: false, code: "licitor_decoded_refused" });
+      expect(autopilotQueueRefusal(decoded, settings(opened), NOW)).toBe("licitor_decoded_refused");
+      // La même adresse, lue en clair dans l'annonce, est admise.
+      expect(verdict({ ...decoded, licitorDecoded: false }, opened)).toEqual({ ok: true });
+    },
+  );
+
   it("une panne DNS (inconnu) ne bloque pas", () => {
     expect(verdict({ mailDomain: "unknown" })).toEqual({ ok: true });
   });

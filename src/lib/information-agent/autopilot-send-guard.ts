@@ -112,7 +112,8 @@ export async function isAutopilotRecipient(
  * Sont imposés : pilote en mode réel, ni greffe de secours ni autre origine que l'annonce (la VRAIE origine
  * résolue, et aucune autre origine enregistrée pour cette adresse et cette vente), destinataire d'un type encore
  * ouvert, ni messagerie grand public, aucune identité exclue, pauses de 90 jours et de 6 mois, article 14, adresses
- * Licitor décodées sous réserve du réglage, date de relevé présente et récente. Une origine absente est un refus.
+ * Licitor décodées pour un avocat seulement et sous réserve du réglage, date de relevé présente et récente. Une
+ * origine absente est un refus.
  */
 export async function assertAutopilotSendAllowed({
   courtFallback,

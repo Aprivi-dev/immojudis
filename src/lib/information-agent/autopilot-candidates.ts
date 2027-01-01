@@ -77,7 +77,7 @@ import { listingContactOppositionKeys } from "@/lib/information-agent/listing-co
  * classe A), lue page par page. Chaque page passe d'abord un tri SANS EXAMEN COÛTEUX : sur la lecture légère de
  * l'annonce et du registre interne (`loadInformationAgentContactSales`, celle de la classe de contact), un contact
  * choisi seul par le résolveur (classe A), `autopilotQueueRefusal` (identité, messagerie, adresse Licitor décodée
- * selon le réglage, date de la vente), la garde des envois aux notaires (vente notariale), puis le type du
+ * selon le réglage et le type, date de la vente), la garde des envois aux notaires (vente notariale), puis le type du
  * destinataire (ouvert, conditions tenues, plafonds non atteints) ; puis, pour les ventes restantes de la page, des
  * lectures groupées (une par page, jamais une par vente) : brouillon d'un administrateur, brouillon simulé en
  * attente, première collecte de l'adresse et, pour les adresses hors délai, envois précédents (article 14). Seules
@@ -398,6 +398,7 @@ async function queuePageRefusals(
       const { selected } = selection;
       const { identityKeys, identityComplete } = contactIdentity(sale, selection);
       const facts = {
+        recipientType: selection.recipientType,
         identityComplete,
         consumerDomain: isConsumerMailAddress(selected.email),
         licitorDecoded: isLicitorRegistryAddress(sale, selected.email),
