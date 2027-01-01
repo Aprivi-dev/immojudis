@@ -1,0 +1,149 @@
+{
+  "about": "Intitulés communs aux deux lectures de la qualité d'un professionnel : `title_quality` (`src/sources/licitor_extraction.py`) et `informationAgentTitleQuality` (`src/lib/information-agent/listing-contacts.ts`). `quality` : sa profession (`lawyer`, `notary`, `commissaire_de_justice`), `party_counsel` (conseil d'une autre partie), `unestablished` (mandataire de justice, syndic, conseil d'héritiers, d'époux ou d'indivisaires, qui peut être l'avocat poursuivant d'une licitation), ou null quand l'intitulé ne dit rien. Noms fictifs.",
+  "cases": [
+    {
+      "title": "Maître Jeanne Exemple, Avocat",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Jeanne Exemple, Avocate associée",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Jeanne Exemple",
+      "quality": null
+    },
+    {
+      "title": "Maître Anne Lhuissier",
+      "quality": null
+    },
+    {
+      "title": "Maître Anne L'Huissier",
+      "quality": null
+    },
+    {
+      "title": "Maître Anne L’Huissier",
+      "quality": null
+    },
+    {
+      "title": "Maître Paul Notari",
+      "quality": null
+    },
+    {
+      "title": "Maître Paul Davocat",
+      "quality": null
+    },
+    {
+      "title": "SCP Exemple, Commissaires de Justice associés",
+      "quality": "commissaire_de_justice"
+    },
+    {
+      "title": "Étude Exemple, huissier de justice",
+      "quality": "commissaire_de_justice"
+    },
+    {
+      "title": "Maître Jeanne Exemple, Notaire",
+      "quality": "notary"
+    },
+    {
+      "title": "Étude notariale Exemple",
+      "quality": "notary"
+    },
+    {
+      "title": "SELARL Exemple – Avocats – Commissaires de justice",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat et ancien notaire",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat poursuivant la saisie immobilière",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du créancier poursuivant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du vendeur",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du liquidateur judiciaire",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, Avocat de la partie saisie",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, Avocat du débiteur",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du saisi",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de l’occupant",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, conseil des propriétaires",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat des héritiers",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat des créanciers inscrits",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Propriétaire représenté par Maître Paul Exemple, avocat",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "SELARL Exemple, Mandataire judiciaire",
+      "quality": "unestablished"
+    },
+    {
+      "title": "SELARL Exemple, Mandataires judiciaires associés",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Anne Exemple, liquidateur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Anne Exemple, Administratrice judiciaire",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Cabinet Exemple, syndic",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat des époux Fictif",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat des indivisaires",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Héritiers représentés par Maître Paul Exemple, avocat",
+      "quality": "unestablished"
+    },
+    {
+      "title": "SCP Exemple & Associés",
+      "quality": null
+    },
+    {
+      "title": "",
+      "quality": null
+    }
+  ]
+}

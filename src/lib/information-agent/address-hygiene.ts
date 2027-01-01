@@ -117,8 +117,26 @@ const CONSUMER_BRANDS = new Set([
   "numericable",
   "club-internet",
 ]);
-/** Domaines grand public qui ne se reconnaissent pas à leur premier libellé. */
-const CONSUMER_EXACT_DOMAINS = ["pm.me", "hey.com", "mac.com"] as const;
+/**
+ * Domaines grand public qui ne se reconnaissent pas à leur premier libellé : messageries, et fournisseurs d'accès
+ * français dont le nom peut aussi être celui d'un cabinet sous une autre extension. LISTE FERMÉE.
+ */
+export const INFORMATION_AGENT_CONSUMER_EXACT_DOMAINS: readonly string[] = [
+  "pm.me",
+  "hey.com",
+  "mac.com",
+  "aliceadsl.fr",
+  "alice.fr",
+  "cegetel.net",
+  "noos.fr",
+  "voila.fr",
+  "nordnet.fr",
+  "libertysurf.fr",
+  "tiscali.fr",
+  "dartybox.com",
+  "9online.fr",
+  "nomade.fr",
+];
 
 /**
  * Une adresse est grand public si son domaine (ou l'un de ses sous-domaines : `mail.gmail.com`, `smtp.orange.fr`)
@@ -126,7 +144,11 @@ const CONSUMER_EXACT_DOMAINS = ["pm.me", "hey.com", "mac.com"] as const;
  */
 export function isConsumerMailAddress(email: string): boolean {
   const domain = email.trim().toLowerCase().split("@").pop() ?? "";
-  if (CONSUMER_EXACT_DOMAINS.some((exact) => domain === exact || domain.endsWith(`.${exact}`))) {
+  if (
+    INFORMATION_AGENT_CONSUMER_EXACT_DOMAINS.some(
+      (exact) => domain === exact || domain.endsWith(`.${exact}`),
+    )
+  ) {
     return true;
   }
   const labels = domain.split(".").filter(Boolean);

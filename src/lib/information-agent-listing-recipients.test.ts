@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
 import { evaluateAutopilotCandidate } from "@/lib/information-agent/autopilot-rules";
 import {
@@ -15,6 +15,7 @@ import {
   informationAgentListingBlockRole,
   informationAgentSaleFieldRole,
   informationAgentSaleTitle,
+  informationAgentTitleQuality,
   isNonInterlocutorMention,
   readInformationAgentListingContactBlock,
   readInformationAgentOrganizerType,
@@ -615,7 +616,7 @@ describe("cessions de l'État : boîte du service et gestionnaire nommé", () =>
 
   it("les mots d'une boîte fonctionnelle sont ceux du pipeline, mot pour mot", () => {
     const python = readFileSync(
-      resolve(process.cwd(), "services/data-pipeline/src/sources/cessions_etat_page.py"),
+      resolvePath(process.cwd(), "services/data-pipeline/src/sources/cessions_etat_page.py"),
       "utf8",
     );
     const definition = python.match(/_FUNCTIONAL_MAILBOX_RE = re\.compile\(([\s\S]*?)re\.I,/);
@@ -1177,6 +1178,149 @@ describe("rôles fiables : champ fermé de la source, ou profession nommée à c
     const text = "a@example.test — Syndic : b@example.test";
     expect(isNonInterlocutorMention("contact", text, "a@example.test")).toBe(false);
     expect(isNonInterlocutorMention("contact", text, "b@example.test")).toBe(true);
+  });
+
+  it.each([
+    "S'adresser à l'avocat ou au propriétaire saisi : x@example.test",
+    "Sur rendez-vous auprès de l'avocat ou du propriétaire : x@example.test",
+    "Prendre contact avec l'avocat du propriétaire, x@example.test",
+    "Contacter l'avocat des héritiers : x@example.test",
+    "Avocat du vendeur : x@example.test",
+    "Avocat du saisi : x@example.test",
+    "S'adresser à l'avocat ou aux locataires : x@example.test",
+    "S'adresser à l'avocat ou à l'occupante : x@example.test",
+    "S'adresser à l'avocat ou à l'adjudicataire : x@example.test",
+    "S'adresser à l'avocat ou à la venderesse : x@example.test",
+    "S'adresser à l'avocat ou au gardien : x@example.test",
+    "S'adresser à l'avocat ou à la concierge : x@example.test",
+    "S'adresser à l'avocat ou aux époux Exemple : x@example.test",
+    "S'adresser à l'avocat ou aux indivisaires : x@example.test",
+    "Avocat ou x@example.test (propriétaire)",
+    "Commissaire de justice, ou la propriétaire : x@example.test",
+    "SCP Exemple, commissaires de justice, en présence de l'occupante x@example.test",
+    "Propriétaire représenté par Me Exemple, avocat : x@example.test",
+    "Le propriétaire ou son avocat : x@example.test",
+  ])("partie nommée en dernier, ou conseil d'une partie : « %s » n'est pas retenu", (value) => {
+    for (const field of ["organisation_visites", "contact_visites", "visites"]) {
+      expect(block(field, value)).toMatchObject({
+        candidates: [],
+        refused: { not_sale_interlocutor: 1 },
+      });
+    }
+    expect(resolve("licitor", { description: value }).candidates).toEqual([]);
+  });
+
+  it.each([
+    "Bien occupé par le propriétaire, s'adresser à l'avocat : x@example.test",
+    "Loué à des locataires, visites avec l'avocat poursuivant : x@example.test",
+    "Avocat poursuivant la saisie immobilière : x@example.test",
+    "Avocat du créancier poursuivant : x@example.test",
+    "Créancier poursuivant représenté par Me Exemple, avocat : x@example.test",
+  ])("profession nommée en dernier : « %s » reste un avocat", (value) => {
+    expect(block("organisation_visites", value).candidates).toMatchObject([
+      { role: "lawyer", confidence: "high" },
+    ]);
+  });
+
+  it.each([
+    "Avocat de Mme Exemple : x@example.test",
+    "M. Exemple, x@example.test, avocat Me Fictif",
+    "M. Exemple x@example.test (Me Fictif, notaire)",
+  ])("autre personne nommée : « %s » n'est pas un professionnel", (value) => {
+    const { candidates } = block("organisation_visites", value);
+    expect(candidates).toMatchObject([{ role: "source_contact", confidence: "low" }]);
+  });
+
+  it.each([
+    "Visites avec l'occupant M. Exemple, x@example.test",
+    "Renseignements auprès des locataires : x@example.test",
+    "Avocat du débiteur : x@example.test",
+    "Avocat : x@example.test",
+    "Avocat de la personne condamnée : x@example.test",
+  ])("agrasc, `operator_contacts` : « %s » dans la description écarte l'adresse", (text) => {
+    for (const values of [
+      { description: text, source_blocks: { operator_contacts: ["x@example.test"] } },
+      { source_blocks: { operator_contacts: ["x@example.test"], operator_description: text } },
+    ]) {
+      const { candidates } = resolve("agrasc", values, { organizerType: "unknown" });
+      expect(candidates.filter(({ score }) => score > 60)).toEqual([]);
+      expect(selectInformationAgentContact(candidates)).toBeNull();
+    }
+  });
+
+  it("vench, vente au tribunal : l'adresse que l'avocat et le notaire partagent reste celle de l'avocat", () => {
+    const shared = { ...notary, email: "etude@example.test" };
+    const lawyer = { person: "Me Jean Exemple", email: "etude@example.test" };
+    expect(
+      vench("pursuing_lawyer", { lawyer: { lawyer, notary: shared } }).candidates,
+    ).toMatchObject([{ email: "etude@example.test", role: "lawyer" }]);
+    expect(vench("notary", { lawyer: { lawyer, notary: shared } }).candidates).toMatchObject([
+      { email: "etude@example.test", role: "notary" },
+    ]);
+  });
+
+  // Intitulés communs avec la collecte, lus aussi par `services/data-pipeline/tests/test_licitor_cloudflare_email.py`.
+  const titles = (
+    JSON.parse(
+      readFileSync(
+        resolvePath(
+          process.cwd(),
+          "services/data-pipeline/tests/fixtures/professional_title_cases.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: { title: string; quality: string | null }[] }
+  ).cases;
+
+  it.each(titles)("intitulé « $title » : $quality", ({ title, quality }) => {
+    expect(informationAgentTitleQuality(title)).toBe(quality);
+    const [line] = LICITOR.registry ?? [];
+    const { candidates } = resolveInformationAgentListingContacts(
+      sale({
+        ...LICITOR,
+        organizerType: "unknown",
+        registry: [{ ...line, role: "lawyer", displayName: title }],
+      }),
+    );
+    const role = quality === "unestablished" ? "source_contact" : (quality ?? "lawyer");
+    expect(candidates.map((candidate) => candidate.role)).toEqual(
+      quality === "party_counsel" ? [] : [role],
+    );
+  });
+
+  it.each([
+    ["Maître Jean Exemple, avocat de la partie saisie", null],
+    ["Maître Jean Exemple, avocat du débiteur", null],
+    ["Maître Jean Exemple, mandataire judiciaire", "source_contact"],
+    ["Maître Jean Exemple, avocat des héritiers", "source_contact"],
+    ["Maître Jean Exemple, avocat du liquidateur", "lawyer"],
+    ["Maître Jean Exemple", "lawyer"],
+    ["SCP Exemple & Associés", "lawyer"],
+  ])("nom de l'avocat de la vente « %s » : %s", (lawyer_name, role) => {
+    const email = "jean@cabinet.example.test";
+    const repeated = { source_blocks: { contact_avocat: email }, description: `Avocat : ${email}` };
+    const features = (name?: string) => ({ lawyer: { name, email }, contact: { email } });
+    for (const { candidates } of [
+      resolve("petites_affiches", { lawyer_name, lawyer_contact: email, ...repeated }),
+      resolve("petites_affiches", { lawyer_name, ...repeated }, { features: features() }),
+      // Le bloc nomme la même personne, sans sa qualité.
+      resolve(
+        "petites_affiches",
+        { lawyer_name, ...repeated },
+        { features: features(lawyer_name.split(",")[0]) },
+      ),
+    ]) {
+      expect(candidates.map((candidate) => candidate.role)).toEqual(role ? [role] : []);
+    }
+  });
+
+  it("l'intitulé de l'avocat de la vente ne vaut pas pour un autre avocat publié", () => {
+    const { candidates } = resolve(
+      "petites_affiches",
+      { lawyer_name: "Maître Jean Exemple, avocat du débiteur", lawyer_contact: "01 00 00 00 01" },
+      { features: { lawyer: { name: "Maître Anne Fictive", email: "anne@example.test" } } },
+    );
+    expect(candidates).toMatchObject([{ email: "anne@example.test", role: "lawyer" }]);
   });
 
   it("titre d'une vente de l'AGRASC : rien sur l'origine du bien", () => {

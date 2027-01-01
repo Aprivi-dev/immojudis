@@ -5,6 +5,7 @@ l'agent d'information (``internal_contacts``) et n'apparaît dans aucun champ pu
 """
 
 import json
+from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup
@@ -15,7 +16,7 @@ from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sources.common import decode_cloudflare_email, extract_cloudflare_emails, is_plausible_email
 from src.sources.licitor import _internal_lawyer_contacts, parse_licitor_detail_html
-from src.sources.licitor_extraction import refresh_licitor_raw_sale
+from src.sources.licitor_extraction import refresh_licitor_raw_sale, title_quality
 from src.storage.column_sets import UPSERT_COLUMNS
 from tests.test_licitor_extraction import DETAIL_HTML, MULTI_LOT_TEXT, URL
 
@@ -110,6 +111,8 @@ def _storage_json(sale: AuctionSale) -> str:
         ("Maître Jeanne Exemple, Notaire", "notary"),
         ("SCP Exemple, Commissaires de Justice associés", "commissaire_de_justice"),
         ("SCP Exemple, Huissier de Justice", "commissaire_de_justice"),
+        ("SELARL Exemple, Mandataire judiciaire", "source_contact"),
+        ("Maître Anne Lhuissier", "lawyer"),
     ],
 )
 def test_the_registry_role_is_the_profession_of_the_block_title(title: str, role: str) -> None:
@@ -117,6 +120,24 @@ def test_the_registry_role_is_the_profession_of_the_block_title(title: str, role
     soup = BeautifulSoup(html, "html.parser")
     [contact] = [entry for block in _internal_lawyer_contacts(soup, soup.select(".Trust")) for entry in block]
     assert (contact["email"], contact["name"], contact["role"]) == (LAWYER_EMAIL, title, role)
+
+
+@pytest.mark.parametrize("title", ["Maître Paul Exemple, Avocat de la partie saisie", "Maître Paul Exemple, Avocat du débiteur"])
+def test_the_counsel_of_another_party_never_reaches_the_registry(title: str) -> None:
+    html = _html(_data_cfemail_block(LAWYER_EMAIL)).replace(LAWYER_NAME, title)
+    raw = parse_licitor_detail_html(html, URL)
+    assert "internal_contacts" not in raw
+    assert LAWYER_EMAIL not in json.dumps(raw, ensure_ascii=False, default=str)
+
+
+# Intitulés communs avec le site, lus aussi par ``src/lib/information-agent-listing-recipients.test.ts``.
+_TITLES = json.loads((Path(__file__).parent / "fixtures" / "professional_title_cases.json").read_text("utf-8"))["cases"]
+_QUALITY = {"lawyer": "avocat", "notary": "notaire"}
+
+
+@pytest.mark.parametrize("case", _TITLES, ids=lambda case: case["title"] or "vide")
+def test_the_quality_of_a_title_is_the_one_read_by_the_site(case: dict[str, str | None]) -> None:
+    assert title_quality(case["title"]) == _QUALITY.get(case["quality"], case["quality"])
 
 
 def test_data_cfemail_address_is_kept_apart_and_never_published() -> None:

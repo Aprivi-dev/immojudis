@@ -19,18 +19,19 @@ import {
   type InformationAgentStructureKind,
 } from "@/lib/information-agent/contact-structure";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
+import { normalizeInformationAgentIdentityName } from "@/lib/information-agent/identity";
 import { normalizedEmailsInText, replaceEmailsInText } from "@/lib/information-agent/email-in-text";
 import { isInformationAgentExcludedAddress } from "@/lib/information-agent/excluded-addresses";
 import {
-  INFORMATION_AGENT_OPERATOR_CONTACTS_FIELD,
   informationAgentImpliedOrganizerType,
   informationAgentListingBlockRole,
   informationAgentMentionedProfession,
-  informationAgentNamedProfession,
   informationAgentOperatorContactRole,
   informationAgentSaleFieldRole,
   informationAgentSourceRole,
+  informationAgentTitleQuality,
   isInformationAgentCabinetMention,
+  isInformationAgentOperatorContactsField,
   isInterlocutorRoleForSale,
   isNonInterlocutorMention,
   readInformationAgentOrganizerType,
@@ -235,12 +236,18 @@ export function resolveInformationAgentListingContacts(
     ...normalizedEmailsInText(sale.lawyer_contact),
     ...lawyerBlockAddresses,
   ]);
+  const titles = saleLawyerTitles(sale);
+  for (let index = 0; index < titles.partyCounsel.size; index += 1) refuse("not_sale_interlocutor");
+  /** Une adresse d'« avocat » que son intitulé dément reste un contact de l'annonce. */
+  const establishedRole = (email: string, role: InformationAgentContactRole) =>
+    role === "lawyer" && titles.unestablished.has(email) ? "source_contact" : role;
   const accepted = new Set<string>();
   const otherPeople = new Set<string>();
   const refusedNotaries = new Set<string>();
   blocks.forEach((block, blockIndex) => {
     for (const blockName of LISTING_BLOCK_NAMES) {
       for (const record of block[blockName] ?? []) {
+        if (titles.partyCounsel.has(record.email)) continue;
         const listingRole = informationAgentListingBlockRole({
           block: blockName,
           organizerType,
@@ -249,7 +256,12 @@ export function resolveInformationAgentListingContacts(
         });
         if (!listingRole) {
           refuse("role_not_sale_interlocutor");
-          if (blockName === "notary") refusedNotaries.add(record.email);
+          if (
+            blockName === "notary" &&
+            !(organizerType === "pursuing_lawyer" && record.alsoLawyer)
+          ) {
+            refusedNotaries.add(record.email);
+          }
           continue;
         }
         if (isInformationAgentExcludedAddress(record.email)) {
@@ -262,19 +274,20 @@ export function resolveInformationAgentListingContacts(
           continue;
         }
         accepted.add(record.email);
+        const role = establishedRole(record.email, listingRole.role);
         group(`block|${blockIndex}|${blockName}`, record.email);
         upsertContactCandidate(byEmail, {
           email: record.email,
           name: record.name,
-          role: listingRole.role,
-          structureKind: listingRole.structureKind,
+          role,
+          structureKind: role === listingRole.role ? listingRole.structureKind : null,
           officeCode: listingRole.role === "notary" ? block.officeCode : null,
           addressKind: record.addressKind,
           score: scoreForRole(
             listingRole.role === "source_contact"
               ? LISTING_PLAIN_CONTACT_SCORE
               : LISTING_CONTACT_SCORE,
-            listingRole.role,
+            role,
           ),
           provenance: {
             kind: "source_block",
@@ -290,13 +303,14 @@ export function resolveInformationAgentListingContacts(
   const barred = new Set([...otherPeople].filter((email) => !accepted.has(email)));
   for (let index = 0; index < barred.size; index += 1) refuse("nominative_other_person");
   // Le notaire d'une vente au tribunal, que `contact` et `lawyer_contact` répètent faute d'avocat publié : le champ
-  // fermé dit sa profession, aucun autre champ n'en fait un avocat.
+  // fermé dit sa profession, aucun autre champ n'en fait un avocat. Une adresse que le bloc avocat porte aussi reste la sienne.
   for (const email of refusedNotaries) {
     barred.add(email);
     byEmail.delete(email);
   }
 
   // 2. Champ de la vente, blocs cités et descriptions.
+  for (const email of titles.partyCounsel) barred.add(email);
   const observations: ContactObservation[] = [];
   addContactObservation(observations, {
     value: sale.lawyer_contact,
@@ -350,6 +364,11 @@ export function resolveInformationAgentListingContacts(
         refuse("excluded_address");
         continue;
       }
+      // La liste de l'opérateur reprend toutes les adresses de sa page : ce que la page dit de chacune prime.
+      if (observation.operatorContact && !isOperatorInterlocutor(observations, email)) {
+        refuse("not_sale_interlocutor");
+        continue;
+      }
       // Champ dont la source fixe le sens : son rôle ne se lit pas dans le texte.
       const designated = observation.operatorContact
         ? informationAgentOperatorContactRole(email)
@@ -362,8 +381,10 @@ export function resolveInformationAgentListingContacts(
           : null;
       // Rôle lu dans le texte ; il sert d'abord à écarter qui n'est pas l'interlocuteur de la vente.
       const textRole = designated ? null : contactRoleInText(observation, email);
-      const role =
-        designated?.role ?? textRoleForSource(textRole ?? "source_contact", observation.sourceName);
+      const role = establishedRole(
+        email,
+        designated?.role ?? textRoleForSource(textRole ?? "source_contact", observation.sourceName),
+      );
       if (observation.kind === "sale_field") {
         // Deux adresses du champ ne sont celles d'une même structure que si elles partagent le même domaine
         // propre : « jean.dupont@cabinet-a » et « contact@cabinet-b » restent à départager par
@@ -384,7 +405,7 @@ export function resolveInformationAgentListingContacts(
         email,
         name: observation.name ?? null,
         role,
-        structureKind: designated?.structureKind ?? null,
+        structureKind: role === designated?.role ? designated.structureKind : null,
         officeCode: null,
         score: scoreForRole(
           role !== "source_contact" && isFreeTextField(observation.field)
@@ -403,18 +424,15 @@ export function resolveInformationAgentListingContacts(
   }
 
   // 3. Registre interne, avec le même filtre de rôle que les blocs de l'annonce.
-  addRegistryContacts(
-    byEmail,
-    (sale.registry_contacts ?? []).filter((contact) => {
-      const email = normalizedEmail(contact.email);
-      if (email && barred.has(email)) return false;
-      if (!isInterlocutorRoleForSale(registryContactRole(contact), interlocutorOrganizer)) {
-        refuse("role_not_sale_interlocutor");
-        return false;
-      }
-      return true;
-    }),
-  );
+  for (const contact of sale.registry_contacts ?? []) {
+    const email = normalizedEmail(contact.email);
+    if (!email || barred.has(email)) continue;
+    const role = registryContactRole(contact);
+    if (!role) refuse("not_sale_interlocutor");
+    else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
+      refuse("role_not_sale_interlocutor");
+    } else addRegistryContact(byEmail, contact, email, establishedRole(email, role));
+  }
 
   // Les blocs de l'annonce ne publient qu'un seul code d'office : c'est l'office de la vente, donc celui de
   // tout notaire retenu, que son adresse vienne d'un bloc, du champ, d'un texte ou du registre, et quel que
@@ -439,6 +457,30 @@ export function resolveInformationAgentListingContacts(
     sourceName,
     officeCode,
   };
+}
+
+/**
+ * Adresses de l'« avocat » de l'annonce (`lawyer_contact`, bloc avocat) dont l'intitulé dit qu'il est le conseil d'une
+ * autre partie, ou n'établit pas son rôle. Le nom de la vente vaut aussi pour le bloc qui nomme la même personne.
+ */
+function saleLawyerTitles(sale: InformationAgentContactSale) {
+  const partyCounsel = new Set<string>();
+  const unestablished = new Set<string>();
+  const read = (email: string, title: string | null | undefined) => {
+    const quality = informationAgentTitleQuality(title ?? "");
+    if (quality === "party_counsel") partyCounsel.add(email);
+    if (quality === "unestablished") unestablished.add(email);
+  };
+  for (const email of normalizedEmailsInText(sale.lawyer_contact)) read(email, sale.lawyer_name);
+  const saleName = new Set(normalizeInformationAgentIdentityName(sale.lawyer_name).split(" "));
+  for (const { email, name } of (sale.listing_contact_blocks ?? []).flatMap(
+    ({ lawyer }) => lawyer,
+  )) {
+    read(email, name);
+    const words = normalizeInformationAgentIdentityName(name).split(" ").filter(Boolean);
+    if (words.every((word) => saleName.has(word))) read(email, sale.lawyer_name);
+  }
+  return { partyCounsel, unestablished };
 }
 
 /**
@@ -532,69 +574,84 @@ function preferGenericAddress(
 }
 
 /**
- * Rôle d'une ligne du registre interne ; toute valeur hors liste vaut « contact de l'annonce ». Une ligne dite
- * « avocat » dont le nom affiché porte une autre profession a le rôle de ce nom, celui de l'annonce.
+ * Une adresse de la liste de l'opérateur est-elle celle de l'organisateur ? Non si un texte de l'annonce la donne à une
+ * partie, à son conseil ou à un avocat : aucun avocat n'organise une vente de l'AGRASC.
  */
-function registryContactRole(
-  contact: InformationAgentRegistryContact,
-): InformationAgentContactRole {
-  if (!isInformationAgentContactRole(contact.role)) return "source_contact";
-  const named =
-    contact.role === "lawyer" ? informationAgentNamedProfession(contact.displayName ?? "") : null;
-  return named ?? contact.role;
+function isOperatorInterlocutor(observations: readonly ContactObservation[], email: string) {
+  return observations
+    .filter(({ operatorContact, kind }) => !operatorContact && kind !== "sale_field")
+    .every(
+      ({ field, value }) =>
+        !normalizedEmailsInText(value).includes(email) ||
+        (!isNonInterlocutorMention(field, String(value), email) &&
+          informationAgentMentionedProfession(String(value), email) !== "lawyer"),
+    );
 }
 
 /**
- * Adresses du registre interne pour cette vente (relevées par le pipeline, jamais publiées). Mêmes
+ * Rôle d'une ligne du registre interne, `null` pour le conseil d'une autre partie, jamais retenu. Le nom affiché est
+ * celui de l'annonce : il corrige une ligne dite « avocat » qui porte une autre profession ou dont le rôle n'est pas
+ * établi. Toute valeur hors liste vaut « contact de l'annonce ».
+ */
+function registryContactRole(
+  contact: InformationAgentRegistryContact,
+): InformationAgentContactRole | null {
+  const quality = informationAgentTitleQuality(contact.displayName ?? "");
+  if (quality === "party_counsel") return null;
+  if (!isInformationAgentContactRole(contact.role)) return "source_contact";
+  if (contact.role !== "lawyer") return contact.role;
+  return quality === "unestablished" ? "source_contact" : (quality ?? "lawyer");
+}
+
+/**
+ * Adresse du registre interne pour cette vente (relevée par le pipeline, jamais publiée). Mêmes
  * exclusions que pour les données de l'annonce (juridiction, RPVA, Ordre, barreau, CARPA) ; l'origine
  * reste l'annonce (`sale_listing`), avec sa page et sa date de relevé pour le pied du message.
  */
-function addRegistryContacts(
+function addRegistryContact(
   byEmail: Map<string, InformationAgentContactCandidate>,
-  contacts: readonly InformationAgentRegistryContact[],
+  contact: InformationAgentRegistryContact,
+  email: string,
+  role: InformationAgentContactRole,
 ) {
-  for (const contact of contacts) {
-    const email = normalizedEmail(contact.email);
-    if (!email || isInformationAgentExcludedAddress(email)) continue;
-    const role = registryContactRole(contact);
-    const sourceUrl = safeSourceUrlOrNull(contact.sourceUrl);
-    const provenance: InformationAgentContactProvenance = {
-      kind: "source_block",
-      field: INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD,
-      sourceName: cleanContactValue(contact.sourceName),
-      sourceUrl,
-    };
-    const source: InformationAgentContactSource | undefined = contact.observedAt
-      ? {
-          kind: "sale_listing",
-          url: sourceUrl,
-          observedAt: contact.observedAt,
-          observedBy: "agent",
-        }
-      : undefined;
-    const score = scoreForRole(LISTING_CONTACT_SCORE, role);
-    const structureKind = INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role];
-    const current = byEmail.get(email);
-    if (!current) {
-      byEmail.set(email, {
-        email,
-        name: cleanContactValue(contact.displayName),
-        role,
-        recipientKind: recipientKindForRole(role),
-        confidence: confidenceForContactScore(score),
-        score,
-        provenance: [provenance],
-        ...(source ? { source } : {}),
-        ...(structureKind ? { structureKind } : {}),
-      });
-      continue;
-    }
-    if (!current.provenance.some((item) => sameContactProvenance(item, provenance))) {
-      current.provenance.push(provenance);
-    }
-    if (!current.source && source) current.source = source;
-    if (!current.name) current.name = cleanContactValue(contact.displayName);
+  if (isInformationAgentExcludedAddress(email)) return;
+  const sourceUrl = safeSourceUrlOrNull(contact.sourceUrl);
+  const provenance: InformationAgentContactProvenance = {
+    kind: "source_block",
+    field: INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD,
+    sourceName: cleanContactValue(contact.sourceName),
+    sourceUrl,
+  };
+  const source: InformationAgentContactSource | undefined = contact.observedAt
+    ? {
+        kind: "sale_listing",
+        url: sourceUrl,
+        observedAt: contact.observedAt,
+        observedBy: "agent",
+      }
+    : undefined;
+  const score = scoreForRole(LISTING_CONTACT_SCORE, role);
+  const structureKind = INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role];
+  const current = byEmail.get(email);
+  if (!current) {
+    byEmail.set(email, {
+      email,
+      name: cleanContactValue(contact.displayName),
+      role,
+      recipientKind: recipientKindForRole(role),
+      confidence: confidenceForContactScore(score),
+      score,
+      provenance: [provenance],
+      ...(source ? { source } : {}),
+      ...(structureKind ? { structureKind } : {}),
+    });
+    return;
   }
+  if (!current.provenance.some((item) => sameContactProvenance(item, provenance))) {
+    current.provenance.push(provenance);
+  }
+  if (!current.source && source) current.source = source;
+  if (!current.name) current.name = cleanContactValue(contact.displayName);
 }
 
 /**
@@ -620,7 +677,7 @@ type ContactObservation = {
   sourceUrl: string | null;
   name?: string | null;
   score: number;
-  /** Adresse de la liste fermée de l'opérateur (`INFORMATION_AGENT_OPERATOR_CONTACTS_FIELD`). */
+  /** Adresse de la liste fermée de l'opérateur (`isInformationAgentOperatorContactsField`). */
   operatorContact?: boolean;
 };
 
@@ -634,7 +691,7 @@ function collectSourceBlockContacts(
 ) {
   if (!value || typeof value !== "object") return;
   if (Array.isArray(value)) {
-    const operatorList = rootField.endsWith(`.${INFORMATION_AGENT_OPERATOR_CONTACTS_FIELD}`);
+    const operatorList = isInformationAgentOperatorContactsField(rootField);
     value.forEach((item, index) => {
       const field = `${rootField}[${index}]`;
       if (operatorList) {
@@ -706,6 +763,31 @@ function contactRoleInText(
   if (/avocat|lawyer|cabinet/.test(normalized)) return "lawyer";
   // « étude » seule ne dit pas notaire : c'est aussi le mot d'un commissaire de justice.
   return /notair|notari|notary/.test(normalized) ? "notary" : "source_contact";
+}
+
+/** Le champ désigne-t-il, par lui-même, l'avocat de la vente : champ de la vente, bloc avocat, registre interne ? */
+function isLawyerField({ kind, field }: InformationAgentContactProvenance): boolean {
+  if (kind === "sale_field") return true;
+  if (kind !== "source_block" || isFreeTextField(field)) return false;
+  return (
+    field === INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD ||
+    field.startsWith("source_property_features.") ||
+    /avocat|lawyer/.test(field.split(".").pop() ?? "")
+  );
+}
+
+/**
+ * Nom du professionnel à qui appartient l'adresse. SEULE règle de prêt du nom de l'avocat de la vente : il ne va qu'à
+ * un avocat dont l'adresse vient d'un champ fermé ; dans un texte libre, rien ne dit que l'adresse est la sienne.
+ */
+export function informationAgentContactName(
+  contact: Pick<InformationAgentContactCandidate, "name" | "role" | "provenance">,
+  saleLawyerName: string | null | undefined,
+): string | null {
+  if (contact.name) return contact.name;
+  return contact.role === "lawyer" && contact.provenance.some(isLawyerField)
+    ? (saleLawyerName ?? null)
+    : null;
 }
 
 function isFreeTextField(field: string): boolean {

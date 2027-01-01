@@ -12,7 +12,7 @@ import {
 import {
   INFORMATION_AGENT_GENERIC_LOCAL_PARTS,
   INFORMATION_AGENT_GENERIC_LOCAL_PARTS_ALONE,
-  INFORMATION_AGENT_PROVIDER_MAIL_DOMAINS,
+  INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS,
   INFORMATION_AGENT_PUBLIC_SUFFIXES,
   INFORMATION_AGENT_SHARED_MAIL_DOMAINS,
   informationAgentAddressKind,
@@ -122,25 +122,12 @@ describe("adresse générique ou nominative", () => {
 describe("domaine propre, domaine partagé, messagerie", () => {
   it("les listes de domaines sont fermées", () => {
     expect(INFORMATION_AGENT_SHARED_MAIL_DOMAINS).toEqual(["notaires.fr", "gouv.fr"]);
-    expect([...INFORMATION_AGENT_PROVIDER_MAIL_DOMAINS].sort()).toEqual(
-      [
-        "9online.fr",
-        "alice.fr",
-        "aliceadsl.fr",
-        "avocat-conseil.fr",
-        "avocat.fr",
-        "avocatline.fr",
-        "cegetel.net",
-        "dartybox.com",
-        "justice.fr",
-        "libertysurf.fr",
-        "nomade.fr",
-        "noos.fr",
-        "nordnet.fr",
-        "tiscali.fr",
-        "voila.fr",
-      ].sort(),
-    );
+    expect(INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS).toEqual([
+      "avocat.fr",
+      "avocatline.fr",
+      "avocat-conseil.fr",
+      "justice.fr",
+    ]);
   });
 
   it("reconnaît le domaine partagé et ses sous-domaines, jamais un domaine voisin", () => {

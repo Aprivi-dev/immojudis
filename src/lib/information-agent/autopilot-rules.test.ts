@@ -593,12 +593,20 @@ describe("type du destinataire", () => {
       true,
     );
     expect(isAutopilotServiceContact({ officeCode: "33001", provenance: closedField })).toBe(true);
+    for (const field of [
+      "source_blocks.operator_contacts[0]",
+      "source_blocks_by_source.agrasc:primary.operator_contacts[1]",
+    ]) {
+      const provenance = [{ kind: "source_block", field }];
+      expect(isAutopilotServiceContact({ structureKind: "sale_organizer", provenance })).toBe(true);
+    }
     // Adresse nominative sans structure connue, ou adresse lue ailleurs que dans un champ fermé.
     expect(isAutopilotServiceContact({ addressKind: "nominative", provenance: closedField })).toBe(
       false,
     );
     for (const provenance of [
       [{ kind: "source_block", field: "source_blocks.description" }],
+      [{ kind: "source_block", field: "source_blocks.operator_description" }],
       [{ kind: "source_block", field: "information_agent_contacts" }],
       [{ kind: "source_text", field: "description" }],
       [],

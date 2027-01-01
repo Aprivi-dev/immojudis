@@ -87,9 +87,37 @@ _PRICE_RE = re.compile(r"^Mise\s+[àa]\s+prix\s*:?\s*(?P<value>.*)$", re.I)
 _LAWYER_RE = re.compile(
     r"\b(?P<role>Avocat(?:e|s)?|Commissaires?\s+de\s+justice|Notaires?)(?:\s+associ[ée]e?s?)?\s*$", re.I
 )
-# Sur l'intitulé replié (sans accents ni casse) ; la dernière profession nommée est celle du bloc.
+# Sur l'intitulé replié (sans accents, casse ni apostrophes), en mots entiers : « Lhuissier » et « Notari » sont des noms.
+# MIROIR de ``informationAgentTitleQuality`` (``src/lib/information-agent/listing-contacts.ts``) ; cas communs dans
+# ``tests/fixtures/professional_title_cases.json``.
 _PROFESSION_RE = re.compile(
-    r"(?P<commissaire_de_justice>(?:commissaire|huissier)s? de justice)|(?P<notaire>notaire)|(?P<avocat>avocat)"
+    r"\b(?:(?P<commissaire_de_justice>(?:commissaire|huissier)s? de justice)"
+    r"|(?P<notaire>notaires?|notariale?s?)|(?P<avocat>avocate?s?))\b"
+)
+_INVOLVED_PERSON = (
+    r"partie saisie|debit(?:eur|rice)s?|proprietaires?|occupante?s?|locataires?|adjudicataires?|gardien(?:ne)?s?"
+    r"|concierges?|personnes? (?:condamnee|saisie)s?"
+)
+_CO_OWNER = r"heriti(?:er|ere)s?|epou(?:x|ses?)|indivisaires?"
+_OPPOSING_PARTY = r"defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?"
+_COUNSEL = r"(?:avocate?|conseil|notaire|huissier|commissaire de justice)s?"
+
+
+def _counsel_of(people: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"\b{_COUNSEL} (?:du |de la |de l |des |de |d une? )(?:ancien(?:ne)?s? )?"
+        rf"(?:{people}|{_OPPOSING_PARTY}|saisie?s?(?! immobiliere))\b"
+        rf"|\b(?:{people})\b(?:(?!poursuivant).)*\b(?:(?:represente|assiste|defendu)e?s? par"
+        rf"|(?:son|leurs?|dont l|dont le) {_COUNSEL})\b"
+    )
+
+
+_PARTY_COUNSEL_RE = _counsel_of(_INVOLVED_PERSON)
+# Dans une licitation, l'avocat de copropriétaires peut être celui qui poursuit la vente : rôle non établi.
+_CO_OWNER_COUNSEL_RE = _counsel_of(_CO_OWNER)
+_COURT_TRUSTEE_RE = re.compile(
+    r"\b(?:syndics?|liquidat(?:eur|rice)s?|mandataires? (?:judiciaires?|liquidateurs?|ad hoc)"
+    r"|administrat(?:eur|rice)s? (?:judiciaires?|provisoires?))\b"
 )
 _NOT_LAWYER_START_RE = re.compile(
     r"^(?:on|les?|la|l['’]|pour|il|elle|en|outre|au|aux|dont|par|et|ou|sur|un|une|des?|du|chaque|toute?s?)\b", re.I
@@ -124,10 +152,27 @@ def _fold(value: object) -> str:
     return ascii_lower_single_spaced(str(value or ""))
 
 
+def _fold_title(title: str | None) -> str:
+    return _fold(re.sub(r"['’]", " ", title or ""))
+
+
 def professional_role(title: str | None) -> str | None:
-    """Profession que dit l'intitulé d'un bloc : ``avocat``, ``notaire``, ``commissaire_de_justice``, ou ``None``."""
-    matches = list(_PROFESSION_RE.finditer(_fold(title)))
-    return matches[-1].lastgroup if matches else None
+    """Profession que dit l'intitulé d'un bloc : ``avocat``, ``notaire``, ``commissaire_de_justice``, ou ``None``.
+
+    « Avocat » l'emporte sur toute autre profession du même intitulé, sinon la dernière nommée vaut.
+    """
+    named = [match.lastgroup for match in _PROFESSION_RE.finditer(_fold_title(title))]
+    return "avocat" if "avocat" in named else named[-1] if named else None
+
+
+def title_quality(title: str | None) -> str | None:
+    """Ce que dit l'intitulé : sa profession, ``party_counsel`` (autre partie), ``unestablished``, ``None``."""
+    folded = _fold_title(title)
+    if _PARTY_COUNSEL_RE.search(folded):
+        return "party_counsel"
+    if _CO_OWNER_COUNSEL_RE.search(folded):
+        return "unestablished"
+    return professional_role(title) or ("unestablished" if _COURT_TRUSTEE_RE.search(folded) else None)
 
 
 def _amount(text: str | None) -> int | None:
