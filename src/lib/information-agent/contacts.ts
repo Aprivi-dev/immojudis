@@ -338,7 +338,7 @@ async function hasOpposedIdentityKeyLike(pattern: string): Promise<boolean> {
 }
 
 export const INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE =
-  "Ce professionnel s'est opposé à être contacté (opposition enregistrée sous une autre adresse) ; aucune sollicitation n'est autorisée.";
+  "Ce professionnel s'est opposé à être contacté (opposition enregistrée sous une autre adresse) ; aucune sollicitation n'est autorisée. Si le destinataire est une autre personne, saisissez son nom complet.";
 
 export const INFORMATION_AGENT_STRUCTURE_OPPOSED_MESSAGE =
   "Cette structure (cabinet, office ou service) s'est opposée à être contactée ; aucune de ses adresses n'est sollicitée.";

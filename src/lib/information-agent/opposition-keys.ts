@@ -14,6 +14,7 @@ import { lawyerFirmDomain } from "@/lib/information-agent/firm-domain";
 import {
   informationAgentIdentityKeys,
   lawyerKeyPatternForNameWord,
+  mayBeLawyerRole,
   normalizeInformationAgentIdentityName,
 } from "@/lib/information-agent/identity";
 import { informationAgentTitleQuality } from "@/lib/information-agent/listing-contacts";
@@ -123,6 +124,59 @@ export function listedRecipientOppositionKeys(
     ...(saleLawyerQuality && saleLawyerQuality !== "lawyer"
       ? { firmDomain: null, firmPersonKeyPattern: null }
       : {}),
+  };
+}
+
+/** Ce qu'un brouillon sait des personnes que son adresse peut désigner. */
+export type InformationAgentDraftedIdentity = {
+  /** Identité que l'annonce donne à cette adresse ; `null` si elle ne la donne pas. */
+  listed: InformationAgentListedIdentity | null;
+  /** Nom que l'annonce propose d'afficher pour cette adresse. */
+  proposedName: string | null;
+  /** Noms de l'annonce qui peuvent désigner un avocat : celui de la vente et ceux de ses contacts (`listingLawyerNames`). */
+  lawyerNames: readonly string[];
+  /** Nom saisi par l'administrateur, ou envoyé par l'écran. */
+  enteredName: string | null | undefined;
+};
+
+/**
+ * Clés du destinataire d'un brouillon, de sa création à l'envoi. Sans autre nom que celui de l'annonce : les clés du tri
+ * (`listedRecipientOppositionKeys`). Sinon les clés PORTÉES suivent `name`. Tant que le nom saisi ne désigne personne en
+ * entier, l'adresse peut être celle d'une personne que l'annonce nomme : le contact à cette adresse, ou l'un de ses avocats
+ * si le rôle du destinataire le permet. Leurs clés s'ajoutent à celles à CONTRÔLER, jamais à celles portées. Si le domaine
+ * de l'adresse porte le nom de leur cabinet, le destinataire est identifié par ce domaine, dont il porte alors la clé.
+ */
+export function draftedRecipientOppositionKeys(
+  recipient: RecipientIdentity,
+  { listed, proposedName, lawyerNames, enteredName }: InformationAgentDraftedIdentity,
+): InformationAgentRecipientOppositionKeys {
+  const { role, place, email, officeCode } = recipient;
+  const name = recipient.name?.trim();
+  if (listed && (!name || name === proposedName)) {
+    return listedRecipientOppositionKeys(listed, recipient);
+  }
+  const keys = recipientOppositionKeys(recipient);
+  if (informationAgentIdentityKeys({ role, name: enteredName, ...place }).length) return keys;
+  const keysOfNamed = (named: string, namedRole: string | null | undefined) =>
+    listedRecipientOppositionKeys(
+      { name: named, saleLawyerName: named },
+      { ...recipient, role: namedRole },
+    );
+  const possible = [
+    keys,
+    ...(listed?.name ? [keysOfNamed(listed.name, role)] : []),
+    ...(mayBeLawyerRole(role) ? lawyerNames.map((lawyer) => keysOfNamed(lawyer, null)) : []),
+  ];
+  const firmDomain = possible.find((entry) => entry.firmDomain)?.firmDomain ?? null;
+  const patterns = new Set(possible.flatMap((entry) => entry.firmPersonKeyPattern ?? []));
+  return {
+    identityKeys:
+      firmDomain && !keys.identityKeys.length
+        ? informationAgentStructureKeys({ email, officeCode })
+        : keys.identityKeys,
+    checkKeys: [...new Set(possible.flatMap((entry) => entry.checkKeys))],
+    firmDomain,
+    firmPersonKeyPattern: [...patterns].join("|") || null,
   };
 }
 

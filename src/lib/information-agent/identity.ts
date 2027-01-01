@@ -68,6 +68,11 @@ function roleForKey(role: string | null | undefined): InformationAgentIdentityRo
   }
 }
 
+/** Avocat, ou rôle que rien n'établit (adresse saisie, contact de l'annonce) : ce peut être un avocat. */
+export function mayBeLawyerRole(role: string | null | undefined): boolean {
+  return !role || role === "lawyer" || role === "source_lawyer" || role === "source_contact";
+}
+
 /**
  * Mots de fonction ou de forme sociale qui ne désignent pas la personne : ils sont retirés avant de
  * compter les jetons du nom (« Me Dupont », « Étude Martin », « SCP Dupont » ne portent aucun nom

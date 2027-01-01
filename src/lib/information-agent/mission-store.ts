@@ -17,6 +17,8 @@ import {
 } from "@/lib/information-agent/recipient-questions";
 import { informationAgentRecipientProfile } from "@/lib/information-agent/recipient-profile";
 import {
+  isUnverifiedSend,
+  NOT_UNVERIFIED_SEND_FILTER,
   UNVERIFIED_SEND_OUTCOME,
   type InformationAgentFact,
   type InformationAgentMission,
@@ -37,6 +39,9 @@ function alreadySentConflict(): PublicApiError {
   );
 }
 
+export const INFORMATION_AGENT_UNVERIFIED_CANCEL_MESSAGE =
+  "Envoi à vérifier, l’email est peut-être parti : la demande ne peut pas être abandonnée. Attendez la confirmation du service d’envoi, ou faites trancher cet envoi (envoyé ou non envoyé).";
+
 export async function cancelMission({
   adminId,
   missionId,
@@ -46,7 +51,11 @@ export async function cancelMission({
 }) {
   const mission = await loadOwnedMission(adminId, missionId);
   if (!CANCELLABLE_MISSION_STATUSES.includes(mission.status)) throw alreadySentConflict();
-  // Écriture conditionnée au statut : une mission prise par un envoi entre la lecture et l'écriture n'est jamais
+  // Annulée, elle ne compterait plus dans le délai de 30 jours et la confirmation de Resend ne la retrouverait plus.
+  if (isUnverifiedSend(mission)) {
+    throw new PublicApiError(INFORMATION_AGENT_UNVERIFIED_CANCEL_MESSAGE, 409);
+  }
+  // Écriture conditionnée au même état : une mission prise par un envoi entre la lecture et l'écriture n'est jamais
   // écrasée ; aucune ligne modifiée, même refus qu'à la lecture.
   const { data, error } = await supabaseAdmin
     .from("information_agent_missions")
@@ -54,6 +63,7 @@ export async function cancelMission({
     .eq("id", mission.id)
     .eq("user_id", mission.user_id)
     .in("status", CANCELLABLE_MISSION_STATUSES)
+    .or(NOT_UNVERIFIED_SEND_FILTER)
     .select("id");
   if (error) throw error;
   if (!data?.length) throw alreadySentConflict();
@@ -101,10 +111,7 @@ export function missionFromRow(row: MissionRow): InformationAgentMission {
     missingInformation: row.missing_information,
     inventory: inventoryFromMetadata(row.metadata),
     failureReason: row.failure_reason,
-    sendOutcome:
-      asObject(row.metadata).send_outcome === UNVERIFIED_SEND_OUTCOME
-        ? UNVERIFIED_SEND_OUTCOME
-        : null,
+    sendOutcome: isUnverifiedSend(row) ? UNVERIFIED_SEND_OUTCOME : null,
     approvedAt: row.approved_at,
     sentAt: row.sent_at,
     repliedAt: row.replied_at,

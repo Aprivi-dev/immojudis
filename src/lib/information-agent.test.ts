@@ -150,7 +150,10 @@ describe("supervised information agent", () => {
             id: "22222222-2222-4222-8222-222222222222",
             status: "draft",
             question_keys: ["documents"],
-            metadata: { question_audience: "lawyer" },
+            metadata: {
+              question_audience: "lawyer",
+              contact_identity: { listing: null, lawyer_names: [] },
+            },
           },
           error: null,
         }),
@@ -220,6 +223,7 @@ describe("supervised information agent", () => {
     "autopilot_not_live",
     "court_week_cap",
     "timeout",
+    "timeout_again",
     "confirmed_timeout",
     "resend_409",
     "resend_502",
@@ -253,9 +257,12 @@ describe("supervised information agent", () => {
             ? {
                 question_audience: "notary",
                 recipient_template_revision: "revision",
-                contact_identity: { role: "notary" },
+                contact_identity: { role: "notary", listing: null, lawyer_names: [] },
               }
-            : { question_audience: "lawyer" },
+            : {
+                question_audience: "lawyer",
+                contact_identity: { listing: null, lawyer_names: [] },
+              },
       };
       // Adresse de l'annonce, admise par le pilote : l'aperçu ou l'envoi décide seul du pied.
       const thankYouOpen = scenario.startsWith("thank_you_");
@@ -266,11 +273,30 @@ describe("supervised information agent", () => {
           metadata: {
             question_audience: "lawyer",
             sale_audience: null,
-            contact_identity: { role: "lawyer", bar: "Bordeaux" },
+            contact_identity: {
+              role: "lawyer",
+              bar: "Bordeaux",
+              listing: null,
+              lawyer_names: [],
+            },
           },
         });
         legal.privacyVersion = THANK_YOU_MIN_PRIVACY_VERSION;
         vi.stubEnv("INFORMATION_AGENT_THANK_YOU_ENABLED", "true");
+      }
+      // Renvoi dans les 24 heures d'un envoi « à vérifier ».
+      const firstAttemptAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+      if (scenario === "timeout_again") {
+        Object.assign(mission, {
+          status: "failed",
+          recipient_email: "new-contact@example.test",
+          recipient_kind: "manual_professional",
+          metadata: {
+            ...(mission.metadata as object),
+            send_outcome: "unverified",
+            last_send_attempt_at: firstAttemptAt,
+          },
+        });
       }
       // La structure s'oppose après le premier contrôle (avant l'approbation) : le deuxième contrôle, juste
       // après l'approbation, ou le troisième, juste avant l'appel au fournisseur, doit arrêter l'envoi.
@@ -493,7 +519,7 @@ describe("supervised information agent", () => {
         return { data: null, error: null };
       }) as never);
       emailMocks.sendResendEmail.mockResolvedValue({ id: "provider-message-id" });
-      if (scenario === "timeout" || scenario === "confirmed_timeout") {
+      if (["timeout", "timeout_again", "confirmed_timeout"].includes(scenario)) {
         emailMocks.sendResendEmail.mockRejectedValue(
           Object.assign(new Error("The operation was aborted due to timeout"), {
             name: "TimeoutError",
@@ -592,7 +618,7 @@ describe("supervised information agent", () => {
           expect(mission.status).toBe("failed");
           expect(mission.failure_reason).toBe("motif du prestataire");
           expect(mission.metadata).not.toHaveProperty("send_outcome");
-        } else if (scenario === "timeout" || scenario.startsWith("resend_")) {
+        } else if (scenario.startsWith("timeout") || scenario.startsWith("resend_")) {
           // Pas de réponse, 409 ou panne de Resend : l'email est peut-être parti. Ni « sent », ni un échec
           // ordinaire : la demande est marquée à vérifier (le délai de 30 jours reste tenu).
           await expect(operation).rejects.toBeInstanceOf(InformationAgentUnverifiedSendError);
@@ -604,6 +630,9 @@ describe("supervised information agent", () => {
           expect(mission.failure_reason).toContain("Envoi à vérifier");
           expect(mission.failure_reason).toContain("immojudis-information-agent-case-");
           expect(mission.metadata).toMatchObject({ send_outcome: "unverified" });
+          // La fenêtre de 24 heures part de la première tentative : un renvoi ne la fait pas glisser.
+          const { last_send_attempt_at } = mission.metadata as { last_send_attempt_at: string };
+          expect(last_send_attempt_at === firstAttemptAt).toBe(scenario === "timeout_again");
           // Resend rendra le dossier avec ses évènements : la demande pourra être confirmée sans personne.
           expect(emailMocks.sendResendEmail.mock.calls[0][0].message.tags).toEqual([
             { name: "information_agent_case", value: caseId },

@@ -27,8 +27,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * With `approvedAt` (post-approval check) only strictly older approvals count, which makes
  * concurrent approvals deterministic: the earliest one proceeds, the others stand down. Without
  * `missionId` (draft not created yet) every mission counts. A mission whose send « needs checking »
- * (Resend timed out, the email may have gone out: `metadata.send_outcome = "unverified"`, status
- * failed) counts too, so another mission cannot send a second email to the same recipient.
+ * (Resend timed out, the email may have gone out: `metadata.send_outcome = "unverified"`, status failed,
+ * or draft when a resend was interrupted) counts too, so another mission cannot send a second email to the same recipient.
  */
 export async function assertInformationAgentRecipientCooldown({
   email,
@@ -65,7 +65,7 @@ export async function assertInformationAgentRecipientCooldown({
       .select("id,approved_at")
       .gte("approved_at", since);
     let query = unverifiedSend
-      ? base.eq("status", "failed").eq("metadata->>send_outcome", "unverified")
+      ? base.in("status", ["draft", "failed"]).eq("metadata->>send_outcome", "unverified")
       : base.in("status", [...COOLDOWN_BLOCKING_MISSION_STATUSES]);
     if (missionId) query = query.neq("id", missionId);
     if (approvedAt) query = query.lte("approved_at", approvedAt);

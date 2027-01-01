@@ -30,6 +30,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
       mocks.calls.push({ method: "in", args });
       return this;
     }
+    or(...args: unknown[]) {
+      mocks.calls.push({ method: "or", args });
+      return this;
+    }
     single() {
       return Promise.resolve({ data: mocks.mission, error: mocks.mission ? null : new Error("0") });
     }
@@ -43,7 +47,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
   return { supabaseAdmin: { from: () => new Query() } };
 });
 
-import { cancelMission } from "@/lib/information-agent/mission-store";
+import {
+  cancelMission,
+  INFORMATION_AGENT_UNVERIFIED_CANCEL_MESSAGE,
+} from "@/lib/information-agent/mission-store";
 
 const ADMIN = "admin-1";
 
@@ -63,6 +70,10 @@ describe("annulation d'une mission", () => {
       { method: "eq", args: ["id", "mission-1"] },
       { method: "eq", args: ["user_id", ADMIN] },
       { method: "in", args: ["status", ["draft", "failed"]] },
+      {
+        method: "or",
+        args: ["metadata->>send_outcome.is.null,metadata->>send_outcome.neq.unverified"],
+      },
       { method: "select", args: ["id"] },
     ]);
   });
@@ -73,6 +84,24 @@ describe("annulation d'une mission", () => {
       status: 409,
     });
     expect(mocks.calls.some((call) => call.method === "update")).toBe(false);
+  });
+
+  it("envoi « à vérifier » : refus 409 qui dit quoi faire, aucune écriture", async () => {
+    mocks.mission = {
+      id: "mission-1",
+      user_id: ADMIN,
+      status: "failed",
+      metadata: { send_outcome: "unverified" },
+    };
+    await expect(cancelMission({ adminId: ADMIN, missionId: "mission-1" })).rejects.toMatchObject({
+      status: 409,
+      message: INFORMATION_AGENT_UNVERIFIED_CANCEL_MESSAGE,
+    });
+    expect(mocks.calls.some((call) => call.method === "update")).toBe(false);
+    // Une fois l'envoi tranché « non parti » (drapeau retiré), l'abandon redevient possible.
+    mocks.mission = { ...mocks.mission, metadata: {} };
+    await cancelMission({ adminId: ADMIN, missionId: "mission-1" });
+    expect(mocks.calls.some((call) => call.method === "update")).toBe(true);
   });
 
   it("course : mission prise par un envoi entre la lecture et l'écriture, aucune ligne modifiée, refus 409", async () => {

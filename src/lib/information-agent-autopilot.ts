@@ -61,7 +61,7 @@ import {
 import { reviewAutopilotTechnicalPause } from "@/lib/information-agent/autopilot-technical-pause";
 import {
   assertInformationAgentSaleCurrent,
-  hasOutdatedQuestions,
+  isOutdatedDraft,
   INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
   InformationAgentSaleHiddenError,
 } from "@/lib/information-agent/draft-checks";
@@ -82,7 +82,7 @@ import {
   InformationAgentUnverifiedSendError,
 } from "@/lib/information-agent/send";
 import { ResendRejectedError } from "@/lib/resend-limits";
-import { issueAutopilotTrigger } from "@/lib/information-agent/schemas";
+import { issueAutopilotTrigger, isUnverifiedSend } from "@/lib/information-agent/schemas";
 import { AutopilotSendRefusedError } from "@/lib/information-agent/autopilot-send-guard";
 import { PublicApiError } from "@/lib/api-errors";
 import { startOfParisDay } from "@/lib/paris-time";
@@ -147,8 +147,8 @@ type PendingSimulatedDraft = {
   missionId: string;
   saleId: string | null;
   saleSnapshot: SaleSnapshot;
-  /** Questions préparées avant la règle actuelle (`hasOutdatedQuestions`). */
-  outdatedQuestions: boolean;
+  /** Préparé avant les règles actuelles (`isOutdatedDraft`). */
+  outdated: boolean;
   /** Date de préparation : la rotation annule les plus anciens d'abord. */
   createdAt: string;
   /** Administrateur propriétaire : la rotation n'annule que ceux de l'administrateur d'exécution. */
@@ -400,14 +400,14 @@ export function defaultAutopilotDeps(
           missionId: row.id,
           saleId: row.sale_id,
           saleSnapshot: row.sale_snapshot,
-          outdatedQuestions: hasOutdatedQuestions(row),
+          outdated: isOutdatedDraft(row),
           createdAt: row.created_at,
           ownerId: row.user_id,
         })),
       };
     },
     draftIsStale: async (draft) =>
-      draft.outdatedQuestions ||
+      draft.outdated ||
       reusedDraftIsStale({ sale_id: draft.saleId, sale_snapshot: draft.saleSnapshot }),
     send: async (draft, fingerprint, settings, runId, checks) => {
       await runAdminInformationAgentAction({
@@ -482,7 +482,7 @@ async function recipientTemplateState(
 
 /**
  * Brouillon du pilote pour un candidat : le brouillon du pilote est réutilisé s'il est à jour (même destinataire, même
- * révision du modèle qu'il reçoit, questions de la règle actuelle, vente inchangée), sinon régénéré, ou annulé s'il
+ * révision du modèle qu'il reçoit, règles actuelles, vente inchangée), sinon régénéré, ou annulé s'il
  * est caduc. Un brouillon d'administrateur n'est jamais touché (le candidat est écarté en amont s'il en existe un).
  * En mode réel, rien n'est préparé pour un avocat si le modèle publié n'est pas approuvé pour l'envoi automatique
  * (publié pendant le passage, par exemple) ; pour un autre destinataire, dans tous les modes, si une condition de son
@@ -517,7 +517,7 @@ export async function prepareAutopilotDraft(
         recipientOrigin: asObject(row.metadata).address_origin,
       }) === recipientType &&
       asObject(row.metadata)[template.revisionKey] === template.revision &&
-      !hasOutdatedQuestions(row),
+      !isOutdatedDraft(row),
   );
   if (current) {
     if (await reusedDraftIsStale(current)) {
@@ -534,7 +534,10 @@ export async function prepareAutopilotDraft(
     };
   }
   // Révision changée (ou brouillon périmé) : régénération, jamais un texte d'un ancien modèle.
-  for (const row of own) await cancelAutopilotDraft(adminId, row.id);
+  // Un envoi « à vérifier » ne s'annule pas : ses délais refusent le nouveau brouillon, et la vente est passée.
+  for (const row of own.filter((mission) => !isUnverifiedSend(mission))) {
+    await cancelAutopilotDraft(adminId, row.id);
+  }
   const created = await createAdminInformationAgentDraft({
     auth: actingAuth(adminId),
     input: { saleId: candidate.saleId },

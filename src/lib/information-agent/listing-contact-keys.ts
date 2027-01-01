@@ -7,6 +7,7 @@ import {
   informationAgentContactName,
   type InformationAgentContactCandidate,
 } from "@/lib/information-agent/contact-resolution";
+import { mayBeLawyerRole } from "@/lib/information-agent/identity";
 import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
 import {
   listedRecipientOppositionKeys,
@@ -24,6 +25,18 @@ export function listingContactIdentity(
     name: informationAgentContactName(contact, sale.lawyer_name),
     saleLawyerName: contact.role === "lawyer" ? (sale.lawyer_name ?? null) : null,
   };
+}
+
+/** Noms que l'annonce donne à l'avocat de la vente et à ses contacts qui peuvent être avocats. */
+export function listingLawyerNames(
+  sale: Pick<AuctionSale, "lawyer_name">,
+  contacts: readonly InformationAgentContactCandidate[],
+): string[] {
+  const names = [
+    sale.lawyer_name,
+    ...contacts.filter(({ role }) => mayBeLawyerRole(role)).map(({ name }) => name),
+  ];
+  return [...new Set(names.flatMap((name) => name?.trim() || []))];
 }
 
 export function listingContactOppositionKeys(

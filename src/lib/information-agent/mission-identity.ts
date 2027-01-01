@@ -12,8 +12,8 @@ import {
 } from "@/lib/information-agent/contact-structure";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
 import {
-  listedRecipientOppositionKeys,
-  recipientOppositionKeys,
+  draftedRecipientOppositionKeys,
+  type InformationAgentDraftedIdentity,
   type InformationAgentListedIdentity,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
@@ -42,29 +42,30 @@ function metadataText(value: Json | undefined): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-/** `metadata.contact_identity.listing` : l'identité lue dans l'annonce, et le nom affiché par le brouillon. */
+/** `metadata.contact_identity.listing` : l'identité lue dans l'annonce, et le nom qu'elle propose d'afficher. */
 export function storedListedIdentity(
   identity: InformationAgentListedIdentity,
-  draftedName: string | null,
+  proposedName: string | null,
 ): Json {
   return {
     name: identity.name,
     sale_lawyer_name: identity.saleLawyerName,
-    drafted_name: draftedName,
+    drafted_name: proposedName,
   };
 }
 
-/** Relit `storedListedIdentity` ; `null` si le brouillon n'en a pas, ou si un autre nom a été saisi depuis. */
-function listedIdentityFor(
+/** Relit `storedListedIdentity` ; rien si l'annonce ne donne pas cette adresse. */
+function readListedIdentity(
   stored: Json | undefined,
-  name: string | null,
-): InformationAgentListedIdentity | null {
-  if (!stored) return null;
+): Pick<InformationAgentDraftedIdentity, "listed" | "proposedName"> {
+  if (!stored) return { listed: null, proposedName: null };
   const listing = asRecord(stored);
-  if (name?.trim() && name.trim() !== metadataText(listing.drafted_name)) return null;
   return {
-    name: metadataText(listing.name),
-    saleLawyerName: metadataText(listing.sale_lawyer_name),
+    listed: {
+      name: metadataText(listing.name),
+      saleLawyerName: metadataText(listing.sale_lawyer_name),
+    },
+    proposedName: metadataText(listing.drafted_name),
   };
 }
 
@@ -159,22 +160,29 @@ export function missionRecipient(
   const role =
     metadataText(identity.role) ?? (mission.recipient_kind === "source_lawyer" ? "lawyer" : null);
   const name = recipientName?.trim() || mission.recipient_name;
-  const listed = sameAddress ? listedIdentityFor(identity.listing, name) : null;
-  const recipient = {
-    role,
-    place: { bar: metadataText(identity.bar), city: metadataText(identity.city) },
-    siren: metadataText(identity.siren),
-    email,
-    officeCode: informationAgentOfficeCodeFor({
+  const keys = draftedRecipientOppositionKeys(
+    {
+      // Le rôle du contact du brouillon ne dit rien de qui répond à une autre adresse.
+      role: sameAddress ? role : null,
+      name,
+      place: { bar: metadataText(identity.bar), city: metadataText(identity.city) },
+      siren: metadataText(identity.siren),
       email,
-      officeCode: sameAddress ? metadataText(identity.office_code) : null,
-      saleOfficeCode: metadataText(identity.sale_office_code),
-    }),
-    addressKind,
-  };
-  const keys = listed
-    ? listedRecipientOppositionKeys(listed, recipient)
-    : recipientOppositionKeys({ ...recipient, name });
+      officeCode: informationAgentOfficeCodeFor({
+        email,
+        officeCode: sameAddress ? metadataText(identity.office_code) : null,
+        saleOfficeCode: metadataText(identity.sale_office_code),
+      }),
+      addressKind,
+    },
+    {
+      ...readListedIdentity(sameAddress ? identity.listing : undefined),
+      lawyerNames: (Array.isArray(identity.lawyer_names) ? identity.lawyer_names : []).flatMap(
+        (lawyer) => metadataText(lawyer) ?? [],
+      ),
+      enteredName: recipientName,
+    },
+  );
   // Structure du destinataire : celle que le brouillon a retenue pour SON adresse, sinon celle du rôle.
   const storedStructure = sameAddress ? metadataText(identity.structure_kind) : null;
   const structure: InformationAgentFooterStructure = isInformationAgentStructureKind(

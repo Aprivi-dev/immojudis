@@ -58,6 +58,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
     neq() {
       return this;
     }
+    or() {
+      return this;
+    }
     gte() {
       return this;
     }
@@ -139,8 +142,11 @@ import { INFORMATION_AGENT_AI_PROVIDER } from "@/lib/information-agent-ai-provid
 import {
   INFORMATION_AGENT_NO_QUESTION_MESSAGE,
   INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE,
+  INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE,
   INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
+  INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE,
 } from "@/lib/information-agent/draft-checks";
+import { INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE } from "@/lib/information-agent/contacts";
 import { INFORMATION_AGENT_ORIGIN_REQUIRED_MESSAGE } from "@/lib/information-agent/address-origin";
 import { previewAdminInformationAgentMission } from "@/lib/information-agent/preview";
 import { adminDailyApprovalCapMessage } from "@/lib/information-agent/approval-cap";
@@ -190,7 +196,13 @@ beforeEach(() => {
     question_keys: ["documents"],
     sale_snapshot: { title: "Appartement à Bordeaux", tribunal: "Tribunal judiciaire de Bordeaux" },
     metadata: {
-      contact_identity: { role: "lawyer", bar: "Bordeaux", city: "Bordeaux" },
+      contact_identity: {
+        listing: null,
+        lawyer_names: [],
+        role: "lawyer",
+        bar: "Bordeaux",
+        city: "Bordeaux",
+      },
       question_audience: "lawyer",
     },
   };
@@ -864,6 +876,84 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  describe("identité à contrôler et envoi « à vérifier »", () => {
+    const sendAs = async (input: typeof content) => {
+      const { blockers, fingerprint } = await previewAdminInformationAgentMission({
+        auth: ADMIN,
+        input,
+      });
+      const sending = runAdminInformationAgentAction({
+        auth: ADMIN,
+        input: {
+          action: "approve_and_send",
+          approvalConfirmed: true,
+          ...input,
+          previewFingerprint: fingerprint!,
+        },
+      });
+      return { blockers, sending };
+    };
+    const withMetadata = (metadata: object) => {
+      db.mission = { ...db.mission, metadata: { ...(db.mission.metadata as object), ...metadata } };
+    };
+    const identity = { role: "lawyer", bar: "Bordeaux", city: "Bordeaux" };
+
+    it.each([
+      ["sans identité", undefined],
+      ["sans l'identité de l'annonce", { ...identity, lawyer_names: [] }],
+      ["sans les avocats de l'annonce", { ...identity, listing: null }],
+    ])("brouillon %s : à régénérer, jamais envoyé", async (_label, contact_identity) => {
+      withMetadata({ contact_identity });
+      const { blockers, sending } = await sendAs(content);
+      expect(blockers).toEqual([INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE]);
+      await expect(sending).rejects.toThrow(INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE);
+      expect(db.writes).toEqual([]);
+      // Un envoi « à vérifier » n'est pas un brouillon : il se reprend à l'identique.
+      withMetadata({ send_outcome: "unverified" });
+      const { blockers: retried } = await previewAdminInformationAgentMission({
+        auth: ADMIN,
+        input: content,
+      });
+      expect(retried).toEqual([]);
+    });
+
+    it("adresse remplacée sans nom : l'avocat de la vente, opposé ailleurs, ne reçoit rien", async () => {
+      withMetadata({
+        contact_identity: { ...identity, listing: null, lawyer_names: ["Maître Paul Martin"] },
+      });
+      db.identityOppositions = [{ identity_key: "lawyer|bordeaux|martin paul" }];
+      const { blockers, sending } = await sendAs({
+        ...content,
+        recipientEmail: "pmartin@lexcabinet.fr",
+        recipientName: "",
+      });
+      expect(blockers).toContain(INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE);
+      await expect(sending).rejects.toThrow(INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE);
+      expect(db.writes).toEqual([]);
+    });
+
+    it("envoi « à vérifier » : l'adresse ne change pas", async () => {
+      db.mission = { ...db.mission, status: "failed" };
+      withMetadata({
+        send_outcome: "unverified",
+        last_send_attempt_at: new Date(Date.now() - 3_600_000).toISOString(),
+      });
+      const { blockers, sending } = await sendAs({
+        ...content,
+        recipientEmail: "jean.dupont@example.test",
+      });
+      expect(blockers).toContain(INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE);
+      await expect(sending).rejects.toThrow(INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE);
+      expect(db.writes).toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+      const same = await previewAdminInformationAgentMission({
+        auth: ADMIN,
+        input: { ...content, recipientEmail: "Cabinet@Example.test" },
+      });
+      expect(same.blockers).not.toContain(INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE);
+    });
+  });
+
   it("vente que le site ne montre pas : l'aperçu la bloque, l'envoi est refusé, la demande n'est pas annulée", async () => {
     const { fingerprint } = await previewAdminInformationAgentMission({
       auth: ADMIN,
@@ -1176,6 +1266,8 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       sale_snapshot: { title: "Maison à Bordeaux" },
       metadata: {
         contact_identity: {
+          listing: null,
+          lawyer_names: [],
           role: "notary",
           bar: null,
           city: "Bordeaux",
@@ -1241,7 +1333,14 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       ...db.mission,
       recipient_kind: "manual_professional",
       metadata: {
-        contact_identity: { role: null, bar: null, city: "Bordeaux", sale_office_code: "33001" },
+        contact_identity: {
+          listing: null,
+          lawyer_names: [],
+          role: null,
+          bar: null,
+          city: "Bordeaux",
+          sale_office_code: "33001",
+        },
         contact_discovery: { selected_email: null },
         question_audience: "notary",
         recipient_template_revision: "revision",
@@ -1258,7 +1357,13 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       recipient_email: "jean.dupont@example.test",
       recipient_kind: "source_lawyer",
       metadata: {
-        contact_identity: { role: "lawyer", bar: "Bordeaux", city: "Bordeaux" },
+        contact_identity: {
+          listing: null,
+          lawyer_names: [],
+          role: "lawyer",
+          bar: "Bordeaux",
+          city: "Bordeaux",
+        },
         question_audience: "lawyer",
       },
     };
@@ -1331,7 +1436,13 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
     };
     db.mission.metadata = {
       ...(db.mission.metadata as object),
-      contact_identity: { role: "organizer", structure_kind: "state_service", city: "Bordeaux" },
+      contact_identity: {
+        listing: null,
+        lawyer_names: [],
+        role: "organizer",
+        structure_kind: "state_service",
+        city: "Bordeaux",
+      },
     };
     expect((await preview()).preview.text).not.toContain("l’espace privé de ce dossier");
   });
@@ -1353,6 +1464,8 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       recipient_name: null,
       metadata: {
         contact_identity: {
+          listing: null,
+          lawyer_names: [],
           role: "notary",
           city: "Bordeaux",
           structure_kind: "notary_office",
@@ -1425,7 +1538,15 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       ...db.mission,
       recipient_email: "jean.dupont@example.test",
       recipient_kind: "source_lawyer",
-      metadata: { contact_identity: { role: "lawyer", bar: "Bordeaux", city: "Bordeaux" } },
+      metadata: {
+        contact_identity: {
+          listing: null,
+          lawyer_names: [],
+          role: "lawyer",
+          bar: "Bordeaux",
+          city: "Bordeaux",
+        },
+      },
     };
     const input = { ...notaryContent, recipientEmail: "jean.dupont@example.test" };
     const regenerate = "régénérez le brouillon avec le bouton";
@@ -1442,7 +1563,13 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
         ...db.mission,
         recipient_kind: "source_lawyer",
         metadata: {
-          contact_identity: { role: "lawyer", bar: "Bordeaux", city: "Bordeaux" },
+          contact_identity: {
+            listing: null,
+            lawyer_names: [],
+            role: "lawyer",
+            bar: "Bordeaux",
+            city: "Bordeaux",
+          },
           question_audience: "lawyer",
         },
       };
@@ -1510,7 +1637,13 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       ...db.mission,
       recipient_email: typed,
       metadata: {
-        contact_identity: { role: "notary", city: "Bordeaux", address_kind: "nominative" },
+        contact_identity: {
+          listing: null,
+          lawyer_names: [],
+          role: "notary",
+          city: "Bordeaux",
+          address_kind: "nominative",
+        },
         contact_discovery: { selected_email: typed },
         question_audience: "notary",
         recipient_template_revision: "revision",

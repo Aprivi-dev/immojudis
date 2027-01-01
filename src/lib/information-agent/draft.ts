@@ -48,8 +48,8 @@ import {
 } from "@/lib/information-agent/contact-structure";
 import { autopilotEstablishedRecipientType } from "@/lib/information-agent/autopilot-rules";
 import {
+  draftedRecipientOppositionKeys,
   NO_RECIPIENT_OPPOSITION_KEYS,
-  recipientOppositionKeys,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
 import {
@@ -100,6 +100,7 @@ import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent
 import {
   listingContactIdentity,
   listingContactOppositionKeys,
+  listingLawyerNames,
 } from "@/lib/information-agent/listing-contact-keys";
 import { saleIdentityPlace, storedListedIdentity } from "@/lib/information-agent/mission-identity";
 import {
@@ -113,7 +114,10 @@ import type {
   InformationAgentAdminResponse,
   InformationAgentSendTrigger,
 } from "@/lib/information-agent/schemas";
-import { assertIssuedAutopilotTrigger } from "@/lib/information-agent/schemas";
+import {
+  assertIssuedAutopilotTrigger,
+  NOT_UNVERIFIED_SEND_FILTER,
+} from "@/lib/information-agent/schemas";
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
 import { saleDisplayTitle } from "@/lib/sale-title";
 import type { AuctionSale } from "@/lib/types";
@@ -345,35 +349,41 @@ export async function createAdminInformationAgentDraft({
     contactCandidates.find((candidate) => candidate.email === recipientEmail);
   // A manual address or another source contact must not inherit the lawyer's
   // name: it can belong to a different professional entirely. Un greffe n'a pas de nom de personne.
-  const recipientName = courtFallback
-    ? null
-    : (input.recipientName ?? withoutProfessionSuffix(selectedByEmail?.name ?? "") ?? null);
+  const proposedName = withoutProfessionSuffix(selectedByEmail?.name ?? "");
+  const recipientName = courtFallback ? null : (input.recipientName ?? proposedName);
   const recipientIdentityRole = selectedByEmail?.role ?? null;
+  // Adresse de l'annonce, même écartée par une opposition : l'identité que l'annonce lui donne.
+  const listedContact = courtFallback
+    ? undefined
+    : (selectedByEmail ?? discovered.find((candidate) => candidate.email === recipientEmail));
   const recipientOfficeCode = informationAgentOfficeCodeFor({
     email: recipientEmail,
-    officeCode: selectedByEmail?.officeCode,
+    officeCode: listedContact?.officeCode,
     saleOfficeCode: resolution.officeCode,
   });
   const recipientAddressKind =
     selectedByEmail?.addressKind ?? informationAgentAddressKind(recipientEmail);
-  // Adresse de l'annonce, même écartée par une opposition, sans nom saisi : les clés du tri, et l'identité qui les donne.
-  const listedContact =
-    courtFallback || input.recipientName
-      ? undefined
-      : (selectedByEmail ?? discovered.find((candidate) => candidate.email === recipientEmail));
+  const lawyerNames = listingLawyerNames(sale, discovered);
+  const listedIdentity = listedContact ? listingContactIdentity(sale, listedContact) : null;
   // Un greffe n'a ni identité de personne ni structure opposable : aucune clé.
   const recipientKeys: InformationAgentRecipientOppositionKeys = courtFallback
     ? NO_RECIPIENT_OPPOSITION_KEYS
-    : listedContact
-      ? listingContactOppositionKeys(sale, { ...listedContact, officeCode: recipientOfficeCode })
-      : recipientOppositionKeys({
+    : draftedRecipientOppositionKeys(
+        {
           role: recipientIdentityRole,
           name: recipientName,
           place: identityPlace,
           email: recipientEmail,
           officeCode: recipientOfficeCode,
           addressKind: recipientAddressKind,
-        });
+        },
+        {
+          listed: listedIdentity,
+          proposedName,
+          lawyerNames,
+          enteredName: input.recipientName,
+        },
+      );
   const recipientIdentityKeys = recipientKeys.identityKeys;
   await assertInformationAgentContactAllowed({
     saleId: sale.id,
@@ -506,9 +516,9 @@ export async function createAdminInformationAgentDraft({
           // Office de l'adresse retenue, et office de la vente (pour une adresse saisie ensuite).
           office_code: recipientOfficeCode,
           sale_office_code: resolution.officeCode,
-          listing: listedContact
-            ? storedListedIdentity(listingContactIdentity(sale, listedContact), recipientName)
-            : null,
+          listing: listedIdentity ? storedListedIdentity(listedIdentity, proposedName) : null,
+          // Contrôlé à l'aperçu et à l'envoi même si l'adresse ou le nom changent (`draftedRecipientOppositionKeys`).
+          lawyer_names: lawyerNames,
         },
         question_audience: questionAudience,
         // Ce que la vente désigne (vente notariale, cession) : l'envoi reste fermé pour tout destinataire d'une
@@ -581,6 +591,7 @@ export async function createAdminInformationAgentDraft({
     .eq("sale_id", sale.id)
     .eq("recipient_email", data.recipient_email)
     .in("status", ["draft", "failed"])
+    .or(NOT_UNVERIFIED_SEND_FILTER)
     .neq("id", data.id);
   if (supersedeError) throw supersedeError;
   const subscribedMission = await loadOwnedMission(auth.userId, data.id);

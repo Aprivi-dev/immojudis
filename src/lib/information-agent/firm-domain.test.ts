@@ -73,12 +73,25 @@ describe("domaine propre au nom du cabinet", () => {
     expect(domainOf("Me Martin", `contact@${profession}-martin.fr`)).toBeNull();
   });
 
-  it.each(["notary", "commissaire_de_justice", "organizer", "source_contact", null])(
-    "rôle %s : jamais",
+  it.each(["notary", "commissaire_de_justice", "organizer", "manager"])(
+    "rôle établi %s : jamais",
     (role) => {
       expect(domainOf("Me Dupont", "contact@dupont-avocats.fr", role)).toBeNull();
     },
   );
+
+  it.each(["source_contact", null])("rôle non établi (%s) : mêmes règles que l'avocat", (role) => {
+    expect(domainOf("SELARL Dupont", "jean@dupont-avocats.fr", role)).toBe("dupont-avocats.fr");
+    for (const email of [
+      "dupont@gmail.com",
+      "dupont@dupont.avocat.fr",
+      "dupont@dupont.notaires.fr",
+      "contact@barreau-dupont.fr",
+      "contact@dupont-immobilier.fr",
+    ]) {
+      expect(domainOf("SELARL Dupont", email, role)).toBeNull();
+    }
+  });
 });
 
 describe("clé du domaine portée par un avocat connu par un seul mot", () => {

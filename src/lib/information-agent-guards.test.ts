@@ -87,7 +87,11 @@ describe("one email per recipient per 30 days (P4-12)", () => {
     expect(filters.gte).toEqual(["approved_at", "2026-09-10T10:00:00.000Z"]);
     // No sale filter: the window is global to the recipient.
     expect(mocks.calls.some(([, column]) => column === "sale_id")).toBe(false);
-    expect(filters.in?.[1]).toEqual(["approved", "sending", "sent", "replied", "completed"]);
+    expect(mocks.calls).toContainEqual([
+      "in",
+      "status",
+      ["approved", "sending", "sent", "replied", "completed"],
+    ]);
   });
 
   it("dates the last solicitation and the day sending reopens", async () => {
@@ -148,7 +152,7 @@ describe("one email per recipient per 30 days (P4-12)", () => {
         now: new Date("2026-10-10T10:00:00.000Z"),
       }),
     ).rejects.toThrow("déjà été sollicité le 05/10/2026");
-    expect(mocks.calls).toContainEqual(["eq", "status", "failed"]);
+    expect(mocks.calls).toContainEqual(["in", "status", ["draft", "failed"]]);
     expect(mocks.calls).toContainEqual(["eq", "metadata->>send_outcome", "unverified"]);
   });
 

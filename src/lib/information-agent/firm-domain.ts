@@ -16,7 +16,10 @@ import {
   ownMailDomainOf,
 } from "@/lib/information-agent/contact-structure";
 import { isInformationAgentExcludedAddress } from "@/lib/information-agent/excluded-addresses";
-import { normalizeInformationAgentIdentityName } from "@/lib/information-agent/identity";
+import {
+  mayBeLawyerRole,
+  normalizeInformationAgentIdentityName,
+} from "@/lib/information-agent/identity";
 import { normalizeLawyerIdentity } from "@/lib/lawyer-bar";
 import { distinctiveSourceNames } from "@/lib/source-names";
 
@@ -104,8 +107,8 @@ function labelCarriesWord(label: string, word: string): boolean {
 }
 
 /**
- * Domaine propre de l'adresse, si le destinataire est un avocat dont le nom utile tient en un seul mot et si ce domaine
- * porte ce mot ; `null` sinon. Jamais une messagerie grand public ou de profession, un domaine partagé, l'Ordre, un
+ * Domaine propre de l'adresse, si le destinataire est un avocat, ou si son rôle n'est pas établi (`mayBeLawyerRole`), que
+ * son nom utile tient en un seul mot et que ce domaine porte ce mot ; `null` sinon. Jamais une messagerie grand public ou de profession, un domaine partagé, l'Ordre, un
  * barreau, un opérateur ou un autre métier ; jamais un mot générique, le nom d'une source, une région, un département ni
  * une ville (celles des barreaux et celle de la vente).
  */
@@ -120,7 +123,7 @@ export function lawyerFirmDomain({
   place: { bar: string | null; city: string | null };
   email: string;
 }): string | null {
-  if (role !== "lawyer" && role !== "source_lawyer") return null;
+  if (!mayBeLawyerRole(role)) return null;
   const word = normalizeInformationAgentIdentityName(name);
   if (!/^[a-z]+$/.test(word) || word.length < MIN_NAME_LENGTH) return null;
   const domain = ownMailDomainOf(email);
