@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup, Tag
 
+from src.internal_contact_readings import partially_read
 from src.normalize import clean_text
 from src.sources.licitor_extraction import title_quality
 from src.sources.protected_emails import decoding_enabled, keeps_professional_email, registry_role
@@ -101,7 +102,7 @@ def _read_cabinet(soup: BeautifulSoup, published_name: str | None) -> tuple[list
         if role and email and keeps_professional_email(email) and not _SITE_DOMAIN_RE.search(email)
     ]
     if contacts:
-        return contacts, "kept"
+        return partially_read(contacts) if None in emails else contacts, "kept"
     return None if None in emails else nothing, "refused"
 
 

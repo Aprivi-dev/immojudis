@@ -63,6 +63,7 @@ _OBSERVATION_BY_SOURCE = {
 # Une ligne du registre qui porte l'un de ces canaux a été écrite ici.
 _COLLECTION_CHANNELS = sorted({channel for channel, _ in (_LICITOR_OBSERVATION, *_OBSERVATION_BY_SOURCE.values())})
 # Canal d'une adresse que sa page ne donne plus : inconnu du résolveur et de la file, qui ignorent donc la ligne.
+# RÈGLE LIÉE : ``INFORMATION_AGENT_SUPERSEDED_CHANNEL_SUFFIX`` (``contact-resolution.ts``), lu à l'envoi.
 _SUPERSEDED_SUFFIX = "_superseded"
 
 _INSERT_SQL = """

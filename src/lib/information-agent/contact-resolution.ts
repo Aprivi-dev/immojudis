@@ -154,6 +154,21 @@ export const INFORMATION_AGENT_REGISTRY_CHANNELS = [
 ] as const;
 
 /**
+ * Suffixe du canal d'une adresse que sa propre annonce, relue en entier, ne donne plus : elle ne sert plus. Miroir de
+ * `_SUPERSEDED_SUFFIX` du même fichier Python.
+ */
+export const INFORMATION_AGENT_SUPERSEDED_CHANNEL_SUFFIX = "_superseded";
+
+/** La ligne du registre (`metadata`) porte-t-elle une adresse que son annonce ne donne plus ? */
+export function isSupersededInformationAgentContact(metadata: unknown): boolean {
+  const channel = (metadata as { observation_channel?: unknown } | null | undefined)
+    ?.observation_channel;
+  return (
+    typeof channel === "string" && channel.endsWith(INFORMATION_AGENT_SUPERSEDED_CHANNEL_SUFFIX)
+  );
+}
+
+/**
  * Origines d'une adresse que l'agent a retrouvée lui-même (`address-search.ts`) ; une adresse saisie par l'équipe ou lue
  * dans un annuaire n'en est pas. RÈGLE LIÉE : file `admin_information_agent_queue` (migration 20270105002700) et
  * première collecte (migration 20270105003300).
@@ -507,7 +522,9 @@ export function resolveInformationAgentListingContacts(
     for (const contact of contacts) {
       const email = normalizedEmail(contact.email);
       if (!email || barred.has(email)) continue;
-      const role = registryContactRole(contact);
+      // Le professionnel que la vente publie est le conseil d'une autre partie : une adresse relevée sous un intitulé plus
+      // ancien, ou retrouvée à son nom, peut être la sienne.
+      const role = titles.publishesPartyCounsel ? null : registryContactRole(contact);
       if (!role) refuse("not_sale_interlocutor", email);
       else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
         refuse("role_not_sale_interlocutor", email);
@@ -564,6 +581,7 @@ export function resolveInformationAgentListingContacts(
 /**
  * Adresses de l'« avocat » de l'annonce (`lawyer_contact`, bloc avocat) dont l'intitulé dit qu'il est le conseil d'une
  * autre partie, ou n'établit pas son rôle. Le nom de la vente vaut aussi pour le bloc qui nomme la même personne.
+ * `publishesPartyCounsel` : le nom ou le contact publié est celui de ce conseil, qu'il porte une adresse ou non.
  */
 function saleLawyerTitles(sale: InformationAgentContactSale) {
   const partyCounsel = new Set<string>();
@@ -586,7 +604,9 @@ function saleLawyerTitles(sale: InformationAgentContactSale) {
     const words = normalizeInformationAgentIdentityName(name).split(" ").filter(Boolean);
     if (words.every((word) => saleName.has(word))) read(email, sale.lawyer_name);
   }
-  return { partyCounsel, unestablished };
+  const publishesPartyCounsel =
+    otherParty || informationAgentTitleQuality(sale.lawyer_name ?? "") === "party_counsel";
+  return { partyCounsel, unestablished, publishesPartyCounsel };
 }
 
 /**

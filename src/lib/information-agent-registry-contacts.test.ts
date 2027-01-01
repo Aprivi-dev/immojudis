@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   discoverInformationAgentContacts,
+  INFORMATION_AGENT_REGISTRY_CHANNELS,
+  INFORMATION_AGENT_SUPERSEDED_CHANNEL_SUFFIX,
   selectInformationAgentContact,
   type InformationAgentRegistryContact,
 } from "@/lib/information-agent/contact-resolution";
@@ -142,6 +146,27 @@ describe("adresses du registre interne de l'agent (email Licitor décodé, jamai
     expect(candidates[0]?.source?.observedAt).toBe("2026-10-14T10:00:00.000Z");
   });
 
+  it.each([
+    ["nom", { lawyer_name: "Maître Jeanne Exemple, avocat du débiteur" }, false],
+    ["nom", { lawyer_name: "Maître Jeanne Exemple, avocat de la partie saisie" }, false],
+    ["contact", { lawyer_contact: "Avocat de la partie saisie | 01 00 00 00 01" }, false],
+    ["contact", { lawyer_contact: "1, rue du Palais | Avocat du débiteur" }, false],
+    ["nom", { lawyer_name: "Maître Jeanne Exemple, avocat du créancier poursuivant" }, true],
+  ])("%s de la vente %o : adresse du registre retenue %s", (_field, overrides, kept) => {
+    for (const contact of [
+      registryContact(),
+      registryContact({ displayName: null }),
+      registryContact({ displayName: "SELARL Exemple, Avocat" }),
+      registryContact({ searchedKind: "firm_website" }),
+    ]) {
+      const candidates = discoverInformationAgentContacts({
+        ...sale(overrides),
+        registry_contacts: [contact],
+      });
+      expect(candidates.map(({ email }) => email)).toEqual(kept ? ["maitre@exemple.test"] : []);
+    }
+  });
+
   it("deux adresses du registre pour une même vente restent à départager par l'administrateur", () => {
     const candidates = discoverInformationAgentContacts({
       ...sale(),
@@ -221,7 +246,7 @@ describe("nom du bloc plus pauvre que celui de la vente", () => {
     ["vente réunie avec une autre annonce", { source_urls: [LISTING_URL, "https://a.test/1"] }],
     ["annonce principale d'une autre source", { source_url: "https://a.test/1" }],
     ["bloc lu sur une autre annonce", { source_block_urls: { "autre:1": "https://a.test/1" } }],
-    ["conseil d'une autre partie", { lawyer_name: "Maître Jeanne Exemple, avocat du débiteur" }],
+    ["rôle non établi", { lawyer_name: "Maître Jeanne Exemple, avocat des héritiers" }],
   ])("%s : le nom du bloc reste", (_case, overrides) => {
     expect(resolve(overrides)).toMatchObject({ name: "Maître Exemple", identityKeys: [] });
   });
@@ -389,4 +414,49 @@ describe("origine affichée dans le pied du message", () => {
     );
     expect(origin.text).not.toContain("Licitor");
   });
+
+  it("le suffixe d'un canal retiré est celui que la collecte écrit", () => {
+    const python = readFileSync(
+      resolvePath(process.cwd(), "services/data-pipeline/src/storage/internal_contacts.py"),
+      "utf8",
+    );
+    expect(python.match(/^_SUPERSEDED_SUFFIX = "(.+)"$/m)?.[1]).toBe(
+      INFORMATION_AGENT_SUPERSEDED_CHANNEL_SUFFIX,
+    );
+  });
+
+  it.each(INFORMATION_AGENT_REGISTRY_CHANNELS)(
+    "adresse que son annonce ne donne plus (%s) : origine inconnue, sauf page citée par l'administrateur",
+    async (channel) => {
+      const row = {
+        normalized_email: "maitre@exemple.test",
+        scope_sale_id: SALE_ID,
+        source_kind: "sale_listing",
+        source_directory_name: null,
+        source_name: "licitor",
+        source_url: LISTING_URL,
+        observed_at: "2026-10-14T10:00:00.000Z",
+        observed_by: "agent",
+      };
+      const origin = (observation_channel: string, manualOriginUrl: string | null = null) => {
+        mocks.rows = [{ ...row, metadata: { observation_channel } }];
+        return resolveInformationAgentAddressOrigin({
+          email: "maitre@exemple.test",
+          saleId: SALE_ID,
+          manualOriginUrl,
+        });
+      };
+      const superseded = `${channel}${INFORMATION_AGENT_SUPERSEDED_CHANNEL_SUFFIX}`;
+
+      expect(await origin(channel)).toMatchObject({ known: true, kind: "sale_listing" });
+      const withdrawn = await origin(superseded);
+      expect(withdrawn).toMatchObject({ known: false, kind: null });
+      expect(withdrawn.origin.text).not.toContain(LISTING_URL);
+      expect(await origin(superseded, "https://cabinet.exemple.test/contact")).toMatchObject({
+        known: true,
+        kind: "admin_entry",
+        origin: { url: "https://cabinet.exemple.test/contact" },
+      });
+    },
+  );
 });

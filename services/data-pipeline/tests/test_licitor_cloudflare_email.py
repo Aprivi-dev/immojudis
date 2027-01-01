@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 from src.dedupe import merge_duplicate_sales
 from src.information_sufficiency import usable_contact_emails
+from src.internal_contact_readings import PARTIAL_READING_KEY
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sources.common import decode_cloudflare_email, extract_cloudflare_emails, is_plausible_email
@@ -129,7 +130,7 @@ def test_the_registry_role_is_the_profession_of_the_block_title(title: str, role
 def test_the_counsel_of_another_party_never_reaches_the_registry(title: str) -> None:
     html = _html(_data_cfemail_block(LAWYER_EMAIL)).replace(LAWYER_NAME, title)
     raw = parse_licitor_detail_html(html, URL)
-    assert "internal_contacts" not in raw
+    assert raw["internal_contacts"] == []
     assert LAWYER_EMAIL not in json.dumps(raw, ensure_ascii=False, default=str)
 
 
@@ -468,6 +469,13 @@ def test_a_firm_without_the_word_avocat_is_recognised(name: str) -> None:
     assert raw["internal_contacts"] == [{"email": LAWYER_EMAIL, "name": name, "role": "lawyer", "source_name": "licitor"}]
 
 
+@pytest.mark.parametrize("prose", ["", "<p>Consignation remise à la SELARL Fictive, avocat poursuivant</p>"])
+def test_the_lawyer_declared_as_prosecuting_is_published_before_another_one(prose: str) -> None:
+    prosecuting = "Maître Jeanne Exemple, Avocat poursuivant"
+    html = _page(_trust(prosecuting, POSTAL), _trust("Maître Paul Fictif, Avocat", POSTAL), before=prose)
+    assert _read(html)[0] == prosecuting
+
+
 def test_a_title_cut_by_a_tag_is_read_whole() -> None:
     assert _read(_page(_trust("SELARL <b>Exemple</b>", POSTAL, email=LAWYER_EMAIL))) == ("SELARL Exemple", [LAWYER_EMAIL])
 
@@ -497,6 +505,13 @@ def test_a_lawyer_and_a_name_without_profession_are_equal_candidates(swapped: bo
         (LAWYER_NAME, "SELARL Fictive, Mandataire judiciaire", True),
         (LAWYER_NAME, "Maître Paul Fictif, avocat du débiteur", True),
         (LAWYER_NAME, LAWYER_NAME, True),
+        ("Maître Jeanne Exemple, Avocat", "Maître Jeanne Exemple, Avocat au Barreau de Paris", True),
+        ("Maître Jeanne Exemple, Avocat", "MAITRE JEANNE EXEMPLE", True),
+        ("Maître Jeanne Exemple, Avocat", "Maître Paul Exemple, Avocat", False),
+        ("Maître Jeanne Exemple, Avocat", "Maître Exemple, Avocat", False),
+        ("Cabinet d'avocats Exemple", "Cabinet d'avocats Fictif", False),
+        # Un client nommé peut être l'autre partie : ce n'est pas le même interlocuteur.
+        ("Maître Jeanne Exemple, Avocat", "Maître Jeanne Exemple, avocat de la SCI Modèle", False),
         ("Maître Anne Modèle, Notaire", "Maître Paul Fictif, Notaire", False),
         ("Maître Anne Modèle, Notaire", "Étude Fictive", False),
         ("Maître Anne Modèle, Notaire", "SCP Fictive, Commissaires de Justice associés", True),
@@ -505,6 +520,59 @@ def test_a_lawyer_and_a_name_without_profession_are_equal_candidates(swapped: bo
 def test_an_address_is_kept_only_without_another_possible_name(published: str, other: str, kept: bool) -> None:
     html = _page(_trust(published, POSTAL, email=LAWYER_EMAIL), _trust(other, POSTAL, email=CONFRERE_EMAIL))
     assert _read(html) == (published, [LAWYER_EMAIL] if kept else [])
+
+
+@pytest.mark.parametrize(
+    ("other", "kept"),
+    [("Maître Jeanne Exemple, Avocat", True), ("Maître Jeanne Exemple, avocat de la SCI Modèle", False)],
+)
+def test_two_blocks_with_the_very_same_address_are_one_interlocutor(other: str, kept: bool) -> None:
+    firm = "SELARL Exemple, Avocat"
+    html = _page(_trust(firm, POSTAL, email=LAWYER_EMAIL), _trust(other, POSTAL, email=LAWYER_EMAIL))
+    assert _read(html) == (firm, [LAWYER_EMAIL] if kept else [])
+
+
+@pytest.mark.parametrize(
+    ("other", "lines", "email", "kept"),
+    [
+        ("Maître Jeanne Exemple, avocat du débiteur", (), CONFRERE_EMAIL, False),
+        ("Maître Jeanne Exemple, avocat du débiteur", (), None, False),
+        ("Me Jeanne EXEMPLE avocate de la partie saisie", (), CONFRERE_EMAIL, False),
+        ("Maître Jeanne Exemple, conseil du saisi", (), CONFRERE_EMAIL, False),
+        ("Maître Jeanne Exemple", ("Avocat de la partie saisie",), CONFRERE_EMAIL, False),
+        ("Avocat de la partie saisie", ("Maître Jeanne Exemple",), CONFRERE_EMAIL, False),
+        ("Maître Paul Fictif, avocat du débiteur", (), LAWYER_EMAIL, False),
+        ("Maître Paul Fictif, avocat du débiteur", (_data_cfemail_block(CONFRERE_EMAIL),), LAWYER_EMAIL, False),
+        ("Maître Paul Exemple, avocat du débiteur", (), CONFRERE_EMAIL, True),
+        ("Cabinet d'avocats Exemple, conseil du saisi", (), CONFRERE_EMAIL, True),
+    ],
+)
+@pytest.mark.parametrize("title", ["Maître Jeanne Exemple, Avocat", LAWYER_NAME])
+def test_the_name_or_address_of_another_party_s_counsel_is_never_used(
+    title: str, other: str, lines: tuple[str, ...], email: str | None, kept: bool
+) -> None:
+    counts: Counter[str] = Counter()
+    html = _page(_trust(title, POSTAL, email=LAWYER_EMAIL), _trust(other, *lines, POSTAL, email=email))
+    raw = parse_licitor_detail_html(html, URL, contact_counts=counts)
+    assert raw["lawyer_name"] == title
+    assert [contact["email"] for contact in raw["internal_contacts"]] == ([LAWYER_EMAIL] if kept else [])
+    assert +counts == Counter({"read", "kept" if kept else "several_names"})
+    assert CONFRERE_EMAIL not in _published_text(raw) and "None" not in _published_text(raw["internal_contacts"])
+
+
+@pytest.mark.parametrize("unread", ["00", "zz"])
+def test_an_unreadable_address_next_to_a_kept_one_proves_nothing_about_the_others(unread: str) -> None:
+    masked = f'<span data-cfemail="{unread}">[email&#160;protected]</span>'
+    raw = parse_licitor_detail_html(_page(_trust(LAWYER_NAME, masked, email=LAWYER_EMAIL)), URL)
+    sale = normalize_sale(raw)
+    assert [(contact["email"], contact["role"]) for contact in sale.internal_contacts] == [(LAWYER_EMAIL, "lawyer")]
+    assert sale.internal_contact_readings == []
+    assert PARTIAL_READING_KEY not in _storage_json(sale) + repr(sale) + json.dumps(sale.internal_contacts)
+    # Une adresse refusée par le filtre est lue : la page reste lue en entier.
+    refused = _data_cfemail_block("greffe@tj-exemple.justice.fr")
+    assert normalize_sale(
+        parse_licitor_detail_html(_page(_trust(LAWYER_NAME, refused, email=LAWYER_EMAIL)), URL)
+    ).internal_contact_readings[0]["emails"] == [LAWYER_EMAIL]
 
 
 def test_a_block_that_only_mentions_the_published_lawyer_does_not_lend_its_address() -> None:
@@ -559,6 +627,8 @@ def test_each_page_has_one_contact_outcome(trusts: tuple[str, ...], outcome: set
         ((_trust(LAWYER_NAME, POSTAL),), True),
         ((_trust("Régie Exemple", POSTAL, email=LAWYER_EMAIL),), True),
         ((_trust(LAWYER_NAME, email=LAWYER_EMAIL), _trust("SELARL Fictive", POSTAL)), True),
+        ((_trust("Maître Jeanne Exemple, avocat du débiteur", POSTAL, email=LAWYER_EMAIL),), True),
+        ((_trust("Maître Jeanne Exemple", "Avocat de la partie saisie", POSTAL, email=LAWYER_EMAIL),), True),
         ((_trust(LAWYER_NAME, email="greffe@tj-exemple.justice.fr"),), False),
         ((), False),
     ],

@@ -9,6 +9,7 @@ import {
   type InformationAgentFooterStructure,
 } from "@/lib/information-agent-compliance";
 import { PublicApiError } from "@/lib/api-errors";
+import { isSupersededInformationAgentContact } from "@/lib/information-agent/contact-resolution";
 import { requireInformationAgentContactEmail } from "@/lib/information-agent/contacts";
 import {
   INFORMATION_AGENT_EXCLUDED_SOURCE_MESSAGE,
@@ -45,7 +46,8 @@ export const INFORMATION_AGENT_ORIGIN_REQUIRED_MESSAGE =
  * fait foi : il porte le type de la source, l'URL, la date de relevé et l'auteur, et le libellé du
  * message suit ce type (annonce, autre annonce, annuaire officiel, site du cabinet). À défaut, ou
  * pour une saisie d'administrateur, la page publique citée par l'administrateur est obligatoire.
- * Une adresse sans origine connue n'est jamais sollicitée.
+ * Une adresse que son annonce ne donne plus n'a plus d'origine au registre. Une adresse sans origine connue n'est jamais
+ * sollicitée.
  */
 export async function resolveInformationAgentAddressOrigin({
   email,
@@ -81,7 +83,7 @@ export async function resolveInformationAgentAddressOrigin({
       .eq("scope_sale_id", saleId)
       .limit(1);
     if (error) throw error;
-    const row = data?.[0];
+    const row = data?.find(({ metadata }) => !isSupersededInformationAgentContact(metadata));
     const kind =
       row && isInformationAgentAddressSourceKind(row.source_kind) ? row.source_kind : null;
     const observedBy: InformationAgentAddressObserver | null =

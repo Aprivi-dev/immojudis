@@ -13,6 +13,7 @@ from src.base_reads import PAGE_DESCRIBED_KEY
 from src.catalogue_proof import CatalogueEvidence
 from src.config import FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
+from src.internal_contact_readings import partially_read
 from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import (
     clean_text,
@@ -34,6 +35,7 @@ from src.sources.common import (
 from src.sources.image_candidates import html_image_candidates
 from src.sources.licitor_extraction import (
     HEARING_RE,
+    LAWYER_TITLE_RE,
     apply_licitor_fields,
     dedupe_licitor_images,
     extract_licitor_fields,
@@ -327,8 +329,12 @@ def decode_protected_emails_enabled() -> bool:
 _POSTAL_LINE_RE = re.compile(r"^\d|\b\d{5}\b")
 # « www.exemple-avocats.fr » n'est ni un nom ni une profession.
 _WEBSITE_RE = re.compile(r"^(?:https?://|www\.|[\w.-]+\.[a-z]{2,6}/?$)", re.I)
-# Titre ou forme d'exercice : dans un bloc ``.Trust`` qui ne dit aucune profession, ce nom est celui de l'avocat.
-_LAWYER_TITLE_RE = re.compile(r"^(?:Ma[îi]tres?|Mes?|SELARL|SELAS|SELAFA|SCP|AARPI|Cabinet)\b\.?\s+\S", re.I)
+# « Maître X, Avocat au barreau de Y » : la profession et ce qui la suit, sur l'intitulé replié. Sans la virgule, le mot peut
+# faire partie du nom (« Cabinet d'avocats X »).
+_PROFESSION_AFTER_NAME_RE = re.compile(r"\s*,\s*(?:avocate?s?|notaires?|(?:commissaire|huissier)s? de justice)\b.*$")
+# Nom seul d'un professionnel, pour reconnaître le conseil d'une autre partie : sans titre, ni ce qui suit une virgule, ni la
+# profession écrite sans virgule après « Maître X ».
+_PERSON_TITLE_RE = re.compile(r"^(?:maitres?|mes?)\b\.?\s+(\S.*?)(?:\s+(?:avocate?s?|conseils?)\b.*)?$")
 # Lien de pied de page du site, jamais un nom.
 _CONTACTS_LINK_RE = re.compile(r"^Contacts?\s+avocats?$", re.I)
 
@@ -356,22 +362,59 @@ def _block_quality(block: list[str]) -> str | None:
     return next(filter(None, map(title_quality, titles)), None)
 
 
-def _has_rival(blocks: list[list[str]], published: int) -> bool:
-    """Un autre bloc, sous un autre nom, peut-il être le même interlocuteur ? Alors rien ne dit à qui écrire.
+def _has_rival(blocks: list[list[str]], contacts: list[list[dict[str, Any]]], published: int) -> bool:
+    """Un autre bloc peut-il être celui d'un autre interlocuteur de la vente ? Alors rien ne dit à qui écrire.
 
-    Un bloc sans profession peut être n'importe lequel ; l'avocat d'un client inconnu reste un avocat.
+    Un bloc sans profession peut être n'importe lequel ; l'avocat d'un client inconnu reste un avocat. Le même nom, ou
+    exactement la même adresse, est le même interlocuteur, sauf si l'autre intitulé lui donne un client inconnu.
     """
+    title = fold(blocks[published][0])
+    emails = {contact["email"] for contact in contacts[published]}
 
     def profession(block: list[str]) -> str | None:
         quality = _block_quality(block)
         lawyer = any(professional_role(line) == "avocat" for line in block if _names_a_profession(line))
         return "avocat" if quality == "unestablished" and lawyer else quality
 
-    name, expected = fold(blocks[published][0]), profession(blocks[published]) or "avocat"
-    return any(block and fold(block[0]) != name and profession(block) in (None, expected) for block in blocks)
+    def same_interlocutor(block: list[str], block_contacts: list[dict[str, Any]]) -> bool:
+        if fold(block[0]) == title:
+            return True
+        if _block_quality(block) == "unestablished":
+            return False
+        return _name_alone(fold(block[0])) == _name_alone(title) or (
+            bool(emails) and {contact["email"] for contact in block_contacts} == emails
+        )
+
+    expected = profession(blocks[published]) or "avocat"
+    return any(
+        block and profession(block) in (None, expected) and not same_interlocutor(block, block_contacts)
+        for block, block_contacts in zip(blocks, contacts, strict=True)
+    )
 
 
-def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[list[dict[str, str]]]:
+def _serves_another_party(blocks: list[list[str]], contacts: list[list[dict[str, Any]]], published: int) -> bool:
+    """Le conseil d'une autre partie porte-t-il, dans un autre bloc, le nom ou une adresse du professionnel publié ?"""
+    name = _bare_name(blocks[published][0])
+    emails = {contact["email"] for contact in contacts[published]}
+    return any(
+        _block_quality(block) == "party_counsel"
+        and (
+            any(_bare_name(line) == name for line in block)
+            or any(contact["email"] in emails for contact in block_contacts)
+        )
+        for block, block_contacts in zip(blocks, contacts, strict=True)
+    )
+
+
+def _bare_name(title: str) -> str:
+    return _PERSON_TITLE_RE.sub(r"\1", fold(title).split(",")[0].strip())
+
+
+def _name_alone(folded_title: str) -> str:
+    return _PROFESSION_AFTER_NAME_RE.sub("", folded_title)
+
+
+def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[list[dict[str, Any]]]:
     """Adresses masquées des blocs avocats, décodées pour un usage INTERNE seulement, bloc par bloc.
 
     Décision du propriétaire (14/10/2026) : l'adresse décodée n'est jamais publiée. Les éléments
@@ -381,23 +424,23 @@ def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[li
     dans le registre des contacts de l'agent d'information (service_role).
     Tous les blocs sont décodés (pour retirer leurs éléments masqués) ; une liste par bloc, dans
     l'ordre de ``trusts``, dont seul sert celui de l'avocat publié (``_published_block_index``), et seulement
-    si aucun autre bloc ne peut être le sien (``_has_rival``).
+    si aucun autre bloc ne peut être celui d'un autre interlocuteur (``_has_rival``) ni ne le dit conseil d'une autre
+    partie (``_serves_another_party``). Le rôle est ``None`` pour un tel conseil : son adresse ne sert qu'à cette comparaison.
     """
     decode = decode_protected_emails_enabled()
-    per_trust: list[list[dict[str, str]]] = []
+    per_trust: list[list[dict[str, Any]]] = []
     for trust in trusts:
         heading = trust.find("h3")
         name = clean_text(heading.get_text(" ", strip=True)) if heading is not None else None
         quality = _block_quality(_block_lines(trust))
         role = registry_role(quality)
-        emails = extract_cloudflare_emails(soup, accept=keeps_professional_email, within=[trust], decode=decode)
-        per_trust.append(
-            [
-                {"email": email, "name": name or "", "role": role, "source_name": "licitor"}
-                for email in dict.fromkeys(emails)
-                if role
-            ]
-        )
+        emails = extract_cloudflare_emails(soup, within=[trust], decode=decode)
+        contacts = [
+            {"email": email, "name": name or "", "role": role, "source_name": "licitor"}
+            for email in emails
+            if email and keeps_professional_email(email)
+        ]
+        per_trust.append(partially_read(contacts) if None in emails else contacts)
     return per_trust
 
 
@@ -423,7 +466,7 @@ def _contact_outcome(
     decoded: bool,
     published: int | None,
     rival: bool,
-    contacts: list[dict[str, str]],
+    contacts: list[dict[str, Any]],
 ) -> str:
     """Ce que devient l'adresse d'une fiche : une seule issue par fiche, pour les compteurs du journal."""
     if not trusts:
@@ -604,8 +647,12 @@ def parse_licitor_detail_html(
     )
     # Après la lecture structurée, qui fixe le nom publié. ``contacts_per_trust`` est vide si le décodage a échoué.
     published = _published_block_index(trusts, sale["lawyer_name"])
-    rival = published is not None and _has_rival(blocks, published)
-    internal_contacts = contacts_per_trust[published] if published is not None and contacts_per_trust and not rival else []
+    block_contacts = contacts_per_trust or [[] for _ in trusts]
+    rival = published is not None and (
+        _has_rival(blocks, block_contacts, published) or _serves_another_party(blocks, block_contacts, published)
+    )
+    unusable = published is not None and registry_role(_block_quality(blocks[published])) is None
+    internal_contacts = [] if published is None or rival or unusable else block_contacts[published]
     decoded = bool(contacts_per_trust) and decode_protected_emails_enabled()
     if contact_counts is not None:
         website = published is not None and any(map(_WEBSITE_RE.match, _text_lines(trusts[published])))
@@ -613,9 +660,9 @@ def parse_licitor_detail_html(
         contact_counts[_contact_outcome(trusts, masked, decoded, published, rival, internal_contacts)] += 1
         contact_counts["website_only"] += bool(website and not masked[published])
     # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne. Une liste vide dit que la
-    # page, lue et décodée, ne donne pas d'adresse (``internal_contact_readings``) ; une adresse masquée illisible ou
-    # refusée ne le prouve pas.
-    if internal_contacts or (decoded and (published is None or rival or not masked[published])):
+    # page, lue et décodée, ne donne pas d'adresse qui serve (``internal_contact_readings``) : aucune, ou celle d'un
+    # professionnel sans rôle au registre (conseil d'une autre partie). Une adresse masquée illisible ou refusée ne le prouve pas.
+    if internal_contacts or (decoded and (published is None or rival or unusable or not masked[published])):
         sale[INTERNAL_CONTACTS_KEY] = internal_contacts
     return sale
 
@@ -1028,7 +1075,8 @@ def _extract_lawyer(lines: list[str], blocks: list[list[str]]) -> tuple[str | No
         if _block_quality(block) not in ("avocat", None):
             continue
         for index, line in enumerate(block):
-            if _LAWYER_TITLE_RE.match(line) or (professional_role(line) == "avocat" and _names_a_profession(line)):
+            # Dans un bloc qui ne dit aucune profession, un titre ou une forme d'exercice est celui de l'avocat.
+            if LAWYER_TITLE_RE.match(line) or (professional_role(line) == "avocat" and _names_a_profession(line)):
                 return line, _contact_after(block, index)
     for block in blocks or [lines]:
         for index, line in enumerate(block):

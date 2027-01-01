@@ -17,12 +17,16 @@ from typing import Any
 import pytest
 
 from src import source_checkpoint
+from src.internal_contact_readings import PARTIAL_READING_KEY
 from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import normalize_sale
 from src.sources import avoventes, avoventes_contacts
 from src.sources.avoventes import parse_avoventes_detail_html
+from src.sources.licitor import DECODE_ENV as LICITOR_DECODE_ENV
+from src.sources.licitor import parse_licitor_detail_html
 from src.storage import internal_contacts as registry
 from src.storage.column_sets import UPSERT_COLUMNS
+from tests import test_licitor_cloudflare_email as licitor_page
 
 URL = "https://avoventes.fr/enchere/un-appartement-a-exempleville"
 CABINET = "SELARL Exemple & Durand Avocats"
@@ -247,9 +251,26 @@ def test_only_a_cabinet_read_in_full_proves_that_there_is_no_address(
     assert normalize_sale(_collected(page)).internal_contact_readings == []
 
 
-def test_the_counsel_of_another_party_is_never_kept() -> None:
-    name = "Maître Exemple, avocat de la partie saisie"
-    assert parse_avoventes_detail_html(_page(_block(name)), URL, name)[INTERNAL_CONTACTS_KEY] == []
+@pytest.mark.parametrize(
+    "name", ["Maître Exemple, avocat de la partie saisie", "Maître Exemple, avocat du débiteur", "SELARL Exemple, conseil du saisi"]
+)
+def test_the_counsel_of_another_party_is_read_as_no_address_on_both_sites(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Liste vide, pas clé absente : l'adresse d'une lecture plus ancienne ne sert plus."""
+    monkeypatch.setenv(LICITOR_DECODE_ENV, "true")
+    licitor = licitor_page._page(licitor_page._trust(name, email=EMAIL))
+    for raw in (
+        parse_avoventes_detail_html(_page(_block(name)), URL, name),
+        parse_licitor_detail_html(licitor, licitor_page.URL),
+    ):
+        assert raw[INTERNAL_CONTACTS_KEY] == []
+
+
+def test_an_unreadable_address_next_to_a_kept_one_proves_nothing_about_the_others() -> None:
+    both = _masked(EMAIL) + _masked(EMAIL, identifier="mw1", alphabet="aab")
+    sale = normalize_sale(_collected(_page(_block(contact=both))))
+    assert [contact["email"] for contact in sale.internal_contacts] == [EMAIL]
+    assert sale.internal_contact_readings == []
+    assert PARTIAL_READING_KEY not in _text([sale.to_storage_dict(exclude_none=False), sale.internal_contacts]) + repr(sale)
 
 
 def test_a_nearby_listing_never_gives_its_cabinet() -> None:

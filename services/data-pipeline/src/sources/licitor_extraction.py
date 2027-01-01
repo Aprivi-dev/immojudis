@@ -87,6 +87,9 @@ _PRICE_RE = re.compile(r"^Mise\s+[àa]\s+prix\s*:?\s*(?P<value>.*)$", re.I)
 _LAWYER_RE = re.compile(
     r"\b(?P<role>Avocat(?:e|s)?|Commissaires?\s+de\s+justice|Notaires?)(?:\s+associ[ée]e?s?)?\s*$", re.I
 )
+# Titre ou forme d'exercice en tête d'une ligne : celle d'un professionnel nommé, pas une phrase de l'annonce.
+LAWYER_TITLE_RE = re.compile(r"^(?:Ma[îi]tres?|Mes?|SELARL|SELAS|SELAFA|SCP|AARPI|Cabinet)\b\.?\s+\S", re.I)
+_PROSECUTING_LAWYER_RE = re.compile(r",\s*Avocate?s?\s+poursuivante?s?\s*$", re.I)
 # Sur l'intitulé replié (sans accents, casse ni apostrophes), en mots entiers : « Lhuissier » et « Notari » sont des noms.
 # MIROIR de ``informationAgentTitleQuality`` (``src/lib/information-agent/listing-contacts.ts``) ; cas communs dans
 # ``tests/fixtures/professional_title_cases.json``.
@@ -405,7 +408,8 @@ def _stable_lines(page_text: str) -> list[str]:
 
 
 def _is_lawyer_line(line: str) -> bool:
-    if len(line) > 220 or not _LAWYER_RE.search(line):
+    prosecuting = LAWYER_TITLE_RE.match(line) and _PROSECUTING_LAWYER_RE.search(line)
+    if len(line) > 220 or not (prosecuting or _LAWYER_RE.search(line)):
         return False
     if line[0].islower() or line[0] in ",;:(" or _NOT_LAWYER_START_RE.match(line):
         return False
