@@ -8,9 +8,9 @@ import {
   landReport,
   OUTSIDE,
   parcel,
-  rectangle,
   zone,
 } from "@/test/land-report-cases";
+import { rectangle } from "@/test/land-report-fixtures";
 import { buildLandSummary, type LandSummaryContext } from "./land-report-summary";
 
 type ReportCase = Parameters<typeof landReport>[0];
@@ -152,13 +152,18 @@ describe("niveau, identité et preuve", () => {
     ).toContain("une source n’a pas répondu");
   });
 
-  it("citée mais introuvable : ne se rabat pas sur la parcelle de l'adresse", () => {
-    const missing = {
-      cited: 1,
-      notFound: [{ section: "AB", number: "12", source: "listing" }],
-    } satisfies ReportCase;
+  const missing = (outcome?: "absent" | "not_searched" | "unavailable", number = "12") => ({
+    section: "AB",
+    number,
+    source: "listing" as const,
+    outcome,
+  });
+
+  it("citée mais absente du cadastre : ne se rabat pas sur la parcelle de l'adresse", () => {
     for (const parcels of [[], [atAddress]]) {
-      expect(summary({ parcels, ...missing, findings: [flood()] })).toMatchObject({
+      expect(
+        summary({ parcels, cited: 1, notFound: [missing("absent")], findings: [flood()] }),
+      ).toMatchObject({
         level: "unknown",
         identity: "Parcelle AB 12, non retrouvée au cadastre",
         proof: {
@@ -166,23 +171,62 @@ describe("niveau, identité et preuve", () => {
         },
         points: [],
         parcels: [],
+        unverified: null,
       });
     }
-    for (const status of ["unavailable", "not_checked"] as const) {
+  });
+
+  it("citée mais jamais cherchée (commune contredite) : ne dit pas « non retrouvée »", () => {
+    for (const outcome of ["not_searched", undefined] as const) {
       expect(
-        summary({ parcels: [], ...missing, statuses: { "cadastre.parcels": status } }),
+        summary({ parcels: [atAddress], cited: 1, notFound: [missing(outcome)] }),
       ).toMatchObject({
+        level: "unknown",
         identity: "Parcelle AB 12",
-        proof: { text: "Citée dans l’annonce. Cadastre non consulté pour le moment." },
+        proof: {
+          text: "Citée dans l’annonce, mais la commune ou la référence reste à préciser : nous n’avons pas pu la chercher au cadastre. Commune, section et numéro à vérifier auprès de l’avocat poursuivant.",
+        },
       });
     }
-    // Dossier sans le détail des références : dit sans nommer.
+    // Dossier sans le détail des références : dit sans nommer, ni conclure.
     expect(summary({ parcels: [], cited: 1 })).toMatchObject({
-      identity: "Parcelle citée, non retrouvée au cadastre",
-      proof: {
-        text: "Référence cadastrale de la vente. Section et numéro à vérifier auprès de l’avocat poursuivant.",
-      },
+      identity: "Parcelle citée",
+      proof: { text: expect.stringContaining("nous n’avons pas pu la chercher au cadastre") },
     });
+  });
+
+  it("cadastre en panne : non vérifié, sans démarche", () => {
+    expect(summary({ parcels: [], cited: 1, notFound: [missing("unavailable")] })).toMatchObject({
+      identity: "Parcelle AB 12",
+      proof: { text: "Citée dans l’annonce." },
+      unverified:
+        "Non vérifié : cadastre indisponible pour AB 12. Ce n’est pas une absence de risque.",
+    });
+  });
+
+  it("raisons différentes : une phrase par raison", () => {
+    expect(
+      summary({
+        parcels: [],
+        cited: 2,
+        notFound: [missing("absent"), missing("not_searched", "13")],
+      }).proof.text,
+    ).toBe(
+      "Citées dans l’annonce. Non retrouvée au cadastre : AB 12. Non cherchée au cadastre, la commune ou la référence reste à préciser : AB 13. Commune, section et numéro à vérifier auprès de l’avocat poursuivant.",
+    );
+  });
+
+  it("deux références, l'une en panne : jamais « Rien de particulier » seul", () => {
+    const partial = summary({ cited: 2, notFound: [missing("unavailable", "13")] });
+    expect(partial).toMatchObject({
+      level: "confirmed",
+      notes: ["1 parcelle retrouvée sur 2 citées. Ce qui suit ne porte que sur cette parcelle."],
+      nothingFound: { title: "Vérification incomplète." },
+    });
+    expect(partial.unverified).toContain("cadastre indisponible pour AB 13");
+    expect(summary({ cited: 2, notFound: [missing("absent", "13")] }).notes).toContain(
+      "Non retrouvée au cadastre : AB 13.",
+    );
   });
 
   it("vente passée : identité et preuve, sans démarche à faire", () => {
@@ -208,11 +252,11 @@ describe("type de bien", () => {
     expect(apartment).toMatchObject({
       level: "confirmed",
       identity: "Parcelle AB 12 · 640 m² pour tout l’immeuble",
-      notes: ["Cette parcelle est celle de l’immeuble, pas celle de votre lot."],
+      notes: ["Cette parcelle est celle de l’immeuble, pas celle du lot vendu."],
       planning: null,
     });
     expect(apartment.points.map(({ title }) => title)).toEqual([
-      "L’immeuble est dans le périmètre d’un plan de prévention des risques naturels",
+      "L’immeuble est dans le périmètre d’un plan de prévention des risques naturels ou miniers",
     ]);
   });
 
@@ -224,10 +268,16 @@ describe("type de bien", () => {
     }
   });
 
+  it("parking sur deux parcelles : au pluriel", () => {
+    expect(summary({ parcels: two }, { propertyFamily: "parking" }).notes[0]).toMatch(
+      /^Les parcelles peuvent porter plusieurs lots/,
+    );
+  });
+
   it("terrain sans zone : constructibilité non vérifiée, jamais « rien de particulier »", () => {
     const land = summary({ zones: [] }, { propertyFamily: "land" });
     expect(land.planning).toBe(
-      "Constructibilité non vérifiée : demandez un certificat d’urbanisme à la mairie.",
+      "Constructibilité non vérifiée : demandez un certificat d’urbanisme à la mairie (comptez un à deux mois).",
     );
     expect(land.nothingFound?.title).toBe("Vérification incomplète.");
   });
@@ -239,8 +289,11 @@ describe("ligne Urbanisme", () => {
       summary({ constraints: [constraint("information", "04-00")] }, { listingZone: "UB" })
         .planning,
     ).toBe(
-      "Zone UCa2, urbaine : secteur déjà bâti ou équipé. L’annonce cite la zone UB : à vérifier en mairie. La commune a un droit de préemption dans ce secteur.",
+      "Zone UCa2, urbaine : secteur déjà bâti ou équipé. L’annonce cite la zone UB : à vérifier en mairie. Un droit de préemption couvre ce secteur : après l’audience, une collectivité peut dans certains cas acheter le bien à votre place, au prix de la dernière enchère.",
     );
+    expect(
+      summary({ constraints: [constraint("information", "04-00")] }, { venue: "notary" }).planning,
+    ).toMatch(/ : une collectivité peut dans certains cas acheter le bien à votre place\.$/);
   });
 
   it("le code 04 d'une prescription est du stationnement, le 33 un droit sur les commerces", () => {
@@ -248,6 +301,13 @@ describe("ligne Urbanisme", () => {
       summary({
         constraints: [constraint("prescription", "04-00"), constraint("information", "33-00")],
       }).planning,
+    ).not.toContain("préemption");
+  });
+
+  it("droit de préemption dont le périmètre touche seulement la limite : rien", () => {
+    const geometry = rectangle(2.001, 48, 2.002, 48.001);
+    expect(
+      summary({ constraints: [constraint("information", "04", { geometry })] }).planning,
     ).not.toContain("préemption");
   });
 
@@ -282,7 +342,9 @@ describe("à regarder de près", () => {
       "emplacement réservé, par son code ou son libellé",
       { constraints: [constraint("prescription", "05-01")] },
       {},
-      ["Une partie du terrain est réservée pour un projet public"],
+      [
+        "Le plan d’urbanisme réserve au moins une partie du terrain à un projet public, ou y gèle les constructions",
+      ],
     ],
     [
       "espace boisé classé",
@@ -307,7 +369,7 @@ describe("à regarder de près", () => {
         ],
       },
       {},
-      ["Dans le périmètre d’un plan de prévention des risques naturels"],
+      ["Dans le périmètre d’un plan de prévention des risques naturels ou miniers"],
     ],
     [
       "argiles",
@@ -326,7 +388,7 @@ describe("à regarder de près", () => {
       "servitude de pollution",
       { constraints: [constraint("servitude", "PM2")] },
       {},
-      ["Une servitude liée à une pollution ou à un site industriel touche la parcelle"],
+      ["Une servitude liée à une pollution ou à un risque industriel touche la parcelle"],
     ],
     [
       "cavité à une distance connue et proche",
@@ -338,7 +400,9 @@ describe("à regarder de près", () => {
       "secteur protégé",
       { constraints: [constraint("servitude", "AC4")] },
       {},
-      ["Secteur protégé : les travaux extérieurs peuvent demander un accord particulier"],
+      [
+        "Secteur protégé : les travaux extérieurs peuvent exiger une autorisation, souvent après avis de l’architecte des Bâtiments de France",
+      ],
     ],
   ])("%s", (_, report, context, expected) => {
     expect(titles(report, context)).toEqual(expected);
@@ -391,9 +455,49 @@ describe("à regarder de près", () => {
   it("débroussaillement : non repris, mais pas passé sous silence", () => {
     expect(summary({ findings: [finding("old-1")] })).toMatchObject({
       nothingFound: { title: "Vérification incomplète." },
-      unverified:
+      unverified: expect.stringContaining(
         "Non vérifié : débroussaillement (réponse à lire dans le dossier complet). Ce n’est pas une absence de risque.",
+      ),
     });
+  });
+
+  it("emplacement réservé : tout le terrain, ou gel en attendant un projet", () => {
+    const whole = { geometry: rectangle(1.999, 47.999, 2.002, 48.002) };
+    expect(titles({ constraints: [constraint("prescription", "05-01", whole)] })).toEqual([
+      "Le plan d’urbanisme réserve le terrain à un projet public, ou y gèle les constructions",
+    ]);
+    expect(titles({ constraints: [constraint("prescription", "05-07", whole)] })).toEqual([
+      "Le plan d’urbanisme gèle les constructions sur le terrain, en attendant un projet",
+    ]);
+    expect(titles({ constraints: [constraint("prescription", "05-07")] })).toEqual([
+      "Le plan d’urbanisme gèle les constructions sur au moins une partie du terrain, en attendant un projet",
+    ]);
+  });
+
+  it("petite part d'un grand terrain : compte dès 100 m², pas en dessous", () => {
+    const large = [parcel(0, { surfaceM2: 50_000 })];
+    const strip = (share: number) =>
+      titles({
+        parcels: large,
+        constraints: [
+          constraint("prescription", "05", {
+            geometry: rectangle(2, 48, 2 + 0.001 * share, 48.001),
+          }),
+        ],
+      });
+    expect(strip(0.009)).toHaveLength(1); // 450 m²
+    expect(strip(0.001)).toEqual([]); // 50 m² : un tracé décalé de 20 cm
+  });
+
+  it("crue avec changement climatique : dite, et après une crue plus probable", () => {
+    const climate = flood("Aléa de probabilité moyenne avec changement climatique");
+    expect(titles({ findings: [climate] })).toEqual([
+      "Dans une zone inondable cartographiée (crue de probabilité moyenne, avec changement climatique)",
+    ]);
+    const likely = { ...flood("aléa de probabilité moyenne"), id: "tri-2" };
+    expect(titles({ findings: [climate, likely] })).toEqual([
+      "Dans une zone inondable cartographiée (crue de probabilité moyenne)",
+    ]);
   });
 
   it("quatre constats : trois affichés, un autre dans le dossier", () => {
@@ -416,7 +520,7 @@ describe("à regarder de près", () => {
     });
     expect(lot.points.map(({ title }) => title)).toEqual([
       "Dans une zone inondable cartographiée (crue de probabilité forte), sur la parcelle AB 12",
-      "Secteur protégé : les travaux extérieurs peuvent demander un accord particulier, sur la parcelle AB 13",
+      "Secteur protégé : les travaux extérieurs peuvent exiger une autorisation, souvent après avis de l’architecte des Bâtiments de France, sur la parcelle AB 13",
     ]);
     expect(lot.unverified).toContain("argiles");
     expect(lot.unverified).toContain("lu seulement sur la parcelle AB 12");
@@ -449,11 +553,49 @@ describe("terrain à cheval sur une zone agricole ou naturelle", () => {
     const land = summary({ zones: straddling(2.00005) }, { propertyFamily: "land" });
     expect(land.points).toEqual([]);
     expect(land.planning).toBe("Zone UB, urbaine : secteur déjà bâti ou équipé.");
-    expect(land.unverified).toBeNull();
+    expect(land.unverified).not.toContain("Non vérifié");
+  });
+
+  const WHOLE = rectangle(1.999, 47.999, 2.002, 48.002);
+  const NEXT_DOOR = rectangle(2.001, 48, 2.002, 48.001);
+
+  it.each([
+    ["AUs", "2AU", "zone à urbaniser plus tard (AUs)", "Zone 2AU, à urbaniser"],
+    ["A", "A", "zone agricole (A) : construire", "Zone A, agricole"],
+  ])(
+    "terrain entier en %s, zone N contre la limite : la zone N ne compte pas",
+    (type, label, title, line) => {
+      const land = summary(
+        {
+          zones: [zone(label, type, { geometry: WHOLE }), zone("N", "N", { geometry: NEXT_DOOR })],
+        },
+        { propertyFamily: "land" },
+      );
+      expect(land.points).toHaveLength(1);
+      expect(land.points[0]!.title).toContain(title);
+      expect(JSON.stringify(land)).not.toContain("naturelle");
+      expect(land.planning).toContain(line);
+    },
+  );
+
+  it("zone urbaine voisine contre la limite : une seule zone, et l'écart avec l'annonce est dit", () => {
+    const zones = [zone("UB", "U", { geometry: WHOLE }), zone("UC", "U", { geometry: NEXT_DOOR })];
+    expect(summary({ zones }, { listingZone: "UC" }).planning).toBe(
+      "Zone UB, urbaine : secteur déjà bâti ou équipé. L’annonce cite la zone UC : à vérifier en mairie.",
+    );
+  });
+
+  it("zone urbaine sans contour, terrain couvert par une zone A : classé en A, pas « en partie »", () => {
+    const zones = [zone("UB", "U"), zone("A", "A", { geometry: WHOLE })];
+    expect(titles({ zones })).toEqual([
+      "Classée en zone agricole (A) : construire y est en principe très limité",
+    ]);
   });
 
   it("part inconnue : non affichée, et dite non vérifiée", () => {
-    const land = summary({ zones: straddling(null) }, { propertyFamily: "land" });
+    const [urban, natural] = straddling(null);
+    const half = { ...urban!, geometry: rectangle(2, 48, 2.0005, 48.001) };
+    const land = summary({ zones: [half, natural!] }, { propertyFamily: "land" });
     expect(land.points).toEqual([]);
     expect(land.unverified).toContain("part en zone agricole ou naturelle non calculée");
   });
@@ -464,10 +606,21 @@ describe("rien trouvé, ou non vérifié", () => {
     expect(summary()).toMatchObject({
       nothingFound: {
         title: "Rien de particulier dans les cartes lues pour cette parcelle.",
-        text: "Cela ne prouve pas l’absence de risque. L’état des risques joint à la vente et la visite restent à vérifier.",
+        text: "Cela ne prouve pas l’absence de risque. Lisez aussi l’état des risques, s’il figure dans les pièces, et visitez le bien.",
       },
-      unverified: null,
+      unverified: "La carte des zones inondables ne couvre pas toutes les communes.",
     });
+  });
+
+  it("limite de la carte des inondations : tue quand une zone ou un plan est repéré, ou la carte en panne", () => {
+    const reports: ReportCase[] = [
+      { findings: [flood()] },
+      { constraints: [constraint("servitude", "PM1")] },
+      { statuses: { tri: "unavailable" } },
+    ];
+    for (const report of reports) {
+      expect(summary(report).unverified ?? "").not.toContain("ne couvre pas toutes les communes");
+    }
   });
 
   it("source en panne : non vérifié, jamais « rien de particulier » seul", () => {
@@ -495,6 +648,27 @@ describe("rien trouvé, ou non vérifié", () => {
       title: "Vérification incomplète.",
       text: "Aucune des cartes utiles n’a pu être lue.",
     });
+  });
+});
+
+describe("sources citées", () => {
+  const cited = (...args: Parameters<typeof summary>) =>
+    summary(...args).sources.map(({ label }) => label);
+
+  it("toutes celles qui ont servi", () => {
+    expect(cited()).toEqual(["cadastre (DGFiP, IGN)", "Géoportail de l’urbanisme", "Géorisques"]);
+  });
+
+  it("jamais une source en panne, ou lue hors de la parcelle", () => {
+    const down = { tri: "unavailable", rga: "unavailable", old: "unavailable" } as const;
+    expect(cited({ statuses: down })).not.toContain("Géorisques");
+    expect(cited({ point: OUTSIDE })).not.toContain("Géorisques");
+    expect(cited({ parcels: [], statuses: { "cadastre.parcels": "unavailable" } })).toEqual([]);
+  });
+
+  it("parcelle inconnue ou vente passée : le cadastre seul", () => {
+    expect(cited({ parcels: [] })).toEqual(["cadastre (DGFiP, IGN)"]);
+    expect(cited({}, { closed: true })).toEqual(["cadastre (DGFiP, IGN)"]);
   });
 });
 

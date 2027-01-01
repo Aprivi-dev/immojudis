@@ -10,6 +10,7 @@ import type {
   LandSourceCheck,
   LandZone,
 } from "./land-report-types";
+import type { PropertyFamily } from "@/lib/property-type-family";
 
 // A short code: one to three capitals, then (if anything follows) a lowercase letter, a digit or « * »
 // to open the sub-sector, as in « UP1*1L40 ». The lookahead keeps a long capitalised word such as
@@ -82,6 +83,19 @@ export function compareListingZone(
   return { zone: listingZone, matches: labels.some((label) => sameZone(quoted, label)) };
 }
 
+/** Surface du lot au cadastre ; `null` si celle d'une parcelle manque. */
+export function totalSurface(parcels: Pick<LandParcel, "surfaceM2">[]): number | null {
+  return parcels.reduce<number | null>(
+    (total, { surfaceM2 }) => (total === null || surfaceM2 === null ? null : total + surfaceM2),
+    0,
+  );
+}
+
+/** Le lot vendu n'est pas le terrain : ni sa surface, ni une emprise réservée ne le décrivent. */
+export function isLotOnly(family: PropertyFamily): boolean {
+  return family === "apartment" || family === "parking";
+}
+
 /**
  * The parcels found against the land surface announced. A gap of more than a
  * quarter (and 50 m²) means the report does not describe the whole lot, or not
@@ -92,9 +106,8 @@ export function parcelSurfaceGap(
   landSurfaceM2: number | null | undefined,
 ): string | null {
   if (!landSurfaceM2 || !Number.isFinite(landSurfaceM2) || landSurfaceM2 <= 0) return null;
-  const surfaces = parcels.map((parcel) => parcel.surfaceM2);
-  if (!surfaces.length || surfaces.some((surface) => surface == null)) return null;
-  const total = surfaces.reduce<number>((sum, surface) => sum + (surface ?? 0), 0);
+  const total = parcels.length ? totalSurface(parcels) : null;
+  if (total === null) return null;
   if (Math.abs(total - landSurfaceM2) <= Math.max(50, landSurfaceM2 * 0.25)) return null;
   const format = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
   const found = `${format.format(total)} m²`;
@@ -104,69 +117,62 @@ export function parcelSurfaceGap(
     : `La parcelle retrouvée (${found}) est plus grande que le terrain annoncé (${announced}) : elle peut englober d’autres lots ou ne pas être la bonne.`;
 }
 
-export type LandReportReliability = {
-  tone: "good" | "watch" | "weak";
-  text: string;
-};
-
 /**
  * Ce que l'on sait de la parcelle du bien :
  * - `confirmed` : référence écrite ou enregistrée, retrouvée dans la commune du bien (une ou plusieurs) ;
  * - `probable` : une seule parcelle à l'adresse, sans surface qui la contredise ;
  * - `doubtful` : une seule parcelle à l'adresse, mais sa surface contredit celle de l'annonce ;
  * - `several` : plusieurs parcelles à l'adresse, aucune ne se distingue ;
- * - `unknown` : aucune parcelle, ou une parcelle d'une autre commune.
+ * - `unknown` : aucune parcelle, une parcelle d'une autre commune, ou une référence citée et introuvable.
  */
 export type LandParcelCertainty = "confirmed" | "probable" | "doubtful" | "several" | "unknown";
 
-type ParcelPlanning = {
-  parcels: Pick<LandParcel, "id" | "codeInsee" | "match" | "surfaceM2">[];
-  codeInsee: string | null;
-};
-
+/** La seule définition de la certitude : le résumé, le dossier complet et le PDF la lisent ici. */
 export function landParcelCertainty(
-  { parcels, codeInsee }: ParcelPlanning,
-  landSurfaceM2: number | null | undefined,
+  {
+    parcels,
+    codeInsee,
+    references,
+  }: {
+    parcels: Pick<LandParcel, "id" | "codeInsee" | "match" | "surfaceM2">[];
+    codeInsee: string | null;
+    references: Pick<LandPlanningResult["references"], "cited">;
+  },
+  {
+    propertyFamily,
+    landSurfaceM2,
+  }: { propertyFamily: PropertyFamily; landSurfaceM2: number | null },
 ): LandParcelCertainty {
   if (!parcels.length) return "unknown";
   if (codeInsee && parcels.some((parcel) => !parcelInCommune(parcel, codeInsee))) return "unknown";
+  // Une référence citée mais introuvable : la parcelle sous l'adresse n'est pas celle que la vente désigne.
+  if (references.cited > 0 && parcels.every((parcel) => parcel.match === "address_point"))
+    return "unknown";
   if (parcels.every((parcel) => parcel.match !== "address_point")) return "confirmed";
   if (parcels.length > 1) return "several";
-  return parcelSurfaceGap(parcels, landSurfaceM2) ? "doubtful" : "probable";
+  return !isLotOnly(propertyFamily) && parcelSurfaceGap(parcels, landSurfaceM2)
+    ? "doubtful"
+    : "probable";
 }
 
-const PROBABLE_PARCEL: LandReportReliability = {
-  tone: "watch",
-  text: "Parcelle probable d’après l’adresse : à confirmer dans le cahier des conditions de vente.",
-};
-
 /** One line saying how far the parcel, hence the zone and the rules, belong to the property. */
-export function landReportReliability(
-  planning: ParcelPlanning,
-  landSurfaceM2: number | null | undefined,
-): LandReportReliability {
-  switch (landParcelCertainty(planning, landSurfaceM2)) {
+export function parcelCertaintyText(
+  level: LandParcelCertainty,
+  parcels: Pick<LandParcel, "match">[],
+): string {
+  switch (level) {
     case "confirmed":
-      return {
-        tone: "good",
-        text: planning.parcels.some((parcel) => parcel.match === "listing_reference")
-          ? "Parcelle identifiée par la référence cadastrale de l’annonce."
-          : "Parcelle identifiée par une référence cadastrale du dossier.",
-      };
-    // `doubtful` : l'écart de surface est affiché juste à côté (`parcelSurfaceGap`).
+      return parcels.some((parcel) => parcel.match === "listing_reference")
+        ? "Parcelle identifiée par la référence cadastrale de l’annonce."
+        : "Parcelle identifiée par une référence cadastrale du dossier.";
     case "probable":
+      return "Parcelle probable d’après l’adresse : à confirmer dans le cahier des conditions de vente.";
     case "doubtful":
-      return PROBABLE_PARCEL;
+      return "Parcelle trouvée d’après l’adresse, mais sa surface ne correspond pas à celle de l’annonce : à confirmer dans le cahier des conditions de vente.";
     case "several":
-      return {
-        tone: "watch",
-        text: "Plusieurs parcelles possibles autour de l’adresse : à confirmer dans le cahier des conditions de vente.",
-      };
+      return "Plusieurs parcelles possibles autour de l’adresse : à confirmer dans le cahier des conditions de vente.";
     case "unknown":
-      return {
-        tone: "weak",
-        text: "Parcelle non identifiée : le zonage et les règles ne peuvent pas être rattachés au bien.",
-      };
+      return "Parcelle non identifiée : le zonage et les règles ne peuvent pas être rattachés au bien.";
   }
 }
 
@@ -219,12 +225,12 @@ export const LAND_ZONE_FAMILY_TEXT: Record<
   A: {
     name: "zone agricole (A)",
     adjective: "agricole",
-    hint: "terres agricoles, où les constructions sont en principe très limitées",
+    hint: "secteur protégé pour l’agriculture, où les constructions sont en principe très limitées",
   },
   N: {
     name: "zone naturelle (N)",
     adjective: "naturelle",
-    hint: "espaces naturels, où les constructions sont en principe très limitées",
+    hint: "secteur protégé pour sa nature ou ses paysages, où les constructions sont en principe très limitées",
   },
 };
 

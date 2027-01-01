@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { LandParcelDiagram } from "@/components/sale-detail/LandParcelDiagram";
@@ -13,7 +13,7 @@ import { exampleLandSummary } from "@/lib/example-land-summary";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { formatNumericDate } from "@/lib/format/dates";
 import { fetchSaleLandDossier, fetchSaleLandSummary } from "@/lib/land-report-client";
-import type { LandSummary } from "@/lib/land-report-summary";
+import type { LandSummary, LandSummaryResponse } from "@/lib/land-report-summary";
 import * as queryKeys from "@/lib/query-keys";
 import type { AuctionSale } from "@/lib/types";
 import { userMessage } from "@/lib/user-messages";
@@ -23,12 +23,13 @@ import layoutStyles from "./SaleDetailLayout.module.css";
 
 const LONG_WAIT_MS = 20_000;
 
-/** Le résumé prêt, sinon celui du dossier calculé maintenant ; `null` : vente terminée, rien n'est recherché. */
-async function readParcelSummary(saleId: string): Promise<LandSummary | null> {
+/** Le résumé prêt, sinon celui du dossier calculé maintenant. */
+async function readParcelSummary(
+  saleId: string,
+): Promise<Exclude<LandSummaryResponse, { status: "pending" }>> {
   const prepared = await fetchSaleLandSummary(saleId);
-  if (prepared.status === "ready") return prepared.summary;
-  if (prepared.status === "absent") return null;
-  return (await fetchSaleLandDossier(saleId)).summary;
+  if (prepared.status !== "pending") return prepared;
+  return { status: "ready", summary: (await fetchSaleLandDossier(saleId)).summary };
 }
 
 export function ParcelSummary({
@@ -36,11 +37,14 @@ export function ParcelSummary({
   access,
   userId,
   enabled,
+  loadingHeight,
 }: {
   saleId: string;
   access: queryKeys.SaleAccessMode;
   userId: string | undefined;
   enabled: boolean;
+  /** Place gardée tant que rien n'est affiché, en pixels : la même qu'avant le montage. */
+  loadingHeight: number;
 }) {
   const { data, error, isPending, isFetching, refetch } = useQuery({
     queryKey: queryKeys.landSummary(saleId, access, userId),
@@ -50,28 +54,31 @@ export function ParcelSummary({
     retry: false,
   });
   const reading = data === undefined && isFetching;
+  const waiting = reading || isPending;
   const longWait = useLongWait(reading);
 
   return (
-    <div>
+    <div style={waiting ? { minHeight: loadingHeight } : undefined}>
       {/* Toujours montée : une région créée avec son texte n'est pas toujours annoncée. */}
       <p role="status" className={reading ? "mb-4 text-ink-soft" : "sr-only"}>
         {reading
           ? longWait
             ? "C’est plus long que prévu. Vous pouvez continuer votre lecture : le bloc se remplira."
             : "Recherche de la parcelle et lecture des cartes officielles…"
-          : data
+          : data?.status === "ready"
             ? "Le résumé de la parcelle est prêt."
             : ""}
       </p>
-      {data ? (
-        <ParcelSummaryContent summary={data} />
-      ) : data === null ? (
+      {data?.status === "ready" ? (
+        <ParcelSummaryContent summary={data.summary} />
+      ) : data?.reason === "withheld" ? (
+        <p>La parcelle n’est pas affichée pour cette vente.</p>
+      ) : data ? (
         <>
           <p>Vente passée ou annulée : la parcelle n’a pas été recherchée.</p>
           <DossierLink />
         </>
-      ) : isPending || isFetching ? (
+      ) : waiting ? (
         <SummarySkeleton />
       ) : isQuotaReached(error) ? (
         <Notice tone="neutral" role="alert">
@@ -209,10 +216,21 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
 
       <div className="@3xl:col-span-full">
         <p className={layoutStyles.fineprint}>
-          {/* Parcelle inconnue : aucune carte n'a pu lui être rattachée. */}
-          {summary.level === "unknown"
-            ? null
-            : `Cartes officielles lues le ${formatNumericDate(summary.readAt)}. `}
+          {summary.sources.length ? (
+            <>
+              Sources lues le {formatNumericDate(summary.readAt)} :{" "}
+              {summary.sources.map(({ label, url }, index) => (
+                <Fragment key={url}>
+                  {index ? ", " : null}
+                  <a href={url} target="_blank" rel="noopener noreferrer" className="underline">
+                    {label}
+                    <span className="sr-only"> (nouvel onglet)</span>
+                  </a>
+                </Fragment>
+              ))}
+              .{" "}
+            </>
+          ) : null}
           Lecture automatique, sans valeur juridique.
         </p>
         <DossierLink />

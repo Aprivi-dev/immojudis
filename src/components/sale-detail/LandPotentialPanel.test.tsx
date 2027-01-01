@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLandProjectAnalyses } from "@/lib/land-project-analysis";
 import { extractLandRulesFromPages } from "@/lib/land-rule-extraction";
@@ -182,13 +182,22 @@ function makeReport(overrides: Partial<LandRulesResult> = {}): LandReport {
   return { ...report, projects: buildLandProjectAnalyses(report) };
 }
 
-function renderPanel(props: Partial<React.ComponentProps<typeof LandPotentialPanel>> = {}) {
-  const queryClient = new QueryClient();
+function renderPanel(
+  props: Partial<React.ComponentProps<typeof LandPotentialPanel>> = {},
+  queryClient = new QueryClient(),
+) {
   return {
     queryClient,
     ...render(
       <QueryClientProvider client={queryClient}>
-        <LandPotentialPanel saleId={SALE_ID} enabled initialReport={makeReport()} {...props} />
+        <LandPotentialPanel
+          saleId={SALE_ID}
+          enabled
+          initialReport={makeReport()}
+          propertyFamily="house"
+          landSurfaceM2={null}
+          {...props}
+        />
       </QueryClientProvider>,
     ),
   };
@@ -476,6 +485,37 @@ describe("LandPotentialPanel", () => {
     expect(screen.queryByText("Parcelle")).toBeNull();
     expect(container.textContent).not.toContain("Parcelle identifiée");
     expect(container.textContent).not.toContain("Terrain en zone urbaine");
+  });
+
+  it("parcelle incertaine : le dit avant le zonage", () => {
+    const report = makeReport();
+    report.planning = {
+      ...report.planning,
+      references: { cited: 0, found: 0 },
+      parcels: [{ ...report.planning.parcels[0]!, match: "address_point", surfaceM2: 640 }],
+    };
+    const { container } = renderPanel({ initialReport: report, landSurfaceM2: 4_000 });
+    const text = container.textContent!;
+    expect(text).toContain("sa surface ne correspond pas à celle de l’annonce");
+    expect(text.indexOf("sa surface ne correspond pas")).toBeLessThan(text.indexOf("Zonage"));
+    cleanup();
+    // La surface d'un appartement ne contredit pas celle du terrain.
+    renderPanel({ initialReport: report, landSurfaceM2: 4_000, propertyFamily: "apartment" });
+    expect(document.body.textContent).not.toContain("sa surface ne correspond pas");
+  });
+
+  it("relance un résumé en échec quand le dossier s'ouvre", async () => {
+    const readSummary = vi.fn().mockRejectedValueOnce(new Error("panne")).mockResolvedValue(null);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: queryKeys.landSummary(SALE_ID, "analysis", "compte"),
+      queryFn: readSummary,
+    });
+    const stop = observer.subscribe(() => undefined);
+    await waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
+    renderPanel({ initialReport: undefined }, queryClient);
+    await waitFor(() => expect(readSummary).toHaveBeenCalledTimes(2));
+    stop();
   });
 
   it("« Actualiser les sources » fait relire le résumé de la parcelle, la première lecture non", async () => {

@@ -18,6 +18,9 @@ const ExampleParcelSummary = dynamic(() =>
   import("@/components/sale-detail/ParcelSummary").then((module) => module.ExampleParcelSummary),
 );
 
+/** Place réservée jusqu'à la réponse, en pixels ; le contenu lu prend ensuite sa vraie hauteur. */
+const LOADING_HEIGHT = 360;
+
 /** Partie « La parcelle » : ce qui est vendu, ce que dit le plan d'urbanisme, ce qu'il faut regarder à la visite. */
 export function SaleDetailParcelSection({
   sale,
@@ -42,13 +45,18 @@ export function SaleDetailParcelSection({
   return (
     <DetailPart id="parcelle" title="La parcelle">
       {fullData ? (
-        // La place reste réservée après la lecture : ce qui suit ne bouge pas sous le lecteur.
-        <div ref={keepAnchorAfterLateContent} className="min-h-[520px] @3xl:min-h-[360px]">
-          <WhenNear force={force} placeholder="La parcelle…" minHeight={360}>
+        <div ref={keepAnchorAfterLateContent}>
+          <WhenNear force={force} placeholder="La parcelle…" minHeight={LOADING_HEIGHT}>
             {publicDemo ? (
               <ExampleParcelSummary sale={sale} />
             ) : (
-              <ParcelSummary saleId={sale.id} access={access} userId={userId} enabled={enabled} />
+              <ParcelSummary
+                saleId={sale.id}
+                access={access}
+                userId={userId}
+                enabled={enabled}
+                loadingHeight={LOADING_HEIGHT}
+              />
             )}
           </WhenNear>
         </div>

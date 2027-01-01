@@ -123,10 +123,12 @@ export type LandPlanningResult = {
     cited: number;
     found: number;
     /**
-     * Références citées dont aucune parcelle n'est retenue. Quand la vérification `cadastre.parcels` est
-     * `unavailable` ou `not_checked`, le cadastre n'a pas répondu ou n'a pas pu être interrogé.
+     * Références citées dont aucune parcelle n'est retenue, et pourquoi : absente du cadastre, non cherchée (commune ou
+     * référence à préciser), ou cadastre en panne.
      */
-    notFound?: Pick<LandParcelReference, "section" | "number" | "source">[];
+    notFound?: (Pick<LandParcelReference, "section" | "number" | "source"> & {
+      outcome?: "absent" | "not_searched" | "unavailable";
+    })[];
   };
   parcels: LandParcel[];
   zones: LandZone[];

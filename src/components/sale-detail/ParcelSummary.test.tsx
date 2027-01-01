@@ -23,7 +23,13 @@ function built(report: ReportCase = {}, context: Parameters<typeof landContext>[
 function renderSummary(enabled = true) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ParcelSummary saleId={SALE_ID} access="analysis" userId="compte" enabled={enabled} />
+      <ParcelSummary
+        saleId={SALE_ID}
+        access="analysis"
+        userId="compte"
+        enabled={enabled}
+        loadingHeight={360}
+      />
     </QueryClientProvider>,
   );
 }
@@ -46,6 +52,8 @@ describe("lecture du résumé", () => {
     await renderReady(built());
     expect(screen.getByText(/^Parcelle AB 12/)).toBeTruthy();
     expect(mocks.summary).toHaveBeenCalledWith(SALE_ID);
+    // Un résumé court ne garde pas la place réservée au chargement.
+    expect(screen.getByRole("status").parentElement!.style.minHeight).toBe("");
     expect(mocks.dossier).not.toHaveBeenCalled();
   });
 
@@ -64,6 +72,16 @@ describe("lecture du résumé", () => {
     expect(mocks.dossier).not.toHaveBeenCalled();
   });
 
+  it("vente exclue à la demande d'une personne : ni motif, ni parcelle, ni dossier", async () => {
+    mocks.summary.mockResolvedValue({ status: "absent", reason: "withheld" });
+    renderSummary();
+    expect(
+      await screen.findByText("La parcelle n’est pas affichée pour cette vente."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(mocks.dossier).not.toHaveBeenCalled();
+  });
+
   it("sans droit : aucune requête", () => {
     renderSummary(false);
     expect(mocks.summary).not.toHaveBeenCalled();
@@ -75,6 +93,7 @@ describe("lecture du résumé", () => {
     mocks.summary.mockReturnValue(new Promise(() => undefined));
     renderSummary();
     const status = screen.getByRole("status");
+    expect(status.parentElement!.style.minHeight).toBe("360px");
     expect(status.textContent).toContain("Recherche de la parcelle");
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(status.textContent).toContain("C’est plus long que prévu");
@@ -152,13 +171,21 @@ describe("contenu", () => {
     expect(container.querySelector("path[stroke-dasharray]")).toBeNull();
   });
 
-  it("parcelle inconnue : mène aux risques de la commune, sans carte datée ni contour", async () => {
+  it("parcelle inconnue : mène aux risques de la commune, sans contour", async () => {
     const { container } = await renderReady(built({ parcels: [] }));
     expect(
       screen.getByRole("link", { name: "Voir les risques de la commune" }).getAttribute("href"),
     ).toBe("#risques-commune");
-    expect(container.textContent).not.toContain("Cartes officielles lues le");
+    expect(container.textContent).not.toContain("Géorisques");
     expect(container.querySelector("svg")).toBeNull();
+  });
+
+  it("cite en pied les sources lues, chacune par un lien", async () => {
+    const { container } = await renderReady(built());
+    expect(container.textContent).toContain("Sources lues le 30/12/2026 : cadastre (DGFiP, IGN)");
+    expect(screen.getByRole("link", { name: /^Géorisques/ }).getAttribute("href")).toBe(
+      "https://www.georisques.gouv.fr/",
+    );
   });
 
   it("n'ouvre la pièce qu'à une adresse web sûre", async () => {

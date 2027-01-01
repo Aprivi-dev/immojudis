@@ -2,7 +2,6 @@
 import type { LandSummaryContext } from "@/lib/land-report-summary";
 import type {
   LandConstraint,
-  LandGeometry,
   LandParcel,
   LandReport,
   LandRiskFinding,
@@ -11,22 +10,9 @@ import type {
   LandZone,
 } from "@/lib/land-report-types";
 
-const READ_AT = "2026-12-30T10:00:00.000Z";
+import { landCheck, landReport as baseReport, rectangle } from "@/test/land-report-fixtures";
 
-export function rectangle(west: number, south: number, east: number, north: number): LandGeometry {
-  return {
-    type: "Polygon",
-    coordinates: [
-      [
-        [west, south],
-        [east, south],
-        [east, north],
-        [west, north],
-        [west, south],
-      ],
-    ],
-  };
-}
+const READ_AT = "2026-12-30T10:00:00.000Z";
 
 /** Parcelles côte à côte d'ouest en est : la première (AB 12) contient `INSIDE`. */
 export function parcel(index = 0, overrides: Partial<LandParcel> = {}): LandParcel {
@@ -138,19 +124,17 @@ export function landReport({
   /** Le point où les cartes de risques ont été lues. */
   point?: string;
 } = {}): LandReport {
-  const check = (key: string, scope: LandSourceCheck["scope"]): LandSourceCheck => ({
-    key,
-    label: key,
-    scope,
-    status:
-      statuses[key] ??
-      (findings.some(({ id }) => id.startsWith(`${key}-`)) ? "available" : "empty"),
-    sourceUrl: `https://www.georisques.gouv.fr/api?latlon=${point}`,
-    checkedAt: READ_AT,
-  });
+  const check = (key: string, scope: LandSourceCheck["scope"]) =>
+    landCheck(key, {
+      scope,
+      status:
+        statuses[key] ??
+        (findings.some(({ id }) => id.startsWith(`${key}-`)) ? "available" : "empty"),
+      sourceUrl: `https://www.georisques.gouv.fr/api?latlon=${point}`,
+      checkedAt: READ_AT,
+    });
   const [longitude, latitude] = point.split(",").map(Number);
-  return {
-    version: "land-report-v1.1",
+  return baseReport({
     generatedAt: READ_AT,
     planning: {
       locationStatus: parcels.length ? "references_matched" : "unresolved",
@@ -163,16 +147,11 @@ export function landReport({
       },
       parcels,
       zones,
-      documents: [],
       constraints,
       checks: PLANNING_SOURCES.map((key) => check(key, "parcel")),
-      warnings: [],
-      completeCoverage: true,
     },
-    risks: { findings, checks: RISK_SOURCES.map((key) => check(key, "point")), warnings: [] },
-    rules: { rules: [], checks: [], warnings: [], completeCoverage: false },
-    projects: [],
-  };
+    risks: { findings, checks: RISK_SOURCES.map((key) => check(key, "point")) },
+  });
 }
 
 export function landContext(overrides: Partial<LandSummaryContext> = {}): LandSummaryContext {

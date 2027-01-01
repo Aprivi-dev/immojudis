@@ -31,6 +31,7 @@ import { CadastralPlanDisclosure } from "./CadastralPlanDisclosure";
 import { listingPluZone } from "@/lib/land-report-coherence";
 import { parcelOutlines } from "@/lib/land-parcel-outline";
 import type { LandReport } from "@/lib/land-report-types";
+import { propertyFamily } from "@/lib/property-type-family";
 import { LandPotentialPanel } from "./LandPotentialPanel";
 import styles from "./UrbanismeCadastrePanel.module.css";
 
@@ -130,6 +131,8 @@ export function UrbanismeCadastrePanel({
         enabled={officialLandEnabled}
         refreshEnabled={officialLandRefresh}
         listingZone={listingPluZone(sale.source_description, sale.description)}
+        propertyFamily={propertyFamily(sale.property_type)}
+        landSurfaceM2={sale.land_surface_m2 ?? null}
         onReport={setLandReport}
       />
 

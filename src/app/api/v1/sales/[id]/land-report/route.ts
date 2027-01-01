@@ -10,6 +10,7 @@ import { assertLandReportAccess } from "@/lib/land-report-access.server";
 import { enforceDailyOperationLimits, enforceUserRateLimit } from "@/lib/rate-limit";
 import { listingPluZone } from "@/lib/land-report-coherence";
 import { landReportToLines, LAND_REPORT_HEADINGS } from "@/lib/land-report-export";
+import { propertyFamily } from "@/lib/property-type-family";
 import { openLandReport } from "@/lib/sale-land-report.server";
 import { createTextPdf } from "@/lib/simple-pdf";
 
@@ -78,7 +79,8 @@ export const GET = apiRoute<{ id: string }>(
         title: "Immojudis - PLU et risques du bien",
         lines: landReportToLines(report, address, {
           listingZone: listingPluZone(sale.source_description, sale.description),
-          landSurfaceM2: sale.land_surface_m2,
+          landSurfaceM2: sale.land_surface_m2 ?? null,
+          propertyFamily: propertyFamily(sale.property_type),
         }),
         headings: LAND_REPORT_HEADINGS,
         footer: "Immojudis - preuves officielles et vérifications, ne vaut pas autorisation.",
