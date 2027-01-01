@@ -4,6 +4,7 @@ import {
   selectInformationAgentContact,
   type InformationAgentRegistryContact,
 } from "@/lib/information-agent/contact-resolution";
+import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 import { resolveInformationAgentAddressOrigin } from "@/lib/information-agent/address-origin";
 import type { AuctionSale } from "@/lib/types";
 
@@ -125,6 +126,80 @@ describe("adresses du registre interne de l'agent (email Licitor décodé, jamai
       "maitre@exemple.test",
     ]);
     expect(selectInformationAgentContact(candidates)).toBeNull();
+  });
+});
+
+describe("plusieurs adresses dans un même bloc du registre interne", () => {
+  const choose = (emails: string[], overrides: Partial<InformationAgentRegistryContact>[] = []) =>
+    selectInformationAgentContact(
+      discoverInformationAgentContacts({
+        ...sale(),
+        registry_contacts: emails.map((email, index) =>
+          registryContact({ email, ...overrides[index] }),
+        ),
+      }),
+    )?.email ?? null;
+  const NAMED = "jeanne.exemple@cabinet.example.test";
+  const COLLEAGUE = "paul.fictif@cabinet.example.test";
+  const GENERIC = "contact@cabinet.example.test";
+
+  it.each([
+    ["l'adresse générique d'abord", [NAMED, GENERIC], GENERIC],
+    ["sans générique, celle qui porte le nom publié", [COLLEAGUE, NAMED], NAMED],
+    ["aucune ne porte le nom publié", [COLLEAGUE, "anne@cabinet.example.test"], null],
+    ["deux portent le nom publié", [NAMED, "jexemple@cabinet.example.test"], null],
+    ["deux génériques", [GENERIC, "accueil@cabinet.example.test"], null],
+  ])("%s", (_case, emails, expected) => {
+    expect(choose(emails)).toBe(expected);
+    expect(choose([...emails].reverse())).toBe(expected);
+  });
+
+  it.each([
+    ["un autre intitulé", { displayName: "Maître Paul Fictif, Avocat" }],
+    ["une autre page", { sourceUrl: "https://www.licitor.com/annonce/autre.html" }],
+    ["aucun intitulé", { displayName: null }],
+  ])("%s : autre bloc, aucune préférence", (_case, other) => {
+    expect(choose([NAMED, GENERIC], [{}, other])).toBeNull();
+    expect(choose([NAMED, COLLEAGUE], [{}, other])).toBeNull();
+  });
+});
+
+describe("nom du bloc plus pauvre que celui de la vente", () => {
+  const resolve = (overrides: Record<string, unknown> = {}, displayName = "Maître Exemple") => {
+    const listing = sale({
+      tribunal: "Tribunal Judiciaire de Lyon",
+      lawyer_name: "Maître Jeanne Exemple, Avocat",
+      source_urls: [LISTING_URL],
+      ...overrides,
+    });
+    const [contact] = discoverInformationAgentContacts({
+      ...listing,
+      registry_contacts: [registryContact({ displayName })],
+    });
+    return { name: contact.name, ...listingContactOppositionKeys(listing, contact) };
+  };
+  const KEY = "lawyer|lyon|exemple jeanne";
+
+  it("même annonce, même nom de famille : nom complet, et son opposition est contrôlée", () => {
+    const { name, identityKeys, checkKeys } = resolve();
+    expect(name).toBe("Maître Jeanne Exemple, Avocat");
+    expect(identityKeys).toContain(KEY);
+    expect(checkKeys).toContain(KEY);
+  });
+
+  it.each([
+    ["vente réunie avec une autre annonce", { source_urls: [LISTING_URL, "https://a.test/1"] }],
+    ["annonce principale d'une autre source", { source_url: "https://a.test/1" }],
+    ["bloc lu sur une autre annonce", { source_block_urls: { "autre:1": "https://a.test/1" } }],
+    ["conseil d'une autre partie", { lawyer_name: "Maître Jeanne Exemple, avocat du débiteur" }],
+  ])("%s : le nom du bloc reste", (_case, overrides) => {
+    expect(resolve(overrides)).toMatchObject({ name: "Maître Exemple", identityKeys: [] });
+  });
+
+  it("un nom de bloc déjà complet garde ses propres clés", () => {
+    const { name, identityKeys } = resolve({}, "Maître Anne Exemple, Avocat");
+    expect(name).toBe("Maître Anne Exemple, Avocat");
+    expect(identityKeys).toEqual(["lawyer|lyon|anne exemple"]);
   });
 });
 

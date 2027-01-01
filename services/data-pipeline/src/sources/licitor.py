@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import re
-from collections import deque
+from collections import Counter, deque
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -40,6 +41,7 @@ from src.sources.licitor_extraction import (
     extract_licitor_fields,
     french_date,
     licitor_department,
+    professional_role,
     title_quality,
 )
 from src.sources.licitor_lots import apply_licitor_lot
@@ -192,6 +194,7 @@ def scrape_licitor_aquitaine_result(max_pages: int | None = None, fetch_details:
             continue
         to_fetch.append(detail_url)
     deferred = 0
+    contact_counts: Counter[str] = Counter()
     for detail_url in _nearest_sales_first(to_fetch, listing_by_url):
         summary = listing_by_url[detail_url]
         if source_budget_expired(deadline):
@@ -210,7 +213,7 @@ def scrape_licitor_aquitaine_result(max_pages: int | None = None, fetch_details:
             raw_sales.append(summary)
             continue
         # Les cartes de la liste pour cette URL désignent son lot quand la page en a plusieurs.
-        sale = parse_licitor_detail_html(detail_html, detail_url, summary.get("source_lots", []))
+        sale = parse_licitor_detail_html(detail_html, detail_url, summary.get("source_lots", []), contact_counts)
         # The detail page is authoritative for its own fields, but some
         # catalogue facts (in particular the department) are not repeated on
         # the detail page. Preserve those facts field by field instead of
@@ -230,6 +233,7 @@ def scrape_licitor_aquitaine_result(max_pages: int | None = None, fetch_details:
         if department and department not in TARGET_DEPARTMENTS:
             continue
         raw_sales.append(sale)
+    _log_contact_counts(contact_counts)
     budget_metrics: dict[str, Any] = {"details_to_fetch": len(to_fetch), "details_deferred": deferred}
     if deferred:
         LOGGER.warning(
@@ -295,13 +299,13 @@ def parse_licitor_list_sales(html: str, page_url: str = AQUITAINE_URL) -> list[d
     return sales
 
 
+def _masked_email_nodes(root: Any) -> list[Any]:
+    return root.select('[data-cfemail], a[href*="/cdn-cgi/l/email-protection#"]')
+
+
 def _log_cloudflare_scope(soup: BeautifulSoup, trusts: list[Any], source_url: str) -> None:
     """Diagnostic seul (aucune erreur) : adresses masquées hors des blocs ``.Trust`` et page sans bloc."""
-    masked = [node for node in soup.find_all(attrs={"data-cfemail": True})]
-    masked += [
-        link for link in soup.find_all("a", href=True) if "/cdn-cgi/l/email-protection#" in str(link.get("href"))
-    ]
-    outside = {id(node) for node in masked if node.find_parent("div", class_="Trust") is None}
+    outside = {id(node) for node in _masked_email_nodes(soup) if node.find_parent("div", class_="Trust") is None}
     if outside:
         LOGGER.info(
             "Licitor %s : %d élément(s) d'adresse masquée hors des blocs .Trust, non décodé(s)",
@@ -364,6 +368,39 @@ _REGISTRY_ROLES = {
 }
 
 
+# Une ligne d'adresse postale ne dit aucune profession (« 2, rue des Notaires »).
+_POSTAL_LINE_RE = re.compile(r"^\d|\b\d{5}\b")
+# « www.exemple-avocats.fr » n'est ni un nom ni une profession.
+_WEBSITE_RE = re.compile(r"^(?:https?://|www\.|[\w.-]+\.[a-z]{2,6}/?$)", re.I)
+# Titre ou forme d'exercice : dans un bloc ``.Trust`` qui ne dit aucune profession, ce nom est celui de l'avocat.
+_LAWYER_TITLE_RE = re.compile(r"^(?:Ma[îi]tres?|Mes?|SELARL|SELAS|SELAFA|SCP|AARPI|Cabinet)\b\.?\s+\S", re.I)
+# Lien de pied de page du site, jamais un nom.
+_CONTACTS_LINK_RE = re.compile(r"^Contacts?\s+avocats?$", re.I)
+
+
+def _text_lines(node: Any) -> list[str]:
+    return [line for line in map(clean_text, node.get_text("\n", strip=True).splitlines()) if line]
+
+
+def _block_lines(trust: Any) -> list[str]:
+    """Lignes d'un bloc, son intitulé (``h3``) recollé en une seule quand des balises le coupent."""
+    lines = _text_lines(trust)
+    title = _text_lines(heading) if (heading := trust.find("h3")) is not None else []
+    return [" ".join(title), *lines[len(title) :]] if title and lines[: len(title)] == title else lines
+
+
+def _names_a_profession(line: str) -> bool:
+    return not _POSTAL_LINE_RE.search(line) and not _WEBSITE_RE.match(line)
+
+
+def _block_quality(block: list[str]) -> str | None:
+    """Qualité du professionnel d'un bloc : son intitulé, sinon une ligne suivante ; l'autre partie l'emporte toujours."""
+    if any(title_quality(line) == "party_counsel" for line in block):
+        return "party_counsel"
+    titles = [line for index, line in enumerate(block) if index == 0 or _names_a_profession(line)]
+    return next(filter(None, map(title_quality, titles)), None)
+
+
 def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[list[dict[str, str]]]:
     """Adresses masquées des blocs avocats, décodées pour un usage INTERNE seulement, bloc par bloc.
 
@@ -373,14 +410,14 @@ def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[li
     clé que ``normalize_sale`` extrait de la vente avant ``raw_payload`` et qui n'est écrite que
     dans le registre des contacts de l'agent d'information (service_role).
     Tous les blocs sont décodés (pour retirer leurs éléments masqués) ; une liste par bloc, dans
-    l'ordre de ``trusts``, que ``_prosecuting_lawyer_contacts`` réduit au seul bloc de l'avocat publié.
+    l'ordre de ``trusts``, dont seul sert celui de l'avocat publié (``_published_block_index``).
     """
     decode = decode_protected_emails_enabled()
     per_trust: list[list[dict[str, str]]] = []
     for trust in trusts:
         heading = trust.find("h3")
         name = clean_text(heading.get_text(" ", strip=True)) if heading is not None else None
-        quality = title_quality(name)
+        quality = _block_quality(_block_lines(trust))
         role = _REGISTRY_ROLES.get(quality or "", "lawyer")
         emails = extract_cloudflare_emails(soup, accept=publishable_licitor_email, within=[trust], decode=decode)
         kept = [] if quality == "party_counsel" else dict.fromkeys(emails)
@@ -390,30 +427,64 @@ def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[li
     return per_trust
 
 
-def _prosecuting_lawyer_contacts(
-    trusts: list[Any], per_trust: list[list[dict[str, str]]], lawyer_name: str | None
-) -> list[dict[str, str]]:
-    """Seules les adresses du bloc ``.Trust`` d'où vient le nom publié (``_extract_lawyer``).
+def _published_block_index(trusts: list[Any], lawyer_name: str | None) -> int | None:
+    """Rang du bloc ``.Trust`` qui porte le nom publié, ``None`` si aucun ne le porte.
 
-    Audit du 24/11/2026 : une fiche peut porter plusieurs blocs (avocat poursuivant, confrère,
-    colicitant). L'adresse d'un autre bloc ne sert jamais de contact de l'avocat poursuivant ; si le
-    bloc du nom publié n'a pas d'adresse lisible, aucune adresse n'est retenue.
+    Une fiche peut porter plusieurs blocs (avocat poursuivant, confrère, colicitant). L'adresse d'un autre bloc ne sert
+    jamais de contact de l'avocat publié ; si son bloc n'a pas d'adresse lisible, aucune adresse n'est retenue.
     """
     wanted = clean_text(lawyer_name or "")
     if not wanted:
-        return []
-    # ``per_trust`` est vide quand le décodage a échoué : aucune adresse, sans erreur.
-    for trust, contacts in zip(trusts, per_trust, strict=False):
-        lines = {clean_text(line) for line in trust.get_text("\n", strip=True).splitlines()}
-        if wanted in lines:
-            return contacts
-    return []
+        return None
+    blocks = [(_block_lines(trust), _text_lines(trust)) for trust in trusts]
+    # L'intitulé d'abord : un autre bloc peut citer l'avocat publié.
+    titled = (index for index, (lines, _) in enumerate(blocks) if lines and lines[0] == wanted)
+    cited = (index for index, (lines, raw) in enumerate(blocks) if wanted in lines or wanted in raw)
+    return next(itertools.chain(titled, cited), None)
+
+
+def _contact_outcome(
+    trusts: list[Any], masked: list[bool], decoded: bool, published: int | None, contacts: list[dict[str, str]]
+) -> str:
+    """Ce que devient l'adresse d'une fiche : une seule issue par fiche, pour les compteurs du journal."""
+    if not trusts:
+        return "without_block"
+    if not any(masked):
+        return "without_address"
+    if published is None:
+        return "name_not_found"
+    if not masked[published]:
+        return "without_address"
+    if not decoded:
+        return "not_decoded"
+    return "kept" if contacts else "refused"
+
+
+def _log_contact_counts(counts: Counter[str]) -> None:
+    """Une ligne par passage, des nombres seulement : ni nom, ni adresse, ni URL."""
+    LOGGER.info(
+        "Licitor contacts : %d fiche(s) lue(s), %d sans bloc professionnel, %d bloc sans adresse, %d adresse refusée "
+        "par le filtre, %d nom introuvable dans les blocs, %d adresse gardée, %d non décodée (décodage coupé ou en "
+        "échec) ; dont %d avec un site de cabinet sans adresse email",
+        *(
+            counts[key]
+            for key in (
+                "read", "without_block", "without_address", "refused", "name_not_found", "kept", "not_decoded",
+                "website_only",
+            )
+        ),
+    )
 
 
 def parse_licitor_detail_html(
-    html: str, source_url: str, listing_lots: list[dict[str, Any]] | None = None
+    html: str,
+    source_url: str,
+    listing_lots: list[dict[str, Any]] | None = None,
+    contact_counts: Counter[str] | None = None,
 ) -> dict[str, Any]:
     """Vente lue sur une fiche ; ``listing_lots`` : cartes de la liste publique pour cette URL.
+
+    ``contact_counts`` reçoit l'issue de la recherche d'adresse : la vente, enregistrée, ne doit pas la porter.
 
     Une page à plusieurs lots est joignable par une URL par lot : la vente décrit le lot de ``source_url``
     (voir ``src.sources.licitor_lots``), les cartes de la liste départageant les lots quand l'URL ne suffit pas.
@@ -428,6 +499,8 @@ def parse_licitor_detail_html(
     # n'est décodé. Vench ne décode pas (autre parseur).
     trusts = soup.select("div.Trust")
     _log_cloudflare_scope(soup, trusts, source_url)
+    # Relevé avant le décodage, qui retire ces éléments de la page.
+    masked = [bool(_masked_email_nodes(trust)) for trust in trusts]
     try:
         contacts_per_trust = _internal_lawyer_contacts(soup, trusts)
     except Exception as exc:  # noqa: BLE001 - le décodage ne doit jamais faire échouer la lecture de la fiche
@@ -446,8 +519,7 @@ def parse_licitor_detail_html(
         headline_department=_extract_headline_department(soup),
     )
     address = _extract_address(soup, lines, city, postal_code)
-    lawyer_name, lawyer_contact = _extract_lawyer(lines)
-    internal_contacts = _prosecuting_lawyer_contacts(trusts, contacts_per_trust, lawyer_name)
+    lawyer_name, lawyer_contact = _extract_lawyer(lines, [_block_lines(trust) for trust in trusts])
     latitude, longitude = _extract_coordinates(soup)
     description = _extract_description(soup, title)
     images = _extract_images(soup, source_url)
@@ -548,6 +620,15 @@ def parse_licitor_detail_html(
     sale[PAGE_DESCRIBED_KEY] = bool(sale["description"]) and any(
         node.get_text(strip=True) for node in soup.select(".AddressBlock .Lot .SousLot :is(h2, p)")
     )
+    # Après la lecture structurée, qui fixe le nom publié. ``contacts_per_trust`` est vide si le décodage a échoué.
+    published = _published_block_index(trusts, sale["lawyer_name"])
+    internal_contacts = contacts_per_trust[published] if published is not None and contacts_per_trust else []
+    if contact_counts is not None:
+        decoded = bool(contacts_per_trust) and decode_protected_emails_enabled()
+        website = published is not None and any(map(_WEBSITE_RE.match, _text_lines(trusts[published])))
+        contact_counts["read"] += 1
+        contact_counts[_contact_outcome(trusts, masked, decoded, published, internal_contacts)] += 1
+        contact_counts["website_only"] += bool(website and not masked[published])
     if internal_contacts:
         # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne.
         sale["internal_contacts"] = internal_contacts
@@ -952,20 +1033,31 @@ def _extract_visit_dates(lines: list[str]) -> list[str]:
     return visits
 
 
-def _extract_lawyer(lines: list[str]) -> tuple[str | None, str | None]:
-    lawyer_name = None
-    contact_parts: list[str] = []
-    for index, line in enumerate(lines):
-        if re.search(r"\bMa[îi]tre\b|Avocat", line, re.I):
-            lawyer_name = line
-            for candidate in lines[index + 1 : index + 6]:
-                if _is_lawyer_contact_boundary(candidate):
-                    break
-                if not candidate.startswith("🔎"):
-                    contact_parts.append(candidate)
-            break
-    contact = " | ".join(part for part in contact_parts if not part.startswith("🔎"))
-    return lawyer_name, clean_text(contact)
+def _extract_lawyer(lines: list[str], blocks: list[list[str]]) -> tuple[str | None, str | None]:
+    """Nom et coordonnées de l'avocat, quand la lecture structurée n'en trouve pas.
+
+    Les blocs des professionnels font foi : le texte de la page (``lines``) ne sert que si elle n'en a aucun, une phrase
+    de l'annonce pouvant citer « l'avocat poursuivant ». Un avocat déclaré passe avant un nom sans profession.
+    """
+    for accepted in ("avocat", None):
+        for block in blocks:
+            if _block_quality(block) != accepted:
+                continue
+            for index, line in enumerate(block):
+                if _LAWYER_TITLE_RE.match(line) or (professional_role(line) == "avocat" and _names_a_profession(line)):
+                    return line, _contact_after(block, index)
+    for block in blocks or [lines]:
+        for index, line in enumerate(block):
+            if _CONTACTS_LINK_RE.match(line) or _WEBSITE_RE.match(line):
+                continue
+            if re.search(r"\bMa[îi]tre\b|Avocat", line, re.I):
+                return line, _contact_after(block, index)
+    return None, None
+
+
+def _contact_after(lines: list[str], index: int) -> str | None:
+    parts = itertools.takewhile(lambda line: not _is_lawyer_contact_boundary(line), lines[index + 1 : index + 6])
+    return clean_text(" | ".join(part for part in parts if not part.startswith("🔎")))
 
 
 def _is_lawyer_contact_boundary(line: str) -> bool:

@@ -5,6 +5,7 @@ l'agent d'information (``internal_contacts``) et n'apparaît dans aucun champ pu
 """
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -426,6 +427,111 @@ def test_an_address_readable_only_in_another_trust_block_is_never_the_prosecutin
     assert CONFRERE_EMAIL not in _published_text(raw)
     assert "protected" not in _published_text(raw)
     assert normalize_sale(raw).internal_contacts == []
+
+
+def _trust(heading: str, *lines: str, email: str | None = None) -> str:
+    body = "".join(f"<p>{line}</p>" for line in lines)
+    return f'<div class="Trust"><h3>{heading}</h3>{body}{_data_cfemail_block(email) if email else ""}</div>'
+
+
+def _page(*trusts: str, before: str = "") -> str:
+    """La fiche type, ses blocs de professionnels remplacés, avec le lien de pied de page du site."""
+    start, end = DETAIL_HTML.index('<div class="Trusts">'), DETAIL_HTML.index('<p class="AdditionalText">Le cahier')
+    html = f'{DETAIL_HTML[:start]}{before}<div class="Trusts">{"".join(trusts)}</div>{DETAIL_HTML[end:]}'
+    return html.replace("</body>", '<footer><a href="/avocat.html">Contacts avocats</a></footer></body>')
+
+
+def _read(html: str) -> tuple[str | None, list[str]]:
+    raw = parse_licitor_detail_html(html, URL)
+    return raw["lawyer_name"], [contact["email"] for contact in raw.get("internal_contacts", [])]
+
+
+POSTAL = "2, rue des Notaires - 75001 Paris"
+
+
+@pytest.mark.parametrize(
+    "prose", ["S'adresser à l'avocat poursuivant pour toute question", "Travaux suivis par le maître d'ouvrage"]
+)
+@pytest.mark.parametrize("heading", ["Maître Jeanne Exemple, Avocat", "SELARL Exemple"])
+def test_a_sentence_of_the_listing_never_hides_the_block_of_the_lawyer(prose: str, heading: str) -> None:
+    html = _page(_trust(heading, POSTAL, email=LAWYER_EMAIL), before=f"<p>{prose}</p>")
+    assert _read(html) == (heading, [LAWYER_EMAIL])
+
+
+@pytest.mark.parametrize("name", ["SELARL Exemple", "Me Exemple", "Cabinet Exemple", "SCP Exemple - Fictif", "Maître Exemple"])
+def test_a_firm_without_the_word_avocat_is_recognised(name: str) -> None:
+    raw = parse_licitor_detail_html(_page(_trust(name, POSTAL, "Tél.: 01 00 00 00 01", email=LAWYER_EMAIL)), URL)
+    assert raw["lawyer_name"] == name
+    assert raw["lawyer_contact"] == f"{POSTAL} | Tél.: 01 00 00 00 01"
+    assert raw["internal_contacts"] == [{"email": LAWYER_EMAIL, "name": name, "role": "lawyer", "source_name": "licitor"}]
+
+
+def test_a_title_cut_by_a_tag_is_read_whole() -> None:
+    assert _read(_page(_trust("SELARL <b>Exemple</b>", POSTAL, email=LAWYER_EMAIL))) == ("SELARL Exemple", [LAWYER_EMAIL])
+
+
+@pytest.mark.parametrize("name", ["SELARL Exemple", "Maître Jeanne Exemple, Avocat"])
+def test_the_address_of_another_block_is_never_borrowed(name: str) -> None:
+    other = _trust("SELARL Fictive", POSTAL, email=CONFRERE_EMAIL)
+    assert _read(_page(_trust(name, POSTAL), other)) == (name, [])
+
+
+def test_the_address_follows_the_published_lawyer_when_a_firm_without_profession_comes_first() -> None:
+    first = _trust("SELARL Fictive", POSTAL, email=CONFRERE_EMAIL)
+    second = _trust("Maître Jeanne Exemple, Avocat", POSTAL, email=LAWYER_EMAIL)
+    assert _read(_page(first, second)) == ("Maître Jeanne Exemple, Avocat", [LAWYER_EMAIL])
+
+
+def test_a_block_that_only_mentions_the_published_lawyer_does_not_lend_its_address() -> None:
+    other = _trust("Maître Paul Fictif, Notaire", LAWYER_NAME, POSTAL, email=CONFRERE_EMAIL)
+    assert _read(_page(other, _trust(LAWYER_NAME, POSTAL, email=LAWYER_EMAIL))) == (LAWYER_NAME, [LAWYER_EMAIL])
+
+
+@pytest.mark.parametrize("site", ["www.exemple-avocats.test", "exemple-avocats.test"])
+def test_a_website_is_neither_a_name_nor_a_profession(site: str) -> None:
+    assert _read(_page(_trust("Régie Exemple", site, email=LAWYER_EMAIL))) == (None, [])
+    assert _read(_page(_trust("SELARL Exemple", site, email=LAWYER_EMAIL))) == ("SELARL Exemple", [LAWYER_EMAIL])
+
+
+@pytest.mark.parametrize("line", ["Commissaires de Justice associés", "Notaires", "Mandataire judiciaire"])
+def test_a_firm_of_another_profession_is_not_the_lawyer(line: str) -> None:
+    assert _read(_page(_trust("SELARL Exemple", line, POSTAL, email=LAWYER_EMAIL))) == (None, [])
+
+
+def test_the_counsel_of_another_party_named_on_a_second_line_never_reaches_the_registry() -> None:
+    html = _page(_trust("Maître Paul Exemple", "Avocat de la partie saisie", POSTAL, email=LAWYER_EMAIL))
+    assert _read(html)[1] == []
+
+
+@pytest.mark.parametrize("trusts", [(), (_trust("Régie Exemple", POSTAL, email=LAWYER_EMAIL),)])
+def test_the_footer_link_is_never_a_lawyer(trusts: tuple[str, ...]) -> None:
+    assert _read(_page(*trusts)) == (None, [])
+
+
+@pytest.mark.parametrize(
+    ("trusts", "outcome"),
+    [
+        ((), {"without_block"}),
+        ((_trust(LAWYER_NAME, POSTAL),), {"without_address"}),
+        ((_trust(LAWYER_NAME, POSTAL, "www.exemple-avocats.test"),), {"without_address", "website_only"}),
+        ((_trust(LAWYER_NAME, POSTAL), _trust("SELARL Fictive", email=CONFRERE_EMAIL)), {"without_address"}),
+        ((_trust(LAWYER_NAME, email="greffe@tj-exemple.justice.fr"),), {"refused"}),
+        ((_trust("Régie Exemple", POSTAL, email=LAWYER_EMAIL),), {"name_not_found"}),
+        ((_trust(LAWYER_NAME, "www.exemple-avocats.test", email=LAWYER_EMAIL),), {"kept"}),
+    ],
+)
+def test_each_page_has_one_contact_outcome(trusts: tuple[str, ...], outcome: set[str]) -> None:
+    counts: Counter[str] = Counter()
+    raw = parse_licitor_detail_html(_page(*trusts), URL, contact_counts=counts)
+    assert +counts == Counter({"read", *outcome})
+    assert "website_only" not in json.dumps(raw, default=str)
+
+
+def test_an_address_left_masked_by_the_switch_is_counted_apart(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LICITOR_DECODE_PROTECTED_EMAILS", "false")
+    counts: Counter[str] = Counter()
+    parse_licitor_detail_html(_page(_trust(LAWYER_NAME, email=LAWYER_EMAIL)), URL, contact_counts=counts)
+    assert +counts == Counter({"read", "not_decoded"})
 
 
 # --- Interrupteur de suspension : LICITOR_DECODE_PROTECTED_EMAILS -----------------------------------------
