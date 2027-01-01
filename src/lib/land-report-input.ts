@@ -1,5 +1,6 @@
 import { propertyPointPrecision } from "./building-position";
 import {
+  isPointMatch,
   listingCadastralReferences,
   type ListingCadastralText,
   type StructuredCadastralParcel,
@@ -17,8 +18,7 @@ export function soldParcelReferences(
   storedParcels: StructuredCadastralParcel[],
 ): LandParcelReference[] {
   const proven = storedParcels.filter(
-    (parcel) =>
-      validInsee(parcel.codeInsee) && !/point|geocod|centroid/i.test(parcel.matchKind ?? ""),
+    (parcel) => validInsee(parcel.codeInsee) && !isPointMatch(parcel.matchKind),
   );
   const references: LandParcelReference[] = listingCadastralReferences(sale).flatMap(
     ({ section, number, prefix }) =>

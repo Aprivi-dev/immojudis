@@ -140,16 +140,9 @@ export async function analyzeAtRadius(
     });
   }
 
-  // Une vente par parcelle évite qu'un immeuble ou programme très actif domine l'échantillon.
-  const latestByParcel = new Map<string, MarketEngineCandidate>();
-  for (const sale of candidates) {
-    const existing = latestByParcel.get(sale.parcelId);
-    if (!existing || sale.date > existing.date) latestByParcel.set(sale.parcelId, sale);
-  }
-
   return {
     source: "DVF Cerema",
-    candidates: [...latestByParcel.values()],
+    candidates: latestSaleByParcel(candidates),
     addressMutations,
     totalNearby,
     collectionComplete,
@@ -184,29 +177,9 @@ async function analyzeDataGouvDvfAtRadius(
     })
     .filter((candidate): candidate is MarketEngineCandidate => candidate != null)
     .filter((candidate) => candidate.distanceM <= radiusM);
-  const nearest = [...normalized].sort((a, b) => a.distanceM - b.distanceM)[0];
-  const subjectParcel = nearest?.distanceM <= 25 ? nearest.parcelId : null;
-  const addressMutations = normalized
-    .filter((candidate) => isProvenParcel(candidate.parcelId, provenIds))
-    .map((candidate) => ({
-      date: candidate.date,
-      totalPrice: candidate.totalPrice,
-      surface: primarySurfaceForStoredCandidate(segment, candidate),
-      pricePerM2: Math.round(candidate.pricePerM2),
-      type: candidate.propertyType,
-    }));
-  const latestByParcel = new Map<string, MarketEngineCandidate>();
-  for (const candidate of normalized) {
-    if (subjectParcel && candidate.parcelId === subjectParcel) continue;
-    const current = latestByParcel.get(candidate.parcelId);
-    if (!current || candidate.date > current.date)
-      latestByParcel.set(candidate.parcelId, candidate);
-  }
   return {
     source: "DVF data.gouv",
-    candidates: [...latestByParcel.values()],
-    addressMutations,
-    totalNearby: normalized.length,
+    ...comparablesAndHistory(normalized, segment, provenIds),
     collectionComplete: collection.complete,
     missingYears: collection.missingYears,
   };
@@ -289,29 +262,9 @@ async function analyzeStoredDvfAtRadius(
       return null;
     }
 
-    const nearest = [...normalized].sort((a, b) => a.distanceM - b.distanceM)[0];
-    const subjectParcel = nearest?.distanceM <= 25 ? nearest.parcelId : null;
-    const addressMutations = normalized
-      .filter((candidate) => isProvenParcel(candidate.parcelId, provenIds))
-      .map((candidate) => ({
-        date: candidate.date,
-        totalPrice: candidate.totalPrice,
-        surface: primarySurfaceForStoredCandidate(segment, candidate),
-        pricePerM2: Math.round(candidate.pricePerM2),
-        type: candidate.propertyType,
-      }));
-    const latestByParcel = new Map<string, MarketEngineCandidate>();
-    for (const candidate of normalized) {
-      if (subjectParcel && candidate.parcelId === subjectParcel) continue;
-      const current = latestByParcel.get(candidate.parcelId);
-      if (!current || candidate.date > current.date)
-        latestByParcel.set(candidate.parcelId, candidate);
-    }
     const value: RadiusAnalysis = {
       source: "DVF normalisé",
-      candidates: [...latestByParcel.values()],
-      addressMutations,
-      totalNearby: normalized.length,
+      ...comparablesAndHistory(normalized, segment, provenIds),
       collectionComplete: rows.length < STORED_DVF_LIMIT,
       missingYears: [],
     };
@@ -323,6 +276,42 @@ async function analyzeStoredDvfAtRadius(
     storedDvfCache.set(cacheKey, { expiresAt: Date.now() + 60_000, value: null });
     return null;
   }
+}
+
+/**
+ * Les ventes comparables (la dernière de chaque parcelle, sans la parcelle à moins de 25 m du point, sans
+ * doute celle du bien) et l'historique des parcelles vendues.
+ */
+function comparablesAndHistory(
+  sales: MarketEngineCandidate[],
+  segment: Exclude<MarketPropertySegment, "unsupported">,
+  provenIds: readonly string[],
+): Pick<RadiusAnalysis, "candidates" | "addressMutations" | "totalNearby"> {
+  const nearest = [...sales].sort((a, b) => a.distanceM - b.distanceM)[0];
+  const subjectParcel = nearest?.distanceM <= 25 ? nearest.parcelId : null;
+  return {
+    candidates: latestSaleByParcel(sales.filter((sale) => sale.parcelId !== subjectParcel)),
+    addressMutations: sales
+      .filter((sale) => isProvenParcel(sale.parcelId, provenIds))
+      .map((sale) => ({
+        date: sale.date,
+        totalPrice: sale.totalPrice,
+        surface: primarySurfaceForStoredCandidate(segment, sale),
+        pricePerM2: Math.round(sale.pricePerM2),
+        type: sale.propertyType,
+      })),
+    totalNearby: sales.length,
+  };
+}
+
+/** Une vente par parcelle évite qu'un immeuble ou programme très actif domine l'échantillon. */
+function latestSaleByParcel(sales: MarketEngineCandidate[]): MarketEngineCandidate[] {
+  const latest = new Map<string, MarketEngineCandidate>();
+  for (const sale of sales) {
+    const existing = latest.get(sale.parcelId);
+    if (!existing || sale.date > existing.date) latest.set(sale.parcelId, sale);
+  }
+  return [...latest.values()];
 }
 
 function storedDvfCandidate(

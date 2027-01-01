@@ -1,10 +1,10 @@
 import { flattenKeyValues } from "@/lib/analysis-text";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
+import { propertyPointPrecision } from "@/lib/building-position";
 import { cleanText } from "@/lib/clean-text";
 import { shownDocumentLabel } from "@/lib/document-file-name";
 import { counted } from "@/lib/format/counted";
 import { riskTexts } from "@/lib/sale-risk-texts";
-import { propertyPointPrecision } from "@/lib/building-position";
 import { shownSourceName } from "@/lib/source-field-text";
 import { STREET_TYPE_END, streetTypePattern } from "@/lib/street-types";
 
@@ -106,13 +106,15 @@ const NOT_A_SECTION = /^(?:au|de|du|en|et|la|le|no|ou|un|cd|rd|rn)$/i;
 /** Plus longue suite « n° 12 à 45 » lue comme une plage de parcelles. */
 const MAX_RANGE = 40;
 
+type ListedReference = { prefix: string | null; section: string; number: string };
+
 /** Les références qui continuent, dans la même liste, celle qui finit à `start`. */
 function referencesListedAfter(
   text: string,
   start: number,
-  first: { prefix: string | null; section: string; number: string },
-): { prefix: string | null; section: string; number: string }[] {
-  const listed: { prefix: string | null; section: string; number: string }[] = [];
+  first: ListedReference,
+): ListedReference[] {
+  const listed: ListedReference[] = [];
   let last = first;
   let position = start;
   while (true) {
@@ -176,7 +178,7 @@ export function buildCadastralAnalysis(
   // La parcelle sous le point géocodé ne compte que si ce point est à l'adresse du bien.
   const pointAtProperty = propertyPointPrecision(sale) != null;
   const normalizedParcels = normalizeStructuredParcels(
-    structuredParcels.filter((parcel) => pointAtProperty || !isPointIntersection(parcel.matchKind)),
+    structuredParcels.filter((parcel) => pointAtProperty || !isPointMatch(parcel.matchKind)),
   );
   const documents = collectCadastralDocuments(sale.documents_rich ?? []);
   const references = collectCadastralReferences(sale, normalizedParcels);
@@ -300,7 +302,7 @@ function referencesFromStructuredParcels(
       const number = normalizeParcelNumber(parcel.parcelNumber);
       const raw = [parcel.codeInsee, section, number].filter(Boolean).join(" ");
       if (!section && !number && !parcel.parcelId && !parcel.parcelKey) return null;
-      const pointIntersection = isPointIntersection(parcel.matchKind);
+      const pointIntersection = isPointMatch(parcel.matchKind);
       return {
         section,
         number,
@@ -674,8 +676,9 @@ function normalizeStructuredParcels(
     .slice(0, 8);
 }
 
-function isPointIntersection(matchKind: string | null): boolean {
-  return (matchKind ?? "").trim().toLowerCase() === "point_intersection";
+/** La parcelle a été trouvée sous un point, pas par sa référence : elle ne prouve pas celle du bien. */
+export function isPointMatch(matchKind: string | null): boolean {
+  return /point|geocod|centroid/i.test(matchKind ?? "");
 }
 
 function dedupeReferences(references: CadastralReference[]): CadastralReference[] {
