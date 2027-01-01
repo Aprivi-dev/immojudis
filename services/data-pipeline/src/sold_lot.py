@@ -70,12 +70,34 @@ _LOT_ORDINAL = re.compile(
 )
 
 
+# « lots 3 à 8 », « 3 à 5, 9 » ; pas « lots 1 et 2 à 14 heures », « à 12.500 € », « à 20,50 m² » ni « à 5 km » : une heure,
+# un prix, une mesure.
+_LOT_RANGE = re.compile(r"(\d+)\s*a\s*(\d+)\b(?!\s*(?:\d|eur|m2|metres|km?\b|h\b|heures?|min\b|minutes?|%)|[.,]\d)")
+_LONGEST_LOT_RANGE = 30
+
+
+def _fold_prices(text: str) -> str:
+    """The folded text, which would otherwise lose « € »."""
+    return fold(text.replace("€", " euros "))
+
+
 def lot_numbers_named(text: str) -> set[int]:
-    """Lot numbers a quote names: « lot 2 », « lot n° 2 », « lots 1 et 2 », « 2ème lot », « second lot »."""
-    folded = fold(text)
-    numbers = {int(value) for match in _LOT_NUMBERS.finditer(folded) for value in re.findall(r"\d+", match["numbers"])}
-    for match in _LOT_ORDINAL.finditer(folded):
-        numbers.add(int(match["digits"]) if match["digits"] else _LOT_ORDINAL_WORDS[match["word"]])
+    """Lot numbers a quote names: « lot 2 », « lot n° 2 », « lots 1 et 2 », « lots 3 à 8 », « 2ème lot », « second lot »."""
+    folded = _fold_prices(text)
+    return set().union(
+        *(_numbers(match) for pattern in (_LOT_NUMBERS, _LOT_ORDINAL) for match in pattern.finditer(folded))
+    )
+
+
+def _numbers(match: re.Match[str]) -> set[int]:
+    if match.re is _LOT_ORDINAL:
+        return {int(match["digits"]) if match["digits"] else _LOT_ORDINAL_WORDS[match["word"]]}
+    numbers = {int(value) for value in re.findall(r"\d+", match["numbers"])}
+    if match.group().startswith("lots"):
+        for bounds in _LOT_RANGE.finditer(match.string, match.start("numbers")):
+            first, last = int(bounds[1]), int(bounds[2])
+            if bounds.end() <= match.end() and last - first < _LONGEST_LOT_RANGE:
+                numbers.update(range(first, last + 1))
     return numbers
 
 
@@ -87,18 +109,17 @@ CO_OWNERSHIP_LOT_WINDOW_CHARS = 30
 
 def sale_lot_numbers_named(text: str) -> set[int]:
     """Like :func:`lot_numbers_named`, without the numbers that a nearby word marks as co-ownership lots."""
-    folded = fold(text)
+    folded = _fold_prices(text)
     return _numbers_of_the_sale(_LOT_NUMBERS, folded) | _numbers_of_the_sale(_LOT_ORDINAL, folded)
 
 
 def sale_lot_ordinals_named(text: str) -> set[int]:
     """The lots named by their rank in the sale: « premier lot », « 2ème lot ». A co-ownership lot has a number, no rank."""
-    return _numbers_of_the_sale(_LOT_ORDINAL, fold(text))
+    return _numbers_of_the_sale(_LOT_ORDINAL, _fold_prices(text))
 
 
 def _numbers_of_the_sale(pattern: re.Pattern[str], folded: str) -> set[int]:
-    matches = [match for match in pattern.finditer(folded) if not _is_co_ownership_lot(match)]
-    return set().union(*(lot_numbers_named(match.group()) for match in matches))
+    return set().union(*(_numbers(match) for match in pattern.finditer(folded) if not _is_co_ownership_lot(match)))
 
 
 # Read in the original case and only before a punctuation mark or the end of a line: « lot a usage », « LOT A VENDRE » and

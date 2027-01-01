@@ -41,6 +41,11 @@ NULLABLE_TEXT_FIELDS = (
 )
 
 
+# Statuts d'une vente annoncée qui n'a pas eu lieu et que rien n'interrompt : elle peut passer à « past », et deux de ses
+# fiches se réunir. Même liste en base (``mark_elapsed_auction_sales``).
+OPEN_STATUSES = ("active", "upcoming", "unknown")
+
+
 class AuctionSale(BaseModel):
     model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
 

@@ -82,16 +82,22 @@ const NEIGHBOUR_RENTAL = globalPattern(
   String.raw`\bvoisine?s?(?:\s+(?!(?:d[eu]s?|d|et)\s)\S+){0,4}?\s+(?:(?:fait|font)\s+l\s+objet\s+d\s+un\s+)?${LET}|` +
     leaseOn(String.raw`(?:\w+\s+)?voisine?s?`),
 );
-/** « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement. */
+const DWELLING = String.raw`(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)`;
+/** « loué avec l'appartement » : le logement vendu, pas celui du voisin, du dessus ou d'un tiers. */
+const WITH_SOLD_DWELLING = String.raw`\s+avec\s+(?:(?:le|la|les|l|son)\s+)?${DWELLING}\b(?!\s+(?:voisin|mitoyen|du\s+(?:voisin|gardien|dessus|dessous)|d\s+(?:un\s+tiers|a\s+cote)))`;
+/**
+ * « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement, comme « loué avec
+ * l'appartement ».
+ */
+const LET_WITH_DWELLING = String.raw`(?!louee?s?${WITH_SOLD_DWELLING})`;
 const rentalOf = (things: string) =>
   globalPattern(
-    String.raw`(?<!\b(?:et|avec|que)\s)\b(?:le|la|les)\s+(?:${things})(?:\s+(?!(?:et|ou)\b)\w+){0,2}?\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?(?:l\s+objet\s+d\s+un\s+)?${LET}|` +
+    String.raw`(?<!\b(?:et|avec|que)\s)\b(?:le|la|les)\s+(?:${things})(?:\s+(?!(?:et|ou)\b)\w+){0,2}?\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?${LET_WITH_DWELLING}(?:l\s+objet\s+d\s+un\s+)?${LET}|` +
       leaseOn(`(?:${things})`),
   );
 const ACCESSORY_RENTAL = rentalOf(ANNEX_OR_EQUIPMENT);
 /** Sans bien principal dans le texte, l'annexe est le bien vendu. */
 const EQUIPMENT_RENTAL = rentalOf(EQUIPMENT);
-const DWELLING = String.raw`(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)`;
 /** Ce qu'une annexe accompagne. « Garage dans un immeuble », « au sous-sol de l'immeuble » ne font que situer. */
 const MAIN_PREMISES = String.raw`(?:${DWELLING}|local|locaux|terrains?|parcelles?|bureaux|boutiques?|magasins?|hangars?|entrepots?|(?<!\b(?:dans\s+(?:une?|le|la|l)|de\s+l)\s)(?:immeubles?|batiments?))`;
 const MAIN_PREMISES_NAMED = new RegExp(
@@ -122,6 +128,11 @@ const ENDED_LEASE = globalPattern(
 /** « ancien bail …, moyennant un loyer de … » : le loyer est celui de l'ancien bail. */
 const NO_LEASE_YET_OR_ANY_MORE = globalPattern(
   String.raw`\b(?:anciens?|precedents?|(?:projets?|promesses?)\s+(?:de|d\s+un))\s+${ANY_LEASE}\b(?:(?:(?!\b(?:loue|bail|baux))${IN_SENTENCE}){0,100}?\bloyers?\b(?:\s+(?!\d)\w+){0,2})?|\b(?:anciennement|precedemment|auparavant|autrefois|jadis)\s+louee?s?\b`,
+);
+const NEW_LEASE = String.raw`\bnouveau\s+bail\s+a\s+ete\s+(?:consenti|conclu|signe)\b`;
+/** Loué malgré la fin d'un bail : « toujours loué malgré un bail résilié », « … et un nouveau bail a été consenti ». */
+const LET_AFTER_THE_END = new RegExp(
+  String.raw`(?<!\betai(?:t|ent)\s)\b(?:toujours|encore)\s+loue|\blouee?s?\s[^.,;:]{0,100}?\bmalgre\b|${NEW_LEASE}`,
 );
 /** Ce qui désigne le bail fini, entre « bail » et son verbe : rien (« ce bail »), « commercial », « du 3 mai 2019 ». */
 const LEASE_NAME = new RegExp(
@@ -208,6 +219,12 @@ const FREE_LATER =
   /^[^,;]*\b(?:jusqu|une\s+fois|des\s+qu|sous\s+reserve|en\s+apparence|a\s+(?:compter|partir)\s+d|au\s+\d+(?:er)?\s+(?:janv|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec))/;
 /** « libre après libération » : à venir, sauf si l'événement est accompli (« après l'expulsion réalisée »). */
 const FREE_AFTER = /^[^,;]*?(?<!\bd\s)\bapres\b([^,;]*)/;
+/**
+ * « après l'expulsion prévue en 2023 » : l'année passée ne prouve pas que l'événement a eu lieu. « Menée comme
+ * prévu », « en 2022 avec travaux prévus » ne disent pas l'événement prévu.
+ */
+const PLANNED =
+  /^(?:(?!\b(?:comme|avec|(?:19|20)\d\d)\b).)*\b(?:prevue?s?|programmee?s?|envisagee?s?)\b/;
 const DONE = /\b(?:realisee?s?|effectuee?s?|intervenue?s?|deces)\b/;
 /** « libre de toute occupation : non ». */
 const FREE_DENIED = /^\s*:\s*(?:non|faux|0)\b/;
@@ -215,6 +232,7 @@ const FREE_DENIED = /^\s*:\s*(?:non|faux|0)\b/;
 const FREE_EXCEPT =
   /^[^;]*\b(?:sauf|hormis|excepte|a\s+l\s+exception)\b[^;]*\b(?:occupee?s?|louee?s?)\b/;
 const ACCESSORY = new RegExp(String.raw`\b(?:${ANNEX_OR_EQUIPMENT})\b`);
+const LET_WITH_IT = new RegExp(`^${WITH_SOLD_DWELLING}`);
 
 // --- Loué, occupé ---
 
@@ -254,6 +272,14 @@ const LEASE_HOLDER = [
   ),
 ];
 const OTHER_PREMISES = new RegExp(String.raw`\b(?:voisin\w*|mitoyen\w*|${ANNEX_OR_EQUIPMENT})\b`);
+/** Un bail repris après un autre : il contredit aussi un bien dit libre. */
+const NEW_LEASES = [globalPattern(NEW_LEASE)];
+/** Le preneur du dernier bail est parti ; « l'ancien locataire a quitté les lieux » ne dit rien du nouveau. */
+const HOLDER_LEFT = [
+  globalPattern(
+    String.raw`(?<!\bpremiere?s?\s)\b(?:locataires?|preneurs?|occupants?|ils?|elles?)\s+(?:a|ont)\s+(?:quitte|libere)\s+(?:les\s+lieux|le\s+(?:bien|logement)|la\s+maison|l\s+appartement)\b`,
+  ),
+];
 /** Le preneur est parti ou s'en va : le bail à son profit ne suffit plus. */
 const HOLDER_LEAVING = /\b(?:conge|(?:a|ont)\s+(?:quitte|libere))\b/;
 
@@ -601,6 +627,7 @@ const withoutFree = (clause: string): Clause => ({
 function isAfterEventToCome(after: string): boolean {
   const event = FREE_AFTER.exec(after)?.[1];
   if (event === undefined || DONE.test(event)) return false;
+  if (PLANNED.test(event)) return true;
   const year = /\ben\s+((?:19|20)\d\d)\b/.exec(event)?.[1];
   return !year || Number(year) >= new Date().getFullYear();
 }
@@ -683,7 +710,9 @@ const SAME_AS_FREE = /#[^,]*,\s+(?:actuellement|encore|toujours)\s+$/;
 const NEW_SUBJECT = /(?:^|[\s,])(?<!\b(?:de|a|par|sur|dans)\s)(?:le|la|les|l|une?|des)\s/;
 /** Rubrique d'un tableau qui parle du bien : « Occupation : occupé », « Lot 1 : loué ». */
 const OWN_LABEL = /(?:^|\s)(?:occupation|situation|etat|statut|lot|disponibilite)\b[^:]*:\s*$/;
-const NUMBERED_LOT = /\blot\s+(?:n\s*°?\s*)?\d/;
+/** « lot 3 », « lot n° 3 », « lot numéro 3 ». */
+const LOT_NUMBER = String.raw`\blot\s+(?:n(?:umero)?\s*°?\s*)?\d+`;
+const NUMBERED_LOT = new RegExp(LOT_NUMBER);
 
 const isOtherProperty = (before: string, after: string): boolean =>
   OTHER_PROPERTY.test(before) || OTHER_PROPERTY.test(after.slice(0, 40));
@@ -696,6 +725,7 @@ const isOtherProperty = (before: string, after: string): boolean =>
 function isAboutSale(before: string, after: string, listed: boolean, freeText: string): boolean {
   if (isOtherProperty(before, after)) return false;
   if (!before.trim() || OWN_LABEL.test(before) || SAME_AS_FREE.test(before)) return true;
+  if (ACCESSORY.test(before) && LET_WITH_IT.test(after)) return true;
   const subject = [...before.matchAll(SUBJECT)].at(-1);
   if (!subject) return false;
   const between = before.slice(subject.index + subject[0].length);
@@ -715,7 +745,7 @@ function isAboutSale(before: string, after: string, listed: boolean, freeText: s
 const SHOP_IN_USE = globalPattern(
   String.raw`(?<!\bancien(?:ne)?s?\s)\b(?:commerces?|boutiques?|magasins?|local\s+commercial|locaux\s+commerciaux)` +
     String.raw`(?:\s+(?:au|en|du)\s+(?:rez[\s-]de[\s-]chaussee|rdc)|\s+(?:de|d\s+environ)\s+\d[\d.,]*\s*m\S*)*[\s,(]+` +
-    String.raw`(?:(?:est|sont|(?<reported>serai(?:t|ent)))\s+)?${NOW}?(?:(?<rented>louee?s?)|occupee?s?)\b` +
+    String.raw`(?:(?:est|sont|(?<reported>serai(?:t|ent)))\s+)?${NOW}?(?:(?<rented>louee?s?|exploitee?s?\s+par\s+(?:une?|le|la|des)\s+locataires?)|occupee?s?)\b` +
     String.raw`(?!\s+(?:les?|la|l|une?)\s|\s*[,(]\s*(?:lot\s+)?(?:non\s+(?:comprise?s?|vendue?s?)|hors\s+vente)\b|\s+par\s+(?:des|du)\s+(?:gravats|meubles|encombrants|mobilier|materiel)|` +
     String.raw`(?:(?!\bet\b)[^,;]){0,60}?\b(?:precedemment|auparavant|autrefois|jadis|a\s+proximite|dans\s+la\s+rue|hors\s+vente|(?:pas|non)\s+comprise?s?\s+(?:dans|a)|partie\s+de\s+la\s+vente)\b)`,
 );
@@ -740,7 +770,7 @@ const IN_SHARED_BUILDING =
 const SEVERAL_FREE = new RegExp(
   String.raw`\b(?:(?:logement|appartement|studio)s|(?<!\b(?:dans\s+(?:une?|le|la|l)|de\s+l)\s)immeubles?)\s(?:[^,;:]{0,40}?\s)?(?:libre|vide|vacante?|inoccupee?)s?\b`,
 );
-const LOT_LABEL = /\blot\s+(?:n\s*°?\s*)?\d+\s*:\s*(?:(?:une?|le|la)\s+)?$/;
+const LOT_LABEL = new RegExp(String.raw`${LOT_NUMBER}\s*:\s*(?:(?:une?|le|la)\s+)?$`);
 
 /**
  * L'état du commerce loué ou occupé de la phrase, s'il est vendu avec le bien que `freeText` dit libre : énuméré avec
@@ -844,16 +874,17 @@ function mentionsOccupation(sentence: string): boolean {
  * bail, dans la phrase ou dans une phrase suivante (« Bail au profit d'un tiers. Ce bail a été résilié. »).
  */
 function rentalEnds(
-  sentences: { sentence: string; ended: EndedLease | null; clauses: Clause[] }[],
+  sentences: { sentence: string; current: string; ended: EndedLease | null; clauses: Clause[] }[],
 ): number[] {
   const endedLater: EndedLease[] = [];
   return [...sentences]
     .reverse()
-    .map(({ sentence, ended, clauses }) => {
+    .map(({ sentence, current, ended, clauses }) => {
       const over = endedLater.some((lease) => isLeaseOf(lease, sentence, lease.before));
       if (ended) endedLater.push(ended);
       if (over) return 0;
-      if (!ended) return clauses.length;
+      if (!ended || (LET_AFTER_THE_END.test(current) && !OTHER_PREMISES.test(ended.name)))
+        return clauses.length;
       const end = Math.max(
         clauses.findIndex(({ rest }) => rest.includes(ENDED_MARK)),
         0,
@@ -863,6 +894,9 @@ function rentalEnds(
     })
     .reverse();
 }
+
+const leavesTheProperty = (before: string, after: string): boolean =>
+  !UNSURE.test(before) && !NOT_THIS_PRESENCE.test(after);
 
 const isPresence = (before: string, after: string): boolean =>
   !NOT_OCCUPANT.test(before) && !NOT_THIS_PRESENCE.test(after) && !isRule(before, after);
@@ -885,6 +919,7 @@ export function readOccupancy(value: string): OccupancyReading {
       list,
       doubt: SENTENCE_DOUBT.test(sentence),
       sentence,
+      current,
       ended,
       clauses: clausesOf(current),
       freeText: "",
@@ -913,6 +948,9 @@ export function readOccupancy(value: string): OccupancyReading {
   let evictionSignal = false;
   let reported = !isFree && sentences.some(({ mentioned }) => mentioned);
   const rentalEnd = rentalEnds(sentences);
+  const lastDeparture = sentences
+    .map(({ clauses }) => clauses.some(({ rest }) => states(rest, HOLDER_LEFT, leavesTheProperty)))
+    .lastIndexOf(true);
   for (const [position, { list, doubt, clauses }] of sentences.entries()) {
     clauses.forEach(({ notFree, freeDenied, rest }, index) => {
       if (freeDenied) reported = true;
@@ -936,16 +974,18 @@ export function readOccupancy(value: string): OccupancyReading {
         return false;
       };
 
+      const ofTheProperty = (before: string, after: string) =>
+        !OTHER_PREMISES.test(before) && !OTHER_PREMISES.test(after);
       const rental =
         states(rest, rentedPatterns, constates) ||
+        (index < rentalEnd[position] &&
+          position >= lastDeparture &&
+          states(rest, NEW_LEASES, ofTheProperty)) ||
         (readsHolder &&
           states(
             rest,
             LEASE_HOLDER,
-            (before, after) =>
-              !OTHER_PREMISES.test(before) &&
-              !OTHER_PREMISES.test(after) &&
-              constates(before, after),
+            (before, after) => ofTheProperty(before, after) && constates(before, after),
           ));
       const leased = rental && index < rentalEnd[position];
       if (rental && !leased) reported = true;

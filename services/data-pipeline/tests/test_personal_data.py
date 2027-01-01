@@ -248,7 +248,8 @@ def test_fact_chunk_keys_do_not_depend_on_personal_names() -> None:
 # Linéarité plutôt qu'un plafond absolu : un temps fixe (0,2 s) dépend de la machine et de sa charge, alors qu'un
 # filtre quadratique se voit au rapport entre deux tailles. Chaque texte est construit pour une taille ``n`` ;
 # doubler ``n`` ne doit pas faire plus que tripler le temps (2 = linéaire, 4 = quadratique), à la meilleure de
-# trois mesures pour chaque taille.
+# plusieurs mesures pour chaque taille. Les deux tailles sont mesurées tour à tour : un ralentissement de la machine
+# qui dure touche les deux, et non la seule plus grande.
 _LINEARITY_MAX_RATIO = 3.0
 _LINEARITY_MEASURES = 7
 _LINEARITY_TIMER_FLOOR_SECONDS = 0.002
@@ -294,37 +295,35 @@ _LONG_WHITESPACE_TEXTS = {
 _LINEARITY_BASE_SIZE = 200
 
 
-def _best_time(text: str) -> float:
-    best = float("inf")
+def _best_times(*texts: str) -> list[float]:
+    best = [float("inf")] * len(texts)
     for _ in range(_LINEARITY_MEASURES):
-        gc.collect()  # une collecte déclenchée en cours de mesure la fausserait
-        started = time.process_time()  # temps CPU : insensible à la charge de la machine et aux horloges décalées
-        redact_personal_text(text)
-        best = min(best, time.process_time() - started)
-    return max(best, _LINEARITY_TIMER_FLOOR_SECONDS)
+        for index, text in enumerate(texts):
+            gc.collect()  # une collecte déclenchée en cours de mesure la fausserait
+            started = time.process_time()  # temps CPU : les autres programmes n'y comptent pas, leur gêne si
+            redact_personal_text(text)
+            best[index] = min(best[index], time.process_time() - started)
+    return [max(seconds, _LINEARITY_TIMER_FLOOR_SECONDS) for seconds in best]
 
 
 @pytest.mark.parametrize("name", list(_LONG_WHITESPACE_TEXTS))
 def test_redaction_time_is_linear_on_long_whitespace(name: str) -> None:
     build = _LONG_WHITESPACE_TEXTS[name]
 
-    single = _best_time(build(_LINEARITY_BASE_SIZE))
-    double = _best_time(build(2 * _LINEARITY_BASE_SIZE))
+    single, double = _best_times(build(_LINEARITY_BASE_SIZE), build(2 * _LINEARITY_BASE_SIZE))
 
     assert double <= _LINEARITY_MAX_RATIO * single, f"{name}: {single:.4f}s then {double:.4f}s for twice the size"
 
 
-def test_the_linearity_check_catches_a_superlinear_filter(monkeypatch) -> None:
-    """Le contrôle lui-même : un traitement bien plus que linéaire dépasse le rapport de 3 entre n et 2n."""
+def test_the_linearity_check_catches_a_quadratic_filter(monkeypatch) -> None:
+    """Le contrôle lui-même : un traitement quadratique dépasse le rapport de 3 entre n et 2n."""
 
-    def superlinear(text: str) -> str:
-        size = len(text) // 200
-        return str(sum(1 for _ in range(size**3)))
+    def quadratic(text: str) -> str:
+        return str(sum(1 for _ in range((len(text) // 20) ** 2)))
 
-    monkeypatch.setattr(sys.modules[__name__], "redact_personal_text", superlinear)
+    monkeypatch.setattr(sys.modules[__name__], "redact_personal_text", quadratic)
 
-    single = _best_time(" " * 20_000)
-    double = _best_time(" " * 40_000)
+    single, double = _best_times(" " * 20_000, " " * 40_000)
 
     assert double > _LINEARITY_MAX_RATIO * single
 

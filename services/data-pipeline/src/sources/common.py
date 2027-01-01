@@ -589,6 +589,7 @@ class PoliteHttpClient:
         self._requests_succeeded = 0
         self._requests_failed = 0
         self._visited_urls: list[str] = []
+        self._redirected_to_hosts: set[str] = set()
         self._retry_not_before: str | None = None
         self._access_denials = 0
         self._robots_by_origin: dict[tuple[str, str, int], RobotsRules] = {}
@@ -1010,6 +1011,8 @@ class PoliteHttpClient:
                     ensure_source_task_deadline("finishing source response")
                     self._requests_succeeded += 1
                     self._visited_urls.append(current_url)
+                    if redirect_count:
+                        self._redirected_to_hosts.add(urlparse(current_url).hostname or "")
                     return response
                 if redirect_count >= MAX_SAFE_REDIRECTS:
                     raise RuntimeError(f"too many redirects while fetching {url}")
@@ -1088,6 +1091,8 @@ class PoliteHttpClient:
             "requests_succeeded": self._requests_succeeded,
             "requests_failed": self._requests_failed,
             "unique_urls_visited": len(set(self._visited_urls)),
+            # Where followed redirects ended; the host only.
+            "redirected_to_hosts": sorted(self._redirected_to_hosts),
             "retry_not_before": self._retry_not_before,
             "access_denials": self._access_denials,
             # State of the source's own robots.txt: verified, reused_copy (with its age), unavailable or refused.
