@@ -34,7 +34,7 @@ export const AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION = "2026-11-23.2";
  * Version minimale de la politique de confidentialité pour écrire automatiquement à un autre destinataire qu'un
  * avocat : la première qui décrit ces envois.
  */
-const AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION = "2027-01-02.1";
+const AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION = "2027-01-01.2";
 
 /**
  * Décision du propriétaire du 23/11/2026 : 15 envois manuels, compensés par le plafond de 5 envois par jour en

@@ -247,8 +247,8 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2027-01-02.1 (envoi automatique à d'autres destinataires que l'avocat) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-02.1");
+  it("la politique de confidentialité est en version 2027-01-01.2 (envoi automatique à d'autres destinataires que l'avocat) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-01.2");
     expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
@@ -1452,7 +1452,7 @@ describe("politique de confidentialité", () => {
     );
   });
 
-  it("décrit l'envoi automatique : destinataires, origines de l'adresse, messageries grand public, greffes (2027-01-02.1)", () => {
+  it("décrit l'envoi automatique : destinataires, origines de l'adresse, messageries grand public, greffes (2027-01-01.2)", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
       `Envoi automatique. Depuis le ${PRIVACY_AUTOPILOT_EFFECTIVE_DATE}, une partie de nos demandes est envoyée automatiquement par un outil d’Immojudis, sans relecture humaine avant l’envoi. D’abord réservé à l’avocat poursuivant, cet envoi peut aussi, depuis le ${PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE}, être adressé au notaire, au service de l’État, au commissaire de justice, au gestionnaire ou à l’organisateur de la vente et, lorsqu’aucun professionnel n’est connu pour une vente judiciaire, au greffe du tribunal. Si l’annonce ne donne aucune autre adresse, il peut aussi être adressé à la personne qu’elle nomme pour suivre la vente, par exemple un négociateur. Il est ouvert progressivement, par type de destinataire. L’adresse utilisée figure dans l’annonce publique de la vente, y compris une adresse masquée sur Licitor ou Avoventes, ou vient de la recherche d’une adresse manquante (voir plus haut) ou, pour un greffe, de notre référentiel des tribunaux. Une adresse de messagerie grand public (par exemple Gmail, Orange ou Free) n’est utilisée que si la rubrique de contact de l’annonce donne le nom et la profession d’un avocat, d’un notaire ou d’un commissaire de justice. Ne reçoivent jamais de message automatique : un contact dont le rôle n’est pas établi et une adresse saisie par l’équipe.`,
