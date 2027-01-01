@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -42,17 +44,22 @@ import { autopilotBudgetDecision, autopilotPhase } from "@/lib/information-agent
 import {
   evaluateAutopilotSilence,
   lastOnDemandAutopilotRunAt,
+  loadAutopilotSettings,
   loadAutopilotStats,
   loadLastAutopilotRunAt,
   sanitizeAutopilotEventDetails,
   scheduledWouldSendSince,
 } from "@/lib/information-agent/autopilot-settings";
 
+import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
+
 // Adresses fictives : sous-domaine inexistant de `notaires.fr`, `example.test`.
 const NOW = new Date("2026-11-03T09:30:00Z"); // mardi 10 h 30 à Paris
 const at = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 const row = (overrides: Record<string, unknown>) => ({
   recipient_email: "etude@exemple-fictif.notaires.fr",
+  recipient_kind: "source_contact",
+  question_audience: "notary",
   approved_at: at(1),
   status: "sent",
   send_outcome: null,
@@ -72,6 +79,28 @@ beforeEach(() => {
   mocks.error = null;
   mocks.settingsRow = null;
   mocks.calls.length = 0;
+});
+
+describe("types de destinataires ouverts", () => {
+  it("avocat seul sans réglage lisible (ligne ou colonne absente) ; une valeur inconnue est ignorée", async () => {
+    expect((await loadAutopilotSettings()).recipientTypes).toEqual(["lawyer"]);
+    mocks.settingsRow = { mode: "live" };
+    expect((await loadAutopilotSettings()).recipientTypes).toEqual(["lawyer"]);
+    mocks.settingsRow = { mode: "live", autopilot_recipient_types: ["notary", "lawyer", "seller"] };
+    expect((await loadAutopilotSettings()).recipientTypes).toEqual(["lawyer", "notary"]);
+  });
+
+  it("mêmes valeurs que la contrainte de la base", () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        "supabase/migrations/20270105002500_information_agent_autopilot_recipient_types.sql",
+      ),
+      "utf8",
+    );
+    const list = INFORMATION_AGENT_QUESTION_AUDIENCES.map((type) => `'${type}'`).join(", ");
+    expect(sql).toContain(`autopilot_recipient_types <@ array[${list}]`);
+  });
 });
 
 describe("compteurs du pilote : envois par structure sur un domaine partagé", () => {
@@ -101,6 +130,8 @@ describe("compteurs du pilote : envois par structure sur un domaine partagé", (
       "mailbox|autre.boite@exemple-fictif.notaires.fr": 1,
       "office|75012": 1,
     });
+    // Par type : tous les envois du jour, domaine propre compris.
+    expect(stats.todayByRecipientType).toEqual({ notary: 4 });
     expect(stats.sharedStructureCountsComplete).toBe(true);
     // Lecture seule : une table, aucune écriture, et jamais tout `metadata`.
     expect(mocks.calls.map((call) => call.method)).toEqual([
@@ -130,12 +161,14 @@ describe("compteurs du pilote : envois par structure sur un domaine partagé", (
     expect(stats).toMatchObject({
       todayBySharedStructure: {},
       weekBySharedStructure: {},
+      todayByRecipientType: {},
       sharedStructureCountsComplete: false,
     });
     expect(
       autopilotBudgetDecision({
         stats: { ...stats, todayByDomain: {} },
         caps: { dayCap: 40, hourCap: 12, phase: autopilotPhase(null, [], NOW) },
+        recipientType: "lawyer",
         domain: "exemple-fictif.notaires.fr",
         structure: { key: "office|75012", sharedDomain: "notaires.fr" },
         court: null,

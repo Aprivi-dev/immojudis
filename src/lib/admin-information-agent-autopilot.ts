@@ -3,6 +3,8 @@ import { PublicApiError, RateLimitError } from "@/lib/api-errors";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
+  autopilotRecipientTypeGaps,
+  autopilotRecipientTypesReadiness,
   currentPrivacyVersion,
   evaluateAutopilotReadiness,
   isActiveAdmin,
@@ -24,11 +26,17 @@ import {
   AUTOPILOT_ON_DEMAND_COOLDOWN_MS,
 } from "@/lib/information-agent/autopilot-rules";
 import {
+  AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT,
+  AUTOPILOT_RECIPIENT_TYPE_LABELS,
   buildAutopilotView,
   countsByCode,
   type AutopilotPreparedDraft,
   type AutopilotView,
 } from "@/lib/information-agent/autopilot-view";
+import {
+  INFORMATION_AGENT_QUESTION_AUDIENCES,
+  type InformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
 import { loadRoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { adminInformationAgentRpcFailure } from "@/lib/admin-information-agent-rpc-failure";
@@ -69,6 +77,15 @@ export const adminAutopilotActionSchema = z.discriminatedUnion("action", [
       .object({
         capTotalOverride: z.number().int().min(1).max(60).nullable().optional(),
         allowLicitorDecoded: z.boolean().optional(),
+        // Un type à la fois, appliqué à la liste relue en base : un type que le pilote vient de retirer n'est pas
+        // rouvert par un écran resté ouvert. Les avocats restent toujours ouverts.
+        recipientType: z
+          .object({
+            type: z.enum(INFORMATION_AGENT_QUESTION_AUDIENCES).exclude(["lawyer"]),
+            open: z.boolean(),
+          })
+          .strict()
+          .optional(),
         // Article 14 (J9, 14/11/2026) : la règle ne se désactive plus ; seul « vrai » est admis, pour rétablir une
         // valeur fausse antérieure à la contrainte de la base. Délai de 1 à 90 jours (décision du 14/11/2026).
         art14RuleEnabled: z.literal(true).optional(),
@@ -191,6 +208,7 @@ async function actingAdminState(userId: string | null): Promise<boolean | null> 
 async function readiness(now: Date, env: Readonly<Record<string, string | undefined>>) {
   const [settings, stats] = await Promise.all([loadAutopilotSettings(), loadAutopilotStats(now)]);
   const roundtripProof = await loadRoundtripProof(now);
+  const publishedTemplate = await loadPublishedTemplateFingerprint();
   const report = evaluateAutopilotReadiness({
     settings,
     stats,
@@ -200,9 +218,28 @@ async function readiness(now: Date, env: Readonly<Record<string, string | undefi
     actingAdminIsAdmin: await actingAdminState(settings.actingAdminId),
     privacyVersion: currentPrivacyVersion(),
     verifiedResendDomains: await loadVerifiedResendDomains(env.RESEND_API_KEY?.trim()),
-    publishedTemplate: await loadPublishedTemplateFingerprint(),
+    publishedTemplate,
   });
-  return { settings, stats, report, roundtripProof };
+  const recipientTypes = autopilotRecipientTypesReadiness(publishedTemplate, env);
+  return { settings, stats, report, recipientTypes, roundtripProof };
+}
+
+/** Types ouverts après ce changement. Un type ne s'ouvre que si toutes ses conditions sont réunies. */
+async function recipientTypesAfter(
+  { type, open }: { type: InformationAgentQuestionAudience; open: boolean },
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<InformationAgentQuestionAudience[]> {
+  const gaps = open ? autopilotRecipientTypeGaps(type, env) : [];
+  if (gaps.length) {
+    const missing = gaps.map((gap) => AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT[gap]).join(" ; ");
+    throw new PublicApiError(
+      `${AUTOPILOT_RECIPIENT_TYPE_LABELS[type]} : ouverture refusée, il manque : ${missing}.`,
+      409,
+    );
+  }
+  const { recipientTypes } = await loadAutopilotSettings();
+  const others = recipientTypes.filter((current) => current !== type);
+  return open ? [...others, type] : others;
 }
 
 /**
@@ -241,7 +278,7 @@ export async function getAdminAutopilotView(
   }: { env?: Readonly<Record<string, string | undefined>>; now?: Date } = {},
 ): Promise<AutopilotView> {
   await assertAdminAuth(authToken);
-  const [{ settings, stats, report, roundtripProof }, events, lastRunAt, prepared] =
+  const [{ settings, stats, report, recipientTypes, roundtripProof }, events, lastRunAt, prepared] =
     await Promise.all([
       readiness(now, env),
       loadRecentAutopilotEvents(20),
@@ -252,6 +289,7 @@ export async function getAdminAutopilotView(
     settings,
     stats,
     readiness: report,
+    recipientTypes,
     env,
     now,
     events,
@@ -309,6 +347,7 @@ export async function runAdminAutopilotAction({
     const {
       capTotalOverride,
       allowLicitorDecoded,
+      recipientType,
       art14RuleEnabled,
       art14MaxAgeDays,
       actingAdminId,
@@ -316,6 +355,9 @@ export async function runAdminAutopilotAction({
     const changes = {
       ...(capTotalOverride !== undefined ? { cap_total_override: capTotalOverride } : {}),
       ...(allowLicitorDecoded !== undefined ? { allow_licitor_decoded: allowLicitorDecoded } : {}),
+      ...(recipientType !== undefined
+        ? { autopilot_recipient_types: await recipientTypesAfter(recipientType, env) }
+        : {}),
       ...(art14RuleEnabled !== undefined ? { art14_rule_enabled: art14RuleEnabled } : {}),
       ...(art14MaxAgeDays !== undefined ? { art14_max_age_days: art14MaxAgeDays } : {}),
       ...(actingAdminId !== undefined ? { acting_admin_id: actingAdminId } : {}),

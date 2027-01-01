@@ -23,10 +23,12 @@ import {
   type InformationAgentOrganizerType,
 } from "@/lib/information-agent/listing-contacts";
 
-const INFORMATION_AGENT_QUESTION_AUDIENCES = [
+export const INFORMATION_AGENT_QUESTION_AUDIENCES = [
   "lawyer",
   "notary",
   "state_service",
+  "judicial_officer",
+  "sale_organizer",
   "other",
 ] as const;
 

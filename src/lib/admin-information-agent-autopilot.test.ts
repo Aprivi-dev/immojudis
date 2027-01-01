@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   pending: vi.fn(),
   readiness: vi.fn(),
   isAdmin: vi.fn(),
+  gaps: vi.fn(),
   provider: vi.fn(),
   onDemand: vi.fn(),
   pilotDeps: null as null | (() => Partial<AutopilotDeps>),
@@ -53,6 +54,11 @@ vi.mock("@/lib/information-agent/autopilot-readiness", () => ({
   autopilotRoundtripExpiry: () => ({ state: "unverified", ageDays: null, expiresAt: null }),
   currentPrivacyVersion: () => "2026-11-01.1",
   evaluateAutopilotReadiness: mocks.readiness,
+  autopilotRecipientTypeGaps: mocks.gaps,
+  autopilotRecipientTypesReadiness: () => [
+    { type: "lawyer", fingerprint: "0123456789abcdef", gaps: [] },
+    { type: "notary", fingerprint: "fedcba9876543210", gaps: ["notary_send_closed"] },
+  ],
   isActiveAdmin: mocks.isAdmin,
   loadPublishedTemplateFingerprint: async () => ({ revision: 9, fingerprint: "0123456789abcdef" }),
   loadRoundtripProof: async () => null,
@@ -71,6 +77,7 @@ const settings = {
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  recipientTypes: ["lawyer", "other"],
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
   aipdAttestedAt: null,
@@ -432,6 +439,54 @@ describe("panneau du pilote (serveur)", () => {
     });
   });
 
+  describe("types de destinataires", () => {
+    const change = (type: string, open: boolean) =>
+      runAdminAutopilotAction({
+        authToken: "token",
+        input: adminAutopilotActionSchema.parse({
+          action: "update_settings",
+          changes: { recipientType: { type, open } },
+          reason: "Décision du propriétaire",
+        }),
+        env: {},
+      });
+    const saved = () =>
+      mocks.rpc.mock.calls.map(([, args]) => args.p_changes.autopilot_recipient_types);
+
+    it("ouvre un type aux conditions réunies, à partir de la liste relue en base", async () => {
+      mocks.gaps.mockReturnValue([]);
+      await change("notary", true);
+      expect(saved()).toEqual([["lawyer", "other", "notary"]]);
+    });
+
+    it("refuse l'ouverture tant qu'une condition manque, sans rien écrire", async () => {
+      mocks.gaps.mockReturnValue(["recipient_template_not_approved", "recipient_privacy_version"]);
+      await expect(change("notary", true)).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringMatching(/Notaires.*texte à relire.*politique de confidentialité/),
+      });
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it("ferme toujours, même quand une condition manque", async () => {
+      mocks.gaps.mockReturnValue(["recipient_privacy_version"]);
+      await change("other", false);
+      expect(saved()).toEqual([["lawyer"]]);
+    });
+
+    it("les avocats ne se décochent pas, et un type inconnu est refusé", () => {
+      for (const type of ["lawyer", "seller"]) {
+        expect(
+          adminAutopilotActionSchema.safeParse({
+            action: "update_settings",
+            changes: { recipientType: { type, open: false } },
+            reason: "Décision du propriétaire",
+          }).success,
+        ).toBe(false);
+      }
+    });
+  });
+
   it("une erreur interne de la base (contrainte) donne un message générique, jamais le texte brut", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks.rpc.mockResolvedValue({
@@ -512,6 +567,7 @@ describe("passage de simulation lancé à la main", () => {
           candidates: [
             {
               saleId: "sale-1",
+              recipientType: "lawyer",
               tribunalCode: "T1",
               email: "contact@cabinet-fictif.test",
               domain: "cabinet-fictif.test",

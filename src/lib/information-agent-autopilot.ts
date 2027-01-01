@@ -16,13 +16,13 @@ import {
   type AutopilotCandidateSearch,
 } from "@/lib/information-agent/autopilot-candidates";
 import {
+  autopilotRecipientTypeGaps,
+  autopilotTemplateApproved,
   autopilotRoundtripExpiry,
   autopilotRoundtripProbeDue,
   currentPrivacyVersion,
   evaluateAutopilotReadiness,
   isActiveAdmin,
-  autopilotTemplateApproved,
-  informationAgentTemplateFingerprint,
   loadPublishedTemplateFingerprint,
   loadRoundtripProof,
   loadVerifiedResendDomains,
@@ -35,12 +35,18 @@ import {
   AUTOPILOT_ON_DEMAND_COOLDOWN_MS,
   autopilotBudgetDecision,
   autopilotCaps,
+  autopilotRecipientType,
   autopilotRunGate,
   evaluateAutopilotSafety,
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
 import { informationAgentCapStructure } from "@/lib/information-agent/contact-structure";
+import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
+import {
+  informationAgentAudienceTemplateFingerprint,
+  informationAgentTemplateFingerprint,
+} from "@/lib/information-agent/template-fingerprint";
 import {
   lastOnDemandAutopilotRunAt,
   loadAutopilotSettings,
@@ -91,7 +97,8 @@ import { startOfParisDay } from "@/lib/paris-time";
  * - `simulation` : brouillons et aperçus, événements `would_send`, ZÉRO appel au fournisseur.
  * - `live` : envoi réel, seulement si le contrôle de préparation est satisfait (dont la version minimale de la
  *   politique de confidentialité, `AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION`).
- * - Contenu : uniquement ce que `buildInformationRequestDraft` produit avec la révision de gabarit publiée.
+ * - Contenu : uniquement ce que `buildInformationRequestDraft` produit avec la révision de gabarit publiée, ou avec
+ *   le modèle propre au destinataire (`recipient-templates.ts`).
  *   Aucun texte libre, aucun texte d'IA.
  * - Le gestionnaire ne relance JAMAIS d'exception après un envoi : il rend un résumé partiel (le rejeu d'un
  *   passage est sans danger : bail, `should_send = false`, clé d'idempotence du fournisseur).
@@ -174,6 +181,7 @@ export type AutopilotDeps = {
     now: Date,
     limit: number,
     shouldStop: () => boolean,
+    stats: AutopilotStats,
   ) => Promise<AutopilotCandidateSearch>;
   prepareDraft: (
     candidate: AutopilotCandidate,
@@ -351,8 +359,8 @@ export function defaultAutopilotDeps(
     releaseLease: (token) => releaseCronLease("information-agent-autopilot", token),
     lastOnDemandRunAt: lastOnDemandAutopilotRunAt,
     scheduledWouldSendSince,
-    findCandidates: (settings, now, limit, shouldStop) =>
-      findAutopilotCandidates({ settings, now, limit, env, shouldStop }),
+    findCandidates: (settings, now, limit, shouldStop, stats) =>
+      findAutopilotCandidates({ settings, stats, now, limit, env, shouldStop }),
     prepareDraft: (candidate, settings, runId) =>
       prepareAutopilotDraft(candidate, settings, runId, env),
     preview: async (draft, settings, runId) => {
@@ -444,12 +452,38 @@ async function reusedDraftIsStale(
   }
 }
 
+/** Modèle que reçoit ce type de destinataire : sa révision, la clé où le brouillon l'enregistre, et un refus éventuel. */
+async function recipientTemplateState(
+  recipientType: InformationAgentQuestionAudience,
+  settings: AutopilotSettings,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<{ refusal: string | null; revisionKey: string; revision: number | string | null }> {
+  if (recipientType !== "lawyer") {
+    return {
+      refusal: autopilotRecipientTypeGaps(recipientType, env)[0] ?? null,
+      revisionKey: "recipient_template_revision",
+      revision: informationAgentAudienceTemplateFingerprint(recipientType),
+    };
+  }
+  const template = await getPublishedInformationAgentEmailTemplate();
+  const approved = autopilotTemplateApproved(
+    informationAgentTemplateFingerprint(template.content),
+    env,
+  );
+  return {
+    refusal: settings.mode === "live" && !approved ? "template_not_approved" : null,
+    revisionKey: "email_content_template_revision",
+    revision: template.revision,
+  };
+}
+
 /**
- * Brouillon du pilote pour un candidat : le brouillon du pilote est réutilisé s'il est à jour (même révision
- * du gabarit publié, questions de la règle actuelle, vente inchangée), sinon régénéré, ou annulé s'il est caduc.
- * Un brouillon d'administrateur n'est jamais touché (le candidat est écarté en amont s'il en existe un). En mode
- * réel, rien n'est préparé si le modèle publié n'est pas celui approuvé pour l'envoi automatique (publié pendant le
- * passage, par exemple).
+ * Brouillon du pilote pour un candidat : le brouillon du pilote est réutilisé s'il est à jour (même destinataire, même
+ * révision du modèle qu'il reçoit, questions de la règle actuelle, vente inchangée), sinon régénéré, ou annulé s'il
+ * est caduc. Un brouillon d'administrateur n'est jamais touché (le candidat est écarté en amont s'il en existe un).
+ * En mode réel, rien n'est préparé pour un avocat si le modèle publié n'est pas approuvé pour l'envoi automatique
+ * (publié pendant le passage, par exemple) ; pour un autre destinataire, dans tous les modes, si une condition de son
+ * type ne tient plus.
  */
 export async function prepareAutopilotDraft(
   candidate: AutopilotCandidate,
@@ -458,13 +492,9 @@ export async function prepareAutopilotDraft(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<PreparedAutopilotDraft | { skip: string }> {
   const adminId = settings.actingAdminId ?? "";
-  const template = await getPublishedInformationAgentEmailTemplate();
-  if (
-    settings.mode === "live" &&
-    !autopilotTemplateApproved(informationAgentTemplateFingerprint(template.content), env)
-  ) {
-    return { skip: "template_not_approved" };
-  }
+  const { recipientType } = candidate;
+  const template = await recipientTemplateState(recipientType, settings, env);
+  if (template.refusal) return { skip: template.refusal };
   const { data, error } = await supabaseAdmin
     .from("information_agent_missions")
     .select("*")
@@ -478,7 +508,11 @@ export async function prepareAutopilotDraft(
     (row) =>
       row.status === "draft" &&
       row.recipient_email.toLowerCase() === candidate.email &&
-      asObject(row.metadata).email_content_template_revision === template.revision &&
+      autopilotRecipientType({
+        recipientKind: row.recipient_kind,
+        questionAudience: asObject(row.metadata).question_audience,
+      }) === recipientType &&
+      asObject(row.metadata)[template.revisionKey] === template.revision &&
       !hasOutdatedQuestions(row),
   );
   if (current) {
@@ -495,7 +529,7 @@ export async function prepareAutopilotDraft(
       alreadySimulated: asObject(current.metadata).autopilot_simulated === true,
     };
   }
-  // Révision changée (ou brouillon périmé) : régénération, jamais un texte hors gabarit publié.
+  // Révision changée (ou brouillon périmé) : régénération, jamais un texte d'un ancien modèle.
   for (const row of own) await cancelAutopilotDraft(adminId, row.id);
   const created = await createAdminInformationAgentDraft({
     auth: actingAuth(adminId),
@@ -505,7 +539,7 @@ export async function prepareAutopilotDraft(
   const mission = created.mission;
   if (
     mission.recipientEmail.toLowerCase() !== candidate.email ||
-    mission.recipientKind !== "source_lawyer" ||
+    autopilotRecipientType(mission) !== recipientType ||
     mission.recipientOrigin
   ) {
     await cancelAutopilotDraft(adminId, mission.id);
@@ -861,8 +895,8 @@ export async function runAutopilotPass(
       );
     };
 
-    // 5. Candidats : avocat poursuivant de l'annonce, classe A uniquement. En simulation, les brouillons simulés en
-    //    attente sont d'abord relus (ceux que la vente a rendus caducs sont annulés, `draft_stale`), puis plafonnés :
+    // 5. Candidats : professionnel de l'annonce d'un type ouvert, classe A uniquement. En simulation, les brouillons
+    //    simulés en attente sont d'abord relus (ceux que la vente a rendus caducs sont annulés, `draft_stale`), puis plafonnés :
     //    plafond encore atteint, les plus anciens sont annulés pour rendre une place (`draft_rotated`) si aucun
     //    passage planifié n'a fait d'envoi simulé aujourd'hui ; sinon, aucune recherche (`simulated_backlog`), voir
     //    `pendingAfterRotation`. Un passage à la demande n'envoie jamais,
@@ -898,7 +932,7 @@ export async function runAutopilotPass(
     const backlog = wanted <= 0;
     const search: AutopilotCandidateSearch = backlog
       ? { candidates: [], skipped: { simulated_backlog: 1 }, examined: 0 }
-      : await deps.findCandidates(settings, now, wanted, timeUp);
+      : await deps.findCandidates(settings, now, wanted, timeUp, stats);
     summary.examined = search.examined;
     for (const [code, count] of Object.entries(search.skipped)) skip(code, count);
 
@@ -916,6 +950,7 @@ export async function runAutopilotPass(
       const budget = autopilotBudgetDecision({
         stats,
         caps,
+        recipientType: candidate.recipientType,
         domain: candidate.domain,
         structure: informationAgentCapStructure({
           email: candidate.email,

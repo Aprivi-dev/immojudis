@@ -1,5 +1,4 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { LEGAL_DOCUMENTS, privacyVersionAtLeast } from "@/lib/legal-documents";
 import {
@@ -14,8 +13,15 @@ import {
   informationAgentOutboundEnabled,
 } from "@/lib/information-agent/config";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
-import type { InformationAgentEmailTemplateContent } from "@/lib/information-agent-email-template";
 import { getPublishedInformationAgentEmailTemplate } from "@/lib/admin-information-agent-email-template";
+import {
+  INFORMATION_AGENT_QUESTION_AUDIENCES,
+  type InformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
+import {
+  informationAgentAudienceTemplateFingerprint,
+  informationAgentTemplateFingerprint,
+} from "@/lib/information-agent/template-fingerprint";
 
 /**
  * Version minimale de la politique de confidentialité sans laquelle le mode réel est REFUSÉ : celle qui décrit
@@ -24,6 +30,13 @@ import { getPublishedInformationAgentEmailTemplate } from "@/lib/admin-informati
  * (`LEGAL_DOCUMENTS.privacy.version`) : tant que cette version n'est pas publiée, le mode réel reste impossible.
  */
 export const AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION = "2026-11-23.2";
+
+/**
+ * Version minimale de la politique de confidentialité pour écrire automatiquement à un autre destinataire qu'un
+ * avocat : la première qui décrit ces envois et l'exclusion d'une adresse de service. Nulle tant qu'aucune version
+ * publiée ne les décrit : aucun de ces types ne peut alors être ouvert.
+ */
+const AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION: string | null = null;
 
 /**
  * Décision du propriétaire du 23/11/2026 : 15 envois manuels, compensés par le plafond de 5 envois par jour en
@@ -83,38 +96,80 @@ export function autopilotReadinessLabel(key: string): string {
 type AutopilotReadinessCheck = { key: string; label: string; ok: boolean; detail: string };
 
 /**
- * Preuve la plus récente de l'aller-retour de réception, calculée par la base à la volée
- * (`public.information_agent_roundtrip_proof`, migration 20270101100000) : l'attestation manuelle (`attestation`), la
- * sonde automatique du pilote reçue par le webhook (`probe`, voir `roundtrip-probe.ts`) ou une réponse réelle reçue
- * par le webhook, expéditeur authentifié et identique au destinataire, rattachée par son jeton à un dossier envoyé
- * (`reply`, avec ce dossier). Le garde SQL du mode réel lit la même fonction.
- * Jamais d'adresse.
+ * Modèles de message figés pour l'envoi automatique : le pilote n'envoie qu'avec un modèle dont l'empreinte
+ * (`informationAgentTemplateFingerprint`) est inscrite dans `INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE` (une ou
+ * plusieurs empreintes, séparées par des virgules). Un texte modifié change l'empreinte : le mode réel s'arrête de
+ * lui-même pour le modèle publié (`template_approved`), et le type concerné se ferme pour un modèle propre à un
+ * destinataire (`autopilotRecipientTypeGaps`), jusqu'à ce que le propriétaire inscrive la nouvelle empreinte.
  */
-/**
- * Modèle de message figé pour le mode réel (audit du 24/11/2026) : le pilote n'envoie qu'avec le modèle dont
- * l'empreinte (objet et blocs, sans le nom) est inscrite dans `INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE`. Une
- * nouvelle révision publiée change l'empreinte : le mode réel s'arrête de lui-même (`template_approved`) jusqu'à ce
- * que le propriétaire l'approuve en inscrivant la nouvelle empreinte. L'empreinte porte sur le contenu et non sur le
- * numéro de révision, pour couvrir aussi le modèle du code utilisé en secours.
- */
-export function informationAgentTemplateFingerprint(
-  content: InformationAgentEmailTemplateContent,
-): string {
-  return createHash("sha256")
-    .update(JSON.stringify({ subjectTemplate: content.subjectTemplate, blocks: content.blocks }))
-    .digest("hex")
-    .slice(0, 16);
-}
-
 export function autopilotTemplateApproved(
   fingerprint: string,
   env: Readonly<Record<string, string | undefined>>,
 ): boolean {
-  const approved = env.INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE?.trim().toLowerCase();
-  return Boolean(approved) && approved === fingerprint;
+  const approved = (env.INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE ?? "").split(",");
+  return approved.some((value) => value.trim().toLowerCase() === fingerprint);
+}
+
+/** Ce qui empêche d'ouvrir un type de destinataire ; mêmes codes dans le journal des candidats écartés. */
+export type AutopilotRecipientTypeGap =
+  | "recipient_template_missing"
+  | "recipient_template_not_approved"
+  | "recipient_privacy_version"
+  | "notary_send_closed";
+
+/**
+ * Conditions manquantes pour que le pilote écrive à ce type de destinataire : un texte propre et approuvé, une
+ * politique de confidentialité qui le décrit et, pour les notaires, l'ouverture de leurs envois. Vide pour l'avocat :
+ * ses conditions sont celles du mode réel (`evaluateAutopilotReadiness`). Contrôlé à l'ouverture du type, au tri de la
+ * file et à la préparation du brouillon.
+ */
+export function autopilotRecipientTypeGaps(
+  type: InformationAgentQuestionAudience,
+  env: Readonly<Record<string, string | undefined>>,
+  {
+    privacyVersion = currentPrivacyVersion(),
+    minPrivacyVersion = AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION,
+  }: { privacyVersion?: string; minPrivacyVersion?: string | null } = {},
+): AutopilotRecipientTypeGap[] {
+  if (type === "lawyer") return [];
+  const gaps: AutopilotRecipientTypeGap[] = [];
+  const fingerprint = informationAgentAudienceTemplateFingerprint(type);
+  if (!fingerprint) gaps.push("recipient_template_missing");
+  else if (!autopilotTemplateApproved(fingerprint, env)) {
+    gaps.push("recipient_template_not_approved");
+  }
+  if (!minPrivacyVersion || !privacyVersionAtLeast(privacyVersion, minPrivacyVersion)) {
+    gaps.push("recipient_privacy_version");
+  }
+  if (type === "notary" && env.INFORMATION_AGENT_NOTARY_SEND_ENABLED !== "true") {
+    gaps.push("notary_send_closed");
+  }
+  return gaps;
 }
 
 export type AutopilotPublishedTemplate = { revision: number; fingerprint: string };
+
+export type AutopilotRecipientTypeReadiness = {
+  type: InformationAgentQuestionAudience;
+  /** Empreinte du modèle que ce destinataire reçoit ; nulle : aucun texte propre n'est écrit. */
+  fingerprint: string | null;
+  gaps: AutopilotRecipientTypeGap[];
+};
+
+/** Modèle et conditions manquantes de chaque type de destinataire, pour l'écran d'administration. */
+export function autopilotRecipientTypesReadiness(
+  publishedTemplate: AutopilotPublishedTemplate,
+  env: Readonly<Record<string, string | undefined>>,
+): AutopilotRecipientTypeReadiness[] {
+  return INFORMATION_AGENT_QUESTION_AUDIENCES.map((type) => ({
+    type,
+    fingerprint:
+      type === "lawyer"
+        ? publishedTemplate.fingerprint
+        : informationAgentAudienceTemplateFingerprint(type),
+    gaps: autopilotRecipientTypeGaps(type, env),
+  }));
+}
 
 /** Révision et empreinte du modèle que le pilote utiliserait maintenant. Lecture seule. */
 export async function loadPublishedTemplateFingerprint(): Promise<AutopilotPublishedTemplate> {
@@ -126,6 +181,14 @@ export async function loadPublishedTemplateFingerprint(): Promise<AutopilotPubli
 }
 
 const ROUNDTRIP_PROOF_SOURCES = ["attestation", "reply", "probe"] as const;
+/**
+ * Preuve la plus récente de l'aller-retour de réception, calculée par la base à la volée
+ * (`public.information_agent_roundtrip_proof`, migration 20270101100000) : l'attestation manuelle (`attestation`), la
+ * sonde automatique du pilote reçue par le webhook (`probe`, voir `roundtrip-probe.ts`) ou une réponse réelle reçue
+ * par le webhook, expéditeur authentifié et identique au destinataire, rattachée par son jeton à un dossier envoyé
+ * (`reply`, avec ce dossier). Le garde SQL du mode réel lit la même fonction.
+ * Jamais d'adresse.
+ */
 export type AutopilotRoundtripProof = {
   provenAt: string;
   source: (typeof ROUNDTRIP_PROOF_SOURCES)[number];
@@ -329,7 +392,7 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
       templateOk,
       templateOk
         ? `Révision ${input.publishedTemplate.revision} approuvée (empreinte ${input.publishedTemplate.fingerprint}).`
-        : `Révision ${input.publishedTemplate.revision} publiée, empreinte ${input.publishedTemplate.fingerprint} non approuvée : après relecture, inscrire cette empreinte dans INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE et redéployer.`,
+        : `Révision ${input.publishedTemplate.revision} publiée, empreinte ${input.publishedTemplate.fingerprint} non approuvée : après relecture, inscrire cette empreinte dans INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE (séparée des autres par une virgule) et redéployer.`,
     ),
   );
 

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   cooldown: vi.fn(),
   firstRecorded: vi.fn(),
   informed: vi.fn(),
+  gaps: vi.fn(),
   /** Missions en base (brouillons) et lectures faites, par table. */
   missions: [] as Array<Record<string, unknown>>,
   reads: [] as Array<{ table: string; filters: Array<[string, unknown]> }>,
@@ -73,6 +74,10 @@ vi.mock("@/lib/information-agent/autopilot-settings", () => ({
   loadExcludedIdentityKeys: mocks.excluded,
   loadPendingSimulatedDrafts: mocks.pending,
 }));
+vi.mock("@/lib/information-agent/autopilot-readiness", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/information-agent/autopilot-readiness")>()),
+  autopilotRecipientTypeGaps: mocks.gaps,
+}));
 vi.mock("@/lib/information-agent/recipient-cooldown", () => ({
   assertInformationAgentRecipientCooldown: mocks.cooldown,
 }));
@@ -83,7 +88,10 @@ vi.mock("@/lib/information-agent/contacts", async (importOriginal) => ({
 }));
 
 import { findAutopilotCandidates } from "@/lib/information-agent/autopilot-candidates";
-import type { AutopilotSettings } from "@/lib/information-agent/autopilot-rules";
+import {
+  parseAutopilotStats,
+  type AutopilotSettings,
+} from "@/lib/information-agent/autopilot-rules";
 import { PublicApiError } from "@/lib/api-errors";
 
 const SALE_ID = "11111111-1111-4111-8111-111111111111";
@@ -91,9 +99,13 @@ const NOW = new Date("2026-11-03T09:30:00Z");
 const settings = {
   mode: "simulation",
   allowLicitorDecoded: false,
+  recipientTypes: ["lawyer"] as AutopilotSettings["recipientTypes"],
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
 } as AutopilotSettings;
+
+/** Compteurs lus en entier, aucun envoi. */
+const stats = parseAutopilotStats({ shared_structure_counts_complete: true });
 
 function sale(overrides: Record<string, unknown>) {
   return {
@@ -146,12 +158,19 @@ beforeEach(() => {
       new Map(recipients.map(({ email }) => [email, "2026-11-01T10:00:00Z"])),
   );
   mocks.informed.mockImplementation(async (recipients: unknown[]) => recipients.map(() => false));
+  mocks.gaps.mockReturnValue([]);
   mocks.missions = [];
   mocks.reads = [];
 });
 
 const search = (overrides: Partial<typeof settings> = {}) =>
-  findAutopilotCandidates({ settings: { ...settings, ...overrides }, now: NOW, limit: 3, env: {} });
+  findAutopilotCandidates({
+    settings: { ...settings, ...overrides },
+    stats,
+    now: NOW,
+    limit: 3,
+    env: {},
+  });
 
 describe("sélection du pilote : identité du professionnel et clé de structure", () => {
   it("adresse générique d'un cabinet sans nom de personne : identité incomplète, écartée par la file", async () => {
@@ -180,6 +199,7 @@ describe("sélection du pilote : identité du professionnel et clé de structure
       {
         saleId: SALE_ID,
         tribunalCode: "bordeaux",
+        recipientType: "lawyer",
         email: "contact@cabinet-durand.example.test",
         domain: "cabinet-durand.example.test",
         officeCode: null,
@@ -199,6 +219,100 @@ describe("sélection du pilote : identité du professionnel et clé de structure
         ],
       }),
     );
+  });
+});
+
+describe("types de destinataires", () => {
+  const SERVICE_EMAIL = "pole-gestion@exemple-fictif.finances.gouv.fr";
+  /** Cession de l'État : la boîte du service, sans nom de personne, dans un bloc structuré de la source. */
+  const stateSale = (field = "source_property_features.manager.direction_email") =>
+    sale({
+      source_name: "cessions_etat",
+      source_url: "https://annonces.example.test/cessions/lot-1",
+      // Avocat d'une autre source de la même vente : son nom ne doit identifier aucun autre destinataire.
+      lawyer_name: "Maître Jean Dupont",
+      lawyer_contact: null,
+      sale_procedure: { organizer_type: "state_service" },
+      listing_contact_blocks: [
+        {
+          sourceName: "cessions_etat",
+          sourceUrl: "https://annonces.example.test/cessions/lot-1",
+          officeCode: null,
+          contact: [],
+          lawyer: [],
+          manager: [
+            { email: SERVICE_EMAIL, name: null, field, principal: true, addressKind: "generic" },
+          ],
+        },
+      ],
+    });
+  const open = { recipientTypes: ["lawyer", "state_service"] } as const;
+
+  it("réglage par défaut : écarté par la file sous le code de son type, sans examen ni lecture groupée", async () => {
+    mocks.sale.mockResolvedValue(stateSale());
+    const result = await search();
+    expect(result).toEqual({
+      candidates: [],
+      skipped: { recipient_type_closed_state_service: 1 },
+      examined: 0,
+    });
+    expect(mocks.firstRecorded).not.toHaveBeenCalled();
+    expect(mocks.reads).toEqual([]);
+  });
+
+  it("type fermé compté après les autres règles : une vente trop proche garde son propre motif", async () => {
+    mocks.sale.mockResolvedValue({ ...stateSale(), sale_date: "2026-11-05T10:00:00Z" });
+    expect((await search()).skipped).toEqual({ sale_too_soon: 1 });
+  });
+
+  it("type ouvert : boîte de service sans nom retenue, sans l'identité de l'avocat de la vente", async () => {
+    mocks.sale.mockResolvedValue(stateSale());
+    const result = await search(open);
+    expect(result.skipped).toEqual({});
+    expect(result.candidates).toEqual([
+      expect.objectContaining({
+        email: SERVICE_EMAIL,
+        recipientType: "state_service",
+        identityKeys: [],
+      }),
+    ]);
+    const [{ identityKeys }] = mocks.allowed.mock.calls[0];
+    expect(identityKeys.join()).not.toContain("dupont");
+  });
+
+  it("boîte lue dans un texte libre : identité incomplète, même type ouvert", async () => {
+    mocks.sale.mockResolvedValue(stateSale("source_blocks.texte"));
+    expect((await search(open)).skipped).toEqual({ identity_incomplete: 1 });
+  });
+
+  it("condition du type qui ne tient plus (texte non approuvé) : ce type seul est écarté", async () => {
+    mocks.gaps.mockReturnValue(["recipient_template_not_approved"]);
+    mocks.sale.mockResolvedValue(stateSale());
+    expect((await search(open)).skipped).toEqual({ recipient_template_not_approved: 1 });
+    mocks.sale.mockResolvedValue(
+      sale({ lawyer_name: "Maître Jean Dupont", lawyer_contact: "me@cabinet-a.example.test" }),
+    );
+    expect((await search(open)).candidates).toHaveLength(1);
+  });
+
+  it("plafond du jour du type atteint : écarté par la file, sans prendre un examen", async () => {
+    mocks.sale.mockResolvedValue(stateSale());
+    const result = await findAutopilotCandidates({
+      settings: { ...settings, ...open },
+      stats: { ...stats, todayByRecipientType: { state_service: 3 } },
+      now: NOW,
+      limit: 3,
+      env: {},
+    });
+    expect(result).toEqual({ candidates: [], skipped: { recipient_type_cap: 1 }, examined: 0 });
+  });
+
+  it("adresse exclue (« mauvais destinataire » sans personne identifiée) : écartée à l'examen", async () => {
+    mocks.sale.mockResolvedValue(stateSale());
+    mocks.excluded.mockImplementation(
+      async (keys: string[]) => new Set(keys.filter((key) => key === `address|${SERVICE_EMAIL}`)),
+    );
+    expect((await search(open)).skipped).toEqual({ identity_excluded: 1 });
   });
 });
 
@@ -316,6 +430,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     });
     // L'heure est passée après le 4e examen (chaque examen lit le registre une fois).
     const result = await findAutopilotCandidates({
+      stats,
       settings,
       now: NOW,
       limit: 3,
@@ -368,6 +483,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     it("retenu quand le réglage ouvre les envois aux notaires (même règle que la garde)", async () => {
       mocks.sale.mockResolvedValue(notarialSale());
       const result = await findAutopilotCandidates({
+        stats,
         settings,
         now: NOW,
         limit: 3,
@@ -442,6 +558,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
         new Map(Array.from({ length: 5 }, (_, n) => [emailOf(520 + n), daysAgo(60)] as const)),
       );
       const result = await findAutopilotCandidates({
+        stats,
         settings: { ...settings, art14RuleEnabled: false },
         now: NOW,
         limit: 3,
@@ -462,6 +579,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
         ]),
       );
       const result = await findAutopilotCandidates({
+        stats,
         settings: { ...settings, art14MaxAgeDays: 365 },
         now: NOW,
         limit: 3,

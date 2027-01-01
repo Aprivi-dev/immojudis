@@ -20,6 +20,7 @@ import {
   type InformationAgentListingContactBlock,
   type InformationAgentOrganizerType,
 } from "@/lib/information-agent/listing-contacts";
+import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 import { informationAgentRecipientProfile } from "@/lib/information-agent/recipient-profile";
 
 // Jeux d'essai par source. Toutes les adresses sont fictives (`example.test`, `gmail.test`, sous-domaines
@@ -257,12 +258,12 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
     const [candidate] = discoverInformationAgentContacts(sale(fixture));
     return candidate?.role;
   };
-  /** Verdict du pilote pour ce rôle, tout le reste étant admis. */
-  const pilotVerdict = (recipientRole: string) =>
+  /** Verdict du pilote au réglage par défaut pour ce type de destinataire, tout le reste étant admis. */
+  const pilotVerdict = (recipientType: InformationAgentQuestionAudience) =>
     evaluateAutopilotCandidate(
       {
         sourceKind: "sale_listing",
-        recipientRole,
+        recipientType,
         selectedUnambiguously: true,
         identityComplete: true,
         addressHygieneIssue: null,
@@ -280,7 +281,7 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
         silentSendsInSixMonths: 0,
         lastSendAt: null,
       },
-      { allowLicitorDecoded: false, art14MaxAgeDays: 30 },
+      { allowLicitorDecoded: false, recipientTypes: ["lawyer"], art14MaxAgeDays: 30 },
       new Date("2026-11-03T09:30:00Z"),
     );
 
@@ -292,7 +293,7 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
   ])("source `notaires`, %s : notaire, et le pilote refuse", (_label, saleProcedure) => {
     const role = roleOf(withField("notaires", saleProcedure));
     expect(role).toBe("notary");
-    expect(pilotVerdict(role ?? "")).toEqual({ ok: false, code: "role_not_lawyer" });
+    expect(pilotVerdict("notary")).toEqual({ ok: false, code: "recipient_type_closed_notary" });
   });
 
   it.each([
@@ -304,7 +305,10 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
       sale(withField("cessions_etat", procedure)),
     );
     expect(candidate).toMatchObject({ role: "organizer", structureKind: "state_service" });
-    expect(pilotVerdict(candidate.role)).toEqual({ ok: false, code: "role_not_lawyer" });
+    expect(pilotVerdict("state_service")).toEqual({
+      ok: false,
+      code: "recipient_type_closed_state_service",
+    });
   });
 
   it.each([
@@ -315,7 +319,7 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
     const [candidate] = discoverInformationAgentContacts(sale(withField("licitor", p)));
     expect(candidate).toMatchObject({ role: "source_contact", recipientKind: "source_contact" });
     expect(candidate.structureKind).toBeUndefined();
-    expect(pilotVerdict(candidate.role)).toEqual({ ok: false, code: "role_not_lawyer" });
+    expect(pilotVerdict("other")).toEqual({ ok: false, code: "recipient_type_closed_other" });
   });
 
   it("organisateur inconnu : avocat seulement si un bloc `lawyer` porte la même adresse", () => {
@@ -337,12 +341,11 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
     for (const source of ["notaires", "cessions_etat"]) {
       const role = roleOf(withField(source, { organizer_type: "pursuing_lawyer" }));
       expect(role).toBe("source_contact");
-      expect(pilotVerdict(role ?? "")).toEqual({ ok: false, code: "role_not_lawyer" });
     }
     // Vente au tribunal sur une source d'annonces judiciaires : l'avocat poursuivant, admis par le pilote.
     const role = roleOf(withField("licitor", { organizer_type: "pursuing_lawyer" }));
     expect(role).toBe("lawyer");
-    expect(pilotVerdict(role ?? "")).toEqual({ ok: true });
+    expect(pilotVerdict("lawyer")).toEqual({ ok: true });
   });
 
   it("vente notariale ou cession publiée par une autre source : contact de l'annonce", () => {

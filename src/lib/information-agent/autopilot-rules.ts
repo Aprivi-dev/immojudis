@@ -3,10 +3,10 @@
  * (l'heure et le hasard sont des arguments). Sa table de cas est la matrice de tests
  * (`autopilot-rules.test.ts`, `information-agent-autopilot.scenarios.test.ts`).
  *
- * Périmètre validé par le propriétaire (02/11/2026) : le pilote n'écrit qu'à l'avocat poursuivant dont l'adresse
- * figure dans l'annonce de la vente (`source_kind = sale_listing`). Greffes, adresses retrouvées par recherche,
- * saisies d'administrateur, messageries grand public, notaires, commissaires et gestionnaires : validation
- * manuelle uniquement. Aucune relance.
+ * Périmètre : le pilote n'écrit qu'à un professionnel dont l'adresse figure dans l'annonce de la vente
+ * (`source_kind = sale_listing`) et dont le type est ouvert (`AutopilotSettings.recipientTypes` ; par défaut,
+ * l'avocat poursuivant seul). Greffes, adresses retrouvées par recherche, saisies d'administrateur et messageries
+ * grand public : validation manuelle uniquement. Aucune relance.
  */
 import {
   informationAgentCapStructure,
@@ -14,7 +14,12 @@ import {
   type InformationAgentCapStructure,
 } from "@/lib/information-agent/contact-structure";
 import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
+import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
 import { isWithinAutopilotSendWindow } from "@/lib/information-agent/paris-time";
+import {
+  INFORMATION_AGENT_QUESTION_AUDIENCES,
+  type InformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
 import { startOfParisDay } from "@/lib/paris-time";
 
 export type AutopilotMode = "off" | "simulation" | "live";
@@ -24,6 +29,8 @@ export type AutopilotSettings = {
   actingAdminId: string | null;
   capTotalOverride: number | null;
   allowLicitorDecoded: boolean;
+  /** Types de destinataires ouverts au pilote ; l'avocat poursuivant l'est toujours (contrainte de la base). */
+  recipientTypes: readonly InformationAgentQuestionAudience[];
   /** Verrou du lot 3 : faux tant qu'une migration du lot 3 ne l'a pas levé. Le mode réel est alors impossible. */
   liveAllowed: boolean;
   /**
@@ -62,9 +69,12 @@ export type AutopilotStats = {
    */
   todayBySharedStructure: Record<string, number>;
   weekBySharedStructure: Record<string, number>;
+  /** Envois du jour par type de destinataire, lus avec les comptes par structure. Manuels inclus. */
+  todayByRecipientType: Record<string, number>;
   /**
-   * Faux tant que ce compte n'a pas été lu en entier (compteurs SQL seuls, ou trop de missions à lire) : le
-   * pilote n'écrit alors à aucune adresse d'un domaine partagé, et l'écran d'administration le signale.
+   * Faux tant que ces comptes n'ont pas été lus en entier (compteurs SQL seuls, ou trop de missions à lire) : le
+   * pilote n'écrit alors à aucune adresse d'un domaine partagé ni à aucun autre destinataire qu'un avocat, et
+   * l'écran d'administration le signale.
    */
   sharedStructureCountsComplete: boolean;
   recentDomains: string[];
@@ -118,6 +128,7 @@ export function parseAutopilotStats(raw: unknown): AutopilotStats {
     // Absents de la fonction SQL : remplis par `loadAutopilotStats` (lecture des missions envoyées).
     todayBySharedStructure: record(r.today_by_shared_structure),
     weekBySharedStructure: record(r.week_by_shared_structure),
+    todayByRecipientType: record(r.today_by_recipient_type),
     sharedStructureCountsComplete: r.shared_structure_counts_complete === true,
     recentDomains: Array.isArray(r.recent_domains)
       ? r.recent_domains.filter((item): item is string => typeof item === "string")
@@ -182,6 +193,8 @@ export const AUTOPILOT_STRUCTURE_DAY_CAP = 1;
 export const AUTOPILOT_STRUCTURE_WEEK_CAP = 2;
 /** Plafond bas du domaine partagé lui-même, toutes structures confondues (valeur de départ du 11/11/2026). */
 export const AUTOPILOT_SHARED_DOMAIN_DAY_CAP = 3;
+/** Plafond du jour de chaque type de destinataire autre que l'avocat, pris dans le plafond global. */
+export const AUTOPILOT_RECIPIENT_TYPE_DAY_CAP = 3;
 const AUTOPILOT_COURT_DAY_CAP = 3;
 const AUTOPILOT_MIN_GAP_MS = 2 * 60_000;
 const AUTOPILOT_MAX_GAP_MS = 12 * 60_000;
@@ -275,6 +288,15 @@ export type AutopilotBudgetDecision =
   | { ok: true }
   | { ok: false; scope: "run" | "candidate"; code: string };
 
+/** Destinataire d'un envoi, tel que les plafonds le comptent. */
+export type AutopilotBudgetRecipient = {
+  recipientType: InformationAgentQuestionAudience;
+  domain: string | null;
+  /** Unité de plafond du destinataire (`informationAgentCapStructure`) ; obligatoire sur un domaine partagé. */
+  structure?: InformationAgentCapStructure | null;
+  court: string | null;
+};
+
 /**
  * Peut-on envoyer maintenant ? `random` ∈ [0, 1[ tire l'intervalle de 2 à 12 minutes depuis le dernier envoi.
  * Les codes de portée « run » arrêtent le passage ; ceux de portée « candidate » écartent seulement ce candidat.
@@ -282,18 +304,12 @@ export type AutopilotBudgetDecision =
 export function autopilotBudgetDecision({
   stats,
   caps,
-  domain,
-  structure = null,
-  court,
   now,
   random,
-}: {
+  ...recipient
+}: AutopilotBudgetRecipient & {
   stats: AutopilotStats;
   caps: AutopilotCaps;
-  domain: string | null;
-  /** Unité de plafond du destinataire (`informationAgentCapStructure`) ; obligatoire sur un domaine partagé. */
-  structure?: InformationAgentCapStructure | null;
-  court: string | null;
   now: Date;
   random: number;
 }): AutopilotBudgetDecision {
@@ -304,6 +320,21 @@ export function autopilotBudgetDecision({
   if (Number.isFinite(last) && now.getTime() - last < gap) {
     return { ok: false, scope: "run", code: "interval" };
   }
+  const code = autopilotRecipientBudgetRefusal(stats, recipient);
+  return code ? { ok: false, scope: "candidate", code } : { ok: true };
+}
+
+/** Plafonds propres au destinataire : domaine ou structure, type, tribunal. Nul : aucun n'est atteint. */
+export function autopilotRecipientBudgetRefusal(
+  stats: AutopilotStats,
+  { recipientType, domain, structure = null, court }: AutopilotBudgetRecipient,
+): string | null {
+  if (recipientType !== "lawyer") {
+    if (!stats.sharedStructureCountsComplete) return "recipient_type_count_incomplete";
+    if ((stats.todayByRecipientType[recipientType] ?? 0) >= AUTOPILOT_RECIPIENT_TYPE_DAY_CAP) {
+      return "recipient_type_cap";
+    }
+  }
   if (domain) {
     const sharedDomain = sharedMailDomainOf(domain);
     if (sharedDomain) {
@@ -313,55 +344,50 @@ export function autopilotBudgetDecision({
           sharedMailDomainOf(sent) === sharedDomain ? total + count : total,
         0,
       );
-      if (sharedToday >= AUTOPILOT_SHARED_DOMAIN_DAY_CAP) {
-        return { ok: false, scope: "candidate", code: "shared_domain_cap" };
-      }
+      if (sharedToday >= AUTOPILOT_SHARED_DOMAIN_DAY_CAP) return "shared_domain_cap";
       // Compte par structure incomplet : rien ne part vers un domaine partagé.
-      if (!stats.sharedStructureCountsComplete) {
-        return { ok: false, scope: "candidate", code: "structure_count_incomplete" };
-      }
+      if (!stats.sharedStructureCountsComplete) return "structure_count_incomplete";
       // Sans unité de plafond, la structure ne peut pas être comptée : le candidat est écarté.
-      if (!structure || structure.sharedDomain !== sharedDomain) {
-        return { ok: false, scope: "candidate", code: "structure_unknown" };
-      }
+      if (!structure || structure.sharedDomain !== sharedDomain) return "structure_unknown";
       if (
         (stats.todayBySharedStructure[structure.key] ?? 0) >= AUTOPILOT_STRUCTURE_DAY_CAP ||
         (stats.weekBySharedStructure[structure.key] ?? 0) >= AUTOPILOT_STRUCTURE_WEEK_CAP
       ) {
-        return { ok: false, scope: "candidate", code: "structure_cap" };
+        return "structure_cap";
       }
     } else if (
       // Domaine propre : la structure est le domaine.
       (stats.todayByDomain[domain] ?? 0) >= AUTOPILOT_STRUCTURE_DAY_CAP ||
       (stats.weekByDomain[domain] ?? 0) >= AUTOPILOT_STRUCTURE_WEEK_CAP
     ) {
-      return { ok: false, scope: "candidate", code: "domain_cap" };
+      return "domain_cap";
     }
-    if (stats.recentDomains.includes(domain)) {
-      return { ok: false, scope: "candidate", code: "domain_spacing" };
-    }
+    if (stats.recentDomains.includes(domain)) return "domain_spacing";
   }
-  if (court && (stats.todayByCourt[court] ?? 0) >= AUTOPILOT_COURT_DAY_CAP) {
-    return { ok: false, scope: "candidate", code: "court_cap" };
-  }
-  return { ok: true };
+  return court && (stats.todayByCourt[court] ?? 0) >= AUTOPILOT_COURT_DAY_CAP ? "court_cap" : null;
 }
 
 export type SharedStructureCounts = Pick<
   AutopilotStats,
-  "todayBySharedStructure" | "weekBySharedStructure" | "sharedStructureCountsComplete"
+  | "todayBySharedStructure"
+  | "weekBySharedStructure"
+  | "todayByRecipientType"
+  | "sharedStructureCountsComplete"
 >;
 
-/** Envoi déjà compté (mission approuvée et non échouée), vu par le compteur des structures. */
+/** Envoi déjà compté (mission approuvée et non échouée), vu par les compteurs des structures et des types. */
 export type AutopilotSharedSend = {
   recipientEmail: string;
   officeCode: string | null;
   approvedAt: string;
+  /** Type du destinataire (`autopilotRecipientType`) ; nul : inconnu, compté pour aucun type. */
+  recipientType: InformationAgentQuestionAudience | null;
 };
 
 /**
  * Envois du jour (heure de Paris) et des 7 derniers jours par structure, pour les domaines partagés seulement.
- * Les envois vers un domaine propre sont déjà comptés par domaine (fonction SQL) et sont ignorés ici.
+ * Les envois vers un domaine propre sont déjà comptés par domaine (fonction SQL) : ils n'entrent ici que dans le
+ * compte du jour par type de destinataire.
  */
 export function sharedStructureCounts(
   sends: readonly AutopilotSharedSend[],
@@ -371,21 +397,28 @@ export function sharedStructureCounts(
   const weekStart = now.getTime() - WEEK_MS;
   const todayBySharedStructure: Record<string, number> = {};
   const weekBySharedStructure: Record<string, number> = {};
+  const todayByRecipientType: Record<string, number> = {};
+  const add = (counts: Record<string, number>, key: string) => {
+    counts[key] = (counts[key] ?? 0) + 1;
+  };
   for (const send of sends) {
+    const at = Date.parse(send.approvedAt);
+    if (!Number.isFinite(at) || at > now.getTime()) continue;
+    if (send.recipientType && at >= dayStart) add(todayByRecipientType, send.recipientType);
     const structure = informationAgentCapStructure({
       email: send.recipientEmail,
       officeCode: send.officeCode,
     });
-    const at = Date.parse(send.approvedAt);
-    if (!structure.sharedDomain || !Number.isFinite(at) || at > now.getTime()) continue;
-    if (at >= weekStart) {
-      weekBySharedStructure[structure.key] = (weekBySharedStructure[structure.key] ?? 0) + 1;
-    }
-    if (at >= dayStart) {
-      todayBySharedStructure[structure.key] = (todayBySharedStructure[structure.key] ?? 0) + 1;
-    }
+    if (!structure.sharedDomain) continue;
+    if (at >= weekStart) add(weekBySharedStructure, structure.key);
+    if (at >= dayStart) add(todayBySharedStructure, structure.key);
   }
-  return { todayBySharedStructure, weekBySharedStructure, sharedStructureCountsComplete: true };
+  return {
+    todayBySharedStructure,
+    weekBySharedStructure,
+    todayByRecipientType,
+    sharedStructureCountsComplete: true,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -573,7 +606,8 @@ function daysSince(iso: string | null, now: Date): number {
 export type AutopilotCandidateFacts = {
   /** `sale_listing` seulement ; `court_registry_fallback`, autre origine ou origine absente (null) : refusé. */
   sourceKind: string | null;
-  recipientRole: string;
+  /** Type du destinataire (`autopilotRecipientType`) ; nul : inconnu, refusé. */
+  recipientType: InformationAgentQuestionAudience | null;
   /** Le contact est choisi seul par le résolveur (confiance au moins moyenne, écart de 12 points). */
   selectedUnambiguously: boolean;
   identityComplete: boolean;
@@ -599,6 +633,75 @@ export type AutopilotCandidateFacts = {
 
 export type AutopilotCandidateVerdict = { ok: true } | { ok: false; code: string };
 
+/**
+ * Type du destinataire d'un message : l'audience enregistrée avec la mission (`metadata.question_audience`), et
+ * l'avocat seulement si la mission l'a retenu comme tel (`source_lawyer`). Nul pour toute autre combinaison.
+ */
+export function autopilotRecipientType(recipient: {
+  recipientKind: string;
+  questionAudience?: unknown;
+}): InformationAgentQuestionAudience | null {
+  if (recipient.recipientKind === "source_lawyer") return "lawyer";
+  if (recipient.recipientKind !== "source_contact") return null;
+  const type = INFORMATION_AGENT_QUESTION_AUDIENCES.find(
+    (audience) => audience === recipient.questionAudience,
+  );
+  return type && type !== "lawyer" ? type : null;
+}
+
+/**
+ * Le pilote peut-il écrire à ce type de destinataire ? SEULE règle, appelée au tri de la file, à l'examen et à
+ * l'envoi. Nul : oui ; sinon le code du type fermé (`recipient_type_closed_<type>`) ou inconnu.
+ */
+export function autopilotRecipientTypeRefusal(
+  recipientType: InformationAgentQuestionAudience | null,
+  settings: Pick<AutopilotSettings, "recipientTypes">,
+): string | null {
+  if (!recipientType) return "recipient_type_unknown";
+  return settings.recipientTypes.includes(recipientType)
+    ? null
+    : `recipient_type_closed_${recipientType}`;
+}
+
+/** Ce que l'annonce dit de l'adresse retenue, pour reconnaître la boîte d'une structure. */
+export type AutopilotListedContact = {
+  structureKind?: string | null;
+  officeCode?: string | null;
+  addressKind?: string | null;
+  provenance: ReadonlyArray<{ kind: string; field: string }>;
+};
+
+/**
+ * Structure identifiée, ou boîte de service, lue dans un champ fermé de la source (champ de contact de la vente, bloc
+ * de contact structuré), jamais dans un texte libre.
+ */
+export function isAutopilotServiceContact(contact: AutopilotListedContact): boolean {
+  const closedField = contact.provenance.some(
+    ({ kind, field }) =>
+      kind === "sale_field" ||
+      (kind === "source_block" && field.startsWith("source_property_features.")),
+  );
+  return (
+    closedField &&
+    Boolean(contact.structureKind || contact.officeCode || contact.addressKind === "generic")
+  );
+}
+
+/**
+ * Identité suffisante pour écrire : une personne nommée (une clé de structure n'identifie pas un professionnel) ou,
+ * pour un autre destinataire qu'un avocat, une structure ou une boîte de service (`isAutopilotServiceContact`).
+ */
+export function autopilotIdentityComplete(recipient: {
+  recipientType: InformationAgentQuestionAudience | null;
+  identityKeys: readonly string[];
+  serviceContact: boolean;
+}): boolean {
+  return (
+    personIdentityKeys(recipient.identityKeys).length > 0 ||
+    (recipient.recipientType !== "lawyer" && recipient.serviceContact)
+  );
+}
+
 function saleTooSoon(saleDate: string | null, now: Date): boolean {
   const at = saleDate ? Date.parse(saleDate) : NaN;
   return !Number.isFinite(at) || (at - now.getTime()) / DAY_MS < AUTOPILOT_MIN_DAYS_BEFORE_SALE;
@@ -623,21 +726,16 @@ export function autopilotArt14Refusal(
 }
 
 /**
- * Rôle, identité, adresse et réglage Licitor : contrôles communs au tri de la file (`autopilotQueueRefusal`) et à la
+ * Identité, adresse et réglage Licitor : contrôles communs au tri de la file (`autopilotQueueRefusal`) et à la
  * règle du destinataire (`autopilotRecipientRefusal`).
  */
-function lawyerContactRefusal(
+function contactRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    | "recipientRole"
-    | "identityComplete"
-    | "addressHygieneIssue"
-    | "consumerDomain"
-    | "licitorDecoded"
+    "identityComplete" | "addressHygieneIssue" | "consumerDomain" | "licitorDecoded"
   >,
   settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
 ): string | null {
-  if (facts.recipientRole !== "lawyer") return "role_not_lawyer";
   if (!facts.identityComplete) return "identity_incomplete";
   if (facts.addressHygieneIssue) return "address_invalid";
   if (facts.consumerDomain) return "consumer_domain";
@@ -646,11 +744,12 @@ function lawyerContactRefusal(
 
 /**
  * Refus que la file permet de prononcer AVANT tout examen coûteux (opposition, relevé de l'adresse, DNS, pièces) :
- * données de l'annonce (rôle, identité et adresse du contact retenu, date de la vente) puis, quand le tri de la page
+ * données de l'annonce (identité et adresse du contact retenu, date de la vente) puis, quand le tri de la page
  * les a lues, brouillon d'un administrateur, première collecte de l'adresse et envois précédents. Un fait absent
  * (non lu) ne refuse jamais. Chaque refus rendu ici, `evaluateAutopilotCandidate` le prononcerait aussi (mêmes
  * prédicats) : la file n'écarte jamais un candidat que la vérification complète aurait admis. Le code peut différer
- * du premier motif de la vérification complète.
+ * du premier motif de la vérification complète. Le type du destinataire se contrôle après
+ * (`autopilotRecipientTypeRefusal`), pour que le journal compte les ventes que seul un type fermé écarte.
  *
  * Article 14 : une date de première collecte absente ne refuse pas ici. L'examen la lit en entier et refuse
  * (`art14_unknown`) si elle reste inconnue.
@@ -658,7 +757,7 @@ function lawyerContactRefusal(
 export function autopilotQueueRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    "recipientRole" | "identityComplete" | "consumerDomain" | "licitorDecoded" | "saleDate"
+    "identityComplete" | "consumerDomain" | "licitorDecoded" | "saleDate"
   > &
     Partial<
       Pick<
@@ -670,7 +769,7 @@ export function autopilotQueueRefusal(
   now: Date,
 ): string | null {
   // La validité de l'adresse n'est pas lue ici : l'examen la contrôle.
-  const contact = lawyerContactRefusal({ ...facts, addressHygieneIssue: null }, settings);
+  const contact = contactRefusal({ ...facts, addressHygieneIssue: null }, settings);
   if (contact) return contact;
   if (saleTooSoon(facts.saleDate, now)) return "sale_too_soon";
   if (facts.humanDraftExists) return "admin_draft_exists";
@@ -685,8 +784,8 @@ export function autopilotQueueRefusal(
 }
 
 /**
- * Destinataire à qui aucun message automatique ne peut partir, quel que soit le message : origine de l'adresse, rôle,
- * identité, adresse et exclusions. Même règle pour les demandes du pilote (`evaluateAutopilotCandidate`) et pour le
+ * Destinataire à qui aucun message automatique ne peut partir, quel que soit le message : origine de l'adresse,
+ * identité, adresse, exclusions, puis type. Même règle pour les demandes du pilote (`evaluateAutopilotCandidate`) et pour le
  * remerciement (`isAutopilotRecipient`). L'ordre des contrôles fixe le motif journalisé. Le rythme des demandes
  * (article 14, pauses, date de la vente) n'en fait pas partie.
  */
@@ -694,7 +793,7 @@ export function autopilotRecipientRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
     | "sourceKind"
-    | "recipientRole"
+    | "recipientType"
     | "identityComplete"
     | "addressHygieneIssue"
     | "consumerDomain"
@@ -702,24 +801,25 @@ export function autopilotRecipientRefusal(
     | "addressObservedAt"
     | "identityExcluded"
   >,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes">,
   now: Date,
 ): string | null {
   if (facts.sourceKind === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK) {
     return "court_registry_refused";
   }
   if (facts.sourceKind !== "sale_listing") return "source_not_sale_listing";
-  const contact = lawyerContactRefusal(facts, settings);
+  const contact = contactRefusal(facts, settings);
   if (contact) return contact;
   if (!(daysSince(facts.addressObservedAt, now) <= AUTOPILOT_ADDRESS_MAX_AGE_DAYS)) {
     return "address_stale";
   }
-  return facts.identityExcluded ? "identity_excluded" : null;
+  if (facts.identityExcluded) return "identity_excluded";
+  return autopilotRecipientTypeRefusal(facts.recipientType, settings);
 }
 
 export function evaluateAutopilotCandidate(
   facts: AutopilotCandidateFacts,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded"> & Art14Settings,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes"> & Art14Settings,
   now: Date,
 ): AutopilotCandidateVerdict {
   const no = (code: string): AutopilotCandidateVerdict => ({ ok: false, code });
@@ -801,7 +901,7 @@ export function evaluateAutopilotSafety(stats: AutopilotStats): AutopilotSafetyV
 
 /**
  * Règles revérifiées JUSTE AVANT l'envoi (l'état a pu changer depuis la sélection) : mêmes règles que la sélection
- * pour tout ce qui dépend de l'origine de l'adresse, du rôle, du domaine, des exclusions, de l'article 14 et des
+ * pour tout ce qui dépend de l'origine de l'adresse, du type, du domaine, des exclusions, de l'article 14 et des
  * pauses. Les faits propres à la sélection (ambiguïté, lacune, brouillon d'administrateur, date de la vente,
  * résolution DNS) sont contrôlés ailleurs à l'envoi (aperçu, vente à jour, délivrabilité) : ils sont donnés ici
  * comme satisfaits, jamais omis. Même fonction pour la sélection et l'envoi : une seule définition des pauses.
@@ -811,7 +911,7 @@ export function evaluateAutopilotSendTime(
     AutopilotCandidateFacts,
     "selectedUnambiguously" | "hasUnpublishedGap" | "humanDraftExists" | "mailDomain" | "saleDate"
   >,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded"> & Art14Settings,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes"> & Art14Settings,
   now: Date,
 ): AutopilotCandidateVerdict {
   return evaluateAutopilotCandidate(

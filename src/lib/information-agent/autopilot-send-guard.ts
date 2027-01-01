@@ -11,10 +11,12 @@ import {
   loadAutopilotSaleContactFacts,
 } from "@/lib/information-agent/autopilot-facts";
 import {
+  autopilotIdentityComplete,
   autopilotRecipientRefusal,
+  autopilotRecipientType,
   evaluateAutopilotSendTime,
 } from "@/lib/information-agent/autopilot-rules";
-import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
+import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
 import {
   loadAutopilotSettings,
   loadExcludedIdentityKeys,
@@ -42,6 +44,12 @@ export type AutopilotRecipient = {
   email: string;
   identityKeys: readonly string[];
   recipientKind: string;
+  /**
+   * `metadata.question_audience` de la mission et `missionRecipient().serviceContact`. Le remerciement, réservé à
+   * l'avocat, ne les donne pas : tout autre destinataire est alors refusé.
+   */
+  questionAudience?: unknown;
+  serviceContact?: boolean;
   addressOriginKind: string | null;
 };
 
@@ -52,21 +60,25 @@ export type AutopilotRecipient = {
 async function loadRecipientFacts<
   Registry extends Awaited<ReturnType<typeof loadAutopilotSaleContactFacts>>,
 >(
-  { saleId, email, identityKeys, recipientKind, addressOriginKind }: AutopilotRecipient,
+  { saleId, email, identityKeys, addressOriginKind, ...recipient }: AutopilotRecipient,
   loadRegistry: (email: string, saleId: string) => Promise<Registry>,
 ) {
   const normalized = email.trim().toLowerCase();
   const [registry, excluded] = await Promise.all([
     loadRegistry(normalized, saleId),
-    loadExcludedIdentityKeys(identityKeys),
+    loadExcludedIdentityKeys([...identityKeys, recipientAddressExclusionKey(normalized)]),
   ]);
   const otherOrigin = registry.originKinds.some((kind) => kind !== "sale_listing");
+  const recipientType = autopilotRecipientType(recipient);
   const check = informationAgentAddressCheckEnabled();
   const facts = {
     sourceKind: otherOrigin ? "multiple_origins" : addressOriginKind,
-    recipientRole: recipientKind === "source_lawyer" ? "lawyer" : recipientKind,
-    // Une clé de structure (adresse générique) n'identifie pas le professionnel : elle ne compte pas.
-    identityComplete: personIdentityKeys(identityKeys).length > 0,
+    recipientType,
+    identityComplete: autopilotIdentityComplete({
+      recipientType,
+      identityKeys,
+      serviceContact: recipient.serviceContact ?? false,
+    }),
     addressHygieneIssue: check ? informationAgentAddressHygieneIssue(normalized) : null,
     consumerDomain: isConsumerMailAddress(normalized),
     licitorDecoded: registry.licitorDecoded,
@@ -96,8 +108,8 @@ export async function isAutopilotRecipient(
  * entre la sélection et l'envoi (origine de l'adresse, identité exclue, réponse reçue, pilote coupé…).
  *
  * Sont imposés : pilote en mode réel, ni greffe de secours ni autre origine que l'annonce (la VRAIE origine
- * résolue, et aucune autre origine enregistrée pour cette adresse et cette vente), destinataire de rôle avocat,
- * ni messagerie grand public, aucune identité exclue, pauses de 90 jours et de 6 mois, article 14, adresses
+ * résolue, et aucune autre origine enregistrée pour cette adresse et cette vente), destinataire d'un type encore
+ * ouvert, ni messagerie grand public, aucune identité exclue, pauses de 90 jours et de 6 mois, article 14, adresses
  * Licitor décodées sous réserve du réglage, date de relevé présente et récente. Une origine absente est un refus.
  */
 export async function assertAutopilotSendAllowed({

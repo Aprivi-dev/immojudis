@@ -164,6 +164,8 @@ export async function approveAndSendMission({
       email: input.recipientEmail,
       identityKeys,
       recipientKind: mission.recipient_kind,
+      questionAudience: recipient.questionAudience,
+      serviceContact: recipient.serviceContact,
       addressOriginKind: addressOrigin.kind,
       courtFallback: Boolean(courtFallback),
     });

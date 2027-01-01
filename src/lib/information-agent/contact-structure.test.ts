@@ -344,6 +344,7 @@ describe("plafonds du pilote par structure et par domaine partagé", () => {
     autopilotBudgetDecision({
       stats: { ...counted, ...overrides },
       caps,
+      recipientType: "lawyer",
       domain: email.split("@")[1],
       structure: informationAgentCapStructure({ email, officeCode }),
       court: null,
@@ -429,6 +430,7 @@ describe("plafonds du pilote par structure et par domaine partagé", () => {
       autopilotBudgetDecision({
         stats: counted,
         caps,
+        recipientType: "lawyer",
         domain: NOTARY_DOMAIN,
         court: null,
         now: NOW,
@@ -458,21 +460,43 @@ describe("plafonds du pilote par structure et par domaine partagé", () => {
     expect(
       sharedStructureCounts(
         [
-          { recipientEmail: `etude@${NOTARY_DOMAIN}`, officeCode: "33001", approvedAt: at(1) },
+          {
+            recipientEmail: `etude@${NOTARY_DOMAIN}`,
+            officeCode: "33001",
+            approvedAt: at(1),
+            recipientType: null,
+          },
           {
             recipientEmail: `jean.martin@${NOTARY_DOMAIN}`,
             officeCode: "33001",
             approvedAt: at(30),
+            recipientType: null,
           },
-          { recipientEmail: `etude@${NOTARY_DOMAIN}`, officeCode: null, approvedAt: at(2) },
-          { recipientEmail: `pgp@${STATE_DOMAIN}`, officeCode: null, approvedAt: at(24 * 8) },
-          { recipientEmail: "contact@example.test", officeCode: null, approvedAt: at(1) },
+          {
+            recipientEmail: `etude@${NOTARY_DOMAIN}`,
+            officeCode: null,
+            approvedAt: at(2),
+            recipientType: null,
+          },
+          {
+            recipientEmail: `pgp@${STATE_DOMAIN}`,
+            officeCode: null,
+            approvedAt: at(24 * 8),
+            recipientType: null,
+          },
+          {
+            recipientEmail: "contact@example.test",
+            officeCode: null,
+            approvedAt: at(1),
+            recipientType: null,
+          },
         ],
         NOW,
       ),
     ).toEqual({
       todayBySharedStructure: { "office|33001": 1, [`mailbox|etude@${NOTARY_DOMAIN}`]: 1 },
       weekBySharedStructure: { "office|33001": 2, [`mailbox|etude@${NOTARY_DOMAIN}`]: 1 },
+      todayByRecipientType: {},
       sharedStructureCountsComplete: true,
     });
   });

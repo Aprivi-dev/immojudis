@@ -18,10 +18,27 @@ import {
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
-import type { AutopilotReadiness } from "@/lib/information-agent/autopilot-readiness";
+import type {
+  AutopilotReadiness,
+  AutopilotRecipientTypeGap,
+  AutopilotRecipientTypeReadiness,
+} from "@/lib/information-agent/autopilot-readiness";
+import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 
 /** Brouillon préparé par le pilote en simulation, que l'administrateur peut ouvrir pour le valider. */
 export type AutopilotPreparedDraft = { missionId: string; saleId: string; label: string };
+
+export type AutopilotRecipientTypeView = {
+  type: InformationAgentQuestionAudience;
+  label: string;
+  open: boolean;
+  /** Ce qui manque avant de pouvoir ouvrir ce type, déjà rédigé ; vide : rien. */
+  missing: string[];
+  /** L'administrateur peut cocher ou décocher : jamais l'avocat, ni un type à ouvrir dont une condition manque. */
+  editable: boolean;
+  /** Empreinte du modèle que ce destinataire reçoit ; nulle : aucun texte propre. */
+  fingerprint: string | null;
+};
 
 export type AutopilotView = {
   mode: AutopilotSettings["mode"];
@@ -39,6 +56,8 @@ export type AutopilotView = {
     actingAdminId: string | null;
     capTotalOverride: number | null;
     allowLicitorDecoded: boolean;
+    /** Types de destinataires, dans l'ordre de l'écran. */
+    recipientTypes: AutopilotRecipientTypeView[];
     /** Faux seulement pour une valeur antérieure à la contrainte de la base : l'écran propose de la rétablir. */
     art14RuleEnabled: boolean;
     art14MaxAgeDays: number;
@@ -60,6 +79,24 @@ export type AutopilotView = {
    */
   ready: { count: number; label: string; notice: string | null; items: AutopilotPreparedDraft[] };
   events: Array<{ at: string; label: string; detail: string }>;
+};
+
+export const AUTOPILOT_RECIPIENT_TYPE_LABELS: Record<InformationAgentQuestionAudience, string> = {
+  lawyer: "Avocats poursuivants",
+  notary: "Notaires",
+  state_service: "Services de l’État",
+  judicial_officer: "Commissaires de justice",
+  sale_organizer: "Gestionnaires et organisateurs",
+  other: "Contacts au rôle non établi",
+};
+
+/** Ce qui manque avant d'ouvrir un type, pour l'écran et pour le refus du serveur. */
+export const AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT: Record<AutopilotRecipientTypeGap, string> = {
+  recipient_template_missing: "texte propre à ce destinataire à écrire",
+  recipient_template_not_approved:
+    "texte à relire et à approuver (INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE)",
+  recipient_privacy_version: "politique de confidentialité à publier, décrivant ces envois",
+  notary_send_closed: "envois aux notaires à ouvrir (INFORMATION_AGENT_NOTARY_SEND_ENABLED)",
 };
 
 const AUTOPILOT_STOP_LABELS: Record<string, string> = {
@@ -119,7 +156,19 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   on_demand_cooldown: `passage à la demande déjà lancé il y a moins de ${AUTOPILOT_ON_DEMAND_COOLDOWN_MS / 60_000} minutes`,
   // Sélection : file, puis examen du candidat.
   not_class_a: "aucun contact unique dans l’annonce",
+  // Anciens journaux seulement : remplacé par `recipient_type_closed_<type>`.
   role_not_lawyer: "destinataire autre qu’un avocat",
+  ...Object.fromEntries(
+    Object.entries(AUTOPILOT_RECIPIENT_TYPE_LABELS).map(([type, label]) => [
+      `recipient_type_closed_${type}`,
+      `type de destinataires fermé au pilote : ${label}`,
+    ]),
+  ),
+  recipient_type_unknown: "type de destinataire inconnu",
+  recipient_template_missing: "aucun texte propre à ce type de destinataires",
+  recipient_template_not_approved: "texte de ce type de destinataires non approuvé",
+  recipient_privacy_version:
+    "politique de confidentialité antérieure aux envois à ce type de destinataires",
   consumer_domain: "messagerie grand public",
   licitor_decoded_refused: "adresse Licitor décodée, non ouverte au pilote",
   sale_too_soon: "vente dans moins de 10 jours",
@@ -132,7 +181,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   opposition_check_failed: "contrôle d’opposition impossible (panne passagère)",
   court_registry_refused: "greffe, jamais sollicité par le pilote",
   source_not_sale_listing: "adresse absente de l’annonce",
-  identity_incomplete: "identité incomplète (nom et barreau ou ville)",
+  identity_incomplete:
+    "identité incomplète (nom et barreau ou ville, ou structure désignée par l’annonce)",
   address_stale: "adresse relevée il y a plus de 6 mois",
   mx_invalid: "domaine sans messagerie",
   no_unpublished_gap: "aucune information à demander",
@@ -154,6 +204,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   structure_cap: "plafond de l’office ou du service atteint",
   domain_cap: "plafond du cabinet atteint",
   domain_spacing: "même cabinet il y a moins de 15 minutes",
+  recipient_type_cap: "plafond du jour de ce type de destinataires atteint",
+  recipient_type_count_incomplete: "compte par type de destinataires incomplet",
   court_cap: "plafond du tribunal atteint",
   approval_cap: "plafond de validations atteint",
   // Brouillon, aperçu et envoi.
@@ -247,6 +299,11 @@ function eventDetail(kind: string, reason: string | null, details: unknown): str
       ? (details as Record<string, unknown>)
       : {};
   if (kind === "auto_stop" && reason) return codeText(reason);
+  // Type retiré par le pilote lui-même : le motif est un code, pas une phrase d'administrateur.
+  if (kind === "settings_changed" && typeof record.recipient_type === "string") {
+    const label = own(AUTOPILOT_RECIPIENT_TYPE_LABELS, record.recipient_type);
+    return `${label ?? record.recipient_type} : type retiré du pilote, ${codeText(reason)}`;
+  }
   if (reason) return reason;
   if (kind === "run" && record.code === "on_demand_started") return "";
   if (kind === "run") {
@@ -321,12 +378,13 @@ function onDemandRunLabel(event: { kind: string; details: unknown }): string | n
 }
 
 const AUTOPILOT_SHARED_COUNTS_INCOMPLETE_NOTICE =
-  "Compte des envois par office ou service incomplet (trop de demandes sur 8 jours) : le pilote n’écrit à aucune adresse en notaires.fr ou gouv.fr tant qu’il l’est. Les autres compteurs restent exacts.";
+  "Compte des envois par office ou service incomplet (trop de demandes sur 8 jours) : le pilote n’écrit à aucune adresse en notaires.fr ou gouv.fr, ni à un autre destinataire qu’un avocat, tant qu’il l’est. Les autres compteurs restent exacts.";
 
 export function buildAutopilotView({
   settings,
   stats,
   readiness,
+  recipientTypes,
   env,
   now,
   events,
@@ -337,6 +395,7 @@ export function buildAutopilotView({
   settings: AutopilotSettings;
   stats: AutopilotStats;
   readiness: AutopilotReadiness;
+  recipientTypes: readonly AutopilotRecipientTypeReadiness[];
   env: Readonly<Record<string, string | undefined>>;
   now: Date;
   events: Array<{ at: string; kind: string; reason: string | null; details: unknown }>;
@@ -390,6 +449,17 @@ export function buildAutopilotView({
       actingAdminId: settings.actingAdminId,
       capTotalOverride: settings.capTotalOverride,
       allowLicitorDecoded: settings.allowLicitorDecoded,
+      recipientTypes: recipientTypes.map(({ type, fingerprint, gaps }) => {
+        const open = settings.recipientTypes.includes(type);
+        return {
+          type,
+          label: AUTOPILOT_RECIPIENT_TYPE_LABELS[type],
+          open,
+          missing: gaps.map((gap) => AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT[gap]),
+          editable: type !== "lawyer" && (open || !gaps.length),
+          fingerprint,
+        };
+      }),
       art14RuleEnabled: settings.art14RuleEnabled,
       art14MaxAgeDays: settings.art14MaxAgeDays,
       art14Label: art14Label(settings),

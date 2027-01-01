@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
   template: vi.fn(),
   cancel: vi.fn(),
+  gaps: vi.fn(),
   db: { rows: [] as unknown[], sale: null as unknown },
 }));
 
@@ -56,6 +57,10 @@ vi.mock("@/lib/information-agent/mission-store", () => ({
   asObject: (value: unknown) => (value && typeof value === "object" ? value : {}),
   cancelMission: mocks.cancel,
 }));
+vi.mock("@/lib/information-agent/autopilot-readiness", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/information-agent/autopilot-readiness")>()),
+  autopilotRecipientTypeGaps: mocks.gaps,
+}));
 vi.mock("@/lib/information-agent/autopilot-candidates", () => ({
   findAutopilotCandidates: vi.fn(),
 }));
@@ -74,10 +79,14 @@ import {
   autopilotRoundtripExpiry,
   autopilotRoundtripProbeDue,
   evaluateAutopilotReadiness,
-  informationAgentTemplateFingerprint,
   type AutopilotRoundtripProof,
 } from "@/lib/information-agent/autopilot-readiness";
+import {
+  informationAgentAudienceTemplateFingerprint,
+  informationAgentTemplateFingerprint,
+} from "@/lib/information-agent/template-fingerprint";
 import { privacyVersionAtLeast } from "@/lib/legal-documents";
+import type { AutopilotCandidate } from "@/lib/information-agent/autopilot-candidates";
 import {
   evaluateAutopilotCandidate,
   parseAutopilotStats,
@@ -126,6 +135,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  recipientTypes: ["lawyer"],
   liveAllowed: true,
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
@@ -153,8 +163,9 @@ const repliedOn = (provenAt: string): AutopilotRoundtripProof => ({
   source: "reply",
   caseId: "0b1c2d3e-0000-4000-8000-000000000001",
 });
-const candidate = (overrides: Record<string, unknown> = {}) => ({
+const candidate = (overrides: Partial<AutopilotCandidate> = {}): AutopilotCandidate => ({
   saleId: "sale-1",
+  recipientType: "lawyer",
   tribunalCode: "T1",
   email: "me.dupont@cabinet-dupont.test",
   domain: "cabinet-dupont.test",
@@ -668,6 +679,7 @@ describe("matrice du pilote : S01 à S32", () => {
       {
         id: "old-draft",
         status: "draft",
+        recipient_kind: "source_lawyer",
         recipient_email: "me.dupont@cabinet-dupont.test",
         question_keys: ["surface"],
         metadata: { trigger: "autopilot", email_content_template_revision: 8 },
@@ -695,6 +707,7 @@ describe("matrice du pilote : S01 à S32", () => {
     const upToDate = {
       id: "current",
       status: "draft",
+      recipient_kind: "source_lawyer",
       recipient_email: "me.dupont@cabinet-dupont.test",
       recipient_name: null,
       subject: "S",
@@ -780,6 +793,114 @@ describe("matrice du pilote : S01 à S32", () => {
     expect(
       await prepareAutopilotDraft(candidate(), settings({ mode: "simulation" }), "run-1"),
     ).toMatchObject({ missionId: "sim-draft" });
+  });
+
+  describe("S28d destinataire autre qu'un avocat : son propre modèle", () => {
+    const EMAIL = "pole-gestion@exemple-fictif.finances.gouv.fr";
+    const service = candidate({ recipientType: "state_service", email: EMAIL, identityKeys: [] });
+    const open = settings({ recipientTypes: ["lawyer", "state_service"] });
+    const revision = informationAgentAudienceTemplateFingerprint("state_service");
+    const mission = {
+      id: "service-draft",
+      recipientEmail: EMAIL,
+      recipientName: null,
+      recipientKind: "source_contact",
+      questionAudience: "state_service",
+      recipientOrigin: null,
+      subject: "Demande",
+      bodyText: "Bonjour, une question ?",
+    };
+    const stored = (overrides: Record<string, unknown> = {}) => ({
+      id: "service-current",
+      status: "draft",
+      recipient_kind: "source_contact",
+      recipient_email: EMAIL,
+      recipient_name: null,
+      subject: "S",
+      body_text: "B",
+      question_keys: ["surface"],
+      metadata: {
+        trigger: "autopilot",
+        question_audience: "state_service",
+        email_content_template_revision: 1,
+        recipient_template_revision: revision,
+        ...overrides,
+      },
+    });
+    beforeEach(() => {
+      vi.stubEnv("INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE", `${TEMPLATE_FINGERPRINT}, x`);
+      mocks.template.mockResolvedValue({ id: "tpl", revision: 9, content: TEMPLATE_CONTENT });
+      mocks.cancel.mockResolvedValue(undefined);
+      mocks.createDraft.mockResolvedValue({ mission });
+      mocks.db.rows = [];
+      mocks.gaps.mockReturnValue([]);
+    });
+
+    it("condition manquante (texte non approuvé) : écarté sous son motif, les avocats continuent", async () => {
+      mocks.gaps.mockReturnValue(["recipient_template_not_approved"]);
+      for (const mode of ["live", "simulation"] as const) {
+        expect(await prepareAutopilotDraft(service, { ...open, mode }, "run-1")).toEqual({
+          skip: "recipient_template_not_approved",
+        });
+      }
+      expect(mocks.createDraft).not.toHaveBeenCalled();
+      mocks.createDraft.mockResolvedValue({
+        mission: {
+          ...mission,
+          recipientEmail: candidate().email,
+          recipientKind: "source_lawyer",
+          questionAudience: "lawyer",
+        },
+      });
+      expect(await prepareAutopilotDraft(candidate(), open, "run-1")).toMatchObject({
+        missionId: "service-draft",
+      });
+    });
+
+    it("réutilisé tant que SON texte n'a pas changé, régénéré sinon", async () => {
+      // Le modèle publié (celui des avocats) a changé de révision : sans effet sur ce brouillon.
+      mocks.db.rows = [stored()];
+      expect(await prepareAutopilotDraft(service, open, "run-1")).toMatchObject({
+        missionId: "service-current",
+      });
+      mocks.db.rows = [stored({ recipient_template_revision: "0".repeat(16) })];
+      expect(await prepareAutopilotDraft(service, open, "run-1")).toMatchObject({
+        missionId: "service-draft",
+      });
+      expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ missionId: "service-current" }),
+      );
+    });
+
+    it("brouillon créé pour un autre type que celui du candidat : annulé", async () => {
+      for (const changed of [
+        { questionAudience: "other" },
+        { recipientKind: "source_lawyer", questionAudience: "lawyer" },
+      ]) {
+        mocks.createDraft.mockResolvedValue({ mission: { ...mission, ...changed } });
+        expect(await prepareAutopilotDraft(service, open, "run-1")).toEqual({
+          skip: "draft_recipient_mismatch",
+        });
+      }
+    });
+
+    it("plafond du type atteint pendant le passage : le candidat suivant, un avocat, part", async () => {
+      const { deps, calls } = harness({
+        loadStats: async () =>
+          stats({
+            sharedStructureCountsComplete: true,
+            todayByRecipientType: { state_service: 3 },
+          }),
+        findCandidates: async () => ({
+          candidates: [service, candidate({ saleId: "sale-2" })],
+          skipped: {},
+          examined: 2,
+        }),
+      });
+      const summary = await runInformationAgentAutopilot(deps);
+      expect(summary).toMatchObject({ sent: 1, skipped: { recipient_type_cap: 1 } });
+      expect(calls.records.find(({ kind }) => kind === "sent")?.details.saleId).toBe("sale-2");
+    });
   });
 
   it("S29 administrateur d'exécution rétrogradé ou supprimé : arrêt, aucun envoi", async () => {
@@ -947,6 +1068,7 @@ describe("erreurs du passage et refus au moment de l'envoi (relecture du 14/11/2
       {
         id: "old-draft",
         status: "draft",
+        recipient_kind: "source_lawyer",
         recipient_email: "me.dupont@cabinet-dupont.test",
         question_keys: ["surface"],
         metadata: { trigger: "autopilot", email_content_template_revision: 8 },
@@ -1421,6 +1543,7 @@ describe("passage de simulation lancé à la main (demande du 14/11/2026)", () =
         expect.anything(),
         1,
         expect.any(Function),
+        expect.anything(),
       );
       expect(summary).toMatchObject({
         status: "ran",
@@ -1460,6 +1583,7 @@ describe("passage de simulation lancé à la main (demande du 14/11/2026)", () =
         expect.anything(),
         2,
         expect.any(Function),
+        expect.anything(),
       );
       expect(summary).toMatchObject({ code: null, wouldSend: 1, skipped: { draft_stale: 2 } });
       expect(markSimulated).toHaveBeenCalledExactlyOnceWith(draft().missionId);
@@ -1495,6 +1619,7 @@ describe("passage de simulation lancé à la main (demande du 14/11/2026)", () =
         expect.anything(),
         4,
         expect.any(Function),
+        expect.anything(),
       );
       expect(clock.at()).toBeLessThanOrEqual(request.finishBy.getTime());
       expect(calls.released).toBe(1);
@@ -1592,7 +1717,7 @@ describe("cas juridiques du cahier des charges", () => {
     expect(
       evaluateAutopilotCandidate(
         { ...okFacts, licitorDecoded: true },
-        { allowLicitorDecoded: true, art14MaxAgeDays: 30 },
+        { allowLicitorDecoded: true, recipientTypes: ["lawyer"], art14MaxAgeDays: 30 },
         MONDAY_10H,
       ),
     ).toEqual({ ok: true });
@@ -1603,6 +1728,8 @@ describe("cas juridiques du cahier des charges", () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     mocks.db.rows = [
       {
+        recipient_kind: "source_lawyer",
+        recipient_email: "me.dupont@cabinet-dupont.test",
         recipient_identity_keys: ["lawyer|bordeaux|dupont jean"],
         metadata: { trigger: "autopilot" },
       },
@@ -1610,7 +1737,7 @@ describe("cas juridiques du cahier des charges", () => {
 
     const result = await applyWrongRecipient({ caseId: "case-1", source: "reply" });
 
-    expect(result).toEqual({ stopped: true, excludedIdentities: 1 });
+    expect(result).toEqual({ stopped: true, suspendedTypes: [], excludedIdentities: 1 });
     const rpc = mockedRpc(supabaseAdmin);
     const names = rpc.mock.calls.map(([name]) => name);
     expect(names).toEqual(
@@ -1768,7 +1895,7 @@ describe("cas juridiques du cahier des charges", () => {
 // --------------------------------------------------------------------------------------------------------
 const okFacts: AutopilotCandidateFacts = {
   sourceKind: "sale_listing",
-  recipientRole: "lawyer",
+  recipientType: "lawyer",
   selectedUnambiguously: true,
   identityComplete: true,
   addressHygieneIssue: null,
@@ -1790,7 +1917,7 @@ const okFacts: AutopilotCandidateFacts = {
 function verdict(facts: Partial<AutopilotCandidateFacts>) {
   return evaluateAutopilotCandidate(
     { ...okFacts, ...facts },
-    { allowLicitorDecoded: false, art14MaxAgeDays: 30 },
+    { allowLicitorDecoded: false, recipientTypes: ["lawyer"], art14MaxAgeDays: 30 },
     MONDAY_10H,
   );
 }
@@ -1829,6 +1956,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
     id: "current",
     status: "draft",
     sale_id: "sale-1",
+    recipient_kind: "source_lawyer",
     recipient_email: "me.dupont@cabinet-dupont.test",
     recipient_name: null,
     subject: "S",
@@ -1985,6 +2113,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       expect.anything(),
       1,
       expect.any(Function),
+      expect.anything(),
     );
     expect(full.calls.records.map((record) => record.kind)).toEqual(["skip", "run"]);
     expect(full.calls.records[1].details).toMatchObject({ skip_draft_rotated: 1 });
@@ -2001,6 +2130,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       expect.anything(),
       2,
       expect.any(Function),
+      expect.anything(),
     );
 
     // Le mode réel ne crée aucun brouillon simulé : le plafond ne le concerne pas.
@@ -2011,6 +2141,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       expect.anything(),
       3,
       expect.any(Function),
+      expect.anything(),
     );
   });
 
@@ -2032,6 +2163,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
       expect.anything(),
       3,
       expect.any(Function),
+      expect.anything(),
     );
     expect(calls.records.find((record) => record.kind === "run")?.details).toMatchObject({
       skip_draft_stale: 3,
@@ -2094,6 +2226,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         expect.anything(),
         1,
         expect.any(Function),
+        expect.anything(),
       );
       expect(summary).toMatchObject({
         status: "ran",
@@ -2149,6 +2282,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         expect.anything(),
         3,
         expect.any(Function),
+        expect.anything(),
       );
       expect(calls.records.map((record) => record.kind)).toEqual(["skip", "skip", "sent", "run"]);
       expect(calls.records[0].details).toEqual({

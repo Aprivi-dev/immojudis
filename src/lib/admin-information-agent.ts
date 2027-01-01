@@ -304,7 +304,7 @@ export type AdminInformationAgentMessageAction = z.output<
  * - `mark_handled` : la réponse a été traitée et sort de la file de revue.
  * - `wrong_recipient` : « Mauvais destinataire ». Même effet que la détection automatique d'un « ce n'est pas
  *   moi » : l'identité est exclue du pilote (validation manuelle seulement) et, si le message venait du pilote,
- *   le pilote est arrêté (motif `wrong_recipient`).
+ *   le pilote est arrêté ou ce type de destinataires lui est retiré (motif `wrong_recipient`).
  */
 export async function runAdminInformationAgentMessageAction({
   authToken,

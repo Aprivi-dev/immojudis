@@ -6,7 +6,13 @@ import {
   parseAutopilotStats,
   type AutopilotSettings,
 } from "@/lib/information-agent/autopilot-rules";
-import { autopilotCodeLabel, buildAutopilotView } from "@/lib/information-agent/autopilot-view";
+import {
+  AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT,
+  AUTOPILOT_RECIPIENT_TYPE_LABELS,
+  autopilotCodeLabel,
+  buildAutopilotView,
+} from "@/lib/information-agent/autopilot-view";
+import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 
 /**
  * Libellés des codes du pilote (T31 et P12, 14/11/2026) : aucun code brut dans « Derniers événements ». La table
@@ -21,10 +27,17 @@ const PILOT_SOURCES = [
 
 /**
  * Valeurs de données que les mêmes formes d'écriture rendent sans être des motifs : origine d'une adresse
- * (`candidateSourceKind`), canal d'observation (garde de l'envoi) et état du pilote pour l'alerte du pilote muet
+ * (`candidateSourceKind`), type du destinataire, canal d'observation (garde de l'envoi) et état du pilote pour l'alerte du pilote muet
  * (`autopilotSilence`, jamais écrit au journal). Elles ne s'affichent jamais seules.
  */
-const DATA_VALUES = ["sale_listing", "licitor_cloudflare_decoded", "silent", "active", "unknown"];
+const DATA_VALUES = [
+  "lawyer",
+  "sale_listing",
+  "licitor_cloudflare_decoded",
+  "silent",
+  "active",
+  "unknown",
+];
 
 /** Codes écrits en toutes lettres : refus, motifs écartés, erreurs, arrêts, gardes de tête. */
 function codesWrittenByThePilot(): string[] {
@@ -60,6 +73,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  recipientTypes: ["lawyer"],
   liveAllowed: false,
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
@@ -72,6 +86,8 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   ...overrides,
 });
 
+const PRIVACY_GAP = "politique de confidentialité à publier, décrivant ces envois";
+
 function view(
   events: Array<{ kind: string; reason?: string | null; details?: unknown }>,
   overrides: Partial<AutopilotSettings> = {},
@@ -80,6 +96,7 @@ function view(
     settings: settings(overrides),
     stats: parseAutopilotStats({}),
     readiness: { ready: false, checks: [] },
+    recipientTypes: [],
     env: {},
     now: new Date("2026-11-16T08:41:00Z"),
     events: events.map((event) => ({
@@ -187,6 +204,72 @@ describe("derniers événements : des libellés, jamais un code brut", () => {
   });
 });
 
+describe("types de destinataires", () => {
+  it("un libellé par type fermé et par condition manquante ; l'ancien code reste lisible", () => {
+    for (const type of INFORMATION_AGENT_QUESTION_AUDIENCES) {
+      expect(autopilotCodeLabel(`recipient_type_closed_${type}`)).toContain(
+        AUTOPILOT_RECIPIENT_TYPE_LABELS[type],
+      );
+    }
+    for (const gap of Object.keys(AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT)) {
+      expect(autopilotCodeLabel(gap), gap).toEqual(expect.any(String));
+    }
+    expect(autopilotCodeLabel("role_not_lawyer")).toBe("destinataire autre qu’un avocat");
+  });
+
+  it("dit ce qui manque et ce qui peut se cocher ; un type ouvert peut toujours se fermer", () => {
+    const { settings: shown } = buildAutopilotView({
+      settings: settings({ recipientTypes: ["lawyer", "state_service"] }),
+      stats: parseAutopilotStats({}),
+      readiness: { ready: false, checks: [] },
+      recipientTypes: [
+        { type: "lawyer", fingerprint: "a".repeat(16), gaps: [] },
+        { type: "notary", fingerprint: "b".repeat(16), gaps: [] },
+        {
+          type: "state_service",
+          fingerprint: "c".repeat(16),
+          gaps: ["recipient_privacy_version"],
+        },
+        { type: "other", fingerprint: null, gaps: ["recipient_template_missing"] },
+      ],
+      env: {},
+      now: new Date("2026-11-16T08:41:00Z"),
+      events: [],
+      lastRunAt: null,
+      prepared: { total: 0, items: [] },
+      roundtripProbe: "scheduled",
+    });
+    expect(
+      shown.recipientTypes.map(({ label, open, editable, missing }) => [
+        label,
+        open,
+        editable,
+        missing,
+      ]),
+    ).toEqual([
+      ["Avocats poursuivants", true, false, []],
+      ["Notaires", false, true, []],
+      ["Services de l’État", true, true, [PRIVACY_GAP]],
+      ["Contacts au rôle non établi", false, false, ["texte propre à ce destinataire à écrire"]],
+    ]);
+  });
+
+  it("type retiré par le pilote : le type et le motif en clair dans le journal", () => {
+    const { events } = view([
+      {
+        kind: "settings_changed",
+        reason: "wrong_recipient",
+        details: { recipient_type: "notary", caseId: "case-1" },
+      },
+      { kind: "settings_changed", reason: "Ouverture demandée" },
+    ]);
+    expect(events.map((event) => event.detail)).toEqual([
+      "Notaires : type retiré du pilote, une réponse indique un mauvais destinataire",
+      "Ouverture demandée",
+    ]);
+  });
+});
+
 describe("article 14 dans la vue", () => {
   it("dit que la règle s'applique toujours, avec son délai et ses bornes", () => {
     expect(view([]).settings.art14Label).toBe(
@@ -236,6 +319,7 @@ describe("contrôle de préparation dans la vue", () => {
           detail: "Détail",
         })),
       },
+      recipientTypes: [],
       env: {},
       now: new Date("2026-11-16T08:41:00Z"),
       events: [],
