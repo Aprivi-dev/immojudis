@@ -61,7 +61,7 @@ export type CourtRegistryFallback = {
 
 /**
  * Greffe de secours de cette vente : la première adresse de SON tribunal que l'agent peut solliciter
- * (opposition et rebond permanent contrôlés pour la vente), ou null. Une erreur de lecture est
+ * (rebond permanent contrôlé pour la vente), ou null, aussi dès qu'une de ses adresses est opposée. Une erreur de lecture est
  * propagée : un contrôle indisponible ne vaut jamais autorisation.
  */
 export async function findCourtRegistryFallback(
@@ -72,9 +72,20 @@ export async function findCourtRegistryFallback(
   const contact = await loadCourtRegistryContact(courtCode);
   if (!contact) return null;
   const emails = courtRegistryFallbackEmails(sale, contact.emails);
-  for (const email of emails) {
-    const rows = await loadInformationAgentContactRegistry(email, sale.id);
-    if (rows.some((row) => isInformationAgentContactBlocked(row, sale.id))) continue;
+  const registry = await Promise.all(
+    emails.map(async (email) => ({
+      email,
+      blocks: (await loadInformationAgentContactRegistry(email, sale.id)).filter((row) =>
+        isInformationAgentContactBlocked(row, sale.id),
+      ),
+    })),
+  );
+  // Une opposition vaut pour tout le greffe ; un rebond, pour la seule adresse qui ne répond plus.
+  if (registry.some(({ blocks }) => blocks.some((row) => row.opposition_status === "opposed"))) {
+    return null;
+  }
+  for (const { email, blocks } of registry) {
+    if (blocks.length) continue;
     return {
       court: { code: contact.courtCode, name: contact.name },
       candidate: {

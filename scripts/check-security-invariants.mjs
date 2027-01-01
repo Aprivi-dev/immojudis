@@ -3326,13 +3326,13 @@ function functionSignature(schema, name, argumentText) {
   };
   const lastDefinition = (fn) => {
     const pattern = new RegExp(
-      `create\\s+or\\s+replace\\s+function\\s+${fn.replace(".", "\\.")}\\s*\\(([\\s\\S]*?)\\$\\$([\\s\\S]*?)\\$\\$;`,
+      `create(?:\\s+or\\s+replace)?\\s+function\\s+${fn.replace(".", "\\.")}\\s*\\(([\\s\\S]*?)(\\$[a-z_]*\\$)([\\s\\S]*?)\\2;`,
       "gi",
     );
     let last = null;
     for (const [name, sql] of all) {
       for (const match of sql.matchAll(pattern))
-        last = { migration: name, head: match[1], body: match[2] };
+        last = { migration: name, head: match[1], body: match[3] };
     }
     return last;
   };
@@ -3866,6 +3866,21 @@ function functionSignature(schema, name, argumentText) {
 
   // 10. Source d'un fait : conditions d'une pièce jointe gardées, lues avant le noyau et avant tout appel de Haiku.
   {
+    // Qui est le destinataire, qui écrit pour lui, quelle visite est admise : corps épinglés (commentaires exclus).
+    const REVIEWED_RULE_BODIES = [
+      [
+        "app_private.information_agent_contacted_sender",
+        "9af1945b27c71f8529b9b03caed80e6bdddf8d84d1bcd28b8a5365d269ef501f",
+      ],
+      [
+        "app_private.information_agent_auto_publication_visit_blocks",
+        "eb0bb304329a81644e66446b2ca20f3bf1891dde4eff4c59615734df51889741",
+      ],
+      [
+        "public.information_agent_case_recipients",
+        "53a9c4e493c00ae5997fd6f189d1ec13d297ce47cd01dff5b015c83d42f1ae03",
+      ],
+    ];
     const SOURCE_BLOCKS = "app_private.information_agent_auto_publication_source_blocks";
     const source = lastDefinition(SOURCE_BLOCKS);
     const selection = lastDefinition("public.list_information_agent_facts_to_arbitrate");
@@ -4033,6 +4048,15 @@ function functionSignature(schema, name, argumentText) {
       failures.push(
         `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must refuse a recipient without an established type, and read the conditions of a visit`,
       );
+    }
+    for (const [name, reviewed] of REVIEWED_RULE_BODIES) {
+      const rule = lastDefinition(name);
+      const fingerprint = rule && createHash("sha256").update(rule.body).digest("hex");
+      if (fingerprint !== reviewed) {
+        failures.push(
+          `${rule?.migration ?? "migrations"}: the body of ${name} is not the reviewed one (fingerprint ${fingerprint}): review who may be published without a person, then update REVIEWED_RULE_BODIES in the same commit`,
+        );
+      }
     }
     if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {
       failures.push(

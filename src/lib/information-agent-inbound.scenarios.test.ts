@@ -1311,19 +1311,44 @@ describe("information-agent offline inbound scenarios", () => {
       });
     });
 
-    it.each(["Collègue <secretariat@example.test>", "Confrère <tiers@ailleurs.test>"])(
-      "« STOP » de %s : gardé à relire, aucune opposition enregistrée",
-      async (from) => {
+    it("« STOP » d'un tiers : gardé à relire, aucune opposition enregistrée", async () => {
+      const state = fixture();
+      receivedEmail({ from: "Confrère <tiers@ailleurs.test>", text: "STOP" });
+      await webhook();
+      expect(state.contacts).toEqual([]);
+      expect(state.facts).toHaveLength(0);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { status: "review", reason: "possible_opposition" },
+      });
+    });
+
+    it.each(["autopilot", "manual"])(
+      "« STOP » d'un collègue vérifié, envoi %s : son adresse et celle du contact opposées",
+      async (trigger) => {
         const state = fixture();
-        receivedEmail({ from, text: "STOP" });
+        Object.assign(state.missions[0]!, { metadata: { trigger } });
+        receivedEmail({ from: "Collègue <secretariat@example.test>", text: "STOP" });
         await webhook();
-        expect(state.contacts).toEqual([]);
-        expect(state.facts).toHaveLength(0);
+        expect(state.contacts).toMatchObject([
+          { email: "secretariat@example.test", opposition_status: "opposed" },
+          { email: "contact@example.test", opposition_status: "opposed" },
+        ]);
         expect(state.messages[0]?.metadata).toMatchObject({
-          inbound_processing: { status: "review", reason: "possible_opposition" },
+          inbound_processing: { status: "review", reason: "contact_opposed" },
         });
       },
     );
+
+    it("« STOP » d'un collègue non vérifié, envoi manuel : aucune opposition", async () => {
+      const state = fixture();
+      receivedEmail({
+        from: "Collègue <secretariat@example.test>",
+        text: "STOP",
+        authentication: null,
+      });
+      await webhook();
+      expect(state.contacts).toEqual([]);
+    });
   });
 
   describe("dossier envoyé par le pilote, expéditeur non vérifié (relecture sécurité, PR #553)", () => {

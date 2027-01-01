@@ -171,7 +171,7 @@ export async function finalizeInboundContactOptOut({
   messageId,
   providerEmailId,
   receivedAt,
-  opposedEmail,
+  opposedEmails,
   inboundMetadata,
   processing,
   leaseFence,
@@ -182,8 +182,8 @@ export async function finalizeInboundContactOptOut({
   messageId: string;
   providerEmailId: string;
   receivedAt: string;
-  /** Adresse dont l'opposition est enregistrée : l'expéditeur vérifié, ou le destinataire d'un dossier du pilote. */
-  opposedEmail: string;
+  /** Adresses dont l'opposition est enregistrée : l'expéditeur vérifié, le contact pour qui il répond ou que le pilote a sollicité. */
+  opposedEmails: readonly string[];
   inboundMetadata: Json;
   processing: InboundProcessingState | null;
   leaseFence?: InboundLeaseFence;
@@ -191,7 +191,7 @@ export async function finalizeInboundContactOptOut({
   assertJobLease?: InboundJobLeaseGuard;
 }): Promise<InformationAgentInboundResult> {
   await ensureInboundJobLease(assertJobLease);
-  await recordInboundContactOptOut(opposedEmail, receivedAt);
+  for (const email of opposedEmails) await recordInboundContactOptOut(email, receivedAt);
   const caseUpdated = await updateOpenInformationAgentCase(
     sharedCase.id,
     {

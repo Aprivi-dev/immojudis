@@ -30,8 +30,8 @@ from src.normalize import normalize_internal_contacts, normalize_sale
 from src.sources import common, licitor
 from src.storage import internal_contacts as registry
 from src.storage.column_sets import UPSERT_COLUMNS
-from tests.test_licitor_cloudflare_email import cloudflare_encode
-from tests.test_licitor_extraction import DETAIL_HTML, URL
+from tests.test_licitor_cloudflare_email import ONE_LAWYER_HTML, cloudflare_encode
+from tests.test_licitor_extraction import URL
 
 EMAIL = "maitre@example.test"
 SALE_ID = "11111111-1111-4111-8111-111111111111"
@@ -49,7 +49,7 @@ def _french_day(offset: int = 30) -> str:
 def _detail_html() -> str:
     """La fiche de référence, audience à venir, avec une adresse masquée dans le bloc de l'avocat."""
     encoded = cloudflare_encode(EMAIL)
-    html = DETAIL_HTML.replace('data-cfemail="00"', f'data-cfemail="{encoded}"').replace(
+    html = ONE_LAWYER_HTML.replace('data-cfemail="00"', f'data-cfemail="{encoded}"').replace(
         "email-protection#00", f"email-protection#{encoded}"
     )
     assert "jeudi 5 novembre 2026 à 14h" in html and encoded in html

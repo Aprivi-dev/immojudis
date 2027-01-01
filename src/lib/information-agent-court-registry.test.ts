@@ -405,6 +405,31 @@ describe("brouillon pour une vente au tribunal sans aucun avocat : le greffe de 
     expect(db.inserted).toBeNull();
   });
 
+  it.each([
+    ["opposée", "opposed", "none", 0],
+    ["opposée", "opposed", "none", 1],
+    ["en rebond permanent", "none", "permanent", 0],
+  ] as const)(
+    "une adresse du greffe %s, parmi deux (%s, %s, rang %i)",
+    async (_l, opposition, bounce, index) => {
+      const emails = [COURT_EMAIL, "accueil.tj-agen@justice.fr"];
+      db.court!.emails = emails;
+      db.contacts = [
+        {
+          normalized_email: emails[index],
+          scope_sale_id: null,
+          opposition_status: opposition,
+          bounce_status: bounce,
+        },
+      ];
+      if (opposition === "opposed") {
+        await expect(draft()).rejects.toThrow("Aucune adresse email de contact");
+      } else {
+        expect((await draft()).mission.recipientEmail).toBe(emails[1]);
+      }
+    },
+  );
+
   it("une adresse saisie par l'administrateur n'est jamais remplacée par le greffe", async () => {
     const result = await draft({ recipientEmail: "manuel@example.test" });
     expect(result.mission.recipientEmail).toBe("manuel@example.test");

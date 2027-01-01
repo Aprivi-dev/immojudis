@@ -60,6 +60,13 @@ def test_an_office_address_in_the_text_is_enough() -> None:
         {"name": "Camille DURAND, propriétaire"},
         {"name": "Camille DURAND (occupante)"},
         {"name": "Vendeur : Camille DURAND"},
+        {"name": "Camille DURAND, particulier"},
+        {"name": "Camille DURAND (fille du défunt)"},
+        {"name": "Camille DURAND (sœur)"},
+        {"name": "Camille DURAND – neveu"},
+        {"name": "Mère de Camille DURAND"},
+        {"name": "Camille DURAND, veuve FICTIF"},
+        {"name": "Camille DURAND, héritière"},
         {"email": None},
         {"email": "pas une adresse"},
         {"email": "dpo@office.test"},
@@ -68,6 +75,11 @@ def test_an_office_address_in_the_text_is_enough() -> None:
 )
 def test_a_private_party_or_an_unusable_address_is_never_kept(changes: dict[str, Any]) -> None:
     assert _person(**changes) == []
+
+
+@pytest.mark.parametrize("name", ["Camille PARENT", "Camille DURAND-COUSIN", "Camille NEVEU, négociatrice"])
+def test_a_surname_is_not_a_family_tie(name: str) -> None:
+    assert [contact["name"] for contact in _person(name=name)] == [name]
 
 
 def test_an_address_the_agent_never_writes_to_does_not_count_as_another_contact() -> None:

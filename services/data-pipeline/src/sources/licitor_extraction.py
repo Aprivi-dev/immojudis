@@ -99,7 +99,7 @@ _INVOLVED_PERSON = (
     r"|concierges?|personnes? (?:condamnee|saisie)s?"
 )
 _CO_OWNER = r"heriti(?:er|ere)s?|epou(?:x|ses?)|indivisaires?"
-_OPPOSING_PARTY = r"defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?"
+_OPPOSING_PARTY = r"defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?|vendeurs? particuliers?"
 _COUNSEL = r"(?:avocate?|conseil|notaire|huissier|commissaire de justice)s?"
 
 

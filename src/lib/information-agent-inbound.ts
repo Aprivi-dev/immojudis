@@ -516,15 +516,16 @@ async function ingestReceivedEmail({
     senderEmail && senderMatches && senderAuthentication.status === "pass",
   );
   const optOutRequested = detectInformationAgentContactOptOut(bodyText);
-  // Adresse à opposer : celle de l'expéditeur vérifié ; sinon, sur un dossier du pilote, l'adresse destinataire du
-  // dossier (jamais l'adresse d'un expéditeur non vérifié).
-  const opposedEmail = !optOutRequested
-    ? null
-    : verifiedSender
-      ? senderEmail
-      : autopilotCase
-        ? expectedRecipientEmail || null
-        : null;
+  // Adresses à opposer : celle de l'expéditeur vérifié ; pour un collègue vérifié, la sienne et celle du contact, au
+  // nom de qui il répond ; sinon, sur un dossier du pilote, l'adresse destinataire du dossier (jamais l'adresse d'un
+  // expéditeur non vérifié).
+  const verifiedColleague = sender === "same_structure" && senderAuthentication.status === "pass";
+  const opposedEmails = !optOutRequested
+    ? []
+    : [
+        verifiedSender || verifiedColleague ? senderEmail : null,
+        verifiedColleague || (autopilotCase && !verifiedSender) ? expectedRecipientEmail : null,
+      ].filter((email): email is string => Boolean(email));
   // « Mauvais destinataire » fort d'un expéditeur non vérifié sur un dossier du pilote : l'adresse du dossier est
   // exclue et le pilote s'arrête ; l'exclusion de la personne attend la confirmation d'un administrateur (bouton « Mauvais destinataire »).
   const unverifiedWrongRecipient =
@@ -537,7 +538,7 @@ async function ingestReceivedEmail({
     const initialClosedStatus = await ignoreIfCaseClosed(sharedCase.id, messageId, leaseId);
     if (initialClosedStatus) {
       // A closed case takes no more facts, but an opposition is honoured on every channel.
-      if (opposedEmail) await recordInboundContactOptOut(opposedEmail, receivedAt);
+      for (const email of opposedEmails) await recordInboundContactOptOut(email, receivedAt);
       inboundMetadata = mergeJsonObject(inboundMetadata, {
         processing_ignored_case_status: initialClosedStatus,
       });
@@ -576,13 +577,13 @@ async function ingestReceivedEmail({
       });
     }
 
-    if (opposedEmail) {
+    if (opposedEmails.length) {
       return finalizeInboundContactOptOut({
         sharedCase,
         messageId,
         providerEmailId: event.data.email_id,
         receivedAt,
-        opposedEmail,
+        opposedEmails,
         inboundMetadata,
         processing: existingProcessing,
         leaseFence,
@@ -726,13 +727,13 @@ async function ingestReceivedEmail({
     });
   }
 
-  if (opposedEmail) {
+  if (opposedEmails.length) {
     return finalizeInboundContactOptOut({
       sharedCase,
       messageId,
       providerEmailId: event.data.email_id,
       receivedAt,
-      opposedEmail,
+      opposedEmails,
       inboundMetadata,
       processing: inboundProcessingState(inboundMetadata),
       leaseFence,

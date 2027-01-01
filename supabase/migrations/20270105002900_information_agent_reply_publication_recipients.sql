@@ -1825,6 +1825,15 @@ as $function$
   where fact.id = any (p_fact_ids)
     and fact.fact_key in ('visit_information', 'energy_diagnostics')
     and message.direction = 'inbound'
+    -- Un message reçu depuis, qui parle de visite, peut l'annuler ou la déplacer : une personne tranche, ou la visite
+    -- que ce message donne est publiée à sa place.
+    and not (published.automatic and exists (
+      select 1 from public.information_agent_messages later
+      where later.case_id = case_row.id
+        and later.direction = 'inbound'
+        and coalesce(later.received_at, later.created_at) > coalesce(message.received_at, message.created_at)
+        and pg_catalog.concat_ws(' ', later.subject, later.body_text) ~* '\mvisit'
+    ))
     and coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'
     and not exists (
       select 1 from public.information_agent_contacts contact

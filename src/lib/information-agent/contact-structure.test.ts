@@ -126,6 +126,7 @@ describe("domaine propre, domaine partagé, messagerie", () => {
       "avocat.fr",
       "avocatline.fr",
       "avocat-conseil.fr",
+      "huissier-justice.fr",
       "justice.fr",
     ]);
   });
@@ -144,7 +145,14 @@ describe("domaine propre, domaine partagé, messagerie", () => {
     expect(ownMailDomainOf(`office@${NOTARY_DOMAIN}`)).toBeNull();
     expect(ownMailDomainOf(`pgp@${STATE_DOMAIN}`)).toBeNull();
     expect(ownMailDomainOf("cabinet.fictif@gmail.test")).toBeNull();
-    for (const provider of ["avocat.fr", "avocatline.fr", "nomade.fr", "aliceadsl.fr"]) {
+    for (const provider of [
+      "avocat.fr",
+      "avocatline.fr",
+      "huissier-justice.fr",
+      "nomade.fr",
+      "aliceadsl.fr",
+      "skynet.be",
+    ]) {
       expect(ownMailDomainOf(`contact@exemple-fictif.${provider}`)).toBeNull();
       expect(
         informationAgentStructureKeys({ email: `contact@exemple-fictif.${provider}` }),

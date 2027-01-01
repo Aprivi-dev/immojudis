@@ -1248,6 +1248,31 @@ $$;`,
     );
   });
 
+  it.each([
+    [
+      "public.information_agent_case_recipients",
+      "(p_case_ids uuid[]) returns table (case_id uuid, recipient_type text, announced boolean)",
+    ],
+    ["app_private.information_agent_contacted_sender", "(p_metadata jsonb) returns boolean"],
+    [
+      "app_private.information_agent_auto_publication_visit_blocks",
+      "(p_fact_id uuid) returns text[]",
+    ],
+  ])("refuse un autre corps de %s, quelle que soit sa forme", (rule, signature) => {
+    for (const [create, quote] of [
+      ["create or replace function", "$$"],
+      ["create function", "$function$"],
+    ]) {
+      const result = runInvariants({
+        "99990101000000_other_rule.sql": `${create} ${rule}${signature} language sql as ${quote} select null ${quote};`,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `99990101000000_other_rule.sql: the body of ${rule} is not the reviewed one`,
+      );
+    }
+  });
+
   it("refuse une forme des publications automatiques ouverte à un autre genre de destinataire", () => {
     const name = "20270105002900_information_agent_reply_publication_recipients.sql";
     const original = migration(name);
