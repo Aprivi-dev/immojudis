@@ -336,6 +336,8 @@ def test_licitor_reads_occupancy_inside_a_long_paragraph() -> None:
         ("Lot 2 : bureaux occupés par une installation de climatisation et le cabinet du saisi.", "occupied"),
         ("Hangar occupé par des véhicules et des gravats.", None),
         ("Le rez-de-chaussée est occupé par un local commercial.", "occupied"),
+        ("Appartement au-dessus d'un commerce occupé.", None),
+        ("Appartement vendu libre et boutique louée.", "unknown"),
         ("L'immeuble dépend d'une succession déclarée vacante.", None),
         ("La commune applique la taxe sur les logements vacants.", None),
         # Contrôle aveugle de la PR #601.
@@ -396,7 +398,8 @@ def test_a_document_sentence_alone_does_not_make_the_annex_the_property() -> Non
     assert read_occupancy_statement("Le bien était loué, le bail est résilié.") is None
 
 
-@pytest.mark.parametrize("phrase", ["n'est pas libre de location ", "bail au ", "bail résilié, ", "le garage est loué "])
+@pytest.mark.parametrize("phrase", ["n'est pas libre de location ", "bail au ", "bail résilié, ", "le garage est loué ",
+                                    "dans un immeuble avec commerce occupé "])
 def test_a_long_text_without_punctuation_is_read_in_linear_time(phrase: str) -> None:
     text = (phrase * (80_000 // len(phrase) + 1))[:80_000]
     started = time.process_time()
