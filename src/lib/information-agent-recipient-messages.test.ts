@@ -130,7 +130,8 @@ describe("destinataire des questions : le rôle établi, sinon l'organisateur de
     expect(audience("lawyer", "pursuing_lawyer", "notaires")).toBe("lawyer");
     expect(audience("lawyer", "unknown", "notaires")).toBe("lawyer");
     expect(audience("lawyer", "state_service", "cessions_etat")).toBe("lawyer");
-    expect(informationAgentAudienceTemplate(audience("lawyer", "notary", "notaires"))).toBeNull();
+    const lawyer = audience("lawyer", "notary", "notaires");
+    expect(informationAgentAudienceTemplate(lawyer, true)).toBeNull();
   });
 
   it("ce que la vente désigne ne dépend pas du destinataire", () => {

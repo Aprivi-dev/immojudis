@@ -1,13 +1,11 @@
 import "server-only";
 import type { Json } from "@/integrations/supabase/types";
 import type { InformationAgentAddressOrigin } from "@/lib/information-agent-compliance";
-import {
-  autopilotEstablishedRecipientType,
-  isAutopilotRecipientType,
-  type AutopilotRecipientType,
-} from "@/lib/information-agent/autopilot-rules";
+import { autopilotEstablishedRecipientType } from "@/lib/information-agent/autopilot-rules";
 import type { InformationAgentMissionRecipient } from "@/lib/information-agent/mission-identity";
 import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
+import { isReplySenderType } from "@/lib/lawyer-fact-sources";
+import type { ReplySenderType } from "@/lib/types";
 
 /**
  * Type établi du destinataire d'un message qui annonce la reprise de sa réponse sans relecture, ou nul : greffe, adresse
@@ -25,10 +23,10 @@ export function announcedRecipientType({
   recipient: Pick<InformationAgentMissionRecipient, "questionAudience" | "roleAudience">;
   recipientKind: string;
   origin: Pick<InformationAgentAddressOrigin, "automated" | "courtRegistry">;
-}): AutopilotRecipientType | null {
+}): ReplySenderType | null {
   if (origin.automated || origin.courtRegistry) return null;
   const type = autopilotEstablishedRecipientType({ recipientKind, ...recipient });
-  if (!isAutopilotRecipientType(type)) return null;
+  if (!isReplySenderType(type)) return null;
   if (type === "lawyer") return type;
   const revision =
     metadata && typeof metadata === "object" && !Array.isArray(metadata)

@@ -159,7 +159,7 @@ describe("détection « ce n'est pas moi »", () => {
 
   it("notre propre consigne citée ou recopiée ne déclenche rien", () => {
     const instruction = "Si cette vente ne vous concerne pas, répondez « mauvais destinataire ».";
-    expect(JSON.stringify(informationAgentAudienceTemplate("other"))).toContain(instruction);
+    expect(JSON.stringify(informationAgentAudienceTemplate("other", false))).toContain(instruction);
     expect(DELIVERED).toContain("répondez « mauvais destinataire »");
     const withInstruction = (text: string) =>
       text.replace("Merci par avance.", () => `${instruction}\n\nMerci par avance.`);

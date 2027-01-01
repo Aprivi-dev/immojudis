@@ -75,9 +75,10 @@ $function$;
 
 -- Réglage éteint ------------------------------------------------------------------------------------------------------------
 select is(
-  (select prioritise_buyer_sales from public.information_agent_autopilot_settings where singleton), false,
-  'le réglage est éteint par défaut'
+  (select prioritise_buyer_sales from public.information_agent_autopilot_settings where singleton), true,
+  '20270105003200 : les ventes débloquées ou suivies passent d''abord'
 );
+update public.information_agent_autopilot_settings set prioritise_buyer_sales = false where singleton;
 select is(
   pg_temp.queued('A'),
   array['h-sans-surface', 'g-sans-occupation', 'f-sans-piece', 'a-prete-sans-occupation',

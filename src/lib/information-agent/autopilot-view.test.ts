@@ -315,6 +315,8 @@ describe("types de destinataires", () => {
       lastRunAt: null,
       prepared: { total: 0, items: [] },
       roundtripProbe: "scheduled",
+      funnel: null,
+      lastWorkingRun: null,
     });
     expect(
       shown.recipientTypes.map(({ label, open, editable, missing }) => [
@@ -409,6 +411,8 @@ describe("contrôle de préparation dans la vue", () => {
       lastRunAt: null,
       prepared: { total: 0, items: [] },
       roundtripProbe,
+      funnel: null,
+      lastWorkingRun: null,
     }).readiness;
   }
 

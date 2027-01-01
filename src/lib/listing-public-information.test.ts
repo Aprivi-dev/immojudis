@@ -496,6 +496,7 @@ describe("valeurs transmises par l'avocat poursuivant", () => {
     key,
     receivedOn: "2026-11-12",
     mode: "manual" as const,
+    sender: "lawyer" as const,
   });
 
   it("présente la valeur comme transmise par l'avocat, jamais rattachée à l'annonce", () => {

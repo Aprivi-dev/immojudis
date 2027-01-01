@@ -26,7 +26,7 @@ begin
   select md5(procedure_row.prosrc) into found_md5
     from pg_catalog.pg_proc procedure_row
    where procedure_row.oid = to_regprocedure('public.admin_information_agent_queue(integer,integer,text)');
-  if found_md5 is distinct from '36e8be32da0d8242127faaaa93b6b60c' and found_md5 is distinct from '337aa3d4f5b5c2b74a3cb0cb402abcf6' then
+  if found_md5 is distinct from '36e8be32da0d8242127faaaa93b6b60c' and found_md5 is distinct from '32eef384caf7657fa0947c6abaa418c4' then
     raise exception using
       errcode = '55000',
       message = format('Unexpected body for public.admin_information_agent_queue(integer,integer,text) (md5 %s).', found_md5);
@@ -98,7 +98,8 @@ begin
           from public.information_agent_contacts c
           where c.scope_sale_id = s.id
             and c.source_kind = 'sale_listing'
-            and c.metadata ->> 'observation_channel' = 'licitor_cloudflare_decoded'
+            -- RÈGLE LIÉE : canaux que lit loadInformationAgentContactSales (admin-information-agent-sale.ts).
+            and c.metadata ->> 'observation_channel' in ('licitor_cloudflare_decoded', 'listing_named_person')
             and c.opposition_status <> 'opposed'
             and c.bounce_status <> 'permanent'
         )

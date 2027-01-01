@@ -6,7 +6,6 @@ import {
 } from "@/lib/information-agent/contact-resolution";
 import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 import { resolveInformationAgentAddressOrigin } from "@/lib/information-agent/address-origin";
-import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
 import type { AuctionSale } from "@/lib/types";
 
