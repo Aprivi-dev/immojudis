@@ -50,6 +50,12 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.inValues = values;
       return this;
     }
+    contains() {
+      return this;
+    }
+    containedBy() {
+      return this;
+    }
     ilike() {
       return this;
     }

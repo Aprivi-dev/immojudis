@@ -1,5 +1,5 @@
--- 20270105002800 : plafonds de l'envoi automatique aux greffes, garantis par la garde des missions. Un message par
--- tribunal et par 7 jours glissants, envois manuels comptés ; trois par jour. Entre envois manuels, rien ne change.
+-- 20270105002800 et 20270105003420 : plafonds des demandes aux greffes, garantis par la garde des missions. Un message
+-- par tribunal et par 7 jours glissants, manuel ou automatique ; trois demandes automatiques par jour.
 begin;
 
 select plan(14);
@@ -43,7 +43,9 @@ select throws_ok('select pg_temp.send(4)', '23514',
 update public.information_agent_autopilot_settings set mode = 'live' where singleton;
 
 select lives_ok('select pg_temp.send(1)', 'a manual request passes');
-select lives_ok('select pg_temp.send(2)', 'two manual requests to one court keep their own limits');
+select throws_ok('select pg_temp.send(2)', '23514',
+  'Court registry send refused: this court was already contacted within 7 days.',
+  'two manual requests to one court wait seven days');
 select throws_ok('select pg_temp.send(3)', '23514',
   'Court registry send refused: this court was already contacted within 7 days.',
   'a manual request counts against the automatic one');

@@ -33,6 +33,7 @@ import { AutoPublicationDecisionNote } from "@/components/admin/AdminInformation
 import {
   DisplayedReplyFacts,
   ReplyFactPreviewNote,
+  WithdrawnVisits,
 } from "@/components/admin/AdminInformationAgentDisplayedFacts";
 import { fetchAdminRecentAutoPublications } from "@/lib/client-api/admin-auto-publication";
 import type { RecentAutoPublication } from "@/lib/admin-information-agent-auto-publication";
@@ -285,6 +286,7 @@ export function AdminInformationAgentReviewPanel() {
           ) : null}
         </section>
       ) : null}
+      <WithdrawnVisits items={page?.withdrawnVisits} />
       <DisplayedReplyFacts items={page?.displayedReplyFacts} />
       {withdrawalTasks === null ? (
         <p role="alert" className="border-b bg-warning-tint px-5 py-3 text-sm text-warning">

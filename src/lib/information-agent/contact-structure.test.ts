@@ -12,7 +12,7 @@ import {
 import {
   INFORMATION_AGENT_GENERIC_LOCAL_PARTS,
   INFORMATION_AGENT_GENERIC_LOCAL_PARTS_ALONE,
-  INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS,
+  INFORMATION_AGENT_COLLECTIVE_MAIL_DOMAINS,
   INFORMATION_AGENT_PUBLIC_SUFFIXES,
   INFORMATION_AGENT_SHARED_MAIL_DOMAINS,
   informationAgentAddressKind,
@@ -122,12 +122,19 @@ describe("adresse générique ou nominative", () => {
 describe("domaine propre, domaine partagé, messagerie", () => {
   it("les listes de domaines sont fermées", () => {
     expect(INFORMATION_AGENT_SHARED_MAIL_DOMAINS).toEqual(["notaires.fr", "gouv.fr"]);
-    expect(INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS).toEqual([
+    expect(INFORMATION_AGENT_COLLECTIVE_MAIL_DOMAINS).toEqual([
       "avocat.fr",
       "avocatline.fr",
       "avocat-conseil.fr",
+      "avocats.com",
+      "avocatparis.org",
       "huissier-justice.fr",
+      "commissaire-justice.fr",
       "justice.fr",
+      "notariat.fr",
+      "ovh.net",
+      "online.fr",
+      "orange-business.fr",
     ]);
   });
 
@@ -157,6 +164,29 @@ describe("domaine propre, domaine partagé, messagerie", () => {
       expect(
         informationAgentStructureKeys({ email: `contact@exemple-fictif.${provider}` }),
       ).toEqual([]);
+    }
+  });
+
+  it.each([
+    "avocatparis.org",
+    "barreau92.com",
+    "barreau-lyon.com",
+    "ordre-avocats-lyon.fr",
+    "ordredesavocats.fr",
+    "avocats.com",
+    "notariat.fr",
+    "commissaire-justice.fr",
+    "ovh.net",
+    "online.fr",
+    "orange-business.fr",
+  ])("messagerie collective %s : ne représente aucun cabinet", (domain) => {
+    expect(ownMailDomainOf(`contact@${domain}`)).toBeNull();
+    expect(informationAgentStructureCheckKeys({ email: `contact@service.${domain}` })).toEqual([]);
+  });
+
+  it("un cabinet dont le domaine ressemble à une messagerie collective garde le sien", () => {
+    for (const domain of ["dupont-avocats.com", "mon-notariat.fr", "ordre-fictif.fr"]) {
+      expect(ownMailDomainOf(`contact@${domain}`)).toBe(domain);
     }
   });
 

@@ -244,6 +244,12 @@ export function findCnbBarAssociation(value: string | null | undefined): CnbBarA
   return candidates[0]?.[1] ?? null;
 }
 
+/** Is the value the whole name of a bar or of its seat (« Lyon », never « Martin » for Saint-Martin)? */
+export function isCnbBarName(value: string | null | undefined): boolean {
+  const key = normalizeCnbBarKey(value);
+  return Boolean(key && (Object.hasOwn(CNB_BAR_ALIASES, key) || CNB_BAR_BY_KEY.has(key)));
+}
+
 function buildBarIndex() {
   const index = new Map<string, CnbBarAssociation>();
   for (const bar of CNB_BAR_ASSOCIATIONS) {

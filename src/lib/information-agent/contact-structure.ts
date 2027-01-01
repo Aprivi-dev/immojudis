@@ -154,17 +154,28 @@ export const INFORMATION_AGENT_SHARED_MAIL_DOMAINS: readonly string[] = [
 ];
 
 /**
- * Messageries de profession : elles n'identifient aucune structure. Aucune clé d'opposition de structure n'y est
- * jamais rattachée, comme pour une messagerie grand public (`isConsumerMailAddress`). Le plafond du pilote y reste
- * compté par domaine (plus strict). LISTE FERMÉE, comparée au domaine exact ou à ses sous-domaines.
+ * Messageries collectives, d'une profession, d'un ordre ou d'un hébergeur : elles n'identifient aucune structure. Aucune
+ * clé d'opposition de structure n'y est jamais rattachée, comme pour une messagerie grand public
+ * (`isConsumerMailAddress`) ; l'opposition y vaut pour l'adresse exacte et la personne. Le plafond du pilote y reste compté
+ * par domaine (plus strict). LISTE FERMÉE, comparée au domaine exact ou à ses sous-domaines.
  */
-export const INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS: readonly string[] = [
+export const INFORMATION_AGENT_COLLECTIVE_MAIL_DOMAINS: readonly string[] = [
   "avocat.fr",
   "avocatline.fr",
   "avocat-conseil.fr",
+  "avocats.com",
+  "avocatparis.org",
   "huissier-justice.fr",
+  "commissaire-justice.fr",
   "justice.fr",
+  "notariat.fr",
+  "ovh.net",
+  "online.fr",
+  "orange-business.fr",
 ];
+
+/** Domaine d'un barreau ou d'un ordre d'avocats : collectif lui aussi (`barreau92.com`, `ordre-avocats-lyon.fr`). */
+const BAR_MAIL_DOMAIN = /barreau|ordre-?(?:des-?)?avocats/;
 
 /**
  * Suffixes publics à deux niveaux : n'importe qui peut y enregistrer un nom (`association.asso.fr`,
@@ -193,13 +204,14 @@ export function sharedMailDomainOf(emailOrDomain: string): string | null {
   return listedDomainOf(INFORMATION_AGENT_SHARED_MAIL_DOMAINS, mailDomainOf(emailOrDomain));
 }
 
-/** Un domaine identifie-t-il une structure ? Ni partagé, ni messagerie de profession, ni grand public. */
+/** Un domaine identifie-t-il une structure ? Ni partagé, ni messagerie collective, ni grand public. */
 function isOwnMailDomain(domain: string): boolean {
   return (
     domain.includes(".") &&
     !INFORMATION_AGENT_PUBLIC_SUFFIXES.includes(domain) &&
     !listedDomainOf(INFORMATION_AGENT_SHARED_MAIL_DOMAINS, domain) &&
-    !listedDomainOf(INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS, domain) &&
+    !listedDomainOf(INFORMATION_AGENT_COLLECTIVE_MAIL_DOMAINS, domain) &&
+    !BAR_MAIL_DOMAIN.test(domain) &&
     !isConsumerMailAddress(`x@${domain}`)
   );
 }

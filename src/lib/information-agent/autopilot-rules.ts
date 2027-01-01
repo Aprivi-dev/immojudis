@@ -229,7 +229,7 @@ export const AUTOPILOT_STRUCTURE_WEEK_CAP = 2;
 export const AUTOPILOT_SHARED_DOMAIN_DAY_CAP = 3;
 /** Plafond du jour de chaque type de destinataire autre que l'avocat, pris dans le plafond global. */
 export const AUTOPILOT_RECIPIENT_TYPE_DAY_CAP = 3;
-/** Messages à un même greffe sur 7 jours glissants, manuels compris. RÈGLE LIÉE : migration 20270105002800. */
+/** Messages à un même greffe sur 7 jours glissants, manuels compris. RÈGLE LIÉE : migration 20270105003420. */
 const AUTOPILOT_COURT_REGISTRY_WEEK_CAP = 1;
 const AUTOPILOT_COURT_DAY_CAP = 3;
 const AUTOPILOT_MIN_GAP_MS = 2 * 60_000;
@@ -802,19 +802,22 @@ export function autopilotNamedProfessional(recipient: {
 }
 
 /**
- * Identité suffisante pour écrire : une personne nommée (une clé de structure n'identifie pas un professionnel) ou,
- * pour un autre destinataire qu'un avocat, une structure ou une boîte de service (`isAutopilotServiceContact`). Un
- * greffe est identifié par le référentiel.
+ * Identité suffisante pour écrire : une personne nommée (une clé de structure n'identifie pas un professionnel) ;
+ * pour un avocat connu par un seul mot, un domaine propre qui porte ce mot (`lawyerFirmDomain`) ; pour un autre
+ * destinataire, une structure ou une boîte de service (`isAutopilotServiceContact`). Un greffe est identifié par le référentiel.
  */
 export function autopilotIdentityComplete(recipient: {
   recipientType: AutopilotContactType | null;
   identityKeys: readonly string[];
   serviceContact: boolean;
+  firmDomain: string | null;
 }): boolean {
   return (
     recipient.recipientType === "court_registry" ||
     personIdentityKeys(recipient.identityKeys).length > 0 ||
-    (recipient.recipientType !== "lawyer" && recipient.serviceContact)
+    (recipient.recipientType === "lawyer"
+      ? recipient.firmDomain !== null
+      : recipient.serviceContact)
   );
 }
 

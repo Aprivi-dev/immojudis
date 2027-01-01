@@ -220,6 +220,7 @@ describe("supervised information agent", () => {
     "autopilot_not_live",
     "court_week_cap",
     "timeout",
+    "confirmed_timeout",
     "resend_409",
     "resend_502",
     "resend_504",
@@ -310,6 +311,12 @@ describe("supervised information agent", () => {
           return this;
         }
 
+        contains() {
+          return this;
+        }
+        containedBy() {
+          return this;
+        }
         overlaps() {
           return this;
         }
@@ -443,6 +450,9 @@ describe("supervised information agent", () => {
         (table) => new ApprovalQuery(table) as never,
       );
       vi.mocked(supabaseAdmin.rpc).mockImplementation((async (name: string) => {
+        if (name === "settle_information_agent_unverified_send") {
+          return { data: scenario === "confirmed_timeout", error: null };
+        }
         if (name === "approve_information_agent_mission_admin" && scenario === "approval_cap") {
           // Plafond atteint dans la fonction d'approbation (atomique) : son texte n'est jamais repris.
           return { data: null, error: { code: "53400", message: "Plafond de 30 validations" } };
@@ -483,7 +493,7 @@ describe("supervised information agent", () => {
         return { data: null, error: null };
       }) as never);
       emailMocks.sendResendEmail.mockResolvedValue({ id: "provider-message-id" });
-      if (scenario === "timeout") {
+      if (scenario === "timeout" || scenario === "confirmed_timeout") {
         emailMocks.sendResendEmail.mockRejectedValue(
           Object.assign(new Error("The operation was aborted due to timeout"), {
             name: "TimeoutError",
@@ -594,6 +604,19 @@ describe("supervised information agent", () => {
           expect(mission.failure_reason).toContain("Envoi à vérifier");
           expect(mission.failure_reason).toContain("immojudis-information-agent-case-");
           expect(mission.metadata).toMatchObject({ send_outcome: "unverified" });
+          // Resend rendra le dossier avec ses évènements : la demande pourra être confirmée sans personne.
+          expect(emailMocks.sendResendEmail.mock.calls[0][0].message.tags).toEqual([
+            { name: "information_agent_case", value: caseId },
+          ]);
+          expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+            "settle_information_agent_unverified_send",
+            { p_case_id: caseId },
+          );
+        } else if (scenario === "confirmed_timeout") {
+          // Resend avait déjà annoncé ce message : ni erreur, ni vérification demandée, un seul envoi.
+          await operation;
+          expect(emailMocks.sendResendEmail).toHaveBeenCalledOnce();
+          expect(mission.reply_to_email).toContain("@reply.example.test");
         } else if (scenario === "record_fails") {
           // Resend accepted the email: the mission stays sent, so no retry and the cooldown holds.
           await expect(operation).rejects.toBeInstanceOf(InformationAgentSentButUnrecordedError);

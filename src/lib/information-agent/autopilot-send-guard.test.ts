@@ -315,6 +315,20 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
     },
   );
 
+  it("avocat connu par un seul mot : passe quand son domaine porte ce mot, et lit les pauses de tout le domaine", async () => {
+    const identityKeys = ["structure|domain|cabinet-dupont.fr"];
+    const firm = { ...base, identityKeys, firmDomain: "cabinet-dupont.fr" };
+    await expect(assertAutopilotSendAllowed(firm)).resolves.toBeUndefined();
+    expect(mocks.history).toHaveBeenCalledWith(
+      expect.any(String),
+      { identityKeys, firmDomain: firm.firmDomain },
+      NOW,
+    );
+    await expect(
+      assertAutopilotSendAllowed({ ...firm, recipientKind: "source_contact" }),
+    ).rejects.toMatchObject({ refusal: "identity_incomplete" });
+  });
+
   it("messagerie grand public : l'avocat nommé dans la rubrique de contact passe", async () => {
     const email = "me.dupont@gmail.com";
     await expect(

@@ -384,7 +384,7 @@ function InformationAgentTemplateEditor({
           <AdminPanel className="p-5">
             <AdminSectionHeading
               title="Publication"
-              description="Le modèle publié sert aux prochains messages préparés."
+              description="Le modèle publié sert aux prochains messages aux avocats poursuivants, sauf si le message « question en tête » est activé. Les autres destinataires ont leur propre texte."
             />
             <label className="mt-4 flex items-start gap-3 text-sm text-brand-navy">
               <input

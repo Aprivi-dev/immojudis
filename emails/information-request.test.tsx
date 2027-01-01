@@ -395,6 +395,7 @@ describe("textes juridiques du courrier de l'agent d'information : inchangés mo
     hearing_line: "Audience annoncée : 14 septembre 2026",
     subject_date: "audience du 14/09/2026",
     starting_price: "85 000 €",
+    question_topics: "cahier des conditions de vente",
     price_line: "Mise à prix annoncée : 85 000 €",
     questions: "- Le cahier des conditions de vente est-il disponible ?",
   } satisfies Record<InformationAgentEmailVariable, string>;

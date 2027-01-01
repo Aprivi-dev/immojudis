@@ -1,4 +1,8 @@
-import { normalizeLawyerIdentity, resolveCnbDatasetBarKey } from "@/lib/lawyer-bar";
+import {
+  normalizeLawyerIdentity,
+  recognizedBarKey,
+  resolveCnbDatasetBarKey,
+} from "@/lib/lawyer-bar";
 
 /**
  * Clé d'identité d'un professionnel contacté par l'agent d'information.
@@ -194,6 +198,19 @@ export function informationAgentIdentityKeys(identity: InformationAgentIdentity)
     .filter((key) => key.length >= 3 && key.length <= MAX_KEY_LENGTH)
     .sort()
     .slice(0, MAX_KEYS);
+}
+
+/**
+ * Expression régulière (PostgreSQL) des clés d'un avocat de ce barreau dont le nom contient ce mot ; de tous les barreaux
+ * si celui-ci est inconnu. `word` : un mot en lettres minuscules sans accent.
+ */
+export function lawyerKeyPatternForNameWord(
+  word: string,
+  place: { bar: string | null; city: string | null },
+): string {
+  const known = recognizedBarKey(normalizePlace(place.bar) ? place.bar : place.city);
+  const bars = known ? `(?:${placesFor(place).join("|")})` : "[^|]+";
+  return `^lawyer\\|${bars}\\|(?:[^|]* )?${word}(?: [^|]*)?$`;
 }
 
 /** Les clés de plusieurs identités, sans doublon. */

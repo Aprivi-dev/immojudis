@@ -118,6 +118,7 @@ describe("describeOperationalAlert", () => {
       ["information_agent.autopilot.blocked", "aucun envoi possible", "pilote"],
       ["information_agent.roundtrip.missing", "le contrôle automatique a échoué", "pilote"],
       ["information_agent.review.waiting", "en attente de relecture", "reponses"],
+      ["information_agent.visit.withdrawn", "retirées de la fiche", "reponses"],
     ]) {
       const { label, place } = describeOperationalAlert(key);
       expect(label).toContain(words);

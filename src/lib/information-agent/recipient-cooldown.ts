@@ -6,6 +6,7 @@ import {
 } from "@/lib/information-agent-compliance";
 import { PublicApiError } from "@/lib/api-errors";
 import { requireInformationAgentContactEmail } from "@/lib/information-agent/contacts";
+import { firmMissions } from "@/lib/information-agent/firm-history";
 import { escapeLikePattern } from "@/lib/like-pattern";
 
 const COOLDOWN_BLOCKING_MISSION_STATUSES = [
@@ -21,7 +22,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * One email per recipient and per 30 days, all sales combined (plan P4-12). Counts every other
  * mission approved in the window and not failed, sent to the same address or to the same
- * professional under another address (`identityKeys`: `contact@cabinet` then `jean.dupont@cabinet`).
+ * professional under another address (`identityKeys`: `contact@cabinet` then `jean.dupont@cabinet`), or to the same
+ * firm when one of the two recipients is only known by its domain (`firm-history.ts`).
  * With `approvedAt` (post-approval check) only strictly older approvals count, which makes
  * concurrent approvals deterministic: the earliest one proceeds, the others stand down. Without
  * `missionId` (draft not created yet) every mission counts. A mission whose send « needs checking »
@@ -32,6 +34,7 @@ export async function assertInformationAgentRecipientCooldown({
   email,
   missionId,
   identityKeys = [],
+  firmDomain = null,
   approvedAt,
   now = new Date(),
   courtRegistryFallback = false,
@@ -39,12 +42,14 @@ export async function assertInformationAgentRecipientCooldown({
   email: string;
   missionId?: string | null;
   identityKeys?: readonly string[];
+  /** Domaine qui identifie à lui seul le destinataire (`recipientOppositionKeys().firmDomain`). */
+  firmDomain?: string | null;
   approvedAt?: string | null;
   now?: Date;
   /**
    * Message au greffe du référentiel des tribunaux (origine `court_registry_fallback`) : le délai de 30
    * jours par adresse est levé (décision du propriétaire du 01/11/2026). Le greffe est limité à un message
-   * par vente et par tribunal et à un plafond par tribunal et par jour (`court-registry.ts`). Ne jamais
+   * par vente et par tribunal et à un message par tribunal sur sept jours (`court-registry.ts`). Ne jamais
    * passer ce paramètre pour un avocat ou un autre professionnel.
    */
   courtRegistryFallback?: boolean;
@@ -54,7 +59,7 @@ export async function assertInformationAgentRecipientCooldown({
   const since = new Date(
     now.getTime() - INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS * DAY_MS,
   ).toISOString();
-  const recent = (match: "email" | "identity", unverifiedSend = false) => {
+  const recent = (unverifiedSend: boolean) => {
     const base = supabaseAdmin
       .from("information_agent_missions")
       .select("id,approved_at")
@@ -62,20 +67,30 @@ export async function assertInformationAgentRecipientCooldown({
     let query = unverifiedSend
       ? base.eq("status", "failed").eq("metadata->>send_outcome", "unverified")
       : base.in("status", [...COOLDOWN_BLOCKING_MISSION_STATUSES]);
-    query =
-      match === "email"
-        ? query.ilike("recipient_email", escapeLikePattern(normalized))
-        : query.overlaps("recipient_identity_keys", [...identityKeys]);
     if (missionId) query = query.neq("id", missionId);
     if (approvedAt) query = query.lte("approved_at", approvedAt);
-    return query.limit(50);
+    return query;
   };
-  const results = await Promise.all([
-    recent("email"),
-    ...(identityKeys.length ? [recent("identity")] : []),
-    recent("email", true),
-    ...(identityKeys.length ? [recent("identity", true)] : []),
-  ]);
+  const results = await Promise.all(
+    [false, true].flatMap((unverifiedSend) => {
+      const firm = firmMissions(recent(unverifiedSend), {
+        email: normalized,
+        identityKeys,
+        firmDomain,
+      });
+      return [
+        recent(unverifiedSend).ilike("recipient_email", escapeLikePattern(normalized)).limit(50),
+        ...(identityKeys.length
+          ? [
+              recent(unverifiedSend)
+                .overlaps("recipient_identity_keys", [...identityKeys])
+                .limit(50),
+            ]
+          : []),
+        ...(firm ? [firm.limit(50)] : []),
+      ];
+    }),
+  );
   const approvals: number[] = [];
   for (const { data, error } of results) {
     if (error) throw error;

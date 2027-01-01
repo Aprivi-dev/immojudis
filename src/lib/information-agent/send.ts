@@ -44,7 +44,10 @@ import {
   assertInformationAgentContactAllowed,
   recordInformationAgentAdminAddressEntry,
 } from "@/lib/information-agent/contacts";
-import { assertCourtRegistryFallbackLimits } from "@/lib/information-agent/court-registry";
+import {
+  assertCourtRegistryFallbackLimits,
+  COURT_REGISTRY_WEEK_CAP_MESSAGE,
+} from "@/lib/information-agent/court-registry";
 import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
 import {
   assertCourtRegistryFallbackOriginIntact,
@@ -80,7 +83,12 @@ import {
   updateMissionOrThrow,
   type MissionRow,
 } from "@/lib/information-agent/mission-store";
+import { NO_RECIPIENT_OPPOSITION_KEYS } from "@/lib/information-agent/opposition-keys";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
+import {
+  informationAgentCaseTag,
+  settleInformationAgentUnverifiedSend,
+} from "@/lib/information-agent/send-confirmation";
 import { loadThankYouFooterVersion } from "@/lib/information-agent/thank-you-recipient";
 import {
   assertIssuedAutopilotTrigger,
@@ -134,13 +142,12 @@ export async function approveAndSendMission({
   assertInformationAgentNotarySendAllowed({ ...recipient, email: input.recipientEmail });
   // Un greffe n'a pas de nom de personne ni de structure opposable : aucune clé, même si un nom est saisi.
   // Sinon : clés de la personne, et de la structure pour une adresse générique (opposition-keys.ts).
-  const oppositionKeys = courtFallback ? { identityKeys: [], checkKeys: [] } : recipient.keys;
+  const oppositionKeys = courtFallback ? NO_RECIPIENT_OPPOSITION_KEYS : recipient.keys;
   const identityKeys = oppositionKeys.identityKeys;
   await assertInformationAgentContactAllowed({
     saleId: mission.sale_id,
     email: input.recipientEmail,
-    identityKeys,
-    checkKeys: oppositionKeys.checkKeys,
+    ...oppositionKeys,
     courtRegistryAddress: Boolean(courtFallback),
   });
   // Adresse retrouvée par l'agent : sa seule origine est la ligne de registre de l'agent.
@@ -172,6 +179,7 @@ export async function approveAndSendMission({
       roleAudience: recipient.roleAudience,
       serviceContact: recipient.serviceContact,
       namedInContactField: recipient.namedInContactField,
+      firmDomain: oppositionKeys.firmDomain,
       recipientOrigin: courtFallback ? INFORMATION_AGENT_COURT_REGISTRY_FALLBACK : null,
       addressOriginKind: addressOrigin.kind,
     });
@@ -191,6 +199,7 @@ export async function approveAndSendMission({
     email: input.recipientEmail,
     missionId: mission.id,
     identityKeys,
+    firmDomain: oppositionKeys.firmDomain,
     courtRegistryFallback: Boolean(courtFallback),
   });
 
@@ -280,8 +289,8 @@ export async function approveAndSendMission({
     await assertInformationAgentContactAllowed({
       saleId: subscribedMission.sale_id,
       email: edited.recipient_email,
+      ...oppositionKeys,
       identityKeys: edited.recipient_identity_keys,
-      checkKeys: oppositionKeys.checkKeys,
       courtRegistryAddress: Boolean(courtFallback),
     });
     // Approval is already recorded: if a concurrent approval for the same recipient is older,
@@ -291,11 +300,12 @@ export async function approveAndSendMission({
       email: edited.recipient_email,
       missionId: mission.id,
       identityKeys: edited.recipient_identity_keys,
+      firmDomain: oppositionKeys.firmDomain,
       approvedAt: approvedMission.approved_at,
       courtRegistryFallback: Boolean(courtFallback),
     });
     if (courtFallback) {
-      // Même départage des approbations concurrentes pour les limites du tribunal (par vente et par jour).
+      // Même départage des approbations concurrentes pour les limites du tribunal (par vente et par semaine).
       await assertCourtRegistryFallbackLimits({
         courtCode: courtFallback.courtCode,
         saleId: subscribedMission.sale_id,
@@ -353,8 +363,8 @@ export async function approveAndSendMission({
     await assertInformationAgentContactAllowed({
       saleId: subscribedMission.sale_id,
       email: edited.recipient_email,
+      ...oppositionKeys,
       identityKeys: edited.recipient_identity_keys,
-      checkKeys: oppositionKeys.checkKeys,
       courtRegistryAddress: Boolean(courtFallback),
     });
     // Juste avant l'appel au fournisseur : règles du pilote revérifiées une dernière fois.
@@ -377,6 +387,7 @@ export async function approveAndSendMission({
         // RFC 8058 : l'opposition en un clic est proposée par la messagerie du destinataire.
         unsubscribeUrl: legalFooter.optOutUrl,
         oneClickUnsubscribe: true,
+        tags: [informationAgentCaseTag(approval.case_id)],
       },
     });
     const sentAt = new Date().toISOString();
@@ -482,11 +493,14 @@ export async function approveAndSendMission({
         last_send_attempt_at: sendingAt,
         ...(unverified ? { send_outcome: UNVERIFIED_SEND_OUTCOME } : {}),
       },
+      ...(unverified ? { reply_to_email: replyTo } : {}),
     });
     await updateCaseOrThrow(approval.case_id, {
       status: "failed",
       failure_reason: reason,
     });
+    // Resend a pu annoncer ce message avant que la demande soit marquée : elle est alors déjà confirmée.
+    if (unverified && (await settleInformationAgentUnverifiedSend(approval.case_id))) return;
     throw unverified ? new InformationAgentUnverifiedSendError(error) : error;
   }
 }
@@ -552,15 +566,13 @@ const MISSION_NOT_APPROVABLE_MESSAGE =
 const APPROVAL_CAP_REACHED = "53400";
 const MISSION_NOT_APPROVABLE = "55000";
 /**
- * Garde SQL des missions (migration 20270105002800) : une mission `trigger = autopilot` ne passe pas en « sending » hors
+ * Garde SQL des missions (migration 20270105003420) : une mission `trigger = autopilot` ne passe pas en « sending » hors
  * du mode réel, ni une demande au greffe au-delà de ses plafonds. Même code que le refus d'un contact opposé (23514) :
  * le texte départage.
  */
 const MISSION_GUARD_REFUSED = "23514";
 const AUTOPILOT_NOT_LIVE_SQL_MESSAGE = "Autopilot send refused";
 const COURT_REGISTRY_CAP_SQL_MESSAGE = "Court registry send refused";
-const COURT_REGISTRY_WEEK_CAP_MESSAGE =
-  "L’envoi automatique a déjà écrit à ce tribunal depuis moins de 7 jours : attendez la fin de ce délai.";
 
 /**
  * L'email est parti (accepté par Resend) mais son enregistrement est incomplet : la mission reste

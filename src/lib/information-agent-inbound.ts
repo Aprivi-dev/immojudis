@@ -48,7 +48,6 @@ import {
   outsiderEvidenceRoom,
   persistFactCandidates,
   persistInboundBodyEvidence,
-  type StoredInboundEvidenceAsset,
   storeInboundAttachments,
 } from "@/lib/information-agent-inbound/attachments";
 import {
@@ -81,6 +80,7 @@ import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { buildThankYouMessage } from "@/lib/information-agent/thank-you-message";
 import { informationAgentPortalSecret } from "@/lib/information-agent-signed-link";
 import { findRoundtripProbe } from "@/lib/information-agent/roundtrip-probe-token";
+import { confirmInformationAgentSend } from "@/lib/information-agent-inbound/send-confirmation";
 import { processDeliveryEvent } from "@/lib/information-agent-inbound/delivery-events";
 import { captureFailure, recordEmailDeliveryEvent } from "@/lib/email-delivery-log";
 import {
@@ -127,8 +127,9 @@ const AGENT_DELIVERY_EVENTS = [
 ] as const;
 
 /**
- * Évènements que ce webhook traite, à abonner dans Resend (l'onglet « Adresses » le vérifie) : les réponses
- * reçues, puis les rebonds, plaintes, remises et échecs. Les autres sont seulement écrits au journal des envois.
+ * Évènements que ce webhook exige, à abonner dans Resend (l'onglet « Adresses » le vérifie) : les réponses
+ * reçues, puis les rebonds, plaintes, remises et échecs. Les autres sont seulement écrits au journal des envois,
+ * sauf `email.sent` : facultatif, il confirme un envoi « à vérifier » plus tôt que `email.delivered`.
  */
 export const INFORMATION_AGENT_WEBHOOK_EVENTS: readonly string[] = [
   "email.received",
@@ -164,6 +165,8 @@ export async function processInformationAgentInboundWebhook({
   }
 
   const event = await readVerifiedResendWebhook(request, webhookSecret);
+  // Avant l'état de remise, qui retrouve le dossier par l'identifiant que cette confirmation enregistre.
+  await confirmInformationAgentSend(event, env);
   const resend = new Resend(apiKey);
   // Évènements de livraison (remis, différé, échec, rebond, plainte) : le journal des envois, qui ne décide de
   // rien, passe APRÈS le traitement des rebonds et plaintes (3 s au plus). Sa panne remonte (500) une fois le
@@ -810,7 +813,6 @@ async function ingestReceivedEmail({
   }
 
   try {
-    let bodyEvidence: StoredInboundEvidenceAsset | null = null;
     await ensureInboundJobLease(assertJobLease);
     const { attachments, truncated } = await fetchInboundAttachments(resend, event.data.email_id);
     // Une place est gardée pour le corps du message, lui aussi lu par l'IA.
@@ -821,6 +823,7 @@ async function ingestReceivedEmail({
       sharedCase,
       messageId,
       fetchImpl,
+      outsider: outsiderRoom !== null,
       assertJobLease,
       leaseId,
     });
@@ -835,7 +838,7 @@ async function ingestReceivedEmail({
         filename: "Pièces non gardées",
         reason: `Expéditeur tiers : ${attachments.length - accepted.length} pièce(s) au-delà du plafond de ${OUTSIDER_EVIDENCE_CAP} par dossier`,
       });
-    if (rejected.length) {
+    const recordRejected = async () => {
       const previousInboundMetadata = inboundMetadata;
       inboundMetadata = mergeJsonObject(inboundMetadata, {
         imported_manually: false,
@@ -850,7 +853,8 @@ async function ingestReceivedEmail({
         inboundMetadata,
         leaseId,
       );
-    }
+    };
+    if (rejected.length) await recordRejected();
     await ensureInboundJobLease(assertJobLease);
     const closedStatus = await ignoreIfCaseClosed(sharedCase.id, messageId, leaseId);
     if (closedStatus) {
@@ -903,18 +907,24 @@ async function ingestReceivedEmail({
     // the candidates first lets the worker skip any facts already extracted
     // from the same reply.
     await ensureInboundJobLease(assertJobLease);
-    bodyEvidence = await persistInboundBodyEvidence({
+    const body = await persistInboundBodyEvidence({
       bodyText,
       sharedCase,
       messageId,
       providerEmailId: event.data.email_id,
+      outsider: outsiderRoom !== null,
       assertJobLease,
       leaseId,
     });
+    if (body.rejected.length) {
+      rejected.unshift(...body.rejected);
+      await ensureInboundJobLease(assertJobLease);
+      await recordRejected();
+    }
 
     const now = new Date().toISOString();
     const hasEvidence = Boolean(
-      bodyEvidence || extractedFacts.length || storedAssets.length || rejected.length,
+      body.stored.length || extractedFacts.length || storedAssets.length || rejected.length,
     );
     // P4-12: a reply that is neither a recognised opposition nor a recognised agreement/answer
     // is never closed automatically: a human reads it.

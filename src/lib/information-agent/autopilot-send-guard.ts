@@ -58,6 +58,7 @@ export type AutopilotRecipient = {
   roleAudience?: InformationAgentQuestionAudience | null;
   serviceContact?: boolean;
   namedInContactField?: boolean;
+  firmDomain?: string | null;
   /** `court_registry_fallback` : la mission est une demande au greffe. */
   recipientOrigin?: typeof INFORMATION_AGENT_COURT_REGISTRY_FALLBACK | null;
   addressOriginKind: string | null;
@@ -91,6 +92,7 @@ async function loadRecipientFacts<
       recipientType,
       identityKeys,
       serviceContact: recipient.serviceContact ?? false,
+      firmDomain: recipient.firmDomain ?? null,
     }),
     addressHygieneIssue: check ? informationAgentAddressHygieneIssue(normalized) : null,
     consumerDomain: isConsumerMailAddress(normalized),
@@ -143,7 +145,11 @@ export async function assertAutopilotSendAllowed({
   if (settings.mode !== "live") refuse("not_live");
   const [{ facts, registry }, history] = await Promise.all([
     loadRecipientFacts(recipient, loadAutopilotRegistryFacts),
-    loadAutopilotHistoryFacts(recipient.email.trim().toLowerCase(), recipient.identityKeys, now),
+    loadAutopilotHistoryFacts(
+      recipient.email.trim().toLowerCase(),
+      { identityKeys: recipient.identityKeys, firmDomain: recipient.firmDomain ?? null },
+      now,
+    ),
   ]);
   const verdict = evaluateAutopilotSendTime(
     { ...facts, contactFirstRecordedAt: registry.firstRecordedAt, ...history },

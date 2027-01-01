@@ -48,6 +48,7 @@ import {
 } from "@/lib/information-agent/contact-structure";
 import { autopilotEstablishedRecipientType } from "@/lib/information-agent/autopilot-rules";
 import {
+  NO_RECIPIENT_OPPOSITION_KEYS,
   recipientOppositionKeys,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
@@ -96,8 +97,11 @@ import {
 import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
 import { missingRecipientMessage } from "@/lib/information-agent/email-address";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
-import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
-import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
+import {
+  listingContactIdentity,
+  listingContactOppositionKeys,
+} from "@/lib/information-agent/listing-contact-keys";
+import { saleIdentityPlace, storedListedIdentity } from "@/lib/information-agent/mission-identity";
 import {
   cancelMission,
   listFactsForCases,
@@ -352,23 +356,29 @@ export async function createAdminInformationAgentDraft({
   });
   const recipientAddressKind =
     selectedByEmail?.addressKind ?? informationAgentAddressKind(recipientEmail);
+  // Adresse de l'annonce, même écartée par une opposition, sans nom saisi : les clés du tri, et l'identité qui les donne.
+  const listedContact =
+    courtFallback || input.recipientName
+      ? undefined
+      : (selectedByEmail ?? discovered.find((candidate) => candidate.email === recipientEmail));
   // Un greffe n'a ni identité de personne ni structure opposable : aucune clé.
   const recipientKeys: InformationAgentRecipientOppositionKeys = courtFallback
-    ? { identityKeys: [], checkKeys: [] }
-    : recipientOppositionKeys({
-        role: recipientIdentityRole,
-        name: recipientName,
-        place: identityPlace,
-        email: recipientEmail,
-        officeCode: recipientOfficeCode,
-        addressKind: recipientAddressKind,
-      });
+    ? NO_RECIPIENT_OPPOSITION_KEYS
+    : listedContact
+      ? listingContactOppositionKeys(sale, { ...listedContact, officeCode: recipientOfficeCode })
+      : recipientOppositionKeys({
+          role: recipientIdentityRole,
+          name: recipientName,
+          place: identityPlace,
+          email: recipientEmail,
+          officeCode: recipientOfficeCode,
+          addressKind: recipientAddressKind,
+        });
   const recipientIdentityKeys = recipientKeys.identityKeys;
   await assertInformationAgentContactAllowed({
     saleId: sale.id,
     email: recipientEmail,
-    identityKeys: recipientIdentityKeys,
-    checkKeys: recipientKeys.checkKeys,
+    ...recipientKeys,
     courtRegistryAddress: Boolean(courtFallback),
   });
   // Questions et texte du message selon le destinataire (recipient-questions.ts, recipient-templates.ts).
@@ -433,6 +443,7 @@ export async function createAdminInformationAgentDraft({
   await assertInformationAgentRecipientCooldown({
     email: recipientEmail,
     identityKeys: recipientIdentityKeys,
+    firmDomain: recipientKeys.firmDomain,
     courtRegistryFallback: Boolean(courtFallback),
   });
   if (courtFallback) await assertCourtRegistryDraftAllowed(courtFallback, sale.id);
@@ -495,6 +506,9 @@ export async function createAdminInformationAgentDraft({
           // Office de l'adresse retenue, et office de la vente (pour une adresse saisie ensuite).
           office_code: recipientOfficeCode,
           sale_office_code: resolution.officeCode,
+          listing: listedContact
+            ? storedListedIdentity(listingContactIdentity(sale, listedContact), recipientName)
+            : null,
         },
         question_audience: questionAudience,
         // Ce que la vente désigne (vente notariale, cession) : l'envoi reste fermé pour tout destinataire d'une

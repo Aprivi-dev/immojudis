@@ -102,6 +102,11 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Réponses de l’Agent IA en attente de relecture (plus de 48 heures, vente proche ou lecture abandonnée)",
     "agentReplies",
   ],
+  // Migration 20270105003410. Procédure : `docs/runbooks/information-agent.md`, « Retrait d’une visite ».
+  "information_agent.visit.withdrawn": [
+    "Visites publiées par l’Agent IA puis retirées de la fiche, à vérifier",
+    "agentReplies",
+  ],
   // Même famille de clés que les avertissements à mi-seuil, mais sans seuil d'arrêt : un passage du pilote a
   // rencontré une erreur (brouillon, annulation, aperçu, marque de simulation). Libellé propre, avant la famille.
   "information_agent.autopilot.warning.run_errors": [

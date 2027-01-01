@@ -338,17 +338,17 @@ export const INFORMATION_AGENT_PROTECTED_EMAIL_BLOCKS = [
   {
     title: "Identité et indépendance",
     description:
-      "Le bandeau Immojudis et la mention précisant que le service n’agit pas au nom d’un tribunal restent toujours affichés.",
+      "Le logo Immojudis et la mention précisant que le service n’agit pas au nom d’un tribunal restent toujours affichés.",
   },
   {
     title: "Transparence sur l’IA",
     description:
-      "Le destinataire est informé que l’IA aide à lire et classer les réponses, que certaines informations d’une réponse par email de l’avocat poursuivant peuvent être reprises sur la fiche sans relecture préalable par notre équipe, et qu’il peut en demander le retrait.",
+      "Le destinataire est informé que l’IA aide à lire et classer les réponses et leurs pièces jointes. Selon son rôle, il lit que certaines informations de sa réponse par email peuvent être reprises sur la fiche sans relecture préalable par notre équipe, ou qu’elles sont toutes relues, et comment en demander le retrait.",
   },
   {
     title: "Confidentialité et droits",
     description:
-      "Le message rappelle qu’il est inutile de transmettre des pièces (indiquer où les consulter suffit) et que la réponse doit suivre l’adresse liée au dossier.",
+      "Le message donne l’adresse de réponse liée au dossier. Il rappelle qu’il est inutile de transmettre des pièces (indiquer où les consulter suffit), sauf s’il demande lui-même celles du dossier.",
   },
   {
     title: "Informations RGPD et opposition",

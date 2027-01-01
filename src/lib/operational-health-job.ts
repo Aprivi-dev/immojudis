@@ -41,6 +41,11 @@ export async function evaluateOperationalHealth(
     })),
     // Sonde d'aller-retour non revenue, réponses et informations en attente de relecture (20270101100000).
     informationAgentFollowup: supabaseAdmin.rpc("evaluate_information_agent_followup_health", args),
+    // Visite publiée sans relecture, puis retirée de la fiche (migration 20270105003410).
+    informationAgentWithdrawnVisits: supabaseAdmin.rpc(
+      "evaluate_information_agent_withdrawn_visits",
+      args,
+    ),
     // Demandes de droits : alertes d'échéance (`compliance.privacy_requests.*`) et reprise des emails de
     // suivi en attente. Avant la migration 20261202100000, l'évaluation est sautée sans erreur.
     privacyRequests: followUpPrivacyRequests(now).then((data) => ({ data, error: null })),

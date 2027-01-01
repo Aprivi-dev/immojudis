@@ -49,7 +49,8 @@ Les lots 3 et 4 du module « Emails » écrivent chaque envoi dans `email_send_l
 `20261110210000`, à appliquer par le propriétaire avant le déploiement) et y mettent à jour l'état de remise
 (`record_email_delivery_event`). Les deux webhooks acceptent sans erreur `email.delivered`,
 `email.delivery_delayed` et `email.failed` en plus de `email.bounced` et `email.complained` ; ces trois
-évènements sont **écrits au journal et n'ont aucun autre effet** (aucun consentement touché).
+évènements sont **écrits au journal et n'ont aucun autre effet** (aucun consentement touché), sauf `email.delivered` d'une demande de l'agent restée
+« à vérifier », qu'il confirme (`information-agent.md`).
 
 1. Déployer le code et appliquer les migrations `20261110210000` à `20261110210300`.
 2. Dans Resend, ajouter `email.delivered`, `email.delivery_delayed` et `email.failed` au webhook de

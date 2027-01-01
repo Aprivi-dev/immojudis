@@ -14,7 +14,6 @@ import {
 import { normalizedEmail } from "@/lib/information-agent/email-address";
 import { type InformationAgentContactCandidate } from "@/lib/information-agent/contact-resolution";
 import { formatInformationAgentOriginDate } from "@/lib/information-agent-compliance";
-import { startOfParisDay } from "@/lib/paris-time";
 
 /**
  * Greffe de secours (lecture du référentiel `court_registry_contacts`, limites d'envoi). Seul module
@@ -25,7 +24,7 @@ import { startOfParisDay } from "@/lib/paris-time";
  * avocat ou cabinet exploitable (annonce, registre, recherche automatique). Gardes ordinaires
  * conservées (interrupteur d'envoi, opposition, rebond, délai de 30 jours par adresse, aperçu
  * obligatoire, un seul message par vente) ; limites propres aux greffes : une sollicitation par
- * tribunal et par vente, et un plafond par tribunal et par jour (3 par défaut, réglable).
+ * tribunal et par vente, et un message par tribunal sur 7 jours.
  */
 
 type CourtRegistryContact = {
@@ -54,6 +53,22 @@ async function loadCourtRegistryContact(courtCode: string): Promise<CourtRegistr
   };
 }
 
+/** Blocages de chaque adresse d'un greffe. Une opposition vaut pour tout le greffe ; un rebond, pour sa seule adresse. */
+async function loadCourtRegistryBlocks(emails: readonly string[], saleId: string | null) {
+  const registry = await Promise.all(
+    emails.map(async (email) => ({
+      email,
+      blocks: (await loadInformationAgentContactRegistry(email, saleId)).filter((row) =>
+        isInformationAgentContactBlocked(row, saleId),
+      ),
+    })),
+  );
+  const opposed = registry.some(({ blocks }) =>
+    blocks.some((row) => row.opposition_status === "opposed"),
+  );
+  return { registry, opposed };
+}
+
 export type CourtRegistryFallback = {
   candidate: InformationAgentContactCandidate;
   court: { code: string; name: string };
@@ -72,18 +87,8 @@ export async function findCourtRegistryFallback(
   const contact = await loadCourtRegistryContact(courtCode);
   if (!contact) return null;
   const emails = courtRegistryFallbackEmails(sale, contact.emails);
-  const registry = await Promise.all(
-    emails.map(async (email) => ({
-      email,
-      blocks: (await loadInformationAgentContactRegistry(email, sale.id)).filter((row) =>
-        isInformationAgentContactBlocked(row, sale.id),
-      ),
-    })),
-  );
-  // Une opposition vaut pour tout le greffe ; un rebond, pour la seule adresse qui ne répond plus.
-  if (registry.some(({ blocks }) => blocks.some((row) => row.opposition_status === "opposed"))) {
-    return null;
-  }
+  const { registry, opposed } = await loadCourtRegistryBlocks(emails, sale.id);
+  if (opposed) return null;
   for (const { email, blocks } of registry) {
     if (blocks.length) continue;
     return {
@@ -153,28 +158,51 @@ export function courtRegistryFallbackOfMission(
 const COURT_REGISTRY_ADDRESS_CHANGED_MESSAGE =
   "Cette adresse n’est plus celle du greffe indiquée par le référentiel des tribunaux : annulez ce brouillon et relancez la préparation.";
 
-/** L'adresse figure toujours dans le référentiel pour ce tribunal (relue à l'aperçu et à l'envoi). */
+const COURT_REGISTRY_OPPOSED_MESSAGE =
+  "Une adresse de ce greffe s’est opposée à être contactée : aucune de ses adresses n’est sollicitée.";
+
+/**
+ * L'adresse figure toujours dans le référentiel pour ce tribunal, et aucune adresse de ce greffe ne s'est opposée
+ * depuis le brouillon (relu à l'aperçu et à l'envoi).
+ */
 export async function assertCourtRegistryFallbackAddress(
   courtCode: string,
   email: string,
+  saleId: string | null,
 ): Promise<void> {
-  const normalized = normalizedEmail(email);
   const contact = await loadCourtRegistryContact(courtCode);
-  if (!normalized || !contact?.emails.some((item) => normalizedEmail(item) === normalized)) {
+  const emails = (contact?.emails ?? []).flatMap((item) => normalizedEmail(item) ?? []);
+  const normalized = normalizedEmail(email);
+  if (!normalized || !emails.includes(normalized)) {
     throw new PublicApiError(COURT_REGISTRY_ADDRESS_CHANGED_MESSAGE, 409);
+  }
+  if ((await loadCourtRegistryBlocks(emails, saleId)).opposed) {
+    throw new PublicApiError(COURT_REGISTRY_OPPOSED_MESSAGE, 409);
   }
 }
 
 // ---------------------------------------------------------------------------
 // Limites propres aux greffes
 // ---------------------------------------------------------------------------
-const BLOCKING_MISSION_STATUSES = ["approved", "sending", "sent", "replied", "completed"] as const;
+const BLOCKING_MISSION_STATUSES = [
+  "approved",
+  "sending",
+  "sent",
+  "replied",
+  "review",
+  "completed",
+] as const;
+const COURT_REGISTRY_WEEK_MS = 7 * 86_400_000;
+
+export const COURT_REGISTRY_WEEK_CAP_MESSAGE =
+  "Un message est déjà parti à ce tribunal depuis moins de 7 jours : attendez la fin de ce délai.";
 
 /**
- * Deux limites propres aux greffes, en plus du délai de 30 jours par adresse :
+ * Deux limites propres aux greffes, pour lesquels le délai de 30 jours par adresse est levé :
  *  - au plus une sollicitation par tribunal et par vente (même si le tribunal a plusieurs adresses) ;
- *  - au plus `INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP` sollicitations par tribunal et par jour
- *    (heure de Paris), 3 par défaut.
+ *  - au plus un message par tribunal sur 7 jours glissants, manuel ou automatique. La base la garantit sous verrou
+ *    (`guard_information_agent_mission_contact`) ; ce contrôle le dit dès le brouillon et l'aperçu.
+ * `INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP` à 0 ferme les demandes aux greffes.
  * Comptent les missions approuvées et non échouées, et celles dont l'envoi est « à vérifier ». Avec
  * `approvedAt` (contrôle après approbation) seules les approbations plus anciennes comptent : les
  * approbations concurrentes se départagent, la plus ancienne passe.
@@ -194,9 +222,14 @@ export async function assertCourtRegistryFallbackLimits({
   now?: Date;
   env?: Readonly<Record<string, string | undefined>>;
 }): Promise<void> {
-  const cap = courtRegistryDailyCap(env);
-  const dayStart = startOfParisDay(now).toISOString();
-  const missions = (unverifiedSend: boolean, scope: "sale" | "day") => {
+  if (courtRegistryDailyCap(env) === 0) {
+    throw new PublicApiError(
+      "Les demandes aux greffes sont fermées (INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP à 0).",
+      409,
+    );
+  }
+  const weekStart = new Date(now.getTime() - COURT_REGISTRY_WEEK_MS).toISOString();
+  const missions = (unverifiedSend: boolean, scope: "sale" | "week") => {
     const base = supabaseAdmin
       .from("information_agent_missions")
       .select("id,approved_at")
@@ -205,18 +238,18 @@ export async function assertCourtRegistryFallbackLimits({
       ? base.eq("status", "failed").eq("metadata->>send_outcome", "unverified")
       : base.in("status", [...BLOCKING_MISSION_STATUSES]);
     if (scope === "sale") query = query.eq("sale_id", saleId ?? "");
-    else query = query.gte("approved_at", dayStart);
+    else query = query.gt("approved_at", weekStart);
     if (missionId) query = query.neq("id", missionId);
     if (approvedAt) query = query.lte("approved_at", approvedAt);
-    return query.limit(Math.max(cap, 1) + 1);
+    return query.limit(1);
   };
-  const [saleSent, saleUnverified, daySent, dayUnverified] = await Promise.all([
+  const [saleSent, saleUnverified, weekSent, weekUnverified] = await Promise.all([
     saleId ? missions(false, "sale") : Promise.resolve({ data: [], error: null }),
     saleId ? missions(true, "sale") : Promise.resolve({ data: [], error: null }),
-    missions(false, "day"),
-    missions(true, "day"),
+    missions(false, "week"),
+    missions(true, "week"),
   ]);
-  for (const { error } of [saleSent, saleUnverified, daySent, dayUnverified]) {
+  for (const { error } of [saleSent, saleUnverified, weekSent, weekUnverified]) {
     if (error) throw error;
   }
   const forSale = [...(saleSent.data ?? []), ...(saleUnverified.data ?? [])];
@@ -227,11 +260,7 @@ export async function assertCourtRegistryFallbackLimits({
       409,
     );
   }
-  const today = [...(daySent.data ?? []), ...(dayUnverified.data ?? [])];
-  if (today.length >= cap) {
-    throw new PublicApiError(
-      `Plafond atteint : ${cap} demande${cap > 1 ? "s" : ""} aux greffes par tribunal et par jour (INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP). Ce tribunal a déjà été sollicité ${today.length} fois aujourd’hui ; réessayez demain.`,
-      409,
-    );
+  if (weekSent.data?.length || weekUnverified.data?.length) {
+    throw new PublicApiError(COURT_REGISTRY_WEEK_CAP_MESSAGE, 409);
   }
 }

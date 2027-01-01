@@ -19,6 +19,7 @@ import {
   type InformationAgentStructureKind,
 } from "@/lib/information-agent/contact-structure";
 import {
+  informationAgentRecipientOpposition,
   isInformationAgentContactBlocked,
   loadInformationAgentContactRegistry,
   loadOpposedInformationAgentIdentityKeys,
@@ -107,6 +108,12 @@ export type InformationAgentDryRunReport = {
   summary: InformationAgentDryRunSummary;
 };
 
+const BLOCK_OF_OPPOSITION = {
+  address: "address_opposed_or_bounced",
+  identity: "identity_opposed",
+  structure: "structure_opposed",
+} as const satisfies Record<string, InformationAgentDryRunBlock>;
+
 const CHUNK = 50;
 
 function increment(counts: Record<string, number>, key: string, by = 1) {
@@ -184,11 +191,13 @@ export async function measureInformationAgentRecipients({
         continue;
       }
       const registry = await loadInformationAgentContactRegistry(selected.email, saleId);
-      const blocked = registry.some((row) => isInformationAgentContactBlocked(row, saleId));
+      const opposition = registry.some((row) => isInformationAgentContactBlocked(row, saleId))
+        ? "address"
+        : await informationAgentRecipientOpposition(listingContactOppositionKeys(sale, selected));
       rows.push({
         ...base,
-        outcome: blocked ? "blocked" : "selected",
-        blockedBy: blocked ? "address_opposed_or_bounced" : null,
+        outcome: opposition ? "blocked" : "selected",
+        blockedBy: opposition && BLOCK_OF_OPPOSITION[opposition],
         recipient: {
           email: selected.email,
           role: selected.role,

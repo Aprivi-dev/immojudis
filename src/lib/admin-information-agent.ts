@@ -23,6 +23,7 @@ import {
 import {
   assertNamedPersonConfirmed,
   listDisplayedReplyFacts,
+  listWithdrawnVisits,
   previewReplyFacts,
 } from "@/lib/admin-information-agent-displayed-facts";
 import { asRecord as recordOrEmpty } from "@/lib/guards";
@@ -184,6 +185,7 @@ export async function listAdminInformationAgentReview(
     pendingRegistryDecisions,
     autoPublished,
     displayedReplyFacts,
+    withdrawnVisits,
     replyFactPreviews,
   ] = await Promise.all([
     registryTaskList("withdrawal_tasks", () => listInformationAgentWithdrawalTasks()),
@@ -192,6 +194,7 @@ export async function listAdminInformationAgentReview(
     ),
     registryTaskList("auto_published", () => listRecentAutoPublications()),
     registryTaskList("displayed_reply_facts", () => listDisplayedReplyFacts()),
+    registryTaskList("withdrawn_visits", () => listWithdrawnVisits()),
     previewReplyFacts(facts),
   ]);
 
@@ -200,6 +203,7 @@ export async function listAdminInformationAgentReview(
     pendingRegistryDecisions,
     autoPublished,
     displayedReplyFacts,
+    withdrawnVisits,
     cases: cases ?? [],
     // Libellés des motifs de relecture calculés ici : la liste des motifs reste hors du JavaScript du navigateur.
     facts: facts.map((fact) => ({
