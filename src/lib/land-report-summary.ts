@@ -5,13 +5,20 @@
  */
 import { formatSurface } from "@/lib/format/numbers";
 import {
-  compareListingZone,
   LAND_ZONE_FAMILY_TEXT,
   landZoneFamily,
   totalSurface,
   type LandParcelCertainty,
 } from "@/lib/land-report-coherence";
 import {
+  ambiguousSentences,
+  missingReferences,
+  missingSentences,
+  shortList,
+  unreadReferences,
+} from "@/lib/land-report-missing-references";
+import {
+  checkListingZone,
   landGround,
   landSourceGaps,
   landZoning,
@@ -33,7 +40,7 @@ import type {
 import type { PropertyFamily } from "@/lib/property-type-family";
 
 /** À augmenter quand une règle ou une phrase change : les résumés gardés sont alors refaits, sans appel extérieur. */
-export const LAND_SUMMARY_VERSION = "land-summary-2";
+export const LAND_SUMMARY_VERSION = "land-summary-3";
 
 /** Ce que l'annonce apporte au résumé, en plus du dossier du terrain. */
 export type LandSummaryContext = {
@@ -136,9 +143,9 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
     sources: usedSources(report, ["cadastre"]),
   };
   if (context.closed) return summary;
-  const unreadReferences = missingReferences(report.planning).unavailable;
+  const unread = unreadReferences(missingReferences(report.planning));
   if (level === "unknown") {
-    return { ...summary, unverified: unverifiedLine([], unreadReferences) };
+    return { ...summary, unverified: unverifiedLine([], unread) };
   }
 
   const zoning = landZoning(ground);
@@ -153,7 +160,7 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
     !points.some(({ key }) => key === "flood" || key === "prevention-plan");
   return {
     ...summary,
-    notes: identified ? parcelNotes(report, context, conditions) : [],
+    notes: identified ? parcelNotes(report, context, { seller, conditions }) : [],
     planning:
       context.propertyFamily === "apartment" || (!identified && !zoning.zones.length)
         ? null
@@ -166,11 +173,10 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
     points: points.slice(0, MAX_POINTS),
     morePoints: Math.max(0, points.length - MAX_POINTS),
     alreadyRaised: raised ? "Déjà relevé dans les pièces, plus haut : inondation." : null,
-    nothingFound:
-      points.length || raised ? null : nothingFound(ground, gaps, unreadReferences.length > 0),
+    nothingFound: points.length || raised ? null : nothingFound(ground, gaps, unread.length > 0),
     unverified:
       [
-        unverifiedLine(gaps, unreadReferences),
+        unverifiedLine(gaps, unread),
         floodIsOpen ? "La carte des zones inondables ne couvre pas toutes les communes." : null,
       ]
         .filter(Boolean)
@@ -224,6 +230,9 @@ function usedSources(
   });
 }
 
+/** À qui demander, et dans quelle pièce vérifier. */
+type Words = { seller: { to: string; from: string }; conditions: string };
+
 /** La parcelle en titre, ce qui la prouve, et ce qu'il reste à demander. */
 type ParcelDescription = {
   title: string;
@@ -236,7 +245,7 @@ function describeParcel(
   { planning }: LandReport,
   context: LandSummaryContext,
   level: LandParcelCertainty,
-  words: { seller: { to: string; from: string }; conditions: string },
+  words: Words,
 ): ParcelDescription {
   const { parcels } = planning;
   const askReference = `Demandez la référence cadastrale ${words.seller.to}.`;
@@ -296,32 +305,6 @@ function wasSearched({ checks }: LandReport["planning"]): boolean {
   );
 }
 
-/** Les références citées sans parcelle, par raison. */
-function missingReferences({ references }: LandReport["planning"]) {
-  const names = (outcome: string) =>
-    (references.notFound ?? [])
-      .filter((reference) => reference.outcome === outcome)
-      .map(parcelName);
-  return {
-    absent: names("absent"),
-    unsearched: names("not_searched"),
-    unavailable: names("unavailable"),
-  };
-}
-
-/** Une phrase par raison, quand les références n'ont pas toutes le même sort. Une panne se lit dans « Non vérifié ». */
-function missingSentences({ absent, unsearched }: ReturnType<typeof missingReferences>): string[] {
-  const s = (names: string[]) => (names.length > 1 ? "s" : "");
-  return [
-    ...(absent.length ? [`Non retrouvée${s(absent)} au cadastre : ${shortList(absent)}.`] : []),
-    ...(unsearched.length
-      ? [
-          `Non cherchée${s(unsearched)} au cadastre, la commune ou la référence reste à préciser : ${shortList(unsearched)}.`,
-        ]
-      : []),
-  ];
-}
-
 function describeMissingReference(
   planning: LandReport["planning"],
   document: LandSummaryContext["citingDocument"],
@@ -348,16 +331,23 @@ function describeMissingReference(
       ask: `Section et numéro à vérifier auprès ${fromSeller}.`,
     };
   }
-  if (notFound.length && missing.unavailable.length === notFound.length) {
-    return { ...described, fact: `${citation.text}.` };
-  }
+  const from = `auprès ${fromSeller}`;
+  const unsearched = missing.not_searched.length;
+  const ask = [
+    ...ambiguousSentences(missing, from),
+    ...(unsearched || !notFound.length
+      ? [`Commune, section et numéro à vérifier ${from}.`]
+      : missing.absent.length
+        ? [`Section et numéro à vérifier ${from}.`]
+        : []),
+  ].join(" ");
   return {
     ...described,
     fact:
-      missing.unsearched.length === notFound.length
+      unsearched === notFound.length
         ? `${citation.text}, mais la commune ou la référence reste à préciser : nous n’avons pas pu ${plural ? "les" : "la"} chercher au cadastre.`
         : [`${citation.text}.`, ...missingSentences(missing)].join(" "),
-    ask: `Commune, section et numéro à vérifier auprès ${fromSeller}.`,
+    ask,
   };
 }
 
@@ -391,13 +381,6 @@ function citationOf(
   };
 }
 
-/** Au-delà de quatre, les trois premières et le compte des autres. */
-function shortList(names: string[]): string {
-  return names.length > 4
-    ? `${names.slice(0, 3).join(", ")} et ${names.length - 3} autres`
-    : names.join(", ");
-}
-
 /** « Parcelle AB 12 · 640 m² au cadastre ». */
 function identityOf(parcels: LandParcel[], family: PropertyFamily, probable?: "probable"): string {
   const names = shortList(parcels.map(parcelName));
@@ -415,17 +398,19 @@ function identityOf(parcels: LandParcel[], family: PropertyFamily, probable?: "p
 function parcelNotes(
   { planning }: LandReport,
   { propertyFamily }: LandSummaryContext,
-  conditions: string,
+  { seller, conditions }: Words,
 ): string[] {
   const { parcels, references } = planning;
   const several = parcels.length > 1;
   const notes: string[] = [];
   if (references.found < references.cited) {
+    const missing = missingReferences(planning);
     notes.push(
       several
         ? `${parcels.length} parcelles retrouvées sur ${references.cited} citées. Ce qui suit ne porte que sur ces ${parcels.length} parcelles.`
         : `1 parcelle retrouvée sur ${references.cited} citées. Ce qui suit ne porte que sur cette parcelle.`,
-      ...missingSentences(missingReferences(planning)),
+      ...missingSentences(missing),
+      ...ambiguousSentences(missing, `auprès ${seller.from}`),
     );
   }
   if (propertyFamily === "apartment") {
@@ -471,21 +456,18 @@ function planningLine(
   } else {
     parts.push(text ? `Zone ${label}, ${text.adjective} : ${text.hint}.` : `Zone ${label}.`);
   }
-  if (compareListingZone(listingZone, zones)?.matches === false) {
+  if (checkListingZone(ground, listingZone)?.matches === false) {
     parts.push(`L’annonce cite la zone ${listingZone} : à vérifier en mairie.`);
   }
   // « 04 » : droit de préemption urbain dans la couche d'information (le stationnement, dans les prescriptions).
-  const preemption = ground.report.planning.constraints.some(
-    (constraint) =>
-      constraint.kind === "information" &&
-      constraint.typeCode?.split("-")[0] === "04" &&
-      parcelsUnder(ground, constraint).length > 0,
+  const preemption = ground.report.planning.constraints.filter(
+    ({ kind, typeCode }) => kind === "information" && typeCode?.split("-")[0] === "04",
   );
-  if (preemption) {
+  if (parcelsUnder(ground, preemption).length) {
     parts.push(
       venue === "court"
-        ? "Un droit de préemption couvre ce secteur : après l’audience, une collectivité peut dans certains cas acheter le bien à votre place, au prix de la dernière enchère."
-        : "Un droit de préemption couvre ce secteur : une collectivité peut dans certains cas acheter le bien à votre place.",
+        ? "Droit de préemption : après l’audience, une collectivité peut parfois acheter le bien à votre place, au prix de la dernière enchère."
+        : "Droit de préemption : une collectivité peut parfois acheter le bien à votre place.",
     );
   }
   return parts.join(" ");
@@ -514,15 +496,13 @@ function nothingFound(
 }
 
 /** « Non vérifié : inondation, argiles (source indisponible). Ce n'est pas une absence de risque. » */
-function unverifiedLine(gaps: SourceGaps, unreadReferences: string[]): string | null {
+function unverifiedLine(gaps: SourceGaps, unread: string[]): string | null {
   const byGap = new Map<string, string[]>();
   for (const { subject, gap } of gaps) {
     if (gap) byGap.set(gap, [...(byGap.get(gap) ?? []), subject]);
   }
   const groups = [
-    ...(unreadReferences.length
-      ? [`cadastre indisponible pour ${shortList(unreadReferences)}`]
-      : []),
+    ...unread,
     ...[...byGap].map(([gap, subjects]) => `${subjects.join(", ")} (${gap})`),
   ];
   if (!groups.length) return null;

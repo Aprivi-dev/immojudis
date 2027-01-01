@@ -11,6 +11,7 @@ import {
   zone,
 } from "@/test/land-report-cases";
 import { rectangle } from "@/test/land-report-fixtures";
+import type { LandReferenceNotFound } from "./land-report-types";
 import { buildLandSummary, type LandSummaryContext } from "./land-report-summary";
 
 type ReportCase = Parameters<typeof landReport>[0];
@@ -152,7 +153,7 @@ describe("niveau, identité et preuve", () => {
     ).toContain("une source n’a pas répondu");
   });
 
-  const missing = (outcome: "absent" | "not_searched" | "unavailable", number = "12") => ({
+  const missing = (outcome: LandReferenceNotFound["outcome"], number = "12") => ({
     section: "AB",
     number,
     source: "listing" as const,
@@ -212,6 +213,39 @@ describe("niveau, identité et preuve", () => {
     ).toBe(
       "Citées dans l’annonce. Non retrouvée au cadastre : AB 12. Non cherchée au cadastre, la commune ou la référence reste à préciser : AB 13. Commune, section et numéro à vérifier auprès de l’avocat poursuivant.",
     );
+  });
+
+  it("au-delà de la limite : dit que c'est la nôtre", () => {
+    const notFound = [missing("over_limit", "16"), missing("over_limit", "17")];
+    const six = summary({
+      parcels: [0, 1, 2, 3].map((index) => parcel(index)),
+      cited: 6,
+      notFound,
+    });
+    expect(six.notes).toEqual([
+      "4 parcelles retrouvées sur 6 citées. Ce qui suit ne porte que sur ces 4 parcelles.",
+      "Nous ne cherchons que les quatre premières références : AB 16, AB 17 non lues.",
+    ]);
+  });
+
+  it("référence sans préfixe qui existe plusieurs fois : le préfixe est à vérifier", () => {
+    const report = { parcels: [], cited: 1, notFound: [missing("several")] };
+    const sentence =
+      "AB 12 désigne plusieurs parcelles de la commune : préfixe à vérifier auprès de l’avocat poursuivant.";
+    expect(summary(report).proof.text).toBe(`Citée dans l’annonce. ${sentence}`);
+    expect(summary(report, { closed: true }).proof.text).toBe("Citée dans l’annonce.");
+    expect(summary({ cited: 2, notFound: [missing("several")] }).notes).toContain(sentence);
+  });
+
+  it("recherche d'adresse en panne : non vérifié, sans démarche ni cadastre mis en cause", () => {
+    expect(
+      summary({ parcels: [], cited: 1, notFound: [missing("address_unavailable")] }),
+    ).toMatchObject({
+      identity: "Parcelle AB 12",
+      proof: { text: "Citée dans l’annonce." },
+      unverified:
+        "Non vérifié : commune de la parcelle (recherche d’adresse indisponible). Ce n’est pas une absence de risque.",
+    });
   });
 
   it("deux références, l'une en panne : jamais « Rien de particulier » seul", () => {
@@ -287,11 +321,13 @@ describe("ligne Urbanisme", () => {
       summary({ constraints: [constraint("information", "04-00")] }, { listingZone: "UB" })
         .planning,
     ).toBe(
-      "Zone UCa2, urbaine : secteur déjà bâti ou équipé. L’annonce cite la zone UB : à vérifier en mairie. Un droit de préemption couvre ce secteur : après l’audience, une collectivité peut dans certains cas acheter le bien à votre place, au prix de la dernière enchère.",
+      "Zone UCa2, urbaine : secteur déjà bâti ou équipé. L’annonce cite la zone UB : à vérifier en mairie. Droit de préemption : après l’audience, une collectivité peut parfois acheter le bien à votre place, au prix de la dernière enchère.",
     );
     expect(
       summary({ constraints: [constraint("information", "04-00")] }, { venue: "notary" }).planning,
-    ).toMatch(/ : une collectivité peut dans certains cas acheter le bien à votre place\.$/);
+    ).toMatch(
+      /Droit de préemption : une collectivité peut parfois acheter le bien à votre place\.$/,
+    );
   });
 
   it("le code 04 d'une prescription est du stationnement, le 33 un droit sur les commerces", () => {
@@ -487,6 +523,42 @@ describe("à regarder de près", () => {
     expect(strip(0.001)).toEqual([]); // 50 m² : un tracé décalé de 20 cm
   });
 
+  it("deux morceaux de 90 m² du même type : additionnés avant le seuil", () => {
+    const piece = (west: number, typeCode = "05") =>
+      constraint("prescription", typeCode, {
+        geometry: rectangle(west, 48, west + 0.0000018, 48.001),
+      });
+    const parcels = [parcel(0, { surfaceM2: 50_000 })];
+    expect(titles({ parcels, constraints: [piece(2), piece(2.0009)] })).toHaveLength(1);
+    expect(titles({ parcels, constraints: [piece(2), piece(2.0009, "01")] })).toEqual([]);
+  });
+
+  it("emplacement réservé sous 100 m² et 5 % : touche la limite ou une partie", () => {
+    const strip = (share: number, typeCode: string, surfaceM2 = 300) =>
+      titles({
+        parcels: [parcel(0, { surfaceM2 })],
+        constraints: [
+          constraint("prescription", typeCode, {
+            geometry: rectangle(2, 48, 2 + 0.001 * share, 48.001),
+          }),
+        ],
+      })[0];
+    expect(strip(0.03, "05-01")).toBe(
+      "Un secteur que le plan d’urbanisme réserve à un projet public, ou gèle, touche la limite ou une partie du terrain",
+    );
+    expect(strip(0.03, "05-07")).toBe(
+      "Un secteur où le plan d’urbanisme gèle les constructions, en attendant un projet, touche la limite ou une partie du terrain",
+    );
+    expect(strip(0.08, "05-01")).toContain("au moins une partie du terrain");
+    expect(strip(0.03, "05-01", 5_000)).toContain("au moins une partie du terrain");
+  });
+
+  it("plan de prévention : la consigne tient en une phrase", () => {
+    expect(summary({ constraints: [constraint("servitude", "PM1")] }).points[0]!.check).toBe(
+      "Lisez l’état des risques, à demander s’il manque, et le règlement du plan en mairie : interdictions et travaux imposés.",
+    );
+  });
+
   it("crue avec changement climatique : dite, et après une crue plus probable", () => {
     const climate = flood("Aléa de probabilité moyenne avec changement climatique");
     expect(titles({ findings: [climate] })).toEqual([
@@ -552,6 +624,40 @@ describe("terrain à cheval sur une zone agricole ou naturelle", () => {
     expect(land.points).toEqual([]);
     expect(land.planning).toBe("Zone UB, urbaine : secteur déjà bâti ou équipé.");
     expect(land.unverified).not.toContain("Non vérifié");
+  });
+
+  it.each([
+    ["A", "N", "zone agricole (A) et zone naturelle (N)"],
+    ["Nh", "N", "zone naturelle (N)"],
+  ])("deux zones %s et %s de 8 %% : jugées ensemble", (first, second, names) => {
+    const zones = [
+      zone("UB", "U", { geometry: rectangle(2, 48, 2.00084, 48.001) }),
+      zone(first, first[0]!, { geometry: rectangle(2.00084, 48, 2.00092, 48.001) }),
+      zone(second, second, { geometry: rectangle(2.00092, 48, 2.001, 48.001) }),
+    ];
+    expect(titles({ zones })).toEqual([
+      `En partie en ${names}, environ 16 % du terrain : construire y est en principe très limité`,
+    ]);
+  });
+
+  it("petite parcelle du lot entièrement en zone naturelle : dite, même sous 10 % du lot", () => {
+    const small = rectangle(2.001, 48, 2.001087, 48.001);
+    const lot = summary({
+      parcels: [parcel(0), parcel(1, { surfaceM2: 56, geometry: small })],
+      zones: [
+        zone("UB", "U", { geometry: rectangle(2, 48, 2.001, 48.001) }),
+        zone("N", "N", { geometry: small }),
+      ],
+    });
+    expect(lot.points[0]!.title).toContain(
+      "En partie en zone naturelle (N), environ 8 % du terrain",
+    );
+  });
+
+  it("9 % en zone naturelle, citée par l'annonce : pas d'écart avec le zonage officiel", () => {
+    const zones = straddling(2.00009);
+    expect(summary({ zones }, { listingZone: "N" }).planning).not.toContain("L’annonce cite");
+    expect(summary({ zones }, { listingZone: "UC" }).planning).toContain("L’annonce cite");
   });
 
   const WHOLE = rectangle(1.999, 47.999, 2.002, 48.002);

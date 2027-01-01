@@ -20,13 +20,12 @@ import type {
 } from "@/lib/land-report-types";
 import {
   communalRisksText,
-  compareListingZone,
   landConstraintsOverview,
   noZoneText,
   parcelCertaintyText,
   rulesUnavailableReason,
 } from "@/lib/land-report-coherence";
-import { landGround, zonesToList } from "@/lib/land-report-summary-ground";
+import { checkListingZone, landGround, zonesOnGround } from "@/lib/land-report-summary-ground";
 import type { PropertyFamily } from "@/lib/property-type-family";
 import { LandParcelDiagram } from "./LandParcelDiagram";
 import { ClosedForSale, useClosedForSale } from "./UnlockCallToAction";
@@ -159,8 +158,8 @@ export function LandPotentialPanel({
     : [];
   const unavailableCount = checks.filter((check) => check.status === "unavailable").length;
   const ground = report ? landGround(report, { propertyFamily, landSurfaceM2 }) : null;
-  const zones = ground ? zonesToList(ground) : [];
-  const zoneCheck = report ? compareListingZone(listingZone, zones) : null;
+  const zones = ground ? zonesOnGround(ground) : [];
+  const zoneCheck = ground ? checkListingZone(ground, listingZone) : null;
   const communalRisks = report ? communalRisksText(report.planning) : null;
   const constraints = report ? landConstraintsOverview(report.planning) : null;
   const warnings = report
@@ -303,10 +302,7 @@ export function LandPotentialPanel({
                 <div className={styles.blockBody}>
                   {report.planning.parcels.length ? (
                     <>
-                      <LandParcelDiagram
-                        parcels={report.planning.parcels}
-                        zones={report.planning.zones}
-                      />
+                      <LandParcelDiagram parcels={report.planning.parcels} zones={zones} />
                       <ul className={styles.cardGrid}>
                         {report.planning.parcels.map((parcel) => (
                           <li className={styles.card} key={parcel.id}>
@@ -331,9 +327,9 @@ export function LandPotentialPanel({
                       </ul>
                     </>
                   ) : null}
-                  {report.planning.zones.length ? (
+                  {zones.length ? (
                     <ul className={styles.cardGrid}>
-                      {report.planning.zones.map((zone) => (
+                      {zones.map((zone) => (
                         <li className={styles.card} key={zone.id}>
                           <strong>Zone {zone.label}</strong>
                           <span>{zone.description}</span>

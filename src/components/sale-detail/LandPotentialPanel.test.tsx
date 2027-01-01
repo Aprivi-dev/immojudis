@@ -14,6 +14,7 @@ import type {
   LandSourceStatus,
 } from "@/lib/land-report-types";
 import * as queryKeys from "@/lib/query-keys";
+import { rectangle } from "@/test/land-report-fixtures";
 import { LandPotentialPanel } from "./LandPotentialPanel";
 
 const mocks = vi.hoisted(() => ({
@@ -485,6 +486,24 @@ describe("LandPotentialPanel", () => {
     expect(screen.queryByText("Parcelle")).toBeNull();
     expect(container.textContent).not.toContain("Parcelle identifiée");
     expect(container.textContent).not.toContain("Terrain en zone urbaine");
+  });
+
+  it("zone voisine qui touche seulement la limite : absente du résumé, de la liste et du plan", () => {
+    const report = makeReport();
+    const geometry = rectangle(2, 48, 2.001, 48.001);
+    const nextDoor = rectangle(2.001, 48, 2.002, 48.001);
+    const [zone] = report.planning.zones;
+    report.planning = {
+      ...report.planning,
+      parcels: [{ ...report.planning.parcels[0]!, geometry }],
+      zones: [
+        { ...zone!, id: "ub", label: "UB", geometry },
+        { ...zone!, id: "nx", label: "Nx", type: "N", geometry: nextDoor },
+      ],
+    };
+    const { container } = renderPanel({ initialReport: report });
+    expect(container.textContent).toContain("Zone UB");
+    expect(container.textContent).not.toContain("Nx");
   });
 
   it("parcelle incertaine : le dit avant le zonage", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectangle } from "@/test/land-report-fixtures";
 import { landReportToLines } from "./land-report-export";
-import type { LandReport } from "./land-report-types";
+import type { LandReferenceNotFound, LandReport } from "./land-report-types";
 
 const CHECKED_AT = "2026-10-02T12:00:00.000Z";
 
@@ -151,6 +151,72 @@ describe("landReportToLines", () => {
     expect(pdf).not.toContain("à cheval");
     expect(pdf).not.toContain("Champs");
     expect(pdf).toContain("Zone citée dans l’annonce : A - diffère du zonage officiel");
+  });
+
+  it("zone qui prend 9 % du terrain : énumérée, et comparée à celle de l'annonce", () => {
+    const base = makeReport();
+    const [zone] = base.planning.zones;
+    const pdf = landReportToLines(
+      makeReport({
+        parcels: [
+          {
+            ...base.planning.parcels[0]!,
+            surfaceM2: 50_000,
+            geometry: rectangle(3, 49, 3.001, 49.001),
+          },
+        ],
+        zones: [
+          { ...zone!, label: "UB", type: "U", geometry: rectangle(3, 49, 3.00091, 49.001) },
+          {
+            ...zone!,
+            label: "N",
+            type: "N",
+            description: "Bois",
+            geometry: rectangle(3.00091, 49, 3.001, 49.001),
+          },
+        ],
+      }),
+      "adresse",
+      { ...NO_CONTEXT, listingZone: "N" },
+    ).join("\n");
+    expect(pdf).toContain("N - Bois");
+    expect(pdf).toContain("Zone citée dans l’annonce : N - concorde avec le zonage officiel");
+  });
+
+  const missing = (outcome: LandReferenceNotFound["outcome"]) => ({
+    cited: 1,
+    found: 0,
+    notFound: [{ section: "ZA", number: "0092", source: "stored" as const, outcome }],
+  });
+
+  it("parcelle non identifiée : cite la référence manquante, sans donner au bien le zonage de l'adresse", () => {
+    const pdf = landReportToLines(makeReport({ references: missing("absent") }), "adresse", {
+      ...NO_CONTEXT,
+      listingZone: "N",
+    }).join("\n");
+    expect(pdf).toContain("Non retrouvée au cadastre : ZA 92.");
+    expect(pdf).toContain("parcelle sous l’adresse, sans lien établi avec le bien");
+    expect(pdf).toContain(
+      "Zonage relevé à cet endroit, sans lien établi avec le bien :\nAU - Zone à urbaniser",
+    );
+    expect(pdf).toContain("Zone citée dans l’annonce : N - aucun zonage officiel à comparer.");
+  });
+
+  it.each([
+    ["over_limit", "Nous ne cherchons que les quatre premières références : ZA 92 non lue."],
+    [
+      "several",
+      "ZA 92 désigne plusieurs parcelles de la commune : préfixe à vérifier dans le cahier des conditions de vente.",
+    ],
+    [
+      "address_unavailable",
+      "Non vérifié : commune de la parcelle (recherche d’adresse indisponible).",
+    ],
+    ["unavailable", "Non vérifié : cadastre indisponible pour ZA 92."],
+  ] as const)("référence sans parcelle (%s) : la raison est dite", (outcome, sentence) => {
+    expect(
+      landReportToLines(makeReport({ references: missing(outcome) }), "adresse", NO_CONTEXT),
+    ).toContain(sentence);
   });
 
   it("référence citée introuvable : la parcelle de l'adresse n'est pas dite probable", () => {
