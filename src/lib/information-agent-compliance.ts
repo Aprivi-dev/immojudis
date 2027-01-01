@@ -391,7 +391,7 @@ export function informationAgentLegalFooterSections(
         sale ? `la vente ${sale}` : "cette vente"
       }. ${INFORMATION_AGENT_NO_OFFER_STATEMENT} ${purpose} Responsable de traitement : ${controller}.`,
     },
-    ...(footer.automaticSend ? [{ label: "Envoi automatique :", text: automatic.statement }] : []),
+    ...(footer.automaticSend ? [{ label: "Envoi automatique :", text: automatic }] : []),
     {
       label: "Vos données :",
       text: `${
@@ -417,7 +417,7 @@ export function informationAgentLegalFooterSections(
     {
       label: "Conservation :",
       text: footer.automaticSend
-        ? `${INFORMATION_AGENT_RETENTION_STATEMENT} ${automatic.retention}`
+        ? `${INFORMATION_AGENT_RETENTION_STATEMENT} ${AUTOMATIC_SEND_RETENTION}`
         : INFORMATION_AGENT_RETENTION_STATEMENT,
     },
     {
@@ -472,30 +472,24 @@ const AUTOMATIC_SEND_COMMON = [
 ].join(" ");
 const PIECES_NEVER_PUBLISHED =
   "Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.";
-const JOURNAL_WITHOUT_ADDRESS = "Le journal de l’envoi automatique ne contient pas votre adresse.";
+/** Complément de la conservation : l’exclusion porte toujours l’adresse, et la personne quand elle est nommée. */
+const AUTOMATIC_SEND_RETENTION =
+  "Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
 
-/** Rubrique « Envoi automatique » et complément de la conservation (exclusions : 24 mois), par destinataire. */
-type AutomaticSendWording = { statement: string; retention: string };
+/** Rubrique « Envoi automatique », par destinataire. */
+const INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL = [
+  AUTOMATIC_SEND_COMMON,
+  "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.",
+  PIECES_NEVER_PUBLISHED,
+  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
+].join(" ");
 
-const INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL: AutomaticSendWording = {
-  statement: [
-    AUTOMATIC_SEND_COMMON,
-    "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.",
-    PIECES_NEVER_PUBLISHED,
-    "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
-  ].join(" "),
-  retention: `Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. ${JOURNAL_WITHOUT_ADDRESS}`,
-};
-
-const INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER: AutomaticSendWording = {
-  statement: [
-    AUTOMATIC_SEND_COMMON,
-    "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.",
-    PIECES_NEVER_PUBLISHED,
-    "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
-  ].join(" "),
-  retention: `Si vous signalez une erreur de destinataire, votre identité professionnelle est conservée 24 mois, à cette seule fin. ${JOURNAL_WITHOUT_ADDRESS}`,
-};
+const INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER = [
+  AUTOMATIC_SEND_COMMON,
+  "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.",
+  PIECES_NEVER_PUBLISHED,
+  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
+].join(" ");
 
 /** Complément de l'opposition, variante automatique (page à un seul bouton, désinscription en un clic, « STOP »). */
 const INFORMATION_AGENT_AUTOMATIC_SEND_OBJECTION_STATEMENT =

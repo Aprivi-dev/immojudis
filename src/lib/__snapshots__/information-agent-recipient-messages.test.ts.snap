@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`texte du message selon le destinataire > judicial_officer : message complet d'un envoi automatique 1`] = `
+exports[`texte du message selon le destinataire > judicial_officer : message complet 1`] = `
 "Objet : Immojudis – visites, vente immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
@@ -38,7 +38,7 @@ Vos données : l’adresse de contact de votre étude et, si vous répondez, le 
 
 Destinataires : l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Lecteur Exemple (Irlande), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à contact@editeur.example ; aucun compte n’est nécessaire.
 
-Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
+Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
 
 Vos droits : accès, rectification, effacement et limitation du traitement. Pour les exercer sans créer de compte, écrivez à contact@editeur.example ou répondez à ce message. Vous pouvez aussi saisir la CNIL d’une réclamation (cnil.fr/plaintes).
 
@@ -56,7 +56,7 @@ Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer le
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
-exports[`texte du message selon le destinataire > notary : message complet d'un envoi automatique 1`] = `
+exports[`texte du message selon le destinataire > notary : message complet 1`] = `
 "Objet : Immojudis – visites et cahier des charges, vente immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
@@ -95,7 +95,7 @@ Vos données : l’adresse de contact de votre étude et, si vous répondez, le 
 
 Destinataires : l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Lecteur Exemple (Irlande), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à contact@editeur.example ; aucun compte n’est nécessaire.
 
-Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
+Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
 
 Vos droits : accès, rectification, effacement et limitation du traitement. Pour les exercer sans créer de compte, écrivez à contact@editeur.example ou répondez à ce message. Vous pouvez aussi saisir la CNIL d’une réclamation (cnil.fr/plaintes).
 
@@ -113,7 +113,7 @@ Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer le
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
-exports[`texte du message selon le destinataire > other : message complet d'un envoi automatique 1`] = `
+exports[`texte du message selon le destinataire > other : message complet 1`] = `
 "Objet : Immojudis – question sur une vente immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
@@ -146,19 +146,17 @@ Adresse de réponse : enquete+0000@reponses.example
 
 Pourquoi ce message ? Immojudis vous écrit à titre professionnel pour vérifier des informations sur la vente Maison — Valmont-sur-Exemple. Ce message ne contient aucune offre commerciale. Base : intérêt légitime à publier des informations exactes sur les ventes aux enchères (art. 6.1.f RGPD). Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance. Responsable de traitement : Exemple Éditions SAS, 1 rue de l’Exemple, 99000 Exempleville — contact@editeur.example.
 
-Envoi automatique : Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi. L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce. Le texte est un modèle fixe : il n’est pas rédigé par une IA. Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous. Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce. Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment. Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.
-
 Vos données : l’adresse de contact de votre étude, de votre cabinet ou de votre service et, si vous répondez, le nom, la fonction et les coordonnées de la personne qui répond, ainsi que nos échanges. Origine : L’adresse de contact de votre étude, de votre cabinet ou de votre service figure dans l’annonce publique de cette vente sur annonces.example (https://annonces.example/a/1.html), consultée le 20/12/2026.
 
 Destinataires : l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Lecteur Exemple (Irlande), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à contact@editeur.example ; aucun compte n’est nécessaire.
 
-Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
+Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez.
 
 Vos droits : accès, rectification, effacement et limitation du traitement. Pour les exercer sans créer de compte, écrivez à contact@editeur.example ou répondez à ce message. Vous pouvez aussi saisir la CNIL d’une réclamation (cnil.fr/plaintes).
 
 Affichage sur la fiche : Les informations que vous nous transmettez peuvent compléter ou corriger la fiche publique de cette vente, sans votre nom ni votre qualité. Pour les faire retirer : répondez à cet email.
 
-Opposition : Vous pouvez vous opposer à tout moment, sans motif, à ce que nous vous contactions : utilisez le lien « Ne plus être contacté » ci-dessous ou répondez à ce message. Nous ne vous solliciterons plus, sur aucun de nos canaux. Les données qui ne servent qu’à vous contacter sont supprimées ; les échanges déjà intervenus sont conservés jusqu’à la fin de leur durée normale (12 ou 24 mois), puis supprimés. Seule l’information strictement nécessaire pour ne plus vous solliciter (adresse, identité professionnelle, date de l’opposition) est conservée au-delà, à cette seule fin. Le lien « Ne plus être contacté » ouvre une page où un seul bouton enregistre votre opposition, sans compte ni motif. Si votre messagerie affiche un bouton « Se désinscrire », il l’enregistre directement. Vous pouvez aussi répondre « STOP ». Si vous vous opposez depuis l’adresse de contact de votre étude, de votre cabinet ou de votre service, nous n’écrirons plus à cette adresse ; les autres adresses de cette structure ne sont pas concernées.
+Opposition : Vous pouvez vous opposer à tout moment, sans motif, à ce que nous vous contactions : utilisez le lien « Ne plus être contacté » ci-dessous ou répondez à ce message. Nous ne vous solliciterons plus, sur aucun de nos canaux. Les données qui ne servent qu’à vous contacter sont supprimées ; les échanges déjà intervenus sont conservés jusqu’à la fin de leur durée normale (12 ou 24 mois), puis supprimés. Seule l’information strictement nécessaire pour ne plus vous solliciter (adresse, identité professionnelle, date de l’opposition) est conservée au-delà, à cette seule fin. Si vous vous opposez depuis l’adresse de contact de votre étude, de votre cabinet ou de votre service, nous n’écrirons plus à cette adresse ; les autres adresses de cette structure ne sont pas concernées.
 
 Politique de confidentialité et vos droits : https://immojudis.example/privacy
 
@@ -170,7 +168,7 @@ Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer le
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
-exports[`texte du message selon le destinataire > sale_organizer : message complet d'un envoi automatique 1`] = `
+exports[`texte du message selon le destinataire > sale_organizer : message complet 1`] = `
 "Objet : Immojudis – visites et conditions de la vente, vente immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
@@ -209,7 +207,7 @@ Vos données : l’adresse de contact de votre organisme et, si vous répondez, 
 
 Destinataires : l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Lecteur Exemple (Irlande), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à contact@editeur.example ; aucun compte n’est nécessaire.
 
-Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
+Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
 
 Vos droits : accès, rectification, effacement et limitation du traitement. Pour les exercer sans créer de compte, écrivez à contact@editeur.example ou répondez à ce message. Vous pouvez aussi saisir la CNIL d’une réclamation (cnil.fr/plaintes).
 
@@ -227,7 +225,7 @@ Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer le
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
-exports[`texte du message selon le destinataire > state_service : message complet d'un envoi automatique 1`] = `
+exports[`texte du message selon le destinataire > state_service : message complet 1`] = `
 "Objet : Immojudis – visites et cahier des charges, cession immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
@@ -266,7 +264,7 @@ Vos données : l’adresse de contact de votre service et, si vous répondez, le
 
 Destinataires : l’équipe Immojudis et ses prestataires : Vercel et Supabase (hébergement), Resend (envoi et réception des courriels), GitHub (exécution des traitements automatisés) et Lecteur Exemple (Irlande), outil d’IA qui aide à lire et classer les réponses. Ces prestataires peuvent traiter des données hors de l’Union européenne, notamment aux États-Unis. Pour savoir quelle garantie s’applique à chacun, ou en obtenir une copie, écrivez à contact@editeur.example ; aucun compte n’est nécessaire.
 
-Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
+Conservation : 12 mois si vous ne répondez pas ; 24 mois après le dernier échange si vous répondez. Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.
 
 Vos droits : accès, rectification, effacement et limitation du traitement. Pour les exercer sans créer de compte, écrivez à contact@editeur.example ou répondez à ce message. Vous pouvez aussi saisir la CNIL d’une réclamation (cnil.fr/plaintes).
 

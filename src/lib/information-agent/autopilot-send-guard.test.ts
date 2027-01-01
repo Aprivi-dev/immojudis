@@ -193,7 +193,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       {
         recipientKind: "source_contact",
         questionAudience: "notary",
-        roleAudience: "notary",
+        roleAudience: "notary" as const,
         identityKeys: ["notary|bordeaux|martin jean"],
       },
       "recipient_type_closed_notary",

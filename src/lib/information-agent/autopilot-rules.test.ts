@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   AUTOPILOT_HARD_DAY_CAP,
+  AUTOPILOT_RECIPIENT_TYPES,
   AUTOPILOT_MIN_DAYS_BEFORE_SALE,
   AUTOPILOT_ART14_MAX_DAYS,
   autopilotBudgetDecision,
@@ -566,7 +567,8 @@ describe("type du destinataire", () => {
 
   it("réglage par défaut : l'avocat seul ; chaque autre type est fermé, puis ouvert par le réglage", () => {
     const closed = settings();
-    for (const type of INFORMATION_AGENT_QUESTION_AUDIENCES) {
+    expect(autopilotRecipientTypeRefusal("other", closed)).toBe("recipient_type_closed_other");
+    for (const type of AUTOPILOT_RECIPIENT_TYPES) {
       expect(autopilotRecipientTypeRefusal(type, closed)).toBe(
         type === "lawyer" ? null : `recipient_type_closed_${type}`,
       );

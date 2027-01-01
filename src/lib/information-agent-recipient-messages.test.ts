@@ -275,7 +275,8 @@ describe("texte du message selon le destinataire", () => {
         addressOrigin: origin.text,
         structureAddress,
         replyDisplay: "professional",
-        automaticSend: true,
+        // Un contact au rôle non établi ne reçoit de message qu'après validation par l'équipe.
+        automaticSend: audience !== "other",
         aiProvider: { id: "exemple", name: "Lecteur Exemple", country: "Irlande" },
         privacyUrl: "https://immojudis.example/privacy",
         optOutUrl: "https://immojudis.example/opposition",
@@ -285,7 +286,7 @@ describe("texte du message selon le destinataire", () => {
   };
 
   // Ce que chacun reçoit, en-tête et pied compris. Un écart ici change un message réel : le faire relire d'abord.
-  it.each(PROFESSIONALS)("%s : message complet d'un envoi automatique", (audience, kind, keys) => {
+  it.each(PROFESSIONALS)("%s : message complet", (audience, kind, keys) => {
     expect(message(audience, kind, keys).full).toMatchSnapshot();
   });
 
