@@ -98,11 +98,8 @@ export function runInvariants(
   if (servicesMirrored) mirrorSource(root, serviceFiles, "services");
   mkdirSync(join(root, "scripts"));
   // Le script et les modules qu'il importe.
-  for (const script of [
-    "check-security-invariants.mjs",
-    "check-security-invariants-fact-registry.mjs",
-    "check-security-invariants-views.mjs",
-  ]) {
+  for (const script of readdirSync(join(repo, "scripts"))) {
+    if (!/^check-security-invariants.*(?<!\.test)\.mjs$/.test(script)) continue;
     copyFileSync(join(repo, "scripts", script), join(root, "scripts", script));
   }
   mkdirSync(join(root, "supabase/migrations"), { recursive: true });

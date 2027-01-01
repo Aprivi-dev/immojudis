@@ -18,8 +18,8 @@ export type SaleTextCandidate = TextCandidate & {
 };
 
 /**
- * L'extrait, pris à la phrase que `found` reconnaît, et la provenance d'un candidat à l'écran. À poser après les doublons et les comptes, qui se
- * font sur le texte et la provenance d'origine.
+ * L'extrait, pris à la phrase que `found` reconnaît, et la provenance d'un candidat à l'écran. À poser après
+ * les doublons et les comptes, qui se font sur le texte et la provenance d'origine.
  */
 export function shownCandidate(
   { text, displayText, source }: SaleTextCandidate,
