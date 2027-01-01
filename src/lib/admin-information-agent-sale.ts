@@ -6,7 +6,8 @@ import type { AuctionSale, SaleDocumentRich, SaleMedia } from "@/lib/types";
 import type { InformationAgentInventorySignals } from "@/lib/information-agent-inventory";
 import {
   discoverInformationAgentContacts,
-  INFORMATION_AGENT_PIPELINE_CHANNEL,
+  INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
+  INFORMATION_AGENT_REGISTRY_CHANNELS,
   selectInformationAgentContact,
   type InformationAgentRegistryContact,
 } from "@/lib/information-agent/contact-resolution";
@@ -176,8 +177,8 @@ export async function loadAdminInformationAgentSale({
 }
 
 /**
- * Adresses que le pipeline relève pour l'agent sans les publier (email Licitor décodé) : lignes du
- * registre interne de cette vente, de type `sale_listing`, ni opposées ni en rebond permanent. Le
+ * Adresses que le pipeline relève pour l'agent sans les publier (email Licitor décodé, personne qui suit
+ * la vente) : lignes du registre interne de cette vente, de type `sale_listing`, ni opposées ni en rebond permanent. Le
  * registre n'est lisible que par le service ; ces adresses ne passent par aucune vue publique. Une
  * erreur de lecture donne une liste vide (avertissement sans adresse), jamais un échec du brouillon.
  */
@@ -186,10 +187,10 @@ async function loadAdminInformationAgentRegistryContacts(
 ): Promise<InformationAgentRegistryContact[]> {
   const { data, error } = await supabaseAdmin
     .from("information_agent_contacts")
-    .select("email,display_name,role,source_name,source_url,observed_at")
+    .select(REGISTRY_CONTACT_SELECT)
     .eq("scope_sale_id", saleId)
     .eq("source_kind", "sale_listing")
-    .eq("metadata->>observation_channel", INFORMATION_AGENT_PIPELINE_CHANNEL)
+    .in("metadata->>observation_channel", INFORMATION_AGENT_REGISTRY_CHANNELS)
     .neq("opposition_status", "opposed")
     .neq("bounce_status", "permanent")
     .order("observed_at", { ascending: false })
@@ -200,14 +201,31 @@ async function loadAdminInformationAgentRegistryContacts(
     console.warn("Registre des contacts de l'agent illisible", { code: error.code ?? null });
     return [];
   }
-  return (data ?? []).map((row) => ({
+  return (data ?? []).map(toRegistryContact);
+}
+
+/** Colonnes d'une ligne du registre interne, lues pour une vente ou pour plusieurs. */
+const REGISTRY_CONTACT_SELECT =
+  "email,display_name,role,source_name,source_url,observed_at,channel:metadata->>observation_channel";
+
+function toRegistryContact(row: {
+  email: string;
+  display_name: string | null;
+  role: string;
+  source_name: string | null;
+  source_url: string | null;
+  observed_at: string | null;
+  channel: string | null;
+}): InformationAgentRegistryContact {
+  return {
     email: row.email,
     displayName: row.display_name,
     role: row.role,
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     observedAt: row.observed_at,
-  }));
+    namedPerson: row.channel === INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
+  };
 }
 
 /**
@@ -368,10 +386,10 @@ async function loadRegistryContactsBySale(
   const bySale = new Map<string, InformationAgentRegistryContact[]>();
   const { data, error } = await supabaseAdmin
     .from("information_agent_contacts")
-    .select("scope_sale_id,email,display_name,role,source_name,source_url,observed_at")
+    .select(`scope_sale_id,${REGISTRY_CONTACT_SELECT}` as const)
     .in("scope_sale_id", [...saleIds])
     .eq("source_kind", "sale_listing")
-    .eq("metadata->>observation_channel", INFORMATION_AGENT_PIPELINE_CHANNEL)
+    .in("metadata->>observation_channel", INFORMATION_AGENT_REGISTRY_CHANNELS)
     .neq("opposition_status", "opposed")
     .neq("bounce_status", "permanent")
     .order("observed_at", { ascending: false })
@@ -383,14 +401,7 @@ async function loadRegistryContactsBySale(
   for (const row of data ?? []) {
     if (!row.scope_sale_id) continue;
     const list = bySale.get(row.scope_sale_id) ?? [];
-    list.push({
-      email: row.email,
-      displayName: row.display_name,
-      role: row.role,
-      sourceName: row.source_name,
-      sourceUrl: row.source_url,
-      observedAt: row.observed_at,
-    });
+    list.push(toRegistryContact(row));
     bySale.set(row.scope_sale_id, list);
   }
   return { contacts: bySale, readable: true };

@@ -60,12 +60,14 @@ function registryQuery(data: unknown[], error: unknown = null) {
   const query = {
     select: vi.fn(),
     eq: vi.fn(),
+    in: vi.fn(),
     neq: vi.fn(),
     order: vi.fn(),
     limit: vi.fn(),
   };
   query.select.mockReturnValue(query);
   query.eq.mockReturnValue(query);
+  query.in.mockReturnValue(query);
   query.neq.mockReturnValue(query);
   query.order.mockReturnValue(query);
   query.limit.mockResolvedValue({ data, error });
@@ -326,6 +328,16 @@ describe("admin information-agent sale loader", () => {
           source_name: "licitor",
           source_url: "https://www.licitor.com/annonce/10/99/99/x/109999.html",
           observed_at: "2026-10-14T10:00:00Z",
+          channel: "licitor_cloudflare_decoded",
+        },
+        {
+          email: "camille@exemple.test",
+          display_name: "Camille Exemple",
+          role: "notary",
+          source_name: "notaires",
+          source_url: null,
+          observed_at: "2026-10-14T10:00:00Z",
+          channel: "listing_named_person",
         },
       ],
     });
@@ -340,19 +352,29 @@ describe("admin information-agent sale loader", () => {
         sourceName: "licitor",
         sourceUrl: "https://www.licitor.com/annonce/10/99/99/x/109999.html",
         observedAt: "2026-10-14T10:00:00Z",
+        namedPerson: false,
+      },
+      {
+        email: "camille@exemple.test",
+        displayName: "Camille Exemple",
+        role: "notary",
+        sourceName: "notaires",
+        sourceUrl: null,
+        observedAt: "2026-10-14T10:00:00Z",
+        namedPerson: true,
       },
     ]);
     expect(registry.eq).toHaveBeenCalledWith("scope_sale_id", saleId);
     expect(registry.eq).toHaveBeenCalledWith("source_kind", "sale_listing");
-    expect(registry.eq).toHaveBeenCalledWith(
-      "metadata->>observation_channel",
+    expect(registry.in).toHaveBeenCalledWith("metadata->>observation_channel", [
       "licitor_cloudflare_decoded",
-    );
+      "listing_named_person",
+    ]);
     expect(registry.neq).toHaveBeenCalledWith("opposition_status", "opposed");
     expect(registry.neq).toHaveBeenCalledWith("bounce_status", "permanent");
     // L'adresse du registre n'est recopiée dans aucun champ de la vente.
     const { registry_contacts: _internal, ...visible } = sale;
-    expect(JSON.stringify(visible)).not.toContain("maitre@exemple.test");
+    expect(JSON.stringify(visible)).not.toMatch(/(?:maitre|camille)@exemple\.test/);
   });
 
   it("degrades to no registry address, without leaking anything, when the registry cannot be read", async () => {

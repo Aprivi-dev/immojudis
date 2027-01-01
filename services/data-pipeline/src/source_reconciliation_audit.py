@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from src.config import DEFAULT_USER_AGENT, load_settings
+from src.models import INTERNAL_CONTACTS_KEY
 from src.public_log import public_log
 from src.source_audit_report import error_code, outcome_counts, parse_audit_args, write_json
 from src.sources.cessions_etat import cessions_tls_context
@@ -51,7 +52,9 @@ def audit(source: str, output: Path, *, details: Path | None = None) -> None:
             body = client.get(row['source_url'])
             if source == 'agrasc':
                 from src.sources.agrasc_operators import parse_agora_operator_detail
-                row['operator_details'] = parse_agora_operator_detail(body, row['source_url'])
+                # Le rapport est un fichier : les adresses réservées au registre interne n'y entrent pas.
+                row['operator_details'] = {key: value for key, value in
+                    parse_agora_operator_detail(body, row['source_url']).items() if key != INTERNAL_CONTACTS_KEY}
             soup = parse_html(body,'html.parser')
             for node in soup(['script','style','select','nav','footer']):
                 node.decompose()

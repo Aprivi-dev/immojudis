@@ -52,10 +52,11 @@ const ORIGIN_LABELS: Record<string, string> = {
 };
 
 /**
- * Adresse du registre interne : relevée par la collecte dans une annonce qui la masque. Elle n'est pas
- * « publiée » en clair, l'écran ne le dit donc pas.
+ * Adresse du registre interne : masquée sur la page de l'annonce, ou celle de la personne qui suit la vente. Immojudis
+ * ne l'affiche nulle part : l'écran ne la dit donc pas « publiée ».
  */
-const REGISTRY_ORIGIN_LABEL = "Adresse relevée à la collecte de l’annonce (masquée sur la page)";
+const REGISTRY_ORIGIN_LABEL =
+  "Adresse relevée à la collecte de l’annonce (jamais affichée sur Immojudis)";
 
 /** Libellé d'une provenance, ou `null` si son type n'est pas connu. */
 function originLabel(provenance: Record<string, unknown>): string | null {

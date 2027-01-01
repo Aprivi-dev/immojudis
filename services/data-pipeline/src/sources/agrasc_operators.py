@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
+from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import clean_text
 from src.sources.agrasc_extraction import (
     AGORASTORE_LABEL,
@@ -31,6 +32,7 @@ from src.sources.agrasc_urls import (
     classify_agrasc_operator_url,
 )
 from src.sources.common import DetailReadError, PoliteHttpClient, is_allowed_origin_url, parse_html
+from src.sources.named_person_contact import sole_named_person
 from src.sources.notaires import API_URL, BASE_URL, parse_notaires_detail_json
 from src.timestamps import SALE_DATE_ROLE
 
@@ -156,6 +158,10 @@ def parse_immo_operator_json(payload: str, expected_id: str) -> dict[str, Any]:
     # The operator API has already validated the requested product identity.
     # Keep that stable numeric identity available to the AGRASC normalizer.
     detail["external_id"] = expected_id
+    # L'interlocuteur d'une vente de l'AGRASC est son organisateur, même quand une étude la publie.
+    detail[INTERNAL_CONTACTS_KEY] = [
+        {**contact, "role": "organizer", "source_name": "agrasc"} for contact in detail[INTERNAL_CONTACTS_KEY]
+    ]
     detail.setdefault("source_blocks", {}).update({
         "operator_opening_date": transaction.get("dateDebutEncheres"),
         "operator_closing_date": transaction.get("dateFinEncheres"),
@@ -281,8 +287,21 @@ def parse_agora_operator_detail(html: str, source_url: str) -> dict[str, Any]:
         if re.search(r"libre de toute occupation", description, re.I):
             detail["occupancy_status"] = "vacant"
         _attach_agora_structure(detail, page, model, product, fields, marker.group(1))
+        detail[INTERNAL_CONTACTS_KEY] = _sale_supervisor_contact(product, description)
         return detail
     return {}
+
+
+def _sale_supervisor_contact(product: dict[str, Any], description: str) -> list[dict[str, str]]:
+    """Responsable de la vente nommé par Agorastore, quand la fiche ne donne aucune autre adresse."""
+    information = product.get("productSupervisorInformation")
+    supervisor = information.get("productSupervisor") if isinstance(information, dict) else None
+    if not isinstance(supervisor, dict):
+        return []
+    return sole_named_person(
+        name=supervisor.get("fullName"), email=supervisor.get("email"), role="organizer", source_name="agrasc",
+        published_text=description,
+    )
 
 
 def _attach_agora_structure(

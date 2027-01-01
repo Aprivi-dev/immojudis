@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import normalize_sale
 from src.pdf_document_types import canonical_document_type
 from src.sources.agrasc_extraction import (
@@ -147,7 +148,8 @@ def test_agora_detail_reads_fees_key_points_documents_and_display():
     assert display["procedure"]["prices"] == {"starting_price_eur": 60000.0, "bid_increment_eur": 1000.0}
     assert display["procedure"]["visits"] == ["Dernière visite le 16/10/2026 à 15h00"]
     assert display["manager"]["service"] == "Agorastore (commercialisateur pour l'AGRASC)"
-    assert "immo-ventes@agorastore.fr" not in json.dumps(detail)  # aucune adresse e-mail collectée
+    published = {key: value for key, value in detail.items() if key != INTERNAL_CONTACTS_KEY}
+    assert "immo-ventes@agorastore.fr" not in json.dumps(published)
     assert [item["kind_label"] for item in display["attachments"]] == [
         "Modalités de vente", "Fiche descriptive et urbanisme", "Diagnostics", "Bornage / plan"]
 

@@ -35,6 +35,7 @@ from urllib.parse import urlsplit
 
 from src.cadastre_references import ParcelRef, designation, ref_label, references_signature
 from src.normalize import clean_text, parse_french_datetime, parse_surface
+from src.sources.named_person_contact import sole_named_person
 from src.sources.professional_contact import PROFESSIONAL_PREFIX_RE
 from src.timestamps import sale_window
 
@@ -58,7 +59,8 @@ NEGOTIATION_FEE_RATE_STEP = Decimal("0.005")
 # « Maître… », marques de ``PROFESSIONAL_PREFIX_RE``), un de ses services (« Service immobilier ») ou une personne,
 # souvent un négociateur salarié (« Prénom NOM »). Le nom, le téléphone et l'adresse d'une personne ne sont repris
 # ni comme avocat de la vente, ni dans le bloc d'affichage, ni dans les faits de l'annonce. Un contact sans nom est
-# traité comme une personne : rien ne dit à qui sont ses coordonnées.
+# traité comme une personne : rien ne dit à qui sont ses coordonnées. Seule exception, hors de toute donnée publiée :
+# l'adresse du négociateur, seul contact de l'annonce, va au registre interne (``negotiator_contact``).
 _OFFICE_SERVICE_RE = re.compile(r"^service\b", re.I)
 
 
@@ -68,6 +70,19 @@ def office_contact(contact: dict[str, Any]) -> dict[str, Any]:
     if name and (PROFESSIONAL_PREFIX_RE.match(name) or _OFFICE_SERVICE_RE.match(name)):
         return contact
     return {}
+
+
+def negotiator_contact(contact: dict[str, Any], published_text: str | None) -> list[dict[str, str]]:
+    """The negotiator's address for the internal registry, when the listing gives no address of the office."""
+    if office_contact(contact):
+        return []
+    return sole_named_person(
+        name=contact.get("nom"),
+        email=contact.get("mail"),
+        role="notary",
+        source_name="notaires",
+        published_text=published_text,
+    )
 
 
 def office_name(office: dict[str, Any] | None) -> str | None:
