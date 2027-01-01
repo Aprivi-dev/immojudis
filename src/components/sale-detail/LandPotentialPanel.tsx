@@ -25,7 +25,12 @@ import {
   parcelCertaintyText,
   rulesUnavailableReason,
 } from "@/lib/land-report-coherence";
-import { checkListingZone, landGround, zonesOnGround } from "@/lib/land-report-summary-ground";
+import {
+  checkListingZone,
+  landGround,
+  LISTING_ZONE_TEXT,
+  zonesOnGround,
+} from "@/lib/land-report-summary-ground";
 import type { PropertyFamily } from "@/lib/property-type-family";
 import { LandParcelDiagram } from "./LandParcelDiagram";
 import { ClosedForSale, useClosedForSale } from "./UnlockCallToAction";
@@ -160,6 +165,7 @@ export function LandPotentialPanel({
   const ground = report ? landGround(report, { propertyFamily, landSurfaceM2 }) : null;
   const zones = ground ? zonesOnGround(ground) : [];
   const zoneCheck = ground ? checkListingZone(ground, listingZone) : null;
+  const isListingZoneOpen = zoneCheck?.outcome === "minor" || zoneCheck?.outcome === "different";
   const communalRisks = report ? communalRisksText(report.planning) : null;
   const constraints = report ? landConstraintsOverview(report.planning) : null;
   const warnings = report
@@ -248,8 +254,8 @@ export function LandPotentialPanel({
                     <dt>Zonage</dt>
                     <dd>
                       {zoneSummary(zones)}
-                      {zoneCheck?.matches === true ? " · concorde avec l’annonce" : null}
-                      {zoneCheck?.matches === false ? (
+                      {zoneCheck?.outcome === "same" ? " · concorde avec l’annonce" : null}
+                      {zoneCheck && isListingZoneOpen ? (
                         <span className={styles.summaryAlert}>
                           L’annonce cite la zone {zoneCheck.zone} : à vérifier
                         </span>
@@ -344,13 +350,9 @@ export function LandPotentialPanel({
                     <p className={styles.notice}>{noZoneText(report.planning)}</p>
                   )}
                   {zoneCheck ? (
-                    <p className={zoneCheck.matches === false ? styles.attention : styles.caption}>
-                      Zone citée dans l’annonce : {zoneCheck.zone}
-                      {zoneCheck.matches === true
-                        ? " · concorde avec le zonage officiel."
-                        : zoneCheck.matches === false
-                          ? " · diffère du zonage officiel ci-dessus : à vérifier auprès de la mairie (certificat d’urbanisme)."
-                          : "."}
+                    <p className={isListingZoneOpen ? styles.attention : styles.caption}>
+                      Zone citée dans l’annonce : {zoneCheck.zone} ·{" "}
+                      {LISTING_ZONE_TEXT[zoneCheck.outcome]}
                     </p>
                   ) : null}
                   {report.planning.documents.map((document) => (

@@ -4,7 +4,16 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLandSummary, type LandSummary } from "@/lib/land-report-summary";
-import { clay, constraint, flood, landContext, landReport, parcel } from "@/test/land-report-cases";
+import {
+  clay,
+  constraint,
+  flood,
+  landContext,
+  landReport,
+  parcel,
+  zone,
+} from "@/test/land-report-cases";
+import { rectangle } from "@/test/land-report-fixtures";
 import { ExampleParcelSummary, ParcelSummary } from "./ParcelSummary";
 
 const mocks = vi.hoisted(() => ({ summary: vi.fn(), dossier: vi.fn() }));
@@ -40,6 +49,9 @@ async function renderReady(summary: LandSummary) {
   await screen.findByText(/Lecture automatique, sans valeur juridique/);
   return view;
 }
+
+/** Le texte affiché, espaces insécables ramenés à des espaces. */
+const textOf = ({ textContent }: Element) => textContent!.replaceAll("\u00a0", " ");
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => {
@@ -139,7 +151,7 @@ describe("contenu", () => {
     }).parentElement!;
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    expect(items[0]!.textContent).toContain("À vérifier : demandez à la mairie quel projet");
+    expect(textOf(items[0]!)).toContain("À vérifier : demandez à la mairie quel projet");
     expect(list.textContent).toContain("1 autre constat dans le dossier complet.");
     expect(
       screen.getByRole("link", { name: "Ouvrir le dossier complet" }).getAttribute("href"),
@@ -148,9 +160,9 @@ describe("contenu", () => {
 
   it("source en panne : la vérification est dite incomplète", async () => {
     const { container } = await renderReady(built({ statuses: { tri: "unavailable" } }));
-    expect(container.textContent).toContain("Vérification incomplète.");
-    expect(container.textContent).toContain("Non vérifié : inondation (source indisponible)");
-    expect(container.textContent).not.toContain("Rien de particulier dans les cartes lues");
+    expect(textOf(container)).toContain("Vérification incomplète.");
+    expect(textOf(container)).toContain("Non vérifié : inondation (source indisponible)");
+    expect(textOf(container)).not.toContain("Rien de particulier dans les cartes lues");
   });
 
   it.each([
@@ -168,11 +180,23 @@ describe("contenu", () => {
         const { container, unmount } = await renderReady(
           built({ parcels, cited: parcels.length + 1, notFound }),
         );
-        expect(container.textContent).toContain(sentence);
+        expect(textOf(container)).toContain(sentence);
         unmount();
       }
     },
   );
+
+  it("aucune ligne ne commence par « : » ou « % »", async () => {
+    const zones = [
+      zone("UB", "U", { geometry: rectangle(2, 48, 2.0006, 48.001) }),
+      zone("N", "N", { geometry: rectangle(2.0006, 48, 2.001, 48.001) }),
+    ];
+    const { container } = await renderReady(
+      built({ zones, constraints: [constraint("information", "04")] }),
+    );
+    expect(container.textContent).toContain("environ 40\u00a0% du terrain\u00a0: construire");
+    expect(container.textContent).not.toMatch(/ (?:[:;?!%€»]|m²)|« /);
+  });
 
   it("parcelle probable : dite en mots, contour pointillé", async () => {
     const { container } = await renderReady(
@@ -197,13 +221,13 @@ describe("contenu", () => {
     expect(
       screen.getByRole("link", { name: "Voir les risques de la commune" }).getAttribute("href"),
     ).toBe("#risques-commune");
-    expect(container.textContent).not.toContain("Géorisques");
+    expect(textOf(container)).not.toContain("Géorisques");
     expect(container.querySelector("svg")).toBeNull();
   });
 
   it("cite en pied les sources lues, chacune par un lien", async () => {
     const { container } = await renderReady(built());
-    expect(container.textContent).toContain("Sources lues le 30/12/2026 : cadastre (DGFiP, IGN)");
+    expect(textOf(container)).toContain("Sources lues le 30/12/2026 : cadastre (DGFiP, IGN)");
     expect(screen.getByRole("link", { name: /^Géorisques/ }).getAttribute("href")).toBe(
       "https://www.georisques.gouv.fr/",
     );
@@ -228,9 +252,9 @@ it.each(["house", "apartment"])("annonce exemple (%s) : fictive, sans requête",
   const { container } = render(
     <ExampleParcelSummary sale={{ property_type, land_surface_m2: 318 }} />,
   );
-  expect(container.textContent).toContain("Exemple fictif");
-  expect(container.textContent).toContain("XX 999");
-  expect(container.textContent).not.toMatch(
+  expect(textOf(container)).toContain("Exemple fictif");
+  expect(textOf(container)).toContain("XX 999");
+  expect(textOf(container)).not.toMatch(
     /conseil|recommand|garanti|décote|bonne affaire|idéal|à éviter|sans risque|aucun risque|€/i,
   );
   expect(mocks.summary).not.toHaveBeenCalled();

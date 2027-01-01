@@ -101,19 +101,22 @@ function zonePoint({ ground, zoning, context }: PointInput): LandSummaryPoint | 
   };
 }
 
-/** Les constats de ce genre qui couvrent vraiment une parcelle retenue, ceux d'un même code réunis ; le premier code. */
-function constraintOn(
+/** Les constats de ce genre qui couvrent vraiment une parcelle retenue, ceux d'un même code réunis. */
+function constraintsOn(
   ground: LandGround,
   matches: (constraint: LandConstraint) => boolean,
-): { suffix: string; constraints: LandConstraint[] } | null {
+): { suffix: string; constraints: LandConstraint[] }[] {
   const found = ground.report.planning.constraints.filter(matches);
-  for (const code of new Set(found.map(({ typeCode }) => typeCode))) {
+  return [...new Set(found.map(({ typeCode }) => typeCode))].flatMap((code) => {
     const constraints = found.filter(({ typeCode }) => typeCode === code);
     const touched = parcelsUnder(ground, constraints);
-    if (touched.length) return { suffix: placeSuffix(ground, touched), constraints };
-  }
-  return null;
+    return touched.length ? [{ suffix: placeSuffix(ground, touched), constraints }] : [];
+  });
 }
+
+/** Le premier de ces constats, quand le code ne change pas la phrase. */
+const constraintOn = (...args: Parameters<typeof constraintsOn>) =>
+  constraintsOn(...args)[0] ?? null;
 
 /** Une prescription du PLU : le code « 05 » n'a pas le même sens dans la couche d'information. */
 const isPrescription = (constraint: LandConstraint, code: string) =>
@@ -121,18 +124,30 @@ const isPrescription = (constraint: LandConstraint, code: string) =>
 const isServitude = (constraint: LandConstraint, ...categories: string[]) =>
   constraint.kind === "servitude" && categories.includes(constraint.typeCode ?? "");
 
+const EXTENTS = ["all", "part", "sliver"];
+
 function reservedPoint({ ground, context }: PointInput): LandSummaryPoint | null {
   if (isLotOnly(context.propertyFamily)) return null;
-  const found = constraintOn(
+  const [found] = constraintsOn(
     ground,
     (constraint) =>
       isPrescription(constraint, "05") ||
       (constraint.kind === "prescription" && /emplacements? réservés?/i.test(constraint.label)),
-  );
+  )
+    .map(({ suffix, constraints }) => ({
+      suffix,
+      extent: groundExtent(ground, constraints),
+      // « 05-07 » : secteur où l'on ne construit pas avant un projet d'aménagement d'ensemble.
+      frozen: /^05-07/.test(constraints[0]!.typeCode ?? ""),
+    }))
+    // Le plus étendu d'abord, et le gel à étendue égale : un liseré ne cache pas un terrain entier.
+    .sort(
+      (left, right) =>
+        EXTENTS.indexOf(left.extent) - EXTENTS.indexOf(right.extent) ||
+        Number(right.frozen) - Number(left.frozen),
+    );
   if (!found) return null;
-  const extent = groundExtent(ground, found.constraints);
-  // « 05-07 » : secteur où l'on ne construit pas avant un projet d'aménagement d'ensemble.
-  const frozen = /^05-07/.test(found.constraints[0]!.typeCode ?? "");
+  const { extent, frozen } = found;
   const where = extent === "all" ? "le terrain" : "au moins une partie du terrain";
   const title =
     extent === "sliver"

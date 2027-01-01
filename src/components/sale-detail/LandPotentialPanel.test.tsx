@@ -488,6 +488,29 @@ describe("LandPotentialPanel", () => {
     expect(container.textContent).not.toContain("Terrain en zone urbaine");
   });
 
+  it("zone de l'annonce sur une petite partie du terrain : à vérifier, ni « concorde » ni « diffère »", () => {
+    const report = makeReport();
+    const [zone] = report.planning.zones;
+    report.planning = {
+      ...report.planning,
+      parcels: [{ ...report.planning.parcels[0]!, geometry: rectangle(2, 48, 2.001, 48.001) }],
+      zones: [
+        { ...zone!, id: "ub", label: "UB", geometry: rectangle(2, 48, 2.00095, 48.001) },
+        {
+          ...zone!,
+          id: "n",
+          label: "N",
+          type: "N",
+          geometry: rectangle(2.00095, 48, 2.001, 48.001),
+        },
+      ],
+    };
+    const { container } = renderPanel({ initialReport: report, listingZone: "N" });
+    expect(container.textContent).toContain("L’annonce cite la zone N : à vérifier");
+    expect(container.textContent).toContain("N · repérée, mais sur une petite partie du terrain");
+    expect(container.textContent).not.toMatch(/concorde avec|diffère du/);
+  });
+
   it("zone voisine qui touche seulement la limite : absente du résumé, de la liste et du plan", () => {
     const report = makeReport();
     const geometry = rectangle(2, 48, 2.001, 48.001);
