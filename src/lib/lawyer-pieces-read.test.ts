@@ -225,7 +225,10 @@ describe("visite et DPE acceptés par une personne", () => {
       ]).visit,
     ).toBe(
       ["12/03/2027", "19/03/2027"]
-        .map((day) => `Visite : ${slots(day)}. Source : notaire, message du 13/09/2026. ${CONFIRM}`)
+        .map(
+          (day) =>
+            `Visite : ${slots(day)}. Source : notaire, message du 13/09/2026. À confirmer dans le cahier des charges, comme toute donnée de la fiche.`,
+        )
         .join(" "),
     );
   });
