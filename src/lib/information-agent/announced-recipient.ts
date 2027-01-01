@@ -9,7 +9,7 @@ import type { ReplySenderType } from "@/lib/types";
 
 /**
  * Type établi du destinataire d'un message qui annonce la reprise de sa réponse sans relecture, ou nul : greffe, adresse
- * saisie par l'équipe ou retrouvée par recherche, rôle non établi, ou brouillon écrit quand le texte promettait une
+ * saisie par l'équipe, rôle non établi, ou brouillon écrit quand le texte promettait une
  * relecture. L'envoi l'enregistre (`metadata.established_recipient_type`), et la base ne publie sans relecture la
  * réponse d'un autre professionnel que l'avocat qu'avec cette marque (`information_agent_case_recipients`).
  */
@@ -22,9 +22,9 @@ export function announcedRecipientType({
   metadata: Json;
   recipient: Pick<InformationAgentMissionRecipient, "questionAudience" | "roleAudience">;
   recipientKind: string;
-  origin: Pick<InformationAgentAddressOrigin, "automated" | "courtRegistry">;
+  origin: Pick<InformationAgentAddressOrigin, "courtRegistry">;
 }): ReplySenderType | null {
-  if (origin.automated || origin.courtRegistry) return null;
+  if (origin.courtRegistry) return null;
   const type = autopilotEstablishedRecipientType({ recipientKind, ...recipient });
   if (!isReplySenderType(type)) return null;
   if (type === "lawyer") return type;

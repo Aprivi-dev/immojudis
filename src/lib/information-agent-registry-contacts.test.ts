@@ -78,6 +78,35 @@ describe("adresses du registre interne de l'agent (email Licitor décodé, jamai
     expect(selectInformationAgentContact(candidates)?.email).toBe("maitre@exemple.test");
   });
 
+  it("adresse retrouvée par l'agent : dernier recours, avec son origine réelle", () => {
+    const searched = registryContact({
+      email: "contact@cabinet-exemple.test",
+      displayName: "Maître Jeanne Exemple",
+      sourceName: null,
+      sourceUrl: "https://cabinet-exemple.test/contact",
+      searchedKind: "firm_website",
+    });
+    const [candidate, ...others] = discoverInformationAgentContacts({
+      ...sale(),
+      registry_contacts: [searched],
+    });
+    expect(others).toEqual([]);
+    expect(candidate).toMatchObject({
+      role: "lawyer",
+      recipientKind: "source_lawyer",
+      source: { kind: "firm_website", url: "https://cabinet-exemple.test/contact" },
+      provenance: [{ kind: "agent_search", field: "firm_website" }],
+    });
+    // L'annonce ne nomme pas le titulaire : une messagerie grand public reste refusée au pilote.
+    expect(candidate?.namedInContactField).toBeUndefined();
+    expect(
+      discoverInformationAgentContacts({
+        ...sale(),
+        registry_contacts: [searched, registryContact()],
+      }).map(({ email }) => email),
+    ).toEqual(["maitre@exemple.test"]);
+  });
+
   it("sans ligne de registre, la vente publiée ne donne aucune adresse", () => {
     expect(discoverInformationAgentContacts(sale())).toEqual([]);
     expect(discoverInformationAgentContacts({ ...sale(), registry_contacts: [] })).toEqual([]);

@@ -65,12 +65,14 @@ describe("notre message cité est retiré", () => {
       },
       { ...FOOTER, structureOpposition: "law_firm", addressOrigin: origin("official_directory") },
       { ...FOOTER, structureAddress: "notary_office", addressOrigin: origin("firm_website") },
-      {
-        ...FOOTER,
-        automaticSend: false,
-        automatedSearch: true,
-        automatedSearchSource: "firm_website",
-      },
+      ...(["firm_website", "other_listing"] as const).flatMap((automatedSearchSource) =>
+        [false, true].map((automaticSend) => ({
+          ...FOOTER,
+          automaticSend,
+          automatedSearch: true,
+          automatedSearchSource,
+        })),
+      ),
       { ...FOOTER, automaticSend: false, replyDisplay: "court_registry", courtRegistryDailyCap: 5 },
       { ...FOOTER, automaticSend: true, replyDisplay: "court_registry", courtRegistryDailyCap: 3 },
     ];

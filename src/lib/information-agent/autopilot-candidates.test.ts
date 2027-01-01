@@ -108,6 +108,7 @@ const NOW = new Date("2026-11-03T09:30:00Z");
 const settings = {
   mode: "simulation",
   allowLicitorDecoded: false,
+  allowSearchedAddresses: false,
   recipientTypes: ["lawyer"] as AutopilotSettings["recipientTypes"],
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,

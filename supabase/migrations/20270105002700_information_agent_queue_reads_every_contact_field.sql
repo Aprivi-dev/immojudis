@@ -7,7 +7,8 @@ set local lock_timeout = '5s';
 -- RÈGLE. Entrent dans la classe A, en plus de ce que lisait 20270105002200 :
 --   1. les blocs de contact structurés de l'annonce (raw_payload.source_property_features : contact, manager, lawyer) ;
 --   2. les mêmes blocs, et les blocs cités (source_blocks), des annonces d'autres sources jointes à la vente (observations) ;
---   3. les blocs cités dont le nom parle de visite, de vendeur ou de notaire (« notary »).
+--   3. les blocs cités dont le nom parle de visite, de vendeur ou de notaire (« notary ») ;
+--   4. l'adresse de l'avocat que l'agent a retrouvée lui-même (autre annonce du même avocat, site de son cabinet).
 -- C'est un tri grossier : aucune règle de rôle n'est recopiée ici. Le résolveur (src/lib/information-agent/contact-resolution.ts)
 -- garde le dernier mot, et une vente qu'il ne retient pas est écartée (« not_class_a »), sans examen ni envoi.
 -- public.admin_information_agent_queue(integer, integer, text) : corps de 20270105002200, sauf ces champs ; mêmes droits,
@@ -26,7 +27,7 @@ begin
   select md5(procedure_row.prosrc) into found_md5
     from pg_catalog.pg_proc procedure_row
    where procedure_row.oid = to_regprocedure('public.admin_information_agent_queue(integer,integer,text)');
-  if found_md5 is distinct from '36e8be32da0d8242127faaaa93b6b60c' and found_md5 is distinct from '32eef384caf7657fa0947c6abaa418c4' then
+  if found_md5 is distinct from '36e8be32da0d8242127faaaa93b6b60c' and found_md5 is distinct from '45de0c02bd5aa17ef4401706a966493f' then
     raise exception using
       errcode = '55000',
       message = format('Unexpected body for public.admin_information_agent_queue(integer,integer,text) (md5 %s).', found_md5);
@@ -97,9 +98,15 @@ begin
           select 1
           from public.information_agent_contacts c
           where c.scope_sale_id = s.id
-            and c.source_kind = 'sale_listing'
-            -- RÈGLE LIÉE : canaux que lit loadInformationAgentContactSales (admin-information-agent-sale.ts).
-            and c.metadata ->> 'observation_channel' in ('licitor_cloudflare_decoded', 'listing_named_person')
+            -- RÈGLE LIÉE : lignes que lit loadInformationAgentContactSales (admin-information-agent-sale.ts), dont les
+            -- adresses que l'agent a retrouvées lui-même (INFORMATION_AGENT_SEARCHED_SOURCE_KINDS).
+            and (
+              (
+                c.source_kind = 'sale_listing'
+                and c.metadata ->> 'observation_channel' in ('licitor_cloudflare_decoded', 'avoventes_script_decoded', 'listing_named_person')
+              )
+              or c.source_kind in ('other_listing', 'firm_website')
+            )
             and c.opposition_status <> 'opposed'
             and c.bounce_status <> 'permanent'
         )

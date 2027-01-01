@@ -91,7 +91,7 @@ import { listingContactOppositionKeys } from "@/lib/information-agent/listing-co
  * attente, première collecte de l'adresse et, pour les adresses hors délai, envois précédents (article 14). Seules
  * les ventes qui passent ce tri comptent parmi les `maxExamined` examens du passage : vérification candidat par
  * candidat, `evaluateAutopilotCandidate` (règles pures) sur des faits lus ici, qui reste la garde finale. Jamais de
- * recherche réseau d'adresse : seulement un professionnel d'un type ouvert dont l'adresse figure dans l'annonce.
+ * recherche réseau d'adresse ici : `autopilot-address-search.ts` la fait à part, et la vente entre ensuite dans la file.
  *
  * Greffes (classe C) : lus en dernier, pour les places restantes et si leur type est ouvert ; une seule vente par
  * tribunal, sans aucun professionnel connu (`courtRegistrySaleRefusal`).
@@ -126,9 +126,9 @@ const SALE_BATCH = 100;
  * Ventes demandées par lecture de la file, triées ensuite par pages de `SALE_BATCH` : chaque lecture classe toute la
  * file, quelle que soit la page. 200 est le maximum que la RPC accepte.
  */
-const QUEUE_READ_SIZE = 200;
+export const QUEUE_READ_SIZE = 200;
 /** Lecture légère par paquets de 50 identifiants, comme la classe de contact (`classifyInformationAgentSaleContacts`). */
-const CONTACT_SALES_CHUNK = 50;
+export const CONTACT_SALES_CHUNK = 50;
 /**
  * Ventes de la file lues au plus par passage : borne le coût d'une file dont la tête est refusée d'avance (5 lectures
  * de la file, et pour chacune des 10 pages deux lectures légères et les lectures groupées du tri). Les examens réels
@@ -136,7 +136,7 @@ const CONTACT_SALES_CHUNK = 50;
  */
 const MAX_QUEUE_SCAN = 1000;
 
-async function readQueue(contactClass: "A" | "C", offset = 0): Promise<string[]> {
+export async function readQueue(contactClass: "A" | "C" | "D", offset = 0): Promise<string[]> {
   const { data, error } = await supabaseAdmin.rpc("admin_information_agent_queue", {
     p_limit: QUEUE_READ_SIZE,
     p_offset: offset,
@@ -418,6 +418,7 @@ async function queuePageRefusals(
         selection,
       );
       const facts = {
+        sourceKind: selected.source?.kind ?? null,
         identityComplete,
         consumerDomain: isConsumerMailAddress(selected.email),
         namedProfessional,
@@ -644,7 +645,7 @@ async function examineCourtRegistrySale(
 }
 
 /** Informations que la fiche n'a pas : mêmes lectures que le brouillon. */
-async function saleInformationGaps(sale: AdminInformationAgentSale) {
+export async function saleInformationGaps(sale: AdminInformationAgentSale) {
   const { claims } = await readSaleFactClaims(sale.id);
   const facts = getFactReliabilitiesFromClaims(sale, claims);
   return detectInformationGaps(sale, facts, buildInformationAgentInventory(sale, facts));
@@ -696,7 +697,7 @@ async function examineAutopilotSale(
   const mailDomain = checkAddresses ? await checkMailDomain(mailDomainOf(email)) : "ok";
   const verdict = evaluateAutopilotCandidate(
     {
-      // Origine réelle de l'adresse : absente ou autre que l'annonce, refus (aucune valeur par défaut).
+      // Origine réelle de l'adresse : absente, ou ni l'annonce ni la recherche de l'agent, refus (aucune valeur par défaut).
       sourceKind: candidateSourceKind(selected, registry.originKinds),
       recipientType,
       selectedUnambiguously: true,

@@ -58,6 +58,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
       if (!column.includes("->")) this.filters.push((row) => values.includes(row[column]));
       return this;
     }
+    /** Filtre des lignes du registre : celles du jeu d'essai sont déjà celles que la requête rendrait. */
+    or() {
+      return this;
+    }
     order() {
       return this;
     }

@@ -72,6 +72,7 @@ import {
 } from "@/lib/information-agent/contacts";
 import {
   contactCandidateSnapshot,
+  isInformationAgentSearchedSourceKind,
   selectInformationAgentContact,
 } from "@/lib/information-agent/contact-resolution";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
@@ -246,7 +247,7 @@ export async function createAdminInformationAgentDraft({
 }: {
   auth: SupabaseAuthContext;
   input: z.output<typeof informationAgentCreateSchema>;
-  /** Pilote automatique : jamais de recherche réseau, mission marquée `trigger = autopilot`. */
+  /** Pilote automatique : aucune recherche réseau ici, mission marquée `trigger = autopilot`. */
   trigger?: InformationAgentSendTrigger;
   /** Le pilote a retenu le greffe pour cette vente ; sinon il ne doit jamais s'y retrouver faute de professionnel. */
   autopilotCourtRegistry?: boolean;
@@ -291,7 +292,7 @@ export async function createAdminInformationAgentDraft({
   const candidatesSkippedForOpposition = discovered.length - listingCandidates.length;
   const explicitRecipientEmail = normalizedEmail(input.recipientEmail);
 
-  // Recherche autonome (niveau 1), sans adresse dans l'annonce ni saisie : elle ne fait que préparer.
+  // Recherche autonome (niveau 1), sans adresse dans l'annonce ni saisie. Le pilote a fait la sienne avant.
   const search = await searchInformationAgentAddressForDraft({
     sale,
     identityPlace,
@@ -508,7 +509,12 @@ export async function createAdminInformationAgentDraft({
             ? "admin_override"
             : courtFallback
               ? INFORMATION_AGENT_COURT_REGISTRY_FALLBACK
-              : (search.discoveryMethod ?? (selectedByEmail ? "source_data" : "manual_required")),
+              : (search.discoveryMethod ??
+                (isInformationAgentSearchedSourceKind(selectedByEmail?.source?.kind)
+                  ? `agent_search_${selectedByEmail.source.kind}`
+                  : selectedByEmail
+                    ? "source_data"
+                    : "manual_required")),
           selected_email: selectedByEmail?.email ?? explicitRecipientEmail ?? null,
           candidates: (courtFallback ? [courtFallback.candidate] : contactCandidates)
             .slice(0, 8)

@@ -68,6 +68,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  allowSearchedAddresses: false,
   recipientTypes: ["lawyer"],
   liveAllowed: true,
   art14RuleEnabled: true,
@@ -703,6 +704,28 @@ describe("candidat du pilote", () => {
 
   it("accepte l'avocat poursuivant de l'annonce", () => {
     expect(verdict({})).toEqual({ ok: true });
+  });
+
+  it("adresse retrouvée par l'agent : réglage ouvert, avocat seul, et jamais une autre origine", () => {
+    const open = { allowSearchedAddresses: true, recipientTypes: ["lawyer", "notary"] as const };
+    for (const sourceKind of ["other_listing", "firm_website"]) {
+      expect(verdict({ sourceKind })).toEqual({ ok: false, code: "searched_address_refused" });
+      expect(verdict({ sourceKind }, open)).toEqual({ ok: true });
+      expect(verdict({ sourceKind, recipientType: "notary" }, open)).toEqual({
+        ok: false,
+        code: "source_not_sale_listing",
+      });
+      expect(verdict({ sourceKind, consumerDomain: true }, open)).toEqual({
+        ok: false,
+        code: "consumer_domain",
+      });
+      const queued = { ...ok, sourceKind };
+      expect(autopilotQueueRefusal(queued, settings(), NOW)).toBe("searched_address_refused");
+      expect(autopilotQueueRefusal(queued, settings(open), NOW)).toBeNull();
+    }
+    for (const sourceKind of ["admin_entry", "official_directory"]) {
+      expect(verdict({ sourceKind }, open)).toEqual({ ok: false, code: "source_not_sale_listing" });
+    }
   });
 
   it.each([

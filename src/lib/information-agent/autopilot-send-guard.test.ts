@@ -56,6 +56,7 @@ beforeEach(() => {
   mocks.settings.mockResolvedValue({
     mode: "live",
     allowLicitorDecoded: false,
+    allowSearchedAddresses: false,
     recipientTypes: ["lawyer"],
     art14RuleEnabled: true,
     art14MaxAgeDays: 30,
@@ -87,6 +88,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
         mocks.settings.mockResolvedValue({
           mode: "simulation",
           allowLicitorDecoded: false,
+          allowSearchedAddresses: false,
           recipientTypes: ["lawyer"],
           art14RuleEnabled: true,
           art14MaxAgeDays: 30,
@@ -272,6 +274,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
     mocks.settings.mockResolvedValue({
       ...(await mocks.settings()),
       allowLicitorDecoded: true,
+      allowSearchedAddresses: false,
       recipientTypes: ["lawyer", "notary", "judicial_officer"],
     });
     mocks.registry.mockResolvedValue({ ...(await mocks.registry()), licitorDecoded: true });
@@ -288,6 +291,29 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       ).resolves.toBeUndefined();
     }
   });
+
+  it.each(["other_listing", "firm_website"])(
+    "adresse retrouvée par l'agent (%s) : réglage ouvert, et aucune autre origine enregistrée",
+    async (kind) => {
+      const searched = { ...base, addressOriginKind: kind };
+      mocks.registry.mockResolvedValue({ ...(await mocks.registry()), originKinds: [kind] });
+      await expect(assertAutopilotSendAllowed(searched)).rejects.toMatchObject({
+        refusal: "searched_address_refused",
+      });
+      mocks.settings.mockResolvedValue({
+        ...(await mocks.settings()),
+        allowSearchedAddresses: true,
+      });
+      await expect(assertAutopilotSendAllowed(searched)).resolves.toBeUndefined();
+      mocks.registry.mockResolvedValue({
+        ...(await mocks.registry()),
+        originKinds: [kind, "admin_entry"],
+      });
+      await expect(assertAutopilotSendAllowed(searched)).rejects.toMatchObject({
+        refusal: "source_not_sale_listing",
+      });
+    },
+  );
 
   it("messagerie grand public : l'avocat nommé dans la rubrique de contact passe", async () => {
     const email = "me.dupont@gmail.com";

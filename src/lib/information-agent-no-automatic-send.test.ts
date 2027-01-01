@@ -273,8 +273,15 @@ describe("agent d'information : aucun envoi automatique", () => {
     expect(imports).toEqual([
       "@/lib/cron-jobs",
       "@/lib/information-agent-autopilot",
+      // Recherche d'adresses : elle n'importe aucun chemin d'envoi (vérifié juste après).
+      "@/lib/information-agent/autopilot-address-search",
       "@/lib/information-agent/thank-you",
     ]);
+    expect(
+      read(path.join("src", "lib", "information-agent", "autopilot-address-search.ts")),
+    ).not.toMatch(
+      /\b(?:sendResendEmail|sendTrackedEmail|approveAndSendMission|runAdminInformationAgentAction|createAdminInformationAgentDraft)\b/,
+    );
     expect(route).not.toMatch(
       /\b(?:sendResendEmail|sendTrackedEmail|approveAndSendMission|approve_and_send)\b/,
     );

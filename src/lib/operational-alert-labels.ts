@@ -73,6 +73,10 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Pilote de l’Agent IA arrêté automatiquement",
     "agentPilot",
   ],
+  "information_agent.autopilot.searched_addresses_closed": [
+    "Pilote de l’Agent IA : adresses retrouvées par recherche fermées après une erreur de destinataire ou un rebond",
+    "agentPilot",
+  ],
   // Procédure : `docs/runbooks/information-agent.md`, « Pause technique ».
   "information_agent.autopilot.warning.technical_pause": [
     "Pilote de l’Agent IA en pause après une panne technique, reprise automatique prévue",

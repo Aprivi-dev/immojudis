@@ -37,6 +37,7 @@ import {
   type AutopilotPreparedDraft,
   type AutopilotView,
 } from "@/lib/information-agent/autopilot-view";
+import { isInformationAgentAddressSearchEnabled } from "@/lib/information-agent/address-search";
 import { loadRoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { adminInformationAgentRpcFailure } from "@/lib/admin-information-agent-rpc-failure";
@@ -77,6 +78,7 @@ export const adminAutopilotActionSchema = z.discriminatedUnion("action", [
       .object({
         capTotalOverride: z.number().int().min(1).max(60).nullable().optional(),
         allowLicitorDecoded: z.boolean().optional(),
+        allowSearchedAddresses: z.boolean().optional(),
         // Un type à la fois : seule cette décision va à la base, qui l'applique à sa liste du moment. Un autre type
         // que le pilote vient de retirer n'est donc pas rouvert. Les avocats restent toujours ouverts.
         recipientType: z
@@ -219,6 +221,12 @@ async function loadFunnelCounts(now: Date): Promise<AutopilotFunnelCounts | null
       .from("information_agent_cases")
       .select("id", { count: "exact", head: true })
       .gte("sent_at", since);
+  const searches = () =>
+    supabaseAdmin
+      .from("information_agent_autopilot_events")
+      .select("id", { count: "exact", head: true })
+      .eq("kind", "address_search")
+      .gte("at", since);
   const [queue, ...counts] = await Promise.all([
     supabaseAdmin.rpc("admin_information_agent_queue", { p_limit: 1, p_offset: 0 }),
     requests(),
@@ -228,6 +236,8 @@ async function loadFunnelCounts(now: Date): Promise<AutopilotFunnelCounts | null
       .from("information_agent_fact_publications")
       .select("id", { count: "exact", head: true })
       .gte("published_at", since),
+    searches(),
+    searches().eq("details->>code", "found"),
   ]);
   const failed = [queue, ...counts].find((result) => result.error)?.error;
   if (failed) {
@@ -241,10 +251,14 @@ async function loadFunnelCounts(now: Date): Promise<AutopilotFunnelCounts | null
     return null;
   }
   const classes = (queue.data as { counts?: Record<string, number> } | null)?.counts ?? {};
-  const [sent, delivered, replied, published] = counts.map((result) => result.count ?? 0);
+  const [sent, delivered, replied, published, searched, found] = counts.map(
+    (result) => result.count ?? 0,
+  );
   return {
     incomplete: Object.values(classes).reduce((total, count) => total + count, 0),
     withContact: classes.A ?? 0,
+    searched,
+    found,
     sent,
     delivered,
     replied,
@@ -400,15 +414,25 @@ export async function runAdminAutopilotAction({
     const {
       capTotalOverride,
       allowLicitorDecoded,
+      allowSearchedAddresses,
       recipientType,
       art14RuleEnabled,
       art14MaxAgeDays,
       actingAdminId,
     } = input.changes;
     if (recipientType?.open) assertRecipientTypeOpenable(recipientType.type, env);
+    if (allowSearchedAddresses && !isInformationAgentAddressSearchEnabled(env)) {
+      throw new PublicApiError(
+        "Ouverture refusée : la recherche d’adresse est coupée (INFORMATION_AGENT_ADDRESS_SEARCH_ENABLED).",
+        409,
+      );
+    }
     const changes = {
       ...(capTotalOverride !== undefined ? { cap_total_override: capTotalOverride } : {}),
       ...(allowLicitorDecoded !== undefined ? { allow_licitor_decoded: allowLicitorDecoded } : {}),
+      ...(allowSearchedAddresses !== undefined
+        ? { allow_searched_addresses: allowSearchedAddresses }
+        : {}),
       ...(recipientType !== undefined
         ? { autopilot_recipient_types: { [recipientType.type]: recipientType.open } }
         : {}),

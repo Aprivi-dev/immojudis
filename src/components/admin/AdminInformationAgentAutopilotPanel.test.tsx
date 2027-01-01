@@ -44,6 +44,7 @@ function view(overrides: Record<string, unknown> = {}) {
       actingAdminId: null,
       capTotalOverride: null,
       allowLicitorDecoded: false,
+      allowSearchedAddresses: false,
       recipientTypes: [
         {
           type: "lawyer",
@@ -340,7 +341,8 @@ describe("AdminInformationAgentAutopilotPanel", () => {
     mocks.run.mockResolvedValue(view());
     renderPanel();
     await screen.findByText("Réglages du pilote");
-    expect(screen.getByText("fermées au pilote")).toBeTruthy();
+    // Licitor et adresses retrouvées par recherche : deux réglages distincts.
+    expect(screen.getAllByText("fermées au pilote")).toHaveLength(2);
     fireEvent.change(screen.getByLabelText(/Motif du changement/), {
       target: { value: "Accord écrit de Licitor reçu" },
     });
@@ -361,6 +363,25 @@ describe("AdminInformationAgentAutopilotPanel", () => {
       await screen.findByRole("button", { name: "Fermer les adresses Licitor décodées" }),
     ).toBeTruthy();
     expect(screen.getByText("ouvertes au pilote")).toBeTruthy();
+  });
+
+  it("réglages du pilote : adresses retrouvées par recherche, fermées par défaut", async () => {
+    mocks.fetch.mockResolvedValue(view());
+    mocks.run.mockResolvedValue(view());
+    renderPanel();
+    await screen.findByText("Réglages du pilote");
+    fireEvent.change(screen.getByLabelText(/Motif du changement/), {
+      target: { value: "Ouverture décidée" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ouvrir les adresses retrouvées par recherche" }),
+    );
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1));
+    expect(mocks.run.mock.calls[0][0]).toEqual({
+      action: "update_settings",
+      reason: "Ouverture décidée",
+      changes: { allowSearchedAddresses: true },
+    });
   });
 
   it("types de destinataires : une case par type, grisée tant qu'il manque une condition", async () => {

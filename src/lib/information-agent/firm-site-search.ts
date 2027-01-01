@@ -10,6 +10,7 @@ import {
   extractPageEmails,
   isChallengePage,
   isPublicFirmHostname,
+  pageNamesPerson,
   siteHost,
 } from "@/lib/information-agent/firm-site-extract";
 import { isInformationAgentExcludedSourceUrl } from "@/lib/information-agent/excluded-addresses";
@@ -59,6 +60,8 @@ export type FirmSiteSearchStatus =
   | "found"
   | "none"
   | "ambiguous"
+  /** Une adresse convient, mais aucune page lue ne nomme l'avocat. */
+  | "name_not_found"
   | "robots_disallowed"
   | "robots_unreadable"
   | "blocked"
@@ -534,6 +537,7 @@ export async function searchFirmWebsiteAddress({
   let disallowed = 0;
   let readable = 0;
   let sawAmbiguity = false;
+  let named = false;
   let choice: ReturnType<typeof chooseFirmAddress> = { status: "none" };
 
   while (queue.length && pages < FIRM_SITE_MAX_PAGES) {
@@ -581,6 +585,7 @@ export async function searchFirmWebsiteAddress({
     for (const { email } of extractPageEmails(page.body)) {
       if (!emailPages.has(email)) emailPages.set(email, page.url);
     }
+    named ||= pageNamesPerson(page.body, lawyerName);
     if (readable === 1) {
       queue.push(...extractFirmSiteLinks(page.body, page.url).slice(0, FIRM_SITE_MAX_PAGES - 1));
     }
@@ -591,11 +596,13 @@ export async function searchFirmWebsiteAddress({
       lawyerName,
     });
     // On ne s'arrête qu'à une correspondance forte (nom ET prénom de l'avocat, dans le domaine du
-    // cabinet) ; une adresse générique est confirmée par la lecture des pages de contact.
-    if (choice.status === "retained" && choice.reason === "name") break;
+    // cabinet) sur un site qui le nomme ; une adresse générique est confirmée par la lecture des pages de contact.
+    if (named && choice.status === "retained" && choice.reason === "name") break;
     if (choice.status === "ambiguous") sawAmbiguity = true;
   }
 
+  // Site qui ne nomme pas l'avocat : il peut être celui d'un confrère.
+  if (choice.status === "retained" && !named) return result("name_not_found", pages);
   if (choice.status === "retained") {
     return result("found", pages, {
       email: choice.email,

@@ -42,6 +42,9 @@ describe("describeOperationalAlert", () => {
     ).toBe(
       "Pilote de l’Agent IA : destinataires retirés après une réponse « mauvais destinataire » : Notaires",
     );
+    expect(
+      describeOperationalAlert("information_agent.autopilot.searched_addresses_closed").label,
+    ).toContain("adresses retrouvées par recherche");
     expect(describeOperationalAlert("pipeline.source.licitor.missed").label).toBe(
       "Source Licitor : inventaire complet en retard",
     );

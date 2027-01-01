@@ -38,8 +38,8 @@ export type InformationAgentLegalFooter = {
   /**
    * Message envoyé par le pilote automatique, sans relecture humaine avant l'envoi : rubrique « Envoi
    * automatique » et compléments de la conservation et de l'opposition (relecture juridique du 23/11/2026). Posé
-   * seulement par l'envoi et l'aperçu du pilote (`trigger`). Jamais avec `automatedSearch`, dont la mention dit le
-   * message « relu et validé par un membre de l'équipe » : la construction refuse les deux ensemble.
+   * seulement par l'envoi et l'aperçu du pilote (`trigger`). Avec `automatedSearch`, la mention de la recherche ne dit
+   * pas le message « relu et validé par un membre de l'équipe ».
    */
   automaticSend?: boolean;
   /**
@@ -376,9 +376,6 @@ export type InformationAgentFooterSection = {
 export function informationAgentLegalFooterSections(
   footer: InformationAgentLegalFooter,
 ): InformationAgentFooterSection[] {
-  if (footer.automaticSend && footer.automatedSearch) {
-    throw new Error(INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE);
-  }
   const sale = footer.saleReference?.trim();
   const controller = `${footer.controllerName}, ${footer.controllerAddress} — ${footer.contactEmail}`;
   const court = typeof footer.courtRegistryDailyCap === "number";
@@ -392,7 +389,11 @@ export function informationAgentLegalFooterSections(
     AUTOMATIC_SEND_COMMON,
     reviewed ? AUTOMATIC_SEND_REVIEWED : AUTOMATIC_SEND_PUBLISHED,
     PIECES_NEVER_PUBLISHED,
-    lawyer ? LAWYER_WRONG_RECIPIENT : PROFESSIONAL_WRONG_RECIPIENT,
+    footer.automatedSearch
+      ? SEARCHED_WRONG_RECIPIENT
+      : lawyer
+        ? LAWYER_WRONG_RECIPIENT
+        : PROFESSIONAL_WRONG_RECIPIENT,
   ].join(" ");
   const sections: InformationAgentFooterSection[] = [
     {
@@ -416,7 +417,10 @@ export function informationAgentLegalFooterSections(
   if (footer.automatedSearch) {
     sections.push({
       label: "Recherche de l’adresse :",
-      text: informationAgentAutomatedSearchStatement(footer.automatedSearchSource),
+      text: informationAgentAutomatedSearchStatement(
+        footer.automatedSearchSource,
+        footer.automaticSend,
+      ),
     });
   }
   sections.push(
@@ -454,9 +458,6 @@ export function informationAgentLegalFooterSections(
   return sections;
 }
 
-export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
-  "Un envoi automatique ne peut pas partir à une adresse retrouvée par recherche.";
-
 /**
  * Rubrique « Envoi automatique » du pied d'un message du pilote : texte de la relecture juridique du 23/11/2026
  * (section 2.2), repris mot pour mot, sauf la deuxième phrase, commune à tous les destinataires, et la cinquième. Celle-ci disait « rien n’est publié
@@ -472,7 +473,8 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
  * Elle vaut pour tout professionnel au type établi, dates de visite comprises ; un rôle non établi est toujours relu :
  * sa variante l'annonce. « Mauvais destinataire » d'un expéditeur
  * authentifié (`reply-intent.ts`, `wrong-recipient.ts`) exclut 24 mois et arrête l'envoi automatique : tout entier
- * pour un avocat, pour ce type de contact sinon. Chaque variante change avec la règle qu'elle annonce.
+ * pour un avocat, pour ce type de contact sinon, pour les seules adresses retrouvées par
+ * recherche si c'en est une. Chaque variante change avec la règle qu'elle annonce.
  */
 const AUTOMATIC_SEND_COMMON = [
   "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
@@ -496,6 +498,10 @@ const PROFESSIONAL_WRONG_RECIPIENT =
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.";
 const LAWYER_WRONG_RECIPIENT =
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.";
+
+/** Adresse retrouvée par recherche : seul l'envoi à ces adresses s'arrête (`wrong-recipient.ts`). */
+const SEARCHED_WRONG_RECIPIENT =
+  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté pour les adresses retrouvées par recherche jusqu’à vérification.";
 
 /** Complément de l'opposition, variante automatique (page à un seul bouton, désinscription en un clic, « STOP »). */
 const INFORMATION_AGENT_AUTOMATIC_SEND_OBJECTION_STATEMENT =
@@ -593,12 +599,13 @@ const INFORMATION_AGENT_DATA_CATEGORIES_STATEMENT =
  */
 function informationAgentAutomatedSearchStatement(
   source?: InformationAgentAddressSourceKind | null,
+  automaticSend = false,
 ): string {
   const from =
     source === "other_listing"
       ? "une annonce publique déjà enregistrée par Immojudis"
       : "une page publique";
-  return `Cette adresse a été retrouvée automatiquement par un outil d’Immojudis à partir d’${from} (voir l’origine ci-dessus). L’outil ne conserve aucune copie de la page : seuls l’adresse, le lien de la page, la date de relevé et le critère de rapprochement utilisé sont enregistrés. Ce message a été relu et validé par un membre de l’équipe avant son envoi.`;
+  return `Cette adresse a été retrouvée automatiquement par un outil d’Immojudis à partir d’${from} (voir l’origine ci-dessus). L’outil ne conserve aucune copie de la page : seuls l’adresse, le lien de la page, la date de relevé et le critère de rapprochement utilisé sont enregistrés.${automaticSend ? "" : " Ce message a été relu et validé par un membre de l’équipe avant son envoi."}`;
 }
 
 /**

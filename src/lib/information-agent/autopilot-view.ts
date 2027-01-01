@@ -30,10 +30,22 @@ import type {
 export type AutopilotFunnelCounts = {
   incomplete: number;
   withContact: number;
+  /** Ventes dont l'agent a cherché l'adresse, et celles où il l'a trouvée. */
+  searched: number;
+  found: number;
   sent: number;
   delivered: number;
   replied: number;
   published: number;
+};
+
+/** Évènement du journal tel que la base le rend (`loadRecentAutopilotEvents`). */
+type AutopilotViewEvent = {
+  at: string;
+  kind: string;
+  action?: string | null;
+  reason: string | null;
+  details: unknown;
 };
 
 /** Brouillon préparé par le pilote en simulation, que l'administrateur peut ouvrir pour le valider. */
@@ -73,6 +85,7 @@ export type AutopilotView = {
     actingAdminId: string | null;
     capTotalOverride: number | null;
     allowLicitorDecoded: boolean;
+    allowSearchedAddresses: boolean;
     /** Types de destinataires, dans l'ordre de l'écran. */
     recipientTypes: AutopilotRecipientTypeView[];
     /** Faux seulement pour une valeur antérieure à la contrainte de la base : l'écran propose de la rétablir. */
@@ -130,6 +143,7 @@ const AUTOPILOT_STOP_LABELS: Record<string, string> = {
   email_failed: "échec d’envoi (domaine ou quota)",
   acting_admin_invalid: "l’administrateur d’exécution n’est plus administrateur",
   wrong_recipient: "une réponse indique un mauvais destinataire",
+  searched_address_bounced: "rebond définitif d’une adresse retrouvée par recherche",
   // Expéditeur non vérifié : arrêt sans exclusion, à confirmer par le bouton « Mauvais destinataire ».
   wrong_recipient_unverified:
     "une réponse non authentifiée indique un mauvais destinataire (à confirmer par le bouton « Mauvais destinataire »)",
@@ -150,6 +164,7 @@ const EVENT_LABELS: Record<string, string> = {
   sent: "Envoi réel",
   send_error: "Erreur d’envoi",
   wrong_recipient: "Mauvais destinataire",
+  address_search: "Recherche d’adresse",
 };
 
 /**
@@ -194,6 +209,7 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
     "politique de confidentialité antérieure aux envois à ce type de destinataires",
   consumer_domain: "messagerie grand public, sans professionnel nommé dans la rubrique de contact",
   licitor_decoded_refused: "adresse Licitor décodée, réglage fermé",
+  searched_address_refused: "adresse retrouvée par recherche, réglage fermé",
   sale_too_soon: "vente dans moins de 10 jours",
   sale_undated: "vente sans date annoncée",
   notary_send_closed: "vente notariale, envois aux notaires fermés",
@@ -208,7 +224,7 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   court_registry_professional_known: "greffe : un professionnel est déjà connu pour cette vente",
   court_registry_no_address: "greffe : aucune adresse utilisable au référentiel",
   court_registry_week_cap: "greffe : tribunal déjà sollicité depuis moins de 7 jours",
-  source_not_sale_listing: "adresse absente de l’annonce",
+  source_not_sale_listing: "adresse ni donnée par l’annonce, ni retrouvée par l’agent",
   identity_incomplete:
     "identité incomplète (nom et barreau ou ville, ou structure désignée par l’annonce)",
   address_stale: "adresse relevée il y a plus de 6 mois",
@@ -337,7 +353,7 @@ const MODE_LABELS = {
   live: "Réel",
 } as const;
 
-function eventDetail(kind: string, reason: string | null, details: unknown): string {
+function eventDetail({ kind, action, reason, details }: AutopilotViewEvent): string {
   const record =
     details && typeof details === "object" && !Array.isArray(details)
       ? (details as Record<string, unknown>)
@@ -348,6 +364,11 @@ function eventDetail(kind: string, reason: string | null, details: unknown): str
     const label = own(AUTOPILOT_RECIPIENT_TYPE_LABELS, record.recipient_type);
     const outcome = record.removed === false ? "type déjà fermé" : "type retiré du pilote";
     return `${label ?? record.recipient_type} : ${outcome}, ${codeText(reason)}`;
+  }
+  // Réglage fermé par le pilote lui-même : même raison.
+  if (kind === "settings_changed" && action === "close_searched_addresses") {
+    const outcome = record.removed === false ? "réglage déjà fermé" : "réglage fermé";
+    return `Adresses retrouvées par recherche : ${outcome}, ${codeText(reason)}`;
   }
   if (reason) return reason;
   if (kind === "run" && record.code === "on_demand_started") return "";
@@ -445,7 +466,7 @@ export function buildAutopilotView({
   recipientTypes: readonly AutopilotRecipientTypeReadiness[];
   env: Readonly<Record<string, string | undefined>>;
   now: Date;
-  events: Array<{ at: string; kind: string; reason: string | null; details: unknown }>;
+  events: AutopilotViewEvent[];
   /** Date du dernier évènement `run` d'un passage planifié (`loadLastAutopilotRunAt`). */
   lastRunAt: string | null;
   /** Brouillons simulés en attente : leur nombre total et les plus récents. */
@@ -503,7 +524,10 @@ export function buildAutopilotView({
     funnel: funnel && {
       steps: [
         { label: "Ventes incomplètes à interroger, aujourd’hui", value: String(funnel.incomplete) },
-        { label: "dont l’annonce donne un contact", value: String(funnel.withContact) },
+        { label: "dont un contact est connu", value: String(funnel.withContact) },
+        { label: "Adresses cherchées par l’agent", value: String(funnel.searched) },
+        { label: "dont trouvées", value: String(funnel.found) },
+        { label: "dont sans résultat", value: String(funnel.searched - funnel.found) },
         { label: "Demandes envoyées", value: String(funnel.sent) },
         { label: "Demandes remises", value: String(funnel.delivered) },
         { label: "Demandes avec réponse", value: String(funnel.replied) },
@@ -518,6 +542,7 @@ export function buildAutopilotView({
       actingAdminId: settings.actingAdminId,
       capTotalOverride: settings.capTotalOverride,
       allowLicitorDecoded: settings.allowLicitorDecoded,
+      allowSearchedAddresses: settings.allowSearchedAddresses,
       recipientTypes: recipientTypes.map(({ type, fingerprint, gaps }) => {
         const open = settings.recipientTypes.includes(type);
         return {
@@ -558,7 +583,7 @@ export function buildAutopilotView({
     events: events.map((event) => ({
       at: formatNumericDateTime(event.at),
       label: onDemandRunLabel(event) ?? EVENT_LABELS[event.kind] ?? event.kind,
-      detail: eventDetail(event.kind, event.reason, event.details),
+      detail: eventDetail(event),
     })),
   };
 }

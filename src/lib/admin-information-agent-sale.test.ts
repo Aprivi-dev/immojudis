@@ -60,14 +60,14 @@ function registryQuery(data: unknown[], error: unknown = null) {
   const query = {
     select: vi.fn(),
     eq: vi.fn(),
-    in: vi.fn(),
+    or: vi.fn(),
     neq: vi.fn(),
     order: vi.fn(),
     limit: vi.fn(),
   };
   query.select.mockReturnValue(query);
   query.eq.mockReturnValue(query);
-  query.in.mockReturnValue(query);
+  query.or.mockReturnValue(query);
   query.neq.mockReturnValue(query);
   query.order.mockReturnValue(query);
   query.limit.mockResolvedValue({ data, error });
@@ -386,12 +386,10 @@ describe("admin information-agent sale loader", () => {
       },
     ]);
     expect(registry.eq).toHaveBeenCalledWith("scope_sale_id", saleId);
-    expect(registry.eq).toHaveBeenCalledWith("source_kind", "sale_listing");
-    expect(registry.in).toHaveBeenCalledWith("metadata->>observation_channel", [
-      "licitor_cloudflare_decoded",
-      "avoventes_script_decoded",
-      "listing_named_person",
-    ]);
+    // Canaux du pipeline et adresses retrouvées par l'agent ; jamais une saisie de l'équipe ni un annuaire.
+    expect(registry.or).toHaveBeenCalledWith(
+      "and(source_kind.eq.sale_listing,metadata->>observation_channel.in.(licitor_cloudflare_decoded,avoventes_script_decoded,listing_named_person)),source_kind.in.(other_listing,firm_website)",
+    );
     expect(registry.neq).toHaveBeenCalledWith("opposition_status", "opposed");
     expect(registry.neq).toHaveBeenCalledWith("bounce_status", "permanent");
     // L'adresse du registre n'est recopiée dans aucun champ de la vente.
@@ -506,11 +504,12 @@ describe("loadAdminInformationAgentEmailAvailability", () => {
       select: vi.fn(),
       in: vi.fn(),
       eq: vi.fn(),
+      or: vi.fn(),
       neq: vi.fn(),
       order: vi.fn(),
       limit: vi.fn(),
     };
-    for (const name of ["select", "in", "eq", "neq", "order"] as const) {
+    for (const name of ["select", "in", "eq", "or", "neq", "order"] as const) {
       query[name].mockReturnValue(query);
     }
     query.limit.mockResolvedValue({ data, error });
@@ -657,11 +656,12 @@ describe("classifyInformationAgentSaleContacts : classes A, B, C et D", () => {
       select: vi.fn(),
       in: vi.fn(),
       eq: vi.fn(),
+      or: vi.fn(),
       neq: vi.fn(),
       order: vi.fn(),
       limit: vi.fn(),
     };
-    for (const name of ["select", "in", "eq", "neq", "order"] as const) {
+    for (const name of ["select", "in", "eq", "or", "neq", "order"] as const) {
       contacts[name].mockReturnValue(contacts);
     }
     contacts.limit.mockResolvedValue({ data: [], error: registryError });
