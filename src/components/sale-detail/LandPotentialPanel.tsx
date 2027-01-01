@@ -21,6 +21,7 @@ import {
   landConstraintsOverview,
   landReportReliability,
   landZoneVerdict,
+  noZoneText,
   parcelSurfaceGap,
   rulesUnavailableReason,
 } from "@/lib/land-report-coherence";
@@ -140,7 +141,7 @@ export function LandPotentialPanel({
   const usefulProjects = report?.projects.filter((project) => project.rules.length > 0) ?? [];
   const selectedProject =
     usefulProjects.find((project) => project.kind === projectKind) ?? usefulProjects[0];
-  const reliability = report ? landReportReliability(report.planning) : null;
+  const reliability = report ? landReportReliability(report.planning, landSurfaceM2) : null;
   const checks = report
     ? [...report.planning.checks, ...report.risks.checks, ...report.rules.checks]
     : [];
@@ -332,9 +333,7 @@ export function LandPotentialPanel({
                       ))}
                     </ul>
                   ) : (
-                    <p className={styles.notice}>
-                      Aucun zonage n’a été identifié pour cette parcelle.
-                    </p>
+                    <p className={styles.notice}>{noZoneText(report.planning)}</p>
                   )}
                   {zoneCheck ? (
                     <p className={zoneCheck.matches === false ? styles.attention : styles.caption}>
@@ -463,8 +462,7 @@ export function LandPotentialPanel({
                               ? "Servitude d’utilité publique"
                               : constraint.kind === "prescription"
                                 ? "Prescription graphique"
-                                : "Périmètre d’information"}{" "}
-                            {constraint.typeCode ?? ""}
+                                : "Périmètre d’information"}
                           </small>
                           {constraint.documentUrl ? (
                             <SourceLink

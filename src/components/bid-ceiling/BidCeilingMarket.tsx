@@ -117,7 +117,9 @@ function AddressHistory({ estimate }: { estimate: DvfMarketEstimate | null }) {
       <div className="text-lg font-semibold">Historique de l'adresse</div>
       {history.length === 0 ? (
         <p className="mt-2 text-ink-soft">
-          Aucune vente connue à cette adresse dans les données DVF récentes.
+          {estimate?.addressHistoryProven
+            ? "Aucune vente connue à cette adresse dans les données DVF récentes."
+            : "Ventes passées non établies : la parcelle du bien n’est pas confirmée."}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-rule border-y border-rule">

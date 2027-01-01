@@ -97,6 +97,42 @@ describe("sale market estimates", () => {
     });
   });
 
+  it("ne sert l'historique de la parcelle qu'avec sa preuve", () => {
+    const addressHistory = [
+      { date: "2024-01-01", totalPrice: 100_000, surface: 50, pricePerM2: 2_000, type: "Maison" },
+    ];
+    const served = (proof: object) =>
+      marketContextFromStoredRow(
+        storedRow({
+          status: "ready",
+          computed_at: "2026-07-20T11:00:00Z",
+          estimate: { source: "DVF", sampleSize: 7, qualityScore: 40, addressHistory, ...proof },
+        }),
+      ).estimate?.addressHistory;
+    expect(served({ addressHistoryProven: true })).toEqual(addressHistory);
+    expect(served({ addressHistoryProven: false })).toEqual([]);
+    expect(served({})).toEqual([]);
+  });
+
+  it("ne sert aucun prix tiré d'un historique de parcelle", () => {
+    const estimate = {
+      source: "DVF",
+      sampleSize: 2,
+      qualityScore: 40,
+      comparableMode: "address_history",
+      estimatedValueEur: 100_000,
+    };
+    expect(
+      marketContextFromStoredRow(
+        storedRow({ status: "ready", computed_at: "2026-07-20T11:00:00Z", estimate }),
+      ),
+    ).toMatchObject({
+      estimate: null,
+      status: "insufficient_data",
+      error: NO_MARKET_PRICE_SENTENCE,
+    });
+  });
+
   it.each([
     ["v3", 6, 5],
     ["v3", 5, 5],

@@ -2,7 +2,9 @@ import { fetchLandPlanning } from "./land-planning-provider";
 import { fetchLandRisks } from "./land-risks-provider";
 import { fetchLandRules } from "./land-rule-extraction";
 import { buildLandProjectAnalyses } from "./land-project-analysis";
+import { interiorPoint } from "./land-planning/interior-point";
 import type {
+  LandCoordinates,
   LandLocationInput,
   LandPlanningResult,
   LandProviderOptions,
@@ -37,6 +39,7 @@ export async function buildLandReport(
       locationStatus: "unresolved",
       coordinates: null,
       codeInsee: null,
+      references: { cited: input.references?.length ?? 0, found: 0 },
       parcels: [],
       zones: [],
       documents: [],
@@ -52,7 +55,7 @@ export async function buildLandReport(
     dependencies.risks(
       {
         parcels: planning.parcels,
-        coordinates: planning.coordinates,
+        coordinates: riskPoint(planning),
         codeInsee: planning.codeInsee,
       },
       options,
@@ -86,6 +89,17 @@ export async function buildLandReport(
     rules,
     projects: buildLandProjectAnalyses({ planning, risks, rules }),
   };
+}
+
+/**
+ * Les risques se lisent dans la parcelle citée par la vente quand elle est retrouvée (la plus grande s'il
+ * y en a plusieurs), plutôt qu'au point de l'adresse, qui peut tomber à côté.
+ */
+function riskPoint(planning: LandPlanningResult): LandCoordinates | null {
+  const [largest] = planning.parcels
+    .filter((parcel) => parcel.match !== "address_point")
+    .sort((left, right) => (right.surfaceM2 ?? 0) - (left.surfaceM2 ?? 0));
+  return (largest && interiorPoint(largest.geometry)) ?? planning.coordinates;
 }
 
 function failedCheck(key: string, label: string, checkedAt: string): LandSourceCheck {

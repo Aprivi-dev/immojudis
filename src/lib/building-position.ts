@@ -18,6 +18,24 @@ const DOUBTFUL_LOCATION_FLAGS = new Set([
   "probable_duplicate",
 ]);
 
+/**
+ * La précision (`location_precision`) d'un point qui désigne le bien lui-même, ou `null` : une rue, un
+ * centre de commune, une précision inconnue ou une position signalée douteuse ne désignent ni bâtiment
+ * ni parcelle.
+ */
+export function propertyPointPrecision(
+  sale: Partial<Pick<AuctionSale, "location_precision" | "quality_flags">>,
+): "address" | "parcel" | null {
+  const precision =
+    typeof sale.location_precision === "string" ? sale.location_precision.trim().toLowerCase() : "";
+  if (precision !== "address" && precision !== "parcel") return null;
+  const flags = Array.isArray(sale.quality_flags) ? sale.quality_flags : [];
+  const doubtful = flags.some(
+    (flag) => typeof flag === "string" && DOUBTFUL_LOCATION_FLAGS.has(flag),
+  );
+  return doubtful ? null : precision;
+}
+
 /** Mots qui, juste avant un nombre, en font un numéro de lot, de local ou de parcelle, pas de rue. */
 const NOT_A_STREET_NUMBER_BEFORE =
   "lots?|parcelles?|sections?|appartements?|appart|apt|app|b[âa]timents?|b[âa]t|[ée]tages?|escalier|esc|box|garage|cave|local|n[°o]|num[ée]ro";
@@ -63,17 +81,12 @@ export function reliableBuildingPosition(sale: BuildingPositionSale): {
   lng: number;
   street: string;
 } | null {
-  const precision =
-    typeof sale.location_precision === "string" ? sale.location_precision.trim().toLowerCase() : "";
-  if (precision !== "address" && precision !== "parcel") return null;
+  const precision = propertyPointPrecision(sale);
+  if (!precision) return null;
   const { latitude: lat, longitude: lng } = sale;
   if (lat == null || lng == null || !isInFrance(lat, lng)) return null;
   const street = sale.address?.trim();
   if (!street || !hasNumberedStreetAddress(street)) return null;
-  const flags = Array.isArray(sale.quality_flags) ? sale.quality_flags : [];
-  if (flags.some((flag) => typeof flag === "string" && DOUBTFUL_LOCATION_FLAGS.has(flag))) {
-    return null;
-  }
   return { precision, lat, lng, street };
 }
 

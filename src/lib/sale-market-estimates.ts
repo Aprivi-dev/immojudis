@@ -27,6 +27,8 @@ import {
   partialRightsEstimateReason,
   type PartialRightKind,
 } from "@/lib/partial-rights";
+import { soldParcelReferences } from "@/lib/land-report-input";
+import { getCadastralParcels } from "@/lib/property-report/repository";
 import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { assertPublicationVisibleSaleRow } from "@/lib/sale-publication-guard";
 import {
@@ -63,6 +65,10 @@ const SALE_INPUT_COLUMNS = [
 // buildSaleValuationInput échoue à la compilation si une colonne de SALE_INPUT_COLUMNS manque ici.
 export const SALE_INPUT_SELECT =
   `id,title,address,city,postal_code,property_type,latitude,longitude,app_surface_m2,habitable_surface_m2,carrez_surface_m2,land_surface_m2,app_surface_kind,surface_scope,rooms_count,bedrooms_count,updated_at,${PARTIAL_RIGHTS_KINDS_SELECT}` as const;
+
+/** Les textes de l'annonce et la clé de ses parcelles enregistrées, où lire la référence de la parcelle vendue. */
+const SOLD_PARCEL_SELECT =
+  "source_url,source_description:raw_payload->>source_description,source_blocks:raw_payload->source_blocks";
 
 /** Une ligne lue par `SALE_INPUT_SELECT` ; `property_rights_kinds` y est obligatoire (`null` : aucune mention lue). */
 export type SaleValuationSource = Pick<AuctionSaleRow, (typeof SALE_INPUT_COLUMNS)[number]> & {
@@ -167,9 +173,12 @@ export function marketContextFromStoredRow(
       computedAt: row?.computed_at ?? null,
     };
   }
-  if (estimate && isUnservedAggregateFallback(estimate)) {
-    // Ancien repli départemental ou trop peu fourni : comme un calcul d'aujourd'hui sans médiane
-    // (`processClaimedValuations`), aucun prix de marché.
+  if (
+    estimate &&
+    (isUnservedAggregateFallback(estimate) || estimate.comparableMode === "address_history")
+  ) {
+    // Ancien repli départemental ou trop peu fourni, ou valeur tirée d'un historique de parcelle sans
+    // preuve : comme un calcul d'aujourd'hui sans médiane (`processClaimedValuations`), aucun prix de marché.
     return {
       ok: false,
       error: NO_MARKET_PRICE_SENTENCE,
@@ -427,7 +436,7 @@ async function processClaimedValuations(
   const saleIds = claimedRows.map((row) => row.auction_sale_id);
   const { data: sales, error: salesError } = await supabaseAdmin
     .from("auction_sales")
-    .select(SALE_INPUT_SELECT)
+    .select(`${SALE_INPUT_SELECT},${SOLD_PARCEL_SELECT}` as const)
     .in("id", saleIds);
   if (salesError) throw salesError;
 
@@ -480,10 +489,21 @@ async function processClaimedValuations(
     }
 
     try {
-      const context = await getMarketEstimate(input, {
-        userId: null,
-        auctionSaleId: sale.id,
-      });
+      // Hors de l'empreinte : ces références ne changent aucun prix, seulement l'historique affiché.
+      const cadastralReferences = soldParcelReferences(
+        {
+          title: sale.title,
+          surface_evidence: null,
+          source_description: sale.source_description,
+          source_blocks: jsonRecord(sale.source_blocks),
+          source_blocks_by_source: null,
+        },
+        await getCadastralParcels(sale.source_url),
+      );
+      const context = await getMarketEstimate(
+        { ...input, ...(cadastralReferences.length ? { cadastralReferences } : {}) },
+        { userId: null, auctionSaleId: sale.id },
+      );
       if (!context.estimate) {
         const code = context.code ?? "INTERNAL_ERROR";
         const transientFailure = isTransientMarketEstimateFailure(code);
@@ -653,7 +673,14 @@ function storedEstimate(value: Json | null): MarketEstimate | null {
   if (!value || Array.isArray(value) || typeof value !== "object") return null;
   const parsed = storedEstimateSchema.safeParse(value);
   if (!parsed.success) return null;
-  return withComparablePeriod(withoutAggregateFallbackRange(parsed.data as MarketEstimate));
+  return withProvenHistory(
+    withComparablePeriod(withoutAggregateFallbackRange(parsed.data as MarketEstimate)),
+  );
+}
+
+/** Un historique enregistré sans sa preuve peut être celui d'une parcelle voisine : il n'est pas servi. */
+function withProvenHistory(estimate: MarketEstimate): MarketEstimate {
+  return estimate.addressHistoryProven ? estimate : { ...estimate, addressHistory: [] };
 }
 
 /**
@@ -664,6 +691,10 @@ function withComparablePeriod(estimate: MarketEstimate): MarketEstimate {
   return estimate.engineVersion === "v3" && estimate.yearsBack > COMPARABLE_PERIOD_YEARS
     ? { ...estimate, yearsBack: COMPARABLE_PERIOD_YEARS }
     : estimate;
+}
+
+function jsonRecord(value: Json | undefined): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
 
 function emptyBatchResult(): SaleValuationPrecomputeResult {

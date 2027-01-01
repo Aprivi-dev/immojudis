@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   compareListingZone,
   landConstraintsOverview,
+  landParcelCertainty,
   landReportReliability,
   landZoneVerdict,
   listingPluZone,
+  noZoneText,
   parcelSurfaceGap,
   rulesUnavailableReason,
 } from "./land-report-coherence";
@@ -110,29 +112,72 @@ describe("parcelSurfaceGap", () => {
   });
 });
 
-describe("landReportReliability", () => {
-  const parcel = (match: string) => ({ match }) as never;
+describe("certitude sur la parcelle", () => {
+  const parcel = (
+    match: "listing_reference" | "stored_reference" | "address_point",
+    { codeInsee = "31555", surfaceM2 = 500 }: { codeInsee?: string; surfaceM2?: number } = {},
+  ) => ({ id: `${codeInsee}000AB0001`, codeInsee, match, surfaceM2 });
+  const planning = (...parcels: ReturnType<typeof parcel>[]) => ({ parcels, codeInsee: "31555" });
 
-  it("ranks a parcel cited by the listing above one found from the address", () => {
-    expect(
-      landReportReliability({
-        parcels: [parcel("listing_reference")],
-        locationStatus: "references_matched",
-      }),
-    ).toMatchObject({ tone: "good", text: expect.stringContaining("l’annonce") });
-    expect(
-      landReportReliability({
-        parcels: [parcel("address_point")],
-        locationStatus: "point_candidate",
-      }),
-    ).toMatchObject({ tone: "watch", text: expect.stringContaining("d’après l’adresse") });
-    expect(
-      landReportReliability({
-        parcels: [parcel("address_point"), parcel("address_point")],
-        locationStatus: "ambiguous",
-      }).text,
-    ).toContain("Plusieurs parcelles");
-    expect(landReportReliability({ parcels: [], locationStatus: "unresolved" }).tone).toBe("weak");
+  it.each([
+    ["référence de l'annonce", planning(parcel("listing_reference")), "confirmed"],
+    [
+      "plusieurs parcelles toutes citées",
+      planning(parcel("listing_reference"), parcel("stored_reference")),
+      "confirmed",
+    ],
+    ["une parcelle à l'adresse", planning(parcel("address_point")), "probable"],
+    [
+      "une parcelle à l'adresse, trop petite",
+      planning(parcel("address_point", { surfaceM2: 90 })),
+      "doubtful",
+    ],
+    [
+      "plusieurs parcelles à l'adresse",
+      planning(parcel("address_point"), parcel("address_point")),
+      "several",
+    ],
+    ["aucune parcelle", planning(), "unknown"],
+    [
+      "référence retrouvée dans une autre commune",
+      planning(parcel("listing_reference", { codeInsee: "33063" })),
+      "unknown",
+    ],
+  ])("%s : %s", (_, value, expected) => {
+    expect(landParcelCertainty(value, 500)).toBe(expected);
+  });
+
+  it("reconnaît la parcelle d'un arrondissement sous le code de la ville", () => {
+    const paris = {
+      id: "75104000AE0003",
+      codeInsee: "75056",
+      match: "stored_reference" as const,
+      surfaceM2: null,
+    };
+    expect(landParcelCertainty({ parcels: [paris], codeInsee: "75104" }, null)).toBe("confirmed");
+  });
+
+  it("dit à l'écran d'où vient la parcelle", () => {
+    const text = (...parcels: ReturnType<typeof parcel>[]) =>
+      landReportReliability(planning(...parcels), 500);
+    expect(text(parcel("listing_reference"))).toMatchObject({
+      tone: "good",
+      text: expect.stringContaining("l’annonce"),
+    });
+    expect(text(parcel("stored_reference")).text).toContain("du dossier");
+    expect(text(parcel("address_point"))).toMatchObject({
+      tone: "watch",
+      text: expect.stringContaining("d’après l’adresse"),
+    });
+    expect(text(parcel("address_point"), parcel("address_point")).text).toContain(
+      "Plusieurs parcelles",
+    );
+    expect(text().tone).toBe("weak");
+  });
+
+  it("ne parle d'un zonage absent que si une parcelle a été consultée", () => {
+    expect(noZoneText({ parcels: [] })).toContain("non recherché");
+    expect(noZoneText({ parcels: [{}] as never })).toContain("Aucun zonage");
   });
 });
 

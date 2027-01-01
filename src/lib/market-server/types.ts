@@ -1,5 +1,6 @@
 import "server-only";
 import type { Database } from "@/integrations/supabase/types";
+import type { ProvenParcelReference } from "@/lib/market-server/proven-parcels";
 import type { MarketEstimateErrorCode } from "@/lib/market-server/errors";
 import type {
   MarketComparableMode,
@@ -150,6 +151,8 @@ export type MarketEstimate = {
     rawP50PricePerM2: number;
     rawP90PricePerM2: number;
   } | null;
+  /** La parcelle du bien est prouvée par une référence cadastrale : sans cela, aucun historique. */
+  addressHistoryProven?: boolean;
   // Les 5 dernières ventes de la parcelle du bien (historique exact).
   addressHistory: MarketAddressSale[];
   // Dernière vente de chaque parcelle du rayon (base de la fourchette).
@@ -213,7 +216,9 @@ export type BuildEstimateInput = {
   locationSource: "provided" | "geocoded";
   locationApproximate: boolean;
   radiusOverride: number | null;
+  city: string | null | undefined;
   postalCode: string | null | undefined;
+  cadastralReferences: ProvenParcelReference[];
   propertyType: string | null | undefined;
   surfaceKind: string | null | undefined;
   surfaceScope: string | null | undefined;

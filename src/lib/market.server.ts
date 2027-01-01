@@ -38,6 +38,8 @@ import {
   resolveMarketLocation,
 } from "@/lib/market-server/sources";
 import { partialRightsEstimateReason } from "@/lib/partial-rights";
+import { isSaleInCommune } from "@/lib/same-commune";
+import { provenParcelIds } from "@/lib/market-server/proven-parcels";
 import { analyzeAtRadius } from "@/lib/market-server/radius-analysis";
 import { shouldWidenRadius } from "@/lib/market-server/radius-widening";
 import { buildParkingEstimate, isParkingProperty } from "@/lib/market-server/parking";
@@ -92,11 +94,23 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
   const detailedCommune = commune
     ? { ...commune, code: officialDvfCommuneCode(commune.code, input.postalCode) }
     : null;
+  const provenIds = provenParcelIds(input.cadastralReferences, {
+    // La commune du point ne vaut pour une référence écrite que si l'annonce nomme la même.
+    communeCode:
+      commune &&
+      isSaleInCommune(
+        { city: input.city ?? null, postal_code: input.postalCode ?? null },
+        commune.nom,
+      )
+        ? commune.code
+        : null,
+    officialCommuneCode: (code) => officialDvfCommuneCode(code, input.postalCode),
+  });
   const areaKind: "urban" | "rural" =
     commune && commune.population >= URBAN_POPULATION_THRESHOLD ? "urban" : "rural";
 
   const radii = input.radiusOverride ? [input.radiusOverride] : comparableRadiiM(segment, areaKind);
-  let analysis = await analyzeAtRadius(lat, lng, radii[0], segment, detailedCommune);
+  let analysis = await analyzeAtRadius(lat, lng, radii[0], segment, detailedCommune, provenIds);
   let engineResult = analyzeMarketCandidates({
     segment,
     subjectBuiltSurfaceM2: subjectBuiltSurface,
@@ -121,7 +135,14 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     ) {
       break;
     }
-    const wideAnalysis = await analyzeAtRadius(lat, lng, radii[i], segment, detailedCommune);
+    const wideAnalysis = await analyzeAtRadius(
+      lat,
+      lng,
+      radii[i],
+      segment,
+      detailedCommune,
+      provenIds,
+    );
     const wideResult = analyzeMarketCandidates({
       segment,
       subjectBuiltSurfaceM2: subjectBuiltSurface,
@@ -337,6 +358,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     marketCell: engineResult?.marketCell ?? null,
     predictionInterval,
     modelDiagnostics,
+    addressHistoryProven: provenIds.length > 0,
     addressHistory,
     recentTransactions,
   };
@@ -524,7 +546,9 @@ export async function getMarketEstimate(
       locationSource: location.source,
       locationApproximate: location.approximate,
       radiusOverride: data.radiusM ?? null,
+      city: data.city,
       postalCode: data.postalCode,
+      cadastralReferences: data.cadastralReferences ?? [],
       propertyType: data.propertyType,
       surfaceKind: data.surfaceKind,
       surfaceScope: data.surfaceScope,

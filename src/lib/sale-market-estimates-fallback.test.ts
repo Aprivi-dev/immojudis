@@ -83,7 +83,7 @@ function baseEstimate(overrides: Partial<MarketEstimate>): MarketEstimate {
 }
 
 /** Sans estimation donnée, le vrai `getMarketEstimate` calcule. */
-async function precompute(estimate?: MarketEstimate) {
+async function precompute(estimate?: MarketEstimate, listing: Record<string, unknown> = {}) {
   const updates: Record<string, unknown>[] = [];
   mocks.rpc.mockResolvedValue({
     data: [
@@ -112,6 +112,7 @@ async function precompute(estimate?: MarketEstimate) {
             app_surface_m2: 70,
             app_surface_kind: "habitable",
             updated_at: "2026-12-01T00:00:00Z",
+            ...listing,
           },
         ],
         error: null,
@@ -219,5 +220,21 @@ describe("pré-calcul d'une estimation sans fourchette (n° 50)", () => {
       p25PricePerM2: null,
       p75PricePerM2: null,
     });
+  });
+});
+
+describe("parcelle vendue transmise au calcul", () => {
+  it("donne au calcul la référence écrite dans l'annonce, sans changer l'empreinte", async () => {
+    const without = await precompute(baseEstimate({}));
+    expect(mocks.getMarketEstimate.mock.lastCall![0]).not.toHaveProperty("cadastralReferences");
+
+    const cited = await precompute(baseEstimate({}), {
+      source_description: "Maison cadastrée section AB n° 12 et 13.",
+    });
+    expect(mocks.getMarketEstimate.mock.lastCall![0].cadastralReferences).toEqual([
+      expect.objectContaining({ section: "AB", number: "12", source: "listing" }),
+      expect.objectContaining({ section: "AB", number: "13", source: "listing" }),
+    ]);
+    expect(cited.input_fingerprint).toBe(without.input_fingerprint);
   });
 });

@@ -48,6 +48,7 @@ const planning: LandPlanningResult = {
   locationStatus: "references_matched",
   coordinates: { longitude: 3.287, latitude: 49.84 },
   codeInsee: "02691",
+  references: { cited: 1, found: 1 },
   parcels: [
     {
       id: "02691000CT0190",
@@ -451,6 +452,26 @@ describe("LandPotentialPanel", () => {
     const link = screen.getByRole("link", { name: /Lire le règlement/ });
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.textContent).toContain("(nouvel onglet)");
+  });
+
+  it("n’affiche pas le code brut d’une contrainte", () => {
+    const report = makeReport();
+    const [constraint] = report.planning.constraints;
+    report.planning = {
+      ...report.planning,
+      constraints: [{ ...constraint!, label: "Espace boisé classé", typeCode: "01-00" }],
+    };
+    renderPanel({ initialReport: report });
+    expect(screen.getByText("Espace boisé classé")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("01-00");
+  });
+
+  it("sans parcelle, dit que le zonage n’est pas recherché", () => {
+    const report = makeReport();
+    report.planning = { ...report.planning, parcels: [], zones: [] };
+    renderPanel({ initialReport: report });
+    expect(document.body.textContent).toContain("Zonage non recherché");
+    expect(document.body.textContent).not.toContain("Aucun zonage n’a été identifié");
   });
 
   it("dit d’abord d’où vient la parcelle", () => {

@@ -27,6 +27,7 @@ import {
   pointInFeature,
 } from "@/lib/market-server/geometry";
 import { finiteFloat, finiteNumber, monthDistance } from "@/lib/market-server/numbers";
+import { isProvenParcel } from "@/lib/market-server/proven-parcels";
 import { fetchDvfYear, parcelKey } from "@/lib/market-server/sources";
 import { supabaseServiceRoleConfigured as storedDvfConfigured } from "@/lib/supabase-service-configured";
 
@@ -36,11 +37,13 @@ export async function analyzeAtRadius(
   radiusM: number,
   segment: Exclude<MarketPropertySegment, "unsupported">,
   commune: CommuneInfo | null,
+  /** Les parcelles vendues (`provenParcelIds`) : seules leurs ventes passées forment l'historique. */
+  provenIds: readonly string[],
 ): Promise<RadiusAnalysis> {
-  const stored = await analyzeStoredDvfAtRadius(lat, lng, radiusM, segment);
+  const stored = await analyzeStoredDvfAtRadius(lat, lng, radiusM, segment, provenIds);
   if (stored) return stored;
 
-  const dataGouv = await analyzeDataGouvDvfAtRadius(lat, lng, radiusM, segment, commune);
+  const dataGouv = await analyzeDataGouvDvfAtRadius(lat, lng, radiusM, segment, commune, provenIds);
   if (dataGouv && (dataGouv.collectionComplete || dataGouv.candidates.length > 0)) {
     return dataGouv;
   }
@@ -55,8 +58,8 @@ export async function analyzeAtRadius(
   const missingYears = years.filter((_, index) => !batches[index].complete);
   const collectionComplete = missingYears.length === 0;
 
-  // Parcelle du bien : celle dont le polygone contient le point, sinon la plus
-  // proche par centroïde (≤ 25 m).
+  // Parcelle sans doute celle du bien, écartée des comparables : celle dont le polygone contient le point,
+  // sinon la plus proche par centroïde (≤ 25 m). Ce n'est pas une preuve : elle ne donne pas d'historique.
   let subjectKey: string | null = null;
   let nearestKey: string | null = null;
   let nearestDist = Infinity;
@@ -104,7 +107,7 @@ export async function analyzeAtRadius(
         : null;
 
     // Historique parcellaire du même segment que le bien étudié.
-    if (subjectKey && key === subjectKey && date) {
+    if (isProvenParcel(key, provenIds) && date) {
       addressMutations.push({
         date,
         totalPrice: Number.isFinite(price) ? price : 0,
@@ -119,7 +122,7 @@ export async function analyzeAtRadius(
 
     if (!Number.isFinite(price) || price <= 0 || !primarySurface || !pricePerM2) continue;
     if (segment !== "land" && primarySurface < MIN_BUILT_SURFACE) continue;
-    if (key === subjectKey) continue; // l'adresse est traitée à part
+    if (key === subjectKey) continue;
 
     candidates.push({
       id: props.idmutinvar ?? `${key}:${date}:${price}`,
@@ -160,6 +163,7 @@ async function analyzeDataGouvDvfAtRadius(
   radiusM: number,
   segment: Exclude<MarketPropertySegment, "unsupported">,
   commune: CommuneInfo | null,
+  provenIds: readonly string[],
 ): Promise<RadiusAnalysis | null> {
   if (!commune?.departmentCode) return null;
   const collection = await fetchDataGouvDvfCommune({
@@ -183,7 +187,7 @@ async function analyzeDataGouvDvfAtRadius(
   const nearest = [...normalized].sort((a, b) => a.distanceM - b.distanceM)[0];
   const subjectParcel = nearest?.distanceM <= 25 ? nearest.parcelId : null;
   const addressMutations = normalized
-    .filter((candidate) => subjectParcel && candidate.parcelId === subjectParcel)
+    .filter((candidate) => isProvenParcel(candidate.parcelId, provenIds))
     .map((candidate) => ({
       date: candidate.date,
       totalPrice: candidate.totalPrice,
@@ -213,9 +217,10 @@ async function analyzeStoredDvfAtRadius(
   lng: number,
   radiusM: number,
   segment: Exclude<MarketPropertySegment, "unsupported">,
+  provenIds: readonly string[],
 ): Promise<RadiusAnalysis | null> {
   if (!storedDvfConfigured()) return null;
-  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusM}:${segment}`;
+  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusM}:${segment}:${provenIds.join(",")}`;
   const cached = storedDvfCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
@@ -287,7 +292,7 @@ async function analyzeStoredDvfAtRadius(
     const nearest = [...normalized].sort((a, b) => a.distanceM - b.distanceM)[0];
     const subjectParcel = nearest?.distanceM <= 25 ? nearest.parcelId : null;
     const addressMutations = normalized
-      .filter((candidate) => subjectParcel && candidate.parcelId === subjectParcel)
+      .filter((candidate) => isProvenParcel(candidate.parcelId, provenIds))
       .map((candidate) => ({
         date: candidate.date,
         totalPrice: candidate.totalPrice,

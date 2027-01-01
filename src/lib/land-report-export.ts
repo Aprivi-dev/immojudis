@@ -3,6 +3,7 @@ import {
   landConstraintsOverview,
   landReportReliability,
   landZoneVerdict,
+  noZoneText,
   parcelSurfaceGap,
   rulesUnavailableReason,
 } from "./land-report-coherence";
@@ -57,7 +58,7 @@ export function landReportToLines(
   address: string,
   listing: LandReportListingContext = {},
 ): string[] {
-  const reliability = landReportReliability(report.planning);
+  const reliability = landReportReliability(report.planning, listing.landSurfaceM2);
   const surfaceGap = parcelSurfaceGap(report.planning.parcels, listing.landSurfaceM2);
   const zoneCheck = compareListingZone(listing.listingZone ?? null, report.planning.zones);
   const constraints = landConstraintsOverview(report.planning);
@@ -77,7 +78,7 @@ export function landReportToLines(
       ? report.planning.zones.map(
           (zone) => `${zone.label} - ${zone.description} - ${zone.documentName}`,
         )
-      : ["Aucun zonage n’a été identifié pour cette parcelle."]),
+      : [noZoneText(report.planning)]),
     zoneCheck
       ? `Zone citée dans l’annonce : ${zoneCheck.zone}${
           zoneCheck.matches === true

@@ -26,10 +26,13 @@ import {
   type JsonRecord,
   normaliseComparable,
   normaliseReference,
+  parcelInCommune,
   propertiesOf,
   safeOfficialUrl,
   text,
 } from "@/lib/land-planning/helpers";
+import { propertyPointPrecision } from "@/lib/building-position";
+import { isRequestedAddress } from "@/lib/land-planning/address-point";
 
 const API_CARTO_BASE_URL = "https://apicarto.ign.fr/api";
 const CADASTRE_URL = `${API_CARTO_BASE_URL}/cadastre/parcelle`;
@@ -104,17 +107,12 @@ type ParcelResolution = {
   parcels: LandParcel[];
   status: LandSourceStatus;
   scope: "parcel" | "point";
-  pointOnly: boolean;
+  /** Références citées retrouvées au cadastre. */
+  referencesFound: number;
   warnings: string[];
   checkUrl: string;
   issue?: FetchIssue;
   httpStatus?: number;
-};
-
-type TargetGeometry = {
-  geometry: LandGeometry | { type: "Point"; coordinates: [number, number] };
-  parcelIds: string[];
-  scope: "parcel" | "point";
 };
 
 type FeatureWithParcels = {
@@ -131,7 +129,8 @@ type DocumentMeta = {
 };
 
 type LocationResolution = {
-  coordinates: LandLocationInput["coordinates"];
+  /** Le point du bien, à son adresse ou à sa parcelle ; `null` : aucun point ne le désigne. */
+  coordinates: LandCoordinates | null;
   codeInsee: string | null;
   geocodeCheck: LandSourceCheck;
   warnings: string[];
@@ -146,6 +145,8 @@ type GeocodeCandidate = {
   label: string | null;
   /** BAN result type: « municipality » is the commune centre, not the property. */
   kind: string | null;
+  houseNumber: string | null;
+  street: string | null;
 };
 
 function geocodeCandidates(data: unknown): GeocodeCandidate[] | null {
@@ -169,6 +170,8 @@ function geocodeCandidates(data: unknown): GeocodeCandidate[] | null {
         postalCode: text(properties.postcode ?? properties.postalcode),
         label: text(properties.label),
         kind: text(properties.type),
+        houseNumber: text(properties.housenumber),
+        street: text(properties.street),
       },
     ];
   });
@@ -223,14 +226,12 @@ export function geocodeQuery(input: LandLocationInput): string {
   return [address, ...extra].filter(Boolean).join(", ");
 }
 
-/** Nothing but a postcode, a city or « France »: the point is the commune centre. */
-export function isCommuneOnlyAddress(input: LandLocationInput): boolean {
-  let rest = ` ${normaliseComparable(input.address)} `;
-  for (const part of [input.postalCode, input.city, "france"]) {
-    const comparable = normaliseComparable(part);
-    if (comparable) rest = rest.split(` ${comparable} `).join(" ");
-  }
-  return !rest.replace(/\b\d{5}\b/g, "").trim();
+/** La position enregistrée, si sa précision désigne le bien : sinon ni parcelle ni zone n'en est déduite. */
+function storedPropertyPoint(input: LandLocationInput): LandCoordinates | null {
+  if (!propertyPointPrecision({ location_precision: input.locationPrecision })) return null;
+  const longitude = finiteCoordinate(input.coordinates?.longitude, -180, 180);
+  const latitude = finiteCoordinate(input.coordinates?.latitude, -90, 90);
+  return longitude != null && latitude != null ? { longitude, latitude } : null;
 }
 
 /**
@@ -272,20 +273,6 @@ async function resolveLocation(
 ): Promise<LocationResolution> {
   const located = await geocodeLocation(input, options, now);
   const warnings = [...located.warnings];
-  let coordinates = located.coordinates;
-  if (
-    coordinates &&
-    text(input.address) &&
-    located.geocodeCheck.status !== "available" &&
-    isCommuneOnlyAddress(input)
-  ) {
-    // The stored point of a commune-only address is the commune centre: a parcel
-    // or a zone read there belongs to the village, not to the property.
-    coordinates = null;
-    warnings.push(
-      "L’adresse ne désigne que la commune : son centre n’est pas utilisé pour déduire une parcelle ou une zone.",
-    );
-  }
   let codeInsee = located.codeInsee;
   const referencesNeedCommune = (input.references ?? []).some(
     (reference) => !codeInseeValue(reference.codeInsee),
@@ -298,7 +285,7 @@ async function resolveLocation(
       );
     }
   }
-  return { ...located, coordinates, codeInsee, warnings };
+  return { ...located, codeInsee, warnings };
 }
 
 async function geocodeLocation(
@@ -306,15 +293,13 @@ async function geocodeLocation(
   options: ProviderOptions,
   now: () => Date,
 ): Promise<LocationResolution> {
-  const longitude = finiteCoordinate(input.coordinates?.longitude, -180, 180);
-  const latitude = finiteCoordinate(input.coordinates?.latitude, -90, 90);
-  const inputCoordinates = longitude != null && latitude != null ? { longitude, latitude } : null;
+  const storedPoint = storedPropertyPoint(input);
   const address = text(input.address);
 
   if (!address) {
     const hasCityOnly = Boolean(text(input.city) || text(input.postalCode));
     return {
-      coordinates: inputCoordinates,
+      coordinates: storedPoint,
       codeInsee: null,
       geocodeCheck: geocodeCheck(
         now,
@@ -325,7 +310,7 @@ async function geocodeLocation(
           : "Aucune adresse à géocoder ; les références explicites ou les coordonnées fournies sont utilisées.",
       ),
       warnings:
-        hasCityOnly && !inputCoordinates
+        hasCityOnly && !storedPoint
           ? ["La ville seule ne permet pas de déduire une parcelle cadastrale."]
           : [],
     };
@@ -335,7 +320,7 @@ async function geocodeLocation(
   const response = await fetchJson(url, options);
   if (!response.ok) {
     return {
-      coordinates: inputCoordinates,
+      coordinates: storedPoint,
       codeInsee: null,
       geocodeCheck: geocodeCheck(
         now,
@@ -355,7 +340,7 @@ async function geocodeLocation(
     const message =
       "La réponse officielle de géocodage n’est pas une FeatureCollection exploitable.";
     return {
-      coordinates: inputCoordinates,
+      coordinates: storedPoint,
       codeInsee: null,
       geocodeCheck: geocodeCheck(now, "unavailable", url, message, response.httpStatus),
       warnings: [message],
@@ -370,7 +355,7 @@ async function geocodeLocation(
       ? `Aucun résultat d’adresse suffisamment fiable (score inférieur à ${MIN_GEOCODE_SCORE}).`
       : "Aucun résultat de géocodage ne correspond à la ville ou au code postal fourni.";
     return {
-      coordinates: inputCoordinates,
+      coordinates: storedPoint,
       codeInsee: null,
       geocodeCheck: geocodeCheck(now, "empty", url, message, response.httpStatus),
       warnings: [
@@ -381,7 +366,7 @@ async function geocodeLocation(
 
   if (candidate.kind === "municipality") {
     return {
-      coordinates: null,
+      coordinates: storedPoint,
       codeInsee: candidate.codeInsee,
       geocodeCheck: geocodeCheck(
         now,
@@ -396,6 +381,7 @@ async function geocodeLocation(
     };
   }
 
+  const atAddress = isRequestedAddress(input.address, candidate);
   const warnings: string[] = [];
   const inputCodeInsee = text(input.codeInsee);
   if (inputCodeInsee && candidate.codeInsee && inputCodeInsee !== candidate.codeInsee) {
@@ -409,13 +395,13 @@ async function geocodeLocation(
     );
   }
   return {
-    coordinates: candidate.coordinates,
+    coordinates: atAddress ? candidate.coordinates : storedPoint,
     codeInsee: candidate.codeInsee,
     geocodeCheck: geocodeCheck(
       now,
-      "available",
+      atAddress ? "available" : "partial",
       url,
-      `Adresse rapprochée avec un score de ${candidate.score.toFixed(2)}${candidate.codeInsee ? `, commune ${candidate.codeInsee}` : ""}.`,
+      `${atAddress ? "Adresse rapprochée" : "Adresse exacte non retrouvée (rue, lieu-dit ou autre numéro) : résultat rapproché"} avec un score de ${candidate.score.toFixed(2)}${candidate.codeInsee ? `, commune ${candidate.codeInsee}` : ""}.`,
       response.httpStatus,
     ),
     warnings,
@@ -779,14 +765,19 @@ async function resolveParcels(
   const allowInputCodeInsee =
     Boolean(text(input.address)) ||
     (input.references ?? []).some((reference) => reference.source !== "stored");
-  const references = (input.references ?? [])
+  const completeReferences = (input.references ?? [])
     .map((reference) => normaliseReference(reference, input, allowInputCodeInsee))
     .filter((reference): reference is NonNullable<ReturnType<typeof normaliseReference>> =>
       Boolean(reference),
-    )
-    .slice(0, maxParcels);
+    );
+  const references = completeReferences.slice(0, maxParcels);
   const warnings: string[] = [];
-  if ((input.references?.length ?? 0) > references.length) {
+  if (completeReferences.length > references.length) {
+    warnings.push(
+      `Seules les ${maxParcels} premières références cadastrales sont recherchées, sur ${completeReferences.length} citées.`,
+    );
+  }
+  if ((input.references?.length ?? 0) > completeReferences.length) {
     warnings.push(
       "Une ou plusieurs références cadastrales sont incomplètes : un code commune explicite est requis lorsque l’adresse n’est pas validée.",
     );
@@ -801,7 +792,7 @@ async function resolveParcels(
           ...commune,
           section: reference.section,
           numero: reference.number,
-          prefixe: prefix ?? undefined,
+          com_abs: prefix ?? undefined,
           source_ign: "PCI",
           _limit: 2,
           _start: 0,
@@ -812,29 +803,37 @@ async function resolveParcels(
             ...commune,
             section: reference.section,
             numero: reference.number,
-            ...(prefix ? { prefixe: prefix } : {}),
+            ...(prefix ? { com_abs: prefix } : {}),
             source_ign: "PCI",
           },
           // A parcel reference is unique; asking for two rows lets the
           // collection helper distinguish one returned row from truncation.
           { ...options, maxFeaturesPerLayer: 2, maxPages: 1 },
         );
-        return { reference, response, url };
+        const parcels = dedupeParcels(
+          response.features
+            .map((feature) => buildParcel(feature, url, sourceMatch(reference)))
+            .filter((parcel): parcel is LandParcel => Boolean(parcel))
+            .filter(
+              (parcel) =>
+                parcelInCommune(parcel, reference.codeInsee) &&
+                parcel.section === reference.section &&
+                parcel.number === reference.number,
+            ),
+        );
+        return { response, parcels };
       }),
     );
-    const parcels = results.flatMap(({ reference, response, url }) =>
-      response.features
-        .map((feature) => buildParcel(feature, url, sourceMatch(reference)))
-        .filter((parcel): parcel is LandParcel => Boolean(parcel)),
-    );
-    const unique = dedupeParcels(parcels);
+    // Sans son préfixe, une référence peut exister dans plusieurs quartiers ou anciennes communes.
+    const matched = results.filter(({ parcels }) => parcels.length === 1);
+    const unique = dedupeParcels(matched.flatMap(({ parcels }) => parcels));
     const issue = results.find(({ response }) => response.issue)?.response.issue;
     if (results.some(({ response }) => response.status === "unavailable") && !unique.length) {
       return {
         parcels: [],
         status: "unavailable",
         scope: "parcel",
-        pointOnly: false,
+        referencesFound: 0,
         warnings: [
           ...warnings,
           "La résolution des références cadastrales officielles est indisponible.",
@@ -843,17 +842,12 @@ async function resolveParcels(
         issue,
       };
     }
-    const missing = references.some(
-      (reference) =>
-        !unique.some(
-          (parcel) =>
-            (parcel.codeInsee === reference.codeInsee ||
-              parcel.id.startsWith(reference.codeInsee)) &&
-            parcel.section === reference.section &&
-            parcel.number === reference.number,
-        ),
-    );
-    if (missing)
+    const missing = matched.length < references.length;
+    if (results.some(({ parcels }) => parcels.length > 1))
+      warnings.push(
+        "Une référence cadastrale écrite sans son préfixe désigne plusieurs parcelles de la commune : aucune n’est retenue.",
+      );
+    if (results.some(({ parcels }) => !parcels.length))
       warnings.push(
         "Une ou plusieurs références explicites n’ont pas été retrouvées dans le cadastre officiel.",
       );
@@ -874,9 +868,9 @@ async function resolveParcels(
           : "empty";
     return {
       parcels: unique.slice(0, maxParcels),
+      referencesFound: matched.length,
       status,
       scope: "parcel",
-      pointOnly: false,
       warnings,
       checkUrl: CADASTRE_URL,
       issue,
@@ -891,8 +885,11 @@ async function resolveParcels(
       parcels: [],
       status: "empty",
       scope: "point",
-      pointOnly: true,
-      warnings: ["Aucune référence cadastrale ni coordonnée exploitable n’est disponible."],
+      referencesFound: 0,
+      warnings: [
+        ...warnings,
+        "Ni référence cadastrale ni position à l’adresse exacte du bien : aucune parcelle n’est déduite du milieu d’une rue, d’un lieu-dit ou d’une commune.",
+      ],
       checkUrl: CADASTRE_URL,
     };
   }
@@ -909,14 +906,28 @@ async function resolveParcels(
     { geom: JSON.stringify(point), source_ign: "PCI" },
     { ...options, maxFeaturesPerLayer: maxParcels },
   );
-  const parcels = dedupeParcels(
+  const atPoint = dedupeParcels(
     response.features
       .map((feature) => buildParcel(feature, url, "address_point"))
       .filter((parcel): parcel is LandParcel => Boolean(parcel)),
-  ).slice(0, maxParcels);
-  warnings.push(
-    "Le point fourni ou géocodé produit des parcelles candidates ; il ne prouve pas le rattachement juridique du bien.",
   );
+  const expectedCommune = input.codeInsee;
+  const parcels = atPoint
+    .filter((parcel) => !expectedCommune || parcelInCommune(parcel, expectedCommune))
+    .slice(0, maxParcels);
+  if (parcels.length) {
+    warnings.push(
+      "Le point fourni ou géocodé produit des parcelles candidates ; il ne prouve pas le rattachement juridique du bien.",
+    );
+  } else if (atPoint.length) {
+    warnings.push(
+      "La parcelle trouvée à la position du bien est dans une autre commune que son adresse : elle n’est pas retenue.",
+    );
+  } else if (response.status === "empty") {
+    warnings.push(
+      "Le point de l’adresse ne tombe dans aucune parcelle (voie publique, par exemple) : aucune parcelle voisine n’est retenue.",
+    );
+  }
   if (parcels.length > 1)
     warnings.push(
       "Plusieurs parcelles intersectent le point : aucune n’est sélectionnée automatiquement.",
@@ -925,7 +936,7 @@ async function resolveParcels(
     parcels,
     status: response.status,
     scope: "point",
-    pointOnly: true,
+    referencesFound: 0,
     warnings,
     checkUrl: url,
     issue: response.issue,
@@ -943,26 +954,6 @@ function dedupeParcels(parcels: LandParcel[]): LandParcel[] {
   });
 }
 
-function targetGeometries(parcels: LandParcel[], input: LandLocationInput): TargetGeometry[] {
-  if (parcels.length) {
-    return parcels.map((parcel) => ({
-      geometry: parcel.geometry,
-      parcelIds: [parcel.id],
-      scope: "parcel" as const,
-    }));
-  }
-  const longitude = finiteCoordinate(input.coordinates?.longitude, -180, 180);
-  const latitude = finiteCoordinate(input.coordinates?.latitude, -90, 90);
-  if (longitude == null || latitude == null) return [];
-  return [
-    {
-      geometry: { type: "Point", coordinates: [longitude, latitude] },
-      parcelIds: [],
-      scope: "point",
-    },
-  ];
-}
-
 function isConstraintLayer(layer: string): boolean {
   return (
     layer.startsWith("prescription-") ||
@@ -974,19 +965,19 @@ function isConstraintLayer(layer: string): boolean {
 function addFeature(
   target: Map<string, FeatureWithParcels>,
   feature: GeoJsonFeature,
-  parcelIds: string[],
+  parcelId: string,
 ) {
   const key = featureIdentity(feature);
   const existing = target.get(key);
   if (existing) {
-    for (const parcelId of parcelIds) existing.parcelIds.add(parcelId);
+    existing.parcelIds.add(parcelId);
     return;
   }
-  target.set(key, { feature, parcelIds: new Set(parcelIds) });
+  target.set(key, { feature, parcelIds: new Set([parcelId]) });
 }
 
 async function fetchGpuLayers(
-  targets: TargetGeometry[],
+  parcels: LandParcel[],
   options: ProviderOptions,
   now: () => Date,
 ): Promise<{
@@ -1001,14 +992,14 @@ async function fetchGpuLayers(
   for (const layer of GPU_LAYER_DEFINITIONS) {
     const merged = new Map<string, FeatureWithParcels>();
     const responses: CollectionResult[] = [];
-    for (const target of targets) {
+    for (const parcel of parcels) {
       const response = await fetchCollection(
         `${GPU_BASE_URL}/${layer.endpoint}`,
-        { geom: JSON.stringify(target.geometry) },
+        { geom: JSON.stringify(parcel.geometry) },
         options,
       );
       responses.push(response);
-      for (const feature of response.features) addFeature(merged, feature, target.parcelIds);
+      for (const feature of response.features) addFeature(merged, feature, parcel.id);
       if (response.issue) issues.push(response.issue);
     }
     const values = [...merged.values()];
@@ -1029,7 +1020,7 @@ async function fetchGpuLayers(
       key: `gpu.${layer.key}`,
       label: layer.label,
       status,
-      scope: targets.some((target) => target.scope === "parcel") ? "parcel" : "point",
+      scope: "parcel",
       sourceUrl: `${GPU_BASE_URL}/${layer.endpoint}`,
       checkedAt: nowIso(now),
       ...(issue ? { message: issue.message, httpStatus: issue.httpStatus } : {}),
@@ -1272,6 +1263,14 @@ function constraintKind(layer: string): LandConstraint["kind"] {
   return "servitude";
 }
 
+/** « 04-00 » (type et sous-type du standard CNIG) ou « AC1 » (catégorie de servitude). */
+function constraintTypeCode(properties: JsonRecord): string | null {
+  const type = text(properties.typepsc ?? properties.typeinf);
+  const subtype = text(properties.stypepsc ?? properties.stypeinf);
+  if (type) return subtype ? `${type}-${subtype}` : type;
+  return text(properties.suptype)?.toUpperCase() ?? null;
+}
+
 function mapConstraints(
   features: Map<string, FeatureWithParcels[]>,
   documents: DocumentMeta[],
@@ -1305,13 +1304,7 @@ function mapConstraints(
         id: `${layer}:${featureIdentity(feature)}`,
         kind: constraintKind(layer),
         label,
-        typeCode: text(
-          properties.typepres ??
-            properties.typeinfo ??
-            properties.suptype ??
-            properties.typeass ??
-            properties.type,
-        ),
+        typeCode: constraintTypeCode(properties),
         layer,
         parcelIds: [...parcelIds],
         documentId,
@@ -1393,22 +1386,28 @@ export async function fetchLandPlanning(
     references,
   };
   const resolution = await resolveParcels(effectiveInput, options);
-  const targets = targetGeometries(resolution.parcels, effectiveInput);
   const warnings = [...location.warnings, ...resolution.warnings];
   if (skippedReferences) {
     warnings.push(
       "Une référence cadastrale fournie contredisait la commune géocodée et n’a pas été utilisée comme preuve.",
     );
   }
+  const citedReferences = {
+    cited: input.references?.length ?? 0,
+    found: resolution.referencesFound,
+  };
   const resolvedCodeInsee = location.codeInsee ?? resolution.parcels[0]?.codeInsee ?? null;
 
-  if (!targets.length) {
-    warnings.push("Aucune géométrie exploitable n’a permis d’interroger les couches GPU.");
+  // Une zone ou une servitude se lit sur le contour d'une parcelle, jamais en un point : celles d'un point
+  // de la voie ne sont pas forcément celles du bien.
+  if (!resolution.parcels.length) {
+    warnings.push("Parcelle non identifiée : le zonage et les servitudes ne sont pas recherchés.");
     return {
-      locationStatus: resolution.parcels.length > 1 ? "ambiguous" : "unresolved",
-      coordinates: location.coordinates ?? null,
+      locationStatus: "unresolved",
+      coordinates: location.coordinates,
       codeInsee: resolvedCodeInsee,
-      parcels: resolution.parcels,
+      references: citedReferences,
+      parcels: [],
       zones: [],
       documents: [],
       constraints: [],
@@ -1431,7 +1430,7 @@ export async function fetchLandPlanning(
     };
   }
 
-  const gpu = await fetchGpuLayers(targets, options, now);
+  const gpu = await fetchGpuLayers(resolution.parcels, options, now);
   const documentDetails = await enrichDocuments(gpu.layerFeatures, options, now);
   const coverage = checkForCoverage(documentDetails.documents, now);
   warnings.push(...documentDetails.warnings, ...coverage.warnings);
@@ -1461,11 +1460,9 @@ export async function fetchLandPlanning(
   const locationStatus =
     resolution.parcels.length > 1
       ? "ambiguous"
-      : resolution.pointOnly
+      : resolution.scope === "point"
         ? "point_candidate"
-        : resolution.parcels.length
-          ? "references_matched"
-          : "unresolved";
+        : "references_matched";
   if (resolution.parcels.length > 1) {
     warnings.push(
       "Le dossier couvre plusieurs parcelles : les zones et contraintes sont conservées sans choisir une parcelle principale.",
@@ -1473,8 +1470,9 @@ export async function fetchLandPlanning(
   }
   return {
     locationStatus,
-    coordinates: location.coordinates ?? null,
+    coordinates: location.coordinates,
     codeInsee: resolvedCodeInsee,
+    references: citedReferences,
     parcels: resolution.parcels,
     zones: mapZones(gpu.layerFeatures.get("zone-urba") ?? [], documentDetails.documents),
     documents: documentDetails.documents.map((meta) => meta.document),
@@ -1486,7 +1484,7 @@ export async function fetchLandPlanning(
       !hasTimeout &&
       !hasUnavailable &&
       !hasPartial &&
-      !resolution.pointOnly &&
+      resolution.scope === "parcel" &&
       coverage.complete,
   };
 }
