@@ -49,7 +49,7 @@ export function SearchStatisticsPanel({
       icon: <ShieldCheck className="h-4 w-4" />,
     },
     {
-      label: "Ventes avec DPE",
+      label: "Ventes avec classe DPE",
       value: statistics ? statistics.dpeKnownCount.toLocaleString("fr-FR") : "—",
       icon: <CalendarDays className="h-4 w-4" />,
       locked: dpeLocked,

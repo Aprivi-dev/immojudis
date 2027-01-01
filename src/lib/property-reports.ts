@@ -26,6 +26,7 @@ import { readPiecesDpeClasses } from "@/lib/pieces-dpe.server";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
+import { saleDateIsStale, type DatedSale } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 import { buildMarketSnapshot, buildReportSnapshot } from "./property-report/analysis";
 import {
@@ -668,7 +669,7 @@ async function shareTitleSales(saleIds: string[]): Promise<Map<string, ShareTitl
       const { data, error } = await supabaseAdmin
         .from("v_auction_sales_app")
         .select(
-          "id,property_type,city,sale_date,app_surface_m2,habitable_surface_m2,carrez_surface_m2",
+          "id,property_type,city,sale_date,status,postponed_new_date,sale_procedure,app_surface_m2,habitable_surface_m2,carrez_surface_m2",
         )
         .in("id", uniqueSaleIds.slice(start, start + SHARE_TITLE_SALES_BATCH_SIZE));
       if (error) throw error;
@@ -690,7 +691,11 @@ async function shareTitleSales(saleIds: string[]): Promise<Map<string, ShareTitl
                 propertyType: sale.property_type,
                 surfaceM2: getRecordedSurface(sale),
                 city: sale.city,
-                saleDate: sale.sale_date,
+                // Reportée, `sale_date` peut être l'ancienne audience : même règle que le rapport.
+                saleDate:
+                  sale.status === "postponed" && saleDateIsStale(sale as DatedSale)
+                    ? null
+                    : sale.sale_date,
               },
             ] as const,
           ]

@@ -155,9 +155,10 @@ function buildCategory(
 
   const patterns = definition.patterns.map(affirmed);
   for (const candidate of candidates) {
-    const normalizedText = normalizeText(candidate.text);
-    if (!patterns.some((pattern) => pattern.test(normalizedText))) continue;
-    evidence.push(excerpt(candidate.text, 160));
+    const mentions = (text: string) =>
+      patterns.some((pattern) => pattern.test(normalizeText(text)));
+    if (!mentions(candidate.text)) continue;
+    evidence.push(excerpt(candidate.text, mentions, 160));
     sources.add(shownSourceName(candidate.source));
     if (evidence.length >= 3) break;
   }

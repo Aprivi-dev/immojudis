@@ -89,6 +89,25 @@ beforeEach(() => {
 });
 
 describe("listPropertyReportShareLinks", () => {
+  it.each([
+    ["sans nouvelle date connue", null, "Maison de 85\u00a0m² à Bordeaux"],
+    ["à une date passée", "2020-03-12T09:00:00Z", "Maison de 85\u00a0m² à Bordeaux"],
+    [
+      "à une date connue",
+      "2099-03-12T09:00:00Z",
+      "Maison de 85\u00a0m² à Bordeaux – vente du 12 mars 2099",
+    ],
+  ])("vente reportée %s : jamais l'ancienne audience", async (_label, newDate, title) => {
+    const [sale] = mocks.db.tables.v_auction_sales_app!;
+    Object.assign(sale!, {
+      status: "postponed",
+      postponed_new_date: newDate,
+      ...(newDate && { sale_date: newDate }),
+    });
+    const { links } = await listPropertyReportShareLinks({ auth });
+    expect(links[0]).toMatchObject({ id: "active", title });
+  });
+
   it("lists the active links of the account only, newest first, titled by the server", async () => {
     const response = await listPropertyReportShareLinks({ auth });
 

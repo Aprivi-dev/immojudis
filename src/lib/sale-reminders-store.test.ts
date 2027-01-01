@@ -141,7 +141,7 @@ describe("magasin des rappels d'audience", () => {
   });
 
   it("reconnaît les administrateurs parmi les personnes ayant consenti", async () => {
-    state.results.user_profiles = [{ data: [{ user_id: "b" }], error: null }];
+    state.results.user_profiles = [{ data: [{ user_id: "b" }, { user_id: "c" }], error: null }];
     const admins = await createSupabaseSaleReminderStore().filterAdminUserIds(["a", "b"]);
     expect([...admins]).toEqual(["b"]);
     expect(callsOf("user_profiles", "eq")[0].args).toEqual(["user_role", "admin"]);

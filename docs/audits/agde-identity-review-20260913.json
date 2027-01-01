@@ -457,7 +457,7 @@
   "validation": {
     "recomposition_command": "PYTHONPATH=services/data-pipeline .../services/data-pipeline/.venv/bin/python - <<'PY' ... normalize_sale + normalize_asset_features + classify_sale_procedure sur les quatre raw_payload ... PY",
     "recomposition_result": "Les quatre dates et résultats ont été recomposés; les trois quarantaines donnent upcoming/null et PR130 ne produit plus de conflit venue.",
-    "tests_command": "PYTHONPATH=services/data-pipeline /Users/aprivileggio/Documents/Immojudis main/immojudis/services/data-pipeline/.venv/bin/python -m pytest -q -p no:cacheprovider services/data-pipeline/tests/test_publication_identity.py services/data-pipeline/tests/test_sale_procedure.py services/data-pipeline/tests/test_normalize.py",
+    "tests_command": "PYTHONPATH=services/data-pipeline services/data-pipeline/.venv/bin/python -m pytest -q -p no:cacheprovider services/data-pipeline/tests/test_publication_identity.py services/data-pipeline/tests/test_sale_procedure.py services/data-pipeline/tests/test_normalize.py",
     "tests_result": {
       "passed": 73,
       "skipped": 2,

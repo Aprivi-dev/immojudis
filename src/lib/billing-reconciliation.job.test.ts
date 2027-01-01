@@ -82,7 +82,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       }
       if (table === "commercial_confirmation_deliveries") {
         const none = { data: [], error: null };
-        return { select: () => ({ not: () => ({ neq: () => ({ lt: async () => none }) }) }) };
+        const ordered = { order: () => ({ lt: async () => none }) };
+        return { select: () => ({ not: () => ({ neq: () => ordered }) }) };
       }
       if (table === "stripe_payment_lifecycle") {
         return {

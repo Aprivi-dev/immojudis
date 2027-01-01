@@ -283,15 +283,15 @@ Mise en production : appliquer `20270105002100` et `20270105002101`, puis déplo
 des 7 derniers jours : chaque vente en ligne est réévaluée aux passages suivants, pépites publiées d'abord. Renseigner
 alors `PEPITE_V1_3_EFFECTIVE_DATE` (`src/app/methode-pepites/method.ts`).
 
-## Règle `pepite-v2` : risque d'inondation, mise en production en deux temps
+## Règle `pepite-v2.2` : risque d'inondation, mise en production en deux temps
 
-La règle `pepite-v2` ajoute à `pepite-v1.1` un critère éliminatoire : un bien dont la position précise est dans la zone
+La règle `pepite-v2.2` ajoute à `pepite-v1.3` un critère éliminatoire : un bien dont la position précise est dans la zone
 du scénario « forte probabilité » (crue fréquente) d'un TRI n'est pas une pépite (compte-rendu
 `docs/equipe/2026-10-26-pepite-v2-inondation-loyers.md`). Elle est livrée **derrière un interrupteur serveur,
 fermé par défaut**.
 
-**Étape 1 : alimenter et calibrer (interrupteur fermé).** La règle appliquée reste `pepite-v1.1` : le calcul des pépites
-ne lit pas la table d'inondation, aucun résultat ne change, `/admin/pepites` affiche « Règle pepite-v1.1 ». Le traitement
+**Étape 1 : alimenter et calibrer (interrupteur fermé).** La règle appliquée reste `pepite-v1.3` : le calcul des pépites
+ne lit pas la table d'inondation, aucun résultat ne change, `/admin/pepites` affiche « Règle pepite-v1.3 ». Le traitement
 d'inondation, lui, tourne :
 
 - `/api/cron/sale-flood-risk` (pg_cron à :25, filet Vercel quotidien à 05:35, lots de 150 ventes, variable
@@ -363,7 +363,7 @@ quarantaine de ventes à position précise sur Géorisques et le Géoportail de 
 **Étape 3 : bascule** (procédure et prérequis mesurés : `docs/runbooks/pepite-v2-ouverture.md`). Un seul geste : définir **`PEPITE_RULE_V2_ENABLED=true`** dans l'environnement du serveur
 (Vercel, Production), puis redéployer. La variable, comme `SALE_FLOOD_RISK_BATCH_LIMIT`, est lue par le circuit de
 configuration commun (`src/lib/env.ts`, comme `SALE_REMINDERS_MODE`). Tant que la variable est absente ou autre chose que `true` / `1`, la règle
-appliquée est `pepite-v1.1`. À la bascule :
+appliquée est `pepite-v1.3`. À la bascule :
 
 - le calcul des pépites lit le verdict stocké de chaque vente (sans table ou sans communes : `skipped:
 not_migrated`, rien n'est écrit) ; toutes les ventes sont réévaluées (la version de règle change), les pépites déjà
@@ -374,13 +374,12 @@ not_migrated`, rien n'est écrit) ; toutes les ventes sont réévaluées (la ver
 - le verdict « exposé » (périmètre d'un PPRi) n'exclut pas : il s'affiche, partout où le badge Pépite apparaît (fiche,
   cartes de liste, carte), par la mention « zonage à vérifier » (fonction publique
   `list_public_pepite_flood_exposed_ids`, sans montant) ;
-- la page de méthode `/methode-pepites` décrit alors la règle `pepite-v2` (sections « Le risque d'inondation »,
+- la page de méthode `/methode-pepites` décrit alors la règle `pepite-v2.2` (sections « Le risque d'inondation »,
   garde-fous, historique des versions, sources) ; renseigner `PEPITE_V2_EFFECTIVE_DATE` dans
   `src/app/methode-pepites/method.ts` à la date de bascule.
 
-**Retour arrière** : retirer `PEPITE_RULE_V2_ENABLED` (ou le mettre à `false`) et redéployer : la règle `pepite-v1.1`
-est rejouée telle quelle (table figée de `src/lib/pepite-policy.characterization.test.ts`), les pépites sorties pour
-risque élevé redeviennent éligibles à l'évaluation suivante. Le traitement d'inondation peut continuer à tourner.
+**Retour arrière** : retirer `PEPITE_RULE_V2_ENABLED` (ou le mettre à `false`) et redéployer : la règle `pepite-v1.3`
+est rejouée telle quelle, les pépites sorties pour risque élevé redeviennent éligibles à l'évaluation suivante. Le traitement d'inondation peut continuer à tourner.
 
 Le registre des traitements (`docs/rgpd-processing-register.md`), la matrice de conservation
 (`docs/data-retention-matrix.md`), la politique de confidentialité et les mentions légales décrivent l'envoi des

@@ -71,6 +71,7 @@ type RequestResult =
       detail?: string;
       /** Réponse 200 dont le corps n'est pas du JSON (page HTML d'un pare-feu, défi anti-robot…). */
       invalidJson?: true;
+      timedOut?: true;
     };
 
 type BodyReadResult = { ok: true; text: string } | { ok: false };
@@ -347,7 +348,7 @@ function floodFailure(
   // Un 200 illisible (page HTML d'un pare-feu, défi anti-robot) n'est pas un succès : `http_200` s'y lirait ainsi.
   if (response.invalidJson) return { kind: "failure", code: "invalid_json" };
   if (response.httpStatus) return { kind: "failure", code: `http_${response.httpStatus}` };
-  if (/délai/i.test(response.message)) return { kind: "failure", code: "timeout" };
+  if (response.timedOut) return { kind: "failure", code: "timeout" };
   return {
     kind: "failure",
     code: response.cause ? `network_${response.cause}` : "network",
@@ -744,7 +745,11 @@ async function requestJson(
     };
   } catch (error) {
     if (controller.signal.aborted) {
-      return { kind: "failure", message: `Délai dépassé après ${timeoutMs} ms` };
+      return {
+        kind: "failure",
+        message: `Délai dépassé après ${timeoutMs} ms`,
+        timedOut: true,
+      };
     }
     return { kind: "failure", message: errorMessage(error), cause: networkCause(error) };
   } finally {

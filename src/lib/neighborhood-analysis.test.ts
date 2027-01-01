@@ -65,6 +65,27 @@ describe("neighborhood analysis", () => {
     );
   });
 
+  it("montre la phrase repérée d'une longue description, pas son début", () => {
+    const sale: AuctionSale = {
+      ...EXAMPLE_SALE,
+      source_blocks: {},
+      source_blocks_by_source: {},
+      risks: [],
+      source_description: null,
+      description: `${"Maison de village avec cave et grenier. ".repeat(8)}Rue bruyante en journée. ${"Chauffage au gaz. ".repeat(12)}`,
+    };
+    const { signals } = buildNeighborhoodAnalysis({
+      sale,
+      marketEstimate: null,
+      nearbyServices: buildNearbyServicesAnalysis(sale),
+      streetFacade: buildStreetFacadeAnalysis(sale),
+      environmentalContext: null,
+    });
+    expect(signals.find(({ kind }) => kind === "source")?.detail).toMatch(
+      /^… Rue bruyante en journée\. Chauffage .*gaz\. …$/,
+    );
+  });
+
   it("keeps a market-only neighborhood profile explicit", () => {
     const sale = {
       ...EXAMPLE_SALE,

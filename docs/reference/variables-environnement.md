@@ -57,13 +57,13 @@ pas l'achat à l'unité. Le prix est une constante du code, `SALE_UNLOCK_PRICE_C
 Ces noms circulent dans les comptes-rendus et les commentaires, mais ce sont des **constantes du code** : les
 changer demande une pull request, pas une variable Vercel.
 
-| Nom                                              | Où                                  | Valeur et remarque                                                                                                                                                      |
-| ------------------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PEPITE_V2_EFFECTIVE_DATE`                       | `src/app/methode-pepites/method.ts` | Date d'entrée en vigueur de la règle `pepite-v2`, en toutes lettres, `null` tant qu'elle n'est pas renseignée. À renseigner par PR à l'ouverture, avec `page.test.tsx`. |
-| `PEPITE_EXTREME_START_RATIO_MIN` et `_MAX`       | `src/lib/pepite-policy.ts`          | 0,1 et 1,5. Les changer crée une nouvelle version de règle.                                                                                                             |
-| `ANIL_CURRENT_EDITION`                           | `src/lib/rent-source-notice.ts`     | Millésime et date de la carte des loyers citée hors fiche de vente. À mettre à jour à chaque import annuel.                                                             |
-| `ANALYSIS_TRIAL_DAYS`                            | `src/lib/analysis-offer.ts`         | 7 : durée de l'essai à l'inscription (la base la porte aussi : `signup_trial_ends_at`).                                                                                 |
-| `PUBLIC_PAST_SALE_PAGES_ENABLED` et `_INDEXABLE` | (aucune)                            | N'existent pas : pages non implémentées (voir `docs/vercel_setup.md`).                                                                                                  |
+| Nom                                              | Où                                  | Valeur et remarque                                                                                                                                                        |
+| ------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PEPITE_V2_EFFECTIVE_DATE`                       | `src/app/methode-pepites/method.ts` | Date d'entrée en vigueur de la règle `pepite-v2.2`, en toutes lettres, `null` tant qu'elle n'est pas renseignée. À renseigner par PR à l'ouverture, avec `page.test.tsx`. |
+| `PEPITE_EXTREME_START_RATIO_MIN` et `_MAX`       | `src/lib/pepite-policy.ts`          | 0,1 et 1,5. Les changer crée une nouvelle version de règle.                                                                                                               |
+| `ANIL_CURRENT_EDITION`                           | `src/lib/rent-source-notice.ts`     | Millésime et date de la carte des loyers citée hors fiche de vente. À mettre à jour à chaque import annuel.                                                               |
+| `ANALYSIS_TRIAL_DAYS`                            | `src/lib/analysis-offer.ts`         | 7 : durée de l'essai à l'inscription (la base la porte aussi : `signup_trial_ends_at`).                                                                                   |
+| `PUBLIC_PAST_SALE_PAGES_ENABLED` et `_INDEXABLE` | (aucune)                            | N'existent pas : pages non implémentées (voir `docs/vercel_setup.md`).                                                                                                    |
 
 Et une variable de la documentation qui n'est lue par aucun code : `SMART_ALERT_CRON_USER_LIMIT` (retirée de
 `.env.example` et de `docs/vercel_setup.md`). Par ailleurs, `METEOSTAT_RAPIDAPI_KEY` figure dans `.env.example`

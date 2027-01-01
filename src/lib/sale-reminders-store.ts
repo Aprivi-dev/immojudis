@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { readAdministratorUserIds } from "@/lib/administrators.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { releaseEmailClaim } from "@/lib/email-claim-release";
 import { readUserEmail } from "@/lib/email-alerts";
@@ -112,17 +113,8 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
     },
 
     async filterAdminUserIds(userIds) {
-      const admins = new Set<string>();
-      for (const chunk of chunks(userIds)) {
-        const { data, error } = await supabaseAdmin
-          .from("user_profiles")
-          .select("user_id")
-          .eq("user_role", "admin")
-          .in("user_id", chunk);
-        if (error) throw error;
-        for (const row of data ?? []) admins.add(row.user_id);
-      }
-      return admins;
+      const administrators = new Set(await readAdministratorUserIds());
+      return new Set(userIds.filter((userId) => administrators.has(userId)));
     },
 
     async followedSales(userId) {

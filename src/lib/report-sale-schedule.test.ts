@@ -34,4 +34,10 @@ describe("report schedule shared by PDF and web", () => {
       { label: "Date de vente", value: "16 septembre 2026" },
     ]);
   });
+  it("says a sale is postponed when its new date is unknown", () => {
+    expect(reportSaleSchedule({ saleDate: null, postponedToUnknownDate: true })).toEqual([
+      { label: "Date de vente", value: "Vente reportée · nouvelle date à confirmer" },
+    ]);
+    expect(reportSaleSchedule({ saleDate: null })[0].value).toBe("Date non renseignée");
+  });
 });

@@ -24,6 +24,7 @@ import {
 import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
 import { quickQuestionKeys } from "@/lib/information-agent-quick-answers";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
+import { missionSaleReference } from "@/lib/information-agent/mission-identity";
 import { errorCode } from "@/lib/log-error-code";
 import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { resolveSiteOrigin } from "@/lib/site-url";
@@ -225,9 +226,9 @@ export async function loadInformationAgentContribution(
 }
 
 /**
- * Ce que la page de dépôt reçoit : la référence de suivi de l'email, les questions posées (celles enregistrées
- * avec la mission), les limites du dépôt et le lien signé d'opposition du destinataire de cette mission (celui
- * du pied de l'email), que la page garde en mémoire.
+ * Ce que la page de dépôt reçoit : la vente et la référence de suivi citées dans l'email, les questions posées
+ * (celles enregistrées avec la mission), les limites du dépôt et le lien signé d'opposition du destinataire de
+ * cette mission (celui du pied de l'email), que la page garde en mémoire.
  */
 export async function informationAgentContributionPage(
   { mission, informationCase }: ContributionSession,
@@ -236,7 +237,7 @@ export async function informationAgentContributionPage(
   const questionFirst = questionFirstLayout(mission) !== null;
   return {
     caseReference: informationAgentCaseReference(informationCase.id),
-    subject: informationCase.subject,
+    saleReference: missionSaleReference(mission) ?? informationCase.subject,
     questions: mission.question_keys
       .filter((key): key is InformationAgentQuestionKey =>
         Object.hasOwn(INFORMATION_AGENT_QUESTIONS, key),

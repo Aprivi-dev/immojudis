@@ -1,6 +1,6 @@
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { saleTimeZone } from "@/lib/sale-timezone";
-import { saleSession, saleWindow } from "@/lib/sale-window";
+import { isDroppedSlot, saleDateIsStale, saleSession, saleWindow } from "@/lib/sale-window";
 import { buildActiveComparablesAnalysis } from "@/lib/active-comparables-analysis";
 import { buildAudienceReadinessAnalysis } from "@/lib/audience-readiness-analysis";
 import { buildAuctionCostAnalysis, saleGuarantee } from "@/lib/auction-cost-analysis";
@@ -253,6 +253,23 @@ export function buildOpportunityAnalysis({
   };
 }
 
+/** Une vente reportée sans la date ni les créneaux de l'ancien calendrier ; toute autre vente, telle quelle. */
+function withoutFormerHearing(sale: AuctionSale, now: Date): AuctionSale {
+  if (sale.status !== "postponed") return sale;
+  const stale = saleDateIsStale(sale, now);
+  const current = (slot: ReturnType<typeof saleWindow>) =>
+    stale || (slot && isDroppedSlot(sale, slot)) ? null : slot;
+  return {
+    ...sale,
+    sale_date: stale ? null : sale.sale_date,
+    sale_procedure: sale.sale_procedure && {
+      ...sale.sale_procedure,
+      sale_window: current(saleWindow(sale)),
+      sale_session: current(saleSession(sale)),
+    },
+  };
+}
+
 export function buildReportSnapshot({
   sale,
   marketEstimate,
@@ -294,6 +311,7 @@ export function buildReportSnapshot({
   if (door === "unlock") sale = unlockedSaleProjection(sale);
   const open = (feature: FeatureKey) => featureOpenFor(plan, door, feature);
   const generatedAt = new Date().toISOString();
+  sale = withoutFormerHearing(sale, new Date(generatedAt));
   const surface = getSaleSurface(sale);
   const risks = normalizeRisks(sale.risks).slice(0, 8);
   const documents = collectSaleDocuments(sale);
@@ -410,6 +428,8 @@ export function buildReportSnapshot({
       propertyType: propertyTypeLabel(sale.property_type),
       startingPrice: sale.starting_price_eur,
       saleDate: sale.sale_date,
+      // Seulement quand c'est le cas (`withoutFormerHearing`) : `reportSaleSchedule` le dit à la place de la date.
+      ...(sale.status === "postponed" && !sale.sale_date && { postponedToUnknownDate: true }),
       saleWindow: saleWindow(sale),
       saleSession: saleSession(sale),
       saleTimeZone: saleTimeZone(sale),

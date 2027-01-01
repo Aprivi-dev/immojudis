@@ -117,7 +117,11 @@ export type SaleUnlockGrant = z.infer<typeof grantSchema>;
  * ou ne connaît pas l'achat : refus définitif, que rejouer l'événement ne changerait pas.
  */
 export class SaleUnlockGrantRefusedError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** `sale_unlock_purchase_mismatch`, ou `P0002` pour un achat inconnu. */
+    readonly code: string,
+  ) {
     super(message);
     this.name = "SaleUnlockGrantRefusedError";
   }
@@ -154,8 +158,11 @@ const paymentArgs = (payment: SaleUnlockPayment) => ({
  * est rejoué).
  */
 function paymentFailure(error: RpcError): Error {
-  return error.details === "sale_unlock_purchase_mismatch" || error.code === "P0002"
-    ? new SaleUnlockGrantRefusedError(error.message || "Sale unlock grant refused.")
+  const refusal = [error.details, error.code].find(
+    (code) => code === "sale_unlock_purchase_mismatch" || code === "P0002",
+  );
+  return refusal
+    ? new SaleUnlockGrantRefusedError(error.message || "Sale unlock grant refused.", refusal)
     : rpcFailure(error, "Sale unlock grant failed.");
 }
 

@@ -178,7 +178,7 @@ function query(table: string) {
           ...values,
           created_at: now(),
           updated_at: now(),
-          commercial_acceptances: { user_id: ownerId },
+          commercial_acceptances: { user_id: ownerId, offer_code: order.offerCode },
         });
       } else if (!write.upsert.ignoreDuplicates) Object.assign(existing, values);
       return { data: null, error: null };
@@ -427,6 +427,64 @@ describe("relance d'un envoi échoué, quand le paiement de l'abonnement a chang
 
     expect(accepted).toHaveLength(0);
     await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
+  });
+
+  const sessionWith = (status: string, ...paymentIntents: string[]) =>
+    stripe.session.mockResolvedValue({
+      subscription: { id: "sub_1", status },
+      invoice: expandedInvoice(paymentIntents.map((id) => invoicePayment({ payment_intent: id }))),
+    });
+  const overdue = () => listOverdueConfirmations(new Date(ORDERED_AT + 48 * HOUR));
+
+  it("litige perdu : l'alerte se ferme, même avant la fin de l'abonnement", async () => {
+    sessionWith("active", "pi_1");
+    stripe.disputes.mockReturnValue([{ id: "dp_1", status: "lost" }]);
+    await expect(overdue()).resolves.toEqual([]);
+  });
+
+  it("un seul des paiements remboursé : la confirmation reste attendue", async () => {
+    sessionWith("canceled", "pi_1", "pi_2");
+    stripe.refunded.mockReturnValueOnce(1_900).mockReturnValue(0);
+    await expect(overdue()).resolves.toHaveLength(1);
+    stripe.refunded.mockReturnValue(1_900);
+    await expect(overdue()).resolves.toEqual([]);
+  });
+
+  it("Stripe trop lent : le passage rend la main en 10 s et l'alerte reste ouverte", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: ORDERED_AT });
+    const [first] = tables.commercial_confirmation_deliveries!;
+    tables.commercial_confirmation_deliveries!.push({ ...first, checkout_session_id: "cs_2" });
+    stripe.session.mockClear().mockReturnValue(new Promise(() => undefined));
+    const done = vi.fn();
+    const pass = overdue().then((rows) => (done(), rows));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toHaveBeenCalled();
+    await expect(pass).resolves.toHaveLength(2);
+    expect(stripe.session).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["essais épuisés", { status: "failed", attempt_count: 8 }],
+    ["issue inconnue, trop ancienne pour une relance", { status: "pending" }],
+  ])("%s : l'alerte se ferme une fois l'abonnement remboursé", async (_label, state) => {
+    Object.assign(delivery()!, state);
+    await expect(retryAfter(26)).resolves.toMatchObject({ candidateCount: 0, allSent: false });
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "open" });
+
+    // Premier mois remboursé, abonnement gardé : le client attend toujours sa confirmation.
+    stripe.refunded.mockReturnValue(1_900);
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "open" });
+
+    sessionWith("canceled", "pi_1");
+    await expect(retryAfter(50)).resolves.toMatchObject({ candidateCount: 0, allSent: true });
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
+    expect(accepted).toHaveLength(0);
+
+    stripe.session.mockRejectedValue(new Error(`stripe down ${EMAIL}`));
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "open" });
+    expect(logged.join()).not.toContain(EMAIL);
   });
 
   it.each([

@@ -496,6 +496,25 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     });
   });
 
+  it.each([
+    ["d'un abonnement précédent : pas de déduction attribuée", "2026-08-01T10:00:00.000Z", false],
+    ["5 s avant la création : même abonnement", "2026-11-02T09:59:55.000Z", true],
+  ])("dernier paiement connu %s", async (_label, paid_at, purchaseDeducted) => {
+    tables({
+      data_subject_requests: requestRow(),
+      user_subscriptions: {
+        stripe_subscription_id: "sub_2",
+        metadata: { stripe_subscription_created_at: "2026-11-02T10:00:00.000Z" },
+      },
+      commercial_acceptances: [{ id: "acc_1" }, { id: "acc_2" }],
+      commercial_confirmation_deliveries: [{ paid_at, checkout_session_id: "cs_last" }],
+      sale_unlock_purchases: [{ id: PURCHASE_ID, deducted_checkout_session_id: "cs_last" }],
+    });
+    expect(await getContractWithdrawalContext({ auth, requestId: REQUEST_ID })).toMatchObject({
+      purchaseDeducted,
+    });
+  });
+
   describe("abonnement souscrit le 2 novembre 2026, dernier jour le lundi 16", () => {
     const start = Date.UTC(2026, 10, 2, 10) / 1000;
     const end = Date.UTC(2026, 11, 2, 10) / 1000;

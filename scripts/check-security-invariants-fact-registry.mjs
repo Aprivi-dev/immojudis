@@ -532,7 +532,7 @@ export function stripSqlComments(text) {
 
 // Une seule forme pour tout le SQL lu : commentaires retirés, code en minuscules, identifiants sans guillemets,
 // aucun espace autour du point d'un nom qualifié (« public . auction_sales », « "public"."auction_sales" »).
-const stripSql = (text) =>
+export const stripSql = (text) =>
   stripSqlComments(text)
     .replace(/"([A-Za-z_][A-Za-z0-9_$]*)"/g, (_quoted, identifier) => identifier.toLowerCase())
     .replace(/\b([A-Za-z_][A-Za-z0-9_$]*)\s*\.\s*(?=[A-Za-z_])/g, "$1.");

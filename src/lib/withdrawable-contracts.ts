@@ -156,10 +156,13 @@ export type AnalysisSubscriptionContract = {
    * paiement confirmé d'une souscription) ; `null` si aucun n'est lisible.
    */
   subscribedAt: string | null;
-  /** Checkout de la dernière souscription payée ; `null` si aucune n'est connue. */
+  /** Checkout payé de CET abonnement ; `null` si aucun n'est connu, celui d'un abonnement précédent compris. */
   checkoutSessionId: string | null;
   metadata: Record<string, unknown>;
 };
+
+/** Les deux instants viennent de deux objets Stripe, dont l'ordre n'est pas garanti à la seconde. */
+const PAYMENT_BEFORE_SUBSCRIPTION_TOLERANCE_MS = 5 * 60_000;
 
 /** L'abonnement Analyse du compte, s'il en a un chez Stripe ; `null` sinon. */
 export async function readAnalysisSubscriptionContract(
@@ -188,14 +191,20 @@ export async function readAnalysisSubscriptionContract(
         .in("acceptance_id", acceptanceIds)
     : { data: [], error: null };
   if (deliveries.error) throw deliveries.error;
+  const metadata = asRecord(subscription.data.metadata);
   const paidCheckouts = deliveries.data ?? [];
   const lastPaidAt = latestInstant(paidCheckouts.map((row) => row.paid_at));
-  const metadata = asRecord(subscription.data.metadata);
+  // Un paiement nettement antérieur à la création de l'abonnement est celui d'un autre abonnement.
+  const createdAt = Date.parse(stringValue(metadata.stripe_subscription_created_at) ?? "");
+  const currentCheckout = paidCheckouts.find(
+    (row) =>
+      row.paid_at === lastPaidAt &&
+      !(Date.parse(row.paid_at) < createdAt - PAYMENT_BEFORE_SUBSCRIPTION_TOLERANCE_MS),
+  );
   return {
     stripeSubscriptionId: subscription.data.stripe_subscription_id,
     subscribedAt: latestInstant([metadata.stripe_subscription_created_at, lastPaidAt]),
-    checkoutSessionId:
-      paidCheckouts.find((row) => row.paid_at === lastPaidAt)?.checkout_session_id ?? null,
+    checkoutSessionId: currentCheckout?.checkout_session_id ?? null,
     metadata,
   };
 }

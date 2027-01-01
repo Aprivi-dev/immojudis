@@ -2,6 +2,7 @@
 // local, taille et valeur, copropriété en difficulté, table de capacités par version. Les versions v1, v1.1 et v2
 // restent rejouables à l'identique : leurs tests (`pepite-policy.test.ts`, `pepite-policy.characterization.test.ts`)
 // ne changent pas, et ce fichier vérifie en plus qu'elles ignorent toutes les entrées de la v1.2.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AuctionScenario } from "@/lib/auction-scenarios";
 import {
@@ -187,6 +188,13 @@ describe("versions et table de capacités", () => {
     expect(PEPITE_MARKET_TREND_MIN_SALES_PER_YEAR).toBe(10);
     expect(PEPITE_MAX_HABITABLE_SURFACE_M2).toBe(250);
     expect(PEPITE_MAX_CENTRAL_VALUE_EUR).toBe(1_500_000);
+  });
+
+  it("lit tout ce que le rapprochement ADEME du pipeline écrit : son plancher est la confiance minimale", () => {
+    const python = readFileSync("services/data-pipeline/src/dpe_match.py", "utf8");
+    const written = [...python.matchAll(/^(?:HOUSE|APARTMENT)_CONFIDENCE = ([\d.]+)$/gm)];
+    expect(written).toHaveLength(2);
+    expect(Math.min(...written.map(([, value]) => Number(value)))).toBe(PEPITE_DPE_MIN_CONFIDENCE);
   });
 
   it("classe no_copro_distress parmi les critères bloquants, et pas les critères de marché ni de taille", () => {
