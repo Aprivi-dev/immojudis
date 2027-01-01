@@ -5,8 +5,8 @@ import type { InformationAgentQuestionKey } from "@/lib/information-agent-questi
  * Message « question en tête » de l'agent d'information, et formulaire à choix fermés qui l'accompagne. Module pur.
  *
  * Fermé par défaut : seule la valeur exacte `true` de `INFORMATION_AGENT_QUESTION_FIRST_ENABLED` l'ouvre, après
- * accord du propriétaire sur le texte. Ouvert, il remplace le modèle publié des professionnels ; les messages aux
- * notaires, aux services de l'État et aux greffes ne changent pas. Chaque brouillon garde sa forme
+ * accord du propriétaire sur le texte. Ouvert, il remplace le modèle publié, celui de l'avocat ; les autres
+ * destinataires ont toujours le leur (`recipient-templates.ts`), et le greffe le sien. Chaque brouillon garde sa forme
  * (`message_layout`) : ouvrir ou fermer le réglage ne change pas un message déjà préparé ou envoyé.
  */
 export function questionFirstMessageOpen(

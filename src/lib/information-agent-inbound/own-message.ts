@@ -3,6 +3,7 @@ import { buildInformationRequestParts } from "../../../emails/information-reques
 import { buildThankYouParts } from "../../../emails/information-request-thank-you";
 import {
   informationAgentAddressOrigin,
+  INFORMATION_AGENT_FOOTER_STRUCTURES,
   type InformationAgentLegalFooter,
 } from "@/lib/information-agent-compliance";
 import { answerMarker } from "@/lib/information-agent-inbound/answer-marker";
@@ -19,6 +20,7 @@ import {
   type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
 import { QUESTION_FIRST_QUESTION_TEXT } from "@/lib/information-agent/question-first-message";
+import { INFORMATION_AGENT_AUDIENCE_QUESTION_TEXT } from "@/lib/information-agent/recipient-questions";
 
 /**
  * Retrait de NOTRE message dans une réponse reçue, zone citée comprise.
@@ -104,8 +106,11 @@ type OwnPhrase = {
 
 const QUESTION_LABELS = new Map<string, string>(
   Object.entries(INFORMATION_AGENT_QUESTIONS).flatMap(([key, { label, question }]) => {
-    const ownText = QUESTION_FIRST_QUESTION_TEXT[key as InformationAgentQuestionKey];
-    const texts: string[] = ownText ? [question, ownText] : [question];
+    const ownTexts = [
+      QUESTION_FIRST_QUESTION_TEXT,
+      ...Object.values(INFORMATION_AGENT_AUDIENCE_QUESTION_TEXT),
+    ].flatMap((texts) => texts[key as InformationAgentQuestionKey] ?? []);
+    const texts: string[] = [question, ...ownTexts];
     if (key === "sale_date") {
       for (const judicial of [true, false]) {
         for (const venueMissing of [true, false]) {
@@ -195,7 +200,10 @@ function ownTemplate(): OwnTemplate {
       return [text, htmlToPlainText(html)];
     })
     .map((text) => withVariables(text).replaceAll(String(ANY_DAILY_CAP), WILDCARD));
-  ownTemplateCache = templateOf(texts, addressOriginTexts().map(withVariables));
+  ownTemplateCache = templateOf(
+    texts,
+    [...addressOriginTexts(), FORMER_AUTOMATIC_SEND_SENTENCE].map(withVariables),
+  );
   return ownTemplateCache;
 }
 
@@ -263,6 +271,7 @@ function templateVariants(): InformationAgentLegalFooter[] {
   return [
     { ...base, replyDisplay: "source_lawyer" },
     { ...base, automaticSend: true },
+    { ...base, automaticSend: true, replyDisplay: "professional" },
     { ...base, thankYouFooterVersion: "annoncé" },
     { ...base, replyDisplay: "professional" },
     { ...base, automatedSearch: true, automatedSearchSource: "firm_website" },
@@ -272,7 +281,7 @@ function templateVariants(): InformationAgentLegalFooter[] {
       courtRegistryDailyCap,
       replyDisplay: "court_registry" as const,
     })),
-    ...STRUCTURES.flatMap((structureAddress) => [
+    ...INFORMATION_AGENT_FOOTER_STRUCTURES.flatMap((structureAddress) => [
       { ...base, structureAddress },
       { ...base, structureAddress, structureOpposition: structureAddress },
     ]),
@@ -281,13 +290,15 @@ function templateVariants(): InformationAgentLegalFooter[] {
 
 /** Plafond quotidien d'un greffe, réglable : remplacé par une partie variable. */
 const ANY_DAILY_CAP = 7_777;
-const STRUCTURES = ["law_firm", "notary_office", "state_service", "unknown"] as const;
+/** Phrase du pied avant `information_request_v17`, encore citée dans les réponses aux messages déjà envoyés. */
+const FORMER_AUTOMATIC_SEND_SENTENCE =
+  "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.";
 
 /** Phrases d'origine de l'adresse, avec et sans lien, nom de source ou date de consultation. */
 function addressOriginTexts(): string[] {
   const kinds: Parameters<typeof informationAgentAddressOrigin>[0][] = [
     {},
-    ...STRUCTURES.map((structureAddress) => ({ structureAddress })),
+    ...INFORMATION_AGENT_FOOTER_STRUCTURES.map((structureAddress) => ({ structureAddress })),
     { sourceKind: "admin_entry" },
     { sourceKind: "official_directory" },
     { sourceKind: "firm_website" },

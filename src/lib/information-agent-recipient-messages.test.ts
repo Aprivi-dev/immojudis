@@ -8,22 +8,31 @@ import {
   informationAgentLegalFooterLines,
   type InformationAgentLegalFooter,
 } from "@/lib/information-agent-compliance";
-import {
-  DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE,
-  renderInformationAgentEmailContent,
-  type InformationAgentEmailTemplateContent,
-} from "@/lib/information-agent-email-template";
+import { DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE } from "@/lib/information-agent-email-template";
 import { isPublicErrorMessage } from "@/lib/api-error-detail";
-import { informationAgentStructureKeyHolds } from "@/lib/information-agent/contact-structure";
+import {
+  informationAgentStructureKeyHolds,
+  type InformationAgentStructureKind,
+} from "@/lib/information-agent/contact-structure";
 import { missionRecipient } from "@/lib/information-agent/mission-identity";
 import { classifyApiError } from "@/lib/api-observability";
-import { INFORMATION_AGENT_QUESTIONS } from "@/lib/information-agent-questions";
+import {
+  INFORMATION_AGENT_QUESTIONS,
+  type InformationAgentQuestionKey,
+} from "@/lib/information-agent-questions";
+import { informationAgentTemplateFingerprint } from "@/lib/information-agent/autopilot-readiness";
+import {
+  QUESTION_FIRST_EMAIL_TEMPLATE,
+  QUESTION_FIRST_METADATA,
+} from "@/lib/information-agent/question-first-message";
 import {
   INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE,
   INFORMATION_AGENT_STRUCTURE_OPPOSED_MESSAGE,
   INFORMATION_AGENT_STRUCTURE_UNKNOWN_MESSAGE,
 } from "@/lib/information-agent/contacts";
+import { buildInformationRequestParts } from "../../emails/information-request";
 import {
+  buildInformationRequestDraft,
   INFORMATION_AGENT_NO_GAP_FOR_LISTING_FIELDS_MESSAGE,
   INFORMATION_AGENT_NO_GAP_MESSAGE,
 } from "@/lib/information-agent/draft";
@@ -36,17 +45,19 @@ import {
   INFORMATION_AGENT_AUDIENCE_UNKNOWN_MESSAGE,
   INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE,
   INFORMATION_AGENT_LISTING_FIELD_QUESTION_KEYS,
+  INFORMATION_AGENT_QUESTION_AUDIENCES,
   INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE,
   informationAgentQuestionAudience,
   informationAgentQuestionTextFor,
   informationAgentSaleAudience,
   isInformationAgentQuestionAllowed,
+  isInformationAgentQuestionAudience,
+  type InformationAgentQuestionAudience,
 } from "@/lib/information-agent/recipient-questions";
 import {
   informationAgentAudienceInvitesDocuments,
   informationAgentAudienceTemplate,
-  NOTARY_EMAIL_TEMPLATE,
-  STATE_SERVICE_EMAIL_TEMPLATE,
+  informationAgentMessageLayout,
 } from "@/lib/information-agent/recipient-templates";
 
 describe("destinataire des questions : le rôle établi, sinon l'organisateur de la vente, sinon la source", () => {
@@ -54,7 +65,7 @@ describe("destinataire des questions : le rôle établi, sinon l'organisateur de
     role: string | null,
     organizerType: "pursuing_lawyer" | "notary" | "state_service" | "unknown",
     sourceName: string | null = "licitor",
-    structureKind?: "state_service",
+    structureKind?: InformationAgentStructureKind,
   ) => informationAgentQuestionAudience({ role, organizerType, sourceName, structureKind });
 
   it("rôle établi", () => {
@@ -63,6 +74,25 @@ describe("destinataire des questions : le rôle établi, sinon l'organisateur de
     expect(audience("organizer", "state_service", "cessions_etat", "state_service")).toBe(
       "state_service",
     );
+    expect(audience("commissaire_de_justice", "pursuing_lawyer")).toBe("judicial_officer");
+    expect(audience("organizer", "state_service", "agrasc", "sale_organizer")).toBe(
+      "sale_organizer",
+    );
+  });
+
+  it("la liste des types est fermée", () => {
+    expect(INFORMATION_AGENT_QUESTION_AUDIENCES).toEqual([
+      "lawyer",
+      "notary",
+      "state_service",
+      "judicial_officer",
+      "sale_organizer",
+      "other",
+    ]);
+    expect(isInformationAgentQuestionAudience("judicial_officer")).toBe(true);
+    for (const value of ["commissaire_de_justice", "", null, undefined, 1]) {
+      expect(isInformationAgentQuestionAudience(value)).toBe(false);
+    }
   });
 
   it.each([null, "source_contact", "organizer", "manual_professional"])(
@@ -108,12 +138,22 @@ describe("destinataire des questions : le rôle établi, sinon l'organisateur de
     expect(sale("notary", "licitor")).toBe("notary");
     expect(sale("pursuing_lawyer", "notaires")).toBe("notary");
     expect(sale("unknown", "cessions_etat")).toBe("state_service");
+    expect(sale("state_service", "agrasc")).toBe("sale_organizer");
+    expect(sale("unknown", "agrasc")).toBe("sale_organizer");
+    expect(sale("notary", "agrasc")).toBe("notary");
     expect(sale("pursuing_lawyer", "avoventes")).toBeNull();
     expect(sale("unknown", null)).toBeNull();
   });
 });
 
 describe("questions admises", () => {
+  it("commissaire de justice, organisateur, rôle non établi : chacun sa liste fermée", () => {
+    const { judicial_officer, sale_organizer, other } = INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE;
+    expect(judicial_officer).toEqual(["visit"]);
+    expect(sale_organizer).toEqual(["visit", "documents", "surface", "composition"]);
+    expect(other).toEqual(["visit", "documents"]);
+  });
+
   it("notaire et service de l'État : liste courte fermée ; avocat : inchangé", () => {
     expect(INFORMATION_AGENT_LISTING_FIELD_QUESTION_KEYS).toEqual([
       "surface",
@@ -145,7 +185,7 @@ describe("questions admises", () => {
       "Selon l’annonce ou le cahier des charges, le bien est-il libre, occupé ou loué ?",
     );
     expect(informationAgentQuestionTextFor("state_service", "occupancy")).toBe(
-      "Le bien est-il actuellement libre, occupé ou loué ?",
+      "Le bien est-il libre, occupé ou loué ?",
     );
     // Avocat poursuivant : selon le cahier, sans loyer ni occupant (juridique-rgpd du 14/11/2026).
     expect(informationAgentQuestionTextFor("lawyer", "occupancy")).toBe(
@@ -159,13 +199,20 @@ describe("questions admises", () => {
     ).not.toThrow();
     expect(() =>
       assertInformationAgentQuestionsAllowed("notary", ["surface", "sale_terms"]),
-    ).toThrow("l'agent ne demande que la surface");
+    ).toThrow("n'est pas dans la liste admise pour ce type de destinataire");
     expect(() => assertInformationAgentQuestionsAllowed("state_service", ["photos"])).toThrow(
-      "l'agent ne demande que la surface",
+      "n'est pas dans la liste admise pour ce type de destinataire",
     );
-    // Avocat et brouillons antérieurs : inchangé, même avec une ancienne clé.
+    // Avocat : inchangé, même avec une ancienne clé.
     expect(() => assertInformationAgentQuestionsAllowed("lawyer", ["sale_terms"])).not.toThrow();
-    expect(() => assertInformationAgentQuestionsAllowed("other", ["surface_m2"])).not.toThrow();
+    expect(() => assertInformationAgentQuestionsAllowed("other", ["documents"])).not.toThrow();
+    for (const [audience, key] of [
+      ["other", "surface"],
+      ["judicial_officer", "occupancy"],
+      ["sale_organizer", "occupancy"],
+    ]) {
+      expect(() => assertInformationAgentQuestionsAllowed(audience, [key])).toThrow("type de");
+    }
     for (const unknown of ["tout_le_monde", null, 3]) {
       expect(() => assertInformationAgentQuestionsAllowed(unknown, [])).toThrow("non identifié");
     }
@@ -173,85 +220,105 @@ describe("questions admises", () => {
 });
 
 describe("texte du message selon le destinataire", () => {
-  const values = {
-    recipient_name: "Madame, Monsieur",
-    salutation: "Madame, Monsieur,",
-    sale_title: "Maison",
-    sale_subject_title: "Maison à Bordeaux",
-    question_topics: "surface et occupation",
-    sale_reference: "Maison — 3 rue des Vignes — 33000 Bordeaux",
-    location: "33000 Bordeaux",
-    tribunal: "Tribunal non précisé",
-    hearing_date: "14/12/2026",
-    hearing_line: "Audience annoncée : 14/12/2026",
-    subject_date: "audience du 14/12/2026",
-    starting_price: "100 000 €",
-    price_line: "Mise à prix annoncée : 100 000 €",
-    questions: INFORMATION_AGENT_LISTING_FIELD_QUESTION_KEYS.map(
-      (key) => `- ${informationAgentQuestionTextFor("notary", key)}`,
-    ).join("\n"),
-  };
-  const render = (template: InformationAgentEmailTemplateContent) => {
-    const rendered = renderInformationAgentEmailContent({ template, values });
-    return `${rendered.subject}\n${rendered.bodyText}`;
+  const PROFESSIONALS = [
+    ["notary", "notary_office", ["visit", "documents"]],
+    ["state_service", "state_service", ["visit", "documents"]],
+    ["judicial_officer", "judicial_officer_office", ["visit"]],
+    ["sale_organizer", "sale_organizer", ["visit", "documents"]],
+    ["other", "unknown", ["visit", "documents"]],
+  ] as const;
+  const message = (
+    audience: InformationAgentQuestionAudience,
+    structureAddress: InformationAgentLegalFooter["structureAddress"],
+    questionKeys: readonly InformationAgentQuestionKey[],
+  ) => {
+    const draft = buildInformationRequestDraft({
+      sale: {
+        id: "sale-1",
+        title: "Maison",
+        property_type: "house",
+        address: "8 rue du Témoin",
+        postal_code: "99100",
+        city: "Valmont-sur-Exemple",
+        sale_date: "2027-01-14T13:00:00.000Z",
+        starting_price_eur: 60_000,
+      } as never,
+      recipientName: null,
+      questionKeys,
+      questionLines: questionKeys.map((key) => informationAgentQuestionTextFor(audience, key)),
+      template: informationAgentAudienceTemplate(audience) ?? undefined,
+    });
+    const origin = informationAgentAddressOrigin({
+      sourceKind: "sale_listing",
+      sourceName: "Annonces Exemple",
+      sourceUrl: "https://annonces.example/a/1.html",
+      observedAt: "2026-12-20T08:00:00Z",
+      observedBy: "agent",
+      structureAddress,
+    });
+    const { text } = buildInformationRequestParts({
+      ...draft,
+      replyTo: "enquete+0000@reponses.example",
+      caseReference: "IJ-0001",
+      questionFirst: informationAgentMessageLayout(audience, { question_keys: questionKeys }),
+      legalFooter: {
+        controllerName: "Exemple Éditions SAS",
+        controllerAddress: "1 rue de l’Exemple, 99000 Exempleville",
+        contactEmail: "contact@editeur.example",
+        saleReference: "Maison — Valmont-sur-Exemple",
+        addressOrigin: origin.text,
+        structureAddress,
+        replyDisplay: "professional",
+        automaticSend: true,
+        aiProvider: { id: "exemple", name: "Lecteur Exemple", country: "Irlande" },
+        privacyUrl: "https://immojudis.example/privacy",
+        optOutUrl: "https://immojudis.example/opposition",
+      },
+    });
+    return { draft, full: `Objet : ${draft.subject}\n\n${text}` };
   };
 
-  it("un modèle par destinataire ; l'avocat garde le modèle publié", () => {
-    expect(informationAgentAudienceTemplate("notary")).toBe(NOTARY_EMAIL_TEMPLATE);
-    expect(informationAgentAudienceTemplate("state_service")).toBe(STATE_SERVICE_EMAIL_TEMPLATE);
+  // Ce que chacun reçoit, en-tête et pied compris. Un écart ici change un message réel : le faire relire d'abord.
+  it.each(PROFESSIONALS)("%s : message complet d'un envoi automatique", (audience, kind, keys) => {
+    expect(message(audience, kind, keys).full).toMatchSnapshot();
+  });
+
+  it.each(PROFESSIONALS)(
+    "%s : relecture annoncée, aucune pièce demandée",
+    (audience, kind, keys) => {
+      const { draft, full } = message(audience, kind, keys);
+      expect(draft.bodyText).toContain(
+        "Votre réponse est lue avec l’aide d’un outil d’IA, puis relue par notre équipe avant toute mise à jour de la fiche.",
+      );
+      expect(draft.bodyText).toContain("Inutile de joindre des pièces.");
+      expect(draft.bodyText.indexOf("- ")).toBeLessThan(
+        draft.bodyText.indexOf("Répondre est facultatif"),
+      );
+      expect(full).not.toMatch(/reprises? automatiquement|espace privé/);
+      // Ni l'origine du bien, ni la procédure, ni le prix.
+      expect(`${draft.subject}\n${draft.bodyText}`).not.toMatch(
+        /confisqu|saisi|débiteur|garantie|mise à prix|cahier des conditions de vente|procès-verbal/i,
+      );
+      expect(informationAgentAudienceInvitesDocuments(audience)).toBe(false);
+    },
+  );
+
+  it("l'avocat garde le modèle publié, le lien de dépôt et la mise en page de son brouillon", () => {
     expect(informationAgentAudienceTemplate("lawyer")).toBeNull();
-    expect(informationAgentAudienceTemplate("other")).toBeNull();
+    expect(informationAgentAudienceInvitesDocuments("lawyer")).toBe(true);
+    const mission = { question_keys: ["surface"], metadata: {} };
+    expect(informationAgentMessageLayout("lawyer", mission)).toBeNull();
+    expect(
+      informationAgentMessageLayout("lawyer", { ...mission, metadata: QUESTION_FIRST_METADATA }),
+    ).toEqual({ asksDocuments: false });
   });
 
-  it("annonce la reprise automatique au seul avocat poursuivant : notaire et service de l'État gardent la relecture", () => {
-    // La réponse d'un autre destinataire que l'avocat poursuivant n'est jamais publiée automatiquement
-    // (`recipient_not_lawyer`, décision du propriétaire du 27/11/2026).
-    const reviewed =
-      "Une réponse, même partielle, suffit ; notre équipe la relit avant toute mise à jour.";
-    for (const template of [NOTARY_EMAIL_TEMPLATE, STATE_SERVICE_EMAIL_TEMPLATE]) {
-      const message = render(template);
-      expect(message).toContain(reviewed);
-      expect(message).not.toContain("reprises automatiquement");
-    }
-    const lawyer = render(DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE);
-    expect(lawyer).toContain(
-      "Certaines informations de votre réponse peuvent être reprises automatiquement sur la fiche, après une analyse par un outil d’IA et sans relecture préalable par notre équipe ; vous pouvez en demander le retrait à tout moment.",
+  it("avocat : les deux modèles approuvés ne changent pas d'un caractère", () => {
+    expect(informationAgentTemplateFingerprint(DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE)).toBe(
+      "4ae65b2098f7038c",
     );
-    expect(lawyer).not.toContain(reviewed);
-  });
-
-  it("notaire : ni pièces de procédure, ni garantie, ni audience, ni invitation à joindre", () => {
-    const message = render(NOTARY_EMAIL_TEMPLATE);
-    expect(message).toContain(
-      "Répondre est facultatif. Nous ne demandons que des informations déjà destinées aux candidats acquéreurs : celles de l’annonce et du cahier des charges. Ne nous transmettez rien d’autre : votre secret professionnel prime sur notre demande.",
-    );
-    // Même avec une date d'audience et une mise à prix connues, le message ne les reprend pas.
-    expect(message).not.toMatch(
-      /cahier des conditions de vente|procès-verbal descriptif|garantie|audience|mise à prix|documents ou photos|joindre|diagnostics/i,
-    );
-    expect(message).toContain("Maison à Bordeaux : vérification de l’annonce");
-    expect(message).toContain("Vente concernée : Maison — 3 rue des Vignes — 33000 Bordeaux");
-    // Le modèle des avocats, lui, cite le cahier et la garantie : la différence est bien dans le modèle.
-    // Plus le procès-verbal descriptif, qui porte l'identité des occupants (J15 du 14/11/2026).
-    expect(render(DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE)).toMatch(
-      /cahier des conditions de vente.*garantie exigée pour enchérir/s,
-    );
-    expect(render(DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE)).not.toContain(
-      "procès-verbal descriptif",
-    );
-    expect(informationAgentAudienceInvitesDocuments("notary")).toBe(false);
-    for (const audience of ["lawyer", "state_service", "other"]) {
-      expect(informationAgentAudienceInvitesDocuments(audience)).toBe(true);
-    }
-  });
-
-  it("service de l'État : les règles de l'administration priment, pas de secret professionnel", () => {
-    const message = render(STATE_SERVICE_EMAIL_TEMPLATE);
-    expect(message).toContain(
-      "Répondre est facultatif. Nous ne demandons que des informations déjà destinées aux candidats à l’acquisition. Les règles de votre administration priment sur notre demande.",
-    );
-    expect(message).not.toMatch(
-      /secret professionnel|cahier des conditions de vente|procès-verbal descriptif|garantie|audience|mise à prix/i,
+    expect(informationAgentTemplateFingerprint(QUESTION_FIRST_EMAIL_TEMPLATE)).toBe(
+      "2d73ca54515e83c0",
     );
   });
 });

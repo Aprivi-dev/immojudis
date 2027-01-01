@@ -14,6 +14,7 @@ import {
   INFORMATION_AGENT_STATE_FUNCTIONAL_MAILBOX_WORDS,
   informationAgentListingBlockRole,
   informationAgentSaleFieldRole,
+  informationAgentSaleTitle,
   isNonInterlocutorMention,
   readInformationAgentListingContactBlock,
   readInformationAgentOrganizerType,
@@ -1008,7 +1009,186 @@ describe("rôle refusé : cité autrement que comme interlocuteur de la vente", 
         },
       }),
     );
-    expect(candidate.role).toBe("organizer");
+    expect(candidate.role).toBe("commissaire_de_justice");
+  });
+});
+
+describe("rôles fiables : champ fermé de la source, ou profession nommée à côté de l'adresse", () => {
+  const resolve = (source: string, values: Record<string, unknown>, rest: Partial<Fixture> = {}) =>
+    resolveInformationAgentListingContacts(
+      sale({
+        source,
+        url: `https://annonces.example.test/${source}/1`,
+        organizerType: "pursuing_lawyer",
+        ...rest,
+        sale: values,
+      }),
+    );
+  const block = (field: string, value: unknown, rest: Partial<Fixture> = {}) =>
+    resolve("encheres_immobilieres", { source_blocks: { [field]: value } }, rest);
+
+  it.each(["organisation_visites", "contact_visites", "vendeur", "contact_vendeur"])(
+    "le nom du champ libre `%s` ne donne ni rôle ni choix automatique",
+    (field) => {
+      const { candidates } = block(field, "Sur rendez-vous : visites@example.test");
+      expect(candidates).toMatchObject([
+        { email: "visites@example.test", role: "source_contact", confidence: "low" },
+      ]);
+      expect(selectInformationAgentContact(candidates)).toBeNull();
+    },
+  );
+
+  it.each([
+    [
+      "Visites par Me Durand, commissaire de justice : etude@example.test",
+      "commissaire_de_justice",
+    ],
+    ["SCP Durand, huissiers de justice, etude@example.test", "commissaire_de_justice"],
+    ["etude@example.test (Me Durand, commissaire de justice)", "commissaire_de_justice"],
+    ["etude@example.test, commissaire de justice", "commissaire_de_justice"],
+    ["Visites avec le notaire : etude@example.test", "notary"],
+    ["S'adresser à l'avocat : etude@example.test", "lawyer"],
+    ["Vente devant notaire. Visites : etude@example.test", null],
+    ["Commissaire de justice mandaté auprès de M. Petit etude@example.test", null],
+  ])("texte libre « %s » : %s", (value, role) => {
+    const { candidates } = block("organisation_visites", value, { organizerType: "unknown" });
+    expect(candidates).toMatchObject([
+      { email: "etude@example.test", role: role ?? "source_contact" },
+    ]);
+  });
+
+  it("agrasc : l'organisateur de la vente, pour le champ de la vente comme pour son bloc", () => {
+    for (const organizerType of ["state_service", "unknown"] as const) {
+      const { candidates } = resolve(
+        "agrasc",
+        { lawyer_contact: "ventes@example.test" },
+        { organizerType },
+      );
+      expect(candidates).toMatchObject([
+        { role: "organizer", structureKind: "sale_organizer", confidence: "high" },
+      ]);
+    }
+  });
+
+  it.each(["state_service", "unknown"] as const)(
+    "agrasc, `operator_contacts` (%s) : notaire en `notaires.fr`, organisateur sinon",
+    (organizerType) => {
+      const { candidates } = resolve(
+        "agrasc",
+        {
+          source_blocks: {
+            operator_contacts: [
+              "etude@33001.notaires.fr",
+              "ventes@example.test",
+              "contact@mesnotaires.example.test",
+            ],
+          },
+        },
+        { organizerType },
+      );
+      expect(
+        Object.fromEntries(
+          candidates.map(({ email, role, structureKind }) => [email, [role, structureKind]]),
+        ),
+      ).toEqual({
+        "etude@33001.notaires.fr": ["notary", "notary_office"],
+        "ventes@example.test": ["organizer", "sale_organizer"],
+        "contact@mesnotaires.example.test": ["organizer", "sale_organizer"],
+      });
+    },
+  );
+
+  it("une autre liste de textes reste ignorée", () => {
+    expect(block("liste", ["perdu@example.test"]).candidates).toEqual([]);
+  });
+
+  const notary = {
+    firm: "Office notarial Durand",
+    person: "Me Anne Durand",
+    email: "etude@example.test",
+  };
+  const vench = (organizerType: InformationAgentOrganizerType, features: unknown) =>
+    resolve(
+      "vench",
+      {
+        lawyer_contact: "etude@example.test",
+        source_blocks: { contact_avocat: "etude@example.test" },
+      },
+      { organizerType, features },
+    );
+
+  it.each(["notary", "unknown"] as const)(
+    "vench : le notaire du champ fermé est « notaire » (%s)",
+    (organizerType) => {
+      const { candidates } = vench(organizerType, { contact: notary, lawyer: { notary } });
+      expect(candidates).toMatchObject([
+        { email: "etude@example.test", role: "notary", structureKind: "notary_office" },
+      ]);
+    },
+  );
+
+  it("vench, vente au tribunal : ce notaire n'est ni retenu ni pris pour un avocat", () => {
+    const { candidates, refused } = vench("pursuing_lawyer", { lawyer: { notary } });
+    expect(candidates).toEqual([]);
+    expect(refused.role_not_sale_interlocutor).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["Maître Jeanne Exemple, Avocat", "lawyer"],
+    ["SCP Exemple, commissaires de justice", "commissaire_de_justice"],
+    ["Étude Exemple, huissier de justice", "commissaire_de_justice"],
+    ["Maître Jeanne Exemple", "lawyer"],
+    [null, "lawyer"],
+  ])("registre « avocat », nom affiché « %s » : %s", (displayName, role) => {
+    const [line] = LICITOR.registry ?? [];
+    const { candidates } = resolveInformationAgentListingContacts(
+      sale({ ...LICITOR, registry: [{ ...line, displayName }] }),
+    );
+    expect(candidates).toMatchObject([{ role }]);
+  });
+
+  it("registre « avocat » dont le nom affiché dit « notaire » : jamais un avocat", () => {
+    const [line] = LICITOR.registry ?? [];
+    const named = { ...line, displayName: "Maître Jeanne Exemple, Notaire" };
+    for (const organizerType of ["pursuing_lawyer", "unknown", "notary"] as const) {
+      const { candidates } = resolveInformationAgentListingContacts(
+        sale({ ...LICITOR, organizerType, registry: [named] }),
+      );
+      expect(candidates.map((candidate) => candidate.role)).toEqual(
+        organizerType === "pursuing_lawyer" ? [] : ["notary"],
+      );
+    }
+  });
+
+  it.each([
+    "x@example.test (débiteur)",
+    "x@example.test, débiteur saisi",
+    "x@example.test - occupant",
+    "x@example.test, syndic de l'immeuble",
+    "x@example.test (liquidateur judiciaire)",
+    "x@example.test, mandataire judiciaire",
+    "x@example.test, avocat du débiteur",
+  ])("la qualité écrite juste après l'adresse l'écarte aussi : « %s »", (value) => {
+    expect(block("contact", value).candidates).toEqual([]);
+    expect(resolve("licitor", { description: value }).candidates).toEqual([]);
+  });
+
+  it("la qualité du contact suivant ne vaut pas pour celui qui précède", () => {
+    const text = "a@example.test — Syndic : b@example.test";
+    expect(isNonInterlocutorMention("contact", text, "a@example.test")).toBe(false);
+    expect(isNonInterlocutorMention("contact", text, "b@example.test")).toBe(true);
+  });
+
+  it("titre d'une vente de l'AGRASC : rien sur l'origine du bien", () => {
+    for (const title of [
+      "Appartement confisqué à Nice",
+      "Villa saisie",
+      "Bien issu d'une confiscation",
+    ]) {
+      expect(informationAgentSaleTitle(title, "agrasc")).toBeNull();
+      expect(informationAgentSaleTitle(title, "licitor")).toBe(title);
+    }
+    expect(informationAgentSaleTitle("Appartement à Nice", "agrasc")).toBe("Appartement à Nice");
   });
 });
 

@@ -15,10 +15,8 @@ import {
 import { INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT } from "@/lib/information-agent-compliance";
 import { buildInformationRequestDraft } from "@/lib/information-agent/draft";
 import { COURT_REGISTRY_QUESTION } from "@/lib/information-agent/court-registry-template";
-import {
-  NOTARY_EMAIL_TEMPLATE,
-  STATE_SERVICE_EMAIL_TEMPLATE,
-} from "@/lib/information-agent/recipient-templates";
+import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipient-templates";
+import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 import { renderInformationRequestEmail } from "../../emails/information-request";
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -134,7 +132,7 @@ describe("aucune mention commerciale dans le message de l'agent (cadrage juridiq
     }
   });
 
-  it("accepte chacun des nouveaux textes du lot C, seul ou dans les modèles du notaire et de l'État", () => {
+  it("accepte chacun des nouveaux textes du lot C, seul ou dans le modèle de chaque type de destinataire", () => {
     const lotC = [
       DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE.blocks.find((block) => block.id === "request_intro")!
         .content,
@@ -160,7 +158,9 @@ describe("aucune mention commerciale dans le message de l'agent (cadrage juridiq
         text.slice(0, 60),
       ).toEqual([]);
     }
-    for (const template of [NOTARY_EMAIL_TEMPLATE, STATE_SERVICE_EMAIL_TEMPLATE]) {
+    for (const audience of INFORMATION_AGENT_QUESTION_AUDIENCES) {
+      const template = informationAgentAudienceTemplate(audience);
+      if (!template) continue;
       const rendered = renderInformationAgentEmailContent({ template, values });
       expect(findInformationAgentCommercialMentions(rendered.bodyText), template.name).toEqual([]);
     }

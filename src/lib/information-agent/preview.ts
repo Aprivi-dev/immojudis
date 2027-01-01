@@ -6,7 +6,6 @@ import { renderInformationRequestEmail } from "../../../emails/information-reque
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import type { InformationAgentFooterStructure } from "@/lib/information-agent-compliance";
-import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
 import {
   assertAgentFoundOriginIntact,
   assertInformationAgentSearchedAddressAllowed,
@@ -44,7 +43,10 @@ import {
   informationAgentPreviewFingerprint,
 } from "@/lib/information-agent/message-guards";
 import { assertInformationAgentQuestionsAllowed } from "@/lib/information-agent/recipient-questions";
-import { informationAgentAudienceInvitesDocuments } from "@/lib/information-agent/recipient-templates";
+import {
+  informationAgentAudienceInvitesDocuments,
+  informationAgentMessageLayout,
+} from "@/lib/information-agent/recipient-templates";
 import {
   missionRecipient,
   missionSaleReference,
@@ -233,12 +235,12 @@ export async function previewAdminInformationAgentMission({
     replyTo,
     caseReference: mission.case_id ? informationAgentCaseReference(mission.case_id) : "IJ-APERCU",
     appUrl,
-    // Aucun lien de dépôt dans un message à un notaire (aucune invitation à joindre des documents).
+    // Le lien de dépôt de pièces n'est proposé qu'à l'avocat.
     contributionUrl: informationAgentAudienceInvitesDocuments(missionTarget.questionAudience)
       ? new URL("/contribuer/lien-prive-attribue-a-l-envoi", appUrl).toString()
       : undefined,
     legalFooter,
-    questionFirst: questionFirstLayout(mission),
+    questionFirst: informationAgentMessageLayout(missionTarget.questionAudience, mission),
   });
   await collect(() =>
     assertNoInformationAgentCommercialMention(`${rendered.html}\n${rendered.text}`, {

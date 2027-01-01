@@ -4,7 +4,10 @@
  * every message must carry the art. 14 GDPR information and a one-click objection link.
  */
 import { safeExternalHttpUrl } from "@/lib/external-url";
-import type { InformationAgentStructureKind } from "@/lib/information-agent/contact-structure";
+import {
+  INFORMATION_AGENT_STRUCTURE_KINDS,
+  type InformationAgentStructureKind,
+} from "@/lib/information-agent/contact-structure";
 import type { InformationAgentAiProvider } from "@/lib/information-agent-ai-provider";
 import { lawyerFactMentionText } from "@/lib/lawyer-fact-sources";
 import { sourceLabel } from "@/lib/sale-source-links";
@@ -153,10 +156,15 @@ export type InformationAgentAddressOrigin = {
 
 /**
  * Structure à laquelle un message est adressé, pour choisir le mot juste : « votre cabinet » pour un avocat,
- * « votre étude » pour un notaire, « votre service » pour un service de l'État ; `unknown` quand le
- * brouillon ne sait pas laquelle (adresse saisie par l'administrateur, contact de l'annonce).
+ * « votre étude » pour un notaire ou un commissaire de justice, « votre service » pour un service de l'État,
+ * « votre organisme » pour l'organisateur d'une vente ; `unknown` quand le brouillon ne sait pas laquelle
+ * (adresse saisie par l'administrateur, contact de l'annonce).
  */
-export type InformationAgentFooterStructure = InformationAgentStructureKind | "unknown";
+export const INFORMATION_AGENT_FOOTER_STRUCTURES = [
+  ...INFORMATION_AGENT_STRUCTURE_KINDS,
+  "unknown",
+] as const;
+export type InformationAgentFooterStructure = (typeof INFORMATION_AGENT_FOOTER_STRUCTURES)[number];
 
 type InformationAgentReplyDisplay = "source_lawyer" | "professional" | "court_registry";
 
@@ -169,16 +177,28 @@ type StructureWords = {
   any: string;
 };
 
-const KNOWN_STRUCTURE_WORDS: Record<InformationAgentStructureKind, StructureWords> = {
-  notary_office: { yours: "de votre étude", that: "de cette étude", any: "d’une étude" },
-  law_firm: { yours: "de votre cabinet", that: "de ce cabinet", any: "d’un cabinet" },
-  state_service: { yours: "de votre service", that: "de ce service", any: "d’un service" },
+const OFFICE_WORDS: StructureWords = {
+  yours: "de votre étude",
+  that: "de cette étude",
+  any: "d’une étude",
 };
 
-/** « étude, cabinet ou service » : la formule générale est construite ici, une seule fois, des trois mots. */
+const KNOWN_STRUCTURE_WORDS: Record<InformationAgentStructureKind, StructureWords> = {
+  notary_office: OFFICE_WORDS,
+  judicial_officer_office: OFFICE_WORDS,
+  law_firm: { yours: "de votre cabinet", that: "de ce cabinet", any: "d’un cabinet" },
+  state_service: { yours: "de votre service", that: "de ce service", any: "d’un service" },
+  sale_organizer: {
+    yours: "de votre organisme",
+    that: "de cet organisme",
+    any: "d’un organisme",
+  },
+};
+
+/** « étude, cabinet ou service » : la formule générale, construite une seule fois de ces trois mots. */
 function anyStructure(form: "yours" | "any"): string {
-  const [first, second, third] = Object.values(KNOWN_STRUCTURE_WORDS).map((words) => words[form]);
-  return `${first}, ${second} ou ${third}`;
+  const { notary_office, law_firm, state_service } = KNOWN_STRUCTURE_WORDS;
+  return `${notary_office[form]}, ${law_firm[form]} ou ${state_service[form]}`;
 }
 
 const STRUCTURE_WORDS: Record<InformationAgentFooterStructure, StructureWords> = {
@@ -359,6 +379,11 @@ export function informationAgentLegalFooterSections(
   const purpose = court
     ? informationAgentCourtRegistryPurposeStatement(footer.courtRegistryDailyCap as number)
     : `${INFORMATION_AGENT_PURPOSE_STATEMENT} ${footer.thankYouFooterVersion ? INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT : INFORMATION_AGENT_FREQUENCY_STATEMENT}`;
+  // Seule la réponse de l'avocat poursuivant peut être publiée sans relecture (`auto-publication-policy.ts`).
+  const automatic =
+    footer.replyDisplay === "professional"
+      ? INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL
+      : INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER;
   const sections: InformationAgentFooterSection[] = [
     {
       label: "Pourquoi ce message ?",
@@ -366,9 +391,7 @@ export function informationAgentLegalFooterSections(
         sale ? `la vente ${sale}` : "cette vente"
       }. ${INFORMATION_AGENT_NO_OFFER_STATEMENT} ${purpose} Responsable de traitement : ${controller}.`,
     },
-    ...(footer.automaticSend
-      ? [{ label: "Envoi automatique :", text: INFORMATION_AGENT_AUTOMATIC_SEND_STATEMENT }]
-      : []),
+    ...(footer.automaticSend ? [{ label: "Envoi automatique :", text: automatic.statement }] : []),
     {
       label: "Vos données :",
       text: `${
@@ -394,7 +417,7 @@ export function informationAgentLegalFooterSections(
     {
       label: "Conservation :",
       text: footer.automaticSend
-        ? `${INFORMATION_AGENT_RETENTION_STATEMENT} ${INFORMATION_AGENT_AUTOMATIC_SEND_RETENTION_STATEMENT}`
+        ? `${INFORMATION_AGENT_RETENTION_STATEMENT} ${automatic.retention}`
         : INFORMATION_AGENT_RETENTION_STATEMENT,
     },
     {
@@ -426,7 +449,7 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
 
 /**
  * Rubrique « Envoi automatique » du pied d'un message du pilote : texte de la relecture juridique du 23/11/2026
- * (section 2.2), repris mot pour mot, sauf la cinquième phrase. Celle-ci disait « rien n’est publié
+ * (section 2.2), repris mot pour mot, sauf la deuxième phrase, commune à tous les destinataires, et la cinquième. Celle-ci disait « rien n’est publié
  * automatiquement » ; depuis la décision du propriétaire du 27/11/2026, certaines informations d'une réponse
  * authentifiée de l'avocat contacté sont publiées sur décision d'une IA, sans relecture préalable (politique de
  * confidentialité 2026-11-27.1). Depuis celle du 29/11/2026, pièces jointes comprises, lues dans la limite de 300
@@ -435,22 +458,44 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
  * (celle de `INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`), la limite de lecture de 300 pages par pièce de la
  * politique, et l'article 22 formulé comme une analyse (corrections validées par le propriétaire le 29/11/2026, hors
  * empreinte du modèle : seuls l'objet et les blocs y entrent). La
- * phrase ne dit rien qui invite à joindre des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ». Le pilote n'écrit qu'à l'avocat poursuivant dont l'adresse figure dans
- * l'annonce (`autopilot-rules.ts`), avec le gabarit publié ; « mauvais destinataire » d'un expéditeur authentifié
- * exclut l'identité 24 mois et arrête le pilote (`reply-intent.ts`, `wrong-recipient.ts`).
+ * phrase ne dit rien qui invite à joindre des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ».
+ * Un autre professionnel est toujours relu : sa variante l'annonce. « Mauvais destinataire » d'un expéditeur
+ * authentifié (`reply-intent.ts`, `wrong-recipient.ts`) exclut 24 mois et arrête l'envoi automatique : tout entier
+ * pour un avocat, pour ce type de contact sinon. Chaque variante change avec la règle qu'elle annonce.
  */
-const INFORMATION_AGENT_AUTOMATIC_SEND_STATEMENT = [
+const AUTOMATIC_SEND_COMMON = [
   "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
-  "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
+  "L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
-  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
-  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
+  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce.",
 ].join(" ");
+const PIECES_NEVER_PUBLISHED =
+  "Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.";
+const JOURNAL_WITHOUT_ADDRESS = "Le journal de l’envoi automatique ne contient pas votre adresse.";
 
-/** Complément de la conservation, variante automatique (identités exclues : 24 mois ; journal du pilote sans adresse). */
-const INFORMATION_AGENT_AUTOMATIC_SEND_RETENTION_STATEMENT =
-  "Si vous signalez une erreur de destinataire, votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
+/** Rubrique « Envoi automatique » et complément de la conservation (exclusions : 24 mois), par destinataire. */
+type AutomaticSendWording = { statement: string; retention: string };
+
+const INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL: AutomaticSendWording = {
+  statement: [
+    AUTOMATIC_SEND_COMMON,
+    "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.",
+    PIECES_NEVER_PUBLISHED,
+    "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
+  ].join(" "),
+  retention: `Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin. ${JOURNAL_WITHOUT_ADDRESS}`,
+};
+
+const INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER: AutomaticSendWording = {
+  statement: [
+    AUTOMATIC_SEND_COMMON,
+    "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.",
+    PIECES_NEVER_PUBLISHED,
+    "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
+  ].join(" "),
+  retention: `Si vous signalez une erreur de destinataire, votre identité professionnelle est conservée 24 mois, à cette seule fin. ${JOURNAL_WITHOUT_ADDRESS}`,
+};
 
 /** Complément de l'opposition, variante automatique (page à un seul bouton, désinscription en un clic, « STOP »). */
 const INFORMATION_AGENT_AUTOMATIC_SEND_OBJECTION_STATEMENT =

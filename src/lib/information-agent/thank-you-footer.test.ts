@@ -173,9 +173,9 @@ describe("pied de la demande", () => {
     };
     afterEach(() => vi.unstubAllEnvs());
 
-    it("pied habituel : celle de la version en ligne, au caractère près", () => {
+    it("pied habituel : empreinte figée, elle ne change qu'avec la version du rendu", () => {
       expect(fingerprint(null)).toBe(
-        "ffe6d3eba2cb5373bb9750fec18aa512fe3ae660c08d049972517d296001d3f6",
+        "ecc35620a3e1909c3187901d83a15596291c91caede0e3dfa777637dd6820d2f",
       );
     });
 

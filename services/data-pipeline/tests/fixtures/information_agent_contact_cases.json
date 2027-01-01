@@ -49,6 +49,20 @@
       "expected": []
     },
     {
+      "name": "the AGRASC list operator_contacts is read, its non string items are ignored",
+      "source_blocks": {
+        "operator_contacts": [
+          "ventes@organisateur-exemple.test",
+          "etude@exemple.notaires.fr",
+          7
+        ]
+      },
+      "expected": [
+        "etude@exemple.notaires.fr",
+        "ventes@organisateur-exemple.test"
+      ]
+    },
+    {
       "name": "non string leaves are ignored",
       "source_blocks": {
         "nombre": 12,

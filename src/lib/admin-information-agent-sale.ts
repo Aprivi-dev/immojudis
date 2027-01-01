@@ -19,6 +19,7 @@ import {
   readInformationAgentOrganizerType,
   type InformationAgentListingContactBlock,
   type InformationAgentOrganizerType,
+  informationAgentSaleTitle,
 } from "@/lib/information-agent/listing-contacts";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 
@@ -463,7 +464,7 @@ function toInformationAgentSale(
 
   return {
     id: stringValueOr(row.id, ""),
-    title: nullableString(row.title),
+    title: informationAgentSaleTitle(nullableString(row.title), nullableString(row.source_name)),
     description: nullableString(row.description),
     source_description: nullableString(rawPayload.source_description),
     llm_display_description: nullableString(rawPayload.llm_display_description),

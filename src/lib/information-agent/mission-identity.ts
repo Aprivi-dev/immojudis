@@ -6,6 +6,7 @@ import {
   informationAgentAddressKind,
   informationAgentOfficeCodeFor,
   informationAgentStructureKeyHolds,
+  isInformationAgentContactRole,
   isInformationAgentStructureKind,
   type InformationAgentAddressKind,
 } from "@/lib/information-agent/contact-structure";
@@ -136,7 +137,7 @@ export function missionRecipient(
     storedStructure,
   )
     ? storedStructure
-    : ((role === "lawyer" || role === "notary"
+    : ((role && isInformationAgentContactRole(role)
         ? INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role]
         : null) ?? "unknown");
   return {

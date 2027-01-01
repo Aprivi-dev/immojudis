@@ -28,7 +28,7 @@ const APP_URL = "https://immojudis.example";
 const REVIEWED = /relu et validé par un membre de l’équipe/;
 const AUTOMATIC_SENTENCES = [
   "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
-  "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
+  "L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
   // Décision du propriétaire du 27/11/2026 : publication automatique de certaines informations, sans relecture
@@ -95,6 +95,24 @@ describe("pied d'un envoi automatique du pilote", () => {
     ]) {
       expect(section(automatic, label), label).toBe(section(manual, label));
     }
+  });
+
+  it("autre professionnel : relecture annoncée, erreur de destinataire limitée à son type de contact", () => {
+    const sections = informationAgentLegalFooterSections(
+      footer({ automaticSend: true, replyDisplay: "professional" }),
+    );
+    expect(section(sections, "Envoi automatique :")).toBe(
+      [
+        ...AUTOMATIC_SENTENCES.slice(0, 4),
+        "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce. Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
+        "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
+      ].join(" "),
+    );
+    expect(section(sections, "Conservation :")).toMatch(
+      /Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin\. Le journal de l’envoi automatique ne contient pas votre adresse\.$/,
+    );
+    const text = sections.map((item) => item.text).join("\n");
+    expect(text).not.toMatch(/sans relecture préalable|reprises? automatiquement/);
   });
 
   it("annonce la publication automatique à l'avocat poursuivant, que l'envoi soit manuel ou automatique, et à lui seul", () => {

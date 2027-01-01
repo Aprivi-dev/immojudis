@@ -87,6 +87,10 @@ _PRICE_RE = re.compile(r"^Mise\s+[àa]\s+prix\s*:?\s*(?P<value>.*)$", re.I)
 _LAWYER_RE = re.compile(
     r"\b(?P<role>Avocat(?:e|s)?|Commissaires?\s+de\s+justice|Notaires?)(?:\s+associ[ée]e?s?)?\s*$", re.I
 )
+# Sur l'intitulé replié (sans accents ni casse) ; la dernière profession nommée est celle du bloc.
+_PROFESSION_RE = re.compile(
+    r"(?P<commissaire_de_justice>(?:commissaire|huissier)s? de justice)|(?P<notaire>notaire)|(?P<avocat>avocat)"
+)
 _NOT_LAWYER_START_RE = re.compile(
     r"^(?:on|les?|la|l['’]|pour|il|elle|en|outre|au|aux|dont|par|et|ou|sur|un|une|des?|du|chaque|toute?s?)\b", re.I
 )
@@ -118,6 +122,12 @@ _LAND_TITLE_RE = re.compile(r"\b(?:terrains?|parcelles?|bois|prés?|pâtures?|la
 
 def _fold(value: object) -> str:
     return ascii_lower_single_spaced(str(value or ""))
+
+
+def professional_role(title: str | None) -> str | None:
+    """Profession que dit l'intitulé d'un bloc : ``avocat``, ``notaire``, ``commissaire_de_justice``, ou ``None``."""
+    matches = list(_PROFESSION_RE.finditer(_fold(title)))
+    return matches[-1].lastgroup if matches else None
 
 
 def _amount(text: str | None) -> int | None:
@@ -489,11 +499,7 @@ def _parse_trailer(lines: list[str], page: LicitorPage) -> None:
         line = lines[index]
         index += 1
         if _is_lawyer_line(line):
-            role = _fold(_LAWYER_RE.search(line).group("role"))
-            current = LicitorLawyer(
-                name=line,
-                role="commissaire_de_justice" if role.startswith("commissaire") else "notaire" if role.startswith("notaire") else "avocat",
-            )
+            current = LicitorLawyer(name=line, role=professional_role(line) or "avocat")
             page.lawyers.append(current)
             continue
         if _CCV_NOTICE_RE.match(line):
@@ -560,7 +566,7 @@ def parse_licitor_page(page_text: str | None) -> LicitorPage:
     # Un commissaire de justice cité pour la visite ne commence pas le bloc des contacts : un avocat d'abord.
     lawyer_index = next(
         (index for index, line in enumerate(body)
-         if index > first_price and _is_lawyer_line(line) and _fold(_LAWYER_RE.search(line).group("role")).startswith("avocat")),
+         if index > first_price and _is_lawyer_line(line) and professional_role(line) == "avocat"),
         None,
     )
     if lawyer_index is None:

@@ -1,6 +1,6 @@
 /**
- * Structure d'un destinataire de l'agent d'information (cabinet, office notarial, service de l'État) et
- * nature de son adresse (générique ou nominative). MODULE PUR : aucun accès réseau ni base.
+ * Structure d'un destinataire de l'agent d'information (cabinet, office notarial, étude de commissaire de justice,
+ * service de l'État, organisateur de la vente) et nature de son adresse (générique ou nominative). MODULE PUR : aucun accès réseau ni base.
  *
  * Règle de préférence (décision du propriétaire du 11/11/2026) : quand un même bloc de contact de l'annonce
  * donne plusieurs adresses, l'adresse générique de la structure passe avant l'adresse nominative de la
@@ -11,7 +11,13 @@ import { isConsumerMailAddress, mailDomainOf } from "@/lib/information-agent/add
 
 export type InformationAgentAddressKind = "generic" | "nominative";
 
-const INFORMATION_AGENT_STRUCTURE_KINDS = ["law_firm", "notary_office", "state_service"] as const;
+export const INFORMATION_AGENT_STRUCTURE_KINDS = [
+  "law_firm",
+  "notary_office",
+  "judicial_officer_office",
+  "state_service",
+  "sale_organizer",
+] as const;
 
 export type InformationAgentStructureKind = (typeof INFORMATION_AGENT_STRUCTURE_KINDS)[number];
 
@@ -23,15 +29,23 @@ export function isInformationAgentStructureKind(
 }
 
 /**
- * Structure que désigne un rôle établi, SEULE table rôle vers structure. `organizer` et `source_contact`
- * n'en désignent aucune à eux seuls (`null`).
+ * Structure que désigne un rôle établi, SEULE table rôle vers structure et seule liste des rôles. `organizer` et
+ * `source_contact` n'en désignent aucune à eux seuls (`null`). `commissaire_de_justice` est le mot des clés
+ * d'identité (`identity.ts`) et du registre.
  */
 export const INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE = {
   lawyer: "law_firm",
   notary: "notary_office",
+  commissaire_de_justice: "judicial_officer_office",
   organizer: null,
   source_contact: null,
 } as const satisfies Record<string, InformationAgentStructureKind | null>;
+
+export type InformationAgentContactRole = keyof typeof INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE;
+
+export function isInformationAgentContactRole(value: string): value is InformationAgentContactRole {
+  return Object.hasOwn(INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE, value);
+}
 
 /**
  * Mots qui font une adresse générique quelle que soit la suite (`contact@`, `contact.lyon@`,

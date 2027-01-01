@@ -12,7 +12,6 @@ import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits
 import { errorCode } from "@/lib/log-error-code";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentContributionUrl } from "@/lib/information-agent-contribution";
-import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
 import {
   assertAgentFoundOriginIntact,
   assertInformationAgentSearchedAddressAllowed,
@@ -68,7 +67,10 @@ import {
   sentRecipientKind,
 } from "@/lib/information-agent/mission-identity";
 import { assertInformationAgentQuestionsAllowed } from "@/lib/information-agent/recipient-questions";
-import { informationAgentAudienceInvitesDocuments } from "@/lib/information-agent/recipient-templates";
+import {
+  informationAgentAudienceInvitesDocuments,
+  informationAgentMessageLayout,
+} from "@/lib/information-agent/recipient-templates";
 import {
   asObject,
   loadOwnedMission,
@@ -242,7 +244,7 @@ export async function approveAndSendMission({
   });
   if (subscribeError) throw subscribeError;
   const subscribedMission = await loadOwnedMission(adminId, mission.id);
-  // Aucune invitation à joindre des documents dans un message à un notaire : pas de lien de dépôt.
+  // Le lien de dépôt de pièces n'est proposé qu'à l'avocat.
   const contributionUrl = informationAgentAudienceInvitesDocuments(recipient.questionAudience)
     ? informationAgentContributionUrl(subscribedMission)
     : undefined;
@@ -324,7 +326,7 @@ export async function approveAndSendMission({
       appUrl: config.appUrl,
       contributionUrl,
       legalFooter,
-      questionFirst: questionFirstLayout(edited),
+      questionFirst: informationAgentMessageLayout(recipient.questionAudience, edited),
     });
     assertNoInformationAgentCommercialMention(`${renderedEmail.html}\n${renderedEmail.text}`, {
       appOrigin: config.appUrl,
