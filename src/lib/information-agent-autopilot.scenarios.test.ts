@@ -144,6 +144,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   aipdVersion: "AIPD-1",
   simulationStartedAt: "2026-10-01T00:00:00Z",
   pausedUntil: null,
+  technicalPauseReason: null,
   autoStoppedAt: null,
   autoStopReason: null,
   ...overrides,
@@ -260,6 +261,7 @@ function harness(overrides: Partial<AutopilotDeps> = {}, now = MONDAY_10H) {
     autoStop: async (code, _details, pauseHours) => {
       calls.autoStops.push({ code, pauseHours });
     },
+    reviewTechnicalPause: async () => "none",
     warning: async () => undefined,
     ...overrides,
   };
@@ -2812,5 +2814,88 @@ describe("échéance de l'aller-retour : avertissement d'exploitation dès 25 jo
       "sync_information_agent_autopilot_warning",
       { p_code: "roundtrip_expiry", p_active: true, p_details: { state: "expired", age_days: 31 } },
     );
+  });
+});
+
+describe("pause technique", () => {
+  const SATURDAY_NIGHT = new Date("2026-11-07T23:03:00Z");
+  const paused = (overrides: Partial<AutopilotSettings> = {}) => ({
+    loadSettings: async () =>
+      settings({
+        technicalPauseReason: "email_failed",
+        pausedUntil: "2026-11-09T08:30:00Z",
+        ...overrides,
+      }),
+  });
+
+  it("vérifiée à toute heure, sans rien préparer ni envoyer ; en réel, la sonde part", async () => {
+    const { deps, calls } = harness(
+      { ...paused(), reviewTechnicalPause: async () => "paused" },
+      SATURDAY_NIGHT,
+    );
+    expect(await runInformationAgentAutopilot(deps)).toMatchObject({
+      status: "skipped",
+      code: "paused",
+    });
+    expect(calls).toMatchObject({ probes: 1, sends: 0, prepares: 0, released: 1, autoStops: [] });
+  });
+
+  it("en simulation, aucune sonde", async () => {
+    const { deps, calls } = harness({
+      ...paused({ mode: "simulation" }),
+      reviewTechnicalPause: async () => "paused",
+    });
+    await runInformationAgentAutopilot(deps);
+    expect(calls.probes).toBe(0);
+  });
+
+  it("une plainte pendant la pause arrête le pilote avant toute reprise, même si la panne est encore comptée", async () => {
+    const order: string[] = [];
+    const { deps } = harness({
+      ...paused(),
+      loadStats: async () =>
+        stats({ autopilotTotal: 12, first100Complaints: 1, last24hFailed: 1, unverifiedOpen: 1 }),
+      autoStop: async (code) => {
+        order.push(code);
+      },
+      reviewTechnicalPause: async () => {
+        order.push("review");
+        return "none";
+      },
+    });
+    expect(await runInformationAgentAutopilot(deps)).toMatchObject({
+      status: "stopped",
+      code: "complaint",
+    });
+    expect(order).toEqual(["complaint", "review"]);
+  });
+
+  it("le passage qui reprend n'envoie rien : le suivant repasse tous les contrôles", async () => {
+    const { deps, calls } = harness({ ...paused(), reviewTechnicalPause: async () => "resumed" });
+    expect(await runInformationAgentAutopilot(deps)).toMatchObject({
+      status: "ran",
+      code: "technical_resumed",
+    });
+    expect(calls.sends).toBe(0);
+  });
+
+  it("panne trop longue : arrêté, avec sa cause", async () => {
+    const { deps } = harness({ ...paused(), reviewTechnicalPause: async () => "stopped" });
+    expect(await runInformationAgentAutopilot(deps)).toMatchObject({
+      status: "stopped",
+      code: "email_failed",
+    });
+  });
+
+  it("un passage à la demande ne lève jamais la pause", async () => {
+    const reviewTechnicalPause = vi.fn();
+    const { deps } = harness({ ...paused({ mode: "simulation" }), reviewTechnicalPause });
+    const summary = await runAutopilotPass(deps, {
+      adminId: "admin-2",
+      reason: "Essai pendant la pause",
+      finishBy: new Date(MONDAY_10H.getTime() + 60_000),
+    });
+    expect(summary).toMatchObject({ status: "skipped", code: "paused" });
+    expect(reviewTechnicalPause).not.toHaveBeenCalled();
   });
 });

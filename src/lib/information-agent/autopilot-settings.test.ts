@@ -49,6 +49,7 @@ import {
   evaluateAutopilotSilence,
   lastOnDemandAutopilotRunAt,
   loadAutopilotSettings,
+  recordAutopilotAutoStop,
   loadAutopilotStats,
   loadLastAutopilotRunAt,
   loadLastWorkingAutopilotRun,
@@ -82,6 +83,31 @@ beforeEach(() => {
   mocks.error = null;
   mocks.settingsRow = null;
   mocks.calls.length = 0;
+});
+
+describe("interruption du pilote", () => {
+  it("la base choisit entre pause et arrêt ; elle reçoit l'ouverture du prochain jour ouvré", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-06T15:00:00Z") });
+    try {
+      await recordAutopilotAutoStop("email_failed", {});
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mocks.rpc).toHaveBeenCalledWith("halt_information_agent_autopilot", {
+      p_reason: "email_failed",
+      p_details: {},
+      p_resume_at: "2026-11-09T08:30:00.000Z",
+    });
+  });
+
+  it("une pause simple garde sa durée en heures", async () => {
+    await recordAutopilotAutoStop("delayed_24h", {}, 24);
+    expect(mocks.rpc).toHaveBeenCalledWith("record_information_agent_autopilot_auto_stop", {
+      p_reason: "delayed_24h",
+      p_details: {},
+      p_pause_hours: 24,
+    });
+  });
 });
 
 describe("types de destinataires ouverts", () => {

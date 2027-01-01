@@ -71,6 +71,8 @@ export type AutopilotSettings = {
   aipdVersion: string | null;
   simulationStartedAt: string | null;
   pausedUntil: string | null;
+  /** Cause de la pause technique en cours ; elle dure jusqu'à une reprise constatée par la base, pas à `pausedUntil`. */
+  technicalPauseReason: string | null;
   autoStoppedAt: string | null;
   autoStopReason: string | null;
 };
@@ -980,6 +982,7 @@ export type AutopilotSafetyVerdict = {
 export function evaluateAutopilotSafety(stats: AutopilotStats): AutopilotSafetyVerdict {
   const warnings: string[] = [];
   let stop: string | null = null;
+  // La première cause l'emporte : les causes techniques, qui ne font qu'une pause, restent évaluées en dernier.
   const stopWith = (code: string) => {
     stop ??= code;
   };

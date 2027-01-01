@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   evaluateAutopilotSilence: vi.fn(),
   evaluateAutopilotBlockage: vi.fn(),
   evaluateAutopilotNoSend: vi.fn(),
+  evaluateAutopilotTechnicalPause: vi.fn(),
   followUpPrivacyRequests: vi.fn(),
   runApprovedErasure: vi.fn(),
   sendDueOperationalAlertDigest: vi.fn(),
@@ -36,6 +37,11 @@ vi.mock("@/lib/information-agent/autopilot-no-send", () => ({
   evaluateAutopilotNoSend: mocks.evaluateAutopilotNoSend,
 }));
 
+// Pause technique : testée dans `autopilot-technical-pause.test.ts`.
+vi.mock("@/lib/information-agent/autopilot-technical-pause", () => ({
+  evaluateAutopilotTechnicalPause: mocks.evaluateAutopilotTechnicalPause,
+}));
+
 // Suivi des demandes de droits : testé dans `privacy-request-notifications.test.ts`.
 vi.mock("@/lib/privacy-request-notifications", () => ({
   followUpPrivacyRequests: mocks.followUpPrivacyRequests,
@@ -56,6 +62,7 @@ describe("operational cron errors", () => {
     mocks.evaluateAutopilotSilence.mockResolvedValue({ state: "active", lastScheduledRunAt: null });
     mocks.evaluateAutopilotBlockage.mockResolvedValue({ blocked: false });
     mocks.evaluateAutopilotNoSend.mockResolvedValue({ active: false });
+    mocks.evaluateAutopilotTechnicalPause.mockResolvedValue({ paused: false });
     mocks.followUpPrivacyRequests.mockResolvedValue({ evaluation: { overdue: 0 } });
     mocks.runApprovedErasure.mockResolvedValue({ outcome: "none" });
     mocks.sendDueOperationalAlertDigest.mockResolvedValue({ ok: true, sent: 0 });
@@ -67,6 +74,7 @@ describe("operational cron errors", () => {
     mocks.evaluateAutopilotSilence.mockReset();
     mocks.evaluateAutopilotBlockage.mockReset();
     mocks.evaluateAutopilotNoSend.mockReset();
+    mocks.evaluateAutopilotTechnicalPause.mockReset();
     mocks.followUpPrivacyRequests.mockReset();
     mocks.runApprovedErasure.mockReset();
     mocks.sendDueOperationalAlertDigest.mockReset();
@@ -156,6 +164,7 @@ describe("operational cron errors", () => {
       pipeline: { ok: true },
       informationAgent: { ok: true },
       informationAgentAutopilot: { state: "active", lastScheduledRunAt: null },
+      informationAgentTechnicalPause: { paused: false },
       informationAgentBlockage: { blocked: false },
       informationAgentNoSend: { active: false },
       informationAgentFollowup: { ok: true },
@@ -195,6 +204,7 @@ describe("operational cron errors", () => {
     expect(mocks.evaluateAutopilotNoSend).toHaveBeenCalledWith(
       new Date("2026-10-09T10:00:00.000Z"),
     );
+    expect(mocks.evaluateAutopilotTechnicalPause).toHaveBeenCalled();
     expect(mocks.evaluateAutopilotSilence).toHaveBeenCalledWith(
       new Date("2026-10-09T10:00:00.000Z"),
     );

@@ -16,6 +16,7 @@ import {
   type AutopilotStats,
   type SharedStructureCounts,
 } from "@/lib/information-agent/autopilot-rules";
+import { nextWorkingDayOpening } from "@/lib/information-agent/paris-time";
 
 /**
  * Accès aux réglages, au journal et aux compteurs du pilote automatique (tables et RPC de la migration
@@ -47,6 +48,7 @@ export async function loadAutopilotSettings(): Promise<AutopilotSettings> {
     aipdVersion: data?.aipd_version ?? null,
     simulationStartedAt: data?.simulation_started_at ?? null,
     pausedUntil: data?.paused_until ?? null,
+    technicalPauseReason: data?.technical_pause_reason ?? null,
     autoStoppedAt: data?.auto_stopped_at ?? null,
     autoStopReason: data?.auto_stop_reason ?? null,
   };
@@ -195,17 +197,28 @@ export async function recordAutopilotEvent(
   if (error) throw error;
 }
 
-/** Arrêt automatique (mode « off », alerte critique) ou, avec `pauseHours`, pause du pilote. */
+/**
+ * Interruption du pilote. La base choisit selon la cause (`halt_information_agent_autopilot`) : arrêt complet (mode
+ * « off », alerte critique), ou pause technique jusqu'à l'ouverture du prochain jour ouvré. Avec `pauseHours`, pause
+ * simple, sans vérification à la reprise.
+ */
 export async function recordAutopilotAutoStop(
   code: string,
   details: Record<string, string | number | boolean | null>,
   pauseHours?: number,
 ): Promise<void> {
-  const { error } = await supabaseAdmin.rpc("record_information_agent_autopilot_auto_stop", {
-    p_reason: code,
-    p_details: details,
-    p_pause_hours: pauseHours,
-  });
+  const { error } =
+    pauseHours === undefined
+      ? await supabaseAdmin.rpc("halt_information_agent_autopilot", {
+          p_reason: code,
+          p_details: details,
+          p_resume_at: nextWorkingDayOpening(new Date()).toISOString(),
+        })
+      : await supabaseAdmin.rpc("record_information_agent_autopilot_auto_stop", {
+          p_reason: code,
+          p_details: details,
+          p_pause_hours: pauseHours,
+        });
   if (error) throw error;
 }
 
