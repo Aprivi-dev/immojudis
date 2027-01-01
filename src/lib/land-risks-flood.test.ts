@@ -365,18 +365,24 @@ describe("redirections refusées (TRI, GASPAR, PM1)", () => {
     expect(response.bodyUsed).toBe(true);
   });
 
-  it("le dossier du terrain, lui, ne change pas : ses appels ne portent pas l'option", async () => {
+  it("le dossier du terrain non plus ne suit aucune redirection : chaque source est en panne", async () => {
     const inits: Array<RequestInit | undefined> = [];
     const fetcher: typeof fetch = async (_input, init) => {
       inits.push(init);
-      return json(NOTHING);
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://autre.example/?latlon=0.689,47.399" },
+      });
     };
-    await fetchLandRisks(
+    const { checks } = await fetchLandRisks(
       { parcels: [], coordinates: { longitude: 0.689, latitude: 47.399 }, codeInsee: "37261" },
       { token: null, fetcher },
     );
     expect(inits.length).toBeGreaterThan(5);
-    expect(inits.every((init) => init?.redirect === undefined)).toBe(true);
+    expect(inits.every((init) => init?.redirect === "manual")).toBe(true);
+    expect(new Set(checks.map((check) => `${check.status} : ${check.message}`))).toEqual(
+      new Set(["unavailable : Redirection refusée"]),
+    );
   });
 });
 

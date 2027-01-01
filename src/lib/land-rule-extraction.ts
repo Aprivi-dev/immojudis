@@ -369,6 +369,7 @@ export async function fetchLandRules(
         source.url,
         fetcher,
         options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        options.pace,
       );
       const extracted = await extractPdfPageTexts(downloaded.bytes, {
         startPage: source.startPage,
@@ -388,7 +389,9 @@ export async function fetchLandRules(
       results.push(parsed);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erreur inconnue";
-      results.push(unavailableRulesResult(source, checkedAt, message));
+      results.push(
+        unavailableRulesResult(source, checkedAt, message, error instanceof PdfDownloadOutage),
+      );
     }
   }
 
@@ -467,20 +470,26 @@ function findDocumentFile(
   );
 }
 
+/** Panne passagère du téléchargement : le même règlement pourra être lu plus tard. */
+class PdfDownloadOutage extends Error {}
+
 async function downloadPdf(
   url: string,
   fetcher: typeof fetch,
   timeoutMs: number,
+  pace?: () => Promise<void>,
 ): Promise<DownloadedPdf> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(100, timeoutMs));
   let currentUrl = url;
   let redirectCount = 0;
-  try {
-    while (true) {
-      if (!isOfficialSourceUrl(currentUrl)) {
-        throw new Error("Téléchargement refusé : l'URL sort de l'allowlist officielle.");
-      }
+  while (true) {
+    if (!isOfficialSourceUrl(currentUrl)) {
+      throw new Error("Téléchargement refusé : l'URL sort de l'allowlist officielle.");
+    }
+    // Attendue avant le chronomètre : un appel en file n'use pas son délai.
+    await pace?.();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Math.max(100, timeoutMs));
+    try {
       const response = await fetcher(currentUrl, {
         method: "GET",
         redirect: "manual",
@@ -495,8 +504,12 @@ async function downloadPdf(
         redirectCount += 1;
         continue;
       }
-      if (!response.ok)
-        throw new Error(`Téléchargement du PDF impossible (HTTP ${response.status}).`);
+      if (!response.ok) {
+        const message = `Téléchargement du PDF impossible (HTTP ${response.status}).`;
+        throw response.status === 429 || response.status >= 500
+          ? new PdfDownloadOutage(message)
+          : new Error(message);
+      }
       const responseUrl = response.url || currentUrl;
       if (!isOfficialSourceUrl(responseUrl)) {
         throw new Error("Téléchargement refusé : l'URL finale sort de l'allowlist officielle.");
@@ -525,9 +538,18 @@ async function downloadPdf(
       }
       if (!isPdfBytes(bytes)) throw new Error("PDF refusé : signature PDF absente.");
       return { bytes, sourceUrl: responseUrl };
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new PdfDownloadOutage(`Délai dépassé après ${timeoutMs} ms.`);
+      }
+      // `fetch` et la lecture du corps lèvent un `TypeError` quand la connexion échoue.
+      if (error instanceof TypeError) {
+        throw new PdfDownloadOutage("Le serveur du règlement est indisponible.");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
     }
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -1018,6 +1040,7 @@ function unavailableRulesResult(
   source: PdfSource,
   checkedAt: string,
   message: string,
+  retriable = false,
 ): LandRulesResult {
   return {
     rules: [],
@@ -1030,6 +1053,7 @@ function unavailableRulesResult(
         sourceUrl: source.url,
         checkedAt,
         message,
+        ...(retriable ? { retriable } : {}),
       },
     ],
     warnings: [`${source.documentName} : ${message}`],

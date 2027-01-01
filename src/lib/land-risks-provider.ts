@@ -256,7 +256,9 @@ export async function fetchLandRisks(
   // workers can still burst above that limit when responses are fast, so the
   // real fetch path uses a module-shared start-time pacer. Injected fetchers
   // remain immediate so unit tests stay deterministic.
-  const pace = version === "v1" && options.fetcher === undefined ? V1_DEFAULT_PACER : undefined;
+  const pace =
+    options.pace ??
+    (version === "v1" && options.fetcher === undefined ? V1_DEFAULT_PACER : undefined);
   const runs = await runWithConcurrency(sourceSpecs, maxConcurrency, async (spec) =>
     runSource(spec, context, fetcher, options, checkedAt, token, pace),
   );
@@ -376,7 +378,6 @@ export async function fetchTriZonage(
     options.timeoutMs,
     null,
     options.userAgent ?? FLOOD_API_USER_AGENT,
-    true,
   );
   if (response.kind === "failure") return floodFailure(response);
   if (response.kind === "empty") return { kind: "ok", scenarios: [], mapDate: null };
@@ -419,7 +420,6 @@ export async function fetchCommuneTri(
     options.timeoutMs,
     null,
     options.userAgent ?? FLOOD_API_USER_AGENT,
-    true,
   );
   if (response.kind === "failure") return floodFailure(response);
   if (response.kind === "empty") return { kind: "ok", hasTri: false };
@@ -674,8 +674,6 @@ async function requestJson(
   timeoutOption: number | undefined,
   token: string | null,
   userAgent?: string,
-  /** Appels d'inondation : une redirection est un échec, jamais suivie : les coordonnées ne partent pas ailleurs. */
-  refuseRedirect = false,
 ): Promise<RequestResult> {
   const timeoutMs = boundedTimeout(timeoutOption);
   const controller = new AbortController();
@@ -687,10 +685,11 @@ async function requestJson(
     const response = await fetcher(url, {
       headers,
       signal: controller.signal,
-      // `manual` plutôt que `error` : la redirection n'est pas suivie non plus, et sa destination reste lisible.
-      ...(refuseRedirect ? { redirect: "manual" as const } : {}),
+      // Une redirection est une panne, jamais suivie : les coordonnées ne partent pas ailleurs. `manual` plutôt
+      // que `error` : sa destination reste lisible.
+      redirect: "manual",
     });
-    if (refuseRedirect && REDIRECT_STATUSES.includes(response.status)) {
+    if (REDIRECT_STATUSES.includes(response.status)) {
       await response.body?.cancel();
       return {
         kind: "failure",

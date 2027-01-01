@@ -2032,7 +2032,7 @@ grant update (personal_note) on table public.user_favorites to authenticated;
 // retrait fait échouer ce test, qui se met à jour avec la raison relue. Une empreinte plutôt qu'une copie de la
 // liste, car le détecteur de secrets prend deux noms de fichiers consécutifs pour une clé ; pour la mettre à
 // jour, recalculer le SHA-256 (hex) des entrées du script jointes par "\n" et ajuster le nombre d'entrées.
-const ALLOWED_LIST_DIGEST = "58cdd5315f27f9e064eaecabe18b5c7b09fc895805b38a5c983267b4d49437f8";
+const ALLOWED_LIST_DIGEST = "dc5a9717ab6d22158689abe8af340e72ea8d4bf129933343e08409f7a93a81da";
 
 describe("invariants de sécurité : réponses de « Ma liste pour la visite » dans le seul dossier du compte", () => {
   const source = (path) => readFileSync(join(repo, path), "utf8");
@@ -2660,7 +2660,7 @@ insert into app_private.concurrent_index_operations (operation_key) values ('zz_
       .split("]);")[0]
       .match(/"[^"]+"/g)
       .map((entry) => entry.slice(1, -1));
-    expect(allowed).toHaveLength(95);
+    expect(allowed).toHaveLength(96);
     expect(allowed).toEqual([...new Set(allowed)].sort());
     expect(createHash("sha256").update(allowed.join("\n")).digest("hex")).toBe(ALLOWED_LIST_DIGEST);
   });
@@ -2770,5 +2770,57 @@ returns jsonb language sql immutable security invoker set search_path = '' as $f
     expect(result.stderr).toContain(
       "99990101000000_grant.sql opens the functions of the unlocked risks to anon",
     );
+  });
+});
+
+describe("invariants de sécurité : dossier du terrain gardé", () => {
+  const route = "src/app/api/v1/sales/[id]/land-summary/route.ts";
+
+  it("réserve la table à son magasin, le magasin au service, et le service à ses deux routes", () => {
+    const result = runInvariants({}, [], {
+      "src/lib/rogue-land-table.ts": 'export const table = "auction_sale_land_reports";\n',
+      "src/lib/rogue-land-store.ts":
+        'export { readStoredLandReport } from "@/lib/land-report-store.server";\n',
+      "src/lib/rogue-land-service.ts":
+        'export { openLandReport } from "@/lib/sale-land-report.server";\n',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "src/lib/rogue-land-table.ts names the private table auction_sale_land_reports",
+    );
+    expect(result.stderr).toContain(
+      "src/lib/rogue-land-store.ts imports the land report store: only the land report service and its batch may",
+    );
+    expect(result.stderr).toContain(
+      "src/lib/rogue-land-service.ts imports the land report service, which checks no right",
+    );
+  });
+
+  it("refuse une route qui lit le dossier avant les droits ou la visibilité de la vente", () => {
+    const source = readFileSync(join(repo, route), "utf8");
+    for (const check of [
+      "const { door } = await assertLandReportAccess(auth, id);",
+      "await getSaleForDoor(auth, id, door);",
+    ]) {
+      expect(source).toContain(check);
+      const result = runInvariants({}, [], { [route]: source.replace(check, "") });
+      expect(result.status, check).toBe(1);
+      expect(result.stderr).toContain(
+        `${route} must check the session, the rights, then the visibility of the sale`,
+      );
+    }
+  });
+
+  it("refuse une vue ou une fonction qui lit la table", () => {
+    for (const statement of [
+      "create view public.zz_land with (security_invoker = true) as select * from public.auction_sale_land_reports;",
+      "create or replace function public.zz_land() returns bigint language sql set search_path = '' as $f$ select count(*) from public.auction_sale_land_reports $f$;",
+    ]) {
+      const result = runInvariants({ "99990101000000_land.sql": `${statement}\n` });
+      expect(result.status, statement).toBe(1);
+      expect(result.stderr).toContain(
+        "99990101000000_land.sql reads public.auction_sale_land_reports in a view or a function",
+      );
+    }
   });
 });

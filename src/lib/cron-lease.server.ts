@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
  */
 
 /** Nom des baux existants (une ligne chacun dans `cron_lease`). */
-export type CronLeaseName = "sale-pepites" | "information-agent-autopilot";
+export type CronLeaseName = "sale-pepites" | "information-agent-autopilot" | "sale-land-reports";
 
 export type CronLease = { kind: "held"; token: string } | { kind: "busy" };
 
