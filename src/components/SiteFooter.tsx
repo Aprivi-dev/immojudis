@@ -128,7 +128,8 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
               ))}
             </ul>
           </nav>
-          <span>
+          {/* Page préparée avant le 1er janvier, lue après : l'année servie reste, sans recréer toute la page. */}
+          <span suppressHydrationWarning>
             © {new Date().getFullYear()} {entityName}
           </span>
         </div>

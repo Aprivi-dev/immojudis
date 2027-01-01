@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { SiteFooter, showsSiteFooter } from "./SiteFooter";
 import { SiteFooterFrieze } from "./SiteFooterFrieze";
@@ -35,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 /** Le pied de page tel que le layout le compose : « Ventes par type » et la frise rendus à part. */
@@ -251,4 +253,20 @@ it("stays out of the admin console", () => {
   pathname.current = "/admin/quality";
   const { container } = renderFooter();
   expect(container.querySelector("footer")).toBeNull();
+});
+
+it("garde la page préparée avant le 1er janvier et lue après", () => {
+  const footer = <SiteFooter saleTypes={<SiteFooterSaleTypes />} frieze={<SiteFooterFrieze />} />;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T12:00:00Z") });
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(footer);
+  const served = container.querySelector("footer");
+
+  vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+  const onRecoverableError = vi.fn();
+  render(footer, { container, hydrate: true, onRecoverableError });
+
+  expect(onRecoverableError).not.toHaveBeenCalled();
+  expect(container.querySelector("footer")).toBe(served);
+  expect(served?.textContent).toContain("© 2026");
 });
