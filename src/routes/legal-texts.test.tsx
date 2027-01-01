@@ -680,7 +680,7 @@ describe("politique de confidentialité", () => {
   it("annonce les demandes aux greffes, une fois par vente, avec le plafond quotidien de la configuration", () => {
     const text = pageText(<PrivacyPage courtRegistryDailyCap={2} />);
     expect(text).toContain(
-      "Lorsqu’une vente judiciaire n’indique aucune adresse d’avocat, Immojudis peut, après validation manuelle de chaque message, écrire à l’adresse de contact du greffe du tribunal concerné",
+      "Lorsqu’une vente judiciaire n’indique aucune adresse d’avocat, Immojudis peut écrire à l’adresse de contact du greffe du tribunal concerné, tirée de son référentiel des tribunaux, après validation par un membre de l’équipe ou, si aucun professionnel n’est connu pour la vente, par l’envoi automatique décrit plus haut, pour demander",
     );
     // Même demande que `COURT_REGISTRY_QUESTION` (lot C du 14/11) : aucune pièce n'est demandée.
     expect(text).toContain(
@@ -688,7 +688,7 @@ describe("politique de confidentialité", () => {
     );
     expect(text).not.toContain("pièces publiques communicables");
     expect(text).toContain(
-      "Nous envoyons au plus un message par vente et, par tribunal, au plus 2 messages par jour, sans relance.",
+      "Nous envoyons au plus un message par vente et, par tribunal, au plus 2 messages par jour, sans relance. Un message automatique n’est envoyé que si aucun message n’est parti vers ce tribunal dans les 7 jours précédents.",
     );
     expect(pageText(<PrivacyPage courtRegistryDailyCap={1} />)).toContain(
       "au plus 1 message par jour",
@@ -1109,7 +1109,7 @@ describe("politique de confidentialité", () => {
   it("aligne la base légale de l'enquête dossier sur le registre et ne parle plus de prospection", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement à un professionnel ou à un service dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
+      "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement à un professionnel ou à un service qui intervient dans la vente (voir plus bas). Certaines informations d’une réponse par email du professionnel qui suit la vente (avocat poursuivant, notaire, service de l’État, commissaire de justice ou organisateur), pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     );
     // 2026-11-23.1 : l'envoi automatique aux avocats poursuivants est annoncé ; la promesse de
     // modifier la page avant tout envoi automatique est tenue, elle est donc retirée.
@@ -1132,23 +1132,33 @@ describe("politique de confidentialité", () => {
       "Professionnels contactés par Immojudis (avocats, notaires, services de l’État, commissaires de justice, gestionnaires, organisateurs de ventes)",
     );
     expect(text).toContain(
-      "Immojudis peut écrire à l’avocat, au notaire, au service de l’État, au commissaire de justice, au gestionnaire ou à l’organisateur que l’annonce désigne. Nous utilisons son nom, sa fonction et son adresse professionnelle, relevés dans l’annonce publique de la vente, dans un annuaire professionnel officiel (annuaire des avocats du CNB, annuaires de certains barreaux, annuaire des commissaires de justice) ou sur le site de son cabinet ou de son étude. La source et la date de relevé sont indiquées dans chaque demande.",
+      "Immojudis peut écrire à l’avocat, au notaire, au service de l’État, au commissaire de justice, au gestionnaire ou à l’organisateur que l’annonce désigne. Nous utilisons son nom, sa fonction et son adresse professionnelle, relevés dans l’annonce publique de la vente, dans une autre annonce publique du même professionnel, dans un annuaire professionnel officiel (annuaire des avocats du CNB, annuaires de certains barreaux, annuaire des commissaires de justice) ou sur le site de son cabinet ou de son étude. Le nom d’un avocat peut aussi nous être donné par le greffe du tribunal ou par un professionnel qui nous répond. La source et la date de relevé sont indiquées dans chaque demande. Nous écrivons d’abord à l’adresse du cabinet, de l’étude ou du service. Si l’annonce n’en donne aucune, nous pouvons écrire à la personne qu’elle nomme pour suivre la vente, par exemple le négociateur de l’étude ou le responsable de la vente chez l’opérateur : son nom et son adresse professionnelle sont alors conservés en interne et jamais publiés.",
     );
     expect(text).not.toContain("annuaire des notaires");
     expect(text).toContain("Base juridique : intérêt légitime à publier des informations exactes");
     expect(text).toContain("Les messages ne contiennent aucune offre commerciale.");
     expect(text).toContain(
-      "Les adresses professionnelles figurant dans les annonces publiées sur Licitor, dont l’adresse e-mail est masquée par le site, sont relevées automatiquement lors de la collecte de l’annonce, avec l’accord écrit de Licitor ; elles sont conservées en interne et jamais publiées. Elles peuvent recevoir nos demandes d’information, y compris les envois automatiques décrits ci-dessous, dans les mêmes conditions que les autres adresses d’avocats poursuivants : seule l’adresse de l’avocat de la vente est utilisée ; chaque demande donne l’information prévue par l’article 14 du RGPD (source et date de relevé de l’adresse) ; l’opposition décrite ci-dessous s’applique ; l’envoi automatique n’envoie qu’une demande au plus par période de 30 jours, sans relance.",
+      "Les adresses professionnelles figurant dans les annonces publiées sur Licitor et sur Avoventes, dont l’adresse e-mail est masquée par le site, sont relevées automatiquement lors de la collecte de l’annonce, avec l’accord écrit de chacun de ces sites ; elles sont conservées en interne et jamais publiées. Elles peuvent recevoir nos demandes d’information, y compris les envois automatiques décrits ci-dessous, dans les mêmes conditions que les autres adresses professionnelles : seule est utilisée l’adresse d’un professionnel que l’annonce désigne pour la vente (avocat, notaire, commissaire de justice, service ou organisateur) ; chaque demande donne l’information prévue par l’article 14 du RGPD (source et date de relevé de l’adresse) ; l’opposition décrite ci-dessous s’applique ; l’envoi automatique n’envoie qu’une demande au plus par période de 30 jours, sans relance.",
     );
     // 2026-11-23.2 : décision du propriétaire du 23/11/2026, accord écrit de Licitor.
     expect(text).not.toContain("jamais à un envoi automatique");
     expect(text).toContain(
-      "Une adresse relevée à la collecte de l’annonce et non utilisée pour un envoi est conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours).",
+      "Une adresse relevée à la collecte de l’annonce et non utilisée pour un envoi est conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours). Même si nous ne vous avons jamais écrit, vous pouvez demander si nous avons votre adresse, la faire effacer ou vous opposer, en écrivant à contact@immojudis.example.",
     );
     expect(text).toContain(
       "Les données d’un échange sont conservées 12 mois si vous ne répondez pas, 24 mois après le dernier échange si vous répondez.",
     );
     expect(text).not.toContain("conservées un mois au plus si aucun message n’est envoyé");
+    // Recherche d'adresse : mêmes méthodes et mêmes bornes que `address-search.ts`.
+    expect(text).toContain(
+      "Recherche d’une adresse manquante. Si l’annonce ne donne aucune adresse utilisable, un outil d’Immojudis peut chercher celle de l’avocat poursuivant à deux endroits seulement : une autre annonce publique de moins de six mois, qui porte le même nom et le même numéro de téléphone, ou le site du cabinet, si l’annonce le cite. Il lit alors quelques pages publiques de ce site, en respectant ses règles d’accès automatisé (fichier robots.txt). L’adresse trouvée est conservée en interne, jamais publiée, et supprimée dans les mêmes délais que les autres adresses relevées ; chaque demande indique où elle a été trouvée. Aucune recherche n’est faite si une opposition est enregistrée au nom de l’avocat, et nous n’écrivons jamais à une adresse couverte par une opposition.",
+    );
+    expect(text).toContain(
+      "Si une autre personne répond à votre place (un collègue, un collaborateur, un agent du greffe), nous conservons son nom, sa fonction, ses coordonnées et son message, tels qu’elle nous les donne, pour la même raison et pendant la même durée. Son message est lu par le même modèle d’IA. Son nom n’est jamais affiché. Pour s’opposer ou exercer ses droits, elle peut écrire à contact@immojudis.example.",
+    );
+    expect(text).toContain(
+      "demander l’accès, la rectification, l’effacement ou la limitation du traitement, et saisir la CNIL",
+    );
     expect(text).toContain(
       "Vous pouvez vous opposer à tout moment, sans motif, par le lien « Ne plus être contacté » de chaque message ou à contact@immojudis.example. Votre opposition est enregistrée et vaut pour tous nos canaux.",
     );
@@ -1163,9 +1173,8 @@ describe("politique de confidentialité", () => {
 
   it("décrit l'opposition par adresse, identité et structure rattachée avec certitude, et l'exclusion de 24 mois", () => {
     const text = pageText(<PrivacyPage />);
-    // 2026-11-23.2 : l'existence de l'accord écrit de Licitor est affirmée (décision du propriétaire
-    // du 23/11/2026), pas son contenu. La relecture du 14/11 l'excluait tant qu'il n'était pas écrit.
-    expect(text).toContain("avec l’accord écrit de Licitor");
+    // L'existence des accords écrits est affirmée, pas leur contenu.
+    expect(text).toContain("avec l’accord écrit de chacun de ces sites");
     expect(text).not.toContain("accord de Licitor");
     expect(text).toContain(
       "Elle vaut pour votre adresse et pour votre identité professionnelle : nous ne vous écrirons pas non plus à une autre adresse.",
@@ -1202,7 +1211,7 @@ describe("politique de confidentialité", () => {
     );
     expect(text).not.toMatch(/masqu\w+ (?:les|des) noms/);
     expect(text).toContain(
-      "Pour une information venue de l’avocat poursuivant, la fiche indique cette qualité et la date de son message, et rappelle de la vérifier dans le cahier des conditions de vente : comme la fiche nomme par ailleurs l’organisateur de la vente, l’avocat reste identifiable.",
+      "Pour une information venue du professionnel qui suit la vente (avocat poursuivant, notaire, service de l’État, commissaire de justice ou organisateur), la fiche peut indiquer la qualité du professionnel ou de la structure contactés et la date du message, et rappelle de la vérifier dans le cahier des conditions de vente ou le cahier des charges : comme la fiche nomme par ailleurs l’organisateur de la vente, ce professionnel peut rester identifiable.",
     );
     expect(text).toContain(
       "Vous pouvez à tout moment, sans motif, demander le retrait de ce que vous nous avez transmis, en répondant à notre message ou en écrivant à contact@immojudis.example : nous le retirons alors de la fiche, au plus tard un mois après réception de votre demande.",
@@ -1428,9 +1437,9 @@ describe("politique de confidentialité", () => {
       item.textContent?.includes("Personnes citées dans une annonce ou visibles sur une photo"),
     );
     const sectionText = (section?.textContent ?? "").replace(/\s+/g, " ");
-    // Texte validé par le propriétaire le 29/11/2026, repris mot pour mot, avec l'adresse de contact de la politique.
+    // Mêmes états que `occupancyLabel`.
     expect(sectionText).toContain(
-      "Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut indiquer s’il est libre, occupé ou loué, comme l’avis de vente prévu par la loi. Elle ne dit jamais qui l’occupe ni à quel titre. Cette information peut être reprise automatiquement de la réponse de l’avocat poursuivant ou d’une pièce qu’il nous a transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à contact@immojudis.example ; un membre de l’équipe réexamine la demande.",
+      "Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut indiquer s’il est libre, occupé ou loué et, si l’annonce le dit, s’il est occupé par son propriétaire ou sans droit ni titre. Elle ne donne pas le nom de l’occupant : si vous en lisez un, écrivez-nous, nous le retirons. Cette information peut être reprise automatiquement de la réponse du professionnel qui suit la vente ou d’une pièce qu’il nous a transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à contact@immojudis.example ; un membre de l’équipe réexamine la demande.",
     );
   });
 
@@ -1443,14 +1452,14 @@ describe("politique de confidentialité", () => {
     );
   });
 
-  it("décrit l'envoi automatique : types de destinataires, adresse masquée sur Licitor pour l'avocat seul, jamais un greffe (2027-01-02.1)", () => {
+  it("décrit l'envoi automatique : destinataires, origines de l'adresse, messageries grand public, greffes (2027-01-02.1)", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      `Envoi automatique. Depuis le ${PRIVACY_AUTOPILOT_EFFECTIVE_DATE}, une partie de nos demandes est envoyée automatiquement par un outil d’Immojudis, sans relecture humaine avant l’envoi. D’abord réservé à l’avocat poursuivant, cet envoi peut aussi, depuis le ${PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE}, être adressé au notaire, au service de l’État, au commissaire de justice, au gestionnaire ou à l’organisateur de la vente. Il est ouvert progressivement, par type de destinataire, et seulement si l’adresse professionnelle figure dans l’annonce publique de la vente, y compris, pour l’avocat, une adresse masquée sur Licitor (voir plus haut). Ne reçoivent jamais de message automatique : un greffe, un contact dont le rôle n’est pas établi, une adresse de messagerie grand public, une adresse retrouvée par une recherche ou saisie par l’équipe.`,
+      `Envoi automatique. Depuis le ${PRIVACY_AUTOPILOT_EFFECTIVE_DATE}, une partie de nos demandes est envoyée automatiquement par un outil d’Immojudis, sans relecture humaine avant l’envoi. D’abord réservé à l’avocat poursuivant, cet envoi peut aussi, depuis le ${PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE}, être adressé au notaire, au service de l’État, au commissaire de justice, au gestionnaire ou à l’organisateur de la vente et, lorsqu’aucun professionnel n’est connu pour une vente judiciaire, au greffe du tribunal. Si l’annonce ne donne aucune autre adresse, il peut aussi être adressé à la personne qu’elle nomme pour suivre la vente, par exemple un négociateur. Il est ouvert progressivement, par type de destinataire. L’adresse utilisée figure dans l’annonce publique de la vente, y compris une adresse masquée sur Licitor ou Avoventes, ou vient de la recherche d’une adresse manquante (voir plus haut) ou, pour un greffe, de notre référentiel des tribunaux. Une adresse de messagerie grand public (par exemple Gmail, Orange ou Free) n’est utilisée que si la rubrique de contact de l’annonce donne le nom et la profession d’un avocat, d’un notaire ou d’un commissaire de justice. Ne reçoivent jamais de message automatique : un contact dont le rôle n’est pas établi et une adresse saisie par l’équipe.`,
     );
     expect(text).not.toContain("ni une adresse masquée sur Licitor");
     expect(text).toContain(
-      "L’outil n’envoie une demande que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une demande par période de 30 jours, sans relance. Il n’envoie plus de demande pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans réponse.",
+      "Sauf pour un greffe, l’outil n’envoie une demande que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une demande par période de 30 jours. Un greffe reçoit au plus un message automatique par période de 7 jours. Il n’y a jamais de relance. Il n’envoie plus de demande pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans réponse.",
     );
     expect(text).toContain(
       "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif.",
@@ -1481,23 +1490,23 @@ describe("politique de confidentialité", () => {
     // 2026-11-29.1 (décision du propriétaire du 29/11/2026) : liste fermée complète, mise à prix et occupation
     // comprises ; case vide et absence de contradiction ; la pièce n'est jamais diffusée.
     expect(text).toContain(
-      "Seule est prise en compte une réponse par email de l’avocat poursuivant à qui nous avons écrit, envoyée depuis l’adresse contactée et dont l’authenticité est vérifiée automatiquement (contrôles DKIM et DMARC). Seules les informations d’une liste fermée peuvent être publiées ainsi : la surface, la surface du terrain, le nombre de pièces, la mise à prix et l’occupation du bien. Une information n’est publiée ainsi que si la fiche ne la donne pas encore et si rien ne la contredit. La valeur publiée est celle qui est écrite dans votre message ou dans la pièce, sans modification par l’IA. La pièce elle-même n’est jamais diffusée, et les données personnelles qu’elle contient ne sont ni publiées ni affichées (voir plus haut).",
+      "Seule est prise en compte une réponse par email du professionnel à qui nous avons écrit (avocat poursuivant, notaire, service de l’État, commissaire de justice ou organisateur de la vente), envoyée depuis l’adresse contactée, ou depuis une autre adresse du même nom de domaine si ce domaine est propre à sa structure, et dont l’authenticité est vérifiée automatiquement (contrôles DKIM et DMARC). Seules les informations d’une liste fermée peuvent être publiées ainsi : la surface, la surface du terrain, le nombre de pièces, la mise à prix, l’occupation du bien et les dates de visite (date et heure précises, à venir et avant la vente). Une information n’est publiée ainsi que si la fiche ne la donne pas encore et si rien ne la contredit ; une date de visite peut s’ajouter à celles de la fiche, si elle est écrite dans le corps du message. Parmi les pièces jointes, seuls un cahier des conditions de vente ou des conditions de vente peuvent servir à une publication automatique. La valeur publiée est celle qui est écrite dans votre message ou dans la pièce, sans modification par l’IA ; une date de visite est réécrite sous une forme fixe, avec un rappel de la confirmer auprès du contact. La pièce elle-même n’est jamais diffusée, et les données personnelles qu’elle contient ne sont ni publiées ni affichées (voir plus haut).",
     );
     expect(text).not.toContain("Les pièces jointes, les photos, les dépôts");
     expect(text).toContain(
-      "Les photos, les dépôts dans l’espace privé du dossier et les réponses des autres professionnels ne sont jamais publiés automatiquement : ils restent relus par l’équipe.",
+      "Les photos, les dépôts dans l’espace privé du dossier et les réponses d’un greffe, d’un contact dont le rôle n’est pas établi, d’une adresse saisie par l’équipe ou d’un expéditeur d’une autre structure ne sont jamais publiés automatiquement : ils restent relus par l’équipe.",
     );
     expect(text).toContain(
-      "L’information publiée s’affiche comme les autres informations transmises : sans votre nom, avec la qualité d’avocat poursuivant et la date de votre message et, pour une information tirée d’une pièce jointe, le type de pièce et la page d’où elle vient (voir plus haut).",
+      "L’information publiée s’affiche comme les autres informations transmises : sans votre nom, avec votre qualité (par exemple avocat poursuivant ou notaire) et la date de votre message et, pour une information tirée d’une pièce jointe, le type de pièce et la page d’où elle vient (voir plus haut).",
     );
     expect(text).toContain(
-      "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines informations transmises par l’avocat poursuivant, y compris dans une pièce jointe, peuvent être publiées sans vérification préalable par un membre de l’équipe (voir ci-dessous).",
+      "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines informations transmises par le professionnel qui suit la vente, y compris dans une pièce jointe, peuvent être publiées sans vérification préalable par un membre de l’équipe (voir ci-dessous).",
     );
     expect(text).toContain(
       "Un membre de l’équipe peut retirer à tout moment une information publiée, et la publication automatique peut être arrêtée immédiatement.",
     );
     expect(text).toContain(
-      "Cela vaut aussi pour les réponses aux messages envoyés avant la version 2026-11-27.1 de cette page, qui annonçaient une relecture par l’équipe avant toute mise à jour de la fiche.",
+      "La réponse à un message qui annonçait une relecture par l’équipe reste relue.",
     );
     expect(text).toContain(
       "Vous pouvez à tout moment, sans motif, en demander le retrait ou la correction, en répondant à notre message ou en écrivant à contact@immojudis.example : nous la retirons au plus tard un mois après réception de votre demande.",
@@ -1515,7 +1524,7 @@ describe("politique de confidentialité", () => {
       "Tout envoi à un professionnel est validé par un membre de l’équipe",
     );
     expect(text).toContain(
-      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques décrits dans la section « Professionnels contactés par Immojudis » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
+      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques décrits dans la section « Professionnels contactés par Immojudis » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email du professionnel qui suit la vente, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
     );
   });
 
