@@ -1,4 +1,4 @@
-import { stripSql } from "./check-security-invariants-fact-registry.mjs";
+import { stripSql } from "./check-security-invariants-sql.mjs";
 
 // Ouvertures d'une vue du schéma public, dans toute migration qui suit `SINCE` :
 //  1. une vue dit `security_invoker = true`, sauf les vues definer ci-dessous, qui disent `security_invoker = false,

@@ -4,9 +4,8 @@ import {
   checkFactRegistryInvariants,
   factRegistryInvariantNames,
   functionDefinitions,
-  maskSqlStrings,
-  stripSqlComments,
 } from "./check-security-invariants-fact-registry.mjs";
+import { maskSqlStrings, stripSqlComments } from "./check-security-invariants-sql.mjs";
 import { viewOpeningFailures } from "./check-security-invariants-views.mjs";
 
 // Lectures partagées des arborescences de code (src/, pipeline) : chacune n'est parcourue qu'une fois et ses
