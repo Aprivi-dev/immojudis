@@ -93,7 +93,8 @@ compte que lorsque le contrôle a été relancé.
   `services/data-pipeline/src/court_competence.py`.
 - Données de référence : `services/data-pipeline/src/reference_data/` (`communes.py`,
   `download.py`, `storage.py`), workflow `.github/workflows/reference-data-import.yml`.
-- Côté site : `src/lib/geo.ts`, `src/lib/commune-names.ts`, `src/lib/department-code.ts`,
+- Côté site : `src/lib/geocoding.ts` (Mapbox puis géocodeur public), `src/lib/geo.ts`,
+  `src/lib/commune-names.ts`, `src/lib/department-code.ts`,
   `src/lib/sale-location.server.ts`, `src/lib/geographic-boundary.ts`,
   `src/lib/search/french-geo-search.ts`.
 - Contrôle et affichage : `services/data-pipeline/src/quality.py`,

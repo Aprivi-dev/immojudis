@@ -45,8 +45,8 @@ bloquer le site.
 - Données corrigées hors migrations : `supabase/repairs/` et son `README.md`.
 - Accès côté application : `src/lib/queries.ts`, `src/lib/supabase-select.ts`,
   `src/lib/rpc-args.ts`, `src/lib/paged-read.ts`, `src/integrations/supabase/`.
-- Accès côté pipeline : `services/data-pipeline/src/` (files `queue_job_state.py`,
-  `queued_runner.py`, imports DVF).
+- Accès côté pipeline : `services/data-pipeline/src/` (files `queued_runner.py`,
+  `storage/supabase_client.py`, imports DVF).
 - Antécédents : `docs/audits/2026-10-10-admin-requetes-lourdes.md`,
   `docs/runbooks/supabase-security-advisors.md`, `docs/data-dictionary.md`.
 

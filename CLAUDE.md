@@ -19,8 +19,9 @@ personnelles (noms, emails, pages sources capturées), ou de la stratégie (prix
 ## Offres : lire le code, pas sa mémoire
 
 Avant de citer un prix, un quota ou un droit, lire `src/lib/analysis-offer.ts`, `src/lib/plans.ts` et
-`src/lib/sale-auto-unlock.ts`. Piège : du code d'essai gratuit de 7 jours existe encore, mais l'essai est
-fermé pour tous les comptes depuis le 15/11/2026.
+`src/lib/sale-auto-unlock.ts`. Piège : l'essai gratuit de 7 jours à l'inscription est fermé pour tous les comptes
+depuis le 15/11/2026 ; le code qui en reste sert aux prolongations accordées par l'administrateur et aux textes
+d'un essai rouvert.
 
 ## Travailler avec le propriétaire
 

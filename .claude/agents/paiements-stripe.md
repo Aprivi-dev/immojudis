@@ -67,7 +67,7 @@ paiements sont ouverts en production : ton rôle est de veiller sur eux.
 - **Garde d'ouverture** : impossibilité de souscrire tant que le prix Stripe ou
   l'identité légale manquent ; page `/offres` sans prix affiché tant que l'offre n'est
   pas achetable.
-- **Un essai par carte**, réservation du client Stripe, portail de gestion et annulation,
+- **Abonnement sans période d'essai**, réservation du client Stripe, portail de gestion et annulation,
   e-mails de facturation (Resend).
 
 ## Où regarder

@@ -52,7 +52,7 @@ sur-architecture. Toute décision a un prix : tu le nommes.
   directement la base sans passer par une fonction de service.
 - **Contrats** : routes `/api/v1` internes au site et leurs clients (`src/lib/client-api/`), RPC Supabase, format
   des artefacts de modèles, données échangées entre pipeline et application.
-- **Qualités** : fiabilité (que se passe-t-il quand Replicate, l'IGN, DVF ou Supabase
+- **Qualités** : fiabilité (que se passe-t-il quand Anthropic, l'IGN, DVF ou Supabase
   tombe ?), observabilité, coût d'exploitation, sécurité (droits, secrets), performance
   perçue.
 - **Choix de motif**, seulement s'il répond à un problème constaté :

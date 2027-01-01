@@ -134,7 +134,7 @@ code est un constat. Puis vérifie :
   (`redact_personal_data.py`, `src/lib/document-reading-redaction.ts`).
 - **Fuites** : donnée personnelle dans un journal, le suivi d'erreurs
   (`src/lib/error-reporting.ts`), un événement de mesure ou un champ libre ; champ
-  collecté sans usage (minimisation) ; flux vers un tiers (Replicate, Resend, Vercel
+  collecté sans usage (minimisation) ; flux vers un tiers (Anthropic, Resend, Vercel
   Analytics, Mapbox, géocodage) absent du registre. Pseudonymiser n'est pas anonymiser.
 - **Opposition appliquée au point d'écriture** : `src/lib/audience-opt-out.ts`,
   `src/lib/product-events.ts`, `src/lib/email-unsubscribe-token.ts`,
