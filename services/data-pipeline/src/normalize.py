@@ -14,6 +14,7 @@ from src.department_inference import department_from_geocode_evidence
 from src.department_names import department_from_name, department_slug
 from src.french_dates import MONTH_NUMBERS, civil_time_to_utc
 from src.hearing_timezone import PARIS_TIMEZONE, hearing_timezone
+from src.internal_contact_readings import internal_contact_readings
 from src.land_parcels import read_parcel_land_surface
 from src.listing_location import recover_listing_address, reject_monetary_address
 from src.lot_scope import fact_view as _fact_view
@@ -1279,15 +1280,13 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
         ),
         observations=raw_sale.get("observations") if isinstance(raw_sale.get("observations"), list) else [],
         internal_contacts=normalize_internal_contacts(raw_sale.get(INTERNAL_CONTACTS_KEY), source_url),
+        internal_contact_readings=internal_contact_readings(raw_sale, source_url),
     )
 
 
 
 def normalize_internal_contacts(value: object | None, source_url: str) -> list[dict[str, str]]:
-    """Adresses internes d'une vente brute : e-mail, nom et rôle, avec la page où elles ont été relevées.
-
-    Aucune adresse n'est conservée sans e-mail en minuscules ; les doublons sont écartés.
-    """
+    """Adresses internes d'une vente brute : e-mail en minuscules, nom, rôle et page du relevé, sans doublon."""
     contacts: list[dict[str, str]] = []
     if not isinstance(value, list):
         return contacts

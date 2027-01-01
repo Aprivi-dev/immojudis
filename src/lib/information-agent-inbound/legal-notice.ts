@@ -14,7 +14,8 @@ import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-b
 
 const u = unicodeWordBoundaries;
 
-const CLOSING_LINE_RE =
+/** Ligne qui ouvre la fin du message : formule de politesse ou « -- ». */
+export const CLOSING_LINE_RE =
   /^[ \t>]*(?:--[ \t]*$|(?:(?:bien|tr[èe]s|sinc[èe]rement|votre\s+bien)\s+)?(?:cordialement|cdlt|confraternellement|d[ée]vou[ée]e?s?|respectueusement|sinc[èe]rement)(?![\p{L}\p{N}])|bien\s+[àa]\s+vous(?![\p{L}\p{N}])|sentiments\s+d[ée]vou[ée]s|(?:sinc[èe]res\s+|meilleures\s+)?salutations(?![\p{L}\p{N}])|(?:(?:je\s+vous\s+prie|nous\s+vous\s+prions)\s+(?:de\s+|d['’])|veuillez\s+)(?:agr[ée]er|croire|recevoir)(?=[^.!?]{0,120}(?:salutations|sentiments|consid[ée]ration|d[ée]vouement)))/imu;
 
 const MESSAGE = String.raw`(?:message|courriel|courrier\s+[ée]lectronique|e-?mail|mail|envoi|transmission)`;

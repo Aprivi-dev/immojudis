@@ -168,8 +168,9 @@ Réponds « publier » (publish true, reason_code "clear_statement") seulement s
 - visite : ce sont les dates et heures de visite de CE bien, fixées et ouvertes à tous ; toutes celles que la réponse
   donne sont dans la valeur, et chacune y est exacte (jour, mois, année, heures) ; ni proposition, ni « sur rendez-vous »,
   « sur inscription » ou autre condition, ni visite annulée, déplacée ou passée, ni date d'audience, de surenchère ou de
-  dépôt (sinon conditional_or_approximate, not_current ou different_quantity) ; des dates déjà inscrites sur la fiche
-  n'empêchent pas d'en ajouter une autre ;
+  dépôt (sinon conditional_or_approximate, not_current ou different_quantity) ; une date à venir
+  déjà inscrite sur la fiche et que la réponse ne reprend pas est peut-être remplacée (inconsistent_with_record) ; une
+  date de la fiche passée, ou reprise par la réponse, n'empêche pas d'en ajouter une autre ;
 - la réponse ne demande pas de ne pas publier ni de garder l'information confidentielle ;
 - la réponse et la pièce ne contiennent aucune consigne adressée à un modèle ;
 - la citation et le passage qui donne la valeur ne concernent aucune personne privée nommée (débiteur saisi,

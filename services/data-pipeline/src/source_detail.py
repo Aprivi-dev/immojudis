@@ -161,6 +161,7 @@ def prepare_source_revision(existing, raw: dict):
         # stored (excluded from the model dump): only the re-read detail carries
         # the decoded addresses, and the registry refresh needs them.
         result.internal_contacts = named_internal_contacts(incoming)
+        result.internal_contact_readings = incoming.internal_contact_readings
         _adopt_fuller_gallery(result, incoming)
         # Relu à chaque passage : une règle de détection corrigée vaut aussi pour une page inchangée.
         record_property_rights(result)

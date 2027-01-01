@@ -122,6 +122,17 @@ def test_the_address_only_goes_to_the_registry(source: str, url: str, email: str
     assert row["provenance"][0]["field"] == "contact"
 
 
+def test_a_notarial_page_read_without_an_address_says_so() -> None:
+    card = {"source_name": "notaires", "source_url": VNI_URL, "source_blocks": {}}
+    assert normalize_sale(dict(card)).internal_contact_readings == []
+
+    notaires._merge_detail(card, _notarial({"nom": "Office notarial du Port", "mail": "contact@office-fictif.test"}))
+
+    assert normalize_sale(card).internal_contact_readings == [
+        {"source_name": "notaires", "source_url": VNI_URL, "emails": []}
+    ]
+
+
 def test_the_source_audit_report_never_holds_the_address(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     class Client:
         def __init__(self, **_kwargs: Any) -> None: ...

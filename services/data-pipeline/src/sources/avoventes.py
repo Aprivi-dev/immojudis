@@ -365,7 +365,7 @@ def _enrich_sale_from_detail(
             sale[key] = list(dict.fromkeys([*existing_flags, *details[key]]))
         elif details.get(key) and (key == "description" or not sale.get(key) or _is_coarser_address(key, sale.get(key))):
             sale[key] = details[key]
-    if details.get(INTERNAL_CONTACTS_KEY):
+    if details.get(INTERNAL_CONTACTS_KEY) is not None:
         # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne.
         sale[INTERNAL_CONTACTS_KEY] = details[INTERNAL_CONTACTS_KEY]
     if structured:

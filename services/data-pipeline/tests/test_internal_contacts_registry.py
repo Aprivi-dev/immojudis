@@ -10,7 +10,9 @@ from typing import Any
 
 import pytest
 
-from src.models import AuctionSale
+from src.dedupe import _merge_into
+from src.models import INTERNAL_CONTACTS_KEY, AuctionSale
+from src.normalize import normalize_sale
 from src.storage import internal_contacts as registry
 from src.storage import supabase_client
 
@@ -182,7 +184,12 @@ def test_the_first_observation_date_is_never_rewritten() -> None:
     update = insert[insert.index("do update") :]
 
     assert "created_at" not in insert
-    assert set(re.findall(r"(\w+) = excluded", update)) == {"observed_at", "source_name", "source_url", "last_seen_at"}
+    assert set(re.findall(r"(\w+) = excluded", update)) == {
+        "observed_at",
+        "source_name",
+        "source_url",
+        "last_seen_at",
+    }
 
 
 @pytest.mark.parametrize(
@@ -222,3 +229,38 @@ def test_an_upcoming_sale_keeps_its_address_refreshed(overrides: dict[str, Any])
         setattr(sale, key, value)
 
     assert registry.registers_internal_contacts(sale) is True
+
+
+# --- Adresses que leur page ne donne plus ------------------------------------------------------------------------------
+
+
+def _read(*emails: str) -> AuctionSale:
+    contacts = [{"email": email, "name": "", "role": "lawyer"} for email in emails]
+    sale = normalize_sale({"source_name": "licitor", "source_url": URL, INTERNAL_CONTACTS_KEY: contacts})
+    sale.sale_date = datetime.now(UTC) + timedelta(days=30)
+    return sale
+
+
+def test_one_grouped_statement_sets_aside_the_unconfirmed_addresses() -> None:
+    connection = _Connection()
+    registry.write_internal_contacts_connection(connection, [_read(), _read()], NOW)
+    statements = [text for text, _ in connection.statements]
+    assert len(statements) == 2 and "superseded" in statements[1]  # relecture des ids, puis le retrait
+
+    connection = _Connection()
+    registry.write_internal_contacts_connection(connection, [_sale(EMAIL)], NOW)
+    assert all("jsonb_to_recordset" not in text for text, _ in connection.statements)
+
+
+def test_every_address_of_a_page_read_twice_is_confirmed_even_without_a_name() -> None:
+    merged = _merge_into(_read(EMAIL), _read("Autre@exemple.test"), "source_url")
+    [row] = registry.reading_rows([merged], {URL: SALE_ID})
+    assert row["emails"] == ["autre@exemple.test", EMAIL]
+    assert row["channel"] == registry.OBSERVATION_CHANNEL
+
+
+def test_a_reading_is_never_serialized() -> None:
+    sale = _read(EMAIL)
+    assert sale.internal_contact_readings
+    assert "internal_contact_readings" not in {**sale.to_storage_dict(exclude_none=False), **sale.model_dump()}
+    assert EMAIL not in repr(sale) and EMAIL not in str(sale.raw_payload)

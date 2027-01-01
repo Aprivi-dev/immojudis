@@ -1415,7 +1415,7 @@ describe("passe du moteur : dates de visite", () => {
     Object.assign(sale, {
       property_type: null,
       sale_date: "2026-12-10T13:00:00Z",
-      visit_dates: ["Mardi 1 décembre 2026 à 9h"],
+      visit_dates: ["Mardi 10 novembre 2026 à 9h"],
       sale_timezone: null,
     });
     const fact = db.information_agent_fact_candidates!.find((row) => row.id === seeded.factId)!;
@@ -1434,7 +1434,7 @@ describe("passe du moteur : dates de visite", () => {
     return recorded().at(-1)?.p_reasons;
   }
 
-  it("publie des dates à venir, avant l'audience, à côté de la visite de l'annonce", async () => {
+  it("publie des dates à venir, avant l'audience, à côté de la visite passée de l'annonce", async () => {
     const { factId } = seedVisit();
     await runAutoPublicationPass({ now: NOW });
     expect(published()).toEqual([expect.objectContaining({ p_fact_id: factId })]);
@@ -1467,8 +1467,10 @@ describe("passe du moteur : dates de visite", () => {
     unknown.informationCase.announced = false;
     expect(await reasonsFor()).toEqual(["publication_not_announced"]);
     unknown.informationCase.announced = true;
-    unknown.sale.visit_dates = ["Jeudi 3 décembre 2026 à 9h"];
-    expect(await reasonsFor()).toEqual(["visit_conflict"]);
+    for (const listed of ["Jeudi 3 décembre 2026 à 9h", "Mardi 1 décembre 2026 à 9h"]) {
+      unknown.sale.visit_dates = [listed];
+      expect(await reasonsFor()).toEqual(["visit_conflict"]);
+    }
     unknown.sale.visit_dates = [];
     db.information_agent_fact_candidates!.push({
       ...unknown.fact,

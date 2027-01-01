@@ -1,7 +1,9 @@
+import { CLOSING_LINE_RE } from "@/lib/information-agent-inbound/legal-notice";
+
 /**
  * Dates de visite annoncées sans ambiguïté par une réponse : une date et une heure (ou un horaire) pour chacune, sans
- * condition ni rendez-vous. MODULE PUR. Tout ce qui n'est pas exactement de cette forme rend `null` : la visite reste
- * alors une proposition à relire. Aucun mot du message n'est repris : la fiche affiche une phrase reconstruite.
+ * condition ni rendez-vous. MODULE PUR. Tout ce qui n'est pas exactement de cette forme, ou toute autre phrase de la
+ * réponse qui peut la contredire, rend `null` : la visite reste alors une proposition à relire. Aucun mot du message n'est repris : la fiche affiche une phrase reconstruite.
  */
 
 /** Forme enregistrée (`proposed_value.slots`), lue aussi par `app_private.information_agent_visit_slots`. */
@@ -20,7 +22,9 @@ const WEEKDAY = `(?:(?<weekday>${WEEKDAYS.join("|")})\\s+)?(?:le\\s+)?`;
 const DAY = `(?:(?<day>\\d{1,2})(?:er)?\\s+(?<month>${MONTHS.join("|")})(?:\\s+(?<year>\\d{4}))?|(?<numericDay>\\d{1,2})[/.](?<numericMonth>\\d{1,2})(?:[/.](?<numericYear>\\d{4}|\\d{2}))?)`;
 const hour = (name: string) =>
   `(?<${name}Hour>\\d{1,2})\\s*(?:heures?|h|:)\\s*(?<${name}Minute>\\d{2})?`;
-const HOURS = `(?:a\\s+|de\\s+|entre\\s+)?${hour("start")}(?:\\s*(?:a|et|-)\\s*${hour("end")})?`;
+const HOURS = `(?:(?<opening>a|de|entre)\\s+)?${hour("start")}(?:\\s*(?<link>a|et|-)\\s*${hour("end")})?`;
+/** « 14h », « à 14h », et les seules plages lues : « 14h à 15h », « 14h-15h », « de 14h à 15h », « entre 14h et 15h ». */
+const HOUR_FORMS = new Set(["/", "a/", "/a", "/-", "de/a", "entre/et"]);
 const ANNOUNCED_SLOT = new RegExp(
   `(?<![\\d/.:])\\b${WEEKDAY}${DAY}(?![\\d/.])\\s*[,:]?\\s*${HOURS}(?![\\d:])`,
   "g",
@@ -29,7 +33,7 @@ const ANNOUNCED_SLOT = new RegExp(
 /** Mots qui entourent une date sans en changer le sens. Tout autre mot de la phrase renvoie à la relecture. */
 const NEUTRAL_WORDS = new Set(
   (
-    "visite visites date dates jour jours horaire horaires la le les l une un deux trois du de des d et puis ainsi que " +
+    "visite visites date dates jour jours horaire horaires la le les l une un du de des d et puis ainsi que " +
     "est sont sera seront aura auront lieu se tiendra tiendront deroulera derouleront prevue prevues fixee fixees " +
     "organisee organisees programmee programmees proposee proposees possible possibles bien immeuble maison appartement " +
     "logement local terrain sur place bonjour maitre madame monsieur nous vous je informe informons confirme confirmons " +
@@ -37,15 +41,61 @@ const NEUTRAL_WORDS = new Set(
   ).split(" "),
 );
 
+/** Formules de politesse : une phrase faite de ces seuls mots ne dit rien de la visite. */
+const COURTESY_WORDS = new Set(
+  (
+    "bonjour bonsoir cher chere chers maitre maitres madame mesdames monsieur messieurs confrere je nous vous en reponse " +
+    "suite fais faisons faisant a au de du des d la le l les et votre vos mon ma mes notre nos remercie remercions merci " +
+    "pour message courriel mail email courrier demande interet voici ci dessous joint jointe information informations " +
+    "renseignement renseignements complementaire complementaires tout toute tous toutes reste restons restant " +
+    "disposition question questions dossier objet reference concernant bonne journee reception cordialement " +
+    "cordiales salutations distinguees meilleures sinceres sentiments devoues expression veuillez agreer recevoir croire " +
+    "trouver prie prions bien equipe immojudis"
+  ).split(" "),
+);
+/** Mots en minuscules d'une signature, à côté des noms propres et des numéros. */
+const SIGNATURE_WORDS = new Set(
+  (
+    "avocat avocate avocats associe associee associes notaire notaires huissier commissaire commissaires justice " +
+    "clerc secretariat assistante assistant juridique cabinet etude office au aux a la le les l de du des d et pour " +
+    "barreau cour tribunal rue avenue boulevard place cours allee quai impasse chemin route bis ter cedex tel telephone " +
+    "fax telecopie mobile portable port ligne directe standard site mail email courriel"
+  ).split(" "),
+);
+const CONTACT_DETAILS =
+  /\S+@\S+|(?:https?:\/\/|www\.)\S+|(?<!\d)(?:\+33[ .]?|0)\d(?:[ .]?\d{2}){4}(?!\d)/gi;
+const PROPER_NAME = /(?<!\p{L})\p{Lu}[\p{L}-]*/gu;
+
+/** Civilité et nom propre : « Maître Exemple », « Mme Jeanne EXEMPLE ». */
+const NAMED_PERSON =
+  /(?<!\p{L})(?:[Mm]a[iî]tre|Me|Madame|Mme|Monsieur|M\.)[ \t]+\p{Lu}[\p{L}'’-]+(?:[ \t]+\p{Lu}[\p{L}'’-]+){0,2}/gu;
+
 /** Ce qui rend une visite incertaine, où que ce soit dans la réponse. */
 const CONDITION =
   /rendez[- ]?vous|\brdv\b|inscri|reserv|confirm(?:er|ation)|annul|report|decal|deplac|modifi|sauf|eventuel|sous condition|a condition|possibilite|provisoire|prevenir|prealable|appel(?:er|ez)|contact(?:er|ez)/;
+const ANY_DAY = `\\d{1,2}(?:er)?\\s+(?:${MONTHS.join("|")})|\\b\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\b`;
 const ANY_MOMENT = new RegExp(
-  `\\d{1,2}(?:er)?\\s+(?:${MONTHS.join("|")})|\\b\\d{1,2}[/.]\\d{1,2}\\b|\\b\\d{1,2}\\s*(?:h\\b|heures?|:)|\\b\\d{1,2}h\\d{2}|\\b(?:${WEEKDAYS.join("|")})s?\\b`,
+  `${ANY_DAY}|\\b\\d{1,2}\\s*(?:h\\b|heures?|:)|\\b\\d{1,2}h\\d{2}|\\b(?:${WEEKDAYS.join("|")})s?\\b`,
 );
-/** Phrase qui parle d'autre chose que de la visite : sa date n'est pas une visite. */
-const OTHER_TOPIC =
+/** Autre évènement ou acte, qui a sa propre date. */
+const DATED_TOPIC =
   /audience|adjudication|\bvente\b|encheres?\b|mise a prix|diagnostic|\bdpe\b|\bbail\b|jugement|cahier/;
+/** Autre sujet de la réponse, sans date. */
+const OTHER_TOPIC = new RegExp(
+  `${DATED_TOPIC.source}|surface|superficie|\\bpieces?\\b|\\b(?:in)?occupee?s?\\b|occupation|\\bfrais\\b|copropriete|barreau`,
+);
+const NEGATION = /\b(?:ne|n|ni|non|pas|plus|aucune?|jamais|sans)\b/;
+/** Ce qui rattache une phrase à une visite : elle en parle, en annonce une autre, l'empêche ou y met une condition. */
+const TIED_TO_VISIT = new RegExp(
+  [
+    "visit|creneau|passage|acces|ouvert|montr|sur place|\\bven(?:ir|ez|ue)\\b",
+    "\\bcelles?\\b|\\belles?\\b|\\bseconde?s?\\b|(?:deux|trois|quatr)iemes?|\\bautres?\\b|egalement|\\baussi\\b|\\bpuis\\b",
+    "suspen|impossib|finalement|empech|renonc",
+    "ecri(?:re|vez)|presente[rz]|signal|sur (?:simple )?demande|uniquement|seulement|exclusi|obligat|necessaire|imperati|autoris",
+    "\\baccord\\b|\\bmunir?\\b|priere|\\bfaut\\b|\\bfaudra\\b|avant de\\b|merci d(?:e|)\\b(?! vo(?:tre|s)\\b)",
+    "veuillez(?! (?:agreer|croire|recevoir|trouver)\\b)",
+  ].join("|"),
+);
 
 function normalized(text: string): string {
   return text
@@ -91,15 +141,62 @@ function readSlot(groups: Record<string, string | undefined>, received: number):
   if (day === undefined || day - received > limit * DAY_MS) return null;
   if (groups.weekday && WEEKDAYS[new Date(day).getUTCDay()] !== groups.weekday) return null;
 
+  if (!HOUR_FORMS.has(`${groups.opening ?? ""}/${groups.link ?? ""}`)) return null;
   const start = clock(groups.startHour ?? "", groups.startMinute);
   const end = groups.endHour ? clock(groups.endHour, groups.endMinute) : undefined;
   if (!start || end === null || (end && end <= start)) return null;
   return `${isoDay(day)} ${start}${end ? `-${end}` : ""}`;
 }
 
+function wordsOf(text: string): string[] {
+  return text.split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function isContradiction(sentence: string): boolean {
+  return NEGATION.test(sentence) || TIED_TO_VISIT.test(sentence);
+}
+
+/** La phrase parle d'un autre sujet ; datée, elle nomme son évènement avant sa seule date. */
+function isOtherTopic(sentence: string): boolean {
+  if (isContradiction(sentence)) return false;
+  const moment = sentence.search(ANY_MOMENT);
+  if (moment < 0) return OTHER_TOPIC.test(sentence);
+  const before = sentence.slice(0, moment);
+  return (
+    DATED_TOPIC.test(before) &&
+    !/\b(?:avant|apres|hors)\b/.test(before) &&
+    [...sentence.matchAll(new RegExp(ANY_DAY, "g"))].length <= 1
+  );
+}
+
+/** Une phrase du corps que rien ne permet de mettre de côté peut contredire la visite. */
+function isUnrelated(text: string): boolean {
+  const sentence = normalized(text);
+  const words = wordsOf(sentence);
+  return (
+    words.every((word) => COURTESY_WORDS.has(word)) ||
+    words.every((word) => NEUTRAL_WORDS.has(word)) ||
+    isOtherTopic(sentence)
+  );
+}
+
+/** Ligne de signature : des noms propres, des numéros et les mots d'une adresse ou d'une fonction. */
+function isSignature(line: string): boolean {
+  const text = normalized(line);
+  if (isContradiction(text) || ANY_MOMENT.test(text)) return false;
+  return wordsOf(normalized(line.replace(PROPER_NAME, " "))).every(
+    (word) => /^\d/.test(word) || SIGNATURE_WORDS.has(word),
+  );
+}
+
+function sentencesOf(text: string): string[] {
+  return text.replace(NAMED_PERSON, "maitre").split(/[!?\n;]|\.(?!\d)/);
+}
+
 /**
  * Créneaux annoncés par la phrase de visite qui occupe `[start, end[` dans la réponse, ou `null`. Toutes les dates de la
- * réponse qui peuvent être des visites doivent être dans cette phrase : sinon aucune n'est retenue.
+ * réponse qui peuvent être des visites doivent être dans cette phrase, et chaque autre phrase doit être une formule de
+ * politesse, un autre sujet ou la signature : sinon aucune n'est retenue.
  */
 export function readVisitAnnouncement(
   reply: string,
@@ -113,18 +210,20 @@ export function readVisitAnnouncement(
 
   const sentenceStart =
     Math.max(...[".", "!", "?", "\n", ";"].map((mark) => reply.lastIndexOf(mark, start - 1))) + 1;
-  const outside = normalized(`${reply.slice(0, sentenceStart)}\n${reply.slice(end)}`)
-    .split(/[!?\n;]|\.(?!\d)/)
-    .filter((sentence) => sentence.includes("visite") || !OTHER_TOPIC.test(sentence));
-  if (outside.some((sentence) => ANY_MOMENT.test(sentence))) return null;
+  const after = reply.slice(end);
+  if (/^\s*\?/.test(after)) return null;
+  const closing = CLOSING_LINE_RE.exec(after)?.index ?? after.length;
+  const body = sentencesOf(`${reply.slice(0, sentenceStart)}\n${after.slice(0, closing)}`);
+  const signature = sentencesOf(after.slice(closing).replace(CONTACT_DETAILS, " "));
+  if (!body.every(isUnrelated)) return null;
+  if (!signature.every((sentence) => isUnrelated(sentence) || isSignature(sentence))) return null;
 
   const slots: Array<string | null> = [];
   const rest = normalized(reply.slice(sentenceStart, end)).replace(ANNOUNCED_SLOT, (...match) => {
     slots.push(readSlot(match.at(-1) as Record<string, string | undefined>, received));
     return " ";
   });
-  const words = rest.split(/[^a-z0-9]+/).filter(Boolean);
-  if (!words.every((word) => NEUTRAL_WORDS.has(word))) return null;
+  if (!wordsOf(rest).every((word) => NEUTRAL_WORDS.has(word))) return null;
   const read = slots.filter((slot): slot is string => slot !== null);
   const unique = [...new Set(read)].sort();
   return read.length === slots.length && unique.length > 0 && unique.length <= MAX_SLOTS
