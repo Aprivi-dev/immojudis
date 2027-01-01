@@ -4,6 +4,7 @@ import {
   excerptAround,
   normalizeWhitespace,
   replyTextForExtraction,
+  replyTextWithSignature,
 } from "@/lib/information-agent-inbound/text";
 import { normalizeComparableText } from "@/lib/normalize-comparable-text";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
@@ -121,14 +122,19 @@ function reviewExtractedFacts(
   return kept;
 }
 
-/** `receivedAt` : réception du message, nulle si inconnue ; une date de vente antérieure n'est pas lue. */
+/**
+ * `bodyText` : le corps entier, que cette fonction coupe elle-même ; une visite est aussi jugée sur ce qui suit la signature.
+ * `receivedAt` : réception du message, nulle si inconnue ; une date de vente antérieure n'est pas lue.
+ */
 export function extractInformationAgentFacts(
   bodyText: string,
   receivedAt: string | null,
 ): ExtractedInformationAgentFact[] {
   const reply = replyTextForExtraction(bodyText).replace(/\u00a0/g, " ");
   // Les repères de question ne sont pas des mots du professionnel : blanchis, à longueur égale.
-  const normalized = reply.replace(ANSWER_MARKER_RE, (marker) => " ".repeat(marker.length));
+  const withoutMarkers = (text: string) =>
+    text.replace(ANSWER_MARKER_RE, (marker) => " ".repeat(marker.length));
+  const normalized = withoutMarkers(reply);
   const located: Array<{ fact: ExtractedInformationAgentFact; anchor: [number, number] }> = [];
   const facts = {
     push(fact: ExtractedInformationAgentFact, anchor: [number, number]) {
@@ -304,7 +310,8 @@ export function extractInformationAgentFacts(
   const visitObservation = extractVisitObservation(normalized);
   if (visitObservation) {
     const { index, end } = visitObservation;
-    const slots = readVisitAnnouncement(normalized, [index, end], receivedAt);
+    const belowReply = withoutMarkers(replyTextWithSignature(bodyText).slice(reply.length));
+    const slots = readVisitAnnouncement(normalized, [index, end], belowReply, receivedAt);
     facts.push(
       {
         factKey: "visit_information",

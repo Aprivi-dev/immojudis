@@ -793,13 +793,11 @@ vaut pour tous les types ci-dessous, sans autre réglage.
   texte reçu, avec « à confirmer auprès du contact » ; un créneau passé disparaît de lui-même. Accès inchangé. Une visite
   acceptée par une personne garde son affichage.
 - **Retrait d’une visite publiée sans relecture** (`app_private.information_agent_visit_outdated`, seule règle, lue par la
-  fiche, la liste d’administration et les conditions de publication). Elle quitte la fiche quand un message reçu depuis,
-  dans **tout** dossier de la même vente, parle dans son corps de visite, de rendez-vous, d’annulation, de report, d’un
-  jour, d’une date ou d’une heure (l’objet, souvent le nôtre, n’est pas lu), ou quand les visites de l’annonce ont changé
+  fiche, la liste d’administration et les conditions de publication). Elle quitte la fiche dès qu’un message est reçu
+  depuis, dans **tout** dossier de la même vente et quel que soit son texte, ou quand les visites de l’annonce ont changé
   depuis la publication, y compris quand une date passée en est ôtée. Une confirmation des mêmes créneaux est alors publiée
-  à sa place ; une autre heure le même jour reste `visit_conflict`, en relecture. Limites : une annulation écrite
-  seulement dans l’objet ou dans une pièce jointe ne retire rien ; un horaire de bureau dans la signature d’un message
-  plus récent retire la visite ; une visite retirée n’est pas signalée, une personne peut l’accepter de nouveau.
+  à sa place ; une autre heure le même jour reste `visit_conflict`, en relecture. Limites : un simple remerciement retire
+  la date ; une visite retirée n’est pas signalée, une personne peut l’accepter de nouveau.
 - **Collègue** : adresse du même domaine **propre** que l’adresse contactée (jamais une messagerie grand public ni un
   domaine partagé), DKIM et DMARC « pass » : traité comme le contact pour la publication. L’opposition automatique, la
   preuve d’aller-retour, le remerciement et le signalement sûr d’un mauvais destinataire restent réservés à l’adresse

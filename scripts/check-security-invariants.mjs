@@ -3882,11 +3882,7 @@ function functionSignature(schema, name, argumentText) {
       ],
       [
         "app_private.information_agent_visit_outdated",
-        "b69f1055df2d62057da1370a6eb142d4029ff62786fdb90a4b2b0dd49b2f9e99",
-      ],
-      [
-        "app_private.information_agent_may_affect_visit",
-        "c01795ba83365f7cc825f477ec568111ae71dfdd034e6fb5172f1bdf0b78f918",
+        "f564d26329f4e9edc5c9baaefd3980723a0e6753e91ca3c5fbb56e85b686180b",
       ],
       [
         "public.information_agent_case_recipients",
