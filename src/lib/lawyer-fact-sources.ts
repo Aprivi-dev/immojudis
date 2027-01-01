@@ -148,12 +148,17 @@ export function lawyerFactMentionText(
 ): string {
   return replySourceText(
     `${REPLY_SENDERS[sender].label}, message du ${day}${automatic ? ", lu par un modèle d’IA" : ""}`,
+    sender,
   );
 }
 
-/** Même phrase pour toute valeur reçue par l'agent d'information, quelle que soit sa source. */
-export function replySourceText(source: string): string {
-  return `Source : ${source}. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.`;
+/** Même phrase pour toute valeur reçue ; hors tribunal, la pièce qui fait foi est le cahier des charges. */
+export function replySourceText(source: string, sender: ReplySenderType | null = null): string {
+  const reference =
+    sender === "notary" || sender === "state_service" || sender === "sale_organizer"
+      ? "cahier des charges"
+      : "cahier des conditions de vente";
+  return `Source : ${source}. À confirmer dans le ${reference}, comme toute donnée de la fiche.`;
 }
 
 /** Mention affichée sous une seule valeur. */

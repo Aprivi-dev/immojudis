@@ -135,7 +135,7 @@ export function acceptedReplyFactSentence(row: unknown): string | null {
   if (typeof page === "number") {
     const [, inSentence, sent] = pieceName(typeof type === "string" ? type : null);
     const origin = sender ? REPLY_SENDERS[sender].by : "avec une réponse reçue";
-    source = replySourceText(`${inSentence} ${sent} ${origin} le ${day}, page ${page}`);
+    source = replySourceText(`${inSentence} ${sent} ${origin} le ${day}, page ${page}`, sender);
   }
   source ??= replySourceText(`réponse reçue le ${day}`);
   return `${key === "visit_information" ? "Visite : " : ""}${text}. ${source}`;

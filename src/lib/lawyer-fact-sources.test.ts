@@ -88,7 +88,7 @@ describe("texte de la mention", () => {
       ]),
     ).toEqual([
       "Source de la surface : avocat poursuivant, message du 12/11/2026. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
-      "Source du nombre de pièces (sans les chambres) : notaire, message du 12/11/2026, lu par un modèle d’IA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
+      "Source du nombre de pièces (sans les chambres) : notaire, message du 12/11/2026, lu par un modèle d’IA. À confirmer dans le cahier des charges, comme toute donnée de la fiche.",
     ]);
   });
 
