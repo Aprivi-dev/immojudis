@@ -217,6 +217,22 @@ describe("manual admin draft preparation", () => {
     ).toBe(true);
   });
 
+  it("adresse saisie sur une vente au tribunal, que l'annonce donne au propriétaire : rôle non établi", async () => {
+    mocks.sale.mockResolvedValue({
+      ...(await mocks.sale()),
+      source_blocks: { visites: "Visites avec le propriétaire : proprietaire@exemple.test" },
+    });
+    const result = await createAdminInformationAgentDraft({
+      auth: admin,
+      input: { saleId, recipientEmail: "Proprietaire@exemple.test" },
+    });
+    expect(inserted).toMatchObject({
+      recipient_kind: "manual_professional",
+      metadata: { contact_identity: { role: null }, question_audience: "other" },
+    });
+    expect(result.mission.admittedQuestionKeys).toEqual(["visit", "documents"]);
+  });
+
   it("adresse saisie sur une vente sans tribunal ni organisateur : rôle non établi", async () => {
     mocks.sale.mockResolvedValue({
       ...(await mocks.sale()),

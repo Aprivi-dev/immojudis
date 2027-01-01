@@ -35,21 +35,29 @@ function exclusionKeys(mission: CaseMission): string[] {
   ];
 }
 
+/** Exclut ces clés du pilote. Une clé déjà exclue garde sa date : un rejeu n'ajoute rien. */
+async function excludeFromAutopilot(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  const { error } = await supabaseAdmin.rpc("record_information_agent_autopilot_exclusions", {
+    p_identity_keys: keys,
+    p_reason: "wrong_recipient",
+  });
+  if (error) throw error;
+}
+
 type SuspendableType = Exclude<AutopilotRecipientType, "lawyer">;
 type AutopilotHalt = { stopped: boolean; suspendedTypes: SuspendableType[] };
 const NO_HALT: AutopilotHalt = { stopped: false, suspendedTypes: [] };
 
-function isSuspendableType(
-  type: ReturnType<typeof autopilotRecipientType>,
-): type is SuspendableType {
+function isSuspendableType(type: string | null): type is SuspendableType {
   return type !== "lawyer" && (AUTOPILOT_RECIPIENT_TYPES as readonly unknown[]).includes(type);
 }
 
 /**
  * Erreur de destinataire d'un envoi du pilote : la sélection de ce type est à revoir. Un avocat (ou un type que le
  * pilote n'ouvre pas) arrête le pilote ; les autres types du dossier sont seulement retirés des réglages, en un appel.
- * Les deux sont journalisés et ouvrent une alerte critique. Idempotent : un arrêt ou un retrait déjà journalisé pour ce
- * dossier et ce motif n'est pas refait, même si un administrateur a relancé le pilote ou rouvert le type depuis.
+ * Les deux sont journalisés et ouvrent une alerte critique ; un type déjà fermé est journalisé sans alerte. Idempotent : un
+ * dossier déjà journalisé pour ce motif n'est pas repris, même si un administrateur a relancé le pilote ou rouvert le type.
  */
 async function haltAutopilot(
   missions: readonly CaseMission[],
@@ -75,20 +83,21 @@ async function haltAutopilot(
       ),
     ),
   ];
-  const suspendedTypes = types.filter(isSuspendableType);
-  const stopped = !types.length || suspendedTypes.length < types.length;
-  const { error } = stopped
-    ? await supabaseAdmin.rpc("record_information_agent_autopilot_auto_stop", {
-        p_reason: reason,
-        p_details: details,
-      })
-    : await supabaseAdmin.rpc("suspend_information_agent_autopilot_recipient_type", {
-        p_recipient_types: suspendedTypes,
-        p_reason: reason,
-        p_details: details,
-      });
+  const suspendable = types.filter(isSuspendableType);
+  if (!types.length || suspendable.length < types.length) {
+    const { error } = await supabaseAdmin.rpc("record_information_agent_autopilot_auto_stop", {
+      p_reason: reason,
+      p_details: details,
+    });
+    if (error) throw error;
+    return { stopped: true, suspendedTypes: [] };
+  }
+  const { data, error } = await supabaseAdmin.rpc(
+    "suspend_information_agent_autopilot_recipient_type",
+    { p_recipient_types: suspendable, p_reason: reason, p_details: details },
+  );
   if (error) throw error;
-  return stopped ? { stopped, suspendedTypes: [] } : { stopped, suspendedTypes };
+  return { stopped: false, suspendedTypes: data.filter(isSuspendableType) };
 }
 
 /**
@@ -131,13 +140,7 @@ export async function applyWrongRecipient({
   const keys = [...new Set(missions.flatMap(exclusionKeys))];
   const fromAutopilot = missions.some(isAutopilotMission);
 
-  if (keys.length) {
-    const { error: exclusionError } = await supabaseAdmin.rpc(
-      "record_information_agent_autopilot_exclusions",
-      { p_identity_keys: keys, p_reason: "wrong_recipient" },
-    );
-    if (exclusionError) throw exclusionError;
-  }
+  await excludeFromAutopilot(keys);
   const halt = fromAutopilot
     ? await haltAutopilot(missions, "wrong_recipient", { caseId, source })
     : NO_HALT;
@@ -175,17 +178,21 @@ const AUTOPILOT_WRONG_RECIPIENT_UNVERIFIED = "wrong_recipient_unverified";
 
 /**
  * « Mauvais destinataire » fort reçu par le jeton de réponse d'un dossier du pilote, d'un expéditeur NON vérifié
- * (authentification non concluante ou autre adresse que le destinataire) : le pilote s'arrête, ou ce type de
- * destinataires est retiré (`haltAutopilot`, motif `wrong_recipient_unverified`), dans le sens protecteur. Rien
- * d'autre : ni exclusion de 24 mois (elle attend la confirmation d'un administrateur, bouton « Mauvais
- * destinataire », `applyWrongRecipient`), ni évènement `wrong_recipient` (qui rendrait cette confirmation sans effet).
- * Rend faux si l'arrêt ou le retrait était déjà fait pour ce dossier (webhook rejoué).
+ * (authentification non concluante ou autre adresse que le destinataire) : l'adresse que nous avons sollicitée est exclue
+ * 24 mois, comme le promet le pied du message, puis le pilote s'arrête, ou ce type de destinataires est retiré
+ * (`haltAutopilot`, motif `wrong_recipient_unverified`). L'adresse de l'expéditeur n'est jamais exclue ; l'identité de la
+ * personne attend la confirmation d'un administrateur (bouton « Mauvais destinataire », `applyWrongRecipient`). Aucun
+ * évènement `wrong_recipient` : il rendrait cette confirmation sans effet.
+ * Rend vrai si cet appel a arrêté le pilote ou retiré un type.
  */
 export async function stopAutopilotForUnverifiedWrongRecipient(caseId: string): Promise<boolean> {
-  const halt = await haltAutopilot(
-    await loadCaseMissions(caseId),
-    AUTOPILOT_WRONG_RECIPIENT_UNVERIFIED,
-    { caseId, source: "reply" },
-  );
+  const missions = await loadCaseMissions(caseId);
+  await excludeFromAutopilot([
+    ...new Set(missions.map((mission) => recipientAddressExclusionKey(mission.recipient_email))),
+  ]);
+  const halt = await haltAutopilot(missions, AUTOPILOT_WRONG_RECIPIENT_UNVERIFIED, {
+    caseId,
+    source: "reply",
+  });
   return halt.stopped || halt.suspendedTypes.length > 0;
 }

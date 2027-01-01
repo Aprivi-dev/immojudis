@@ -305,7 +305,8 @@ function eventDetail(kind: string, reason: string | null, details: unknown): str
   // Type retiré par le pilote lui-même : le motif est un code, pas une phrase d'administrateur.
   if (kind === "settings_changed" && typeof record.recipient_type === "string") {
     const label = own(AUTOPILOT_RECIPIENT_TYPE_LABELS, record.recipient_type);
-    return `${label ?? record.recipient_type} : type retiré du pilote, ${codeText(reason)}`;
+    const outcome = record.removed === false ? "type déjà fermé" : "type retiré du pilote";
+    return `${label ?? record.recipient_type} : ${outcome}, ${codeText(reason)}`;
   }
   if (reason) return reason;
   if (kind === "run" && record.code === "on_demand_started") return "";

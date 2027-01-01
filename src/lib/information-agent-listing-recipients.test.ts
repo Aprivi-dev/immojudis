@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { evaluateAutopilotCandidate } from "@/lib/information-agent/autopilot-rules";
+import {
+  evaluateAutopilotCandidate,
+  isAutopilotServiceContact,
+} from "@/lib/information-agent/autopilot-rules";
+import { isOperatorMailDomain } from "@/lib/information-agent/contact-structure";
 import {
   contactCandidateSnapshot,
   discoverInformationAgentContacts,
@@ -1072,7 +1076,7 @@ describe("rôles fiables : champ fermé de la source, ou profession nommée à c
   });
 
   it.each(["state_service", "unknown"] as const)(
-    "agrasc, `operator_contacts` (%s) : notaire en `notaires.fr`, organisateur sinon",
+    "agrasc, `operator_contacts` (%s) : seul le domaine d'un opérateur connu établit le rôle",
     (organizerType) => {
       const { candidates } = resolve(
         "agrasc",
@@ -1080,7 +1084,7 @@ describe("rôles fiables : champ fermé de la source, ou profession nommée à c
           source_blocks: {
             operator_contacts: [
               "etude@33001.notaires.fr",
-              "ventes@example.test",
+              "ventes@agorastore.fr",
               "contact@mesnotaires.example.test",
             ],
           },
@@ -1093,11 +1097,50 @@ describe("rôles fiables : champ fermé de la source, ou profession nommée à c
         ),
       ).toEqual({
         "etude@33001.notaires.fr": ["notary", "notary_office"],
-        "ventes@example.test": ["organizer", "sale_organizer"],
-        "contact@mesnotaires.example.test": ["organizer", "sale_organizer"],
+        "ventes@agorastore.fr": ["organizer", "sale_organizer"],
+        "contact@mesnotaires.example.test": ["source_contact", undefined],
       });
     },
   );
+
+  it.each([
+    "Visites : contacter la famille au contact@societe-exemple.test",
+    "Le preneur à bail : contact@societe-exemple.test",
+    "Contact visites : M. Exemple contact@societe-exemple.test",
+  ])("agrasc, adresse d'un domaine inconnu : « %s » se propose, jamais en automatique", (text) => {
+    const email = "contact@societe-exemple.test";
+    const { candidates } = resolve(
+      "agrasc",
+      { source_blocks: { operator_contacts: [email], operator_description: text } },
+      { organizerType: "unknown" },
+    );
+    const selected = selectInformationAgentContact(candidates);
+    expect(selected).toMatchObject({ email, role: "source_contact" });
+    expect(isAutopilotServiceContact(selected!)).toBe(false);
+  });
+
+  it("agrasc : l'adresse de l'opérateur passe devant un tiers que la description cite", () => {
+    const operator = "ventes@agorastore.fr";
+    const { candidates } = resolve(
+      "agrasc",
+      { source_blocks: { operator_contacts: ["contact@societe-exemple.test", operator] } },
+      { organizerType: "unknown" },
+    );
+    const selected = selectInformationAgentContact(candidates);
+    expect(selected).toMatchObject({ email: operator, role: "organizer" });
+    expect(isAutopilotServiceContact(selected!)).toBe(true);
+  });
+
+  it("agrasc : chaque site d'opérateur lu par le pipeline est un domaine d'opérateur connu", () => {
+    const python = readFileSync(
+      resolvePath(process.cwd(), "services/data-pipeline/src/sources/agrasc_urls.py"),
+      "utf8",
+    );
+    const hosts = [...python.matchAll(/https:\/\/([a-z0-9.-]+)/g)].map(([, host]) => host);
+    expect(hosts.length).toBeGreaterThan(5);
+    expect(hosts.filter((host) => !isOperatorMailDomain(host))).toEqual([]);
+    expect(isOperatorMailDomain("x@faux-agorastore.fr")).toBe(false);
+  });
 
   it("une autre liste de textes reste ignorée", () => {
     expect(block("liste", ["perdu@example.test"]).candidates).toEqual([]);

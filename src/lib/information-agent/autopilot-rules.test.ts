@@ -583,7 +583,8 @@ describe("type du destinataire", () => {
 
   const closedField = [{ kind: "source_block", field: "source_property_features.contact.email" }];
   it("boîte ou structure d'un champ fermé de la source, jamais d'un texte libre", () => {
-    const box = { addressKind: "generic" };
+    const email = "contact@example.test";
+    const box = { email, addressKind: "generic" };
     expect(isAutopilotServiceContact({ ...box, provenance: closedField })).toBe(true);
     expect(
       isAutopilotServiceContact({
@@ -591,21 +592,26 @@ describe("type du destinataire", () => {
         provenance: [{ kind: "sale_field", field: "lawyer_contact" }],
       }),
     ).toBe(true);
-    expect(isAutopilotServiceContact({ structureKind: "office", provenance: closedField })).toBe(
+    expect(
+      isAutopilotServiceContact({ email, structureKind: "office", provenance: closedField }),
+    ).toBe(true);
+    expect(isAutopilotServiceContact({ email, officeCode: "33001", provenance: closedField })).toBe(
       true,
     );
-    expect(isAutopilotServiceContact({ officeCode: "33001", provenance: closedField })).toBe(true);
     for (const field of [
       "source_blocks.operator_contacts[0]",
       "source_blocks_by_source.agrasc:primary.operator_contacts[1]",
     ]) {
       const provenance = [{ kind: "source_block", field }];
-      expect(isAutopilotServiceContact({ structureKind: "sale_organizer", provenance })).toBe(true);
+      const organizer = { structureKind: "sale_organizer", provenance };
+      expect(isAutopilotServiceContact({ ...organizer, email: "ventes@agorastore.fr" })).toBe(true);
+      // La liste reprend la description libre : hors d'un opérateur connu, ce n'est pas un champ fermé.
+      expect(isAutopilotServiceContact({ ...organizer, email })).toBe(false);
     }
     // Adresse nominative sans structure connue, ou adresse lue ailleurs que dans un champ fermé.
-    expect(isAutopilotServiceContact({ addressKind: "nominative", provenance: closedField })).toBe(
-      false,
-    );
+    expect(
+      isAutopilotServiceContact({ email, addressKind: "nominative", provenance: closedField }),
+    ).toBe(false);
     for (const provenance of [
       [{ kind: "source_block", field: "source_blocks.description" }],
       [{ kind: "source_block", field: "source_blocks.operator_description" }],

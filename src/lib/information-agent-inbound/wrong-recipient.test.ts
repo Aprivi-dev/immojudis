@@ -6,6 +6,10 @@ const db = vi.hoisted(() => ({
   missions: [] as Array<Record<string, unknown>>,
   /** Journal du pilote, rempli par les RPC comme en base. */
   events: [] as JournalEvent[],
+  /** Types ouverts au pilote : la RPC rend ceux qu'elle retire. */
+  openTypes: new Set<string>(),
+  /** Clés exclues du pilote (clé primaire en base : sans doublon). */
+  excluded: new Set<string>(),
   /** RPC en panne. */
   failing: null as string | null,
   rpcs: [] as Array<{ name: string; args: Record<string, unknown> }>,
@@ -59,7 +63,13 @@ vi.mock("@/integrations/supabase/client.server", () => {
             caseId: (args.p_details as { caseId?: unknown }).caseId,
           });
         }
-        return { error: null };
+        if (name === "record_information_agent_autopilot_exclusions") {
+          for (const key of args.p_identity_keys as string[]) db.excluded.add(key);
+        }
+        const removed = ((args.p_recipient_types as string[] | undefined) ?? []).filter((type) =>
+          db.openTypes.delete(type),
+        );
+        return { data: removed, error: null };
       },
     },
   };
@@ -71,6 +81,8 @@ import { applyWrongRecipient, stopAutopilotForUnverifiedWrongRecipient } from ".
 
 beforeEach(() => {
   db.events = [];
+  db.openTypes = new Set(["lawyer", "notary", "state_service"]);
+  db.excluded = new Set();
   db.failing = null;
   db.missions = [];
   db.rpcs = [];
@@ -277,10 +289,11 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
     });
   });
 
-  it("expéditeur non vérifié : même retrait, sans exclusion ; un rejeu n'écrit rien", async () => {
-    db.missions = [serviceMission];
+  it("expéditeur non vérifié : l'adresse sollicitée est exclue, puis le type retiré ; un rejeu n'ajoute rien", async () => {
+    db.missions = [{ ...serviceMission, recipient_identity_keys: ["manager|lyon|exemple anne"] }];
     expect(await stopAutopilotForUnverifiedWrongRecipient("case-6")).toBe(true);
     expect(db.rpcs).toEqual([
+      { name: EXCLUDE, args: { p_identity_keys: [ADDRESS_KEY], p_reason: "wrong_recipient" } },
       {
         name: SUSPEND,
         args: {
@@ -291,7 +304,29 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
       },
     ]);
     expect(await stopAutopilotForUnverifiedWrongRecipient("case-6")).toBe(false);
-    expect(db.rpcs).toHaveLength(1);
+    expect(names().filter((name) => name === SUSPEND)).toHaveLength(1);
+    expect([...db.excluded]).toEqual([ADDRESS_KEY]);
+    expect(db.events).toHaveLength(1);
+  });
+
+  it("expéditeur non vérifié, retrait en panne : l'adresse est déjà exclue", async () => {
+    db.missions = [serviceMission];
+    db.failing = SUSPEND;
+    await expect(stopAutopilotForUnverifiedWrongRecipient("case-13")).rejects.toThrow();
+    expect([...db.excluded]).toEqual([ADDRESS_KEY]);
+  });
+
+  it("type déjà fermé : aucun retrait annoncé, et le rejeu ne referme pas un type rouvert", async () => {
+    db.missions = [serviceMission];
+    db.openTypes.delete("state_service");
+    expect(await stopAutopilotForUnverifiedWrongRecipient("case-14")).toBe(false);
+    expect(await applyWrongRecipient({ caseId: "case-15", source: "reply" })).toMatchObject({
+      stopped: false,
+      suspendedTypes: [],
+    });
+    db.openTypes.add("state_service");
+    expect(await stopAutopilotForUnverifiedWrongRecipient("case-14")).toBe(false);
+    expect(db.openTypes).toContain("state_service");
   });
 
   it("dossier à deux types : retirés par un seul appel, repris en entier après une panne", async () => {
@@ -303,15 +338,16 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
     await expect(stopAutopilotForUnverifiedWrongRecipient("case-11")).rejects.toThrow();
     db.failing = null;
     expect(await stopAutopilotForUnverifiedWrongRecipient("case-11")).toBe(true);
-    expect(names()).toEqual([SUSPEND]);
-    expect(db.rpcs[0].args.p_recipient_types).toEqual(["state_service", "notary"]);
+    expect(names()).toEqual([EXCLUDE, EXCLUDE, SUSPEND]);
+    expect(db.rpcs[2].args.p_recipient_types).toEqual(["state_service", "notary"]);
   });
 
-  it("expéditeur non vérifié, puis confirmation d'un administrateur : l'exclusion et l'évènement suivent", async () => {
-    db.missions = [serviceMission];
+  it("expéditeur non vérifié, puis confirmation d'un administrateur : l'identité et l'évènement suivent", async () => {
+    db.missions = [{ ...serviceMission, recipient_identity_keys: ["manager|lyon|exemple anne"] }];
     await stopAutopilotForUnverifiedWrongRecipient("case-12");
     await applyWrongRecipient({ caseId: "case-12", source: "admin" });
-    expect(names()).toEqual([SUSPEND, EXCLUDE, SUSPEND, EVENT]);
+    expect(names()).toEqual([EXCLUDE, SUSPEND, EXCLUDE, SUSPEND, EVENT]);
+    expect([...db.excluded]).toEqual([ADDRESS_KEY, "manager|lyon|exemple anne"]);
   });
 
   it("type inconnu ou rôle non établi, ou un avocat dans le même dossier : arrêt du pilote", async () => {

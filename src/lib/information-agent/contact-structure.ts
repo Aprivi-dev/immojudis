@@ -123,6 +123,27 @@ export function isNotaryMailDomain(emailOrDomain: string): boolean {
 }
 
 /**
+ * Messageries des opérateurs qui vendent pour l'AGRASC. LISTE FERMÉE, comparée au domaine exact ou à ses sous-domaines.
+ * RÈGLE LIÉE : les sites d'opérateurs lus par le pipeline (`services/data-pipeline/src/sources/agrasc_urls.py`) ; un test
+ * les compare.
+ */
+const INFORMATION_AGENT_OPERATOR_MAIL_DOMAINS: readonly string[] = [
+  "agrasc.gouv.fr",
+  "agorastore.fr",
+  "agorastore-immo.fr",
+  "immo-interactif.fr",
+  "lesnotairesdutrocadero.fr",
+  INFORMATION_AGENT_NOTARY_MAIL_DOMAIN,
+];
+
+/** L'adresse (ou le domaine) est-elle celle d'un opérateur connu de l'AGRASC ? SEUL prédicat. */
+export function isOperatorMailDomain(emailOrDomain: string): boolean {
+  return (
+    listedDomainOf(INFORMATION_AGENT_OPERATOR_MAIL_DOMAINS, mailDomainOf(emailOrDomain)) !== null
+  );
+}
+
+/**
  * Domaines où toute une profession ou une administration est logée par décision du propriétaire
  * (11/11/2026) : le PLAFOND du pilote y est compté par structure (office, service), avec un plafond bas pour
  * le domaine lui-même. LISTE FERMÉE, comparée au domaine exact ou à ses sous-domaines.
