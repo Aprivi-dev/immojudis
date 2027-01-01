@@ -63,6 +63,7 @@ from src.sale_schedule import (
     has_known_time,
     holds_day,
     interruption_back,
+    is_well_before,
     kept_until,
     not_passed,
     settle,
@@ -1091,6 +1092,10 @@ def _chosen_schedule(
     else:
         spoken = Statement.of(exchange.last_given(previous, _SCHEDULE) if heard.sale_date else previous.facts)
     others = [Statement.of(reading.facts) for reading in exchange.others]
+    # Une lecture sans date n'abandonne pas l'audience que sa source donnait.
+    last_dated = Statement.of(previous.last_dated) if previous else None
+    others_dated = [Statement.of(reading.last_dated) for reading in exchange.others]
+    heard_dated = heard.dated_like(last_dated)
     elsewhere = next((statement for statement in others if statement.interrupted), None)
     held = without_quarantine(stored, elsewhere if elsewhere and elsewhere.day == stored.day else None)
     supported = any(statement.day == held.day for statement in others)
@@ -1110,7 +1115,10 @@ def _chosen_schedule(
         and held.sale_date not in {statement.sale_date for statement in (spoken, *others)}
     )
     retired = own and not repeated and not supported
-    if retired and heard.sale_date is None and exchange.reread and not held.interrupted:
+    replaces_an_interruption = heard_dated.announces_a_hearing and any(
+        statement.interrupted and is_well_before(statement, held) for statement in others_dated
+    )
+    if retired and heard.sale_date is None and exchange.reread and not held.interrupted and not replaces_an_interruption:
         held = next((statement for statement in others if statement.day), Statement(heard.status, None, heard.payload))
     closed = heard.sale_date and ((heard.status == "adjudicated" and (orphan or retired)) or (
         heard.status == "past" and retired and not held.interrupted
@@ -1125,11 +1133,12 @@ def _chosen_schedule(
         heard,
         History(
             previous=spoken,
+            last_dated=last_dated,
             repeated=repeated and not orphan and not unspoken_time,
             reread=exchange.reread,
             announced_elsewhere=elsewhere,
             still_announced=any(
-                statement.day == held.day and statement.announces_a_hearing for statement in others
+                statement.day == held.day and statement.announces_a_hearing for statement in others_dated
             ),
             others_known=exchange.others_known,
             new_page=exchange.new_page,
@@ -1137,9 +1146,9 @@ def _chosen_schedule(
         prevails=authority[1] >= authority[0] and not first_and_older and not exchange.only_completes,
     )
     abandoned = exchange.others_known and not authority[0] and not any(
-        statement.day == chosen.day and statement.announces_a_hearing for statement in (heard, *others)
+        statement.day == chosen.day and statement.announces_a_hearing for statement in (heard_dated, *others_dated)
     )
-    chosen = interruption_back(chosen, stored, others, abandoned=abandoned) or chosen
+    chosen = interruption_back(chosen, stored, others_dated, abandoned=abandoned) or chosen
     if disagree(held, heard) and not repeated and (supported or not (own or orphan)):
         record_conflict(
             baseline, news, "sale_date", held.sale_date, heard.sale_date,
