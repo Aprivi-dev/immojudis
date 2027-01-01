@@ -7,6 +7,7 @@ describe("texte d'une contrainte", () => {
     ["AC4 PSMV", "PSMV"],
     ["PM1 : zone inondable", "zone inondable"],
     ["Palais Rohan", "Palais Rohan"],
+    ["A10 - secteur affecté par le bruit", "A10 - secteur affecté par le bruit"],
     ["Zone de publicités : ZP1", "Zone de publicités : ZP1"],
     ["AC1_Palais-Rohan_19970324_act.pdf", null],
     ["AC1_Palais-Rohan_mh", null],
