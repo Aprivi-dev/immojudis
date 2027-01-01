@@ -58,6 +58,7 @@ describe("isRequestedAddress", () => {
     ["12 D rue de la Paix", found("12", "Rue de la Paix")],
     ["12 L rue de la Paix", found("12", "Rue de la Paix")],
     ["12 quater rue de la Paix", found("12quinquies", "Rue de la Paix")],
+    ["Appt 12 rue de la Paix", found("12", "Rue de la Paix")],
     ["Lot 12, rue de la Paix", found("12", "Rue de la Paix")],
   ])("« %s » n'est pas l'adresse trouvée", (address, candidate) => {
     expect(isRequestedAddress(address, candidate)).toBe(false);

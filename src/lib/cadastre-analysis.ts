@@ -88,13 +88,46 @@ const PARCEL_NUMBER = `(?:${NUMBER_MARK}(?<thousands>[1-9]\\s\\d{3}(?!\\d|\\s?${
 
 const REFERENCE_PATTERNS = [
   `\\bsections?\\s+${PREFIX}${SECTION}(?:,|\\s|-)*(?:parcelles?\\s*)?(?:sous\\s+les?\\s+)?${PARCEL_NUMBER}`,
-  `\\b(?<keyword>parcelles?)(?![a-z])(?:\\s+cadastree?s?)?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
+  `\\b(?<keyword>parcelles?)(?![a-z])(?:\\s+cadastree?s?(?![a-z]))?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
   `\\b(?<keyword>cadastr(?:ee?s?|ales?))(?![a-z])\\s*:?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
 ].map((pattern) => new RegExp(pattern, "gi"));
 
 /** « Parcelles n° 12 et 13 section AB » : les numéros d'abord, la section ensuite. */
 const NUMBERS_THEN_SECTION =
   /\bparcelles?(?:\s+cadastree?s?)?\s+n(?:umero|o|°|º)s?\.?\s*(?<numbers>[0-9]{1,4}(?:\s*(?:,|&|et)\s*[0-9]{1,4})*)\s*,?\s*(?:de la\s+)?section\s+(?:(?<prefix>[0-9]{3})\s+)?(?<section>[A-Z]{1,2})(?![A-Z0-9])(?!\s*(?:n\s?[o°º]|[0-9]))/gi;
+/** Un tableau : « Section N° Lieudit Surface AB 12 Le Bourg 00 ha 05 a 20 ca », ligne après ligne. */
+const PARCEL_TABLE =
+  /\bsection\s+n(?:umero|o|°|º)?\s+(?:lieu-?\s?dit\s+)?(?:surface|contenance|superficie)\s+(?<rows>(?:[A-Z]{1,2}\s+\d{1,4}\s+\D{0,60}?\d{1,3}\s?ha\s+\d{1,2}\s?a\s+\d{1,2}\s?ca\s*)+)/gi;
+const TABLE_ROW = /([A-Z]{1,2})\s+(\d{1,4})\s+\D{0,60}?\d{1,3}\s?ha\s+\d{1,2}\s?a\s+\d{1,2}\s?ca/gi;
+/**
+ * Ce qui précède, dans la même proposition, une référence qui n'est pas celle du bien : ancienne
+ * référence, parcelle voisine, parcelle d'origine, servitude. « Maison mitoyenne cadastrée AB 12 » est le bien.
+ */
+const OTHER_PARCEL_BEFORE = new RegExp(
+  [
+    "\\b(?:anciennement|autrefois|precedemment|jadis|ex)(?:\\s+(?:cadastree?s?|parcelles?|sections?|referencee?s?|numerotee?s?|sous|en|la|les?))*\\s*$",
+    "\\banciennes?\\s+(?:parcelles?|sections?|references?)[^.,;)]*$",
+    "\\b(?:mitoyen|voisin|riverain|limitrophe|contigu|attenant)[a-z]*\\s+(?:a|@|au|aux|avec|d|de|des|du)\\s[^.,;)]*$",
+    "\\bparcelles?\\s+(?:mitoyenne|voisine|riveraine|limitrophe|contigue)s?\\b(?:[^.,;)]*|\\s*,\\s*(?:cadastree?s?\\s*)?)$",
+    "\\b(?:jouxt|bord|long|confront)(?:ant|e|ent)\\b[^.,;)]*$",
+    "\\b(?:division|detachee?s?|provenant|provient|servitudes?)\\b[^.,;)]*$",
+    "\\bRG\\b[^.;]*$",
+  ].join("|"),
+  "i",
+);
+/** « Tribunal judiciaire, section B n° 2 » : une chambre, sauf si un bien est nommé depuis. */
+const COURT_BEFORE = /\b(?:tribunal|cour d.appel|greffe)\b(?<since>[^.;]*)$/i;
+const PROPERTY_WORD = /cadastr|parcelle|maison|terrain|immeuble|appartement|propriete|bien|lot\b/i;
+
+function isOtherReference(text: string, start: number, end: number): boolean {
+  // « RG n° 2024/123 » : un numéro de dossier.
+  if (/^\s?\/\s?\d{2}/.test(text.slice(end))) return true;
+  const before = text.slice(Math.max(0, start - 200), start);
+  if (OTHER_PARCEL_BEFORE.test(before)) return true;
+  const since = COURT_BEFORE.exec(before)?.groups?.since;
+  return since != null && !PROPERTY_WORD.test(since + text.slice(start, end));
+}
+
 /** Après une virgule, « 10 rue Foch » est une adresse : « section AB, 10 rue Foch ». */
 const STREET_NEXT = new RegExp(
   `^\\s*(?:bis|ter)?\\s*,?\\s*${STREET_ADJECTIVE}?(?:${streetTypePattern()})${STREET_TYPE_END}`,
@@ -441,6 +474,7 @@ function referencesInText(text: string): FoundReference[] {
       const number = normalizeParcelNumber(groups.thousands ?? groups.marked ?? groups.bare);
       if (!section || !number) continue;
       const end = match.index + match[0].length;
+      if (isOtherReference(text, match.index, end)) continue;
       if (groups.bare && /,\s*\w+$/.test(match[0]) && STREET_NEXT.test(text.slice(end))) continue;
       const first = { prefix: groups.prefix ?? null, section, number };
       add(match.index, match[0].trim().toUpperCase(), [
@@ -450,6 +484,7 @@ function referencesInText(text: string): FoundReference[] {
     }
   }
   for (const match of text.matchAll(NUMBERS_THEN_SECTION)) {
+    if (isOtherReference(text, match.index, match.index + match[0].length)) continue;
     const { numbers = "", prefix = null, section = "" } = match.groups ?? {};
     const references = (numbers.match(/\d+/g) ?? []).map((number) => ({
       prefix,
@@ -457,6 +492,14 @@ function referencesInText(text: string): FoundReference[] {
       number,
     }));
     add(match.index, `${section} ${references[0]?.number}`.toUpperCase(), references);
+  }
+  for (const match of text.matchAll(PARCEL_TABLE)) {
+    const references = [...(match.groups?.rows ?? "").matchAll(TABLE_ROW)].map((row) => ({
+      prefix: null,
+      section: row[1]!.toUpperCase(),
+      number: row[2]!,
+    }));
+    add(match.index, `${references[0]?.section} ${references[0]?.number}`, references);
   }
   return found;
 }
