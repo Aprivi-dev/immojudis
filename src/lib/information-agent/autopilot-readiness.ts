@@ -3,6 +3,8 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { LEGAL_DOCUMENTS, privacyVersionAtLeast } from "@/lib/legal-documents";
 import {
   AUTOPILOT_ART14_LIVE_MAX_DAYS,
+  AUTOPILOT_RECIPIENT_TYPES,
+  type AutopilotRecipientType,
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
@@ -14,10 +16,7 @@ import {
 } from "@/lib/information-agent/config";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
 import { getPublishedInformationAgentEmailTemplate } from "@/lib/admin-information-agent-email-template";
-import {
-  INFORMATION_AGENT_QUESTION_AUDIENCES,
-  type InformationAgentQuestionAudience,
-} from "@/lib/information-agent/recipient-questions";
+import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 import {
   informationAgentAudienceTemplateFingerprint,
   informationAgentTemplateFingerprint,
@@ -150,18 +149,18 @@ export function autopilotRecipientTypeGaps(
 export type AutopilotPublishedTemplate = { revision: number; fingerprint: string };
 
 export type AutopilotRecipientTypeReadiness = {
-  type: InformationAgentQuestionAudience;
+  type: AutopilotRecipientType;
   /** Empreinte du modèle que ce destinataire reçoit ; nulle : aucun texte propre n'est écrit. */
   fingerprint: string | null;
   gaps: AutopilotRecipientTypeGap[];
 };
 
-/** Modèle et conditions manquantes de chaque type de destinataire, pour l'écran d'administration. */
+/** Modèle et conditions manquantes de chaque type ouvrable, pour l'écran d'administration. */
 export function autopilotRecipientTypesReadiness(
   publishedTemplate: AutopilotPublishedTemplate,
   env: Readonly<Record<string, string | undefined>>,
 ): AutopilotRecipientTypeReadiness[] {
-  return INFORMATION_AGENT_QUESTION_AUDIENCES.map((type) => ({
+  return AUTOPILOT_RECIPIENT_TYPES.map((type) => ({
     type,
     fingerprint:
       type === "lawyer"

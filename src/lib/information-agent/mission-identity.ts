@@ -72,7 +72,7 @@ export type InformationAgentMissionRecipient = {
   structureOpposition: InformationAgentFooterStructure | null;
   /**
    * `metadata.question_audience` tel qu'enregistré ; `undefined` pour un brouillon antérieur à ce champ, que
-   * l'aperçu et l'envoi refusent (`assertInformationAgentQuestionsAllowed`) : il doit être régénéré.
+   * l'aperçu et l'envoi refusent (`assertInformationAgentMissionRecipient`) : il doit être régénéré.
    */
   questionAudience: Json | undefined;
   /**

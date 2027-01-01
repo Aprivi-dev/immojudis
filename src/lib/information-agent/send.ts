@@ -52,6 +52,7 @@ import {
 } from "@/lib/information-agent/court-registry-mission";
 import {
   assertInformationAgentHasQuestion,
+  assertInformationAgentMissionRecipient,
   assertInformationAgentQuestionsUpToDate,
   assertInformationAgentSaleCurrent,
   saleSourceTexts,
@@ -66,7 +67,6 @@ import {
   missionSaleReference,
   sentRecipientKind,
 } from "@/lib/information-agent/mission-identity";
-import { assertInformationAgentQuestionsAllowed } from "@/lib/information-agent/recipient-questions";
 import {
   informationAgentMessageInvitesDocuments,
   informationAgentMessageLayout,
@@ -126,9 +126,9 @@ export async function approveAndSendMission({
   });
   for (const check of courtChecks) await check();
   const recipient = missionRecipient(mission, input.recipientName, input.recipientEmail);
-  // Questions admises pour le destinataire du brouillon, relues à l'envoi ; envois aux notaires fermés par
+  // Texte et questions admis pour le destinataire du brouillon, relus à l'envoi ; envois aux notaires fermés par
   // défaut (config.ts).
-  assertInformationAgentQuestionsAllowed(recipient.questionAudience, mission.question_keys);
+  assertInformationAgentMissionRecipient(mission);
   assertInformationAgentNotarySendAllowed({ ...recipient, email: input.recipientEmail });
   // Un greffe n'a pas de nom de personne ni de structure opposable : aucune clé, même si un nom est saisi.
   // Sinon : clés de la personne, et de la structure pour une adresse générique (opposition-keys.ts).

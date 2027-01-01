@@ -96,6 +96,19 @@ describe("AdminInformationAgentMissionsPanel", () => {
     expect(screen.getByText(/Version texte/)).toBeTruthy();
   });
 
+  it("ne propose que les questions admises pour le destinataire", async () => {
+    const draft = {
+      ...mission("draft"),
+      missingInformation: ["documents", "visit", "surface"],
+      admittedQuestionKeys: ["visit", "documents"],
+    };
+    mocks.list.mockResolvedValue({ ok: true, missions: [], facts: [] });
+    mocks.create.mockResolvedValue({ ok: true, mission: draft, gaps: [], facts: [] });
+    renderPanel();
+    expect(await screen.findByRole("checkbox", { name: /Visites/ })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Surface/ })).toBeNull();
+  });
+
   it("shows why a mission failed and warns about an old draft", async () => {
     const failed = { ...mission("failed"), failureReason: "Resend a refusé l'envoi (422)." };
     mocks.list.mockResolvedValue({ ok: true, missions: [], facts: [] });

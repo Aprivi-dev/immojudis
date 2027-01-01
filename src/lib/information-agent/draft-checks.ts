@@ -6,6 +6,12 @@ import { PublicApiError } from "@/lib/api-errors";
 import { formatInformationAgentOriginDate } from "@/lib/information-agent-compliance";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
 import { UNVERIFIED_SEND_OUTCOME } from "@/lib/information-agent/schemas";
+import { isCourtRegistryDraft } from "@/lib/information-agent/court-registry-mission";
+import {
+  assertInformationAgentQuestionsAllowed,
+  isInformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
+import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipient-templates";
 import { isAskableQuestionSet, MAX_QUESTIONS_PER_REQUEST } from "@/lib/information-agent-questions";
 
 /**
@@ -120,6 +126,33 @@ export function assertInformationAgentQuestionsUpToDate(
   if (hasOutdatedQuestions(mission)) {
     throw new PublicApiError(INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE, 409);
   }
+}
+
+export const INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE =
+  "Ce brouillon date d’avant une mise à jour : régénérez-le.";
+
+/**
+ * Le brouillon correspond au type de son destinataire : texte écrit pour lui, questions admises. Un destinataire autre
+ * que l'avocat reçoit un modèle propre, dont le brouillon enregistre la révision ; sans elle, son texte a été écrit pour
+ * un autre type. Le greffe a son propre texte et sa propre question : rien à comparer. Un envoi « à vérifier » garde son
+ * texte (voir `hasOutdatedQuestions`).
+ */
+export function assertInformationAgentMissionRecipient(
+  mission: Pick<MissionRow, "question_keys" | "metadata">,
+): void {
+  const metadata = asObject(mission.metadata);
+  const audience = metadata.question_audience;
+  if (isInformationAgentQuestionAudience(audience)) {
+    if (isCourtRegistryDraft(mission.metadata)) return;
+    if (
+      informationAgentAudienceTemplate(audience) &&
+      !metadata.recipient_template_revision &&
+      metadata.send_outcome !== UNVERIFIED_SEND_OUTCOME
+    ) {
+      throw new PublicApiError(INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE, 409);
+    }
+  }
+  assertInformationAgentQuestionsAllowed(audience, mission.question_keys);
 }
 
 /**

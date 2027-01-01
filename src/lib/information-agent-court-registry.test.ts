@@ -299,6 +299,16 @@ describe("brouillon pour une vente au tribunal sans aucun avocat : le greffe de 
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
+  it("sa question ne dépend pas des questions choisies ni des listes par destinataire", async () => {
+    const result = await draft({ questionKeys: ["surface"] });
+    expect(result.mission).toMatchObject({
+      recipientEmail: COURT_EMAIL,
+      questionKeys: ["documents"],
+      admittedQuestionKeys: null,
+    });
+    expect(result.mission.bodyText).toContain(`- ${COURT_REGISTRY_QUESTION}`);
+  });
+
   it("n'écrit pas au greffe quand l'annonce donne un avocat", async () => {
     mocks.sale.mockResolvedValue(courtSale({ lawyer_contact: "cabinet@example.test" }));
     const result = await draft();

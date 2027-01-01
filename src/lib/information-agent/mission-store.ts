@@ -7,7 +7,14 @@ import {
   type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
 import type { InformationAgentRecipientKind } from "@/lib/information-agent/contact-resolution";
-import { courtRegistryRecipientOrigin } from "@/lib/information-agent/court-registry-mission";
+import {
+  courtRegistryRecipientOrigin,
+  isCourtRegistryDraft,
+} from "@/lib/information-agent/court-registry-mission";
+import {
+  INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE,
+  isInformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
 import { informationAgentRecipientProfile } from "@/lib/information-agent/recipient-profile";
 import {
   UNVERIFIED_SEND_OUTCOME,
@@ -87,6 +94,7 @@ export function missionFromRow(row: MissionRow): InformationAgentMission {
     recipientName: row.recipient_name,
     recipientEmail: row.recipient_email,
     questionAudience: asObject(row.metadata).question_audience ?? null,
+    admittedQuestionKeys: admittedQuestionKeys(row.metadata),
     subject: row.subject,
     bodyText: row.body_text,
     questionKeys: row.question_keys.filter(isQuestionKey),
@@ -106,6 +114,15 @@ export function missionFromRow(row: MissionRow): InformationAgentMission {
     recipientProfile: informationAgentRecipientProfile(row.metadata, row.recipient_email),
     trigger: missionTrigger(row.metadata),
   };
+}
+
+/** Nul sans restriction à montrer : avocat, destinataire inconnu, ou greffe (sa question est fixe). */
+function admittedQuestionKeys(metadata: Json): InformationAgentMission["admittedQuestionKeys"] {
+  const audience = asObject(metadata).question_audience;
+  if (!isInformationAgentQuestionAudience(audience) || audience === "lawyer") return null;
+  return isCourtRegistryDraft(metadata)
+    ? null
+    : INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE[audience];
 }
 
 function missionTrigger(metadata: Json): InformationAgentMission["trigger"] {

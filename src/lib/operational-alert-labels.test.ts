@@ -37,6 +37,11 @@ describe("describeOperationalAlert", () => {
   });
 
   it("covers the keys built from a variable name", () => {
+    expect(
+      describeOperationalAlert("information_agent.autopilot.recipient_type_suspended.notary").label,
+    ).toBe(
+      "Pilote de l’Agent IA : destinataires retirés après une réponse « mauvais destinataire » : Notaires",
+    );
     expect(describeOperationalAlert("pipeline.source.licitor.missed").label).toBe(
       "Source Licitor : inventaire complet en retard",
     );

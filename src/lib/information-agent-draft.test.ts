@@ -10,6 +10,7 @@ import {
 import { DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE } from "@/lib/information-agent-email-template";
 import { assertInformationAgentNotarySendAllowed } from "@/lib/information-agent/config";
 import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
+import { informationAgentMessageInvitesDocuments } from "@/lib/information-agent/recipient-templates";
 import { missionRecipient } from "@/lib/information-agent/mission-identity";
 import type { AuctionSale } from "@/lib/types";
 
@@ -188,6 +189,51 @@ describe("manual admin draft preparation", () => {
     expect(result.mission.recipientName).toBeNull();
     expect(result.mission.bodyText).toContain("Madame, Monsieur,");
     expect(result.mission.bodyText).not.toContain("Maître Jean Dupont");
+  });
+
+  it("adresse saisie sur une vente au tribunal : le texte, les questions et le lien de dépôt de l'avocat", async () => {
+    const result = await createAdminInformationAgentDraft({
+      auth: admin,
+      input: {
+        saleId,
+        recipientEmail: "avocat.saisi@example.test",
+        questionKeys: ["surface", "occupancy"],
+      },
+    });
+    expect(result.mission.questionKeys).toEqual(["surface", "occupancy"]);
+    expect(result.mission.admittedQuestionKeys).toBeNull();
+    expect(result.mission.bodyText).toContain("vérifier avec vous quelques points de la fiche");
+    expect(inserted).toMatchObject({
+      recipient_kind: "manual_professional",
+      metadata: {
+        contact_identity: { role: null },
+        question_audience: "lawyer",
+        sale_audience: null,
+      },
+    });
+    expect(inserted!.metadata).not.toHaveProperty("recipient_template_revision");
+    expect(
+      informationAgentMessageInvitesDocuments({ audience: "lawyer", courtRegistry: false }),
+    ).toBe(true);
+  });
+
+  it("adresse saisie sur une vente sans tribunal ni organisateur : rôle non établi", async () => {
+    mocks.sale.mockResolvedValue({
+      ...(await mocks.sale()),
+      tribunal: null,
+      sale_procedure: null,
+    });
+    const input = { saleId, recipientEmail: "contact.saisi@example.test" };
+    const result = await createAdminInformationAgentDraft({ auth: admin, input });
+    expect(inserted).toMatchObject({ metadata: { question_audience: "other" } });
+    expect(result.mission.admittedQuestionKeys).toEqual(["visit", "documents"]);
+    // Le refus nomme les questions que l'administrateur peut choisir.
+    await expect(
+      createAdminInformationAgentDraft({
+        auth: admin,
+        input: { ...input, questionKeys: ["surface"] },
+      }),
+    ).rejects.toThrow(/type de destinataire\. Questions admises : [^.]*visite/i);
   });
 
   it("requires a manual choice when several recipients are possible", async () => {

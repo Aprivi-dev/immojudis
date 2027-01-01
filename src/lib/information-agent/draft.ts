@@ -51,8 +51,8 @@ import {
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
 import {
-  INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE,
   informationAgentQuestionAudience,
+  informationAgentQuestionNotAllowedMessage,
   informationAgentQuestionTextFor,
   informationAgentQuestionTopics,
   informationAgentSaleAudience,
@@ -372,26 +372,33 @@ export async function createAdminInformationAgentDraft({
     courtRegistryAddress: Boolean(courtFallback),
   });
   // Questions et texte du message selon le destinataire (recipient-questions.ts, recipient-templates.ts).
-  // Rôle non établi (adresse saisie, contact de l'annonce) : l'organisateur de la vente décide. Une question
-  // choisie par l'administrateur hors de la liste admise est refusée, jamais retirée en silence.
+  // Rôle non établi (adresse saisie, contact de l'annonce) : l'organisateur de la vente décide. Sur une vente au
+  // tribunal, une adresse saisie que l'annonce ne donne pas est celle de l'avocat que l'administrateur a cherché.
+  // Une question choisie par l'administrateur hors de la liste admise est refusée, jamais retirée en silence.
+  const saleAudience = informationAgentSaleAudience({
+    organizerType: resolution.organizerType,
+    sourceName: resolution.sourceName,
+  });
+  const enteredOnCourtSale =
+    Boolean(explicitRecipientEmail) && !selectedByEmail && inventory.judicial && !saleAudience;
   const questionAudience: InformationAgentQuestionAudience = courtFallback
     ? "other"
     : informationAgentQuestionAudience({
-        role: recipientIdentityRole,
+        role: enteredOnCourtSale ? "lawyer" : recipientIdentityRole,
         structureKind: selectedByEmail?.structureKind,
         organizerType: resolution.organizerType,
         sourceName: resolution.sourceName,
       });
-  if (
-    requestedQuestionKeys?.some((key) => !isInformationAgentQuestionAllowed(questionAudience, key))
-  ) {
-    throw new PublicApiError(INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE, 400);
+  // Greffe : sa seule question, quelles que soient les lacunes et les listes par destinataire.
+  const isAllowed = (key: InformationAgentQuestionKey) =>
+    isInformationAgentQuestionAllowed(questionAudience, key);
+  if (!courtFallback && requestedQuestionKeys && !requestedQuestionKeys.every(isAllowed)) {
+    throw new PublicApiError(informationAgentQuestionNotAllowedMessage(questionAudience), 400);
   }
-  const questionKeys =
-    requestedQuestionKeys ??
-    selectDefaultInformationAgentQuestionKeys(
-      gaps.filter((gap) => isInformationAgentQuestionAllowed(questionAudience, gap.key)),
-    );
+  const questionKeys = courtFallback
+    ? [...COURT_REGISTRY_DRAFT_OPTIONS.questionKeys]
+    : (requestedQuestionKeys ??
+      selectDefaultInformationAgentQuestionKeys(gaps.filter((gap) => isAllowed(gap.key))));
   const audienceTemplate = informationAgentAudienceTemplate(questionAudience);
   if (!questionKeys.length) {
     throw new PublicApiError(
@@ -453,7 +460,7 @@ export async function createAdminInformationAgentDraft({
       share_requester_email: false,
       subject: draft.subject,
       body_text: draft.bodyText,
-      question_keys: courtFallback ? [...COURT_REGISTRY_DRAFT_OPTIONS.questionKeys] : questionKeys,
+      question_keys: questionKeys,
       missing_information: gaps.map((gap) => gap.key),
       sale_snapshot: saleSnapshot(sale),
       privacy_version: LEGAL_DOCUMENTS.privacy.version,
@@ -474,10 +481,7 @@ export async function createAdminInformationAgentDraft({
         question_audience: questionAudience,
         // Ce que la vente désigne (vente notariale, cession) : l'envoi reste fermé pour tout destinataire d'une
         // vente notariale, même un avocat qui reçoit le modèle de l'avocat (config.ts).
-        sale_audience: informationAgentSaleAudience({
-          organizerType: resolution.organizerType,
-          sourceName: resolution.sourceName,
-        }),
+        sale_audience: saleAudience,
         candidates_skipped_for_opposition: candidatesSkippedForOpposition,
         address_search: search.snapshot,
         fact_claims_checked: claimRead.claimsBacked,

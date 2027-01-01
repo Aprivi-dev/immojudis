@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import {
   AUTOPILOT_MANUAL_RUN_MARK,
+  AUTOPILOT_RECIPIENT_TYPES,
   AUTOPILOT_SILENT_AFTER_MINUTES,
   autopilotRecipientType,
   autopilotSilence,
@@ -15,7 +16,6 @@ import {
   type AutopilotStats,
   type SharedStructureCounts,
 } from "@/lib/information-agent/autopilot-rules";
-import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 
 /**
  * Accès aux réglages, au journal et aux compteurs du pilote automatique (tables et RPC de la migration
@@ -36,7 +36,7 @@ export async function loadAutopilotSettings(): Promise<AutopilotSettings> {
     actingAdminId: data?.acting_admin_id ?? null,
     capTotalOverride: data?.cap_total_override ?? null,
     allowLicitorDecoded: data?.allow_licitor_decoded ?? false,
-    recipientTypes: INFORMATION_AGENT_QUESTION_AUDIENCES.filter(
+    recipientTypes: AUTOPILOT_RECIPIENT_TYPES.filter(
       // Ligne ou colonne absente (migration en retard) : l'avocat poursuivant seul.
       (type) => type === "lawyer" || data?.autopilot_recipient_types?.includes(type),
     ),

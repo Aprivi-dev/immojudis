@@ -253,6 +253,17 @@ describe("renderInformationRequestEmail", () => {
     expect(message.html).toMatch(/Référence de l’annonce : <strong[^>]*>Maison — 33000 Bordeaux</);
   });
 
+  it.each(["Vente concernée", "Cession concernée"])("« %s » : même encadré", async (label) => {
+    const { html } = await renderInformationRequestEmail({
+      subject: "Maison à Bordeaux",
+      bodyText: `Bonjour,\n\n${label} : Maison — 33000 Bordeaux\n\n- Le bien est-il libre ?`,
+      replyTo: "enquete+1234@reponses.immojudis.com",
+      caseReference: "IJ-8F31A290",
+    });
+    expect(html).toContain(`${label} : <strong`);
+    expect(html).toMatch(/<strong[^>]*>Maison — 33000 Bordeaux</);
+  });
+
   it("met en forme la vente, annonce les points à vérifier et propose le dépôt avant la signature", async () => {
     const message = await renderInformationRequestEmail({
       subject: "Maison à Bordeaux, audience du 12/09/2026 : vérification de l’annonce",

@@ -1071,6 +1071,7 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
         },
         contact_discovery: { selected_email: "jean.martin@example.test" },
         question_audience: "notary",
+        recipient_template_revision: "revision",
       },
     };
   });
@@ -1118,6 +1119,7 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
         contact_identity: { role: null, bar: null, city: "Bordeaux", sale_office_code: "33001" },
         contact_discovery: { selected_email: null },
         question_audience: "notary",
+        recipient_template_revision: "revision",
       },
     };
     expect((await preview()).blockers.join(" ")).toContain(NOTARY_DISABLED);
@@ -1163,6 +1165,30 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
     await expect(sendWith()).rejects.toThrow("Destinataire du brouillon non identifié");
   });
 
+  it.each([
+    ["rôle non établi, question admise", "other", ["visit"]],
+    ["rôle non établi, question hors liste", "other", ["surface"]],
+    ["notaire", "notary", ["visit"]],
+  ])(
+    "brouillon sans la révision du modèle de son destinataire (%s) : à régénérer",
+    async (_label, question_audience, question_keys) => {
+      vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
+      db.mission = {
+        ...db.mission,
+        question_keys,
+        metadata: {
+          ...(db.mission.metadata as object),
+          question_audience,
+          recipient_template_revision: undefined,
+        },
+      };
+      const message = "Ce brouillon date d’avant une mise à jour : régénérez-le.";
+      expect((await preview()).blockers).toEqual([message]);
+      await expect(sendWith()).rejects.toThrow(message);
+      expect(db.writes).toEqual([]);
+    },
+  );
+
   it("lien de dépôt de pièces : à l'avocat seul, ni notaire ni service de l'État", async () => {
     vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
     const notary = await preview();
@@ -1172,7 +1198,11 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
     }
     db.mission = {
       ...db.mission,
-      metadata: { ...(db.mission.metadata as object), question_audience: "state_service" },
+      metadata: {
+        ...(db.mission.metadata as object),
+        question_audience: "state_service",
+        recipient_template_revision: "revision",
+      },
     };
     db.mission.metadata = {
       ...(db.mission.metadata as object),
@@ -1206,6 +1236,7 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
         },
         contact_discovery: { selected_email: email },
         question_audience: "notary",
+        recipient_template_revision: "revision",
       },
     };
     return {
@@ -1357,6 +1388,7 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
         contact_identity: { role: "notary", city: "Bordeaux", address_kind: "nominative" },
         contact_discovery: { selected_email: typed },
         question_audience: "notary",
+        recipient_template_revision: "revision",
       },
     };
     const result = await preview({ ...notaryContent, recipientEmail: typed });

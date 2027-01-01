@@ -7,7 +7,8 @@
  * - commissaire de justice : les visites seulement, qu'il organise ; l'occupation touche aux occupants ;
  * - organisateur d'une vente (AGRASC comprise) : visites, conditions de la vente, surface, composition ;
  * - rôle non établi : visites et conditions de la vente ;
- * - greffe : une seule question (quel avocat poursuit), écrite dans `court-registry-template.ts`.
+ * - greffe : une seule question (quel avocat poursuit), écrite dans `court-registry-template.ts` ; ces listes ne s'y
+ *   appliquent pas.
  *
  * Rien n'est demandé sur le vendeur, le débiteur, l'origine du bien ou la procédure. Le texte du message de
  * chaque destinataire est dans `recipient-templates.ts`.
@@ -196,12 +197,19 @@ export function informationAgentQuestionTextFor(
 export const INFORMATION_AGENT_AUDIENCE_UNKNOWN_MESSAGE =
   "Destinataire du brouillon non identifié : régénérez le brouillon avec le bouton “Régénérer le brouillon”.";
 
-export const INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE =
-  "Requête invalide : cette question n'est pas dans la liste admise pour ce type de destinataire.";
+/** Refus d'une question hors liste : il nomme celles que l'administrateur peut choisir. */
+export function informationAgentQuestionNotAllowedMessage(
+  audience: InformationAgentQuestionAudience,
+): string {
+  const labels = INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE[audience].map(
+    (key) => INFORMATION_AGENT_QUESTIONS[key].label,
+  );
+  return `Requête invalide : cette question n'est pas dans la liste admise pour ce type de destinataire. Questions admises : ${labels.join(", ")}.`;
+}
 
 /**
- * Contrôle rejoué à l'aperçu et à l'envoi : les questions enregistrées avec le brouillon sont toutes admises
- * pour le destinataire que le brouillon a retenu. Une valeur enregistrée inconnue est refusée.
+ * Contrôle rejoué à l'aperçu et à l'envoi (`assertInformationAgentMissionRecipient`) : les questions enregistrées avec
+ * le brouillon sont toutes admises pour le destinataire qu'il a retenu. Une valeur enregistrée inconnue est refusée.
  */
 export function assertInformationAgentQuestionsAllowed(
   audience: unknown,
@@ -218,6 +226,6 @@ export function assertInformationAgentQuestionsAllowed(
   if (audience === "lawyer") return;
   const allowed: readonly string[] = INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE[audience];
   if (questionKeys.some((key) => !allowed.includes(key))) {
-    throw new PublicApiError(INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE, 400);
+    throw new PublicApiError(informationAgentQuestionNotAllowedMessage(audience), 400);
   }
 }

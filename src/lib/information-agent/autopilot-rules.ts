@@ -22,6 +22,20 @@ import {
 } from "@/lib/information-agent/recipient-questions";
 import { startOfParisDay } from "@/lib/paris-time";
 
+/**
+ * Types de destinataires que l'administrateur peut ouvrir au pilote, dans l'ordre de l'écran. Un contact au rôle non
+ * établi (`other`) n'en est pas un : rien ne dit qu'il est un professionnel, il se contacte à la main, après relecture.
+ * RÈGLE LIÉE : mêmes valeurs dans la migration 20270105002500 (contrainte et deux fonctions).
+ */
+export const AUTOPILOT_RECIPIENT_TYPES = [
+  "lawyer",
+  "notary",
+  "state_service",
+  "judicial_officer",
+  "sale_organizer",
+] as const satisfies readonly InformationAgentQuestionAudience[];
+export type AutopilotRecipientType = (typeof AUTOPILOT_RECIPIENT_TYPES)[number];
+
 export type AutopilotMode = "off" | "simulation" | "live";
 
 export type AutopilotSettings = {
@@ -30,7 +44,7 @@ export type AutopilotSettings = {
   capTotalOverride: number | null;
   allowLicitorDecoded: boolean;
   /** Types de destinataires ouverts au pilote ; l'avocat poursuivant l'est toujours (contrainte de la base). */
-  recipientTypes: readonly InformationAgentQuestionAudience[];
+  recipientTypes: readonly AutopilotRecipientType[];
   /** Verrou du lot 3 : faux tant qu'une migration du lot 3 ne l'a pas levé. Le mode réel est alors impossible. */
   liveAllowed: boolean;
   /**
@@ -653,7 +667,7 @@ export function autopilotRecipientType(recipient: {
 /**
  * Type d'un destinataire à qui le pilote pourrait écrire : nul quand seule la VENTE le désigne (« contact de
  * l'annonce » d'une vente notariale) et non le rôle du contact (`informationAgentRoleAudience`). `other` dit déjà que
- * le rôle n'est pas établi.
+ * le rôle n'est pas établi : il garde son propre motif de refus.
  */
 export function autopilotEstablishedRecipientType({
   roleAudience,
@@ -665,18 +679,24 @@ export function autopilotEstablishedRecipientType({
   return type === "lawyer" || type === "other" || type === roleAudience ? type : null;
 }
 
+const RECIPIENT_TYPE_CLOSED = "recipient_type_closed_";
+
 /**
  * Le pilote peut-il écrire à ce type de destinataire ? SEULE règle, appelée au tri de la file, à l'examen et à
- * l'envoi. Nul : oui ; sinon le code du type fermé (`recipient_type_closed_<type>`) ou inconnu.
+ * l'envoi. Nul : oui ; sinon le code du type fermé (`recipient_type_closed_<type>`, toujours pour `other`) ou inconnu.
  */
 export function autopilotRecipientTypeRefusal(
   recipientType: InformationAgentQuestionAudience | null,
   settings: Pick<AutopilotSettings, "recipientTypes">,
 ): string | null {
   if (!recipientType) return "recipient_type_unknown";
-  return settings.recipientTypes.includes(recipientType)
-    ? null
-    : `recipient_type_closed_${recipientType}`;
+  const opened: readonly InformationAgentQuestionAudience[] = settings.recipientTypes;
+  return opened.includes(recipientType) ? null : `${RECIPIENT_TYPE_CLOSED}${recipientType}`;
+}
+
+/** Refus d'un type fermé au pilote : il ne dit rien des candidats des autres types. */
+export function isRecipientTypeClosedRefusal(code: string): boolean {
+  return code.startsWith(RECIPIENT_TYPE_CLOSED);
 }
 
 /** Ce que l'annonce dit de l'adresse retenue, pour reconnaître la boîte d'une structure. */

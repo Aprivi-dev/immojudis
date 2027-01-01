@@ -361,6 +361,7 @@ describe("AdminInformationAgentAutopilotPanel", () => {
     expect([box(/Avocats/).checked, box(/Avocats/).disabled]).toEqual([true, true]);
     expect([box(/Notaires/).checked, box(/Notaires/).disabled]).toEqual([false, true]);
     expect(screen.getByText("Il manque : texte à relire et à approuver.")).toBeTruthy();
+    expect(screen.getByText(/rôle non établi ne s’ouvre pas au pilote/)).toBeTruthy();
     fireEvent.click(box(/Services de l’État/));
     await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1));
     expect(mocks.run.mock.calls[0][0]).toEqual({

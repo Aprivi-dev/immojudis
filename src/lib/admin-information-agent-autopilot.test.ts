@@ -77,7 +77,7 @@ const settings = {
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
-  recipientTypes: ["lawyer", "other"],
+  recipientTypes: ["lawyer", "state_service"],
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
   aipdAttestedAt: null,
@@ -453,10 +453,10 @@ describe("panneau du pilote (serveur)", () => {
     const saved = () =>
       mocks.rpc.mock.calls.map(([, args]) => args.p_changes.autopilot_recipient_types);
 
-    it("ouvre un type aux conditions réunies, à partir de la liste relue en base", async () => {
+    it("n'envoie que la décision demandée, jamais la liste lue", async () => {
       mocks.gaps.mockReturnValue([]);
       await change("notary", true);
-      expect(saved()).toEqual([["lawyer", "other", "notary"]]);
+      expect(saved()).toEqual([{ notary: true }]);
     });
 
     it("refuse l'ouverture tant qu'une condition manque, sans rien écrire", async () => {
@@ -470,12 +470,12 @@ describe("panneau du pilote (serveur)", () => {
 
     it("ferme toujours, même quand une condition manque", async () => {
       mocks.gaps.mockReturnValue(["recipient_privacy_version"]);
-      await change("other", false);
-      expect(saved()).toEqual([["lawyer"]]);
+      await change("state_service", false);
+      expect(saved()).toEqual([{ state_service: false }]);
     });
 
-    it("les avocats ne se décochent pas, et un type inconnu est refusé", () => {
-      for (const type of ["lawyer", "seller"]) {
+    it("ni les avocats, ni un rôle non établi, ni un type inconnu ne se règlent", () => {
+      for (const type of ["lawyer", "other", "seller"]) {
         expect(
           adminAutopilotActionSchema.safeParse({
             action: "update_settings",

@@ -1,9 +1,10 @@
 -- 20270105002500 : types de destinataires du pilote. Par défaut, l'avocat poursuivant seul. Le réglage passe par la RPC
--- d'administration, journalisé ; la base refuse une liste sans avocat, en double, nulle ou inconnue. La suspension d'un
--- type (rôle de service) ne touche ni aux autres types, ni au mode du pilote.
+-- d'administration, journalisé, qui n'applique que les décisions demandées ; la base refuse une liste sans avocat, en
+-- double, nulle ou inconnue, rôle non établi compris. La suspension de types (rôle de service) ne touche ni aux autres
+-- types, ni au mode du pilote, et son rejeu est sans effet.
 begin;
 
-select plan(27);
+select plan(39);
 
 select is(
   (select autopilot_recipient_types from public.information_agent_autopilot_settings where singleton),
@@ -21,12 +22,13 @@ from (values
   ('{notary}', 'list without the lawyer'),
   ('{lawyer,notary,notary}', 'duplicate'),
   ('{lawyer,NULL}', 'null element'),
-  ('{lawyer,seller}', 'unknown type')
+  ('{lawyer,seller}', 'unknown type'),
+  ('{lawyer,other}', 'contact without an established role')
 ) as refused(value, label);
 select lives_ok(
   $$update public.information_agent_autopilot_settings
-    set autopilot_recipient_types = '{lawyer,notary,state_service,judicial_officer,sale_organizer,other}' where singleton$$,
-  'the six known types are accepted'
+    set autopilot_recipient_types = '{lawyer,notary,state_service,judicial_officer,sale_organizer}' where singleton$$,
+  'the five known types are accepted'
 );
 update public.information_agent_autopilot_settings set autopilot_recipient_types = '{lawyer}', mode = 'simulation' where singleton;
 
@@ -39,13 +41,13 @@ on conflict (user_id) do update set user_role = excluded.user_role;
 
 select set_config('request.jwt.claims', '{"sub":"99970000-0000-4000-8000-0000000000b2","role":"authenticated","aal":"aal2"}', true);
 select throws_ok(
-  $$select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": ["lawyer", "notary"]}', 'Ouverture des notaires')$$,
+  $$select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"notary": true}}', 'Ouverture des notaires')$$,
   '42501', null, 'a non-admin cannot change the types'
 );
 select set_config('request.jwt.claims', '{"sub":"99970000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal2"}', true);
 select is(
   (select autopilot_recipient_types
-   from public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": ["lawyer", "notary", "state_service"]}', 'Ouverture de deux types')),
+   from public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"state_service": true, "notary": true}}', 'Ouverture de deux types')),
   array['lawyer', 'notary', 'state_service'],
   'an admin opens types through the settings function'
 );
@@ -62,39 +64,55 @@ select is(
   'another setting leaves the types unchanged'
 );
 select throws_ok(
-  $$select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": ["notary"]}', 'Liste sans les avocats')$$,
-  '23514', null, 'the settings function cannot remove the lawyer'
-);
-select throws_ok(
-  $$select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": "lawyer"}', 'Liste mal formée ici')$$,
-  '22023', null, 'the value must be a list'
-);
-select throws_ok(
-  $$select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": null}', 'Liste nulle refusée')$$,
-  '22023', null, 'a null list is refused'
-);
+  format('select public.update_information_agent_autopilot_settings(%L, %L)',
+    '{"autopilot_recipient_types": ' || value || '}', 'Décision mal formée ici'),
+  '22023', null, 'refused by the settings function: ' || label
+)
+from (values
+  ('{"lawyer": false}', 'closing the lawyer'),
+  ('{"other": true}', 'contact without an established role'),
+  ('{"seller": true}', 'unknown type'),
+  ('{"notary": null}', 'null decision'),
+  ('{"notary": "true"}', 'decision that is not a boolean'),
+  ('{}', 'no decision'),
+  ('["lawyer", "notary"]', 'whole list'),
+  ('null', 'null value')
+) as refused(value, label);
 
--- Suspension d'un type.
+-- Suspension de types : deux en un appel.
+select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"sale_organizer": true}}', 'Ouverture des organisateurs');
 select lives_ok(
-  $$select public.suspend_information_agent_autopilot_recipient_type('notary', 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}')$$,
-  'the service suspends a type'
+  $$select public.suspend_information_agent_autopilot_recipient_type(array['notary', 'sale_organizer'], 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}')$$,
+  'the service suspends the types of a case'
 );
 select is(
   (select autopilot_recipient_types || mode from public.information_agent_autopilot_settings where singleton),
   array['lawyer', 'state_service', 'simulation'],
-  'only this type is removed: the others and the mode are unchanged'
+  'only these types are removed: the others and the mode are unchanged'
 );
 select results_eq(
   $$select kind, action, details ->> 'recipient_type', details ->> 'caseId', after_values -> 'autopilot_recipient_types'
-    from public.information_agent_autopilot_events where reason = 'wrong_recipient'$$,
-  $$values ('settings_changed', 'suspend_recipient_type', 'notary', 'case-9997', '["lawyer", "state_service"]'::jsonb)$$,
-  'the suspension is logged with its type and its case'
+    from public.information_agent_autopilot_events where reason = 'wrong_recipient' order by details ->> 'recipient_type'$$,
+  $$values ('settings_changed', 'suspend_recipient_type', 'notary', 'case-9997', '["lawyer", "state_service"]'::jsonb),
+           ('settings_changed', 'suspend_recipient_type', 'sale_organizer', 'case-9997', '["lawyer", "state_service"]'::jsonb)$$,
+  'each suspension is logged with its type and its case'
 );
 select results_eq(
-  $$select status, severity, details ->> 'recipient_type' from public.operational_alerts
-    where alert_key = 'information_agent.autopilot.recipient_type_suspended'$$,
-  $$values ('open', 'critical', 'notary')$$,
-  'a critical alert is opened'
+  $$select alert_key, status, severity, details ->> 'recipient_type', occurrence_count::integer from public.operational_alerts
+    where alert_key like 'information_agent.autopilot.recipient_type_suspended%' order by alert_key$$,
+  $$values ('information_agent.autopilot.recipient_type_suspended.notary', 'open', 'critical', 'notary', 1),
+           ('information_agent.autopilot.recipient_type_suspended.sale_organizer', 'open', 'critical', 'sale_organizer', 1)$$,
+  'one critical alert is opened per type'
+);
+select public.suspend_information_agent_autopilot_recipient_type(array['notary', 'sale_organizer'], 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}');
+select is(
+  (select count(*)::integer from public.information_agent_autopilot_events where reason = 'wrong_recipient'),
+  2, 'a replay logs nothing'
+);
+select is(
+  (select sum(occurrence_count)::integer from public.operational_alerts
+   where alert_key like 'information_agent.autopilot.recipient_type_suspended%'),
+  2, 'a replay does not raise the alerts again'
 );
 select is_empty(
   $$select 1 from public.operational_alerts
@@ -102,22 +120,36 @@ select is_empty(
   'the pilot is not reported as stopped'
 );
 select throws_ok(
-  $$select public.suspend_information_agent_autopilot_recipient_type('lawyer', 'wrong_recipient')$$,
-  '22023', null, 'the lawyer cannot be suspended'
-);
-select throws_ok(
-  $$select public.suspend_information_agent_autopilot_recipient_type('notary', 'Motif libre')$$,
-  '22023', null, 'the reason is a code'
-);
+  format('select public.suspend_information_agent_autopilot_recipient_type(%L::text[], %L)', types, reason),
+  '22023', null, 'suspension refused: ' || label
+)
+from (values
+  ('{lawyer}', 'wrong_recipient', 'the lawyer'),
+  ('{notary,lawyer}', 'wrong_recipient', 'the lawyer among others'),
+  ('{other}', 'wrong_recipient', 'contact without an established role'),
+  ('{}', 'wrong_recipient', 'no type'),
+  ('{state_service}', 'Motif libre', 'the reason is a code')
+) as refused(types, reason, label);
+
+-- Une décision ne porte que sur les types cités : ni les autres types retirés, ni leurs alertes ne bougent.
 select public.update_information_agent_autopilot_settings('{"cap_total_override": 8}', 'Autre réglage sans effet');
 select is(
-  (select status from public.operational_alerts where alert_key = 'information_agent.autopilot.recipient_type_suspended'),
-  'open', 'another setting does not close the alert'
+  (select count(*)::integer from public.operational_alerts
+   where alert_key like 'information_agent.autopilot.recipient_type_suspended%' and status = 'open'),
+  2, 'another setting closes no alert'
 );
-select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": ["lawyer"]}', 'Types revus par un administrateur');
 select is(
-  (select status from public.operational_alerts where alert_key = 'information_agent.autopilot.recipient_type_suspended'),
-  'resolved', 'an admin decision on the types closes the alert'
+  (select autopilot_recipient_types
+   from public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"judicial_officer": true, "notary": false}}', 'Décision sur deux types')),
+  array['lawyer', 'state_service', 'judicial_officer'],
+  'a decision does not reopen a type removed by the pilot'
+);
+select results_eq(
+  $$select alert_key, status from public.operational_alerts
+    where alert_key like 'information_agent.autopilot.recipient_type_suspended%' order by alert_key$$,
+  $$values ('information_agent.autopilot.recipient_type_suspended.notary', 'resolved'),
+           ('information_agent.autopilot.recipient_type_suspended.sale_organizer', 'open')$$,
+  'only the alert of the decided type is closed'
 );
 
 -- Exclusion par adresse : la table des exclusions accepte la clé de l'adresse exacte.
@@ -128,11 +160,11 @@ select is(
 
 -- Droits.
 select function_privs_are(
-  'public', 'suspend_information_agent_autopilot_recipient_type', array['text', 'text', 'jsonb'], 'authenticated',
+  'public', 'suspend_information_agent_autopilot_recipient_type', array['text[]', 'text', 'jsonb'], 'authenticated',
   array[]::text[], 'a signed-in user cannot suspend a type'
 );
 select function_privs_are(
-  'public', 'suspend_information_agent_autopilot_recipient_type', array['text', 'text', 'jsonb'], 'service_role',
+  'public', 'suspend_information_agent_autopilot_recipient_type', array['text[]', 'text', 'jsonb'], 'service_role',
   array['EXECUTE'], 'the service role can suspend a type'
 );
 
