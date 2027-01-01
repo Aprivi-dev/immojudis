@@ -17,6 +17,7 @@ import {
 import {
   INFORMATION_AGENT_STATE_FUNCTIONAL_MAILBOX_WORDS,
   informationAgentListingBlockRole,
+  informationAgentCounselSharesName,
   informationAgentSaleFieldRole,
   informationAgentSaleTitle,
   informationAgentTitleQuality,
@@ -1320,6 +1321,58 @@ describe("rôles fiables : champ fermé de la source, ou profession nommée à c
       ),
     ) as { cases: { title: string; quality: string | null }[] }
   ).cases;
+
+  const names = (
+    JSON.parse(
+      readFileSync(
+        resolvePath(
+          process.cwd(),
+          "services/data-pipeline/tests/fixtures/party_counsel_name_cases.json",
+        ),
+        "utf8",
+      ),
+    ) as { cases: { name: string; counsel: string; same: boolean }[] }
+  ).cases;
+
+  it.each(names)("« $counsel » porte le nom « $name » : $same", ({ name, counsel, same }) => {
+    expect(informationAgentCounselSharesName(counsel, name)).toBe(same);
+  });
+
+  it.each([
+    ["Maître Jeanne Exemple, avocat du débiteur", false],
+    ["Avocat du débiteur : Maître Exemple", false],
+    ["Maître Jeanne Exemple, avocat adverse", false],
+    ["Maître Paul Fictif, avocat du débiteur", true],
+    ["Maître Jeanne Exemple, avocat poursuivant", true],
+  ])(
+    "autre bloc ou rubrique avocat « %s » : adresse de l'avocat publié retenue %s",
+    (title, kept) => {
+      const [line] = LICITOR.registry ?? [];
+      const own = "jeanne.exemple@example.test";
+      const block: Partial<Fixture> = {
+        features: { lawyer: { name: title, email: "b@autre.test" } },
+      };
+      const withSale = (values: Record<string, unknown>): Partial<Fixture> => ({
+        sale: { ...LICITOR.sale, ...values },
+      });
+      const fixtures: Partial<Fixture>[] = [
+        block,
+        { ...block, registry: [{ ...line, displayName: null }] },
+        { ...block, ...withSale({ lawyer_name: null }) },
+        { ...block, registry: [], ...withSale({ lawyer_contact: own }) },
+        withSale({ source_blocks: { contact_avocat: `${title} | b@autre.test` } }),
+        withSale({ source_blocks: { avocat: title } }),
+        withSale({
+          source_blocks_by_source: {
+            "licitor:primary": { contact_avocat: title.split(/, | : /).join(" | ") },
+          },
+        }),
+      ];
+      for (const fixture of fixtures) {
+        expect(emails({ ...LICITOR, ...fixture }).includes(own)).toBe(kept);
+      }
+    },
+  );
 
   it.each(titles)("intitulé « $title » : $quality", ({ title, quality }) => {
     expect(informationAgentTitleQuality(title)).toBe(quality);

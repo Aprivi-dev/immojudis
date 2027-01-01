@@ -37,6 +37,7 @@ from src.sources.licitor_extraction import (
     HEARING_RE,
     LAWYER_TITLE_RE,
     apply_licitor_fields,
+    counsel_shares_name,
     dedupe_licitor_images,
     extract_licitor_fields,
     french_date,
@@ -332,9 +333,6 @@ _WEBSITE_RE = re.compile(r"^(?:https?://|www\.|[\w.-]+\.[a-z]{2,6}/?$)", re.I)
 # « Maître X, Avocat au barreau de Y » : la profession et ce qui la suit, sur l'intitulé replié. Sans la virgule, le mot peut
 # faire partie du nom (« Cabinet d'avocats X »).
 _PROFESSION_AFTER_NAME_RE = re.compile(r"\s*,\s*(?:avocate?s?|notaires?|(?:commissaire|huissier)s? de justice)\b.*$")
-# Nom seul d'un professionnel, pour reconnaître le conseil d'une autre partie : sans titre, ni ce qui suit une virgule, ni la
-# profession écrite sans virgule après « Maître X ».
-_PERSON_TITLE_RE = re.compile(r"^(?:maitres?|mes?)\b\.?\s+(\S.*?)(?:\s+(?:avocate?s?|conseils?)\b.*)?$")
 # Lien de pied de page du site, jamais un nom.
 _CONTACTS_LINK_RE = re.compile(r"^Contacts?\s+avocats?$", re.I)
 
@@ -393,21 +391,20 @@ def _has_rival(blocks: list[list[str]], contacts: list[list[dict[str, Any]]], pu
 
 
 def _serves_another_party(blocks: list[list[str]], contacts: list[list[dict[str, Any]]], published: int) -> bool:
-    """Le conseil d'une autre partie porte-t-il, dans un autre bloc, le nom ou une adresse du professionnel publié ?"""
-    name = _bare_name(blocks[published][0])
+    """Le conseil d'une autre partie porte-t-il, dans un autre bloc, le nom ou une adresse du professionnel publié ?
+
+    Un bloc peut dire la qualité sur une ligne et le nom sur une autre : chaque ligne compte, sauf adresse postale et site.
+    """
+    title = blocks[published][0]
     emails = {contact["email"] for contact in contacts[published]}
     return any(
         _block_quality(block) == "party_counsel"
         and (
-            any(_bare_name(line) == name for line in block)
+            any(counsel_shares_name(line, title) for line in block if _names_a_profession(line))
             or any(contact["email"] in emails for contact in block_contacts)
         )
         for block, block_contacts in zip(blocks, contacts, strict=True)
     )
-
-
-def _bare_name(title: str) -> str:
-    return _PERSON_TITLE_RE.sub(r"\1", fold(title).split(",")[0].strip())
 
 
 def _name_alone(folded_title: str) -> str:

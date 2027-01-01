@@ -431,13 +431,18 @@ const INVOLVED_PERSON =
 const CO_OWNER = "heriti(?:er|ere)s?|epou(?:x|ses?)|indivisaires?";
 /** Parties dont seul le conseil compte : seuls, ces mots s'adressent aussi aux acheteurs ou décrivent la procédure. */
 const OPPOSING_PARTY =
-  "defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?|vendeurs? particuliers?";
+  "defend(?:eur|eresse)s?|parties? (?:adverse|defenderesse)s?|adversaires?|creanciers? inscrits?|colicitants?|acquereurs?|vendeurs? particuliers?";
 const COUNSEL = "(?:avocate?|conseil|notaire|huissier|commissaire de justice)s?";
 
-/** Conseil d'une partie : « avocat du débiteur », « locataire représenté par… », « propriétaire ou son avocat ». */
+/**
+ * Conseil d'une partie : « avocat du débiteur », « avocat adverse », « locataire représenté par… », « propriétaire ou son
+ * avocat ». Accord exigé pour « adverse » : « Cabinet d'avocats Adverse » est un nom.
+ */
 function counselOf(people: string): RegExp {
   return new RegExp(
     `\\b${COUNSEL} (?:du |de la |de l |des |de |d une? )(?:ancien(?:ne)?s? )?(?:${people}|${OPPOSING_PARTY}|saisie?s?(?! immobiliere))\\b` +
+      "|\\b(?:(?:avocate?|conseil) adverse|(?:avocate?|conseil)s adverses)\\b" +
+      `|\\b${COUNSEL} defend(?:eur|eresse)s?\\b` +
       `|\\b(?:${people})\\b(?:(?!poursuivant).)*\\b(?:(?:represente|assiste|defendu)e?s? par|(?:son|leurs?|dont l|dont le) ${COUNSEL})\\b`,
   );
 }
@@ -595,6 +600,50 @@ export function informationAgentTitleQuality(title: string): InformationAgentTit
   const professions = qualitiesIn<Profession>(text, NAMED_PROFESSION);
   if (professions.includes("lawyer")) return "lawyer";
   return professions.at(-1) ?? (COURT_TRUSTEE.test(text) ? "unestablished" : null);
+}
+
+/** Mots d'un intitulé qui ne sont pas le nom : civilités, formes d'exercice, professions, liaisons. */
+const NOT_A_NAME = new Set(
+  (
+    "maitre maitres me mes mr mm mme mmes mlle monsieur madame mademoiselle messieurs mesdames scp sel selarl selas " +
+    "selafa selurl aarpi sarl sas sasu eurl societe cabinet etude office avocat avocate avocats avocates conseil " +
+    "conseils notaire notaires huissier huissiers commissaire commissaires justice associe associee associes associees " +
+    "membre poursuivant poursuivante postulant plaidant constitue de du des la le les un une et ou en au aux par pour"
+  ).split(" "),
+);
+
+/** Mots du nom que porte l'intitulé entier, et de sa première partie qui en a (« Maître X, membre de la SCP Y »). */
+function nameWords(title: string): string[][] {
+  const text = plain(title)
+    .replace(/[–—]/g, "-")
+    .replace(new RegExp(PARTY_COUNSEL_IN_TITLE, "g"), " ")
+    .replace(/\b(?:barreau|a la cour)\b[^,;:|()]*/g, " ");
+  const words = (part: string) =>
+    (part.match(/[a-z0-9]+/g) ?? []).filter(
+      (word) => word.length > 1 && !/^\d+$/.test(word) && !NOT_A_NAME.has(word),
+    );
+  const named = text
+    .split(/[,;:|()]| - /)
+    .map(words)
+    .find((part) => part.length);
+  return named ? [words(text), named] : [];
+}
+
+/**
+ * Le conseil d'une autre partie peut-il être ce professionnel : les mots d'un nom sont-ils tous dans l'autre ?
+ * Comparaison large, pour REFUSER une adresse seulement : « Maître Exemple » y est « Maître Jeanne Exemple ». Un intitulé
+ * sans nom ne compare rien. MIROIR de `counsel_shares_name` (`licitor_extraction.py`), cas communs dans
+ * `tests/fixtures/party_counsel_name_cases.json`.
+ */
+export function informationAgentCounselSharesName(
+  counsel: string,
+  name: string | null | undefined,
+): boolean {
+  const within = (left: string[], right: string[]) => left.every((word) => right.includes(word));
+  const names = nameWords(name ?? "");
+  return nameWords(counsel).some((left) =>
+    names.some((right) => within(left, right) || within(right, left)),
+  );
 }
 
 const OTHER_PARTY_TITLE = new RegExp(
