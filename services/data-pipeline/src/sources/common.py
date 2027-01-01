@@ -203,26 +203,25 @@ def decode_cloudflare_email(encoded: object) -> str | None:
 def extract_cloudflare_emails(
     soup: BeautifulSoup,
     *,
-    accept: Callable[[str], bool] | None = None,
     within: Iterable[Tag] | None = None,
     decode: bool = True,
-) -> list[str]:
+) -> list[str | None]:
     """Retire de ``soup`` les adresses masquées par Cloudflare et renvoie celles qui se décodent.
 
     Sont lus les éléments ``data-cfemail`` et les liens ``/cdn-cgi/l/email-protection#<hex>``.
     Chaque élément est retiré de la page (le texte « [email protected] » ne subsiste pas) et
     l'adresse décodée n'est JAMAIS remise dans la page : l'appelant la garde à part (stockage
-    interne), elle ne doit apparaître dans aucun champ publié. Une donnée invalide ou une adresse
-    refusée (``accept`` faux) est retirée sans erreur et n'est pas renvoyée. ``within`` limite la
+    interne), elle ne doit apparaître dans aucun champ publié. Une donnée illisible est retirée sans
+    erreur et renvoyée comme ``None`` (une seule fois). ``within`` limite la
     lecture à ces éléments (le reste de la page n'est pas touché). Avec ``decode=False`` les éléments
-    sont retirés de la même façon mais aucune adresse n'est décodée (interrupteur de suspension). Renvoie les adresses gardées,
+    sont retirés de la même façon et rien n'est renvoyé (interrupteur de suspension). Renvoie les adresses
     dans l'ordre de la page, sans doublon.
 
     Aucune requête réseau : seul le HTML déjà récupéré est lu. À n'appeler que pour une source dont
     le décodage est autorisé (Licitor) ; Vench et Petites Affiches ne décodent pas.
     """
     scope = list(within) if within is not None else [soup]
-    found: list[str] = []
+    found: dict[str | None, None] = {}
     candidates: list[tuple[Tag, object]] = []
     seen: set[int] = set()
     for root in scope:
@@ -241,11 +240,10 @@ def extract_cloudflare_emails(
     for node, encoded in candidates:
         if node.parent is None:  # déjà retiré avec son parent
             continue
-        email = decode_cloudflare_email(encoded) if decode else None
+        if decode:
+            found[decode_cloudflare_email(encoded)] = None
         node.decompose()
-        if email and (accept is None or accept(email)) and email not in found:
-            found.append(email)
-    return found
+    return list(found)
 
 
 def _source_task_sleep(seconds: float, operation: str) -> None:

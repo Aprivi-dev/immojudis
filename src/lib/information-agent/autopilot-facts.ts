@@ -1,6 +1,9 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { INFORMATION_AGENT_PIPELINE_CHANNEL } from "@/lib/information-agent/contact-resolution";
+import {
+  INFORMATION_AGENT_PIPELINE_CHANNEL,
+  isSupersededInformationAgentContact,
+} from "@/lib/information-agent/contact-resolution";
 import type { AutopilotCandidateFacts } from "@/lib/information-agent/autopilot-rules";
 
 /**
@@ -30,7 +33,8 @@ export type AutopilotRegistryFacts = AutopilotSaleContactFacts & {
 
 /**
  * Lignes de CETTE vente, filtrées dans la requête avant la limite : pour un avocat relevé sur de nombreuses ventes, la
- * date de relevé de la vente courante n'est jamais coupée. Sans elle, `address_stale` refuse (aucun repli).
+ * date de relevé de la vente courante n'est jamais coupée. Sans elle, `address_stale` refuse (aucun repli) ; une adresse
+ * que son annonce ne donne plus n'en a pas.
  */
 export async function loadAutopilotSaleContactFacts(
   email: string,
@@ -43,7 +47,9 @@ export async function loadAutopilotSaleContactFacts(
     .eq("scope_sale_id", saleId)
     .limit(50);
   if (error) throw error;
-  const forSale = data ?? [];
+  const forSale = (data ?? []).filter(
+    ({ metadata }) => !isSupersededInformationAgentContact(metadata),
+  );
   const observed = forSale
     .map((row) => row.observed_at)
     .filter(

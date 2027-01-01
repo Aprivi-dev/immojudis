@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 
+from src.internal_contact_readings import partially_read
 from src.models import INTERNAL_CONTACTS_KEY, AuctionSale
 from src.normalize import normalize_sale
 from src.storage import internal_contacts as registry
@@ -412,13 +413,18 @@ def test_without_a_full_reading_of_its_own_page_an_address_stays(registry_db: An
 
     unread = normalize_sale({"source_name": "licitor", "source_url": URL})
     unread.sale_date = datetime.now(UTC) + timedelta(days=30)
+    other = {"email": "autre@exemple.test", "name": "", "role": "lawyer", "source_name": "licitor"}
+    partial = normalize_sale({"source_name": "licitor", "source_url": URL, INTERNAL_CONTACTS_KEY: partially_read([other])})
+    partial.sale_date = unread.sale_date
     for sale in (
         unread,
+        partial,
         _page_read(url=f"{URL}?autre"),
         _page_read(url="https://avoventes.fr/enchere/un-bien-exemple", source="avoventes"),
     ):
         registry.write_internal_contacts_connection(registry_db, [sale], SECOND)
         assert _row(registry_db, email) == before
+    assert _channel(registry_db, other["email"]) == (registry.OBSERVATION_CHANNEL, None)
 
 
 @pytest.mark.parametrize(
