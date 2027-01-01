@@ -134,6 +134,18 @@ export const INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD = "information_agent_co
 export const INFORMATION_AGENT_PIPELINE_CHANNEL = "licitor_cloudflare_decoded";
 
 /**
+ * Canal de la personne qui suit la vente (négociateur d'une étude, responsable chez l'opérateur), relevée quand
+ * l'annonce ne donne rien d'autre. Miroir de `NAMED_PERSON_CHANNEL` du même fichier Python.
+ */
+export const INFORMATION_AGENT_NAMED_PERSON_CHANNEL = "listing_named_person";
+
+/** Canaux du registre interne que le résolveur lit. */
+export const INFORMATION_AGENT_REGISTRY_CHANNELS = [
+  INFORMATION_AGENT_PIPELINE_CHANNEL,
+  INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
+] as const;
+
+/**
  * Adresse relevée par le pipeline et conservée uniquement dans le registre interne
  * (`information_agent_contacts`, service_role) : elle ne figure ni dans la vente ni dans ses blocs.
  */
@@ -144,6 +156,8 @@ export type InformationAgentRegistryContact = {
   sourceName: string | null;
   sourceUrl: string | null;
   observedAt: string | null;
+  /** Personne qui suit la vente : retenue seulement si l'annonce ne donne aucune autre adresse. */
+  namedPerson?: boolean;
 };
 
 /**
@@ -215,7 +229,8 @@ function scoreForRole(base: number, role: InformationAgentContactRole): number {
  * 1. les blocs de contact de l'annonce (`source_property_features` : notaire, service de l'État, organisateur, avocat),
  *    avec le rôle que la vente leur donne (`informationAgentListingBlockRole`) ;
  * 2. le champ `lawyer_contact` (rôle : `informationAgentSaleFieldRole`), les blocs cités et les descriptions ;
- * 3. le registre interne (adresses relevées par le pipeline), filtré comme les blocs.
+ * 3. le registre interne (adresses relevées par le pipeline), filtré comme les blocs ; la personne qui suit la vente
+ *    n'y est lue que si aucune autre adresse n'a été retenue.
  * Puis trois règles : le code d'office unique d'une vente notariale vaut pour tous ses notaires, dans un même bloc de
  * contact l'adresse générique passe devant la nominative, et un nom d'avocat incomplet prend celui de la même annonce.
  */
@@ -457,26 +472,31 @@ export function resolveInformationAgentListingContacts(
 
   // 3. Registre interne, avec le même filtre de rôle que les blocs de l'annonce. Même page et même intitulé : même bloc.
   const registryGroups = new Map<string, Set<string>>();
-  for (const contact of sale.registry_contacts ?? []) {
-    const email = normalizedEmail(contact.email);
-    if (!email || barred.has(email)) continue;
-    const role = registryContactRole(contact);
-    if (!role) refuse("not_sale_interlocutor", email);
-    else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
-      refuse("role_not_sale_interlocutor", email);
-    } else {
-      // Un intitulé qui dément la profession de la ligne (notaire, commissaire de justice) ne l'établit pas.
-      const quality = informationAgentTitleQuality(contact.displayName ?? "");
-      const contradicted = quality !== null && quality !== role;
-      const retained = contradicted ? "source_contact" : establishedRole(email, role);
-      addRegistryContact(byEmail, contact, email, retained);
-      const title = cleanContactValue(contact.displayName);
-      if (title && contact.sourceUrl) {
-        const key = JSON.stringify([contact.sourceUrl, title]);
-        registryGroups.set(key, (registryGroups.get(key) ?? new Set<string>()).add(email));
+  const readRegistry = (contacts: readonly InformationAgentRegistryContact[]) => {
+    for (const contact of contacts) {
+      const email = normalizedEmail(contact.email);
+      if (!email || barred.has(email)) continue;
+      const role = registryContactRole(contact);
+      if (!role) refuse("not_sale_interlocutor", email);
+      else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
+        refuse("role_not_sale_interlocutor", email);
+      } else {
+        // Un intitulé qui dément la profession de la ligne (notaire, commissaire de justice) ne l'établit pas.
+        const quality = informationAgentTitleQuality(contact.displayName ?? "");
+        const contradicted = quality !== null && quality !== role;
+        const retained = contradicted ? "source_contact" : establishedRole(email, role);
+        addRegistryContact(byEmail, contact, email, retained);
+        const title = cleanContactValue(contact.displayName);
+        if (title && contact.sourceUrl) {
+          const key = JSON.stringify([contact.sourceUrl, title]);
+          registryGroups.set(key, (registryGroups.get(key) ?? new Set<string>()).add(email));
+        }
       }
     }
-  }
+  };
+  const registry = sale.registry_contacts ?? [];
+  readRegistry(registry.filter((contact) => !contact.namedPerson));
+  if (!byEmail.size) readRegistry(registry.filter((contact) => contact.namedPerson));
 
   // Les blocs de l'annonce ne publient qu'un seul code d'office : c'est l'office de la vente, donc celui de
   // tout notaire retenu, que son adresse vienne d'un bloc, du champ, d'un texte ou du registre, et quel que
@@ -741,7 +761,11 @@ function addRegistryContact(
       }
     : undefined;
   const score = scoreForRole(LISTING_CONTACT_SCORE, role);
-  const structureKind = INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role];
+  // « Organisateur » ne dit pas lequel : la source de l'annonce le précise (service de l'État, opérateur).
+  const bySource = informationAgentSourceRole(provenance.sourceName);
+  const structureKind =
+    INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role] ??
+    (bySource?.role === role ? bySource.structureKind : null);
   const name = cleanContactValue(contact.displayName);
   const named = informationAgentNamesProfessional(name, role, contact.role);
   const current = byEmail.get(email);

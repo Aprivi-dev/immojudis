@@ -186,14 +186,14 @@ function listingSelection(
 }
 
 /**
- * L'adresse figure dans `registry_contacts` de la vente. RÈGLE LIÉE : ces lignes sont lues avec le filtre
- * `observation_channel = INFORMATION_AGENT_PIPELINE_CHANNEL` (`admin-information-agent-sale.ts`) ; une adresse du
- * registre interne est donc une adresse Licitor décodée. Si ce filtre change, ce tri préalable change avec lui.
+ * Adresse Licitor décodée parmi les `registry_contacts` de la vente. RÈGLE LIÉE : ces lignes viennent des canaux
+ * `INFORMATION_AGENT_REGISTRY_CHANNELS` (`contact-resolution.ts`), l'email Licitor décodé ou la personne qui suit la
+ * vente (`namedPerson`). Si un canal s'ajoute, ce tri préalable change avec lui.
  */
 function isLicitorRegistryAddress(sale: AdminInformationAgentSale, email: string): boolean {
   const wanted = normalizedEmail(email);
   return (sale.registry_contacts ?? []).some(
-    (contact) => normalizedEmail(contact.email) === wanted,
+    (contact) => !contact.namedPerson && normalizedEmail(contact.email) === wanted,
   );
 }
 

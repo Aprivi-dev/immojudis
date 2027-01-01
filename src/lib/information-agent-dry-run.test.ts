@@ -55,7 +55,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return this;
     }
     in(column: string, values: unknown[]) {
-      this.filters.push((row) => values.includes(row[column]));
+      if (!column.includes("->")) this.filters.push((row) => values.includes(row[column]));
       return this;
     }
     order() {

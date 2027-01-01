@@ -12,6 +12,7 @@ import httpx
 from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.config import FRANCE_DEPARTMENTS, TARGET_DEPARTMENTS, load_settings
 from src.hearing_timezone import hearing_timezone
+from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import (
     LATIN_LETTERS_PATTERN,
     SURFACE_VALUE_PATTERN,
@@ -42,6 +43,7 @@ from src.sources.notaires_extraction import (
     known_value,
     listing_contact,
     merge_operator_page,
+    negotiator_contact,
     number,
     office_contact,
     parse_immo_interactif_page,
@@ -735,6 +737,7 @@ def parse_notaires_detail_json(
         "visit_dates": visit_dates,
         "lawyer_name": lawyer_name,
         "lawyer_contact": lawyer_contact,
+        INTERNAL_CONTACTS_KEY: negotiator_contact(contact, description_text),
         "status": _status(transaction),
         "latitude": latitude,
         "longitude": longitude,

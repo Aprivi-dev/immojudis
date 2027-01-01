@@ -6,6 +6,8 @@ import {
 } from "@/lib/information-agent/contact-resolution";
 import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 import { resolveInformationAgentAddressOrigin } from "@/lib/information-agent/address-origin";
+import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
+import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
 import type { AuctionSale } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), rows: [] as Array<Record<string, unknown>> }));
@@ -200,6 +202,71 @@ describe("nom du bloc plus pauvre que celui de la vente", () => {
     const { name, identityKeys } = resolve({}, "Maître Anne Exemple, Avocat");
     expect(name).toBe("Maître Anne Exemple, Avocat");
     expect(identityKeys).toEqual(["lawyer|lyon|anne exemple"]);
+  });
+});
+
+describe("personne qui suit la vente, relevée quand l'annonce ne donne rien d'autre", () => {
+  const person = (overrides: Partial<InformationAgentRegistryContact> = {}) =>
+    registryContact({
+      email: "camille.exemple@office.test",
+      displayName: "Camille Exemple",
+      role: "notary",
+      sourceName: "notaires",
+      namedPerson: true,
+      ...overrides,
+    });
+  const resolve = (
+    registry_contacts: InformationAgentRegistryContact[],
+    overrides: Record<string, unknown> = {},
+  ) =>
+    discoverInformationAgentContacts({
+      ...sale({ source_name: "notaires", lawyer_name: null, lawyer_contact: null, ...overrides }),
+      registry_contacts,
+    });
+
+  it("seule adresse de la vente : choisie, avec le rôle du notaire", () => {
+    const candidates = resolve([person()]);
+    expect(selectInformationAgentContact(candidates)).toMatchObject({
+      email: "camille.exemple@office.test",
+      name: "Camille Exemple",
+      role: "notary",
+      structureKind: "notary_office",
+      addressKind: "nominative",
+    });
+  });
+
+  it("responsable chez l'opérateur de l'AGRASC : organisateur de la vente, identité complète", () => {
+    const overrides = {
+      source_name: "agrasc",
+      information_agent_organizer_type: "state_service",
+      city: "Exempleville",
+    };
+    const selected = selectInformationAgentContact(
+      resolve([person({ role: "organizer", sourceName: "agrasc" })], overrides),
+    );
+    expect(selected).toMatchObject({ role: "organizer", structureKind: "sale_organizer" });
+    expect(
+      personIdentityKeys(listingContactOppositionKeys(sale(overrides), selected!).identityKeys),
+    ).not.toEqual([]);
+  });
+
+  it.each([
+    ["l'adresse de l'office", { lawyer_contact: "etude@office.test" }, []],
+    ["une adresse dans la description", { description: "Écrire à accueil@office.test" }, []],
+    [
+      "une autre adresse du registre",
+      { source_name: "licitor" },
+      [registryContact({ email: "maitre@exemple.test" })],
+    ],
+  ])("jamais proposée devant %s", (_label, overrides, others) => {
+    const emails = resolve([person(), ...others], overrides).map((item) => item.email);
+    expect(emails).toHaveLength(1);
+    expect(emails).not.toContain("camille.exemple@office.test");
+  });
+
+  it("une adresse jamais sollicitée (juridiction) ne compte pas comme un autre contact", () => {
+    const candidates = resolve([person()], { lawyer_contact: "greffe@tj-exemple.justice.fr" });
+    expect(candidates.map((item) => item.email)).toEqual(["camille.exemple@office.test"]);
   });
 });
 

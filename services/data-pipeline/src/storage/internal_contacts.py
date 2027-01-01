@@ -1,12 +1,13 @@
 """Écriture des adresses internes (``AuctionSale.internal_contacts``) dans le registre de l'agent.
 
-Décision du propriétaire (14/10/2026) : l'adresse e-mail décodée d'un avocat Licitor est conservée
-uniquement dans ``public.information_agent_contacts`` (service_role, aucun grant pour anon ni
-authenticated) et n'est jamais publiée. Aucune colonne de ``auction_sales`` ne la porte.
+Deux adresses y vont : l'adresse e-mail décodée d'un avocat Licitor, et celle de la personne qui suit la vente quand
+l'annonce ne donne aucun autre contact (notaires, AGRASC). Chacune est conservée uniquement dans
+``public.information_agent_contacts`` (service_role, aucun grant pour anon ni authenticated) et n'est jamais publiée.
+Aucune colonne de ``auction_sales`` ne la porte.
 
 Règles (écriture dans la transaction de publication, seul chemin) :
 
-* ligne typée ``source_kind = 'sale_listing'``, ``source_url`` = page Licitor, ``observed_by = 'agent'``,
+* ligne typée ``source_kind = 'sale_listing'``, ``source_url`` = page de l'annonce, ``observed_by = 'agent'``,
   ``observed_at`` = maintenant, portée ``scope_sale_id`` = la vente ;
 * une adresse déjà marquée ``opposed`` (par adresse) n'est jamais écrite ni rafraîchie ; l'opposition par
   identité reste contrôlée à l'envoi par l'agent ;
@@ -37,6 +38,13 @@ except ModuleNotFoundError:  # pragma: no cover - same guard as supabase_client.
 
 LOGGER = logging.getLogger(__name__)
 OBSERVATION_CHANNEL = "licitor_cloudflare_decoded"
+# Personne qui suit la vente, seul contact de l'annonce (``src.sources.named_person_contact``). RÈGLE LIÉE :
+# ``INFORMATION_AGENT_NAMED_PERSON_CHANNEL`` (``contact-resolution.ts``), qui ne la retient que sans autre adresse.
+NAMED_PERSON_CHANNEL = "listing_named_person"
+# Ce que chaque source envoie au registre : (canal d'observation, champ de la page) ; à défaut, le bloc avocat de Licitor.
+_LICITOR_OBSERVATION = (OBSERVATION_CHANNEL, "source_blocks.avocats")
+_NAMED_PERSON_OBSERVATION = (NAMED_PERSON_CHANNEL, "contact")
+_OBSERVATION_BY_SOURCE = {"notaires": _NAMED_PERSON_OBSERVATION, "agrasc": _NAMED_PERSON_OBSERVATION}
 
 _INSERT_SQL = """
 insert into public.information_agent_contacts
@@ -70,6 +78,7 @@ def contact_rows(sales: list[AuctionSale], sale_ids: dict[str, str], now: str) -
             # La source de l'adresse (Licitor) peut différer de celle de la vente survivante d'une fusion.
             source_name = contact.get("source_name") or sale.source_name
             source_url = contact.get("source_url") or sale.source_url
+            channel, field = _OBSERVATION_BY_SOURCE.get(source_name, _LICITOR_OBSERVATION)
             rows.append(
                 {
                     "sale_id": sale_id,
@@ -82,12 +91,12 @@ def contact_rows(sales: list[AuctionSale], sale_ids: dict[str, str], now: str) -
                     "provenance": [
                         {
                             "kind": "source_block",
-                            "field": "source_blocks.avocats",
+                            "field": field,
                             "source_name": source_name,
                             "source_url": source_url,
                         }
                     ],
-                    "metadata": {"observation_channel": OBSERVATION_CHANNEL, "confidence": "high"},
+                    "metadata": {"observation_channel": channel, "confidence": "high"},
                 }
             )
     return rows

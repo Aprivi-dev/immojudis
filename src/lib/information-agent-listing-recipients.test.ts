@@ -1509,7 +1509,7 @@ describe("ce que l'administrateur voit du destinataire", () => {
     expect(shown).toMatchObject({
       roleLabel: "Avocat",
       addressKind: "nominative",
-      originLabel: "Adresse relevée à la collecte de l’annonce (masquée sur la page)",
+      originLabel: "Adresse relevée à la collecte de l’annonce (jamais affichée sur Immojudis)",
       originSourceName: "licitor",
       originUrl: LICITOR.url,
     });
@@ -1546,7 +1546,7 @@ describe("ce que l'administrateur voit du destinataire", () => {
       "jeanne.exemple@example.test",
     );
     expect(shown).toMatchObject({
-      originLabel: "Adresse relevée à la collecte de l’annonce (masquée sur la page)",
+      originLabel: "Adresse relevée à la collecte de l’annonce (jamais affichée sur Immojudis)",
       originSourceName: "licitor",
       originUrl: null,
     });
