@@ -38,6 +38,7 @@ const report = {
   generatedAt: "2026-10-02T12:00:00Z",
   planning: {
     locationStatus: "unresolved",
+    references: { cited: 0, found: 0 },
     parcels: [],
     zones: [],
     documents: [],
