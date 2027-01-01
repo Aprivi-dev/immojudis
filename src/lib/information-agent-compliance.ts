@@ -491,7 +491,7 @@ const AUTOMATIC_SEND_RETENTION =
 const AUTOMATIC_SEND_REVIEWED =
   "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.";
 const AUTOMATIC_SEND_PUBLISHED =
-  "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, dates de visite, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.";
+  "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), ainsi que les dates de visite écrites dans le message, peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.";
 const PROFESSIONAL_WRONG_RECIPIENT =
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.";
 const LAWYER_WRONG_RECIPIENT =
@@ -638,7 +638,7 @@ function professionalReplyDisplayStatement(sender: Exclude<ReplySenderType, "law
  * `auto-publication-policy.ts` applique avec le lot de code associé : les deux changent ensemble.
  */
 const AUTO_PUBLICATION_STATEMENT =
-  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, dates de visite, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
+  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), ainsi que les dates de visite écrites dans le message, peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
 
 const INFORMATION_AGENT_REPLY_DISPLAY_STATEMENTS: Record<InformationAgentReplyDisplay, string> = {
   source_lawyer: `${INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT} ${AUTO_PUBLICATION_STATEMENT}`,
