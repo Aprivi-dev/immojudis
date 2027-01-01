@@ -77,7 +77,10 @@ describe("texte de la mention", () => {
   });
 
   it("donne la qualité de chaque professionnel, sans son nom, dans une phrase à part", () => {
-    expect(Object.keys(REPLY_SENDERS)).toEqual([...AUTOPILOT_RECIPIENT_TYPES]);
+    // Un greffe donne un contact, jamais une information de la fiche.
+    expect(Object.keys(REPLY_SENDERS)).toEqual(
+      AUTOPILOT_RECIPIENT_TYPES.filter((type) => type !== "court_registry"),
+    );
     expect(
       lawyerNoteSentences([
         { label: LAWYER_SURFACE_LABEL, source: source("surface_m2") },

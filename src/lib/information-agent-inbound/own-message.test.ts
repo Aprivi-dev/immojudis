@@ -98,8 +98,8 @@ describe("notre message cité est retiré", () => {
 
   it("les phrases du pied d'avant les dates de visite, citées, ne sont pas lues comme une réponse", () => {
     const former = quoted(DELIVERED).replace(
-      /(prix,\s+(?:>\s*)?)dates\s+(?:>\s*)?de\s+(?:>\s*)?visite,\s+/g,
-      "$1",
+      /ainsi\s+(?:>\s*)?que\s+(?:>\s*)?les\s+(?:>\s*)?dates\s+(?:>\s*)?de\s+(?:>\s*)?visite\s+(?:>\s*)?écrites\s+(?:>\s*)?dans\s+(?:>\s*)?le\s+(?:>\s*)?message,\s+(?:>\s*)?/g,
+      "",
     );
     expect(former).not.toBe(quoted(DELIVERED));
     expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${former}`)).toBe("Bien reçu.");
