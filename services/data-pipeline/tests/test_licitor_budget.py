@@ -244,3 +244,12 @@ def test_the_scheduled_run_gives_licitor_a_budget_below_its_hard_kill(monkeypatc
     assert kwargs["timeout"] == 55 * 60
     assert kwargs["env"][licitor.SOURCE_BUDGET_ENV] == str(55 * 60 - autonomous_runner.LICITOR_BUDGET_MARGIN_SECONDS)
     assert float(kwargs["env"][licitor.SOURCE_BUDGET_ENV]) < kwargs["timeout"]
+
+
+def test_the_run_logs_one_line_of_contact_counts_without_any_url(scrape, caplog) -> None:
+    with caplog.at_level("INFO", logger="src.sources.licitor"):
+        scrape(3, budget=None)
+
+    [line] = [message for message in caplog.messages if message.startswith("Licitor contacts :")]
+    assert "3 fiche(s) lue(s), 3 sans bloc professionnel, 0 bloc sans adresse" in line
+    assert "http" not in line and "@" not in line

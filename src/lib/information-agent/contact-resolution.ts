@@ -19,7 +19,11 @@ import {
   type InformationAgentStructureKind,
 } from "@/lib/information-agent/contact-structure";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
-import { normalizeInformationAgentIdentityName } from "@/lib/information-agent/identity";
+import { emailRecallsName } from "@/lib/information-agent/firm-site-extract";
+import {
+  completedInformationAgentName,
+  normalizeInformationAgentIdentityName,
+} from "@/lib/information-agent/identity";
 import { normalizedEmailsInText, replaceEmailsInText } from "@/lib/information-agent/email-in-text";
 import { isInformationAgentExcludedAddress } from "@/lib/information-agent/excluded-addresses";
 import {
@@ -201,8 +205,8 @@ function scoreForRole(base: number, role: InformationAgentContactRole): number {
  *    avec le rôle que la vente leur donne (`informationAgentListingBlockRole`) ;
  * 2. le champ `lawyer_contact` (rôle : `informationAgentSaleFieldRole`), les blocs cités et les descriptions ;
  * 3. le registre interne (adresses relevées par le pipeline), filtré comme les blocs.
- * Puis deux règles : le code d'office unique d'une vente notariale vaut pour tous ses notaires, et dans un
- * même bloc de contact l'adresse générique passe devant la nominative.
+ * Puis trois règles : le code d'office unique d'une vente notariale vaut pour tous ses notaires, dans un même bloc de
+ * contact l'adresse générique passe devant la nominative, et un nom d'avocat incomplet prend celui de la même annonce.
  */
 export function resolveInformationAgentListingContacts(
   sale: InformationAgentContactSale,
@@ -432,7 +436,8 @@ export function resolveInformationAgentListingContacts(
     }
   }
 
-  // 3. Registre interne, avec le même filtre de rôle que les blocs de l'annonce.
+  // 3. Registre interne, avec le même filtre de rôle que les blocs de l'annonce. Même page et même intitulé : même bloc.
+  const registryGroups = new Map<string, Set<string>>();
   for (const contact of sale.registry_contacts ?? []) {
     const email = normalizedEmail(contact.email);
     if (!email || barred.has(email)) continue;
@@ -440,7 +445,14 @@ export function resolveInformationAgentListingContacts(
     if (!role) refuse("not_sale_interlocutor", email);
     else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
       refuse("role_not_sale_interlocutor", email);
-    } else addRegistryContact(byEmail, contact, email, establishedRole(email, role));
+    } else {
+      addRegistryContact(byEmail, contact, email, establishedRole(email, role));
+      const title = cleanContactValue(contact.displayName);
+      if (title && contact.sourceUrl) {
+        const key = JSON.stringify([contact.sourceUrl, title]);
+        registryGroups.set(key, (registryGroups.get(key) ?? new Set<string>()).add(email));
+      }
+    }
   }
 
   // Les blocs de l'annonce ne publient qu'un seul code d'office : c'est l'office de la vente, donc celui de
@@ -456,6 +468,11 @@ export function resolveInformationAgentListingContacts(
     if (officeCode && candidate.role === "notary") candidate.officeCode ??= officeCode;
   }
   for (const members of groups.values()) preferGenericAddress(byEmail, members);
+  for (const members of registryGroups.values()) {
+    preferGenericAddress(byEmail, members);
+    preferPublishedNameAddress(byEmail, members, sale.lawyer_name);
+  }
+  completeLawyerNames(byEmail.values(), sale);
 
   return {
     candidates: [...byEmail.values()].sort(
@@ -580,6 +597,48 @@ function preferGenericAddress(
   if (generic.score < preferred) {
     generic.score = preferred;
     generic.confidence = confidenceForContactScore(preferred);
+  }
+}
+
+/** Sans adresse générique dans le bloc, la SEULE qui porte le nom du professionnel publié passe devant les autres. */
+function preferPublishedNameAddress(
+  byEmail: Map<string, InformationAgentContactCandidate>,
+  members: ReadonlySet<string>,
+  publishedName: string | null,
+) {
+  const block = [...members].flatMap((email) => byEmail.get(email) ?? []);
+  const named = block.filter((candidate) => emailRecallsName(candidate.email, publishedName));
+  if (block.length < 2 || named.length !== 1) return;
+  if (block.some((candidate) => candidate.addressKind === "generic")) return;
+  const others = block.filter((candidate) => candidate !== named[0]);
+  named[0].score = Math.max(
+    named[0].score,
+    ...others.map((candidate) => candidate.score + INFORMATION_AGENT_SELECTION_MARGIN),
+  );
+  named[0].confidence = confidenceForContactScore(named[0].score);
+}
+
+/**
+ * Complète le nom d'un avocat par celui de la vente (`completedInformationAgentName`), seulement si la vente n'a qu'une
+ * annonce et que l'adresse en vient : le nom d'une vente réunie peut venir d'une autre annonce.
+ */
+function completeLawyerNames(
+  candidates: Iterable<InformationAgentContactCandidate>,
+  sale: InformationAgentContactSale,
+) {
+  const url = firstSourceUrl(sale);
+  const urls = [
+    sale.source_url,
+    ...(Array.isArray(sale.source_urls) ? sale.source_urls : []),
+    ...Object.values(sale.source_block_urls ?? {}),
+  ];
+  if (!url || urls.some((value) => value && safeSourceUrlOrNull(value) !== url)) return;
+  const quality = informationAgentTitleQuality(sale.lawyer_name ?? "");
+  if (quality && quality !== "lawyer") return;
+  for (const candidate of candidates) {
+    if (candidate.role !== "lawyer") continue;
+    if (candidate.provenance.some(({ sourceUrl }) => sourceUrl !== url)) continue;
+    candidate.name = completedInformationAgentName(candidate.name, sale.lawyer_name);
   }
 }
 

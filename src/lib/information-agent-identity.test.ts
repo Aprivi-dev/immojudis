@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  completedInformationAgentName,
   informationAgentIdentityKeys,
   informationAgentIdentityKeySet,
   normalizeInformationAgentIdentityName,
@@ -162,5 +163,32 @@ describe("clé d'identité d'un professionnel (opposition par identité)", () =>
     expect(informationAgentIdentityKeySet([identity, identity])).toEqual([
       "lawyer|lyon|dupont jean",
     ]);
+  });
+});
+
+describe("nom incomplet complété par celui que la même annonce publie", () => {
+  const FULL = "Maître Jeanne Exemple, Avocat";
+
+  it.each([
+    ["Maître Exemple", FULL],
+    ["Me EXEMPLE", "Maître Jeanne Exemple, membre de la SELARL Fictive et Associés, Avocat"],
+    ["SELARL Exemple", "Jeanne Exemple"],
+  ])("%s et %s : même nom de famille", (name, published) => {
+    expect(completedInformationAgentName(name, published)).toBe(published);
+  });
+
+  it.each([
+    ["autre nom de famille", "Maître Fictif", FULL],
+    ["le mot commun est un prénom", "Maître Jeanne", FULL],
+    ["nom déjà complet", "Maître Anne Exemple", FULL],
+    ["le mot n'est que dans le nom du cabinet", "Maître Fictive", `${FULL}, SELARL Fictive`],
+    ["structure publiée", "Maître Exemple", "SELARL Jeanne Exemple"],
+    ["structure publiée, forme à la fin", "Maître Exemple", "Jeanne Exemple Associés"],
+    ["plusieurs personnes", "Maître Exemple", "Maîtres Paul Fictif et Jeanne Exemple"],
+    ["nom publié aussi pauvre", "Maître Exemple", "Me Exemple, Avocat"],
+    ["aucun nom publié", "Maître Exemple", null],
+    ["aucun nom de contact", null, FULL],
+  ])("%s : inchangé", (_case, name, published) => {
+    expect(completedInformationAgentName(name, published)).toBe(name);
   });
 });

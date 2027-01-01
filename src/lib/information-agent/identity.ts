@@ -124,6 +124,28 @@ export function normalizeInformationAgentIdentityName(value: string | null | und
   return [...new Set(tokens)].sort().slice(0, MAX_NAME_TOKENS).join(" ");
 }
 
+/** Une structure ou plusieurs personnes : le dernier mot du nom n'est pas le nom de famille d'une personne précise. */
+const NOT_ONE_PERSON =
+  /^\s*(?:ma[iî]tres|mes)\s|[&/;+]|(?:^|\s)(?:et|scp|selarl|selas|selafa|aarpi|sarl|sasu?|eurl|[ée]tudes?|office|cabinet|associ[ée]e?s?)(?=\s|$)/i;
+
+/**
+ * Nom d'un contact (« Maître Exemple »), complété par celui que la MÊME annonce publie (« Maître Jeanne Exemple, Avocat »)
+ * s'il n'a qu'un mot et que ce mot est le nom de famille, soit le dernier mot du nom publié avant la virgule. Au moindre
+ * doute, le nom reste tel quel. Un nom d'un seul mot ne donne aucune clé : le compléter ne peut qu'ajouter des clés.
+ */
+export function completedInformationAgentName(
+  name: string | null,
+  publishedName: string | null | undefined,
+): string | null {
+  const known = normalizeInformationAgentIdentityName(name);
+  const person = (publishedName ?? "").split(/[,(]|\s[-–—]\s/)[0];
+  if (!known || known.includes(" ") || NOT_ONE_PERSON.test(person)) return name;
+  const words = normalizeLawyerIdentity(person)
+    .split(" ")
+    .filter((word) => word && !FUNCTION_WORDS.has(word));
+  return words.length >= MIN_NAME_TOKENS && words.at(-1) === known ? (publishedName ?? name) : name;
+}
+
 function normalizePlace(value: string | null | undefined): string | null {
   const key = resolveCnbDatasetBarKey(value);
   return key ? key : null;
