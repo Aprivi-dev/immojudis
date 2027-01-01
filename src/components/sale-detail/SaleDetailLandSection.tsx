@@ -26,7 +26,7 @@ const ListingWeatherHistory = dynamic(() =>
   ),
 );
 
-/** « Urbanisme et cadastre » et « Risques de la commune » du dossier, repliés. */
+/** « Dossier complet du terrain » et « Risques de la commune » du dossier, repliés. */
 export function SaleDetailLandSection({
   sale,
   displaySale,
@@ -55,8 +55,12 @@ export function SaleDetailLandSection({
       {/* L'ancre `#urbanism` existe avant le chargement du bloc, pour `revealAnchor`. */}
       <Fold
         id="urbanism"
-        title="Urbanisme et cadastre"
-        summary="Parcelle, zonage, règles du PLU et risques liés au terrain"
+        title={fullData ? "Dossier complet du terrain" : "Urbanisme et cadastre"}
+        summary={
+          fullData
+            ? "Zonage, règles du PLU, servitudes, plan cadastral et sources"
+            : "Parcelle, zonage, règles du PLU et risques liés au terrain"
+        }
       >
         <WhenNear
           force={force}
@@ -73,6 +77,7 @@ export function SaleDetailLandSection({
         </WhenNear>
       </Fold>
       <Fold
+        id="risques-commune"
         title="Risques de la commune"
         summary="Risques naturels et technologiques, plans de prévention, arrêtés de catastrophe naturelle"
       >

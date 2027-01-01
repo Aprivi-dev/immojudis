@@ -119,7 +119,15 @@ export type LandPlanningResult = {
   coordinates: LandCoordinates | null;
   codeInsee: string | null;
   /** Références cadastrales citées par la vente, et combien sont retrouvées au cadastre. */
-  references: { cited: number; found: number };
+  references: {
+    cited: number;
+    found: number;
+    /**
+     * Références citées dont aucune parcelle n'est retenue. Quand la vérification `cadastre.parcels` est
+     * `unavailable` ou `not_checked`, le cadastre n'a pas répondu ou n'a pas pu être interrogé.
+     */
+    notFound?: Pick<LandParcelReference, "section" | "number" | "source">[];
+  };
   parcels: LandParcel[];
   zones: LandZone[];
   documents: LandPlanningDocument[];

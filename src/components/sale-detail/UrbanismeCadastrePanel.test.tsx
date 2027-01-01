@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
@@ -53,6 +54,11 @@ vi.mock("@/lib/land-report-client", () => ({
   downloadSaleLandReport: vi.fn(),
 }));
 
+/** Le dossier officiel relit le résumé de la parcelle après une actualisation : il lui faut un client. */
+function renderPanel(panel: React.ReactElement) {
+  return render(<QueryClientProvider client={new QueryClient()}>{panel}</QueryClientProvider>);
+}
+
 afterEach(() => cleanup());
 
 const sale = (values: Partial<AuctionSale> = {}): AuctionSale =>
@@ -71,7 +77,7 @@ describe("UrbanismeCadastrePanel", () => {
       longitude: -0.586227,
     });
 
-    render(
+    renderPanel(
       <UrbanismeCadastrePanel
         sale={sale({
           address: null,
@@ -92,7 +98,7 @@ describe("UrbanismeCadastrePanel", () => {
   });
 
   it("renders explicit unavailable states without tabs, legal conclusions, or a fake plan", () => {
-    const { container } = render(
+    const { container } = renderPanel(
       <UrbanismeCadastrePanel
         sale={sale({
           title: "Bien sans rattachement cadastral",
@@ -126,7 +132,7 @@ describe("UrbanismeCadastrePanel", () => {
   });
 
   it("shows sourced parcel and risk details while keeping PLU statements to verify", () => {
-    const { container } = render(
+    const { container } = renderPanel(
       <UrbanismeCadastrePanel
         sale={sale({
           address: null,
@@ -216,7 +222,7 @@ describe("UrbanismeCadastrePanel", () => {
   });
 
   it("ne répète pas les risques ni le résumé d’adresse une fois le dossier officiel lu", async () => {
-    render(
+    renderPanel(
       <UrbanismeCadastrePanel
         sale={sale({
           risks: [
@@ -233,9 +239,11 @@ describe("UrbanismeCadastrePanel", () => {
     );
 
     expect(await screen.findByText(/^Sources consultées le/)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText("Parcelle non identifiée")).toBeNull());
+    expect(screen.queryByText("Parcelle non identifiée")).toBeNull();
     fireEvent.click(screen.getByText("Voir les références et contrôles"));
-    expect(screen.getByRole("heading", { name: "Mentions du dossier de vente" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Mentions du dossier de vente" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Risques et signaux fonciers" })).toBeNull();
   });
 });

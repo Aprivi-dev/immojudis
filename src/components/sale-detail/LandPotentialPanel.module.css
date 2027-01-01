@@ -101,34 +101,6 @@
 
 /* ── Synthèse ─────────────────────────────────────────────────────────── */
 
-.verdict {
-  max-width: 34ch;
-  margin-bottom: 20px;
-  font-family: var(--font-display);
-  font-size: clamp(25px, 1.95vw, 32px);
-  font-size-adjust: 0.386;
-  line-height: 1.1;
-}
-
-/* La solidité de la lecture, dans la couleur de son niveau. */
-.reliability {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 20px;
-}
-
-.reliability[data-tone="watch"] {
-  color: var(--warning);
-}
-
-.reliability[data-tone="weak"] {
-  color: var(--danger);
-}
-
-.reliability span {
-  color: var(--ink-soft);
-}
-
 .summaryList {
   border-bottom: 1px solid var(--rule);
 }

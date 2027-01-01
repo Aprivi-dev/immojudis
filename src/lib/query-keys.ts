@@ -135,6 +135,11 @@ export const saleFactReliability = (saleId: string, userKey: Id) =>
   ["sale-fact-reliability", saleId, userKey] as const;
 export const saleUrbanismeCadastre = (saleId: string, sourceUrl: string | null | undefined) =>
   ["sale-urbanisme-cadastre", saleId, sourceUrl] as const;
+/** Résumé « La parcelle » de la fiche. */
+export const landSummary = (saleId: string, access: SaleAccessMode, userKey: Id) =>
+  ["land-summary", saleId, access, userKey] as const;
+/** Prefix of {@link landSummary} for every account and view of a sale. */
+export const landSummaryForSale = (saleId: string) => ["land-summary", saleId] as const;
 export const saleWeather = (saleId: string) => ["sale-weather", saleId] as const;
 export const saleRisks = (saleId: string) => ["sale-risks", saleId] as const;
 export const streetViewPanorama = (lat: number, lng: number) =>

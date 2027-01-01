@@ -144,6 +144,17 @@ export function featureIdentity(feature: GeoJsonFeature): string {
   return JSON.stringify({ geometry: feature.geometry, properties });
 }
 
+/** Le cadastre écrit les sections sur deux caractères (« 0A ») et les numéros sur quatre. */
+export function cadastreSpelling(
+  reference: Pick<LandParcelReference, "section" | "number">,
+): Pick<LandParcelReference, "section" | "number"> {
+  const number = text(reference.number) ?? "";
+  return {
+    section: text(reference.section)?.toUpperCase().padStart(2, "0") ?? "",
+    number: /^\d+$/.test(number) ? number.padStart(4, "0") : number,
+  };
+}
+
 export function normaliseReference(
   reference: LandParcelReference,
   input: LandLocationInput,
@@ -152,10 +163,7 @@ export function normaliseReference(
   const codeInsee =
     codeInseeValue(reference.codeInsee) ??
     (allowInputCodeInsee ? codeInseeValue(input.codeInsee) : null);
-  // Le cadastre écrit les sections sur deux caractères (« 0A ») et les numéros sur quatre.
-  const section = text(reference.section)?.toUpperCase().padStart(2, "0") ?? "";
-  const rawNumber = text(reference.number) ?? "";
-  const number = /^\d+$/.test(rawNumber) ? rawNumber.padStart(4, "0") : rawNumber;
+  const { section, number } = cadastreSpelling(reference);
   if (!codeInsee || !section || !number) return null;
   return { ...reference, codeInsee, section, number };
 }

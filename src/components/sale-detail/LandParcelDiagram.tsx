@@ -8,9 +8,15 @@ const COLORS = ["#b8d7c0", "#d4c4a2", "#c1d1e7", "#dcc5d8"];
 export function LandParcelDiagram({
   parcels,
   zones,
+  compact = false,
+  dashed = false,
 }: {
-  parcels: LandParcel[];
+  parcels: Pick<LandParcel, "id" | "section" | "number" | "geometry">[];
   zones: LandZone[];
+  /** Petit plan du résumé « La parcelle » : sans cadre, avec une légende courte. */
+  compact?: boolean;
+  /** Contour pointillé : la parcelle n'est que probable. */
+  dashed?: boolean;
 }) {
   const clipId = useId().replace(/:/g, "");
   const points = parcels.flatMap((parcel) => polygons(parcel.geometry).flat(2));
@@ -46,19 +52,25 @@ export function LandParcelDiagram({
         ),
       )
       .join(" ");
+  const names = parcels.map((parcel) => `${parcel.section} ${parcel.number}`).join(", ");
+  const outline = `Contour ${dashed ? "probable " : ""}${parcels.length > 1 ? "des parcelles" : "de la parcelle"} ${names}`;
   return (
     <figure
-      style={{
-        margin: "14px 0",
-        border: "1px solid #d8e2db",
-        borderRadius: 10,
-        overflow: "hidden",
-        background: "white",
-      }}
+      style={
+        compact
+          ? undefined
+          : {
+              margin: "14px 0",
+              border: "1px solid #d8e2db",
+              borderRadius: 10,
+              overflow: "hidden",
+              background: "white",
+            }
+      }
     >
       <svg
         role="img"
-        aria-label="Contours cadastraux des parcelles et zonages intersectés"
+        aria-label={compact ? outline : "Contours cadastraux des parcelles et zonages intersectés"}
         viewBox="0 0 600 290"
         style={{ width: "100%", maxHeight: 290, display: "block" }}
       >
@@ -88,24 +100,37 @@ export function LandParcelDiagram({
               fill={zones.length ? "#ffffff20" : "#b8d7c0"}
               fillRule="evenodd"
               stroke="#215c3c"
-              strokeWidth={2.5}
+              strokeWidth={compact ? 5 : 2.5}
+              strokeDasharray={dashed ? "16 10" : undefined}
             >
               <title>{`${parcel.section} ${parcel.number}`}</title>
             </path>
           ))}
         </g>
-        <text x="580" y="25" textAnchor="end" fill="#536556" fontSize="11">
+        <text
+          x="580"
+          y={compact ? 40 : 25}
+          textAnchor="end"
+          fill="#536556"
+          fontSize={compact ? 28 : 11}
+        >
           N ↑
         </text>
       </svg>
-      <figcaption
-        style={{ padding: "10px 12px", fontSize: ".72rem", lineHeight: 1.6, color: "#536556" }}
-      >
-        Contours et zonage · IGN / Géoportail de l’urbanisme.{" "}
-        {zones.map((zone) => zone.label).join(" · ")}
-        <br />
-        Le cadastre ne constitue pas un bornage et ne confirme pas le périmètre de la vente.
-      </figcaption>
+      {compact ? (
+        <figcaption className="mt-2 text-caption text-ink-soft">
+          Contour du cadastre (IGN). Il ne vaut pas bornage.
+        </figcaption>
+      ) : (
+        <figcaption
+          style={{ padding: "10px 12px", fontSize: ".72rem", lineHeight: 1.6, color: "#536556" }}
+        >
+          Contours et zonage · IGN / Géoportail de l’urbanisme.{" "}
+          {zones.map((zone) => zone.label).join(" · ")}
+          <br />
+          Le cadastre ne constitue pas un bornage et ne confirme pas le périmètre de la vente.
+        </figcaption>
+      )}
     </figure>
   );
 }

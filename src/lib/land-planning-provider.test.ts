@@ -808,7 +808,7 @@ describe("références cadastrales citées", () => {
     const references = ["1", "2", "3", "4", "5", "6"].map((number) => cited("AB", number));
     const rows = ["0001", "0002", "0005"].map((number) => cadastre("000", "AB", number));
     const { result, calls } = await plan(references, rows);
-    expect(result.references).toEqual({ cited: 6, found: 2 });
+    expect(result.references).toMatchObject({ cited: 6, found: 2 });
     expect(calls).toHaveLength(4);
     expect(result.warnings.join(" ")).toContain("Seules les 4 premières");
   });
@@ -857,7 +857,11 @@ describe("référence citée, non retrouvée : la parcelle de l'adresse ne la re
       { fetcher, now: NOW },
     );
     expect(result.parcels).toEqual([]);
-    expect(result.references).toEqual({ cited: 1, found: 0 });
+    expect(result.references).toEqual({
+      cited: 1,
+      found: 0,
+      notFound: [{ section: "AB", number: "0012", source: "listing" }],
+    });
     expect(calls.some((url) => url.includes("geom="))).toBe(false);
     return Object.fromEntries(result.checks.map((check) => [check.key, check]));
   }
