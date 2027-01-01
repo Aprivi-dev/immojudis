@@ -834,11 +834,34 @@ export const TERMS_CANCELLED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
  */
 export const LEGAL_DATABASE_HOST_EFFECTIVE_DATE = "31 décembre 2026";
 
+/**
+ * Politique de confidentialité 2027-01-02.1 : dossier du terrain d'une vente. À publier avec la table
+ * `auction_sale_land_reports` (migration 20270106000200) et le bloc « La parcelle » de la fiche.
+ *
+ * - Nouvelle ligne du tableau « Dossier du terrain d'une vente », avant le diagnostic de performance énergétique.
+ * - Services publics interrogés : ce que l'IGN et le BRGM reçoivent d'une vente, et pourquoi.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2027-01-01.2 est archivée. Aucun consentement n'est redemandé. En vigueur à la mise en ligne, sans
+ * préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans
+ * l'empreinte du texte).
+ */
+export const PRIVACY_LAND_REPORT_EFFECTIVE_DATE = "2 janvier 2027";
+
+/**
+ * Mentions légales 2027-01-02.1 : cadastre ajouté aux données publiques réutilisées ; Géorisques et Géoportail de
+ * l'urbanisme, liste des données lues complétée. Aucun autre mot ne change.
+ *
+ * La version 2026-12-31.1 est archivée. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la
+ * date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const LEGAL_LAND_SOURCES_EFFECTIVE_DATE = "2 janvier 2027";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
-    version: "2026-12-31.1",
-    sha256: "5573af54fe837e3adbe4106729942e1b878089c076d632f49d36cc43d6ff269c",
-    effectiveDate: LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
+    version: "2027-01-02.1",
+    sha256: "648e32cde5021610e9573bba567482acf101a2578510237f1d677eb8681dc754",
+    effectiveDate: LEGAL_LAND_SOURCES_EFFECTIVE_DATE,
     path: "/legal",
   },
   terms: {
@@ -848,9 +871,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2027-01-01.2",
-    sha256: "2e3899663e9eaa3c0aa1e4a86fdcd50179946353d3024a0e250a567fddfdcb44",
-    effectiveDate: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
+    version: "2027-01-02.1",
+    sha256: "47c52c26aa7e557d16bf39d6d69365b8d49915300be445172f97a3a331054177",
+    effectiveDate: PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

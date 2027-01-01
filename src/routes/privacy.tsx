@@ -268,6 +268,12 @@ const processingRows = [
     retention: "Supprimé avec la vente",
   },
   {
+    purpose: "Dossier du terrain d’une vente",
+    data: "Références cadastrales, surface et contour des parcelles, urbanisme et risques publics. Nous n’y enregistrons pas le nom du propriétaire, mais une parcelle peut permettre de le retrouver",
+    basis: "Intérêt légitime à informer les acheteurs ; opposition par email, sans compte",
+    retention: "Supprimé avec la fiche de la vente",
+  },
+  {
     purpose: "Diagnostic de performance énergétique (DPE) publié par l’ADEME",
     data: "Position d’une vente à venir (jamais celle d’un visiteur ni les données d’un compte), transmise à l’ADEME pour rechercher un diagnostic publié. Pour une vente, seul le diagnostic rapproché de son adresse est retenu : numéro, dates, classes énergie et climat, surface, type de bien, étage et, si la vente a plusieurs numéros de rue, celui du diagnostic. L’adresse et la surface cherchées ne sont gardées que sous la forme d’une empreinte, une pseudonymisation. La fiche présente ce diagnostic comme une donnée publique, qui peut concerner un autre logement à cette adresse",
     basis:
@@ -783,12 +789,14 @@ export function PrivacyPage({
               et des photos pour Immojudis ; il ne reçoit plus rien.
             </p>
             <p className="mt-3">
-              Les coordonnées géographiques d’une vente (et non celles d’une personne) sont aussi
-              transmises au Bureau de recherches géologiques et minières (Géorisques) et à
-              l’Institut national de l’information géographique et forestière (API Carto, Géoportail
-              de l’urbanisme) pour contrôler les risques et les servitudes du bien. La position
-              d’une vente est aussi transmise à l’ADEME pour rechercher un diagnostic de performance
-              énergétique publié.
+              L’adresse, la position, les références cadastrales et le contour des parcelles d’une
+              vente (jamais ceux d’un visiteur) sont transmis à l’Institut national de l’information
+              géographique et forestière (géocodage, API Carto, qui donne accès au Géoportail de
+              l’urbanisme). La position, la commune ou la référence cadastrale d’une vente sont
+              transmises au Bureau de recherches géologiques et minières (Géorisques). Ces services
+              permettent de retrouver la parcelle et de lire l’urbanisme, les servitudes et les
+              risques du bien. La position d’une vente est aussi transmise à l’ADEME pour rechercher
+              un diagnostic de performance énergétique publié.
             </p>
             <p className="mt-3">
               Mise en relation avec un avocat. Si vous ne choisissez pas d’avocat, votre demande est

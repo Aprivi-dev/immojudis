@@ -129,13 +129,19 @@ export function LegalPage() {
             <ul className="mt-3 list-disc space-y-2 pl-5">
               <li>
                 Géorisques (ministère de la Transition écologique, BRGM) : cartographie des
-                territoires à risque important d’inondation (TRI), scénario de crue fréquente, et
-                risques recensés par commune, Licence Ouverte 2.0 ;
+                territoires à risque important d’inondation (TRI), argiles, cavités, mouvements de
+                terrain, sites et sols pollués, et risques recensés par commune, Licence Ouverte 2.0
+                ;
               </li>
               <li>
                 Géoportail de l’urbanisme (IGN), via l’API Carto : servitudes d’utilité publique PM1
-                (plans de prévention des risques naturels prévisibles) et zonages d’urbanisme,
-                Licence Ouverte 2.0 ;
+                (plans de prévention des risques naturels prévisibles), autres servitudes, zonages
+                d’urbanisme, prescriptions et périmètres d’information, Licence Ouverte 2.0 ;
+              </li>
+              <li>
+                Cadastre (direction générale des Finances publiques), diffusé par l’IGN (Parcellaire
+                Express, API Carto) : références, surfaces et contours des parcelles, Licence
+                Ouverte 2.0 ;
               </li>
               <li>
                 Demandes de valeurs foncières (DVF), direction générale des Finances publiques :
