@@ -4,6 +4,7 @@
  * Les zones sont découpées autour des parcelles, seule partie que le plan (`LandParcelDiagram`) montre ; les contraintes, à
  * l'emprise des parcelles, assez pour calculer la part du terrain couverte. Les projets sont recalculés à la lecture.
  */
+import { polygonsOf } from "@/lib/land-planning/interior-point";
 import { buildLandProjectAnalyses } from "@/lib/land-project-analysis";
 import type { LandGeometry, LandReport } from "@/lib/land-report-types";
 
@@ -122,10 +123,6 @@ function mapRings(
   return geometry.type === "Polygon" && polygons.length
     ? { type: "Polygon", coordinates: polygons[0] }
     : { type: "MultiPolygon", coordinates: polygons };
-}
-
-function polygonsOf({ type, coordinates }: LandGeometry): number[][][][] {
-  return type === "Polygon" ? [coordinates as number[][][]] : (coordinates as number[][][][]);
 }
 
 function roundPosition([longitude, latitude]: number[]): number[] {

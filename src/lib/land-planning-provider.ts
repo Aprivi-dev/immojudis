@@ -25,6 +25,7 @@ import {
   isRecordArray,
   type JsonRecord,
   normaliseComparable,
+  cadastreSpelling,
   normaliseReference,
   parcelInCommune,
   propertiesOf,
@@ -1427,9 +1428,18 @@ export async function fetchLandPlanning(
       "Une référence cadastrale fournie contredisait la commune géocodée et n’a pas été utilisée comme preuve.",
     );
   }
+  const notFound = (input.references ?? [])
+    .map((reference) => ({ ...cadastreSpelling(reference), source: reference.source }))
+    .filter(
+      ({ section, number }) =>
+        !resolution.parcels.some(
+          (parcel) => parcel.section === section && parcel.number === number,
+        ),
+    );
   const citedReferences = {
     cited: input.references?.length ?? 0,
     found: resolution.referencesFound,
+    ...(notFound.length ? { notFound } : {}),
   };
   const resolvedCodeInsee = location.codeInsee ?? resolution.parcels[0]?.codeInsee ?? null;
 

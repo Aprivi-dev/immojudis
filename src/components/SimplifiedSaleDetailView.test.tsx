@@ -239,6 +239,8 @@ vi.mock("next/dynamic", () => ({
         );
       }
       if (enabled !== undefined) return null;
+      // Annonce exemple : le résumé fictif de « La parcelle » ne reçoit que la vente.
+      if (sale && Object.keys(props).length === 1) return null;
       // Bloc « Pourquoi cette pépite » (chargé à la demande) : le vrai composant, avec les props de la fiche.
       if (payload !== undefined) {
         return <PepiteBlock {...(props as React.ComponentProps<typeof PepiteBlock>)} />;
@@ -1027,7 +1029,7 @@ describe("integrated listing", () => {
     }
   });
 
-  it("ranges the page in five parts, in the order of its contents list, without any tab", () => {
+  it("ranges the page in six parts, in the order of its contents list, without any tab", () => {
     const { container } = renderDetail("analysis", undefined, true, true);
 
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
@@ -1039,6 +1041,7 @@ describe("integrated listing", () => {
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       ["À vérifier", "#points-a-verifier"],
+      ["La parcelle", "#parcelle"],
       ["Le prix", "#prix"],
       ["Le bien", "#bien"],
       ["Le dossier", "#dossier"],
@@ -1375,7 +1378,6 @@ describe("integrated listing", () => {
     openSection("marche");
     openSection("urbanism");
     expect(await screen.findByText("Section AB n° 123")).toBeTruthy();
-    expect(screen.getByText("Référence cadastrale à recouper")).toBeTruthy();
     expect(screen.getAllByText("Parcelle probable").length).toBeGreaterThan(0);
     expect(mocks.fetchUrbanism).toHaveBeenCalledWith(EXAMPLE_SALE_RECORDS.bordeaux.sale.id);
     live.unmount();

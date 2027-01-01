@@ -203,21 +203,27 @@ export function rulesUnavailableReason(checks: Pick<LandSourceCheck, "message">[
   return "Aucun article de la zone n’a pu être extrait automatiquement.";
 }
 
-type LandZoneFamily = "U" | "AU" | "A" | "N";
+export type LandZoneFamily = "U" | "AU" | "A" | "N";
 
 /** What each family of PLU zone means, in words a buyer understands. */
-const LAND_ZONE_FAMILY_TEXT: Record<LandZoneFamily, { name: string; hint: string }> = {
-  U: { name: "zone urbaine (U)", hint: "secteur déjà bâti ou équipé" },
+export const LAND_ZONE_FAMILY_TEXT: Record<
+  LandZoneFamily,
+  { name: string; adjective: string; hint: string }
+> = {
+  U: { name: "zone urbaine (U)", adjective: "urbaine", hint: "secteur déjà bâti ou équipé" },
   AU: {
     name: "zone à urbaniser (AU)",
+    adjective: "à urbaniser",
     hint: "secteur destiné à être construit, souvent sous conditions d’aménagement",
   },
   A: {
     name: "zone agricole (A)",
+    adjective: "agricole",
     hint: "terres agricoles, où les constructions sont en principe très limitées",
   },
   N: {
     name: "zone naturelle (N)",
+    adjective: "naturelle",
     hint: "espaces naturels, où les constructions sont en principe très limitées",
   },
 };
@@ -233,9 +239,13 @@ function zoneFamily(value: string | null | undefined): LandZoneFamily | null {
   return null;
 }
 
+export function landZoneFamily(zone: Pick<LandZone, "label" | "type">): LandZoneFamily | null {
+  return zoneFamily(zone.type) ?? zoneFamily(zone.label);
+}
+
 /** The families (U, AU, A, N) of the official zones found, in this order, without repeats. */
-function landZoneFamilies(zones: Pick<LandZone, "label" | "type">[]): LandZoneFamily[] {
-  const found = new Set(zones.map((zone) => zoneFamily(zone.type) ?? zoneFamily(zone.label)));
+export function landZoneFamilies(zones: Pick<LandZone, "label" | "type">[]): LandZoneFamily[] {
+  const found = new Set(zones.map(landZoneFamily));
   return (["U", "AU", "A", "N"] as const).filter((family) => found.has(family));
 }
 

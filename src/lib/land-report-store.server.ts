@@ -57,7 +57,7 @@ const SUMMARY_VENUES: Record<SaleVenueType, LandSummaryContext["venue"]> = {
   unknown: "other",
 };
 
-function landSummaryContext(sale: AuctionSale, input: LandLocationInput, now: Date) {
+function landSummaryContext(sale: AuctionSale, now: Date): LandSummaryContext {
   return {
     propertyFamily: propertyFamily(sale.property_type),
     landSurfaceM2: sale.land_surface_m2 ?? null,
@@ -65,8 +65,6 @@ function landSummaryContext(sale: AuctionSale, input: LandLocationInput, now: Da
     venue: SUMMARY_VENUES[getSaleProcedure(sale).venueType],
     knownRiskTypes: [...new Set((sale.risks ?? []).map((risk) => risk.risk_type))].sort(),
     closed: saleOverNotice(sale, { ceiling: false, now })?.closed ?? false,
-    /** Le dossier n'en garde que le nombre : le résumé nomme celles que le cadastre ne retrouve pas. */
-    citedReferences: input.references,
   };
 }
 
@@ -95,7 +93,7 @@ export async function readLandReportContext(
     throw new LandReportStoreError("parcels read", cause);
   });
   const input = landLocationInputFromSale(sale, parcels);
-  const summary = landSummaryContext(sale, input, now);
+  const summary = landSummaryContext(sale, now);
   return {
     input,
     // L'ordre des références enregistrées suit leur date de mise à jour : il ne dit rien de la vente.

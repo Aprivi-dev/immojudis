@@ -128,6 +128,7 @@ import { SaleDetailChecksSection } from "@/components/sale-detail/SaleDetailChec
 import { SaleDetailCourtSection } from "@/components/sale-detail/SaleDetailCourtSection";
 import { SaleDetailLandSection } from "@/components/sale-detail/SaleDetailLandSection";
 import { SaleDetailMarketSection } from "@/components/sale-detail/SaleDetailMarketSection";
+import { SaleDetailParcelSection } from "@/components/sale-detail/SaleDetailParcelSection";
 import { SaleDetailPiecesSection } from "@/components/sale-detail/SaleDetailPiecesSection";
 import { SaleDetailPriceSection } from "@/components/sale-detail/SaleDetailPriceSection";
 import { SaleDetailPropertySection } from "@/components/sale-detail/SaleDetailPropertySection";
@@ -978,6 +979,15 @@ function SaleDetailWorkspace({
             factReliabilities={factReliabilities}
             aiReviewProjections={resolvedAiReviewProjections}
             aiReviewStatus={aiReviewStatus}
+          />
+          <SaleDetailParcelSection
+            sale={displaySale}
+            access={access}
+            fullData={fullData}
+            publicDemo={publicDemo}
+            userId={user?.id}
+            enabled={fullData && accountReads}
+            force={forced("parcelle")}
           />
           <SaleDetailPriceSection
             saleId={sale.id}

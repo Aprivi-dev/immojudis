@@ -239,10 +239,11 @@ describe("keepAnchorAfterLateContent", () => {
   });
 });
 
-describe("les cinq parties de la fiche", () => {
+describe("les six parties de la fiche", () => {
   it("chaque partie est sa propre ancre", () => {
     expect(SALE_DETAIL_PARTS.map(({ id }) => id)).toEqual([
       "points-a-verifier",
+      "parcelle",
       "prix",
       "bien",
       "dossier",
@@ -253,6 +254,7 @@ describe("les cinq parties de la fiche", () => {
 
   it("partLabel : la dernière partie porte le nom du rendez-vous de la vente", () => {
     expect(partLabel("points-a-verifier", "tribunal")).toBe("À vérifier");
+    expect(partLabel("parcelle", "tribunal")).toBe("La parcelle");
     expect(partLabel("bien", "notary")).toBe("Le bien");
     expect(partLabel("prix", "tribunal")).toBe("Le prix");
     expect(partLabel("dossier", "state")).toBe("Le dossier");
@@ -270,6 +272,8 @@ describe("les cinq parties de la fiche", () => {
     expect(sectionForAnchor("ecarts-annonce")).toBe("pieces");
     expect(sectionForAnchor("quartier")).toBe("marche");
     expect(sectionForAnchor("urbanisme-risques")).toBe("urbanism");
+    expect(sectionForAnchor("la-parcelle")).toBe("parcelle");
+    expect(sectionForAnchor("risques-commune")).toBe("risques-commune");
     expect(sectionForAnchor("travaux-financement")).toBe("works");
     expect(sectionForAnchor("financement")).toBe("financing");
     expect(sectionForAnchor("estimation")).toBe("prix");
