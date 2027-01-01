@@ -791,6 +791,24 @@ export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
 export const PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE = "1er janvier 2027";
 
 /**
+ * Politique de confidentialité 2027-01-02.1 : l'envoi automatique n'est plus réservé à l'avocat poursuivant.
+ *
+ * - Section « Professionnels contactés », paragraphe « Envoi automatique » : notaire, service de l'État, commissaire de
+ *   justice, gestionnaire et organisateur de la vente ajoutés, ouverts par type ; adresse masquée sur Licitor pour
+ *   l'avocat seulement (`contactRefusal`, `autopilot-rules.ts`) ; destinataires qui n'en reçoivent jamais ; erreur de
+ *   destinataire : suspension au moins pour le type de contact ; publication sans relecture : avocat poursuivant seul.
+ * - Même section, et sa ligne du tableau : services de l'État et organisateurs de ventes nommés ; l'adresse est gardée
+ *   24 mois avec l'identité après une erreur de destinataire.
+ * - « Décisions automatisées et enrichissements » : l'exception vise tous les envois automatiques.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2027-01-01.1 est archivée. Aucun consentement n'est redemandé. En vigueur à la mise en ligne, sans
+ * préavis. Le paragraphe « Envoi automatique » affiche cette date. Date de rédaction ; à décaler à la date réelle de
+ * mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE = "2 janvier 2027";
+
+/**
  * CGV 2026-12-31.1 : une vente annulée est traitée comme une vente retirée. À publier avec le code de cette règle.
  *
  * - Articles 2 et 2 bis : déblocage rendu, ou achat devenu crédit, si la vente est retirée ou annulée avant d'avoir lieu.
@@ -830,9 +848,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2027-01-01.1",
-    sha256: "b23b20912b4adf6ae3bdbf00ccda673ca47c32e18f8400c1ea52c7fd2cfef5d6",
-    effectiveDate: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
+    version: "2027-01-02.1",
+    sha256: "f243d98f3244963bf3414d4d8efa8df508ea131d76ac7aa871c82ca19dadb895",
+    effectiveDate: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

@@ -18,7 +18,7 @@ const PARTS = [
   {
     id: "professionnels",
     title:
-      "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
+      "Professionnels contactés par Immojudis (avocats, notaires, services de l’État, commissaires de justice, gestionnaires, organisateurs de ventes)",
   },
   { id: "personnes-citees", title: "Personnes citées dans une annonce ou visibles sur une photo" },
   {
