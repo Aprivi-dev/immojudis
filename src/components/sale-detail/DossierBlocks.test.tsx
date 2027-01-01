@@ -87,6 +87,29 @@ describe("DossierQuestionSection", () => {
     expect(screen.getByRole("region").textContent).toContain("loué selon bail du 1er juin 2021");
   });
 
+  it("draws the waiting dots only while the documents are being read", async () => {
+    mocks.availability.mockResolvedValue({ access: "full", available: true, documentCount: 1 });
+    let reply = (_answer: unknown) => {};
+    mocks.ask.mockReturnValue(new Promise((resolve) => (reply = resolve)));
+    const { container } = renderWithQuery(
+      <DossierQuestionSection saleId="sale-1" enabled access="analysis" />,
+    );
+    const dots = () => container.querySelector('[aria-hidden="true"]');
+
+    fireEvent.change(await screen.findByLabelText("Votre question"), {
+      target: { value: "Le bien est-il loué ?" },
+    });
+    expect(dots()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Poser la question" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("jusqu’à une minute");
+    expect(dots()).not.toBeNull();
+
+    reply({ status: "answered", answer: "Oui, il est loué.", partial: false, citations: [] });
+    await screen.findByText("Oui, il est loué.");
+    expect(dots()).toBeNull();
+  });
+
   it("says so when no passage could be checked", async () => {
     mocks.availability.mockResolvedValue({ access: "full", available: true, documentCount: 1 });
     mocks.ask.mockResolvedValue({
