@@ -812,7 +812,12 @@ export async function fetchLandPlanning(
     codeInsee: location.codeInsee,
     references,
   };
-  const resolution = await resolveParcels(effectiveInput, skippedReferences, options);
+  const resolution = await resolveParcels(
+    effectiveInput,
+    skippedReferences,
+    location.geocodeCheck.retriable === true,
+    options,
+  );
   const warnings = [...location.warnings, ...resolution.warnings];
   if (skippedReferences.length) {
     warnings.push(

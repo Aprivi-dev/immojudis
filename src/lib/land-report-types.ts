@@ -40,10 +40,18 @@ export type LandParcelReference = {
 
 export type LandReferenceNotFound = Pick<LandParcelReference, "section" | "number" | "source"> & {
   /**
-   * `absent` : cherchée, le cadastre n'en a aucune. `not_searched` : commune contredite ou inconnue, référence
-   * incomplète (préfixe manquant compris) ou au-delà de la limite. `unavailable` : le cadastre n'a pas répondu.
+   * Cherchée : `absent`, le cadastre n'en a aucune ; `several`, sans son préfixe elle désigne plusieurs parcelles ;
+   * `unavailable`, le cadastre n'a pas répondu. Pas cherchée : `over_limit`, au-delà de `MAX_SEARCHED_PARCELS` ;
+   * `address_unavailable`, commune inconnue parce que la recherche d'adresse est en panne passagère ;
+   * `not_searched`, commune contredite ou inconnue, ou référence incomplète.
    */
-  outcome: "absent" | "not_searched" | "unavailable";
+  outcome:
+    | "absent"
+    | "several"
+    | "unavailable"
+    | "over_limit"
+    | "address_unavailable"
+    | "not_searched";
 };
 
 export type LandLocationInput = {
