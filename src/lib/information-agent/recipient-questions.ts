@@ -87,6 +87,28 @@ export const INFORMATION_AGENT_AUDIENCE_QUESTION_TEXT: Record<
   other: { visit: VISIT_QUESTION, documents: SALE_TERMS_QUESTION },
 };
 
+/** Sujet « documents » nommé comme dans la question ; les autres sujets gardent le libellé de tous. */
+const DOCUMENTS_TOPIC: Partial<Record<InformationAgentQuestionAudience, string>> = {
+  notary: "cahier des charges",
+  state_service: "cahier des charges",
+  sale_organizer: "conditions de la vente",
+  other: "conditions de la vente",
+};
+
+/** « visites et cahier des charges » : les sujets demandés, nommés dans l'objet. */
+export function informationAgentQuestionTopics(
+  audience: InformationAgentQuestionAudience,
+  questionKeys: readonly InformationAgentQuestionKey[],
+): string {
+  return questionKeys
+    .map(
+      (key) =>
+        (key === "documents" ? DOCUMENTS_TOPIC[audience] : undefined) ??
+        INFORMATION_AGENT_QUESTIONS[key].label.toLowerCase(),
+    )
+    .join(" et ");
+}
+
 /**
  * Destinataire d'une demande. Le rôle établi du destinataire prime, avocat compris : un avocat reçoit le
  * modèle de l'avocat, quelle que soit la vente (relecture du 14/11/2026). Quand le rôle n'est pas établi
@@ -101,6 +123,16 @@ export function informationAgentQuestionAudience(recipient: {
   /** Source de l'annonce de la vente (`notaires`, `cessions_etat`, `agrasc`, `licitor`…). */
   sourceName: string | null;
 }): InformationAgentQuestionAudience {
+  return (
+    informationAgentRoleAudience(recipient) ?? informationAgentSaleAudience(recipient) ?? "other"
+  );
+}
+
+/** Type que le rôle ÉTABLI du destinataire désigne, sans regarder la vente ; `null` : rôle non établi. */
+export function informationAgentRoleAudience(recipient: {
+  role: string | null | undefined;
+  structureKind?: string | null;
+}): InformationAgentQuestionAudience | null {
   if (recipient.role === "notary") return "notary";
   if (recipient.role === "commissaire_de_justice") return "judicial_officer";
   if (
@@ -109,8 +141,7 @@ export function informationAgentQuestionAudience(recipient: {
   ) {
     return recipient.structureKind;
   }
-  if (recipient.role === "lawyer") return "lawyer";
-  return informationAgentSaleAudience(recipient) ?? "other";
+  return recipient.role === "lawyer" ? "lawyer" : null;
 }
 
 /**

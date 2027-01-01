@@ -52,12 +52,12 @@ Ne plus être contacté : https://immojudis.example/opposition
 
 Réclamation auprès de la CNIL : https://www.cnil.fr/fr/plaintes
 
-Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.
+Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Notre équipe relit chaque information avant toute mise à jour de la fiche.
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
 exports[`texte du message selon le destinataire > notary : message complet d'un envoi automatique 1`] = `
-"Objet : Immojudis – visites et pièces du dossier, vente immobilière, 99100 Valmont-sur-Exemple
+"Objet : Immojudis – visites et cahier des charges, vente immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
 
@@ -109,7 +109,7 @@ Ne plus être contacté : https://immojudis.example/opposition
 
 Réclamation auprès de la CNIL : https://www.cnil.fr/fr/plaintes
 
-Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.
+Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Notre équipe relit chaque information avant toute mise à jour de la fiche.
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
@@ -166,12 +166,12 @@ Ne plus être contacté : https://immojudis.example/opposition
 
 Réclamation auprès de la CNIL : https://www.cnil.fr/fr/plaintes
 
-Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.
+Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Notre équipe relit chaque information avant toute mise à jour de la fiche.
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
 exports[`texte du message selon le destinataire > sale_organizer : message complet d'un envoi automatique 1`] = `
-"Objet : Immojudis – visites et pièces du dossier, vente immobilière, 99100 Valmont-sur-Exemple
+"Objet : Immojudis – visites et conditions de la vente, vente immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
 
@@ -223,12 +223,12 @@ Ne plus être contacté : https://immojudis.example/opposition
 
 Réclamation auprès de la CNIL : https://www.cnil.fr/fr/plaintes
 
-Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.
+Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Notre équipe relit chaque information avant toute mise à jour de la fiche.
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;
 
 exports[`texte du message selon le destinataire > state_service : message complet d'un envoi automatique 1`] = `
-"Objet : Immojudis – visites et pièces du dossier, cession immobilière, 99100 Valmont-sur-Exemple
+"Objet : Immojudis – visites et cahier des charges, cession immobilière, 99100 Valmont-sur-Exemple
 
 Madame, Monsieur,
 
@@ -280,6 +280,6 @@ Ne plus être contacté : https://immojudis.example/opposition
 
 Réclamation auprès de la CNIL : https://www.cnil.fr/fr/plaintes
 
-Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.
+Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes. Notre équipe relit chaque information avant toute mise à jour de la fiche.
 Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit."
 `;

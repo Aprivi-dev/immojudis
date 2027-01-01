@@ -113,18 +113,25 @@ export function informationAgentAudienceTemplate(
   return AUDIENCE_TEMPLATES[audience];
 }
 
-/** Le message propose-t-il le lien de dépôt de pièces ? À l'avocat seulement. */
-export function informationAgentAudienceInvitesDocuments(audience: unknown): boolean {
-  return audience === "lawyer";
+/**
+ * Message à l'avocat poursuivant ou à un greffe : lien de dépôt, et mise en page retenue par le brouillon. Les autres
+ * destinataires ont la question en tête, sans lien de dépôt.
+ */
+type InformationAgentMessageTarget = { audience: unknown; courtRegistry: boolean };
+
+/** Le message propose-t-il le lien de dépôt ? */
+export function informationAgentMessageInvitesDocuments({
+  audience,
+  courtRegistry,
+}: InformationAgentMessageTarget): boolean {
+  return courtRegistry || audience === "lawyer";
 }
 
-/**
- * Mise en page du message : celle que le brouillon a retenue pour l'avocat, « question en tête » pour les autres. Le
- * greffe aussi (`other`) : sans lien de dépôt ni phrase d'origine dans le corps, son rendu n'en dépend pas.
- */
 export function informationAgentMessageLayout(
-  audience: unknown,
+  target: InformationAgentMessageTarget,
   mission: Parameters<typeof questionFirstLayout>[0],
 ): QuestionFirstLayout | null {
-  return audience === "lawyer" ? questionFirstLayout(mission) : { asksDocuments: false };
+  return informationAgentMessageInvitesDocuments(target)
+    ? questionFirstLayout(mission)
+    : { asksDocuments: false };
 }

@@ -54,6 +54,7 @@ import {
   INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE,
   informationAgentQuestionAudience,
   informationAgentQuestionTextFor,
+  informationAgentQuestionTopics,
   informationAgentSaleAudience,
   isInformationAgentQuestionAllowed,
   type InformationAgentQuestionAudience,
@@ -121,6 +122,7 @@ export function buildInformationRequestDraft({
   template = DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE,
   signatureName = null,
   questionLines,
+  topics,
 }: {
   sale: InformationAgentInventorySale;
   recipientName?: string | null;
@@ -130,6 +132,8 @@ export function buildInformationRequestDraft({
   template?: InformationAgentEmailTemplateContent;
   /** Questions écrites telles quelles (greffe, « question en tête ») : remplacent celles des `questionKeys`. */
   questionLines?: readonly string[];
+  /** Sujets nommés dans l'objet quand le destinataire a ses propres questions. */
+  topics?: string;
   /** Personne qui signe (`INFORMATION_AGENT_SIGNATURE_NAME`) : un nom rassure plus qu'une équipe. */
   signatureName?: string | null;
 }): { subject: string; bodyText: string } {
@@ -193,7 +197,7 @@ export function buildInformationRequestDraft({
         : priceToConfirm
           ? `Mise à prix annoncée, à confirmer : ${startingPrice}`
           : `Mise à prix annoncée : ${startingPrice}`,
-      question_topics: questionTopics(questionKeys),
+      question_topics: topics ?? questionTopics(questionKeys),
       questions: (
         questionLines ??
         questionKeys.map((key) => informationAgentQuestionText(key, questionContext))
@@ -418,6 +422,7 @@ export async function createAdminInformationAgentDraft({
             recipientName,
             questionKeys,
             template: audienceTemplate,
+            topics: informationAgentQuestionTopics(questionAudience, questionKeys),
             questionLines: questionKeys.map((key) =>
               informationAgentQuestionTextFor(questionAudience, key, questionContext),
             ),
@@ -552,7 +557,7 @@ export const INFORMATION_AGENT_NO_GAP_MESSAGE =
   "Aucune lacune n'est identifiée pour cette annonce. Choisissez explicitement une question si une vérification reste nécessaire.";
 
 export const INFORMATION_AGENT_NO_GAP_FOR_LISTING_FIELDS_MESSAGE =
-  "Aucune lacune que l'agent peut demander à un notaire ou à un service de l'État (surface, pièces, occupation, visites, lieu de consultation du cahier des charges) pour cette annonce.";
+  "Aucune lacune que l'agent peut demander à ce type de destinataire pour cette annonce.";
 
 function saleSnapshot(sale: AuctionSale): Json {
   return {

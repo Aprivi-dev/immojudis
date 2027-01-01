@@ -17,7 +17,7 @@ import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-age
 import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
 import { isWithinAutopilotSendWindow } from "@/lib/information-agent/paris-time";
 import {
-  INFORMATION_AGENT_QUESTION_AUDIENCES,
+  isInformationAgentQuestionAudience,
   type InformationAgentQuestionAudience,
 } from "@/lib/information-agent/recipient-questions";
 import { startOfParisDay } from "@/lib/paris-time";
@@ -642,11 +642,27 @@ export function autopilotRecipientType(recipient: {
   questionAudience?: unknown;
 }): InformationAgentQuestionAudience | null {
   if (recipient.recipientKind === "source_lawyer") return "lawyer";
-  if (recipient.recipientKind !== "source_contact") return null;
-  const type = INFORMATION_AGENT_QUESTION_AUDIENCES.find(
-    (audience) => audience === recipient.questionAudience,
-  );
-  return type && type !== "lawyer" ? type : null;
+  const type = recipient.questionAudience;
+  return recipient.recipientKind === "source_contact" &&
+    isInformationAgentQuestionAudience(type) &&
+    type !== "lawyer"
+    ? type
+    : null;
+}
+
+/**
+ * Type d'un destinataire à qui le pilote pourrait écrire : nul quand seule la VENTE le désigne (« contact de
+ * l'annonce » d'une vente notariale) et non le rôle du contact (`informationAgentRoleAudience`). `other` dit déjà que
+ * le rôle n'est pas établi.
+ */
+export function autopilotEstablishedRecipientType({
+  roleAudience,
+  ...recipient
+}: Parameters<typeof autopilotRecipientType>[0] & {
+  roleAudience?: InformationAgentQuestionAudience | null;
+}): InformationAgentQuestionAudience | null {
+  const type = autopilotRecipientType(recipient);
+  return type === "lawyer" || type === "other" || type === roleAudience ? type : null;
 }
 
 /**
