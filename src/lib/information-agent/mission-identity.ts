@@ -93,6 +93,7 @@ function isListedServiceContact(candidates: Json | undefined, email: string): bo
     .find((candidate) => metadataText(candidate.email)?.toLowerCase() === email);
   if (!entry) return false;
   return isAutopilotServiceContact({
+    email,
     structureKind: metadataText(entry.structure_kind),
     officeCode: metadataText(entry.office_code),
     addressKind: metadataText(entry.address_kind),

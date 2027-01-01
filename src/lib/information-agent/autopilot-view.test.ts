@@ -264,10 +264,16 @@ describe("types de destinataires", () => {
         reason: "wrong_recipient",
         details: { recipient_type: "notary", caseId: "case-1" },
       },
+      {
+        kind: "settings_changed",
+        reason: "wrong_recipient",
+        details: { recipient_type: "notary", caseId: "case-2", removed: false },
+      },
       { kind: "settings_changed", reason: "Ouverture demandée" },
     ]);
     expect(events.map((event) => event.detail)).toEqual([
       "Notaires : type retiré du pilote, une réponse indique un mauvais destinataire",
+      "Notaires : type déjà fermé, une réponse indique un mauvais destinataire",
       "Ouverture demandée",
     ]);
   });

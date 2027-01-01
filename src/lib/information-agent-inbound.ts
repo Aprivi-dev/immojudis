@@ -510,8 +510,8 @@ async function ingestReceivedEmail({
       : autopilotCase
         ? expectedRecipientEmail || null
         : null;
-  // « Mauvais destinataire » fort d'un expéditeur non vérifié sur un dossier du pilote : le pilote s'arrête ;
-  // l'exclusion de 24 mois attend la confirmation d'un administrateur (bouton « Mauvais destinataire »).
+  // « Mauvais destinataire » fort d'un expéditeur non vérifié sur un dossier du pilote : l'adresse du dossier est
+  // exclue et le pilote s'arrête ; l'exclusion de la personne attend la confirmation d'un administrateur (bouton « Mauvais destinataire »).
   const unverifiedWrongRecipient =
     autopilotCase && !verifiedSender && detectWrongRecipientSignal(bodyText) === "strong";
   // Trace durable de l'aller-retour (elle survit à la purge de la vente) : la base ne l'écrit que si la réponse remplit

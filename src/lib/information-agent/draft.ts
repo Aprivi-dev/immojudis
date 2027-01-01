@@ -367,14 +367,19 @@ export async function createAdminInformationAgentDraft({
   });
   // Questions et texte du message selon le destinataire (recipient-questions.ts, recipient-templates.ts).
   // Rôle non établi (adresse saisie, contact de l'annonce) : l'organisateur de la vente décide. Sur une vente au
-  // tribunal, une adresse saisie que l'annonce ne donne pas est celle de l'avocat que l'administrateur a cherché.
+  // tribunal, une adresse saisie que l'annonce ne donne pas est celle de l'avocat que l'administrateur a cherché ; une
+  // adresse que la résolution a écartée appartient à quelqu'un d'autre.
   // Une question choisie par l'administrateur hors de la liste admise est refusée, jamais retirée en silence.
   const saleAudience = informationAgentSaleAudience({
     organizerType: resolution.organizerType,
     sourceName: resolution.sourceName,
   });
   const enteredOnCourtSale =
-    Boolean(explicitRecipientEmail) && !selectedByEmail && inventory.judicial && !saleAudience;
+    Boolean(explicitRecipientEmail) &&
+    !selectedByEmail &&
+    !resolution.refusedAddresses.has(recipientEmail) &&
+    inventory.judicial &&
+    !saleAudience;
   const questionAudience: InformationAgentQuestionAudience = courtFallback
     ? "other"
     : informationAgentQuestionAudience({

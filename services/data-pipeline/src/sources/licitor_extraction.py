@@ -115,6 +115,23 @@ def _counsel_of(people: str) -> re.Pattern[str]:
 _PARTY_COUNSEL_RE = _counsel_of(_INVOLVED_PERSON)
 # Dans une licitation, l'avocat de copropriétaires peut être celui qui poursuit la vente : rôle non établi.
 _CO_OWNER_COUNSEL_RE = _counsel_of(_CO_OWNER)
+# Qui poursuit la vente ou vend ; les créanciers qu'elle a d'ordinaire pour poursuivants ; les compléments sans client.
+_SELLING_QUALITY = (
+    r"(?:(?:partie|societe|creanci(?:er|ere)s?) )?(?:poursuivant|saisissant|requerant)e?s?"
+    r"|(?:(?:partie|societe) )?(?:vendeurs?|venderesses?)"
+    r"|liquidat(?:eur|rice)s?|mandataires? (?:judiciaires?(?! a la protection)|liquidateurs?)"
+)
+_SELLING_CREDITOR = (
+    r"syndicats? (?:(?:principal|secondaire) )?(?:des coproprietaires|de (?:la )?copropriete)"
+    r"|(?:societe )?(?:banque|caisse|credit(?![ -](?:preneur|bailleur)))s?|fonds communs? de titrisation"
+)
+_NOT_A_CLIENT = r"barreaux?|cour|ordre|permanence|vente|saisie immobiliere|affaires"
+# « Avocat de X », X hors de ces listes : rôle non établi. La qualité de X peut suivre son nom (« SELARL Y, liquidateur »).
+_UNLISTED_CLIENT_RE = re.compile(
+    r"\bavocate?s?(?: (?:postulant|plaidant|constitue|conseil)e?s?)* (?:du|des|de(?: la| l)?|d(?: une?)?) "
+    rf"(?!(?:la|l|une?) |(?:{_NOT_A_CLIENT}|{_SELLING_CREDITOR}|{_SELLING_QUALITY})\b"
+    rf"|[^,]*(?:, |,? (?:prise? )?(?:es|en(?: sa| leur)?)[ -]qualites? de )(?:{_SELLING_QUALITY})\b)"
+)
 _COURT_TRUSTEE_RE = re.compile(
     r"\b(?:syndics?|liquidat(?:eur|rice)s?|mandataires? (?:judiciaires?|liquidateurs?|ad hoc)"
     r"|administrat(?:eur|rice)s? (?:judiciaires?|provisoires?))\b"
@@ -170,7 +187,7 @@ def title_quality(title: str | None) -> str | None:
     folded = _fold_title(title)
     if _PARTY_COUNSEL_RE.search(folded):
         return "party_counsel"
-    if _CO_OWNER_COUNSEL_RE.search(folded):
+    if _CO_OWNER_COUNSEL_RE.search(folded) or _UNLISTED_CLIENT_RE.search(folded):
         return "unestablished"
     return professional_role(title) or ("unestablished" if _COURT_TRUSTEE_RE.search(folded) else None)
 

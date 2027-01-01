@@ -12,6 +12,7 @@ import {
   INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE,
   informationAgentAddressKind,
   isNotaryMailDomain,
+  isOperatorMailDomain,
   normalizedOfficeCode,
   type InformationAgentAddressKind,
   type InformationAgentContactRole,
@@ -268,7 +269,7 @@ export function informationAgentSourceRole(
   return null;
 }
 
-/** Bloc cité FERMÉ de la source `agrasc` : liste des adresses que la page de l'opérateur donne pour la vente. */
+/** Liste de la source `agrasc` : toutes les adresses que la description libre de l'opérateur cite. */
 const OPERATOR_CONTACTS = /\.operator_contacts(?:\[\d+\])?$/;
 
 const SEIZURE_WORDS = /confis(?:qu|c)|saisi/i;
@@ -291,9 +292,15 @@ export function isInformationAgentOperatorContactsField(field: string): boolean 
   return OPERATOR_CONTACTS.test(field);
 }
 
-/** Rôle d'une adresse de cette liste : l'étude notariale se reconnaît à son domaine, sinon l'organisateur. */
+/** Une adresse de cette liste ne vaut champ fermé que chez un opérateur connu : la description cite aussi des tiers. */
+export function isInformationAgentOperatorContact(field: string, email: string): boolean {
+  return isInformationAgentOperatorContactsField(field) && isOperatorMailDomain(email);
+}
+
+/** Rôle d'une adresse de cette liste : seul son domaine l'établit (étude notariale, autre opérateur connu). */
 export function informationAgentOperatorContactRole(email: string): InformationAgentListingRole {
-  return isNotaryMailDomain(email) ? NOTARY : ORGANIZER;
+  if (isNotaryMailDomain(email)) return NOTARY;
+  return isOperatorMailDomain(email) ? ORGANIZER : PLAIN;
 }
 
 /**
@@ -436,6 +443,27 @@ function counselOf(people: string): RegExp {
 const PARTY_COUNSEL_IN_TITLE = counselOf(INVOLVED_PERSON);
 const CO_OWNER_COUNSEL_IN_TITLE = counselOf(CO_OWNER);
 
+/** Qualités de celui qui poursuit la vente ou qui vend. LISTE FERMÉE. */
+const SELLING_QUALITY =
+  `(?:(?:partie|societe|creanci(?:er|ere)s?) )?(?:poursuivant|saisissant|requerant)e?s?|(?:(?:partie|societe) )?(?:${SELLER})` +
+  "|liquidat(?:eur|rice)s?|mandataires? (?:judiciaires?(?! a la protection)|liquidateurs?)";
+/** Créanciers qu'une vente a d'ordinaire pour poursuivants. LISTE FERMÉE. */
+const SELLING_CREDITOR =
+  "syndicats? (?:(?:principal|secondaire) )?(?:des coproprietaires|de (?:la )?copropriete)" +
+  "|(?:societe )?(?:banque|caisse|credit(?![ -](?:preneur|bailleur)))s?|fonds communs? de titrisation";
+/** Compléments d'« avocat » qui ne nomment personne : « du barreau de Paris », « de la cour ». LISTE FERMÉE. */
+const NOT_A_CLIENT = "barreaux?|cour|ordre|permanence|vente|saisie immobiliere|affaires";
+
+/**
+ * « Avocat de X » où X n'est ni une partie qui poursuit la vente, ni un complément sans client : rien ne dit qu'il est
+ * l'avocat de la vente. La qualité de X peut suivre son nom : « de la SELARL Y, liquidateur », « en qualité de ».
+ */
+const UNLISTED_CLIENT_IN_TITLE = new RegExp(
+  "\\bavocate?s?(?: (?:postulant|plaidant|constitue|conseil)e?s?)* (?:du|des|de(?: la| l)?|d(?: une?)?) " +
+    `(?!(?:la|l|une?) |(?:${NOT_A_CLIENT}|${SELLING_CREDITOR}|${SELLING_QUALITY})\\b` +
+    `|[^,]*(?:, |,? (?:prise? )?(?:es|en(?: sa| leur)?)[ -]qualites? de )(?:${SELLING_QUALITY})\\b)`,
+);
+
 /** Mandataires de justice et syndics : professionnels, mais jamais l'avocat de la vente. */
 const COURT_TRUSTEE =
   /\b(?:syndics?|liquidat(?:eur|rice)s?|mandataires? (?:judiciaires?|liquidateurs?|ad hoc)|administrat(?:eur|rice)s? (?:judiciaires?|provisoires?))\b/;
@@ -550,8 +578,9 @@ export function isNonInterlocutorMention(field: string, value: string, email: st
 
 /**
  * Ce que dit un nom affiché ou un intitulé : sa profession, `party_counsel` (conseil d'une autre partie),
- * `unestablished` (mandataire de justice, syndic, conseil de copropriétaires qui poursuivent peut-être), ou `null` s'il ne dit rien. « Avocat »
- * l'emporte sur toute autre profession du même nom, sinon la dernière nommée vaut. MIROIR de `title_quality`
+ * `unestablished` (mandataire de justice, syndic, conseil de copropriétaires qui poursuivent peut-être, avocat d'un client
+ * qui n'est pas dans la liste de ceux qui vendent), ou `null` s'il ne dit rien. « Avocat » l'emporte sur toute autre
+ * profession du même nom, sinon la dernière nommée vaut. MIROIR de `title_quality`
  * (`services/data-pipeline/src/sources/licitor_extraction.py`), cas communs dans `tests/fixtures/professional_title_cases.json`.
  */
 export type InformationAgentTitleQuality = Profession | "party_counsel" | "unestablished";
@@ -559,7 +588,9 @@ export type InformationAgentTitleQuality = Profession | "party_counsel" | "unest
 export function informationAgentTitleQuality(title: string): InformationAgentTitleQuality | null {
   const text = plain(title).trim();
   if (PARTY_COUNSEL_IN_TITLE.test(text)) return "party_counsel";
-  if (CO_OWNER_COUNSEL_IN_TITLE.test(text)) return "unestablished";
+  if (CO_OWNER_COUNSEL_IN_TITLE.test(text) || UNLISTED_CLIENT_IN_TITLE.test(text)) {
+    return "unestablished";
+  }
   const professions = qualitiesIn<Profession>(text, NAMED_PROFESSION);
   if (professions.includes("lawyer")) return "lawyer";
   return professions.at(-1) ?? (COURT_TRUSTEE.test(text) ? "unestablished" : null);

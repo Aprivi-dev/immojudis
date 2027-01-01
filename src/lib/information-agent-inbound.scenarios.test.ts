@@ -1197,7 +1197,10 @@ describe("information-agent offline inbound scenarios", () => {
   describe("dossier envoyé par le pilote, expéditeur non vérifié (relecture sécurité, PR #553)", () => {
     const UNVERIFIED = null; // aucun résultat SPF, DKIM ni DMARC : `sender_authentication.status = unverified`
     const pilotCase = (state: ReturnType<typeof fixture>, autopilot: boolean) => {
-      state.missions[0]!.metadata = autopilot ? { trigger: "autopilot" } : { trigger: "manual" };
+      Object.assign(state.missions[0]!, {
+        recipient_email: "contact@example.test",
+        metadata: { trigger: autopilot ? "autopilot" : "manual" },
+      });
     };
 
     it("« STOP » : l'adresse destinataire du dossier est opposée, jamais celle de l'expéditeur", async () => {
@@ -1230,10 +1233,11 @@ describe("information-agent offline inbound scenarios", () => {
       expect(state.contacts).toEqual([]);
     });
 
-    it("« mauvais destinataire » : le pilote s'arrête (wrong_recipient_unverified), sans exclusion de 24 mois", async () => {
+    it("« mauvais destinataire » : le pilote s'arrête (wrong_recipient_unverified), seule l'adresse du dossier est exclue", async () => {
       const state = fixture();
       pilotCase(state, true);
       receivedEmail({
+        from: "Inconnu <autre@ailleurs.test>",
         text: "Bonjour, je ne suis pas l'avocat poursuivant de ce dossier.",
         authentication: UNVERIFIED,
       });
@@ -1243,7 +1247,10 @@ describe("information-agent offline inbound scenarios", () => {
         p_details: { caseId: CASE_A, source: "reply" },
       });
       const called = mocks.rpc.mock.calls.map(([name]) => name);
-      expect(called).not.toContain("record_information_agent_autopilot_exclusions");
+      expect(mocks.rpc).toHaveBeenCalledWith("record_information_agent_autopilot_exclusions", {
+        p_identity_keys: ["address|contact@example.test"],
+        p_reason: "wrong_recipient",
+      });
       expect(called).not.toContain("record_information_agent_autopilot_event");
       // Pas de trace d'aller-retour pour un expéditeur non vérifié.
       expect(called).not.toContain("record_information_agent_roundtrip_reply_proof");

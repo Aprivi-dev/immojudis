@@ -1,5 +1,5 @@
 {
-  "about": "Intitulés communs aux deux lectures de la qualité d'un professionnel : `title_quality` (`src/sources/licitor_extraction.py`) et `informationAgentTitleQuality` (`src/lib/information-agent/listing-contacts.ts`). `quality` : sa profession (`lawyer`, `notary`, `commissaire_de_justice`), `party_counsel` (conseil d'une autre partie), `unestablished` (mandataire de justice, syndic, conseil d'héritiers, d'époux ou d'indivisaires, qui peut être l'avocat poursuivant d'une licitation), ou null quand l'intitulé ne dit rien. Noms fictifs.",
+  "about": "Intitulés communs aux deux lectures de la qualité d'un professionnel : `title_quality` (`src/sources/licitor_extraction.py`) et `informationAgentTitleQuality` (`src/lib/information-agent/listing-contacts.ts`). `quality` : sa profession (`lawyer`, `notary`, `commissaire_de_justice`), `party_counsel` (conseil d'une autre partie), `unestablished` (mandataire de justice, syndic, conseil d'héritiers, d'époux ou d'indivisaires, qui peut être l'avocat poursuivant d'une licitation, avocat d'un client qui n'est ni poursuivant ni vendeur), ou null quand l'intitulé ne dit rien. Noms fictifs.",
   "cases": [
     {
       "title": "Maître Jeanne Exemple, Avocat",
@@ -136,6 +136,218 @@
     {
       "title": "Héritiers représentés par Maître Paul Exemple, avocat",
       "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du barreau de Ville-Fictive",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la Cour",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la cour d'appel de Ville-Fictive",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat à la Cour",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat au barreau de Ville-Fictive",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat postulant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat postulant, avocat plaidant Maître Modèle",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de permanence",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat d'affaires",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la vente",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la saisie immobilière",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat membre de la SCP Exemple",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du poursuivant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la partie poursuivante",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du créancier saisissant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la société venderesse",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du vendeur et requérant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat postulant du créancier poursuivant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du syndicat des copropriétaires",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocats du syndicat secondaire des copropriétaires",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du mandataire judiciaire",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du mandataire liquidateur",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la SELARL Modèle, liquidateur judiciaire",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la SELARL Modèle ès qualités de liquidateur",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la SELARL Modèle, prise en sa qualité de liquidateur judiciaire",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la société Modèle, créancier poursuivant",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la Banque Fictive",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de La Banque Fictive",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat d'une banque",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du Crédit Fictif",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la société Crédit Fictif",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la Caisse régionale Fictive",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du fonds commun de titrisation Fictif",
+      "quality": "lawyer"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du preneur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat d'un preneur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la famille Fictif",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de l'ancien gérant",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de l’ancien vendeur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de M. Fictif",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocats de Mme Fictif",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat des copropriétaires",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du curateur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du voisin",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du créancier",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat postulant du preneur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat au barreau de Ville-Fictive, avocat du preneur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du preneur, Banque Fictive créancière",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du crédit-preneur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du mandataire judiciaire à la protection des majeurs",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la SCI Modèle",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de la famille Fictif, en présence du liquidateur",
+      "quality": "unestablished"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat de l'ancien propriétaire",
+      "quality": "party_counsel"
+    },
+    {
+      "title": "Maître Paul Exemple, avocat du créancier inscrit",
+      "quality": "party_counsel"
     },
     {
       "title": "SCP Exemple & Associés",

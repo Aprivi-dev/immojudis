@@ -103,6 +103,8 @@ export type InformationAgentContactResolution = {
   candidates: InformationAgentContactCandidate[];
   /** Nombre d'adresses écartées, par motif. Aucune adresse. */
   refused: Partial<Record<InformationAgentContactRefusal, number>>;
+  /** Adresses écartées ; l'une d'elles peut rester candidate par un autre champ de l'annonce. */
+  refusedAddresses: ReadonlySet<string>;
   /** Organisateur de la vente retenu pour fixer les rôles. */
   organizerType: InformationAgentOrganizerType;
   /** Source de l'annonce de la vente (`notaires`, `cessions_etat`, `licitor`…). */
@@ -165,7 +167,10 @@ export function discoverInformationAgentContacts(
  * contact de `source_property_features`, adresse du registre interne (relevée dans l'annonce par le pipeline).
  */
 const LISTING_CONTACT_SCORE = 100;
-/** Score d'un bloc `contact` dont le rôle n'est pas établi : jamais choisi seul devant un interlocuteur désigné. */
+/**
+ * Score d'un contact structuré (bloc `contact`, liste de l'opérateur) dont le rôle n'est pas établi : jamais choisi
+ * seul devant un interlocuteur désigné.
+ */
 const LISTING_PLAIN_CONTACT_SCORE = 76;
 /** Bloc en texte libre qui nomme, à côté de l'adresse, le professionnel à qui elle appartient. */
 const NAMED_PROFESSIONAL_SCORE = 88;
@@ -211,8 +216,10 @@ export function resolveInformationAgentListingContacts(
   // `cessions_etat` une cession. Un « avocat » y est refusé comme quand l'organisateur est déclaré.
   const interlocutorOrganizer = informationAgentImpliedOrganizerType(organizerType, sourceName);
   const refused: InformationAgentContactResolution["refused"] = {};
-  const refuse = (reason: InformationAgentContactRefusal) => {
+  const refusedAddresses = new Set<string>();
+  const refuse = (reason: InformationAgentContactRefusal, email: string) => {
     refused[reason] = (refused[reason] ?? 0) + 1;
+    refusedAddresses.add(email);
   };
   const byEmail = new Map<string, InformationAgentContactCandidate>();
   /**
@@ -237,7 +244,7 @@ export function resolveInformationAgentListingContacts(
     ...lawyerBlockAddresses,
   ]);
   const titles = saleLawyerTitles(sale);
-  for (let index = 0; index < titles.partyCounsel.size; index += 1) refuse("not_sale_interlocutor");
+  for (const email of titles.partyCounsel) refuse("not_sale_interlocutor", email);
   /** Une adresse d'« avocat » que son intitulé dément reste un contact de l'annonce. */
   const establishedRole = (email: string, role: InformationAgentContactRole) =>
     role === "lawyer" && titles.unestablished.has(email) ? "source_contact" : role;
@@ -255,7 +262,7 @@ export function resolveInformationAgentListingContacts(
           lawyerAddress: lawyerAddresses.has(record.email),
         });
         if (!listingRole) {
-          refuse("role_not_sale_interlocutor");
+          refuse("role_not_sale_interlocutor", record.email);
           if (
             blockName === "notary" &&
             !(organizerType === "pursuing_lawyer" && record.alsoLawyer)
@@ -265,7 +272,7 @@ export function resolveInformationAgentListingContacts(
           continue;
         }
         if (isInformationAgentExcludedAddress(record.email)) {
-          refuse("excluded_address");
+          refuse("excluded_address", record.email);
           continue;
         }
         // Adresse nominative d'une autre personne que le contact nommé par l'annonce : jamais retenue.
@@ -301,7 +308,7 @@ export function resolveInformationAgentListingContacts(
   });
   // Écartée partout, y compris si un bloc cité, une description ou le registre la répète.
   const barred = new Set([...otherPeople].filter((email) => !accepted.has(email)));
-  for (let index = 0; index < barred.size; index += 1) refuse("nominative_other_person");
+  for (const email of barred) refuse("nominative_other_person", email);
   // Le notaire d'une vente au tribunal, que `contact` et `lawyer_contact` répètent faute d'avocat publié : le champ
   // fermé dit sa profession, aucun autre champ n'en fait un avocat. Une adresse que le bloc avocat porte aussi reste la sienne.
   for (const email of refusedNotaries) {
@@ -361,12 +368,12 @@ export function resolveInformationAgentListingContacts(
     for (const email of normalizedEmailsInText(observation.value)) {
       if (barred.has(email)) continue;
       if (isInformationAgentExcludedAddress(email)) {
-        refuse("excluded_address");
+        refuse("excluded_address", email);
         continue;
       }
       // La liste de l'opérateur reprend toutes les adresses de sa page : ce que la page dit de chacune prime.
       if (observation.operatorContact && !isOperatorInterlocutor(observations, email)) {
-        refuse("not_sale_interlocutor");
+        refuse("not_sale_interlocutor", email);
         continue;
       }
       // Champ dont la source fixe le sens : son rôle ne se lit pas dans le texte.
@@ -393,11 +400,11 @@ export function resolveInformationAgentListingContacts(
         if (domain) group(`sale_field|${domain}`, email);
       } else if (!designated) {
         if (isNonInterlocutorMention(observation.field, String(observation.value), email)) {
-          refuse("not_sale_interlocutor");
+          refuse("not_sale_interlocutor", email);
           continue;
         }
         if (!isInterlocutorRoleForSale(textRole ?? role, interlocutorOrganizer)) {
-          refuse("role_not_sale_interlocutor");
+          refuse("role_not_sale_interlocutor", email);
           continue;
         }
       }
@@ -408,9 +415,11 @@ export function resolveInformationAgentListingContacts(
         structureKind: role === designated?.role ? designated.structureKind : null,
         officeCode: null,
         score: scoreForRole(
-          role !== "source_contact" && isFreeTextField(observation.field)
-            ? NAMED_PROFESSIONAL_SCORE
-            : observation.score,
+          observation.operatorContact && role === "source_contact"
+            ? LISTING_PLAIN_CONTACT_SCORE
+            : role !== "source_contact" && isFreeTextField(observation.field)
+              ? NAMED_PROFESSIONAL_SCORE
+              : observation.score,
           role,
         ),
         provenance: {
@@ -428,9 +437,9 @@ export function resolveInformationAgentListingContacts(
     const email = normalizedEmail(contact.email);
     if (!email || barred.has(email)) continue;
     const role = registryContactRole(contact);
-    if (!role) refuse("not_sale_interlocutor");
+    if (!role) refuse("not_sale_interlocutor", email);
     else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
-      refuse("role_not_sale_interlocutor");
+      refuse("role_not_sale_interlocutor", email);
     } else addRegistryContact(byEmail, contact, email, establishedRole(email, role));
   }
 
@@ -453,6 +462,7 @@ export function resolveInformationAgentListingContacts(
       (left, right) => right.score - left.score || left.email.localeCompare(right.email),
     ),
     refused,
+    refusedAddresses,
     organizerType,
     sourceName,
     officeCode,
@@ -677,7 +687,7 @@ type ContactObservation = {
   sourceUrl: string | null;
   name?: string | null;
   score: number;
-  /** Adresse de la liste fermée de l'opérateur (`isInformationAgentOperatorContactsField`). */
+  /** Adresse de la liste de l'opérateur (`isInformationAgentOperatorContactsField`). */
   operatorContact?: boolean;
 };
 

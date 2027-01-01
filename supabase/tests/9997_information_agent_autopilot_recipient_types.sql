@@ -1,10 +1,10 @@
 -- 20270105002500 : types de destinataires du pilote. Par défaut, l'avocat poursuivant seul. Le réglage passe par la RPC
 -- d'administration, journalisé, qui n'applique que les décisions demandées ; la base refuse une liste sans avocat, en
 -- double, nulle ou inconnue, rôle non établi compris. La suspension de types (rôle de service) ne touche ni aux autres
--- types, ni au mode du pilote, et son rejeu est sans effet.
+-- types, ni au mode du pilote, rend les types retirés et journalise aussi un dossier dont le type est déjà fermé.
 begin;
 
-select plan(39);
+select plan(40);
 
 select is(
   (select autopilot_recipient_types from public.information_agent_autopilot_settings where singleton),
@@ -81,9 +81,10 @@ from (values
 
 -- Suspension de types : deux en un appel.
 select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"sale_organizer": true}}', 'Ouverture des organisateurs');
-select lives_ok(
-  $$select public.suspend_information_agent_autopilot_recipient_type(array['notary', 'sale_organizer'], 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}')$$,
-  'the service suspends the types of a case'
+select is(
+  public.suspend_information_agent_autopilot_recipient_type(array['notary', 'sale_organizer'], 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}'),
+  array['notary', 'sale_organizer'],
+  'the service suspends the types of a case and returns them'
 );
 select is(
   (select autopilot_recipient_types || mode from public.information_agent_autopilot_settings where singleton),
@@ -104,15 +105,21 @@ select results_eq(
            ('information_agent.autopilot.recipient_type_suspended.sale_organizer', 'open', 'critical', 'sale_organizer', 1)$$,
   'one critical alert is opened per type'
 );
-select public.suspend_information_agent_autopilot_recipient_type(array['notary', 'sale_organizer'], 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}');
 select is(
-  (select count(*)::integer from public.information_agent_autopilot_events where reason = 'wrong_recipient'),
-  2, 'a replay logs nothing'
+  public.suspend_information_agent_autopilot_recipient_type(array['notary'], 'wrong_recipient', '{"caseId": "case-9997-b", "source": "reply"}'),
+  array[]::text[], 'a second case whose type is already closed removes nothing'
+);
+select results_eq(
+  $$select details ->> 'caseId', details ->> 'recipient_type', (details ->> 'removed')::boolean, before_values = after_values
+    from public.information_agent_autopilot_events where reason = 'wrong_recipient' order by 1, 2$$,
+  $$values ('case-9997', 'notary', true, false), ('case-9997', 'sale_organizer', true, false),
+           ('case-9997-b', 'notary', false, true)$$,
+  'the second case is logged all the same'
 );
 select is(
   (select sum(occurrence_count)::integer from public.operational_alerts
    where alert_key like 'information_agent.autopilot.recipient_type_suspended%'),
-  2, 'a replay does not raise the alerts again'
+  2, 'a type already closed does not raise its alert again'
 );
 select is_empty(
   $$select 1 from public.operational_alerts

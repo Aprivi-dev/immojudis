@@ -14,7 +14,7 @@ import {
   type InformationAgentCapStructure,
 } from "@/lib/information-agent/contact-structure";
 import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
-import { isInformationAgentOperatorContactsField } from "@/lib/information-agent/listing-contacts";
+import { isInformationAgentOperatorContact } from "@/lib/information-agent/listing-contacts";
 import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
 import { isWithinAutopilotSendWindow } from "@/lib/information-agent/paris-time";
 import {
@@ -702,6 +702,7 @@ export function isRecipientTypeClosedRefusal(code: string): boolean {
 
 /** Ce que l'annonce dit de l'adresse retenue, pour reconnaître la boîte d'une structure. */
 export type AutopilotListedContact = {
+  email: string;
   structureKind?: string | null;
   officeCode?: string | null;
   addressKind?: string | null;
@@ -710,7 +711,7 @@ export type AutopilotListedContact = {
 
 /**
  * Structure identifiée, ou boîte de service, lue dans un champ fermé de la source (champ de contact de la vente, bloc
- * de contact structuré, liste des adresses de l'opérateur), jamais dans un texte libre.
+ * de contact structuré, adresse d'un opérateur connu), jamais dans un texte libre.
  */
 export function isAutopilotServiceContact(contact: AutopilotListedContact): boolean {
   const closedField = contact.provenance.some(
@@ -718,7 +719,7 @@ export function isAutopilotServiceContact(contact: AutopilotListedContact): bool
       kind === "sale_field" ||
       (kind === "source_block" &&
         (field.startsWith("source_property_features.") ||
-          isInformationAgentOperatorContactsField(field))),
+          isInformationAgentOperatorContact(field, contact.email))),
   );
   return (
     closedField &&

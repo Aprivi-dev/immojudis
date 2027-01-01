@@ -21,7 +21,8 @@ set local statement_timeout = '60s';
 --   3. public.suspend_information_agent_autopilot_recipient_type (service_role) : retire en un appel les types d'un
 --      dossier après une réponse « mauvais destinataire », sans arrêter le pilote ; journalise et ouvre une alerte
 --      critique par type, information_agent.autopilot.recipient_type_suspended.<type>, refermée quand un administrateur
---      décide de CE type. Un type déjà retiré n'est ni journalisé ni signalé de nouveau : le rejeu est sans effet.
+--      décide de CE type. Un type déjà fermé est journalisé (details.removed = false), sans alerte : le dossier est
+--      marqué comme traité, et son rejeu ne referme pas un type rouvert depuis. Rend les types réellement retirés.
 --
 -- Verrous : ACCESS EXCLUSIVE bref sur public.information_agent_autopilot_settings (une ligne).
 --
@@ -170,7 +171,7 @@ create or replace function public.suspend_information_agent_autopilot_recipient_
   p_reason text,
   p_details jsonb default '{}'::jsonb
 )
-returns void
+returns text[]
 language plpgsql
 security definer
 set search_path = ''
@@ -193,34 +194,38 @@ begin
   end if;
   select autopilot_recipient_types into v_before
   from public.information_agent_autopilot_settings where singleton for update;
-  -- Seuls les types encore ouverts sont retirés, journalisés et signalés.
+  -- Seuls les types encore ouverts sont retirés et signalés.
   v_removed := array(
     select opened.recipient_type from pg_catalog.unnest(v_before) as opened(recipient_type)
     where opened.recipient_type = any (p_recipient_types)
   );
-  if pg_catalog.cardinality(v_removed) = 0 then
-    return;
-  end if;
   v_after := v_before;
   foreach v_type in array v_removed loop
     v_after := pg_catalog.array_remove(v_after, v_type);
   end loop;
-  update public.information_agent_autopilot_settings
-  set autopilot_recipient_types = v_after, updated_at = v_now
-  where singleton;
-  foreach v_type in array v_removed loop
-    perform app_private.sync_operational_alert(
-      'information_agent.autopilot.recipient_type_suspended.' || v_type, 'cron', 'critical',
-      pg_catalog.jsonb_build_object('reason', p_reason, 'recipient_type', v_type), true, v_now
-    );
+  if v_after <> v_before then
+    update public.information_agent_autopilot_settings
+    set autopilot_recipient_types = v_after, updated_at = v_now
+    where singleton;
+  end if;
+  foreach v_type in array p_recipient_types loop
+    if v_type = any (v_removed) then
+      perform app_private.sync_operational_alert(
+        'information_agent.autopilot.recipient_type_suspended.' || v_type, 'cron', 'critical',
+        pg_catalog.jsonb_build_object('reason', p_reason, 'recipient_type', v_type), true, v_now
+      );
+    end if;
     perform app_private.autopilot_log_event(
       'settings_changed', null, 'suspend_recipient_type',
       pg_catalog.jsonb_build_object('autopilot_recipient_types', v_before),
       pg_catalog.jsonb_build_object('autopilot_recipient_types', v_after),
       p_reason, null,
-      coalesce(p_details, '{}'::jsonb) || pg_catalog.jsonb_build_object('recipient_type', v_type)
+      coalesce(p_details, '{}'::jsonb) || pg_catalog.jsonb_build_object(
+        'recipient_type', v_type, 'removed', v_type = any (v_removed)
+      )
     );
   end loop;
+  return v_removed;
 end;
 $$;
 
