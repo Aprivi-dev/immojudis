@@ -1,5 +1,6 @@
 import type { Database, Json } from "@/integrations/supabase/types";
 import type { InformationAgentFooterStructure } from "@/lib/information-agent-compliance";
+import { isAutopilotServiceContact } from "@/lib/information-agent/autopilot-rules";
 import {
   INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE,
   informationAgentAddressKind,
@@ -74,7 +75,26 @@ export type InformationAgentMissionRecipient = {
    * destinataire. Lu par la fermeture des envois sur une vente notariale ; `undefined` pour un brouillon antérieur.
    */
   saleAudience: Json | undefined;
+  /** L'annonce désigne cette adresse comme celle d'une structure (`isAutopilotServiceContact`) ; lu par le pilote. */
+  serviceContact: boolean;
 };
+
+/** Ce que l'instantané du brouillon dit de cette adresse ; faux si l'annonce ne l'a pas proposée. */
+function isListedServiceContact(candidates: Json | undefined, email: string): boolean {
+  const entry = (Array.isArray(candidates) ? candidates : [])
+    .map(asRecord)
+    .find((candidate) => metadataText(candidate.email)?.toLowerCase() === email);
+  if (!entry) return false;
+  return isAutopilotServiceContact({
+    structureKind: metadataText(entry.structure_kind),
+    officeCode: metadataText(entry.office_code),
+    addressKind: metadataText(entry.address_kind),
+    provenance: (Array.isArray(entry.provenance) ? entry.provenance : []).map((raw) => {
+      const { kind, field } = asRecord(raw);
+      return { kind: metadataText(kind) ?? "", field: metadataText(field) ?? "" };
+    }),
+  });
+}
 
 export function missionRecipient(
   mission: MissionRow,
@@ -83,7 +103,8 @@ export function missionRecipient(
 ): InformationAgentMissionRecipient {
   const metadata = asRecord(mission.metadata);
   const identity = asRecord(metadata.contact_identity ?? {});
-  const selected = metadataText(asRecord(metadata.contact_discovery ?? {}).selected_email);
+  const discovery = asRecord(metadata.contact_discovery ?? {});
+  const selected = metadataText(discovery.selected_email);
   const email = recipientEmail.trim().toLowerCase();
   // Ce que le brouillon sait de SON adresse (nature désignée par l'annonce, office du notaire) ne vaut plus
   // pour une adresse saisie ensuite : seul l'office de la vente peut encore s'y appliquer.
@@ -132,6 +153,7 @@ export function missionRecipient(
       : null,
     questionAudience: metadata.question_audience,
     saleAudience: metadata.sale_audience,
+    serviceContact: isListedServiceContact(discovery.candidates, email),
   };
 }
 

@@ -40,6 +40,32 @@ function view(overrides: Record<string, unknown> = {}) {
       actingAdminId: null,
       capTotalOverride: null,
       allowLicitorDecoded: false,
+      recipientTypes: [
+        {
+          type: "lawyer",
+          label: "Avocats poursuivants",
+          open: true,
+          missing: [],
+          editable: false,
+          fingerprint: "0123456789abcdef",
+        },
+        {
+          type: "notary",
+          label: "Notaires",
+          open: false,
+          missing: ["texte à relire et à approuver"],
+          editable: false,
+          fingerprint: "fedcba9876543210",
+        },
+        {
+          type: "state_service",
+          label: "Services de l’État",
+          open: false,
+          missing: [],
+          editable: true,
+          fingerprint: "00112233aabbccdd",
+        },
+      ],
       art14RuleEnabled: true,
       art14MaxAgeDays: 30,
       art14Label:
@@ -319,6 +345,29 @@ describe("AdminInformationAgentAutopilotPanel", () => {
       await screen.findByRole("button", { name: "Fermer les adresses Licitor décodées" }),
     ).toBeTruthy();
     expect(screen.getByText("ouvertes au pilote")).toBeTruthy();
+  });
+
+  it("types de destinataires : une case par type, grisée tant qu'il manque une condition", async () => {
+    mocks.fetch.mockResolvedValue(view());
+    mocks.run.mockResolvedValue(view());
+    renderPanel();
+    await screen.findByText("Réglages du pilote");
+    const box = (name: RegExp) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+    // Sans motif, rien ne se coche.
+    expect(box(/Services de l’État/).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Motif du changement/), {
+      target: { value: "Ouverture décidée" },
+    });
+    expect([box(/Avocats/).checked, box(/Avocats/).disabled]).toEqual([true, true]);
+    expect([box(/Notaires/).checked, box(/Notaires/).disabled]).toEqual([false, true]);
+    expect(screen.getByText("Il manque : texte à relire et à approuver.")).toBeTruthy();
+    fireEvent.click(box(/Services de l’État/));
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1));
+    expect(mocks.run.mock.calls[0][0]).toEqual({
+      action: "update_settings",
+      reason: "Ouverture décidée",
+      changes: { recipientType: { type: "state_service", open: true } },
+    });
   });
 
   it("conformité : l'article 14 ne se désactive pas, son délai change après confirmation (J9)", async () => {

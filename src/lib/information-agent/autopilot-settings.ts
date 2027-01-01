@@ -4,6 +4,7 @@ import type { Json } from "@/integrations/supabase/types";
 import {
   AUTOPILOT_MANUAL_RUN_MARK,
   AUTOPILOT_SILENT_AFTER_MINUTES,
+  autopilotRecipientType,
   autopilotSilence,
   parseAutopilotStats,
   sharedStructureCounts,
@@ -14,6 +15,7 @@ import {
   type AutopilotStats,
   type SharedStructureCounts,
 } from "@/lib/information-agent/autopilot-rules";
+import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 
 /**
  * Accès aux réglages, au journal et aux compteurs du pilote automatique (tables et RPC de la migration
@@ -34,6 +36,10 @@ export async function loadAutopilotSettings(): Promise<AutopilotSettings> {
     actingAdminId: data?.acting_admin_id ?? null,
     capTotalOverride: data?.cap_total_override ?? null,
     allowLicitorDecoded: data?.allow_licitor_decoded ?? false,
+    recipientTypes: INFORMATION_AGENT_QUESTION_AUDIENCES.filter(
+      // Ligne ou colonne absente (migration en retard) : l'avocat poursuivant seul.
+      (type) => type === "lawyer" || data?.autopilot_recipient_types?.includes(type),
+    ),
     liveAllowed: data?.live_allowed ?? false,
     art14RuleEnabled: data?.art14_rule_enabled ?? true,
     art14MaxAgeDays: data?.art14_max_age_days ?? 30,
@@ -61,8 +67,8 @@ export async function loadAutopilotStats(now = new Date()): Promise<AutopilotSta
 const SHARED_SENDS_LIMIT = 1000;
 
 /**
- * Envois des 8 derniers jours, dont `sharedStructureCounts` ne retient que ceux d'un domaine partagé
- * (`notaires.fr`, `gouv.fr`), comptés par structure. LECTURE SEULE.
+ * Envois des 8 derniers jours, que `sharedStructureCounts` compte par structure sur un domaine partagé
+ * (`notaires.fr`, `gouv.fr`) et par type de destinataire. LECTURE SEULE.
  *
  * RÈGLE COPIÉE : la définition d'un envoi compté est celle de la table `sent` de la fonction SQL
  * `public.information_agent_autopilot_stats` (migration
@@ -72,14 +78,14 @@ const SHARED_SENDS_LIMIT = 1000;
  *
  * Une erreur de lecture est propagée (un plafond illisible ne vaut jamais autorisation). Un compte tronqué
  * n'est pas une erreur : il est rendu incomplet (`sharedStructureCountsComplete: false`), le pilote n'écrit
- * alors à aucune adresse d'un domaine partagé et l'écran d'administration l'affiche au lieu d'échouer.
+ * alors à aucune adresse d'un domaine partagé ni à un autre destinataire qu'un avocat, et l'écran d'administration l'affiche au lieu d'échouer.
  */
 async function loadSharedStructureCounts(now: Date): Promise<SharedStructureCounts> {
   // Seuls les champs utiles de `metadata` sont lus (jamais l'inventaire ni le reste du brouillon).
   const { data, error } = await supabaseAdmin
     .from("information_agent_missions")
     .select(
-      "recipient_email,approved_at,status,send_outcome:metadata->>send_outcome,office_code:metadata->contact_identity->>office_code,selected_email:metadata->contact_discovery->>selected_email",
+      "recipient_email,recipient_kind,approved_at,status,question_audience:metadata->>question_audience,send_outcome:metadata->>send_outcome,office_code:metadata->contact_identity->>office_code,selected_email:metadata->contact_discovery->>selected_email",
     )
     .gte("approved_at", new Date(now.getTime() - 8 * 86_400_000).toISOString())
     .in("status", ["sending", "sent", "replied", "review", "completed", "failed"])
@@ -90,6 +96,7 @@ async function loadSharedStructureCounts(now: Date): Promise<SharedStructureCoun
     return {
       todayBySharedStructure: {},
       weekBySharedStructure: {},
+      todayByRecipientType: {},
       sharedStructureCountsComplete: false,
     };
   }
@@ -105,6 +112,10 @@ async function loadSharedStructureCounts(now: Date): Promise<SharedStructureCoun
       recipientEmail: row.recipient_email,
       officeCode: sameAddress && typeof row.office_code === "string" ? row.office_code : null,
       approvedAt: row.approved_at,
+      recipientType: autopilotRecipientType({
+        recipientKind: row.recipient_kind,
+        questionAudience: row.question_audience,
+      }),
     });
   }
   return sharedStructureCounts(sends, now);
@@ -112,6 +123,8 @@ async function loadSharedStructureCounts(now: Date): Promise<SharedStructureCoun
 
 type SharedSendRow = {
   recipient_email: string;
+  recipient_kind: string;
+  question_audience: string | null;
   approved_at: string | null;
   status: string;
   send_outcome: string | null;
@@ -209,7 +222,7 @@ export async function syncAutopilotWarning(
   if (error) throw error;
 }
 
-/** Clés d'identité (parmi celles données) exclues du pilote. Une lecture impossible est propagée. */
+/** Clés (identité, adresse : parmi celles données) exclues du pilote. Une lecture impossible est propagée. */
 export async function loadExcludedIdentityKeys(keys: readonly string[]): Promise<Set<string>> {
   if (!keys.length) return new Set();
   const { data, error } = await supabaseAdmin

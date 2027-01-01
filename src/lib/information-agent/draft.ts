@@ -59,6 +59,7 @@ import {
   type InformationAgentQuestionAudience,
 } from "@/lib/information-agent/recipient-questions";
 import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipient-templates";
+import { informationAgentTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 import {
   assertInformationAgentContactAllowed,
   INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE,
@@ -492,6 +493,10 @@ export async function createAdminInformationAgentDraft({
         inventory: informationAgentInventorySnapshot(inventory),
         email_content_template_id: emailTemplate.id,
         email_content_template_revision: emailTemplate.revision,
+        // Modèle propre au destinataire : sa révision, pour que le pilote régénère le brouillon si ce texte change.
+        ...(!courtFallback && audienceTemplate
+          ? { recipient_template_revision: informationAgentTemplateFingerprint(audienceTemplate) }
+          : {}),
         ...(emailTemplate.questionFirst && !courtFallback && !audienceTemplate
           ? QUESTION_FIRST_METADATA
           : {}),

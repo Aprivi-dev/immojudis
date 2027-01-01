@@ -379,6 +379,40 @@ export function AdminInformationAgentAutopilotPanel({
                     : "Ouvrir les adresses Licitor décodées"}
                 </button>
               </div>
+              <fieldset className="space-y-2">
+                <legend>Destinataires auxquels le pilote peut écrire</legend>
+                {view.settings.recipientTypes.map(
+                  ({ type, label, open, missing, editable, fingerprint }) => (
+                    <label key={type} className="flex min-h-11 items-start gap-2 py-1">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={open}
+                        disabled={!ready || !editable}
+                        onChange={() =>
+                          type !== "lawyer" &&
+                          change({
+                            action: "update_settings",
+                            reason,
+                            changes: { recipientType: { type, open: !open } },
+                          })
+                        }
+                      />
+                      <span>
+                        <span className="block font-medium">{label}</span>
+                        {missing.length > 0 && (
+                          <span className="block">Il manque : {missing.join(" ; ")}.</span>
+                        )}
+                        {fingerprint && (
+                          <span className="block text-ink-soft">
+                            Empreinte du texte : {fingerprint}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  ),
+                )}
+              </fieldset>
             </div>
           </details>
           <details>

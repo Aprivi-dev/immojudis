@@ -72,6 +72,11 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Pilote de l’Agent IA arrêté automatiquement",
     "agentPilot",
   ],
+  // Migration 20270105002500 : le détail donne le type retiré et le motif.
+  "information_agent.autopilot.recipient_type_suspended": [
+    "Pilote de l’Agent IA : un type de destinataires retiré après une réponse « mauvais destinataire »",
+    "agentPilot",
+  ],
   // Procédure : `docs/runbooks/information-agent.md`, section « Si aucun passage n’a lieu » (rappelée dans le
   // détail de l'alerte, donc dans son e-mail).
   "information_agent.autopilot.silent": [

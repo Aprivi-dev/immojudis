@@ -877,6 +877,7 @@ function autopilot(overrides: Record<string, unknown> = {}) {
       actingAdminId: null,
       capTotalOverride: null,
       allowLicitorDecoded: false,
+      recipientTypes: [],
       art14RuleEnabled: true,
       art14MaxAgeDays: 30,
       art14Label:

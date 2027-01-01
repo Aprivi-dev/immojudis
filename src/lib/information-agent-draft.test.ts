@@ -9,6 +9,7 @@ import {
 } from "@/lib/information-agent/question-first-message";
 import { DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE } from "@/lib/information-agent-email-template";
 import { assertInformationAgentNotarySendAllowed } from "@/lib/information-agent/config";
+import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 import { missionRecipient } from "@/lib/information-agent/mission-identity";
 import type { AuctionSale } from "@/lib/types";
 
@@ -590,7 +591,17 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
           address_kind: "generic",
         },
         question_audience: "state_service",
+        // Révision propre au texte de ce destinataire, en plus de celle du modèle publié.
+        recipient_template_revision: informationAgentAudienceTemplateFingerprint("state_service"),
       },
     });
+    // L'envoi relit dans le brouillon que l'annonce désigne cette boîte comme celle du service.
+    expect(
+      missionRecipient(
+        { recipient_kind: "source_contact", recipient_name: null, ...inserted } as never,
+        null,
+        "pgp.domaine@example.test",
+      ).serviceContact,
+    ).toBe(true);
   });
 });

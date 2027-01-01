@@ -7192,6 +7192,7 @@ export type Database = {
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
           auto_stopped_at: string | null;
+          autopilot_recipient_types: string[];
           cap_total_override: number | null;
           live_allowed: boolean;
           mode: string;
@@ -7211,6 +7212,7 @@ export type Database = {
           art14_rule_enabled?: boolean;
           auto_stop_reason?: string | null;
           auto_stopped_at?: string | null;
+          autopilot_recipient_types?: string[];
           cap_total_override?: number | null;
           live_allowed?: boolean;
           mode?: string;
@@ -7230,6 +7232,7 @@ export type Database = {
           art14_rule_enabled?: boolean;
           auto_stop_reason?: string | null;
           auto_stopped_at?: string | null;
+          autopilot_recipient_types?: string[];
           cap_total_override?: number | null;
           live_allowed?: boolean;
           mode?: string;
@@ -16129,6 +16132,7 @@ export type Database = {
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
           auto_stopped_at: string | null;
+          autopilot_recipient_types: string[];
           cap_total_override: number | null;
           live_allowed: boolean;
           mode: string;
@@ -18137,6 +18141,7 @@ export type Database = {
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
           auto_stopped_at: string | null;
+          autopilot_recipient_types: string[];
           cap_total_override: number | null;
           live_allowed: boolean;
           mode: string;
@@ -18777,6 +18782,7 @@ export type Database = {
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
           auto_stopped_at: string | null;
+          autopilot_recipient_types: string[];
           cap_total_override: number | null;
           live_allowed: boolean;
           mode: string;
@@ -18801,6 +18807,10 @@ export type Database = {
           inbound_token: string;
           mission_status: string;
         }[];
+      };
+      suspend_information_agent_autopilot_recipient_type: {
+        Args: { p_details?: Json; p_reason: string; p_recipient_type: string };
+        Returns: undefined;
       };
       suspend_sale_pepites: {
         Args: { p_mode?: string; p_user_id?: string };
@@ -18868,6 +18878,7 @@ export type Database = {
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
           auto_stopped_at: string | null;
+          autopilot_recipient_types: string[];
           cap_total_override: number | null;
           live_allowed: boolean;
           mode: string;

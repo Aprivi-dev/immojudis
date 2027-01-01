@@ -108,6 +108,8 @@ export type InformationAgentMission = {
   recipientKind: InformationAgentRecipientKind;
   recipientName: string | null;
   recipientEmail: string;
+  /** `metadata.question_audience` tel qu'enregistré, non vérifié ; avec la nature, le type du destinataire. */
+  questionAudience?: unknown;
   subject: string;
   bodyText: string;
   questionKeys: InformationAgentQuestionKey[];

@@ -10,8 +10,12 @@ import {
   autopilotPhase,
   autopilotQueueRefusal,
   autopilotRunGate,
+  autopilotIdentityComplete,
+  autopilotRecipientType,
+  autopilotRecipientTypeRefusal,
   evaluateAutopilotCandidate,
   evaluateAutopilotSafety,
+  isAutopilotServiceContact,
   autopilotSilence,
   nextAutopilotRunAt,
   parseAutopilotStats,
@@ -19,6 +23,10 @@ import {
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
+import {
+  INFORMATION_AGENT_QUESTION_AUDIENCES,
+  type InformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
 import { frenchPublicHolidays } from "@/lib/french-public-holidays";
 import { isWithinAutopilotSendWindow } from "@/lib/information-agent/paris-time";
 
@@ -56,6 +64,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  recipientTypes: ["lawyer"],
   liveAllowed: true,
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
@@ -426,11 +435,17 @@ describe("budget d'un envoi", () => {
   const caps = { dayCap: 5, hourCap: 3, phase: autopilotPhase(null, [], NOW) };
   const decide = (
     s: Partial<AutopilotStats>,
-    extra: { domain?: string | null; court?: string | null; random?: number } = {},
+    extra: {
+      recipientType?: InformationAgentQuestionAudience;
+      domain?: string | null;
+      court?: string | null;
+      random?: number;
+    } = {},
   ) =>
     autopilotBudgetDecision({
       stats: stats(s),
       caps,
+      recipientType: extra.recipientType ?? "lawyer",
       domain: extra.domain ?? "cabinet-a.fr",
       court: extra.court ?? "T1",
       now: NOW,
@@ -468,6 +483,37 @@ describe("budget d'un envoi", () => {
     expect(decide({ recentDomains: ["cabinet-a.fr"] })).toMatchObject({ code: "domain_spacing" });
     expect(decide({ todayByDomain: { "cabinet-b.fr": 1 } })).toEqual({ ok: true });
   });
+  it("un type autre que l'avocat : 3 par jour, pris dans le plafond global ; les avocats continuent", () => {
+    const counted = { sharedStructureCountsComplete: true };
+    const notary = { recipientType: "notary" } as const;
+    expect(decide({ ...counted, todayByRecipientType: { notary: 2 } }, notary)).toEqual({
+      ok: true,
+    });
+    const capped = { ...counted, todayByRecipientType: { notary: 3, lawyer: 9 } };
+    expect(decide(capped, notary)).toEqual({
+      ok: false,
+      scope: "candidate",
+      code: "recipient_type_cap",
+    });
+    expect(decide(capped, { recipientType: "other" })).toEqual({ ok: true });
+    expect(decide(capped)).toEqual({ ok: true });
+    // Le plafond global reste le premier, et ceux de la structure s'appliquent aussi.
+    expect(decide({ ...counted, sentTodayTotal: 5 }, notary)).toMatchObject({
+      code: "cap_reached",
+    });
+    expect(decide({ ...counted, todayByDomain: { "cabinet-a.fr": 1 } }, notary)).toMatchObject({
+      code: "domain_cap",
+    });
+  });
+  it("compte par type incomplet : rien ne part vers ce type, les avocats continuent", () => {
+    const incomplete = { sharedStructureCountsComplete: false };
+    expect(decide(incomplete, { recipientType: "state_service" })).toEqual({
+      ok: false,
+      scope: "candidate",
+      code: "recipient_type_count_incomplete",
+    });
+    expect(decide(incomplete)).toEqual({ ok: true });
+  });
   it("un tribunal : 3 par jour, on passe au candidat suivant", () => {
     expect(decide({ todayByCourt: { T1: 3 } })).toEqual({
       ok: false,
@@ -478,10 +524,82 @@ describe("budget d'un envoi", () => {
   });
 });
 
+describe("type du destinataire", () => {
+  it("vient de la nature et de l'audience enregistrées avec la mission", () => {
+    const typeOf = (recipientKind: string, questionAudience?: unknown) =>
+      autopilotRecipientType({ recipientKind, questionAudience });
+    expect(typeOf("source_lawyer")).toBe("lawyer");
+    for (const type of INFORMATION_AGENT_QUESTION_AUDIENCES) {
+      expect(typeOf("source_contact", type)).toBe(type === "lawyer" ? null : type);
+    }
+    expect(typeOf("source_contact", "seller")).toBeNull();
+    expect(typeOf("source_contact")).toBeNull();
+    expect(typeOf("manual_professional", "notary")).toBeNull();
+  });
+
+  it("réglage par défaut : l'avocat seul ; chaque autre type est fermé, puis ouvert par le réglage", () => {
+    const closed = settings();
+    for (const type of INFORMATION_AGENT_QUESTION_AUDIENCES) {
+      expect(autopilotRecipientTypeRefusal(type, closed)).toBe(
+        type === "lawyer" ? null : `recipient_type_closed_${type}`,
+      );
+      expect(
+        autopilotRecipientTypeRefusal(type, settings({ recipientTypes: ["lawyer", type] })),
+      ).toBeNull();
+    }
+    expect(autopilotRecipientTypeRefusal(null, settings({ recipientTypes: ["lawyer"] }))).toBe(
+      "recipient_type_unknown",
+    );
+  });
+
+  const closedField = [{ kind: "source_block", field: "source_property_features.contact.email" }];
+  it("boîte ou structure d'un champ fermé de la source, jamais d'un texte libre", () => {
+    const box = { addressKind: "generic" };
+    expect(isAutopilotServiceContact({ ...box, provenance: closedField })).toBe(true);
+    expect(
+      isAutopilotServiceContact({
+        ...box,
+        provenance: [{ kind: "sale_field", field: "lawyer_contact" }],
+      }),
+    ).toBe(true);
+    expect(isAutopilotServiceContact({ structureKind: "office", provenance: closedField })).toBe(
+      true,
+    );
+    expect(isAutopilotServiceContact({ officeCode: "33001", provenance: closedField })).toBe(true);
+    // Adresse nominative sans structure connue, ou adresse lue ailleurs que dans un champ fermé.
+    expect(isAutopilotServiceContact({ addressKind: "nominative", provenance: closedField })).toBe(
+      false,
+    );
+    for (const provenance of [
+      [{ kind: "source_block", field: "source_blocks.description" }],
+      [{ kind: "source_block", field: "information_agent_contacts" }],
+      [{ kind: "source_text", field: "description" }],
+      [],
+    ]) {
+      expect(isAutopilotServiceContact({ ...box, officeCode: "33001", provenance })).toBe(false);
+    }
+  });
+
+  it("identité : personne nommée pour l'avocat ; une structure suffit aux autres types", () => {
+    const person = ["lawyer|bordeaux|dupont jean"];
+    const structure = ["structure|domain|cabinet-dupont.fr"];
+    const complete = (
+      recipientType: InformationAgentQuestionAudience,
+      identityKeys: string[],
+      serviceContact: boolean,
+    ) => autopilotIdentityComplete({ recipientType, identityKeys, serviceContact });
+    expect(complete("lawyer", person, false)).toBe(true);
+    expect(complete("lawyer", structure, true)).toBe(false);
+    expect(complete("state_service", structure, true)).toBe(true);
+    expect(complete("state_service", [], true)).toBe(true);
+    expect(complete("state_service", structure, false)).toBe(false);
+  });
+});
+
 describe("candidat du pilote", () => {
   const ok: AutopilotCandidateFacts = {
     sourceKind: "sale_listing",
-    recipientRole: "lawyer",
+    recipientType: "lawyer",
     selectedUnambiguously: true,
     identityComplete: true,
     addressHygieneIssue: null,
@@ -516,9 +634,14 @@ describe("candidat du pilote", () => {
     ],
     ["saisie d'administrateur", { sourceKind: "admin_entry" }, "source_not_sale_listing"],
     ["annuaire officiel", { sourceKind: "official_directory" }, "source_not_sale_listing"],
-    ["notaire", { recipientRole: "notary" }, "role_not_lawyer"],
-    ["organisateur de la vente", { recipientRole: "organizer" }, "role_not_lawyer"],
-    ["contact générique", { recipientRole: "source_contact" }, "role_not_lawyer"],
+    ["notaire, type fermé", { recipientType: "notary" }, "recipient_type_closed_notary"],
+    [
+      "service de l'État, type fermé",
+      { recipientType: "state_service" },
+      "recipient_type_closed_state_service",
+    ],
+    ["rôle non établi, type fermé", { recipientType: "other" }, "recipient_type_closed_other"],
+    ["type inconnu", { recipientType: null }, "recipient_type_unknown"],
     [
       "plusieurs adresses ou confiance faible",
       { selectedUnambiguously: false },
@@ -561,13 +684,13 @@ describe("candidat du pilote", () => {
   it("deux refus cumulés : le premier de cet ordre est le motif journalisé", () => {
     const ordered: Array<[string, Partial<AutopilotCandidateFacts>]> = [
       ["source_not_sale_listing", { sourceKind: "admin_entry" }],
-      ["role_not_lawyer", { recipientRole: "notary" }],
       ["identity_incomplete", { identityComplete: false }],
       ["address_invalid", { addressHygieneIssue: "artifact" }],
       ["consumer_domain", { consumerDomain: true }],
       ["licitor_decoded_refused", { licitorDecoded: true }],
       ["address_stale", { addressObservedAt: null }],
       ["identity_excluded", { identityExcluded: true }],
+      ["recipient_type_closed_notary", { recipientType: "notary" }],
       ["contact_ambiguous", { selectedUnambiguously: false }],
       ["mx_invalid", { mailDomain: "no_mail" }],
       ["sale_too_soon", { saleDate: null }],
@@ -657,7 +780,6 @@ describe("candidat du pilote", () => {
       autopilotQueueRefusal({ ...ok, ...facts }, settings(s), NOW);
 
     it.each([
-      ["rôle autre qu'avocat", { recipientRole: "notary" }, {}, "role_not_lawyer"],
       ["messagerie grand public", { consumerDomain: true }, {}, "consumer_domain"],
       [
         "adresse Licitor décodée, réglage fermé",

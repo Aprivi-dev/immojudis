@@ -86,6 +86,7 @@ export function missionFromRow(row: MissionRow): InformationAgentMission {
     recipientKind: row.recipient_kind as InformationAgentRecipientKind,
     recipientName: row.recipient_name,
     recipientEmail: row.recipient_email,
+    questionAudience: asObject(row.metadata).question_audience ?? null,
     subject: row.subject,
     bodyText: row.body_text,
     questionKeys: row.question_keys.filter(isQuestionKey),

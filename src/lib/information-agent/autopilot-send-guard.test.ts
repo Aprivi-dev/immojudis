@@ -40,6 +40,7 @@ beforeEach(() => {
   mocks.settings.mockResolvedValue({
     mode: "live",
     allowLicitorDecoded: false,
+    recipientTypes: ["lawyer"],
     art14RuleEnabled: true,
     art14MaxAgeDays: 30,
   });
@@ -70,6 +71,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
         mocks.settings.mockResolvedValue({
           mode: "simulation",
           allowLicitorDecoded: false,
+          recipientTypes: ["lawyer"],
           art14RuleEnabled: true,
           art14MaxAgeDays: 30,
         }),
@@ -102,10 +104,10 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       "source_not_sale_listing",
     ],
     [
-      "destinataire qui n'est pas un avocat",
+      "destinataire de type inconnu",
       () => undefined,
       { recipientKind: "source_contact" },
-      "role_not_lawyer",
+      "recipient_type_unknown",
     ],
     [
       "messagerie grand public",
@@ -186,10 +188,24 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       "art14_unknown",
     ],
     [
-      "notaire ou service de l'État lus dans l'annonce : le pilote reste réservé à l'avocat",
+      "type fermé, ou refermé entre le brouillon et l'envoi",
       () => undefined,
-      { recipientKind: "source_contact", identityKeys: ["notary|bordeaux|martin jean"] },
-      "role_not_lawyer",
+      {
+        recipientKind: "source_contact",
+        questionAudience: "notary",
+        identityKeys: ["notary|bordeaux|martin jean"],
+      },
+      "recipient_type_closed_notary",
+    ],
+    [
+      "adresse exacte exclue, sans personne identifiée",
+      () =>
+        mocks.excluded.mockImplementation(
+          async (keys: string[]) =>
+            new Set(keys.filter((key) => key === "address|me.dupont@cabinet-dupont.fr")),
+        ),
+      {},
+      "identity_excluded",
     ],
     [
       "adresse générique sans identité du professionnel : la clé de structure ne suffit pas",
@@ -216,5 +232,25 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
     // Refus dédié : l'exécuteur le journalise à part, jamais comme une erreur d'API.
     await expect(check).rejects.toBeInstanceOf(AutopilotSendRefusedError);
     await expect(check).rejects.toMatchObject({ refusal: code, status: 409 });
+  });
+
+  it("type ouvert : la boîte d'un service passe sans personne nommée ; le même envoi est refusé type fermé", async () => {
+    const service = {
+      ...base,
+      email: "pole-gestion@exemple-fictif.finances.gouv.fr",
+      identityKeys: [],
+      recipientKind: "source_contact",
+      questionAudience: "state_service",
+      serviceContact: true,
+    };
+    await expect(assertAutopilotSendAllowed(service)).rejects.toMatchObject({
+      refusal: "recipient_type_closed_state_service",
+    });
+    const opened = await mocks.settings();
+    mocks.settings.mockResolvedValue({ ...opened, recipientTypes: ["lawyer", "state_service"] });
+    await expect(assertAutopilotSendAllowed(service)).resolves.toBeUndefined();
+    await expect(
+      assertAutopilotSendAllowed({ ...service, serviceContact: false }),
+    ).rejects.toMatchObject({ refusal: "identity_incomplete" });
   });
 });
