@@ -34,12 +34,12 @@ export function SearchStatisticsPanel({
 }) {
   const items = [
     {
-      label: "Prix médian",
+      label: "Mise à prix médiane",
       value: statistics ? formatPrice(statistics.medianPrice) : "—",
       icon: <Building2 className="h-4 w-4" />,
     },
     {
-      label: "Prix médian / m²",
+      label: "Mise à prix médiane / m²",
       value: statistics ? formatPricePerM2(statistics.medianPricePerM2) : "—",
       icon: <Ruler className="h-4 w-4" />,
     },
