@@ -1,14 +1,16 @@
 /** « À regarder de près » : les constats officiels qui touchent le terrain, du plus coûteux au moins coûteux. */
 import { formatNumber, formatSurface } from "@/lib/format/numbers";
 import {
+  isLotOnly,
   LAND_ZONE_FAMILY_TEXT,
   landZoneFamily,
   parcelSurfaceGap,
+  totalSurface,
 } from "@/lib/land-report-coherence";
 import {
   isBuildable,
+  coversAllGround,
   isLaterZone,
-  isLotOnly,
   isRestrictedZone,
   listed,
   parcelName,
@@ -52,14 +54,6 @@ export function isFloodAlreadyRaised({ ground, context }: PointInput): boolean {
   return context.knownRiskTypes.includes("flood_zone") && floodFindings(ground).length > 0;
 }
 
-/** Surface du lot au cadastre ; `null` si celle d'une parcelle manque. */
-export function totalSurface(parcels: Pick<LandParcel, "surfaceM2">[]): number | null {
-  return parcels.reduce<number | null>(
-    (total, { surfaceM2 }) => (total === null || surfaceM2 === null ? null : total + surfaceM2),
-    0,
-  );
-}
-
 function surfacePoint({ ground, context, toSeller }: PointInput): LandSummaryPoint | null {
   const { cited, found } = ground.report.planning.references;
   // Des références manquantes expliquent déjà l'écart.
@@ -81,7 +75,7 @@ function zonePoint({ ground, zoning, context }: PointInput): LandSummaryPoint | 
   if (!later.length && !limited.length) return null;
   const check =
     context.propertyFamily === "land"
-      ? "Demandez à la mairie ce qui peut y être construit (certificat d’urbanisme)."
+      ? "Demandez à la mairie ce qui peut y être construit (certificat d’urbanisme, comptez un à deux mois)."
       : "Demandez à la mairie si une extension est possible.";
   if (!limited.length) {
     return {
@@ -111,10 +105,10 @@ function zonePoint({ ground, zoning, context }: PointInput): LandSummaryPoint | 
 function constraintOn(
   ground: LandGround,
   matches: (constraint: LandConstraint) => boolean,
-): { suffix: string } | null {
+): { suffix: string; constraint: LandConstraint } | null {
   for (const constraint of ground.report.planning.constraints.filter(matches)) {
     const touched = parcelsUnder(ground, constraint);
-    if (touched.length) return { suffix: placeSuffix(ground, touched) };
+    if (touched.length) return { suffix: placeSuffix(ground, touched), constraint };
   }
   return null;
 }
@@ -133,13 +127,17 @@ function reservedPoint({ ground, context }: PointInput): LandSummaryPoint | null
       isPrescription(constraint, "05") ||
       (constraint.kind === "prescription" && /emplacements? réservés?/i.test(constraint.label)),
   );
-  return (
-    found && {
-      key: "reserved",
-      title: `Une partie du terrain est réservée pour un projet public${found.suffix}`,
-      check: "Demandez à la mairie quel projet et quelle surface.",
-    }
-  );
+  if (!found) return null;
+  const all = coversAllGround(ground, found.constraint);
+  // « 05-07 » : secteur où l'on ne construit pas avant un projet d'aménagement d'ensemble.
+  const title = /^05-07/.test(found.constraint.typeCode ?? "")
+    ? `Le plan d’urbanisme gèle les constructions sur ${all ? "le terrain" : "au moins une partie du terrain"}, en attendant un projet`
+    : `Le plan d’urbanisme réserve ${all ? "le terrain" : "au moins une partie du terrain"} à un projet public, ou y gèle les constructions`;
+  return {
+    key: "reserved",
+    title: `${title}${found.suffix}`,
+    check: "Demandez à la mairie quel projet, quelle surface et jusqu’à quand.",
+  };
 }
 
 function woodlandPoint({ ground, context }: PointInput): LandSummaryPoint | null {
@@ -150,22 +148,31 @@ function woodlandPoint({ ground, context }: PointInput): LandSummaryPoint | null
       key: "woodland",
       title: `Un espace boisé classé couvre au moins une partie du terrain${found.suffix}`,
       check:
-        "Demandez à la mairie quelle surface : y défricher est interdit, et y construire très limité.",
+        "Demandez à la mairie quelle surface : y défricher est interdit, et tout projet qui compromet le boisement aussi.",
     }
   );
 }
 
-const FLOOD_PROBABILITIES = [
-  [/fort/i, "forte"],
-  [/moyen/i, "moyenne"],
-  [/faible/i, "faible"],
-] as const;
+/** Le premier motif reconnu donne le libellé ; `rank` va de la crue la plus probable à la moins probable. */
+const FLOOD_SCENARIOS = [
+  {
+    pattern: /changement climatique/i,
+    rank: 2,
+    label: "crue de probabilité moyenne, avec changement climatique",
+  },
+  { pattern: /fort/i, rank: 0, label: "crue de probabilité forte" },
+  { pattern: /moyen/i, rank: 1, label: "crue de probabilité moyenne" },
+  { pattern: /faible/i, rank: 3, label: "crue de probabilité faible" },
+];
 
+/** Les zones inondables qui contiennent le point lu, la plus probable d'abord ; une probabilité illisible passe en dernier. */
 function floodFindings(ground: LandGround) {
-  return officialFindings(ground, "tri").map(({ finding, read }) => ({
-    read,
-    rank: FLOOD_PROBABILITIES.findIndex(([pattern]) => pattern.test(finding.level ?? "")),
-  }));
+  return officialFindings(ground, "tri")
+    .map(({ finding, read }) => ({
+      read,
+      scenario: FLOOD_SCENARIOS.find(({ pattern }) => pattern.test(finding.level ?? "")),
+    }))
+    .sort((left, right) => (left.scenario?.rank ?? 9) - (right.scenario?.rank ?? 9));
 }
 
 /** Une servitude PM1, ou le zonage du plan de prévention que le PLU reprend dans ses prescriptions. */
@@ -183,16 +190,12 @@ function waterPoint(input: PointInput): LandSummaryPoint | null {
   const opening = inBuilding ? "L’immeuble est dans" : "Dans";
   const plan = constraintOn(ground, isNaturalRiskPlan);
   const planCheck =
-    "Lisez l’état des risques joint à la vente : il indique la zone et les travaux imposés.";
-  // La plus probable des crues dont la zone contient le point ; une probabilité illisible passe en dernier.
-  const [flood] = isFloodAlreadyRaised(input)
-    ? []
-    : floodFindings(ground).sort((left, right) => (left.rank >>> 0) - (right.rank >>> 0));
+    "Cherchez l’état des risques dans les pièces de la vente ; s’il manque, demandez-le. Le règlement du plan, en mairie, précise les interdictions et les travaux imposés.";
+  const [flood] = isFloodAlreadyRaised(input) ? [] : floodFindings(ground);
   if (flood) {
-    const probability = FLOOD_PROBABILITIES[flood.rank]?.[1];
     return {
       key: "flood",
-      title: `${opening} une zone inondable cartographiée${probability ? ` (crue de probabilité ${probability})` : ""}${placeSuffix(ground, flood.read)}`,
+      title: `${opening} une zone inondable cartographiée${flood.scenario ? ` (${flood.scenario.label})` : ""}${placeSuffix(ground, flood.read)}`,
       check: plan
         ? `Cherchez des traces d’eau. ${planCheck}`
         : "Cherchez des traces d’eau (murs, cave) et demandez si le bien a déjà été inondé.",
@@ -201,7 +204,7 @@ function waterPoint(input: PointInput): LandSummaryPoint | null {
   return (
     plan && {
       key: "prevention-plan",
-      title: `${opening} le périmètre d’un plan de prévention des risques naturels${plan.suffix}`,
+      title: `${opening} le périmètre d’un plan de prévention des risques naturels ou miniers${plan.suffix}`,
       check: planCheck,
     }
   );
@@ -218,7 +221,7 @@ function clayPoint({ ground, context }: PointInput): LandSummaryPoint | null {
       key: "clay",
       title: `Sol argileux : exposition ${level} au retrait et au gonflement${placeSuffix(ground, read)}`,
       check: isLand
-        ? "Demandez si une étude de sol existe."
+        ? "Si le terrain est constructible, le vendeur doit en principe fournir une étude de sol : cherchez-la dans les pièces, sinon demandez-la."
         : "Regardez les fissures, dedans et dehors, surtout en escalier.",
     };
   }
@@ -227,20 +230,19 @@ function clayPoint({ ground, context }: PointInput): LandSummaryPoint | null {
 
 function pollutionPoint({ ground, context, toSeller }: PointInput): LandSummaryPoint | null {
   if (context.propertyFamily === "apartment") return null;
-  const check = `Demandez ${toSeller} les études de sol et les usages interdits.`;
   const servitude = constraintOn(ground, (constraint) => isServitude(constraint, "PM2", "PM3"));
   if (servitude) {
     return {
       key: "pollution",
-      title: `Une servitude liée à une pollution ou à un site industriel touche la parcelle${servitude.suffix}`,
-      check,
+      title: `Une servitude liée à une pollution ou à un risque industriel touche la parcelle${servitude.suffix}`,
+      check: `Demandez à la mairie l’acte de la servitude (interdictions, travaux), et ${toSeller} les études de sol.`,
     };
   }
   return officialFindings(ground, "ssp").some(({ finding }) => finding.scope === "parcel")
     ? {
         key: "pollution",
-        title: "Un site pollué ou un ancien site industriel est recensé sur la parcelle",
-        check,
+        title: "Un ancien site industriel ou un site pollué connu est recensé sur la parcelle",
+        check: `Ce recensement ne prouve pas une pollution : demandez ${toSeller} les études de sol et les usages interdits.`,
       }
     : null;
 }
@@ -284,7 +286,7 @@ function protectedPoint({ ground, context }: PointInput): LandSummaryPoint | nul
   return (
     found && {
       key: "protected",
-      title: `Secteur protégé : les travaux extérieurs peuvent demander un accord particulier${found.suffix}`,
+      title: `Secteur protégé : les travaux extérieurs peuvent exiger une autorisation, souvent après avis de l’architecte des Bâtiments de France${found.suffix}`,
       check: "Repérez les travaux visibles de la rue, et demandez les règles en mairie.",
     }
   );

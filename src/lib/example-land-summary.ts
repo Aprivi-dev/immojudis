@@ -49,12 +49,14 @@ export function exampleLandSummary({
     unverified: null,
     parcels: [EXAMPLE_PARCEL],
     readAt: "2026-12-30T10:00:00.000Z",
+    // Rien n'a été lu pour une parcelle inventée.
+    sources: [],
   };
   if (propertyFamily(property_type) === "apartment") {
     return {
       ...common,
       identity: `Parcelle XX 999 · ${formatSurface(640)} pour tout l’immeuble`,
-      notes: [FICTION_NOTE, "Cette parcelle est celle de l’immeuble, pas celle de votre lot."],
+      notes: [FICTION_NOTE, "Cette parcelle est celle de l’immeuble, pas celle du lot vendu."],
       points: [
         {
           ...FLOOD_POINT,

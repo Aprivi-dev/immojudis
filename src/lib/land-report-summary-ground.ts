@@ -4,7 +4,12 @@
  * que pour la parcelle où tombe ce point.
  */
 import { containsPoint, coveredShare } from "@/lib/land-planning/coverage";
-import { landZoneFamily } from "@/lib/land-report-coherence";
+import {
+  isLotOnly,
+  landParcelCertainty,
+  landZoneFamily,
+  type LandParcelCertainty,
+} from "@/lib/land-report-coherence";
 import type {
   LandConstraint,
   LandCoordinates,
@@ -19,9 +24,24 @@ import type { PropertyFamily } from "@/lib/property-type-family";
 export type LandGround = {
   report: Pick<LandReport, "planning" | "risks">;
   parcels: LandParcel[];
+  level: LandParcelCertainty;
   /** La parcelle du bien est retenue (confirmée ou probable). Sinon, seul le point de l'adresse compte. */
   identified: boolean;
 };
+
+/** Le terrain d'un dossier, avec ce que l'annonce dit du bien : le même pour l'écran, le dossier complet et le PDF. */
+export function landGround(
+  report: LandGround["report"],
+  listing: Parameters<typeof landParcelCertainty>[1],
+): LandGround {
+  const level = landParcelCertainty(report.planning, listing);
+  return {
+    report,
+    parcels: report.planning.parcels,
+    level,
+    identified: level === "confirmed" || level === "probable",
+  };
+}
 
 /** « 0A », « 0012 » au cadastre : « A », « 12 » à l'écran. */
 export const withoutPadding = (value: string) => value.replace(/^0+(?=.)/, "");
@@ -69,17 +89,30 @@ export function parcelsRead(
   return reading.scope === "parcel" && identified ? parcels : [];
 }
 
-/** En dessous, un périmètre touche la limite de la parcelle sans entrer dans le terrain. */
+/**
+ * Un périmètre compte dès 1 % de la parcelle ou 100 m². En dessous, il touche la limite : deux tracés officiels décalés
+ * d'un demi-mètre suffisent à couvrir 50 m² le long d'un grand terrain.
+ */
 const EDGE_SHARE = 0.01;
+const EDGE_M2 = 100;
+
+/** Part de la parcelle sous cette contrainte ; `null` si son contour manque. */
+const shareUnder = (parcel: LandParcel, { geometry }: LandConstraint) =>
+  geometry ? coveredShare([parcel.geometry], [geometry]) : null;
 
 /** Les parcelles retenues que cette contrainte couvre vraiment. */
 export function parcelsUnder(ground: LandGround, constraint: LandConstraint): LandParcel[] {
   if (!ground.identified) return [];
   return ground.parcels.filter((parcel) => {
     if (!constraint.parcelIds.includes(parcel.id)) return false;
-    if (!constraint.geometry) return true;
-    return (coveredShare([parcel.geometry], [constraint.geometry]) ?? 1) >= EDGE_SHARE;
+    const share = shareUnder(parcel, constraint) ?? 1;
+    return share >= EDGE_SHARE || share * (parcel.surfaceM2 ?? 0) >= EDGE_M2;
   });
+}
+
+/** Tout le terrain, à l'imprécision des tracés près ; faux si le contour manque. */
+export function coversAllGround({ parcels }: LandGround, constraint: LandConstraint): boolean {
+  return parcels.every((parcel) => (shareUnder(parcel, constraint) ?? 0) > 0.95);
 }
 
 const PART_SHARE = 0.1;
@@ -98,8 +131,9 @@ export type LandZoning = {
 };
 
 /**
- * Terrain à cheval : une zone voisine peut ressortir parce qu'elle touche la limite. Une zone agricole ou naturelle
- * n'est gardée que si sa part est calculée et dépasse 10 % ; une autre est écartée si sa part est calculée et plus faible.
+ * Les zones du terrain, chacune avec sa part calculée AVANT toute règle : une zone voisine ressort aussi quand elle
+ * touche la limite, elle est écartée à 10 % ou moins. Sans contour, une zone n'est gardée que si les autres laissent
+ * plus de 10 % du terrain ; agricole ou naturelle, à côté d'une zone constructible, elle n'est pas affichée.
  */
 export function landZoning(ground: LandGround): LandZoning {
   const { zones } = ground.report.planning;
@@ -113,39 +147,46 @@ export function landZoning(ground: LandGround): LandZoning {
       labels.every((own) => own.join() === labels[0]!.join());
     return { zones: same ? zones : [], restrictedShare: null, undetermined: false };
   }
-  const restricted = zones.filter(isRestrictedZone);
-  const others = zones.filter((zone) => !isRestrictedZone(zone));
-  if (!restricted.length || others.every(isLaterZone)) {
-    return { zones, restrictedShare: null, undetermined: false };
-  }
+  const outlines = ground.parcels.map((parcel) => parcel.geometry);
   const shareOf = (part: LandZone[]) => {
     const covers = part.flatMap((zone) => zone.geometry ?? []);
-    return covers.length === part.length
-      ? coveredShare(
-          ground.parcels.map((parcel) => parcel.geometry),
-          covers,
-        )
-      : null;
+    return covers.length ? coveredShare(outlines, covers) : 0;
   };
-  const restrictedShare = shareOf(restricted);
-  const keepRestricted = restrictedShare !== null && restrictedShare > PART_SHARE;
-  const othersShare = shareOf(others);
-  const keepOthers = !keepRestricted || othersShare === null || othersShare > PART_SHARE;
+  const isDrawn = (part: LandZone[]) => part.every((zone) => zone.geometry);
+
+  const parts = new Map<string, LandZone[]>();
+  for (const zone of zones) {
+    const key = JSON.stringify([zone.type, zone.label]);
+    parts.set(key, [...(parts.get(key) ?? []), zone]);
+  }
+  const shares = [...parts.values()].map((part) => ({
+    part,
+    share: isDrawn(part) ? shareOf(part) : null,
+  }));
+  const left = 1 - (shareOf(shares.flatMap(({ part }) => (isDrawn(part) ? part : []))) ?? 0);
+  const kept = shares.filter(({ share }) => (share ?? left) > PART_SHARE);
+
+  const mixed = kept.some(({ part }) => !isRestrictedZone(part[0]!));
+  const shown = kept.filter(
+    ({ part, share }) => !mixed || share !== null || !isRestrictedZone(part[0]!),
+  );
+  const shownZones = shown.flatMap(({ part }) => part);
+  const restricted = shownZones.filter(isRestrictedZone);
   return {
-    zones: [...(keepOthers ? others : []), ...(keepRestricted ? restricted : [])],
-    restrictedShare: keepRestricted && keepOthers ? restrictedShare : null,
-    undetermined: restrictedShare === null,
+    zones: shownZones,
+    restrictedShare: mixed && restricted.length ? shareOf(restricted) : null,
+    undetermined: shown.length < kept.length,
   };
+}
+
+/** Les zones que le dossier complet et le PDF énumèrent : toutes celles repérées, tant que la parcelle est incertaine. */
+export function zonesToList(ground: LandGround): LandZone[] {
+  return ground.identified ? landZoning(ground).zones : ground.report.planning.zones;
 }
 
 /** Le bien se construit ou s'agrandit : zone, argiles et secteur protégé le concernent. */
 export function isBuildable(family: PropertyFamily): boolean {
   return ["house", "building", "mixed", "land"].includes(family);
-}
-
-/** Le lot vendu n'est pas le terrain : ni sa surface, ni une emprise réservée ne le décrivent. */
-export function isLotOnly(family: PropertyFamily): boolean {
-  return family === "apartment" || family === "parking";
 }
 
 const UNAVAILABLE = "source indisponible";

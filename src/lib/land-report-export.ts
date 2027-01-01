@@ -1,13 +1,16 @@
 import {
   communalRisksText,
   compareListingZone,
+  isLotOnly,
   landConstraintsOverview,
-  landReportReliability,
   landZoneVerdict,
   noZoneText,
+  parcelCertaintyText,
   parcelSurfaceGap,
   rulesUnavailableReason,
 } from "./land-report-coherence";
+import type { LandSummaryContext } from "./land-report-summary";
+import { landGround, landZoning, zonesToList } from "./land-report-summary-ground";
 import type { LandReport, LandScope, LandSourceStatus } from "./land-report-types";
 import { formatNumericDateTime } from "@/lib/format/dates";
 
@@ -39,10 +42,10 @@ export const LAND_SOURCE_STATUS_LABELS: Record<LandSourceStatus, string> = {
 };
 
 /** What the listing says, to check against the official report (same checks as on screen). */
-export type LandReportListingContext = {
-  listingZone?: string | null;
-  landSurfaceM2?: number | null;
-};
+export type LandReportListingContext = Pick<
+  LandSummaryContext,
+  "listingZone" | "landSurfaceM2" | "propertyFamily"
+>;
 
 /** Count of sources that could not be read, as a sentence for the coverage section. */
 function unavailableSourcesLine(report: LandReport): string | null {
@@ -57,29 +60,36 @@ function unavailableSourcesLine(report: LandReport): string | null {
 export function landReportToLines(
   report: LandReport,
   address: string,
-  listing: LandReportListingContext = {},
+  listing: LandReportListingContext,
 ): string[] {
-  const reliability = landReportReliability(report.planning, listing.landSurfaceM2);
-  const surfaceGap = parcelSurfaceGap(report.planning.parcels, listing.landSurfaceM2);
-  const zoneCheck = compareListingZone(listing.listingZone ?? null, report.planning.zones);
+  const ground = landGround(report, listing);
+  const zoning = landZoning(ground);
+  const zones = zonesToList(ground);
+  const surfaceGap =
+    ground.level === "unknown" || isLotOnly(listing.propertyFamily)
+      ? null
+      : parcelSurfaceGap(report.planning.parcels, listing.landSurfaceM2);
+  const zoneCheck = compareListingZone(listing.listingZone, zones);
   const constraints = landConstraintsOverview(report.planning);
   const lines = [
     address,
     `Sources consultées le ${formatNumericDateTime(report.generatedAt, report.generatedAt)}`,
-    landZoneVerdict(report.planning.zones) ?? "",
+    // Le zonage d'une parcelle qui n'est peut-être pas celle du bien n'ouvre pas le dossier.
+    (ground.level !== "unknown" && landZoneVerdict(zoning.zones)) || "",
     LAND_REPORT_HEADINGS[0],
-    reliability.text,
+    parcelCertaintyText(ground.level, report.planning.parcels),
     surfaceGap ?? "",
     ...report.planning.parcels.map(
       (parcel) =>
         `${parcel.id} - ${parcel.city ?? parcel.codeInsee} - ${parcel.surfaceM2 != null ? `${parcel.surfaceM2} m²` : "surface non fournie"} - ${parcel.match === "address_point" ? "candidat issu du point" : "référence à recouper avec le CCV"}`,
     ),
     LAND_REPORT_HEADINGS[1],
-    ...(report.planning.zones.length
-      ? report.planning.zones.map(
-          (zone) => `${zone.label} - ${zone.description} - ${zone.documentName}`,
-        )
+    ...(zones.length
+      ? zones.map((zone) => `${zone.label} - ${zone.description} - ${zone.documentName}`)
       : [noZoneText(report.planning)]),
+    zoning.undetermined
+      ? "Une zone agricole ou naturelle est aussi repérée : sa part du terrain n’a pas pu être calculée."
+      : "",
     zoneCheck
       ? `Zone citée dans l’annonce : ${zoneCheck.zone}${
           zoneCheck.matches === true

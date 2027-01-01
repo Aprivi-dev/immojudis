@@ -16,14 +16,18 @@ import type {
   LandRiskFinding,
   LandRiskCategory,
   LandRuleEvidence,
+  LandZone,
 } from "@/lib/land-report-types";
 import {
   communalRisksText,
   compareListingZone,
   landConstraintsOverview,
   noZoneText,
+  parcelCertaintyText,
   rulesUnavailableReason,
 } from "@/lib/land-report-coherence";
+import { landGround, zonesToList } from "@/lib/land-report-summary-ground";
+import type { PropertyFamily } from "@/lib/property-type-family";
 import { LandParcelDiagram } from "./LandParcelDiagram";
 import { ClosedForSale, useClosedForSale } from "./UnlockCallToAction";
 import * as queryKeys from "@/lib/query-keys";
@@ -42,6 +46,9 @@ type Props = {
   initialReport?: LandReport;
   /** PLU zone quoted in the listing (« UP1*1L40 »), compared with the official zone. */
   listingZone?: string | null;
+  /** Ce que l'annonce dit du bien : sans cela, rien ne dit si la parcelle trouvée est la sienne. */
+  propertyFamily: PropertyFamily;
+  landSurfaceM2: number | null;
   /** Shares the report with the cadastral plan, which outlines the parcels found. */
   onReport?: (report: LandReport | null) => void;
 };
@@ -64,6 +71,8 @@ export function LandPotentialPanel({
   refreshEnabled = true,
   initialReport,
   listingZone = null,
+  propertyFamily,
+  landSurfaceM2,
   onReport,
 }: Props) {
   // Fiche d'une vente qu'un compte gratuit n'a pas débloquée : le bloc dit qu'il est fermé, la carte
@@ -85,9 +94,11 @@ export function LandPotentialPanel({
       try {
         setReport(await fetchSaleLandReport(saleId, refresh));
         // Le résumé « La parcelle » vient du même dossier : sans relecture, les deux se contrediraient.
-        if (refresh) {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.landSummaryForSale(saleId) });
-        }
+        // Un résumé en échec est relancé aussi : le dossier vient de répondre.
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.landSummaryForSale(saleId),
+          predicate: ({ state }) => refresh || state.status === "error",
+        });
       } catch (cause) {
         setError(userMessage(cause, "Les sources n’ont pas pu être consultées."));
       } finally {
@@ -147,7 +158,9 @@ export function LandPotentialPanel({
     ? [...report.planning.checks, ...report.risks.checks, ...report.rules.checks]
     : [];
   const unavailableCount = checks.filter((check) => check.status === "unavailable").length;
-  const zoneCheck = report ? compareListingZone(listingZone, report.planning.zones) : null;
+  const ground = report ? landGround(report, { propertyFamily, landSurfaceM2 }) : null;
+  const zones = ground ? zonesToList(ground) : [];
+  const zoneCheck = report ? compareListingZone(listingZone, zones) : null;
   const communalRisks = report ? communalRisksText(report.planning) : null;
   const constraints = report ? landConstraintsOverview(report.planning) : null;
   const warnings = report
@@ -226,11 +239,16 @@ export function LandPotentialPanel({
           {report ? (
             <div>
               <div>
+                {ground && !ground.identified ? (
+                  <p className={styles.attention}>
+                    {parcelCertaintyText(ground.level, ground.parcels)}
+                  </p>
+                ) : null}
                 <dl className={styles.summaryList}>
                   <div className={styles.summaryRow}>
                     <dt>Zonage</dt>
                     <dd>
-                      {zoneSummary(report)}
+                      {zoneSummary(zones)}
                       {zoneCheck?.matches === true ? " · concorde avec l’annonce" : null}
                       {zoneCheck?.matches === false ? (
                         <span className={styles.summaryAlert}>
@@ -610,8 +628,8 @@ function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count > 1 ? plural : singular}`;
 }
 
-function zoneSummary(report: LandReport): string {
-  const labels = [...new Set(report.planning.zones.map((zone) => zone.label))];
+function zoneSummary(zones: LandZone[]): string {
+  const labels = [...new Set(zones.map((zone) => zone.label))];
   if (!labels.length) return "Non identifié";
   return `${labels.length > 1 ? "Zones" : "Zone"} ${labels.join(", ")}`;
 }
