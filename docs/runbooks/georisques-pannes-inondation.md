@@ -125,8 +125,9 @@ dernière valeur valable reste utilisée 180 jours, et une tentative en échec e
      déclenchement GitHub absent » ou « refusé : HTTP … ») : le jeton GitHub (`GITHUB_SCROLL_TOKEN`) manque
      ou a expiré ; le workflow ne tourne pas, `cron.stale` s'ouvrira après 5 h.
    - Ne pas ouvrir `PEPITE_RULE_V2_ENABLED` tant que les `network_*` persistent (décision du fondateur).
-2. **`network_redirect`** : la source a changé d'adresse. Revoir `GEORISQUES_BASE_URL` (`src/lib/land-risks-provider.ts`)
-   et l'adresse de l'API Carto dans `src/lib/land-planning-ppri.ts`.
+2. **`network_redirect`** : Géorisques a changé d'adresse. Le message d'une passe en échec donne le statut et
+   l'hôte de destination (« HTTP 302 vers … »). Revoir `GEORISQUES_BASE_URL` (`src/lib/land-risks-provider.ts`).
+   Une redirection de l'API Carto donne `network`, sans destination (`src/lib/land-planning-ppri.ts`).
 3. **`http_5xx` persistant** : panne de la source, attendre ; la passe retente après 6 h. Rien à faire.
 4. **`http_403`** : refus par la source, comme le blocage de Vercel. Même démarche que le point 1.
 5. **`write_busy_<n>`** : vérifier qu'une publication du pipeline est en cours

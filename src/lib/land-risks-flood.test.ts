@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { fetchPpriPerimeter } from "./land-planning-ppri";
 import {
@@ -271,61 +273,96 @@ describe("fetchCommuneTri (la commune compte-t-elle un TRI ?)", () => {
 });
 
 describe("redirections refusées (TRI, GASPAR, PM1)", () => {
-  /** Comme `fetch` : avec `redirect: "error"`, une réponse 302 fait échouer l'appel. */
-  function redirecting() {
-    const inits: Array<RequestInit | undefined> = [];
-    const fetcher: typeof fetch = async (_input, init) => {
-      inits.push(init);
-      if (init?.redirect === "error") {
-        throw new TypeError("fetch failed", { cause: new Error("unexpected redirect") });
-      }
-      return new Response(null, { status: 302, headers: { location: "https://autre.example/" } });
-    };
-    return { inits, fetcher };
+  const point = { longitude: 0.689, latitude: 47.399 };
+  const LEAK = /0\.689|47\.399|latlon|37261|code_insee/;
+
+  /** Serveur local qui redirige tout vers `location` ; `hits` : les chemins réellement demandés. */
+  async function withRedirectingServer(
+    status: number,
+    location: string | null,
+    check: (fetcher: typeof fetch, hits: string[]) => Promise<void>,
+  ) {
+    const hits: string[] = [];
+    const server = createServer((request, response) => {
+      hits.push(new URL(request.url ?? "", "http://local").pathname);
+      response.writeHead(status, location == null ? {} : { location });
+      response.end("corps de la redirection");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      // Le vrai `fetch`, avec les options du fournisseur : seule l'origine est remplacée.
+      await check((input, init) => {
+        const { pathname, search } = new URL(String(input));
+        return fetch(`http://127.0.0.1:${port}${pathname}${search}`, init);
+      }, hits);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   }
 
-  it("TRI : un 302 donne un échec, jamais un « hors zone »", async () => {
-    const { inits, fetcher } = redirecting();
-    expect(await fetchTriZonage({ longitude: 0.689, latitude: 47.399 }, { fetcher })).toEqual({
+  it("TRI et commune, vrai `fetch` : un seul appel, l'hôte de destination, aucune coordonnée", async () => {
+    await withRedirectingServer(
+      302,
+      "http://localhost:9/api/v2/0.689,47.399?latlon=0.689,47.399",
+      async (fetcher, hits) => {
+        const tri = await fetchTriZonage(point, { fetcher });
+        expect(tri).toEqual({
+          kind: "failure",
+          code: "network_redirect",
+          detail: "HTTP 302 vers localhost/api",
+        });
+        expect(hits).toEqual(["/api/v1/tri_zonage"]);
+        const commune = await fetchCommuneTri("37261", { fetcher });
+        expect(commune).toEqual(tri);
+        expect(hits).toEqual(["/api/v1/tri_zonage", "/api/v1/gaspar/tri"]);
+      },
+    );
+  });
+
+  it("PM1, vrai `fetch` : un échec, sans second appel", async () => {
+    await withRedirectingServer(302, "/ailleurs", async (fetcher, hits) => {
+      expect(await fetchPpriPerimeter(point, { fetcher })).toEqual({
+        kind: "failure",
+        code: "network",
+      });
+      expect(hits).toHaveLength(1);
+    });
+  });
+
+  it.each([
+    [
+      "relative",
+      "/maintenance/page?latlon=0.689,47.399",
+      "vers www.georisques.gouv.fr/maintenance",
+    ],
+    ["sans chemin", "https://autre.example", "vers autre.example"],
+    ["identifiants et port", "https://u:secret@autre.example:8443/api/x", "vers autre.example/api"],
+    ["coordonnées en premier segment", "https://autre.example/0.689,47.399", "vers autre.example"],
+    [
+      "premier segment trop long",
+      `https://autre.example/${"a".repeat(5000)}`,
+      "vers autre.example",
+    ],
+    ["hôte trop long", `https://${"a.".repeat(100)}example/`, "vers une adresse illisible"],
+    ["illisible", "http://[0.689,47.399", "vers une adresse illisible"],
+    ["sans hôte", "mailto:0.689@47.399", "vers une adresse illisible"],
+    ["absente", null, "sans adresse de destination"],
+  ])("destination %s : dite sans être recopiée", async (_label, location, expected) => {
+    const response = new Response("corps", {
+      status: 301,
+      headers: location == null ? {} : { location },
+    });
+    const result = await fetchTriZonage(point, { fetcher: async () => response });
+    expect(result).toEqual({
       kind: "failure",
       code: "network_redirect",
+      detail: `HTTP 301 ${expected}`,
     });
-    expect(inits[0]?.redirect).toBe("error");
-  });
-
-  it("GASPAR (commune) : un 302 donne un échec", async () => {
-    const { inits, fetcher } = redirecting();
-    expect(await fetchCommuneTri("37261", { fetcher })).toEqual({
-      kind: "failure",
-      code: "network_redirect",
-    });
-    expect(inits[0]?.redirect).toBe("error");
-  });
-
-  it("PM1 : un 302 donne un échec, jamais un « hors périmètre »", async () => {
-    const { inits, fetcher } = redirecting();
-    expect(await fetchPpriPerimeter({ longitude: 0.689, latitude: 47.399 }, { fetcher })).toEqual({
-      kind: "failure",
-      code: "network",
-    });
-    expect(inits[0]?.redirect).toBe("error");
-  });
-
-  it("une réponse 302 rendue telle quelle (sans suivi) est aussi un échec http_302", async () => {
-    const asResponse: typeof fetch = async () => new Response(null, { status: 302 });
-    expect(
-      await fetchTriZonage({ longitude: 0.689, latitude: 47.399 }, { fetcher: asResponse }),
-    ).toEqual({
-      kind: "failure",
-      code: "http_302",
-    });
-    expect(await fetchCommuneTri("37261", { fetcher: asResponse })).toEqual({
-      kind: "failure",
-      code: "http_302",
-    });
-    expect(
-      await fetchPpriPerimeter({ longitude: 0.689, latitude: 47.399 }, { fetcher: asResponse }),
-    ).toEqual({ kind: "failure", code: "http_302" });
+    expect(JSON.stringify(result)).not.toMatch(LEAK);
+    // Le corps est libéré sans avoir été lu comme un résultat.
+    expect(response.bodyUsed).toBe(true);
   });
 
   it("le dossier du terrain, lui, ne change pas : ses appels ne portent pas l'option", async () => {
@@ -362,7 +399,7 @@ describe("codes de diagnostic des appels d'inondation (panne depuis Vercel)", ()
     });
   });
 
-  it("un 403 est `http_403` ; un 204 est une réponse vide (hors zone) ; une redirection `network_redirect`", async () => {
+  it("un 403 est `http_403` ; un 204 est une réponse vide (hors zone)", async () => {
     const forbidden = async () => new Response("Forbidden", { status: 403 });
     expect(await fetchTriZonage(point, { fetcher: forbidden })).toEqual({
       kind: "failure",
@@ -373,13 +410,6 @@ describe("codes de diagnostic des appels d'inondation (panne depuis Vercel)", ()
       kind: "ok",
       scenarios: [],
       mapDate: null,
-    });
-    const redirect: typeof fetch = async () => {
-      throw new TypeError("fetch failed", { cause: new Error("unexpected redirect") });
-    };
-    expect(await fetchTriZonage(point, { fetcher: redirect })).toEqual({
-      kind: "failure",
-      code: "network_redirect",
     });
   });
 
