@@ -24,6 +24,8 @@ import {
   AUTOPILOT_ART14_MAX_DAYS,
   AUTOPILOT_MAX_PENDING_SIMULATED_DRAFTS,
   AUTOPILOT_ON_DEMAND_COOLDOWN_MS,
+  AUTOPILOT_RECIPIENT_TYPES,
+  type AutopilotRecipientType,
 } from "@/lib/information-agent/autopilot-rules";
 import {
   AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT,
@@ -33,10 +35,6 @@ import {
   type AutopilotPreparedDraft,
   type AutopilotView,
 } from "@/lib/information-agent/autopilot-view";
-import {
-  INFORMATION_AGENT_QUESTION_AUDIENCES,
-  type InformationAgentQuestionAudience,
-} from "@/lib/information-agent/recipient-questions";
 import { loadRoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { adminInformationAgentRpcFailure } from "@/lib/admin-information-agent-rpc-failure";
@@ -77,11 +75,11 @@ export const adminAutopilotActionSchema = z.discriminatedUnion("action", [
       .object({
         capTotalOverride: z.number().int().min(1).max(60).nullable().optional(),
         allowLicitorDecoded: z.boolean().optional(),
-        // Un type à la fois, appliqué à la liste relue en base : un type que le pilote vient de retirer n'est pas
-        // rouvert par un écran resté ouvert. Les avocats restent toujours ouverts.
+        // Un type à la fois : seule cette décision va à la base, qui l'applique à sa liste du moment. Un autre type
+        // que le pilote vient de retirer n'est donc pas rouvert. Les avocats restent toujours ouverts.
         recipientType: z
           .object({
-            type: z.enum(INFORMATION_AGENT_QUESTION_AUDIENCES).exclude(["lawyer"]),
+            type: z.enum(AUTOPILOT_RECIPIENT_TYPES).exclude(["lawyer"]),
             open: z.boolean(),
           })
           .strict()
@@ -224,22 +222,18 @@ async function readiness(now: Date, env: Readonly<Record<string, string | undefi
   return { settings, stats, report, recipientTypes, roundtripProof };
 }
 
-/** Types ouverts après ce changement. Un type ne s'ouvre que si toutes ses conditions sont réunies. */
-async function recipientTypesAfter(
-  { type, open }: { type: InformationAgentQuestionAudience; open: boolean },
+/** Un type ne s'ouvre que si toutes ses conditions sont réunies ; il se ferme toujours. */
+function assertRecipientTypeOpenable(
+  type: AutopilotRecipientType,
   env: Readonly<Record<string, string | undefined>>,
-): Promise<InformationAgentQuestionAudience[]> {
-  const gaps = open ? autopilotRecipientTypeGaps(type, env) : [];
-  if (gaps.length) {
-    const missing = gaps.map((gap) => AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT[gap]).join(" ; ");
-    throw new PublicApiError(
-      `${AUTOPILOT_RECIPIENT_TYPE_LABELS[type]} : ouverture refusée, il manque : ${missing}.`,
-      409,
-    );
-  }
-  const { recipientTypes } = await loadAutopilotSettings();
-  const others = recipientTypes.filter((current) => current !== type);
-  return open ? [...others, type] : others;
+): void {
+  const gaps = autopilotRecipientTypeGaps(type, env);
+  if (!gaps.length) return;
+  const missing = gaps.map((gap) => AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT[gap]).join(" ; ");
+  throw new PublicApiError(
+    `${AUTOPILOT_RECIPIENT_TYPE_LABELS[type]} : ouverture refusée, il manque : ${missing}.`,
+    409,
+  );
 }
 
 /**
@@ -352,11 +346,12 @@ export async function runAdminAutopilotAction({
       art14MaxAgeDays,
       actingAdminId,
     } = input.changes;
+    if (recipientType?.open) assertRecipientTypeOpenable(recipientType.type, env);
     const changes = {
       ...(capTotalOverride !== undefined ? { cap_total_override: capTotalOverride } : {}),
       ...(allowLicitorDecoded !== undefined ? { allow_licitor_decoded: allowLicitorDecoded } : {}),
       ...(recipientType !== undefined
-        ? { autopilot_recipient_types: await recipientTypesAfter(recipientType, env) }
+        ? { autopilot_recipient_types: { [recipientType.type]: recipientType.open } }
         : {}),
       ...(art14RuleEnabled !== undefined ? { art14_rule_enabled: art14RuleEnabled } : {}),
       ...(art14MaxAgeDays !== undefined ? { art14_max_age_days: art14MaxAgeDays } : {}),

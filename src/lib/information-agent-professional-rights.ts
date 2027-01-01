@@ -1,6 +1,10 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeSignedLinkEmail } from "@/lib/information-agent-signed-link";
+import {
+  personIdentityKeys,
+  recipientAddressExclusionKey,
+} from "@/lib/information-agent/opposition-keys";
 import { loadThankYous } from "@/lib/information-agent/thank-you-store";
 import { chunks } from "@/lib/chunks";
 import { escapeLikePattern } from "@/lib/like-pattern";
@@ -86,9 +90,13 @@ export async function createProfessionalPrivacyRequest({
   return { created: true };
 }
 
-type Scope = { caseIds: string[]; missionIds: string[] };
+type Scope = { caseIds: string[]; missionIds: string[]; exclusionKeys: string[] };
 
-/** Dossiers et demandes dont l'adresse est le destinataire (comparaison exacte, casse ignorée). */
+/**
+ * Dossiers et demandes dont l'adresse est le destinataire (comparaison exacte, casse ignorée), et clés sous lesquelles
+ * elle peut être exclue du pilote : l'adresse, et les personnes de ces demandes. Une clé de structure n'en est pas : elle
+ * vaut pour tout un cabinet ou un service.
+ */
 async function professionalScope(email: string): Promise<Scope> {
   const cases = await fetchAll((from, to) =>
     supabaseAdmin
@@ -101,17 +109,20 @@ async function professionalScope(email: string): Promise<Scope> {
   const missions = await fetchAll((from, to) =>
     supabaseAdmin
       .from("information_agent_missions")
-      .select("id,recipient_email")
+      .select("id,recipient_email,recipient_identity_keys")
       .ilike("recipient_email", escapeLikePattern(email))
       .order("id")
       .range(from, to),
   );
+  // `ilike` ne sert qu'à réduire la lecture : l'égalité exacte décide.
+  const own = missions.filter((row) => normalizeSignedLinkEmail(row.recipient_email) === email);
+  const identityKeys = own.flatMap((row) => row.recipient_identity_keys ?? []);
   return {
     caseIds: cases.map((row) => row.id),
-    // `ilike` ne sert qu'à réduire la lecture : l'égalité exacte décide.
-    missionIds: missions
-      .filter((row) => normalizeSignedLinkEmail(row.recipient_email) === email)
-      .map((row) => row.id),
+    missionIds: own.map((row) => row.id),
+    exclusionKeys: [
+      ...new Set([recipientAddressExclusionKey(email), ...personIdentityKeys(identityKeys)]),
+    ],
   };
 }
 
@@ -141,16 +152,18 @@ export type ProfessionalDataExport = {
   thankYous: Array<Record<string, unknown>>;
   /** Journal des emails envoyés à cette adresse (90 jours) : date, objet, type de message, état de la remise. */
   emailLog: Array<Record<string, unknown>>;
+  /** Exclusions de l'envoi automatique après un « mauvais destinataire » (24 mois). */
+  autopilotExclusions: Array<Record<string, unknown>>;
 };
 
 /**
  * Copie des données détenues pour une adresse : dossiers, demandes, messages échangés, messages reçus
- * sans dossier ouvert, journal des emails envoyés à cette adresse, pièces déposées (métadonnées, pas le contenu), informations extraites et fiche du registre. N'inclut ni
- * l'identité ni l'adresse des personnes qui ont fait la demande à Immojudis.
+ * sans dossier ouvert, journal des emails envoyés à cette adresse, pièces déposées (métadonnées, pas le contenu),
+ * informations extraites, fiche du registre et exclusions de l'envoi automatique. N'inclut ni l'identité ni l'adresse des personnes qui ont fait la demande à Immojudis.
  */
 export async function collectProfessionalData(rawEmail: string): Promise<ProfessionalDataExport> {
   const email = normalizeSignedLinkEmail(rawEmail);
-  const { caseIds, missionIds } = await professionalScope(email);
+  const { caseIds, missionIds, exclusionKeys } = await professionalScope(email);
 
   const cases = await inChunks(caseIds, async (chunk) => {
     const { data, error } = await supabaseAdmin
@@ -255,6 +268,15 @@ export async function collectProfessionalData(rawEmail: string): Promise<Profess
       .range(from, to),
   );
 
+  const autopilotExclusions = await inChunks(exclusionKeys, async (chunk) => {
+    const { data, error } = await supabaseAdmin
+      .from("information_agent_autopilot_exclusions")
+      .select("identity_key,reason,created_at")
+      .in("identity_key", chunk);
+    if (error) throw error;
+    return data ?? [];
+  });
+
   return {
     generatedAt: new Date().toISOString(),
     email,
@@ -268,6 +290,7 @@ export async function collectProfessionalData(rawEmail: string): Promise<Profess
     unroutedMessages,
     thankYous,
     emailLog,
+    autopilotExclusions,
   };
 }
 
@@ -282,7 +305,8 @@ export type ProfessionalErasureReport = {
  * documents déjà publiés après validation humaine ne sont pas retirés ici), dossiers
  * partagés et demandes dont il est le destinataire (messages, pièces, informations extraites et files
  * d'analyse en cascade), messages reçus de lui sans dossier ouvert, lignes du journal des emails qui lui
- * ont été envoyés, fiches du registre propres à une vente, traces de ses réponses dans les fiches des ventes
+ * ont été envoyés, exclusions de l'envoi automatique, fiches du registre propres à une vente, traces de ses
+ * réponses dans les fiches des ventes
  * (`raw_payload.information_agent_verified_facts`, qui portent la mention de source). L'adresse est ensuite
  * inscrite à la liste d'opposition (elle seule reste,
  * normalisée) : sans cela, la prochaine collecte de l'annonce la recréerait et l'agent pourrait de
@@ -290,7 +314,7 @@ export type ProfessionalErasureReport = {
  */
 export async function eraseProfessionalData(rawEmail: string): Promise<ProfessionalErasureReport> {
   const email = normalizeSignedLinkEmail(rawEmail);
-  const { caseIds, missionIds } = await professionalScope(email);
+  const { caseIds, missionIds, exclusionKeys } = await professionalScope(email);
   const deletedRows: Record<string, number> = {};
 
   // 1. Fichiers : mis en file avant toute suppression de ligne, pour que l'échec d'une étape
@@ -373,7 +397,20 @@ export async function eraseProfessionalData(rawEmail: string): Promise<Professio
   if (emailLogError) throw erasureFailure("email_send_log", emailLogError);
   deletedRows["email_send_log"] = emailLogCount ?? 0;
 
-  // 2 quinquies. Traces de ses réponses dans les fiches (raw_payload.information_agent_verified_facts : date,
+  // 2 quinquies. Exclusions de l'envoi automatique : l'opposition, plus large, les remplace. Avant les demandes, qui
+  //    portent les clés de la personne.
+  deletedRows["information_agent_autopilot_exclusions"] = (
+    await inChunks(exclusionKeys, async (chunk) => {
+      const { count, error } = await supabaseAdmin
+        .from("information_agent_autopilot_exclusions")
+        .delete({ count: "exact" })
+        .in("identity_key", chunk);
+      if (error) throw erasureFailure("information_agent_autopilot_exclusions", error);
+      return [count ?? 0];
+    })
+  ).reduce((total, count) => total + count, 0);
+
+  // 2 sexies. Traces de ses réponses dans les fiches (raw_payload.information_agent_verified_facts : date,
   //    destinataire, valeur transmise) : la mention « Source : avocat poursuivant » disparaît avec elles. Avant
   //    la suppression des dossiers, qui emporte les faits. Les valeurs affichées ne changent pas : leur retrait
   //    passe par le registre des pièces (runbook de l'agent, section du lot C).

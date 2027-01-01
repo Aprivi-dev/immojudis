@@ -346,9 +346,9 @@ export function InformationRequestEmail(props: InformationRequestEmailProps) {
   return <div dangerouslySetInnerHTML={{ __html: buildInformationRequestParts(props).html }} />;
 }
 
-/** Lignes du bloc « vente » : « Vente concernée : … », « Audience annoncée, à confirmer : … ». */
+/** Lignes du bloc « vente » : « Vente concernée : … », « Cession concernée : … », « Audience annoncée, à confirmer : … ». */
 const SALE_LINE =
-  /^(Vente concernée|Référence(?: de l[’']annonce)?|Audience annoncée|Date annoncée|Date de vente annoncée|Mise à prix annoncée)(?:, à confirmer)?\s*:/i;
+  /^((?:Vente|Cession) concernée|Référence(?: de l[’']annonce)?|Audience annoncée|Date annoncée|Date de vente annoncée|Mise à prix annoncée)(?:, à confirmer)?\s*:/i;
 
 function parseBodyBlocks(bodyText: string): BodyBlock[] {
   return (

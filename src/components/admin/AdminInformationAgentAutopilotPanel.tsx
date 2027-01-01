@@ -412,6 +412,10 @@ export function AdminInformationAgentAutopilotPanel({
                     </label>
                   ),
                 )}
+                <p className="text-ink-soft">
+                  Un contact au rôle non établi ne s’ouvre pas au pilote : à contacter à la main,
+                  après relecture.
+                </p>
               </fieldset>
             </div>
           </details>

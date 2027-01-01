@@ -8,6 +8,7 @@ import {
   autopilotTemplateApproved,
   currentPrivacyVersion,
 } from "@/lib/information-agent/autopilot-readiness";
+import { AUTOPILOT_RECIPIENT_TYPES } from "@/lib/information-agent/autopilot-rules";
 import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 
@@ -63,7 +64,8 @@ describe("conditions d'ouverture d'un type", () => {
 
   it("donne l'empreinte de chaque modèle ; un type sans texte propre le dit", () => {
     const report = autopilotRecipientTypesReadiness({ revision: 9, fingerprint: LAWYER }, {});
-    expect(report.map(({ type }) => type)).toEqual([...INFORMATION_AGENT_QUESTION_AUDIENCES]);
+    // Le rôle non établi a son modèle, mais ne s'ouvre pas au pilote.
+    expect(report.map(({ type }) => type)).toEqual([...AUTOPILOT_RECIPIENT_TYPES]);
     const fingerprints = Object.fromEntries(report.map((row) => [row.type, row.fingerprint]));
     expect(fingerprints).toMatchObject({ lawyer: LAWYER, notary: NOTARY, state_service: STATE });
     for (const { fingerprint, gaps } of report) {

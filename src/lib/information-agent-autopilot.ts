@@ -38,6 +38,7 @@ import {
   autopilotRecipientType,
   autopilotRunGate,
   evaluateAutopilotSafety,
+  isRecipientTypeClosedRefusal,
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
@@ -1076,6 +1077,8 @@ export async function runAutopilotPass(
               reason: refusal,
               saleId: candidate.saleId,
             });
+            // Type fermé entre le brouillon et l'envoi : les candidats des autres types gardent leur tour.
+            if (isRecipientTypeClosedRefusal(refusal)) continue;
             break;
           }
           const rateLimited = error instanceof ResendRejectedError && error.status === 429;

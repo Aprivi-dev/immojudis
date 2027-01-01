@@ -34,6 +34,7 @@ import {
 } from "@/lib/information-agent/court-registry-mission";
 import {
   assertInformationAgentHasQuestion,
+  assertInformationAgentMissionRecipient,
   assertInformationAgentQuestionsUpToDate,
   assertInformationAgentSaleCurrent,
   saleSourceTexts,
@@ -42,7 +43,6 @@ import {
   buildInformationAgentLegalFooter,
   informationAgentPreviewFingerprint,
 } from "@/lib/information-agent/message-guards";
-import { assertInformationAgentQuestionsAllowed } from "@/lib/information-agent/recipient-questions";
 import {
   informationAgentMessageInvitesDocuments,
   informationAgentMessageLayout,
@@ -145,9 +145,7 @@ export async function previewAdminInformationAgentMission({
   for (const check of courtChecks) await collect(check);
   const missionTarget = missionRecipient(mission, input.recipientName, recipient);
   const oppositionKeys = courtFallback ? { identityKeys: [], checkKeys: [] } : missionTarget.keys;
-  await collect(() =>
-    assertInformationAgentQuestionsAllowed(missionTarget.questionAudience, mission.question_keys),
-  );
+  await collect(() => assertInformationAgentMissionRecipient(mission));
   await collect(() =>
     assertInformationAgentNotarySendAllowed({ ...missionTarget, email: recipient }, env),
   );

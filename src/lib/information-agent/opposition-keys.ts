@@ -61,8 +61,8 @@ export function recipientOppositionKeys({
 }
 
 /**
- * Clé de l'adresse exacte, pour exclure du pilote un destinataire qu'aucune clé de personne n'identifie (boîte d'un
- * service, contact sans nom). Elle ne sert qu'aux exclusions du pilote, jamais à l'opposition.
+ * Clé de l'adresse exacte, pour exclure du pilote toute nouvelle demande à cette adresse, quels que soient le nom et la
+ * ville du destinataire. Elle ne sert qu'aux exclusions du pilote, jamais à l'opposition.
  */
 export function recipientAddressExclusionKey(email: string): string {
   return `address|${email.trim().toLowerCase()}`;

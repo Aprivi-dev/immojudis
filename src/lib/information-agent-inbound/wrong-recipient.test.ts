@@ -1,60 +1,87 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+type JournalEvent = { kind: string; reason: string | null; caseId: unknown };
+
 const db = vi.hoisted(() => ({
   missions: [] as Array<Record<string, unknown>>,
-  alreadyApplied: false,
+  /** Journal du pilote, rempli par les RPC comme en base. */
+  events: [] as JournalEvent[],
+  /** RPC en panne. */
+  failing: null as string | null,
   rpcs: [] as Array<{ name: string; args: Record<string, unknown> }>,
 }));
 
-vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: {
-    from: (table: string) => ({
-      select: () => ({
-        eq: () => ({
-          // Missions du dossier : `.eq("case_id").limit()` ; journal : `.eq("kind").eq("details->>caseId").limit()`.
+vi.mock("@/integrations/supabase/client.server", () => {
+  const JOURNAL_KINDS: Record<string, string> = {
+    record_information_agent_autopilot_auto_stop: "auto_stop",
+    suspend_information_agent_autopilot_recipient_type: "settings_changed",
+  };
+  return {
+    supabaseAdmin: {
+      from: (table: string) => {
+        const filters: Array<(event: JournalEvent) => boolean> = [];
+        const query = {
+          select: () => query,
+          in: (_column: string, kinds: string[]) => {
+            filters.push((event) => kinds.includes(event.kind));
+            return query;
+          },
+          eq: (column: string, value: unknown) => {
+            const field = column === "details->>caseId" ? "caseId" : (column as keyof JournalEvent);
+            filters.push((event) => event[field] === value);
+            return query;
+          },
           limit: async () => ({
-            data: db.missions.map((mission) => ({
-              recipient_kind: "source_lawyer",
-              recipient_email: "Contact@exemple-fictif.test",
-              ...mission,
-            })),
+            data:
+              table === "information_agent_autopilot_events"
+                ? db.events.filter((event) => filters.every((filter) => filter(event)))
+                : db.missions.map((mission) => ({
+                    recipient_kind: "source_lawyer",
+                    recipient_email: "Contact@exemple-fictif.test",
+                    ...mission,
+                  })),
             error: null,
           }),
-          eq: () => ({
-            limit: async () => ({
-              data:
-                table === "information_agent_autopilot_events" && db.alreadyApplied
-                  ? [{ id: "e" }]
-                  : [],
-              error: null,
-            }),
-          }),
-        }),
-        // Journal des arrêts : `.in("kind").eq("reason").eq("details->>caseId").limit()`.
-        in: () => ({
-          eq: () => ({
-            eq: () => ({
-              limit: async () => ({ data: db.alreadyApplied ? [{ id: "e" }] : [], error: null }),
-            }),
-          }),
-        }),
-      }),
-    }),
-    rpc: async (name: string, args: Record<string, unknown>) => {
-      db.rpcs.push({ name, args });
-      return { error: null };
+        };
+        return query;
+      },
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        if (db.failing === name) return { error: new Error("lock timeout") };
+        db.rpcs.push({ name, args });
+        const kind =
+          name === "record_information_agent_autopilot_event"
+            ? String(args.p_kind)
+            : JOURNAL_KINDS[name];
+        if (kind) {
+          db.events.push({
+            kind,
+            reason: (args.p_reason as string | undefined) ?? null,
+            caseId: (args.p_details as { caseId?: unknown }).caseId,
+          });
+        }
+        return { error: null };
+      },
     },
-  },
-}));
+  };
+});
 
+import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
 import { detectWrongRecipientSignal } from "./reply-intent";
 import { applyWrongRecipient, stopAutopilotForUnverifiedWrongRecipient } from "./wrong-recipient";
 
 beforeEach(() => {
-  db.alreadyApplied = false;
+  db.events = [];
+  db.failing = null;
   db.missions = [];
   db.rpcs = [];
 });
+
+const EXCLUDE = "record_information_agent_autopilot_exclusions";
+const EVENT = "record_information_agent_autopilot_event";
+const STOP = "record_information_agent_autopilot_auto_stop";
+const SUSPEND = "suspend_information_agent_autopilot_recipient_type";
+const ADDRESS_KEY = "address|contact@exemple-fictif.test";
+const names = () => db.rpcs.map((call) => call.name);
 
 describe("détection « ce n'est pas moi »", () => {
   it.each([
@@ -108,16 +135,16 @@ describe("applyWrongRecipient", () => {
 
     const result = await applyWrongRecipient({ caseId: "case-1", source: "reply" });
 
-    expect(result).toEqual({ stopped: true, suspendedTypes: [], excludedIdentities: 1 });
-    expect(db.rpcs.map((call) => call.name)).toEqual([
-      "record_information_agent_autopilot_exclusions",
-      "record_information_agent_autopilot_event",
-      "record_information_agent_autopilot_auto_stop",
-    ]);
-    expect(db.rpcs[0].args).toMatchObject({ p_identity_keys: ["lawyer|bordeaux|dupont jean"] });
-    expect(db.rpcs[1].args).toMatchObject({ p_kind: "wrong_recipient" });
-    expect(db.rpcs[2].args).toMatchObject({ p_reason: "wrong_recipient" });
-    expect(JSON.stringify(db.rpcs)).not.toMatch(/@/);
+    expect(result).toEqual({ stopped: true, suspendedTypes: [], excludedIdentities: 2 });
+    // L'évènement qui marque le signalement comme traité s'écrit en dernier.
+    expect(names()).toEqual([EXCLUDE, STOP, EVENT]);
+    expect(db.rpcs[0].args).toMatchObject({
+      p_identity_keys: ["lawyer|bordeaux|dupont jean", ADDRESS_KEY],
+    });
+    expect(db.rpcs[1].args).toMatchObject({ p_reason: "wrong_recipient" });
+    expect(db.rpcs[2].args).toMatchObject({ p_kind: "wrong_recipient" });
+    // L'adresse ne va que dans les exclusions, jamais dans le journal.
+    expect(JSON.stringify(db.rpcs.slice(1))).not.toMatch(/@/);
   });
 
   it("après un envoi manuel : l'identité repasse en validation manuelle, le pilote n'est pas arrêté", async () => {
@@ -125,20 +152,19 @@ describe("applyWrongRecipient", () => {
 
     const result = await applyWrongRecipient({ caseId: "case-2", source: "admin" });
 
-    expect(result).toEqual({ stopped: false, suspendedTypes: [], excludedIdentities: 1 });
-    expect(db.rpcs.map((call) => call.name)).not.toContain(
-      "record_information_agent_autopilot_auto_stop",
-    );
+    expect(result).toEqual({ stopped: false, suspendedTypes: [], excludedIdentities: 2 });
+    expect(names()).toEqual([EXCLUDE, EVENT]);
   });
 
-  it("est idempotent : un rejeu du webhook ou un second clic n'écrit rien de plus", async () => {
-    db.alreadyApplied = true;
+  it("rejeu après succès (webhook ou second clic) : rien n'est écrit de plus", async () => {
     db.missions = [
       {
         recipient_identity_keys: ["lawyer|bordeaux|dupont jean"],
         metadata: { trigger: "autopilot" },
       },
     ];
+    await applyWrongRecipient({ caseId: "case-1", source: "reply" });
+    const written = db.rpcs.length;
 
     const result = await applyWrongRecipient({ caseId: "case-1", source: "reply" });
 
@@ -148,7 +174,52 @@ describe("applyWrongRecipient", () => {
       excludedIdentities: 0,
       alreadyApplied: true,
     });
-    expect(db.rpcs).toEqual([]);
+    expect(db.rpcs).toHaveLength(written);
+  });
+
+  it.each([
+    ["avocat", { trigger: "autopilot" }, "source_lawyer", STOP],
+    [
+      "service de l'État",
+      { trigger: "autopilot", question_audience: "state_service" },
+      "source_contact",
+      SUSPEND,
+    ],
+  ])("%s, panne de l'arrêt puis rejeu : l'arrêt est fait", async (_label, metadata, kind, halt) => {
+    db.missions = [{ recipient_kind: kind, recipient_identity_keys: [], metadata }];
+    db.failing = halt;
+    await expect(applyWrongRecipient({ caseId: "case-8", source: "reply" })).rejects.toThrow(
+      "lock timeout",
+    );
+    expect(names()).toEqual([EXCLUDE]);
+
+    db.failing = null;
+    await applyWrongRecipient({ caseId: "case-8", source: "reply" });
+    expect(names()).toEqual([EXCLUDE, EXCLUDE, halt, EVENT]);
+  });
+
+  it("panne du journal après l'arrêt : le rejeu finit le traitement sans arrêter une seconde fois", async () => {
+    db.missions = [{ recipient_identity_keys: [], metadata: { trigger: "autopilot" } }];
+    db.failing = EVENT;
+    await expect(applyWrongRecipient({ caseId: "case-9", source: "reply" })).rejects.toThrow(
+      "lock timeout",
+    );
+    db.failing = null;
+    await applyWrongRecipient({ caseId: "case-9", source: "reply" });
+    expect(names().filter((name) => name === STOP)).toHaveLength(1);
+    expect(names().at(-1)).toBe(EVENT);
+  });
+
+  it("même adresse dans une autre ville : la clé d'adresse l'exclut, même si une personne est nommée", async () => {
+    db.missions = [{ recipient_identity_keys: ["notary|lyon|blanc luc"], metadata: {} }];
+    await applyWrongRecipient({ caseId: "case-10", source: "reply" });
+    // Ce que la sélection et l'envoi cherchent pour la même adresse, sur une vente d'une autre ville.
+    const looked = [
+      "notary|villeurbanne|blanc luc",
+      recipientAddressExclusionKey("contact@exemple-fictif.test"),
+    ];
+    const excluded = db.rpcs[0].args.p_identity_keys as string[];
+    expect(looked.filter((key) => excluded.includes(key))).toEqual([ADDRESS_KEY]);
   });
 
   it("le bouton de l'administrateur journalise l'auteur et le motif, sans adresse", async () => {
@@ -173,10 +244,7 @@ describe("applyWrongRecipient", () => {
     db.missions = [{ recipient_identity_keys: keys, metadata: {} }];
     const result = await applyWrongRecipient({ caseId: "case-3", source: "admin" });
     expect(result.excludedIdentities).toBe(keys.length + 1);
-    expect(db.rpcs.map((call) => call.name)).toEqual([
-      "record_information_agent_autopilot_exclusions",
-      "record_information_agent_autopilot_event",
-    ]);
+    expect(names()).toEqual([EXCLUDE, EVENT]);
     expect(db.rpcs[0].args.p_identity_keys).toEqual([
       ...keys,
       "address|contact@exemple-fictif.test",
@@ -192,7 +260,6 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
     recipient_identity_keys: [],
     metadata: { trigger: "autopilot", question_audience: "state_service" },
   };
-  const names = () => db.rpcs.map((call) => call.name);
 
   it("expéditeur vérifié ou administrateur", async () => {
     db.missions = [serviceMission];
@@ -202,13 +269,9 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
       suspendedTypes: ["state_service"],
       excludedIdentities: 1,
     });
-    expect(names()).toEqual([
-      "record_information_agent_autopilot_exclusions",
-      "record_information_agent_autopilot_event",
-      "suspend_information_agent_autopilot_recipient_type",
-    ]);
-    expect(db.rpcs[2].args).toEqual({
-      p_recipient_type: "state_service",
+    expect(names()).toEqual([EXCLUDE, SUSPEND, EVENT]);
+    expect(db.rpcs[1].args).toEqual({
+      p_recipient_types: ["state_service"],
       p_reason: "wrong_recipient",
       p_details: { caseId: "case-5", source: "reply" },
     });
@@ -219,30 +282,51 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
     expect(await stopAutopilotForUnverifiedWrongRecipient("case-6")).toBe(true);
     expect(db.rpcs).toEqual([
       {
-        name: "suspend_information_agent_autopilot_recipient_type",
+        name: SUSPEND,
         args: {
-          p_recipient_type: "state_service",
+          p_recipient_types: ["state_service"],
           p_reason: "wrong_recipient_unverified",
           p_details: { caseId: "case-6", source: "reply" },
         },
       },
     ]);
-    db.alreadyApplied = true;
     expect(await stopAutopilotForUnverifiedWrongRecipient("case-6")).toBe(false);
     expect(db.rpcs).toHaveLength(1);
   });
 
-  it("type inconnu, ou un avocat dans le même dossier : arrêt du pilote", async () => {
+  it("dossier à deux types : retirés par un seul appel, repris en entier après une panne", async () => {
+    db.missions = [
+      serviceMission,
+      { ...serviceMission, metadata: { trigger: "autopilot", question_audience: "notary" } },
+    ];
+    db.failing = SUSPEND;
+    await expect(stopAutopilotForUnverifiedWrongRecipient("case-11")).rejects.toThrow();
+    db.failing = null;
+    expect(await stopAutopilotForUnverifiedWrongRecipient("case-11")).toBe(true);
+    expect(names()).toEqual([SUSPEND]);
+    expect(db.rpcs[0].args.p_recipient_types).toEqual(["state_service", "notary"]);
+  });
+
+  it("expéditeur non vérifié, puis confirmation d'un administrateur : l'exclusion et l'évènement suivent", async () => {
+    db.missions = [serviceMission];
+    await stopAutopilotForUnverifiedWrongRecipient("case-12");
+    await applyWrongRecipient({ caseId: "case-12", source: "admin" });
+    expect(names()).toEqual([SUSPEND, EXCLUDE, SUSPEND, EVENT]);
+  });
+
+  it("type inconnu ou rôle non établi, ou un avocat dans le même dossier : arrêt du pilote", async () => {
     for (const missions of [
       [{ ...serviceMission, metadata: { trigger: "autopilot" } }],
+      [{ ...serviceMission, metadata: { trigger: "autopilot", question_audience: "other" } }],
       [serviceMission, { recipient_identity_keys: [], metadata: { trigger: "autopilot" } }],
     ]) {
       db.rpcs = [];
+      db.events = [];
       db.missions = missions;
       const result = await applyWrongRecipient({ caseId: "case-7", source: "reply" });
       expect(result.stopped).toBe(true);
-      expect(names()).toContain("record_information_agent_autopilot_auto_stop");
-      expect(names()).not.toContain("suspend_information_agent_autopilot_recipient_type");
+      expect(names()).toContain(STOP);
+      expect(names()).not.toContain(SUSPEND);
     }
   });
 });

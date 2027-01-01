@@ -80,6 +80,14 @@ export function courtRegistryDraftMetadata(fallback: CourtRegistryFallback) {
   };
 }
 
+/** Texte du brouillon écrit pour un greffe, même si l'administrateur a changé le destinataire depuis. */
+export function isCourtRegistryDraft(metadata: Json): boolean {
+  return (
+    asObject(asObject(metadata).contact_discovery ?? null).method ===
+    INFORMATION_AGENT_COURT_REGISTRY_FALLBACK
+  );
+}
+
 /** Limites d'un brouillon au greffe : une demande par tribunal et par vente, plafond du jour. */
 export async function assertCourtRegistryDraftAllowed(
   fallback: CourtRegistryFallback,

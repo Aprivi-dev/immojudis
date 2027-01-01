@@ -15,6 +15,7 @@ import {
   autopilotCaps,
   effectiveArt14MaxAgeDays,
   nextAutopilotRunAt,
+  type AutopilotRecipientType,
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
@@ -29,7 +30,7 @@ import type { InformationAgentQuestionAudience } from "@/lib/information-agent/r
 export type AutopilotPreparedDraft = { missionId: string; saleId: string; label: string };
 
 export type AutopilotRecipientTypeView = {
-  type: InformationAgentQuestionAudience;
+  type: AutopilotRecipientType;
   label: string;
   open: boolean;
   /** Ce qui manque avant de pouvoir ouvrir ce type, déjà rédigé ; vide : rien. */
@@ -164,6 +165,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
       `type de destinataires fermé au pilote : ${label}`,
     ]),
   ),
+  recipient_type_closed_other:
+    "contact au rôle non établi : à contacter à la main, après relecture",
   recipient_type_unknown: "type de destinataire inconnu",
   recipient_template_missing: "aucun texte propre à ce type de destinataires",
   recipient_template_not_approved: "texte de ce type de destinataires non approuvé",

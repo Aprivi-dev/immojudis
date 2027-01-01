@@ -782,6 +782,7 @@ export function AdminInformationAgentMissionsPanel({
             {selection && isMissionEditable(activeMission.status) ? (
               <QuestionChoice
                 key={activeMission.id}
+                admitted={activeMission.admittedQuestionKeys ?? null}
                 missing={activeMission.missingInformation}
                 asked={activeMission.questionKeys}
                 disabled={createDraft.isPending}
@@ -1109,21 +1110,26 @@ function InventoryList({
 
 /**
  * Lacunes détectées et questions retenues : l'administrateur voit celles écartées par la limite d'une demande
- * et peut régénérer le brouillon avec son propre choix.
+ * et peut régénérer le brouillon avec son propre choix, parmi les questions admises pour son destinataire.
  */
 function QuestionChoice({
+  admitted,
   missing,
   asked,
   disabled,
   onRegenerate,
 }: {
+  /** Questions admises pour le destinataire du brouillon ; nul : aucune restriction. */
+  admitted: readonly InformationAgentQuestionKey[] | null;
   missing: readonly string[];
   asked: readonly InformationAgentQuestionKey[];
   disabled: boolean;
   onRegenerate: (questionKeys: InformationAgentAskableQuestionKey[]) => void;
 }) {
   const listed = new Set<string>([...asked, ...missing]);
-  const keys = INFORMATION_AGENT_ASKABLE_QUESTION_KEYS.filter((key) => listed.has(key));
+  const keys = INFORMATION_AGENT_ASKABLE_QUESTION_KEYS.filter(
+    (key) => listed.has(key) && (!admitted || admitted.includes(key)),
+  );
   const [chosen, setChosen] = useState<InformationAgentAskableQuestionKey[]>(() =>
     keys.filter((key) => asked.includes(key)),
   );

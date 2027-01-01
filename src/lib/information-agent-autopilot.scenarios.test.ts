@@ -1113,6 +1113,31 @@ describe("erreurs du passage et refus au moment de l'envoi (relecture du 14/11/2
       expect(calls.autoStops).toEqual([]);
     },
   );
+
+  it("type fermé entre le brouillon et l'envoi : le candidat suivant garde son tour", async () => {
+    const queue = ["sale-1", "sale-2"].map((saleId) => candidate({ saleId }));
+    const { deps, calls } = harness({
+      findCandidates: async () => ({ candidates: queue, skipped: {}, examined: 2 }),
+      prepareDraft: async ({ saleId }) => ({
+        missionId: `mission-${saleId}`,
+        recipientEmail: "me.dupont@cabinet-dupont.test",
+        recipientName: null,
+        subject: "Demande",
+        bodyText: "Bonjour",
+        alreadySimulated: false,
+      }),
+      send: async ({ missionId }) => {
+        if (missionId === "mission-sale-1") {
+          throw new AutopilotSendRefusedError("recipient_type_closed_notary");
+        }
+      },
+    });
+    const summary = await runInformationAgentAutopilot(deps);
+    expect(summary).toMatchObject({ sent: 1, skipped: { send_refused: 1 } });
+    expect(calls.records.find(({ kind }) => kind === "sent")?.details).toMatchObject({
+      saleId: "sale-2",
+    });
+  });
 });
 
 describe("relecture de la PR #501 : simulation juste dès lundi", () => {
@@ -1737,7 +1762,7 @@ describe("cas juridiques du cahier des charges", () => {
 
     const result = await applyWrongRecipient({ caseId: "case-1", source: "reply" });
 
-    expect(result).toEqual({ stopped: true, suspendedTypes: [], excludedIdentities: 1 });
+    expect(result).toEqual({ stopped: true, suspendedTypes: [], excludedIdentities: 2 });
     const rpc = mockedRpc(supabaseAdmin);
     const names = rpc.mock.calls.map(([name]) => name);
     expect(names).toEqual(

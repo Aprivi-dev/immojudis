@@ -144,9 +144,17 @@ function seed() {
       { id: OTHER_CASE_ID, normalized_recipient_email: "autre@cabinet.example" },
     ],
     information_agent_missions: [
-      { id: MISSION_ID, recipient_email: "Maitre_Dupont@cabinet.example" },
+      {
+        id: MISSION_ID,
+        recipient_email: "Maitre_Dupont@cabinet.example",
+        recipient_identity_keys: ["lawyer|lyon|dupont", "structure|domain|cabinet.example"],
+      },
       // `_` is a wildcard in LIKE: this other address must never be selected.
-      { id: LOOKALIKE_MISSION_ID, recipient_email: "maitreXdupont@cabinet.example" },
+      {
+        id: LOOKALIKE_MISSION_ID,
+        recipient_email: "maitreXdupont@cabinet.example",
+        recipient_identity_keys: ["lawyer|lyon|autre"],
+      },
     ],
     information_agent_messages: [
       { id: "m1", case_id: CASE_ID, mission_id: MISSION_ID, created_at: "2026-01-02T00:00:00Z" },
@@ -217,6 +225,14 @@ function seed() {
       { id: "l1", to_address: "maitre_dupont@cabinet.example", template_key: "agent_request" },
       { id: "l2", to_address: "maitre_dupont@cabinet.example", template_key: "agent_request" },
       { id: "l3", to_address: "autre@cabinet.example", template_key: "agent_request" },
+    ],
+    information_agent_autopilot_exclusions: [
+      { identity_key: "address|maitre_dupont@cabinet.example", reason: "wrong_recipient" },
+      { identity_key: "lawyer|lyon|dupont", reason: "wrong_recipient" },
+      // Structure entière et autre professionnel : ni exportés, ni effacés.
+      { identity_key: "structure|domain|cabinet.example", reason: "wrong_recipient" },
+      { identity_key: "address|autre@cabinet.example", reason: "wrong_recipient" },
+      { identity_key: "lawyer|lyon|autre", reason: "wrong_recipient" },
     ],
     data_subject_requests: [],
   };
@@ -290,6 +306,11 @@ describe("collectProfessionalData", () => {
     ]);
     // Le journal des emails envoyés à cette adresse, pas ceux d'une autre.
     expect(data.emailLog.map((row) => row.id)).toEqual(["l1", "l2"]);
+    // Ses exclusions de l'envoi automatique : son adresse et son identité.
+    expect(data.autopilotExclusions.map((row) => row.identity_key)).toEqual([
+      "address|maitre_dupont@cabinet.example",
+      "lawyer|lyon|dupont",
+    ]);
   });
 });
 
@@ -325,6 +346,7 @@ describe("eraseProfessionalData", () => {
         information_agent_contacts: 1,
         information_agent_unrouted_messages: 1,
         email_send_log: 2,
+        information_agent_autopilot_exclusions: 2,
         "auction_sales.information_agent_verified_facts": 1,
         information_agent_cases: 1,
         information_agent_missions: 1,
@@ -344,6 +366,7 @@ describe("eraseProfessionalData", () => {
       "delete:information_agent_contacts:1",
       "delete:information_agent_unrouted_messages:1",
       "delete:email_send_log:2",
+      "delete:information_agent_autopilot_exclusions:2",
       `rpc:forget_information_agent_verified_facts:${CASE_ID}`,
       "delete:information_agent_cases:1",
       "delete:information_agent_missions:1",
@@ -380,6 +403,13 @@ describe("eraseProfessionalData", () => {
     ]);
     // Les lignes du journal des emails envoyés à un autre professionnel restent.
     expect((state.tables.email_send_log ?? []).map((row) => row.id)).toEqual(["l3"]);
+    expect(
+      (state.tables.information_agent_autopilot_exclusions ?? []).map((row) => row.identity_key),
+    ).toEqual([
+      "structure|domain|cabinet.example",
+      "address|autre@cabinet.example",
+      "lawyer|lyon|autre",
+    ]);
     // Les données d'un autre professionnel et la demande au nom approchant restent.
     expect((state.tables.information_agent_cases ?? []).map((row) => row.id)).toEqual([
       OTHER_CASE_ID,
@@ -422,6 +452,7 @@ describe("eraseProfessionalData", () => {
       information_agent_contacts: 0,
       information_agent_unrouted_messages: 0,
       email_send_log: 0,
+      information_agent_autopilot_exclusions: 0,
       "auction_sales.information_agent_verified_facts": 0,
       information_agent_cases: 0,
       information_agent_missions: 0,

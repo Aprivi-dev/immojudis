@@ -248,7 +248,11 @@ describe("supervised information agent", () => {
         missing_information: ["documents"],
         metadata:
           scenario === "notary_sent"
-            ? { question_audience: "notary", contact_identity: { role: "notary" } }
+            ? {
+                question_audience: "notary",
+                recipient_template_revision: "revision",
+                contact_identity: { role: "notary" },
+              }
             : { question_audience: "lawyer" },
       };
       // Adresse de l'annonce, admise par le pilote : l'aperçu ou l'envoi décide seul du pied.

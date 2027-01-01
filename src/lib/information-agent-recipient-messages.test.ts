@@ -14,6 +14,7 @@ import {
   informationAgentStructureKeyHolds,
   type InformationAgentStructureKind,
 } from "@/lib/information-agent/contact-structure";
+import { INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE } from "@/lib/information-agent/draft-checks";
 import { missionRecipient } from "@/lib/information-agent/mission-identity";
 import { classifyApiError } from "@/lib/api-observability";
 import {
@@ -43,7 +44,7 @@ import {
 import {
   assertInformationAgentQuestionsAllowed,
   INFORMATION_AGENT_AUDIENCE_UNKNOWN_MESSAGE,
-  INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE,
+  informationAgentQuestionNotAllowedMessage,
   INFORMATION_AGENT_LISTING_FIELD_QUESTION_KEYS,
   INFORMATION_AGENT_QUESTION_AUDIENCES,
   INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE,
@@ -670,7 +671,8 @@ describe("les messages de refus de l'agent arrivent tels quels à l'administrate
     ["structure opposée", INFORMATION_AGENT_STRUCTURE_OPPOSED_MESSAGE],
     ["structure non identifiable", INFORMATION_AGENT_STRUCTURE_UNKNOWN_MESSAGE],
     ["professionnel opposé", INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE],
-    ["question hors liste", INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE],
+    ["question hors liste", informationAgentQuestionNotAllowedMessage("notary")],
+    ["brouillon antérieur aux modèles propres", INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE],
     ["aucune lacune", INFORMATION_AGENT_NO_GAP_MESSAGE],
     ["aucune lacune de la liste courte", INFORMATION_AGENT_NO_GAP_FOR_LISTING_FIELDS_MESSAGE],
   ])("%s : ni marqueur technique ni longueur excessive", async (_label, message) => {

@@ -12,7 +12,7 @@ import {
   autopilotCodeLabel,
   buildAutopilotView,
 } from "@/lib/information-agent/autopilot-view";
-import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
+import { AUTOPILOT_RECIPIENT_TYPES } from "@/lib/information-agent/autopilot-rules";
 
 /**
  * Libellés des codes du pilote (T31 et P12, 14/11/2026) : aucun code brut dans « Derniers événements ». La table
@@ -206,11 +206,14 @@ describe("derniers événements : des libellés, jamais un code brut", () => {
 
 describe("types de destinataires", () => {
   it("un libellé par type fermé et par condition manquante ; l'ancien code reste lisible", () => {
-    for (const type of INFORMATION_AGENT_QUESTION_AUDIENCES) {
+    for (const type of AUTOPILOT_RECIPIENT_TYPES) {
       expect(autopilotCodeLabel(`recipient_type_closed_${type}`)).toContain(
         AUTOPILOT_RECIPIENT_TYPE_LABELS[type],
       );
     }
+    expect(autopilotCodeLabel("recipient_type_closed_other")).toBe(
+      "contact au rôle non établi : à contacter à la main, après relecture",
+    );
     for (const gap of Object.keys(AUTOPILOT_RECIPIENT_TYPE_GAP_TEXT)) {
       expect(autopilotCodeLabel(gap), gap).toEqual(expect.any(String));
     }
@@ -230,7 +233,7 @@ describe("types de destinataires", () => {
           fingerprint: "c".repeat(16),
           gaps: ["recipient_privacy_version"],
         },
-        { type: "other", fingerprint: null, gaps: ["recipient_template_missing"] },
+        { type: "sale_organizer", fingerprint: null, gaps: ["recipient_template_missing"] },
       ],
       env: {},
       now: new Date("2026-11-16T08:41:00Z"),
@@ -250,7 +253,7 @@ describe("types de destinataires", () => {
       ["Avocats poursuivants", true, false, []],
       ["Notaires", false, true, []],
       ["Services de l’État", true, true, [PRIVACY_GAP]],
-      ["Contacts au rôle non établi", false, false, ["texte propre à ce destinataire à écrire"]],
+      ["Gestionnaires et organisateurs", false, false, ["texte propre à ce destinataire à écrire"]],
     ]);
   });
 

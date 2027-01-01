@@ -40,7 +40,11 @@ vi.mock("@/integrations/supabase/client.server", () => {
   };
 });
 
-import { autopilotBudgetDecision, autopilotPhase } from "@/lib/information-agent/autopilot-rules";
+import {
+  AUTOPILOT_RECIPIENT_TYPES,
+  autopilotBudgetDecision,
+  autopilotPhase,
+} from "@/lib/information-agent/autopilot-rules";
 import {
   evaluateAutopilotSilence,
   lastOnDemandAutopilotRunAt,
@@ -50,8 +54,6 @@ import {
   sanitizeAutopilotEventDetails,
   scheduledWouldSendSince,
 } from "@/lib/information-agent/autopilot-settings";
-
-import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 
 // Adresses fictives : sous-domaine inexistant de `notaires.fr`, `example.test`.
 const NOW = new Date("2026-11-03T09:30:00Z"); // mardi 10 h 30 à Paris
@@ -98,8 +100,13 @@ describe("types de destinataires ouverts", () => {
       ),
       "utf8",
     );
-    const list = INFORMATION_AGENT_QUESTION_AUDIENCES.map((type) => `'${type}'`).join(", ");
+    const quoted = AUTOPILOT_RECIPIENT_TYPES.map((type) => `'${type}'`);
+    const list = quoted.join(", ");
+    const withoutLawyer = quoted.filter((type) => type !== "'lawyer'").join(", ");
     expect(sql).toContain(`autopilot_recipient_types <@ array[${list}]`);
+    expect(sql).toContain(`pg_catalog.unnest(array[${list}])`);
+    expect(sql).toContain(`change.recipient_type not in (${withoutLawyer})`);
+    expect(sql).toContain(`p_recipient_types <@ array[${withoutLawyer}]`);
   });
 });
 

@@ -18809,7 +18809,7 @@ export type Database = {
         }[];
       };
       suspend_information_agent_autopilot_recipient_type: {
-        Args: { p_details?: Json; p_reason: string; p_recipient_type: string };
+        Args: { p_details?: Json; p_reason: string; p_recipient_types: string[] };
         Returns: undefined;
       };
       suspend_sale_pepites: {

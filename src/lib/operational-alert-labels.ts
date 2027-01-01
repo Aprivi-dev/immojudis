@@ -1,4 +1,5 @@
 import { CATALOGUE_QUALITY_LABELS } from "@/lib/catalogue-quality-labels";
+import { AUTOPILOT_RECIPIENT_TYPE_LABELS } from "@/lib/information-agent/autopilot-view";
 import { sourceDisplayName } from "@/lib/source-names";
 
 /**
@@ -70,11 +71,6 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
   "information_agent.cron.blocked": ["Tâches planifiées de l’Agent IA bloquées", "agentPilot"],
   "information_agent.autopilot.auto_stop": [
     "Pilote de l’Agent IA arrêté automatiquement",
-    "agentPilot",
-  ],
-  // Migration 20270105002500 : le détail donne le type retiré et le motif.
-  "information_agent.autopilot.recipient_type_suspended": [
-    "Pilote de l’Agent IA : un type de destinataires retiré après une réponse « mauvais destinataire »",
     "agentPilot",
   ],
   // Procédure : `docs/runbooks/information-agent.md`, section « Si aucun passage n’a lieu » (rappelée dans le
@@ -251,6 +247,18 @@ const FAMILIES: Array<{ prefix: string; describe: (rest: string) => AlertEntry }
     prefix: "information_agent.autopilot.warning.",
     describe: (code) => [
       familyLabel("Pilote de l’Agent IA proche d’un seuil d’arrêt", AUTOPILOT_WARNING_LABELS, code),
+      "agentPilot",
+    ],
+  },
+  // Une alerte par type (migration 20270105002500).
+  {
+    prefix: "information_agent.autopilot.recipient_type_suspended.",
+    describe: (type) => [
+      familyLabel(
+        "Pilote de l’Agent IA : destinataires retirés après une réponse « mauvais destinataire »",
+        AUTOPILOT_RECIPIENT_TYPE_LABELS,
+        type,
+      ),
       "agentPilot",
     ],
   },
