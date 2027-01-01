@@ -222,7 +222,7 @@ describe("recherche planifiée de l'adresse d'un avocat", () => {
   it("adresse d'une structure opposée : jamais enregistrée", async () => {
     addSale("v1");
     mocks.search.mockResolvedValue(found);
-    mocks.allowed.mockRejectedValue(new PublicApiError("Opposition", { status: 409 }));
+    mocks.allowed.mockRejectedValue(new PublicApiError("Opposition", 409));
     expect(await run()).toEqual({ searched: 1, found: 0 });
     expect(mocks.persist).not.toHaveBeenCalled();
     expect(details()).toEqual([{ saleId: "v1", code: "opposed" }]);
