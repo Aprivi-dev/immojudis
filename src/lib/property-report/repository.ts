@@ -30,6 +30,7 @@ import {
 import { readAnswerableSaleIds } from "@/lib/withdrawn-sales.server";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToAnalysis } from "@/lib/dpe-diagnostic-row";
 import { NotFoundError } from "@/lib/api-errors";
+import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
 import {
   comparisonScopes,
@@ -109,6 +110,21 @@ export async function getActiveComparableSales(
 export async function getCadastralParcels(
   sourceUrl: string | null | undefined,
 ): Promise<StructuredCadastralParcel[]> {
+  try {
+    return await readCadastralParcels(sourceUrl);
+  } catch (error) {
+    console.warn("Unable to load cadastral parcels for report", {
+      sourceUrl,
+      message: errorDetailForLog(error),
+    });
+    return [];
+  }
+}
+
+/** Les mêmes parcelles ; une lecture en échec lève une erreur, pour qui ne doit pas la prendre pour « aucune parcelle ». */
+export async function readCadastralParcels(
+  sourceUrl: string | null | undefined,
+): Promise<StructuredCadastralParcel[]> {
   if (!sourceUrl) return [];
 
   const { data, error } = await supabaseAdmin
@@ -119,14 +135,7 @@ export async function getCadastralParcels(
     .order("updated_at", { ascending: false })
     .limit(8);
 
-  if (error) {
-    console.warn("Unable to load cadastral parcels for report", {
-      sourceUrl,
-      message: error.message,
-    });
-    return [];
-  }
-
+  if (error) throw error;
   return (data ?? []).map(cadastreParcelRowToAnalysis);
 }
 

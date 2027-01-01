@@ -3850,6 +3850,114 @@ export type Database = {
         };
         Relationships: [];
       };
+      auction_sale_land_reports: {
+        Row: {
+          attempted_at: string;
+          computed_at: string | null;
+          failure_count: number;
+          input_key: string;
+          last_failure: string | null;
+          next_check_at: string;
+          planning_ok: boolean;
+          report: Json | null;
+          report_version: string;
+          risks_ok: boolean;
+          sale_id: string;
+          sale_read_at: string;
+          summary: Json | null;
+          summary_key: string | null;
+        };
+        Insert: {
+          attempted_at?: string;
+          computed_at?: string | null;
+          failure_count?: number;
+          input_key: string;
+          last_failure?: string | null;
+          next_check_at: string;
+          planning_ok?: boolean;
+          report?: Json | null;
+          report_version: string;
+          risks_ok?: boolean;
+          sale_id: string;
+          sale_read_at?: string;
+          summary?: Json | null;
+          summary_key?: string | null;
+        };
+        Update: {
+          attempted_at?: string;
+          computed_at?: string | null;
+          failure_count?: number;
+          input_key?: string;
+          last_failure?: string | null;
+          next_check_at?: string;
+          planning_ok?: boolean;
+          report?: Json | null;
+          report_version?: string;
+          risks_ok?: boolean;
+          sale_id?: string;
+          sale_read_at?: string;
+          summary?: Json | null;
+          summary_key?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_map_pins";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_sales_app";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_sales_app_preview";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_sales_app_search";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_sales_discovery";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_sales_discovery_search";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "auction_sale_land_reports_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "v_auction_sales_unlocked";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       auction_sale_listing_completeness: {
         Row: {
           evaluated_at: string;

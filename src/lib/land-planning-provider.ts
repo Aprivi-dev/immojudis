@@ -81,8 +81,6 @@ type ProviderOptions = LandProviderOptions & {
   maxParcels?: number;
   maxPages?: number;
   maxResponseBytes?: number;
-  /** Refuse toute redirection (`redirect: "error"`) : appels du contrôle d'inondation. */
-  refuseRedirect?: boolean;
 };
 
 type FetchIssue = {
@@ -242,10 +240,10 @@ function storedPropertyPoint(input: LandLocationInput): LandCoordinates | null {
 async function resolveCommuneInsee(
   input: LandLocationInput,
   options: ProviderOptions,
-): Promise<string | null> {
+): Promise<{ codeInsee: string | null; issue?: FetchIssue }> {
   const city = text(input.city);
   const postalCode = text(input.postalCode)?.replace(/\s+/g, "");
-  if (!city || !postalCode || !/^\d{5}$/.test(postalCode)) return null;
+  if (!city || !postalCode || !/^\d{5}$/.test(postalCode)) return { codeInsee: null };
   const url = queryUrl(GEOCODING_URL, {
     q: city,
     postcode: postalCode,
@@ -253,7 +251,7 @@ async function resolveCommuneInsee(
     limit: 5,
   });
   const response = await fetchJson(url, options);
-  if (!response.ok) return null;
+  if (!response.ok) return { codeInsee: null, issue: response.issue };
   const expected = normaliseComparable(city);
   const candidates = (geocodeCandidates(response.data) ?? []).filter(
     (candidate) =>
@@ -264,7 +262,7 @@ async function resolveCommuneInsee(
   );
   const exact = candidates.filter((candidate) => normaliseComparable(candidate.city) === expected);
   const pool = exact.length ? exact : candidates;
-  return pool.length === 1 ? pool[0]!.codeInsee : null;
+  return { codeInsee: pool.length === 1 ? pool[0]!.codeInsee : null };
 }
 
 async function resolveLocation(
@@ -274,19 +272,27 @@ async function resolveLocation(
 ): Promise<LocationResolution> {
   const located = await geocodeLocation(input, options, now);
   const warnings = [...located.warnings];
-  let codeInsee = located.codeInsee;
+  let { codeInsee, geocodeCheck } = located;
   const referencesNeedCommune = (input.references ?? []).some(
     (reference) => !codeInseeValue(reference.codeInsee),
   );
   if (!codeInsee && referencesNeedCommune) {
-    codeInsee = await resolveCommuneInsee(input, options);
+    const commune = await resolveCommuneInsee(input, options);
+    codeInsee = commune.codeInsee;
+    if (commune.issue) {
+      geocodeCheck = {
+        ...geocodeCheck,
+        status: "unavailable",
+        message: `La commune des références cadastrales n’a pas pu être établie. ${commune.issue.message}`,
+      };
+    }
     if (codeInsee) {
       warnings.push(
         `Commune ${codeInsee} établie par le code postal et la ville pour rechercher les références cadastrales de l’annonce.`,
       );
     }
   }
-  return { ...located, codeInsee, warnings };
+  return { ...located, codeInsee, geocodeCheck, warnings };
 }
 
 async function geocodeLocation(
@@ -500,7 +506,12 @@ async function readResponseBytes(
   return { ok: true, bytes };
 }
 
+/**
+ * Une redirection est une panne, jamais suivie : les coordonnées envoyées ne partent pas vers une autre adresse.
+ * `options.pace` est attendu avant le chronomètre : un appel en file n'use pas son délai.
+ */
 export async function fetchJson(url: string, options: ProviderOptions): Promise<FetchJsonResult> {
+  await options.pace?.();
   const fetcher = options.fetcher ?? fetch;
   const timeoutMs = boundedInteger(options.timeoutMs, DEFAULT_TIMEOUT_MS, 250, MAX_TIMEOUT_MS);
   const maxResponseBytes = boundedInteger(
@@ -534,7 +545,7 @@ export async function fetchJson(url: string, options: ProviderOptions): Promise<
         headers,
         cache: "no-store",
         signal: controller.signal,
-        ...(options.refuseRedirect ? { redirect: "error" as const } : {}),
+        redirect: "error",
       }),
       timeoutPromise,
     ]);
@@ -760,17 +771,21 @@ function buildParcel(
 
 async function resolveParcels(
   input: LandLocationInput,
+  /** Références citées, écartées parce que leur commune contredit l'adresse. */
+  skippedReferences: LandParcelReference[],
   options: ProviderOptions,
 ): Promise<ParcelResolution> {
   const maxParcels = boundedInteger(options.maxParcels, DEFAULT_MAX_PARCELS, 1, 20);
   const allowInputCodeInsee =
     Boolean(text(input.address)) ||
     (input.references ?? []).some((reference) => reference.source !== "stored");
-  const completeReferences = (input.references ?? [])
-    .map((reference) => normaliseReference(reference, input, allowInputCodeInsee))
-    .filter((reference): reference is NonNullable<ReturnType<typeof normaliseReference>> =>
-      Boolean(reference),
-    );
+  const completeReferences: NonNullable<ReturnType<typeof normaliseReference>>[] = [];
+  const incompleteReferences: LandParcelReference[] = [];
+  for (const reference of input.references ?? []) {
+    const complete = normaliseReference(reference, input, allowInputCodeInsee);
+    if (complete) completeReferences.push(complete);
+    else incompleteReferences.push(reference);
+  }
   const references = completeReferences.slice(0, maxParcels);
   const warnings: string[] = [];
   if (completeReferences.length > references.length) {
@@ -778,10 +793,25 @@ async function resolveParcels(
       `Seules les ${maxParcels} premières références cadastrales sont recherchées, sur ${completeReferences.length} citées.`,
     );
   }
-  if ((input.references?.length ?? 0) > completeReferences.length) {
+  if (incompleteReferences.length) {
     warnings.push(
       "Une ou plusieurs références cadastrales sont incomplètes : un code commune explicite est requis lorsque l’adresse n’est pas validée.",
     );
+  }
+
+  // L'annonce cite une parcelle qui n'a pas pu être cherchée : celle du point de l'adresse ne la remplace pas.
+  const unsearched = [...incompleteReferences, ...skippedReferences].some(
+    (reference) => reference.source !== "stored",
+  );
+  if (!references.length && unsearched) {
+    return {
+      parcels: [],
+      status: "not_checked",
+      scope: "parcel",
+      referencesFound: 0,
+      warnings,
+      checkUrl: CADASTRE_URL,
+    };
   }
 
   if (references.length) {
@@ -828,7 +858,10 @@ async function resolveParcels(
     // Sans son préfixe, une référence peut exister dans plusieurs quartiers ou anciennes communes.
     const matched = results.filter(({ parcels }) => parcels.length === 1);
     const unique = dedupeParcels(matched.flatMap(({ parcels }) => parcels));
-    const issue = results.find(({ response }) => response.issue)?.response.issue;
+    const issue = (
+      results.find(({ response }) => response.status === "unavailable") ??
+      results.find(({ response }) => response.issue)
+    )?.response.issue;
     if (results.some(({ response }) => response.status === "unavailable") && !unique.length) {
       return {
         parcels: [],
@@ -945,6 +978,11 @@ async function resolveParcels(
   };
 }
 
+/** La lecture a échoué pour une raison passagère : la refaire peut aboutir. */
+function retriable(issues: (FetchIssue | undefined)[]): Pick<LandSourceCheck, "retriable"> {
+  return issues.some((issue) => issue?.retriable) ? { retriable: true } : {};
+}
+
 function dedupeParcels(parcels: LandParcel[]): LandParcel[] {
   const seen = new Set<string>();
   return parcels.filter((parcel) => {
@@ -1025,6 +1063,7 @@ async function fetchGpuLayers(
       sourceUrl: `${GPU_BASE_URL}/${layer.endpoint}`,
       checkedAt: nowIso(now),
       ...(issue ? { message: issue.message, httpStatus: issue.httpStatus } : {}),
+      ...retriable(responses.map((response) => response.issue)),
       ...(sourceUpdatedAt ? { sourceUpdatedAt } : {}),
       parcelIds: [...new Set(values.flatMap((value) => [...value.parcelIds]))],
     });
@@ -1201,6 +1240,7 @@ async function enrichDocuments(
     scope: "document",
     sourceUrl: `${GPU_DOCUMENT_API_BASE_URL}/document`,
     checkedAt: nowIso(now),
+    ...retriable(metas.map((meta) => meta.detailIssue)),
     ...(unavailable
       ? { message: "Une ou plusieurs fiches document GPU n’ont pas pu être chargées." }
       : {}),
@@ -1312,6 +1352,8 @@ function mapConstraints(
 
 function checkForCoverage(
   documents: DocumentMeta[],
+  /** Les couches « documents » et leurs fiches ont répondu : une liste vide est une vraie absence. */
+  documentsRead: boolean,
   now: () => Date,
 ): { checks: LandSourceCheck[]; warnings: string[]; complete: boolean } {
   const hasProcedure = documents.some((document) => document.procedurePresent);
@@ -1321,11 +1363,12 @@ function checkForCoverage(
     warnings.push("Aucune pièce de procédure GPU n’a été identifiée dans les documents détaillés.");
   if (!hasOap)
     warnings.push("Aucune pièce OAP GPU n’a été identifiée dans les documents détaillés.");
+  const missing: LandSourceStatus = documentsRead ? "empty" : "unavailable";
   const checks: LandSourceCheck[] = [
     {
       key: "gpu.procedure",
       label: "Pièce de procédure GPU",
-      status: hasProcedure ? "available" : documents.length ? "empty" : "unavailable",
+      status: hasProcedure ? "available" : missing,
       scope: "document",
       sourceUrl: `${GPU_DOCUMENT_API_BASE_URL}/document`,
       checkedAt: nowIso(now),
@@ -1336,7 +1379,7 @@ function checkForCoverage(
     {
       key: "gpu.oap",
       label: "Pièces OAP GPU",
-      status: hasOap ? "available" : documents.length ? "empty" : "unavailable",
+      status: hasOap ? "available" : missing,
       scope: "document",
       sourceUrl: `${GPU_DOCUMENT_API_BASE_URL}/document`,
       checkedAt: nowIso(now),
@@ -1368,16 +1411,18 @@ export async function fetchLandPlanning(
     }
     return true;
   });
-  const skippedReferences = references.length !== (input.references?.length ?? 0);
+  const skippedReferences = (input.references ?? []).filter(
+    (reference) => !references.includes(reference),
+  );
   const effectiveInput: LandLocationInput = {
     ...input,
     coordinates: location.coordinates,
     codeInsee: location.codeInsee,
     references,
   };
-  const resolution = await resolveParcels(effectiveInput, options);
+  const resolution = await resolveParcels(effectiveInput, skippedReferences, options);
   const warnings = [...location.warnings, ...resolution.warnings];
-  if (skippedReferences) {
+  if (skippedReferences.length) {
     warnings.push(
       "Une référence cadastrale fournie contredisait la commune géocodée et n’a pas été utilisée comme preuve.",
     );
@@ -1412,6 +1457,7 @@ export async function fetchLandPlanning(
           checkedAt: nowIso(now),
           ...(resolution.issue ? { message: resolution.issue.message } : {}),
           ...(resolution.httpStatus ? { httpStatus: resolution.httpStatus } : {}),
+          ...retriable([resolution.issue]),
           parcelIds: resolution.parcels.map((parcel) => parcel.id),
         },
       ],
@@ -1422,7 +1468,13 @@ export async function fetchLandPlanning(
 
   const gpu = await fetchGpuLayers(resolution.parcels, options, now);
   const documentDetails = await enrichDocuments(gpu.layerFeatures, options, now);
-  const coverage = checkForCoverage(documentDetails.documents, now);
+  const coverage = checkForCoverage(
+    documentDetails.documents,
+    gpu.checks.some(
+      ({ key, status }) => key === "gpu.document" && (status === "available" || status === "empty"),
+    ) && !documentDetails.documents.some((document) => document.detailIssue),
+    now,
+  );
   warnings.push(...documentDetails.warnings, ...coverage.warnings);
   const checks: LandSourceCheck[] = [
     location.geocodeCheck,
@@ -1435,6 +1487,7 @@ export async function fetchLandPlanning(
       checkedAt: nowIso(now),
       ...(resolution.issue ? { message: resolution.issue.message } : {}),
       ...(resolution.httpStatus ? { httpStatus: resolution.httpStatus } : {}),
+      ...retriable([resolution.issue]),
       parcelIds: resolution.parcels.map((parcel) => parcel.id),
     },
     ...gpu.checks,

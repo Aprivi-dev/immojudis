@@ -462,6 +462,22 @@ describe("land rule extraction", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["source saturée", async () => new Response(null, { status: 503 }), true],
+    ["connexion perdue", () => Promise.reject(new TypeError("fetch failed")), true],
+    ["règlement retiré", async () => new Response(null, { status: 404 }), undefined],
+  ])("dit si le téléchargement mérite d'être repris : %s", async (_case, answer, retriable) => {
+    const pace = vi.fn(async () => undefined);
+    const fetcher = vi.fn(answer) as unknown as typeof fetch;
+    const result = await fetchLandRules(
+      planningForRegulation("https://www.geoportail-urbanisme.gouv.fr/start.pdf"),
+      { fetcher, pace },
+    );
+    expect(result.checks[0]?.status).toBe("unavailable");
+    expect(result.checks[0]?.retriable).toBe(retriable);
+    expect(pace).toHaveBeenCalledTimes(1);
+  });
+
   it("stops an official redirect loop after three hops", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));

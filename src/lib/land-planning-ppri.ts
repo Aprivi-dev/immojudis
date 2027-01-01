@@ -47,12 +47,11 @@ export async function fetchPpriPerimeter(
     categorie: "PM1",
     geom: JSON.stringify({ type: "Point", coordinates: [point.longitude, point.latitude] }),
   });
-  if (options.pace) await options.pace();
   const response = await fetchJson(url, {
     fetcher: options.fetcher,
     timeoutMs: options.timeoutMs ?? PM1_TIMEOUT_MS,
     maxResponseBytes: PM1_MAX_RESPONSE_BYTES,
-    refuseRedirect: true,
+    pace: options.pace,
   });
   if (!response.ok) {
     const { issue } = response;

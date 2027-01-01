@@ -1,5 +1,5 @@
 -- Bail nommé des traitements planifiés (migration 20261108110000) : une seule passe à la fois.
---   * table privée à une ligne, RLS activée, service_role seul ;
+--   * table privée à une ligne par tâche, RLS activée, service_role seul ;
 --   * un deuxième bail est refusé tant que le premier court ; il est rendu avec son jeton ; il expire seul ;
 --   * un mauvais jeton ne rend rien ; une durée absurde est refusée ;
 --   * ni anon ni authenticated n'exécutent les fonctions.
@@ -26,8 +26,8 @@ select ok(
 );
 select is(
   (select array_agg(name order by name) from public.cron_lease),
-  array['information-agent-autopilot', 'sale-pepites']::text[],
-  'the lease table holds one row per scheduled job (sale-pepites and the information-agent autopilot)'
+  array['information-agent-autopilot', 'sale-land-reports', 'sale-pepites']::text[],
+  'the lease table holds one row per scheduled job (pepites, land reports and the information-agent autopilot)'
 );
 select ok(
   not has_function_privilege('anon', 'public.claim_cron_lease(text, integer)', 'EXECUTE')

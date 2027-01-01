@@ -26,6 +26,8 @@ export type LandSourceCheck = {
   version?: string;
   sourceUpdatedAt?: string;
   parcelIds?: string[];
+  /** La lecture a manqué pour une raison passagère (délai, service en panne) : la refaire peut aboutir. */
+  retriable?: true;
 };
 
 export type LandParcelReference = {
@@ -52,6 +54,8 @@ export type LandProviderOptions = {
   now?: () => Date;
   timeoutMs?: number;
   token?: string | null;
+  /** Cadence commune à tous les services : attendue avant chaque appel, et avant son chronomètre. */
+  pace?: () => Promise<void>;
 };
 
 export type LandParcel = {
