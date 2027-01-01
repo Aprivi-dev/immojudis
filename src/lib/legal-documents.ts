@@ -791,7 +791,7 @@ export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
 export const PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE = "1er janvier 2027";
 
 /**
- * Politique de confidentialité 2027-01-02.1 : l'agent d'information écrit à tous les professionnels d'une vente.
+ * Politique de confidentialité 2027-01-01.2 : l'agent d'information écrit à tous les professionnels d'une vente.
  *
  * - Section « Professionnels contactés » : envoi automatique au notaire, au service de l'État, au commissaire de justice,
  *   à l'organisateur, à la personne nommée par l'annonce en dernier recours et au greffe (`autopilot-rules.ts`) ;
@@ -806,7 +806,7 @@ export const PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE = "1er janvier 2027";
  * préavis. Le paragraphe « Envoi automatique » affiche cette date. Date de rédaction ; à décaler à la date réelle de
  * mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
  */
-export const PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE = "2 janvier 2027";
+export const PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE = "1er janvier 2027";
 
 /**
  * CGV 2026-12-31.1 : une vente annulée est traitée comme une vente retirée. À publier avec le code de cette règle.
@@ -848,7 +848,7 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2027-01-02.1",
+    version: "2027-01-01.2",
     sha256: "2e3899663e9eaa3c0aa1e4a86fdcd50179946353d3024a0e250a567fddfdcb44",
     effectiveDate: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
     path: "/privacy",
