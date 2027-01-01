@@ -380,8 +380,9 @@ export function informationAgentLegalFooterSections(
     ? informationAgentCourtRegistryPurposeStatement(footer.courtRegistryDailyCap as number)
     : `${INFORMATION_AGENT_PURPOSE_STATEMENT} ${footer.thankYouFooterVersion ? INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT : INFORMATION_AGENT_FREQUENCY_STATEMENT}`;
   // Seule la réponse de l'avocat poursuivant peut être publiée sans relecture (`auto-publication-policy.ts`).
-  const automatic =
-    footer.replyDisplay === "professional"
+  const automatic = court
+    ? INFORMATION_AGENT_AUTOMATIC_SEND_COURT_REGISTRY
+    : footer.replyDisplay === "professional"
       ? INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL
       : INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER;
   const sections: InformationAgentFooterSection[] = [
@@ -461,14 +462,20 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
  * phrase ne dit rien qui invite à joindre des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ».
  * Un autre professionnel est toujours relu : sa variante l'annonce. « Mauvais destinataire » d'un expéditeur
  * authentifié (`reply-intent.ts`, `wrong-recipient.ts`) exclut 24 mois et arrête l'envoi automatique : tout entier
- * pour un avocat, pour ce type de contact sinon. Chaque variante change avec la règle qu'elle annonce.
+ * pour un avocat, pour ce type de contact sinon. L'adresse d'un greffe ne vient pas de l'annonce : sa variante omet la
+ * phrase qui le dit, son origine est donnée sous « Vos données ». Chaque variante change avec la règle qu'elle annonce.
  */
-const AUTOMATIC_SEND_COMMON = [
-  "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
-  "L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
+const AUTOMATIC_SEND_NOTICE =
+  "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.";
+const AUTOMATIC_SEND_TEXT_AND_REPLY = [
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
   "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce.",
+].join(" ");
+const AUTOMATIC_SEND_COMMON = [
+  AUTOMATIC_SEND_NOTICE,
+  "L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
+  AUTOMATIC_SEND_TEXT_AND_REPLY,
 ].join(" ");
 const PIECES_NEVER_PUBLISHED =
   "Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.";
@@ -476,13 +483,14 @@ const PIECES_NEVER_PUBLISHED =
 const AUTOMATIC_SEND_RETENTION =
   "Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
 
-/** Rubrique « Envoi automatique », par destinataire. */
-const INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL = [
-  AUTOMATIC_SEND_COMMON,
+/** Rubrique « Envoi automatique ». Autre qu'un avocat : réponse relue, et seul son type de contact s'arrête. */
+const AUTOMATIC_SEND_REVIEWED = [
   "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.",
   PIECES_NEVER_PUBLISHED,
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
 ].join(" ");
+const INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL = `${AUTOMATIC_SEND_COMMON} ${AUTOMATIC_SEND_REVIEWED}`;
+const INFORMATION_AGENT_AUTOMATIC_SEND_COURT_REGISTRY = `${AUTOMATIC_SEND_NOTICE} ${AUTOMATIC_SEND_TEXT_AND_REPLY} ${AUTOMATIC_SEND_REVIEWED}`;
 
 const INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER = [
   AUTOMATIC_SEND_COMMON,

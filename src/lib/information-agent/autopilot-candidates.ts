@@ -29,14 +29,22 @@ import {
   loadAutopilotRegistryFacts,
 } from "@/lib/information-agent/autopilot-facts";
 import {
+  courtRegistryListingRefusal,
+  courtRegistrySaleRefusal,
+} from "@/lib/information-agent/autopilot-court-registry";
+import { findCourtRegistryFallback } from "@/lib/information-agent/court-registry";
+import {
   autopilotArt14Refusal,
   autopilotEstablishedRecipientType,
   autopilotIdentityComplete,
+  autopilotNamedProfessional,
   autopilotQueueRefusal,
   autopilotRecipientBudgetRefusal,
   autopilotRecipientTypeRefusal,
   evaluateAutopilotCandidate,
   isAutopilotServiceContact,
+  saleDateRefusal,
+  type AutopilotContactType,
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
@@ -83,8 +91,10 @@ import { listingContactOppositionKeys } from "@/lib/information-agent/listing-co
  * attente, première collecte de l'adresse et, pour les adresses hors délai, envois précédents (article 14). Seules
  * les ventes qui passent ce tri comptent parmi les `maxExamined` examens du passage : vérification candidat par
  * candidat, `evaluateAutopilotCandidate` (règles pures) sur des faits lus ici, qui reste la garde finale. Jamais de
- * recherche réseau d'adresse, jamais de greffe : seulement un professionnel d'un type ouvert dont l'adresse figure
- * dans l'annonce de la vente.
+ * recherche réseau d'adresse : seulement un professionnel d'un type ouvert dont l'adresse figure dans l'annonce.
+ *
+ * Greffes (classe C) : lus en dernier, pour les places restantes et si leur type est ouvert ; une seule vente par
+ * tribunal, sans aucun professionnel connu (`courtRegistrySaleRefusal`).
  *
  * Deux refus de la sélection évitent qu'un brouillon devenu caduc soit refusé à l'aperçu, ce qui compterait comme
  * un rejet de politique (deux en 7 jours arrêtent le pilote) : une vente qui a déjà un brouillon simulé en attente
@@ -94,11 +104,13 @@ export type AutopilotCandidate = {
   saleId: string;
   tribunalCode: string | null;
   /** Type du destinataire : le brouillon doit être adressé au même. */
-  recipientType: InformationAgentQuestionAudience;
+  recipientType: AutopilotContactType;
   email: string;
   domain: string;
   /** Code d'office publié par l'annonce (notaire) : unité de plafond sur un domaine partagé. */
   officeCode?: string | null;
+  /** Tribunal du greffe destinataire : son unité de plafond. */
+  courtRegistryCode?: string;
   identityKeys: string[];
 };
 
@@ -124,11 +136,11 @@ const CONTACT_SALES_CHUNK = 50;
  */
 const MAX_QUEUE_SCAN = 1000;
 
-async function readQueue(offset: number): Promise<string[]> {
+async function readQueue(contactClass: "A" | "C", offset = 0): Promise<string[]> {
   const { data, error } = await supabaseAdmin.rpc("admin_information_agent_queue", {
     p_limit: QUEUE_READ_SIZE,
     p_offset: offset,
-    p_class: "A",
+    p_class: contactClass,
   });
   if (error) throw error;
   return ((data as { items?: Array<{ id: string }> } | null)?.items ?? []).map((item) => item.id);
@@ -139,7 +151,7 @@ type ListingSelection = {
   selected: InformationAgentContactCandidate;
   questionAudience: InformationAgentQuestionAudience;
   saleAudience: ReturnType<typeof informationAgentSaleAudience>;
-  recipientType: InformationAgentQuestionAudience | null;
+  recipientType: AutopilotContactType | null;
 };
 
 /** Contact que le résolveur choisit seul dans l'annonce (adresses mal formées écartées si le contrôle est actif). */
@@ -336,8 +348,9 @@ async function loadHumanDraftSaleIds(saleIds: readonly string[]): Promise<Set<st
 }
 
 /**
- * Clés d'opposition du contact retenu (`listingContactOppositionKeys`), clés de la personne seule, et règle « identité
- * complète » (`autopilotIdentityComplete`). Même calcul pour le tri de la file et pour l'examen.
+ * Clés d'opposition du contact retenu (`listingContactOppositionKeys`), clés de la personne seule, et règles « identité
+ * complète » (`autopilotIdentityComplete`) et « professionnel nommé » (`autopilotNamedProfessional`). Même calcul pour le tri
+ * de la file et pour l'examen.
  */
 function contactIdentity(
   sale: AdminInformationAgentSale,
@@ -352,6 +365,11 @@ function contactIdentity(
       recipientType,
       identityKeys,
       serviceContact: isAutopilotServiceContact(selected),
+    }),
+    namedProfessional: autopilotNamedProfessional({
+      recipientType,
+      identityKeys,
+      namedInContactField: selected.namedInContactField ?? false,
     }),
   };
 }
@@ -396,11 +414,14 @@ async function queuePageRefusals(
         continue;
       }
       const { selected } = selection;
-      const { identityKeys, identityComplete } = contactIdentity(sale, selection);
+      const { identityKeys, identityComplete, namedProfessional } = contactIdentity(
+        sale,
+        selection,
+      );
       const facts = {
-        recipientType: selection.recipientType,
         identityComplete,
         consumerDomain: isConsumerMailAddress(selected.email),
+        namedProfessional,
         licitorDecoded: isLicitorRegistryAddress(sale, selected.email),
         saleDate: sale.sale_date ?? null,
       };
@@ -497,13 +518,137 @@ export async function findAutopilotCandidates({
   };
 
   for (let offset = 0; offset < MAX_QUEUE_SCAN && !done(); offset += QUEUE_READ_SIZE) {
-    const queued = await readQueue(offset);
+    const queued = await readQueue("A", offset);
     for (let start = 0; start < queued.length && !done(); start += SALE_BATCH) {
       await sortPage(queued.slice(start, start + SALE_BATCH));
     }
     if (queued.length < QUEUE_READ_SIZE) break;
   }
+
+  const courtRegistryOpen =
+    !autopilotRecipientTypeRefusal("court_registry", settings) &&
+    !autopilotRecipientTypeGaps("court_registry", env).length;
+  if (done() || !courtRegistryOpen) return result;
+  const courts = new Set<string>();
+  const refusals = await courtRegistryQueueRefusals(await readQueue("C"), settings, stats, now);
+  for (const [saleId, { refusal, court }] of refusals) {
+    if (done()) break;
+    // Une seule demande par tribunal : la seconde serait refusée par le plafond de la semaine.
+    const code = refusal ?? (courts.has(court) ? "court_registry_week_cap" : null);
+    if (code) {
+      skip(code);
+      continue;
+    }
+    result.examined += 1;
+    const examined = await examineCourtRegistrySale(saleId, settings, now, checkAddresses);
+    if ("skip" in examined) skip(examined.skip);
+    else {
+      courts.add(court);
+      result.candidates.push(examined);
+    }
+  }
   return result;
+}
+
+/** Tri préalable des ventes dont le greffe est le seul contact, sur les lectures légères de la page. */
+async function courtRegistryQueueRefusals(
+  queued: readonly string[],
+  settings: AutopilotSettings,
+  stats: AutopilotStats,
+  now: Date,
+): Promise<Map<string, { refusal: string | null; court: string }>> {
+  const refusals = new Map<string, { refusal: string | null; court: string }>();
+  const simulated =
+    settings.mode === "live" ? new Set<string>() : await salesWithPendingSimulatedDraft(queued);
+  for (let start = 0; start < queued.length; start += CONTACT_SALES_CHUNK) {
+    const chunk = queued.slice(start, start + CONTACT_SALES_CHUNK);
+    const { sales } = await loadInformationAgentContactSales({
+      auth: { isAdmin: true },
+      saleIds: chunk,
+    });
+    for (const saleId of chunk) {
+      const sale = sales.get(saleId);
+      const court = sale ? tribunalCodeOf(sale) : null;
+      if (!sale || !court) {
+        refusals.set(saleId, { refusal: "court_registry_sale", court: "" });
+        continue;
+      }
+      const refusal =
+        courtRegistryListingRefusal(sale) ??
+        saleDateRefusal(sale.sale_date ?? null, now) ??
+        (simulated.has(saleId) ? "simulated_draft_pending" : null) ??
+        autopilotRecipientBudgetRefusal(stats, {
+          recipientType: "court_registry",
+          domain: null,
+          structure: informationAgentCapStructure({ email: "", courtRegistryCode: court }),
+          court,
+        });
+      refusals.set(saleId, { refusal, court });
+    }
+  }
+  return refusals;
+}
+
+/** Examen complet d'une demande au greffe : mêmes règles que les autres destinataires, sur l'adresse du référentiel. */
+async function examineCourtRegistrySale(
+  saleId: string,
+  settings: AutopilotSettings,
+  now: Date,
+  checkAddresses: boolean,
+): Promise<AutopilotCandidate | { skip: string }> {
+  const sale = await loadAdminInformationAgentSale({ auth: { isAdmin: true }, saleId });
+  const saleRefusal = await courtRegistrySaleRefusal(sale);
+  if (saleRefusal) return { skip: saleRefusal };
+  // Oppositions et rebonds définitifs sont écartés par cette lecture.
+  const fallback = await findCourtRegistryFallback(sale);
+  if (!fallback) return { skip: "court_registry_no_address" };
+  const { email, source } = fallback.candidate;
+  const [history, excluded, humanDraft, gaps] = await Promise.all([
+    loadAutopilotHistoryFacts(email, [], now),
+    loadExcludedIdentityKeys([recipientAddressExclusionKey(email)]),
+    humanDraftExists(saleId),
+    saleInformationGaps(sale),
+  ]);
+  const mailDomain = checkAddresses ? await checkMailDomain(mailDomainOf(email)) : "ok";
+  const verdict = evaluateAutopilotCandidate(
+    {
+      sourceKind: source?.kind ?? null,
+      recipientType: "court_registry",
+      selectedUnambiguously: true,
+      identityComplete: true,
+      addressHygieneIssue: checkAddresses ? informationAgentAddressHygieneIssue(email) : null,
+      consumerDomain: isConsumerMailAddress(email),
+      namedProfessional: false,
+      licitorDecoded: false,
+      addressObservedAt: source?.observedAt ?? null,
+      mailDomain,
+      saleDate: sale.sale_date ?? null,
+      hasUnpublishedGap: selectDefaultInformationAgentQuestionKeys(gaps).length > 0,
+      humanDraftExists: humanDraft,
+      identityExcluded: excluded.size > 0,
+      contactFirstRecordedAt: null,
+      ...history,
+    },
+    settings,
+    now,
+  );
+  if (!verdict.ok) return { skip: verdict.code };
+  return {
+    saleId,
+    tribunalCode: tribunalCodeOf(sale),
+    recipientType: "court_registry",
+    email,
+    domain: mailDomainOf(email),
+    courtRegistryCode: fallback.court.code,
+    identityKeys: [],
+  };
+}
+
+/** Informations que la fiche n'a pas : mêmes lectures que le brouillon. */
+async function saleInformationGaps(sale: AdminInformationAgentSale) {
+  const { claims } = await readSaleFactClaims(sale.id);
+  const facts = getFactReliabilitiesFromClaims(sale, claims);
+  return detectInformationGaps(sale, facts, buildInformationAgentInventory(sale, facts));
 }
 
 /** Examen complet d'une vente retenue par le tri préalable : lectures en base, puis `evaluateAutopilotCandidate`. */
@@ -519,7 +664,10 @@ async function examineAutopilotSale(
   const { selected, recipientType } = selection;
   const email = normalizedEmail(selected.email);
   if (!email) return { skip: "address_invalid" };
-  const { oppositionKeys, identityKeys, identityComplete } = contactIdentity(sale, selection);
+  const { oppositionKeys, identityKeys, identityComplete, namedProfessional } = contactIdentity(
+    sale,
+    selection,
+  );
   // Opposition (adresse et identité) vérifiée dès la sélection.
   const oppositionRefusal = await oppositionCheckRefusal(saleId, () =>
     assertInformationAgentContactAllowed({
@@ -534,20 +682,17 @@ async function examineAutopilotSale(
   // date de relevé (`observed_at`) vienne du contact, jamais de la vente. La première collecte (art. 14) est la plus
   // ancienne date connue, ventes comprises : cet enregistrement ne la rajeunit pas.
   await persistInformationAgentContactObservations({ saleId, candidates: [selected] });
-  const [registry, history, excluded, humanDraft, claimRead] = await Promise.all([
+  const [registry, history, excluded, humanDraft, saleGaps] = await Promise.all([
     loadAutopilotRegistryFacts(email, saleId),
     loadAutopilotHistoryFacts(email, identityKeys, now),
     loadExcludedIdentityKeys([...identityKeys, recipientAddressExclusionKey(email)]),
     humanDraftExists(saleId),
-    readSaleFactClaims(saleId),
+    saleInformationGaps(sale),
   ]);
-  const facts = getFactReliabilitiesFromClaims(sale, claimRead.claims);
   // Questions que ce destinataire peut recevoir : mêmes règles que le brouillon.
-  const gaps = detectInformationGaps(
-    sale,
-    facts,
-    buildInformationAgentInventory(sale, facts),
-  ).filter((gap) => isInformationAgentQuestionAllowed(selection.questionAudience, gap.key));
+  const gaps = saleGaps.filter((gap) =>
+    isInformationAgentQuestionAllowed(selection.questionAudience, gap.key),
+  );
   const hygiene = checkAddresses ? informationAgentAddressHygieneIssue(email) : null;
   const mailDomain = checkAddresses ? await checkMailDomain(mailDomainOf(email)) : "ok";
   const verdict = evaluateAutopilotCandidate(
@@ -559,6 +704,7 @@ async function examineAutopilotSale(
       identityComplete,
       addressHygieneIssue: hygiene,
       consumerDomain: isConsumerMailAddress(email),
+      namedProfessional,
       licitorDecoded: registry.licitorDecoded,
       // Date de relevé du contact au registre : jamais un repli sur la date de la vente.
       addressObservedAt: registry.observedAt,

@@ -84,15 +84,20 @@ export type InformationAgentMissionRecipient = {
   roleAudience: InformationAgentQuestionAudience | null;
   /** L'annonce désigne cette adresse comme celle d'une structure (`isAutopilotServiceContact`) ; lu par le pilote. */
   serviceContact: boolean;
+  /** La rubrique de contact nomme ce professionnel (`namedInContactField`) ; lu par le pilote. */
+  namedInContactField: boolean;
 };
 
 /** Ce que l'instantané du brouillon dit de cette adresse ; faux si l'annonce ne l'a pas proposée. */
-function isListedServiceContact(candidates: Json | undefined, email: string): boolean {
+function listedContact(
+  candidates: Json | undefined,
+  email: string,
+): Pick<InformationAgentMissionRecipient, "serviceContact" | "namedInContactField"> {
   const entry = (Array.isArray(candidates) ? candidates : [])
     .map(asRecord)
     .find((candidate) => metadataText(candidate.email)?.toLowerCase() === email);
-  if (!entry) return false;
-  return isAutopilotServiceContact({
+  if (!entry) return { serviceContact: false, namedInContactField: false };
+  const serviceContact = isAutopilotServiceContact({
     email,
     structureKind: metadataText(entry.structure_kind),
     officeCode: metadataText(entry.office_code),
@@ -102,6 +107,7 @@ function isListedServiceContact(candidates: Json | undefined, email: string): bo
       return { kind: metadataText(kind) ?? "", field: metadataText(field) ?? "" };
     }),
   });
+  return { serviceContact, namedInContactField: entry.named_in_contact_field === true };
 }
 
 export function missionRecipient(
@@ -162,7 +168,7 @@ export function missionRecipient(
     questionAudience: metadata.question_audience,
     saleAudience: metadata.sale_audience,
     roleAudience: informationAgentRoleAudience({ role, structureKind: storedStructure }),
-    serviceContact: isListedServiceContact(discovery.candidates, email),
+    ...listedContact(discovery.candidates, email),
   };
 }
 

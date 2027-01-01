@@ -341,6 +341,23 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
     });
   });
 
+  it("greffe : reconnu à l'origine de son adresse, seul son type est retiré", async () => {
+    db.missions = [
+      {
+        ...serviceMission,
+        metadata: {
+          trigger: "autopilot",
+          question_audience: "other",
+          address_origin: "court_registry_fallback",
+        },
+      },
+    ];
+    const result = await applyWrongRecipient({ caseId: "case-greffe", source: "reply" });
+    expect(result.stopped).toBe(false);
+    expect(db.rpcs[1].args).toMatchObject({ p_recipient_types: ["court_registry"] });
+    expect(names()).not.toContain(STOP);
+  });
+
   it("expéditeur non vérifié : l'adresse sollicitée est exclue, puis le type retiré ; un rejeu n'ajoute rien", async () => {
     db.missions = [{ ...serviceMission, recipient_identity_keys: ["manager|lyon|exemple anne"] }];
     expect(await stopAutopilotForUnverifiedWrongRecipient("case-6")).toBe(true);

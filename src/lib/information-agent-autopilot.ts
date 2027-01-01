@@ -39,11 +39,11 @@ import {
   autopilotRunGate,
   evaluateAutopilotSafety,
   isRecipientTypeClosedRefusal,
+  type AutopilotContactType,
   type AutopilotSettings,
   type AutopilotStats,
 } from "@/lib/information-agent/autopilot-rules";
 import { informationAgentCapStructure } from "@/lib/information-agent/contact-structure";
-import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 import {
   informationAgentAudienceTemplateFingerprint,
   informationAgentTemplateFingerprint,
@@ -455,7 +455,7 @@ async function reusedDraftIsStale(
 
 /** Modèle que reçoit ce type de destinataire : sa révision, la clé où le brouillon l'enregistre, et un refus éventuel. */
 async function recipientTemplateState(
-  recipientType: InformationAgentQuestionAudience,
+  recipientType: AutopilotContactType,
   settings: AutopilotSettings,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<{ refusal: string | null; revisionKey: string; revision: number | string | null }> {
@@ -512,6 +512,7 @@ export async function prepareAutopilotDraft(
       autopilotRecipientType({
         recipientKind: row.recipient_kind,
         questionAudience: asObject(row.metadata).question_audience,
+        recipientOrigin: asObject(row.metadata).address_origin,
       }) === recipientType &&
       asObject(row.metadata)[template.revisionKey] === template.revision &&
       !hasOutdatedQuestions(row),
@@ -536,12 +537,12 @@ export async function prepareAutopilotDraft(
     auth: actingAuth(adminId),
     input: { saleId: candidate.saleId },
     trigger: issueAutopilotTrigger(runId),
+    autopilotCourtRegistry: recipientType === "court_registry",
   });
   const mission = created.mission;
   if (
     mission.recipientEmail.toLowerCase() !== candidate.email ||
-    autopilotRecipientType(mission) !== recipientType ||
-    mission.recipientOrigin
+    autopilotRecipientType(mission) !== recipientType
   ) {
     await cancelAutopilotDraft(adminId, mission.id);
     return { skip: "draft_recipient_mismatch" };
@@ -896,8 +897,8 @@ export async function runAutopilotPass(
       );
     };
 
-    // 5. Candidats : professionnel de l'annonce d'un type ouvert, classe A uniquement. En simulation, les brouillons
-    //    simulés en attente sont d'abord relus (ceux que la vente a rendus caducs sont annulés, `draft_stale`), puis plafonnés :
+    // 5. Candidats : professionnel de l'annonce (classe A), puis greffe (classe C), d'un type ouvert.
+    //    En simulation, les brouillons simulés en attente sont d'abord relus (ceux que la vente a rendus caducs sont annulés, `draft_stale`), puis plafonnés :
     //    plafond encore atteint, les plus anciens sont annulés pour rendre une place (`draft_rotated`) si aucun
     //    passage planifié n'a fait d'envoi simulé aujourd'hui ; sinon, aucune recherche (`simulated_backlog`), voir
     //    `pendingAfterRotation`. Un passage à la demande n'envoie jamais,
@@ -953,10 +954,7 @@ export async function runAutopilotPass(
         caps,
         recipientType: candidate.recipientType,
         domain: candidate.domain,
-        structure: informationAgentCapStructure({
-          email: candidate.email,
-          officeCode: candidate.officeCode,
-        }),
+        structure: informationAgentCapStructure(candidate),
         court: candidate.tribunalCode,
         now: deps.now(),
         random: deps.random(),

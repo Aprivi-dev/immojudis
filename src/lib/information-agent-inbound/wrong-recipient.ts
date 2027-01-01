@@ -75,12 +75,14 @@ async function haltAutopilot(
   if ((recorded.data ?? []).length > 0) return NO_HALT;
   const types = [
     ...new Set(
-      missions.filter(isAutopilotMission).map((mission) =>
-        autopilotRecipientType({
+      missions.filter(isAutopilotMission).map((mission) => {
+        const metadata = mission.metadata as Record<string, unknown>;
+        return autopilotRecipientType({
           recipientKind: mission.recipient_kind,
-          questionAudience: (mission.metadata as { question_audience?: unknown }).question_audience,
-        }),
-      ),
+          questionAudience: metadata.question_audience,
+          recipientOrigin: metadata.address_origin,
+        });
+      }),
     ),
   ];
   const suspendable = types.filter(isSuspendableType);

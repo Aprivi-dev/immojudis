@@ -12,6 +12,7 @@ import {
   autopilotQueueRefusal,
   autopilotRunGate,
   autopilotIdentityComplete,
+  autopilotNamedProfessional,
   autopilotEstablishedRecipientType,
   autopilotRecipientType,
   autopilotRecipientTypeRefusal,
@@ -581,6 +582,41 @@ describe("type du destinataire", () => {
     );
   });
 
+  it("greffe : reconnu à l'origine de son adresse, jamais à son audience", () => {
+    const recipient = { recipientKind: "source_contact", questionAudience: "other" };
+    const recipientOrigin = "court_registry_fallback";
+    expect(autopilotRecipientType(recipient)).toBe("other");
+    expect(autopilotRecipientType({ ...recipient, recipientOrigin })).toBe("court_registry");
+    expect(autopilotEstablishedRecipientType({ ...recipient, recipientOrigin })).toBe(
+      "court_registry",
+    );
+  });
+
+  it.each([
+    ["avocat nommé", {}, true],
+    ["notaire nommé", { recipientType: "notary" }, true],
+    ["commissaire de justice nommé", { recipientType: "judicial_officer" }, true],
+    ["organisateur", { recipientType: "sale_organizer" }, false],
+    ["service de l'État", { recipientType: "state_service" }, false],
+    ["rôle non établi", { recipientType: "other" }, false],
+    ["nom hors de la rubrique de contact", { namedInContactField: false }, false],
+    ["sans personne reconnue", { identityKeys: [] }, false],
+    [
+      "SIREN ou structure seuls",
+      { identityKeys: ["siren|123456789", "structure|office|1"] },
+      false,
+    ],
+  ] as const)("messagerie grand public, professionnel nommé : %s", (_label, facts, expected) => {
+    expect(
+      autopilotNamedProfessional({
+        recipientType: "lawyer",
+        identityKeys: ["lawyer|bordeaux|dupont jean"],
+        namedInContactField: true,
+        ...facts,
+      }),
+    ).toBe(expected);
+  });
+
   const closedField = [{ kind: "source_block", field: "source_property_features.contact.email" }];
   it("boîte ou structure d'un champ fermé de la source, jamais d'un texte libre", () => {
     const email = "contact@example.test";
@@ -647,6 +683,7 @@ describe("candidat du pilote", () => {
     identityComplete: true,
     addressHygieneIssue: null,
     consumerDomain: false,
+    namedProfessional: false,
     licitorDecoded: false,
     addressObservedAt: "2026-10-20T10:00:00Z",
     mailDomain: "ok",
@@ -755,19 +792,58 @@ describe("candidat du pilote", () => {
   });
 
   it.each(["notary", "judicial_officer"] as const)(
-    "adresse Licitor décodée, réglage activé, type ouvert (%s) : refusée, à la file comme à la vérification complète",
+    "adresse Licitor décodée, type ouvert (%s) : le réglage seul décide, à la file comme à la vérification complète",
     (recipientType) => {
-      const opened = {
-        allowLicitorDecoded: true,
-        recipientTypes: ["lawyer", recipientType] as const,
-      };
       const decoded = { ...ok, recipientType, licitorDecoded: true };
-      expect(verdict(decoded, opened)).toEqual({ ok: false, code: "licitor_decoded_refused" });
-      expect(autopilotQueueRefusal(decoded, settings(opened), NOW)).toBe("licitor_decoded_refused");
-      // La même adresse, lue en clair dans l'annonce, est admise.
-      expect(verdict({ ...decoded, licitorDecoded: false }, opened)).toEqual({ ok: true });
+      for (const allowLicitorDecoded of [true, false]) {
+        const opened = { allowLicitorDecoded, recipientTypes: ["lawyer", recipientType] as const };
+        const code = allowLicitorDecoded ? null : "licitor_decoded_refused";
+        expect(verdict(decoded, opened)).toEqual(code ? { ok: false, code } : { ok: true });
+        expect(autopilotQueueRefusal(decoded, settings(opened), NOW)).toBe(code);
+      }
     },
   );
+
+  it("messagerie grand public : admise pour un professionnel nommé, à la file comme à la vérification complète", () => {
+    const named = { ...ok, consumerDomain: true, namedProfessional: true };
+    expect(verdict(named)).toEqual({ ok: true });
+    expect(autopilotQueueRefusal(named, settings(), NOW)).toBeNull();
+    expect(autopilotQueueRefusal({ ...named, namedProfessional: false }, settings(), NOW)).toBe(
+      "consumer_domain",
+    );
+  });
+
+  describe("greffe du référentiel", () => {
+    const court = {
+      sourceKind: "court_registry_fallback",
+      recipientType: "court_registry",
+      contactFirstRecordedAt: null,
+    } as const;
+    const open = { recipientTypes: ["lawyer", "court_registry"] } as const;
+
+    it("type fermé par défaut ; ouvert, l'article 14 ne vise pas son adresse de service", () => {
+      expect(verdict(court)).toEqual({ ok: false, code: "recipient_type_closed_court_registry" });
+      expect(verdict(court, open)).toEqual({ ok: true });
+    });
+
+    it.each([
+      [
+        "adresse qui n'est pas du référentiel",
+        { sourceKind: "sale_listing" },
+        "court_registry_refused",
+      ],
+      [
+        "adresse relevée il y a plus de 6 mois",
+        { addressObservedAt: "2026-04-01T10:00:00Z" },
+        "address_stale",
+      ],
+      ["vente trop proche", { saleDate: "2026-11-10T10:00:00Z" }, "sale_too_soon"],
+      ["adresse exclue", { identityExcluded: true }, "identity_excluded"],
+      ["réponse récente", { lastReplyAt: "2026-10-30T10:00:00Z" }, "reply_pause"],
+    ] as const)("mêmes règles que les autres : %s", (_label, facts, code) => {
+      expect(verdict({ ...court, ...facts }, open)).toEqual({ ok: false, code });
+    });
+  });
 
   it("une panne DNS (inconnu) ne bloque pas", () => {
     expect(verdict({ mailDomain: "unknown" })).toEqual({ ok: true });

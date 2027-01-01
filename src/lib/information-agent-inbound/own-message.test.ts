@@ -72,6 +72,7 @@ describe("notre message cité est retiré", () => {
         automatedSearchSource: "firm_website",
       },
       { ...FOOTER, automaticSend: false, replyDisplay: "court_registry", courtRegistryDailyCap: 5 },
+      { ...FOOTER, automaticSend: true, replyDisplay: "court_registry", courtRegistryDailyCap: 3 },
     ];
     for (const legalFooter of variants) {
       const { text } = buildInformationRequestParts({

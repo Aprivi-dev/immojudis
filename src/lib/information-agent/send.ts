@@ -44,6 +44,7 @@ import {
   recordInformationAgentAdminAddressEntry,
 } from "@/lib/information-agent/contacts";
 import { assertCourtRegistryFallbackLimits } from "@/lib/information-agent/court-registry";
+import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
 import {
   assertCourtRegistryFallbackOriginIntact,
   courtRegistryMessageMetadata,
@@ -169,8 +170,9 @@ export async function approveAndSendMission({
       questionAudience: recipient.questionAudience,
       roleAudience: recipient.roleAudience,
       serviceContact: recipient.serviceContact,
+      namedInContactField: recipient.namedInContactField,
+      recipientOrigin: courtFallback ? INFORMATION_AGENT_COURT_REGISTRY_FALLBACK : null,
       addressOriginKind: addressOrigin.kind,
-      courtFallback: Boolean(courtFallback),
     });
   if (trigger) await autopilotGuard();
   // Hygiène, domaine qui reçoit du courrier, rebonds passagers récents (address-deliverability.ts).
@@ -540,11 +542,15 @@ const MISSION_NOT_APPROVABLE_MESSAGE =
 const APPROVAL_CAP_REACHED = "53400";
 const MISSION_NOT_APPROVABLE = "55000";
 /**
- * Filet SQL du pilote (garde des missions, migration 20261110230000) : une mission `trigger = autopilot` ne passe
- * pas en « sending » hors du mode réel. Même code que le refus d'un contact opposé (23514) : le texte départage.
+ * Garde SQL des missions (migration 20270105002800) : une mission `trigger = autopilot` ne passe pas en « sending » hors
+ * du mode réel, ni une demande au greffe au-delà de ses plafonds. Même code que le refus d'un contact opposé (23514) :
+ * le texte départage.
  */
 const MISSION_GUARD_REFUSED = "23514";
 const AUTOPILOT_NOT_LIVE_SQL_MESSAGE = "Autopilot send refused";
+const COURT_REGISTRY_CAP_SQL_MESSAGE = "Court registry send refused";
+const COURT_REGISTRY_WEEK_CAP_MESSAGE =
+  "L’envoi automatique a déjà écrit à ce tribunal depuis moins de 7 jours : attendez la fin de ce délai.";
 
 /**
  * L'email est parti (accepté par Resend) mais son enregistrement est incomplet : la mission reste
@@ -616,6 +622,14 @@ async function approveInformationAgentMissionForAdmin(
     error.message?.startsWith(AUTOPILOT_NOT_LIVE_SQL_MESSAGE)
   ) {
     throw new AutopilotSendRefusedError("not_live", { cause: error });
+  }
+  if (
+    error?.code === MISSION_GUARD_REFUSED &&
+    error.message?.startsWith(COURT_REGISTRY_CAP_SQL_MESSAGE)
+  ) {
+    throw asObject(mission.metadata).trigger === "autopilot"
+      ? new AutopilotSendRefusedError("court_registry_week_cap", { cause: error })
+      : new PublicApiError(COURT_REGISTRY_WEEK_CAP_MESSAGE, 409, { cause: error });
   }
   if (error) throw new Error("Admin mission approval failed", { cause: error });
   const approval = data?.[0];

@@ -311,7 +311,9 @@ export function informationAgentStructureKeyHolds(key: string, email: string): b
  *
  * - hors domaine partagé : la structure est le domaine (`sharedDomain` nul), plafond par domaine inchangé ;
  * - domaine partagé : la structure est l'office (code) ou, sans code, la boîte elle-même ; le domaine
- *   partagé a en plus son propre plafond bas.
+ *   partagé a en plus son propre plafond bas ;
+ * - messagerie grand public : la boîte elle-même, gmail.com n'est la structure de personne ;
+ * - greffe du référentiel : le tribunal, quelle que soit son adresse.
  *
  * `key` peut contenir une adresse (boîte sans code d'office) : elle sert au comptage en mémoire et n'est ni
  * journalisée ni enregistrée.
@@ -321,13 +323,17 @@ export type InformationAgentCapStructure = { key: string; sharedDomain: string |
 export function informationAgentCapStructure({
   email,
   officeCode,
+  courtRegistryCode,
 }: {
   email: string;
   officeCode?: string | null;
+  courtRegistryCode?: string | null;
 }): InformationAgentCapStructure {
+  if (courtRegistryCode) return { key: `court|${courtRegistryCode}`, sharedDomain: null };
   const normalized = email.trim().toLowerCase();
   const domain = mailDomainOf(normalized);
   const sharedDomain = sharedMailDomainOf(domain);
+  if (isConsumerMailAddress(normalized)) return { key: `mailbox|${normalized}`, sharedDomain };
   if (!sharedDomain) return { key: `domain|${domain}`, sharedDomain: null };
   const office = normalizedOfficeCode(officeCode);
   return { key: office ? `office|${office}` : `mailbox|${normalized}`, sharedDomain };

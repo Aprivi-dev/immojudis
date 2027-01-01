@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   excluded: vi.fn(),
   registry: vi.fn(),
   history: vi.fn(),
+  saleRefusal: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -19,6 +20,13 @@ vi.mock("@/lib/information-agent/autopilot-facts", () => ({
   loadAutopilotHistoryFacts: mocks.history,
 }));
 
+vi.mock("@/lib/admin-information-agent-sale", () => ({
+  loadAdminInformationAgentSale: async ({ saleId }: { saleId: string }) => ({ id: saleId }),
+}));
+vi.mock("@/lib/information-agent/autopilot-court-registry", () => ({
+  courtRegistrySaleRefusal: mocks.saleRefusal,
+}));
+
 import {
   assertAutopilotSendAllowed,
   AutopilotSendRefusedError,
@@ -31,9 +39,17 @@ const base = {
   identityKeys: ["lawyer|bordeaux|dupont jean"],
   recipientKind: "source_lawyer",
   addressOriginKind: "sale_listing" as string | null,
-  courtFallback: false,
   now: NOW,
 };
+
+const COURT = {
+  recipientKind: "source_contact",
+  recipientOrigin: "court_registry_fallback",
+  addressOriginKind: "court_registry_fallback",
+  questionAudience: "other",
+  email: "greffe@example.test",
+  identityKeys: [],
+} as const;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -78,7 +94,24 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       {},
       "not_live",
     ],
-    ["greffe de secours", () => undefined, { courtFallback: true }, "court_registry_refused"],
+    [
+      "greffe, type fermé",
+      () =>
+        mocks.registry.mockResolvedValue({
+          firstRecordedAt: null,
+          observedAt: "2026-11-01T10:00:00Z",
+          originKinds: ["court_registry_fallback"],
+          licitorDecoded: false,
+        }),
+      COURT,
+      "recipient_type_closed_court_registry",
+    ],
+    [
+      "greffe dont l'adresse n'a pas l'origine du référentiel",
+      () => undefined,
+      { ...COURT, addressOriginKind: "sale_listing" },
+      "court_registry_refused",
+    ],
     [
       "origine résolue autre que l'annonce",
       () => undefined,
@@ -235,7 +268,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
     await expect(check).rejects.toMatchObject({ refusal: code, status: 409 });
   });
 
-  it("adresse Licitor décodée, réglage activé : l'avocat passe, un notaire ou un commissaire de justice est refusé", async () => {
+  it("adresse Licitor décodée, réglage activé : avocat, notaire et commissaire de justice passent", async () => {
     mocks.settings.mockResolvedValue({
       ...(await mocks.settings()),
       allowLicitorDecoded: true,
@@ -252,8 +285,34 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
           questionAudience: type,
           roleAudience: type,
         }),
-      ).rejects.toMatchObject({ refusal: "licitor_decoded_refused" });
+      ).resolves.toBeUndefined();
     }
+  });
+
+  it("messagerie grand public : l'avocat nommé dans la rubrique de contact passe", async () => {
+    const email = "me.dupont@gmail.com";
+    await expect(
+      assertAutopilotSendAllowed({ ...base, email, namedInContactField: true }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("greffe, type ouvert : passe, sauf si un professionnel est connu depuis la sélection", async () => {
+    mocks.settings.mockResolvedValue({
+      ...(await mocks.settings()),
+      recipientTypes: ["lawyer", "court_registry"],
+    });
+    mocks.registry.mockResolvedValue({
+      firstRecordedAt: null,
+      observedAt: "2026-11-01T10:00:00Z",
+      originKinds: ["court_registry_fallback"],
+      licitorDecoded: false,
+    });
+    mocks.saleRefusal.mockResolvedValue(null);
+    await expect(assertAutopilotSendAllowed({ ...base, ...COURT })).resolves.toBeUndefined();
+    mocks.saleRefusal.mockResolvedValue("court_registry_professional_known");
+    await expect(assertAutopilotSendAllowed({ ...base, ...COURT })).rejects.toMatchObject({
+      refusal: "court_registry_professional_known",
+    });
   });
 
   it("type ouvert : la boîte d'un service passe sans personne nommée ; le même envoi est refusé type fermé", async () => {

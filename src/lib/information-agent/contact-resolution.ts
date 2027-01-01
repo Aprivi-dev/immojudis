@@ -33,6 +33,7 @@ import {
   informationAgentOperatorContactRole,
   informationAgentSaleFieldRole,
   informationAgentSourceRole,
+  informationAgentNamesProfessional,
   informationAgentTitleQuality,
   isInformationAgentCabinetMention,
   isInformationAgentOperatorContactsField,
@@ -94,6 +95,11 @@ export type InformationAgentContactCandidate = {
   addressKind?: InformationAgentAddressKind;
   /** Code de l'office notarial publié par l'annonce (CRPCEN), pour un notaire seulement. */
   officeCode?: string | null;
+  /**
+   * Une même rubrique de contact (champ ou bloc de la vente, registre interne, jamais un texte libre) donne le nom ET la
+   * profession retenus (`informationAgentNamesProfessional`). Lu par le pilote pour une messagerie grand public.
+   */
+  namedInContactField?: boolean;
 };
 
 /** Motifs pour lesquels une adresse présente dans l'annonce n'est pas retenue (comptages de la mesure à blanc). */
@@ -184,6 +190,11 @@ const UNQUALIFIED_BLOCK_SCORE = 52;
 const ESTABLISHED_ROLE_BONUS = 4;
 /** Écart de score qui fait choisir un contact seul, et que la préférence générique donne à l'adresse générique. */
 const INFORMATION_AGENT_SELECTION_MARGIN = 12;
+/** Profession que la rubrique désigne elle-même ; les blocs `contact` et `manager` n'en désignent aucune. */
+const BLOCK_PROFESSION: Partial<Record<InformationAgentListingBlockName, string>> = {
+  lawyer: "lawyer",
+  notary: "notary",
+};
 const LISTING_BLOCK_NAMES: readonly InformationAgentListingBlockName[] = [
   "contact",
   "manager",
@@ -294,6 +305,11 @@ export function resolveInformationAgentListingContacts(
           structureKind: role === listingRole.role ? listingRole.structureKind : null,
           officeCode: listingRole.role === "notary" ? block.officeCode : null,
           addressKind: record.addressKind,
+          namedInContactField: informationAgentNamesProfessional(
+            record.name,
+            role,
+            BLOCK_PROFESSION[blockName] ?? null,
+          ),
           score: scoreForRole(
             listingRole.role === "source_contact"
               ? LISTING_PLAIN_CONTACT_SCORE
@@ -418,6 +434,9 @@ export function resolveInformationAgentListingContacts(
         role,
         structureKind: role === designated?.role ? designated.structureKind : null,
         officeCode: null,
+        namedInContactField:
+          observation.kind === "sale_field" &&
+          informationAgentNamesProfessional(observation.name ?? null, role, "lawyer"),
         score: scoreForRole(
           observation.operatorContact && role === "source_contact"
             ? LISTING_PLAIN_CONTACT_SCORE
@@ -446,7 +465,11 @@ export function resolveInformationAgentListingContacts(
     else if (!isInterlocutorRoleForSale(role, interlocutorOrganizer)) {
       refuse("role_not_sale_interlocutor", email);
     } else {
-      addRegistryContact(byEmail, contact, email, establishedRole(email, role));
+      // Un intitulé qui dément la profession de la ligne (notaire, commissaire de justice) ne l'établit pas.
+      const quality = informationAgentTitleQuality(contact.displayName ?? "");
+      const contradicted = quality !== null && quality !== role;
+      const retained = contradicted ? "source_contact" : establishedRole(email, role);
+      addRegistryContact(byEmail, contact, email, retained);
       const title = cleanContactValue(contact.displayName);
       if (title && contact.sourceUrl) {
         const key = JSON.stringify([contact.sourceUrl, title]);
@@ -539,6 +562,7 @@ function upsertContactCandidate(
     officeCode: string | null;
     /** Nature désignée par l'annonce (boîte de service) ; absente : lue dans l'adresse à la fin. */
     addressKind?: InformationAgentAddressKind;
+    namedInContactField: boolean;
     score: number;
     provenance: InformationAgentContactProvenance;
   },
@@ -556,6 +580,7 @@ function upsertContactCandidate(
       ...(observed.structureKind ? { structureKind: observed.structureKind } : {}),
       ...(observed.officeCode ? { officeCode: observed.officeCode } : {}),
       ...(observed.addressKind ? { addressKind: observed.addressKind } : {}),
+      ...(observed.namedInContactField ? { namedInContactField: true } : {}),
     });
     return;
   }
@@ -563,6 +588,7 @@ function upsertContactCandidate(
     current.provenance.push(observed.provenance);
   }
   if (observed.score > current.score) {
+    if (current.role !== observed.role) delete current.namedInContactField;
     current.score = observed.score;
     current.confidence = confidenceForContactScore(observed.score);
     current.role = observed.role;
@@ -574,6 +600,21 @@ function upsertContactCandidate(
   if (!current.officeCode && observed.officeCode) current.officeCode = observed.officeCode;
   if (!current.addressKind && observed.addressKind) current.addressKind = observed.addressKind;
   if (!current.name && observed.name) current.name = observed.name;
+  if (observed.namedInContactField) markNamedInContactField(current, observed);
+}
+
+/** La rubrique nomme la personne et la profession RETENUES : un autre nom ou un autre rôle ne dit rien d'elles. */
+function markNamedInContactField(
+  candidate: InformationAgentContactCandidate,
+  observed: { name: string | null; role: InformationAgentContactRole },
+) {
+  if (
+    candidate.role === observed.role &&
+    normalizeInformationAgentIdentityName(candidate.name) ===
+      normalizeInformationAgentIdentityName(observed.name)
+  ) {
+    candidate.namedInContactField = true;
+  }
 }
 
 /**
@@ -701,11 +742,13 @@ function addRegistryContact(
     : undefined;
   const score = scoreForRole(LISTING_CONTACT_SCORE, role);
   const structureKind = INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role];
+  const name = cleanContactValue(contact.displayName);
+  const named = informationAgentNamesProfessional(name, role, contact.role);
   const current = byEmail.get(email);
   if (!current) {
     byEmail.set(email, {
       email,
-      name: cleanContactValue(contact.displayName),
+      name,
       role,
       recipientKind: recipientKindForRole(role),
       confidence: confidenceForContactScore(score),
@@ -713,6 +756,7 @@ function addRegistryContact(
       provenance: [provenance],
       ...(source ? { source } : {}),
       ...(structureKind ? { structureKind } : {}),
+      ...(named ? { namedInContactField: true } : {}),
     });
     return;
   }
@@ -720,7 +764,8 @@ function addRegistryContact(
     current.provenance.push(provenance);
   }
   if (!current.source && source) current.source = source;
-  if (!current.name) current.name = cleanContactValue(contact.displayName);
+  if (!current.name) current.name = name;
+  if (named) markNamedInContactField(current, { name, role });
 }
 
 /**
@@ -909,6 +954,7 @@ export function contactCandidateSnapshot(candidate: InformationAgentContactCandi
     structure_kind: candidate.structureKind ?? null,
     address_kind: candidate.addressKind ?? informationAgentAddressKind(candidate.email),
     office_code: candidate.officeCode ?? null,
+    named_in_contact_field: candidate.namedInContactField ?? false,
     provenance: candidate.provenance.map((item) => ({
       kind: item.kind,
       field: item.field,

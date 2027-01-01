@@ -115,6 +115,18 @@ describe("pied d'un envoi automatique du pilote", () => {
     expect(text).not.toMatch(/sans relecture préalable|reprises? automatiquement/);
   });
 
+  it("greffe : mêmes phrases, sauf celle qui dit que l'adresse vient de l'annonce", () => {
+    const sections = informationAgentLegalFooterSections(
+      footer({ automaticSend: true, replyDisplay: "court_registry", courtRegistryDailyCap: 3 }),
+    );
+    const professional = informationAgentLegalFooterSections(
+      footer({ automaticSend: true, replyDisplay: "professional" }),
+    );
+    expect(section(sections, "Envoi automatique :")).toBe(
+      section(professional, "Envoi automatique :").replace(`${AUTOMATIC_SENTENCES[1]} `, ""),
+    );
+  });
+
   it("annonce la publication automatique à l'avocat poursuivant, que l'envoi soit manuel ou automatique, et à lui seul", () => {
     for (const automaticSend of [false, true]) {
       const display = section(

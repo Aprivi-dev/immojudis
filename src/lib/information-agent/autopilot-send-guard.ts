@@ -5,6 +5,8 @@ import {
   isConsumerMailAddress,
 } from "@/lib/information-agent/address-hygiene";
 import { informationAgentAddressCheckEnabled } from "@/lib/information-agent/address-deliverability";
+import { loadAdminInformationAgentSale } from "@/lib/admin-information-agent-sale";
+import { courtRegistrySaleRefusal } from "@/lib/information-agent/autopilot-court-registry";
 import {
   loadAutopilotHistoryFacts,
   loadAutopilotRegistryFacts,
@@ -13,9 +15,11 @@ import {
 import {
   autopilotEstablishedRecipientType,
   autopilotIdentityComplete,
+  autopilotNamedProfessional,
   autopilotRecipientRefusal,
   evaluateAutopilotSendTime,
 } from "@/lib/information-agent/autopilot-rules";
+import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
 import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
 import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 import {
@@ -46,12 +50,15 @@ export type AutopilotRecipient = {
   identityKeys: readonly string[];
   recipientKind: string;
   /**
-   * `metadata.question_audience` de la mission, `missionRecipient().roleAudience` et `.serviceContact`. Le
-   * remerciement, réservé à l'avocat, ne les donne pas : tout autre destinataire est alors refusé.
+   * `metadata.question_audience` de la mission et ce que `missionRecipient()` sait du destinataire. Le remerciement,
+   * réservé à l'avocat, ne les donne pas : tout autre destinataire, et toute messagerie grand public, est alors refusé.
    */
   questionAudience?: unknown;
   roleAudience?: InformationAgentQuestionAudience | null;
   serviceContact?: boolean;
+  namedInContactField?: boolean;
+  /** `court_registry_fallback` : la mission est une demande au greffe. */
+  recipientOrigin?: typeof INFORMATION_AGENT_COURT_REGISTRY_FALLBACK | null;
   addressOriginKind: string | null;
 };
 
@@ -70,8 +77,9 @@ async function loadRecipientFacts<
     loadRegistry(normalized, saleId),
     loadExcludedIdentityKeys([...identityKeys, recipientAddressExclusionKey(normalized)]),
   ]);
-  const otherOrigin = registry.originKinds.some((kind) => kind !== "sale_listing");
   const recipientType = autopilotEstablishedRecipientType(recipient);
+  const expectedOrigin = recipient.recipientOrigin ?? "sale_listing";
+  const otherOrigin = registry.originKinds.some((kind) => kind !== expectedOrigin);
   const check = informationAgentAddressCheckEnabled();
   const facts = {
     sourceKind: otherOrigin ? "multiple_origins" : addressOriginKind,
@@ -83,6 +91,11 @@ async function loadRecipientFacts<
     }),
     addressHygieneIssue: check ? informationAgentAddressHygieneIssue(normalized) : null,
     consumerDomain: isConsumerMailAddress(normalized),
+    namedProfessional: autopilotNamedProfessional({
+      recipientType,
+      identityKeys,
+      namedInContactField: recipient.namedInContactField ?? false,
+    }),
     licitorDecoded: registry.licitorDecoded,
     addressObservedAt: registry.observedAt,
     identityExcluded: excluded.size > 0,
@@ -109,23 +122,21 @@ export async function isAutopilotRecipient(
  * Revérification des règles du pilote JUSTE AVANT l'envoi (déclencheur `autopilot` seulement) : l'état a pu changer
  * entre la sélection et l'envoi (origine de l'adresse, identité exclue, réponse reçue, pilote coupé…).
  *
- * Sont imposés : pilote en mode réel, ni greffe de secours ni autre origine que l'annonce (la VRAIE origine
- * résolue, et aucune autre origine enregistrée pour cette adresse et cette vente), destinataire d'un type encore
- * ouvert, ni messagerie grand public, aucune identité exclue, pauses de 90 jours et de 6 mois, article 14, adresses
- * Licitor décodées pour un avocat seulement et sous réserve du réglage, date de relevé présente et récente. Une
- * origine absente est un refus.
+ * Sont imposés : pilote en mode réel, aucune autre origine que l'annonce, ou que le référentiel pour un greffe (la
+ * VRAIE origine résolue, et aucune autre enregistrée pour cette adresse et cette vente), destinataire d'un type encore
+ * ouvert, messagerie grand public d'un professionnel nommé seulement, aucune identité exclue, pauses de 90 jours et de
+ * 6 mois, article 14, adresses Licitor décodées sous réserve du réglage, date de relevé présente et récente ; pour un
+ * greffe, aucun professionnel connu pour la vente. Une origine absente est un refus.
  */
 export async function assertAutopilotSendAllowed({
-  courtFallback,
   now = new Date(),
   ...recipient
-}: AutopilotRecipient & { courtFallback: boolean; now?: Date }): Promise<void> {
+}: AutopilotRecipient & { now?: Date }): Promise<void> {
   const refuse = (code: string): never => {
     throw new AutopilotSendRefusedError(code);
   };
   const settings = await loadAutopilotSettings();
   if (settings.mode !== "live") refuse("not_live");
-  if (courtFallback) refuse("court_registry_refused");
   const [{ facts, registry }, history] = await Promise.all([
     loadRecipientFacts(recipient, loadAutopilotRegistryFacts),
     loadAutopilotHistoryFacts(recipient.email.trim().toLowerCase(), recipient.identityKeys, now),
@@ -136,4 +147,12 @@ export async function assertAutopilotSendAllowed({
     now,
   );
   if (!verdict.ok) refuse(verdict.code);
+  if (recipient.recipientOrigin) {
+    const sale = await loadAdminInformationAgentSale({
+      auth: { isAdmin: true },
+      saleId: recipient.saleId,
+    });
+    const code = await courtRegistrySaleRefusal(sale);
+    if (code) refuse(code);
+  }
 }

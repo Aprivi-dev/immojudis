@@ -153,6 +153,19 @@ describe("compteurs du pilote : envois par structure sur un domaine partagé", (
     expect(String(mocks.calls[1].args[0])).not.toMatch(/(^|,)metadata(,|$)/);
   });
 
+  it("greffe : compté par tribunal et sous son type, envois manuels compris", async () => {
+    const court = {
+      recipient_email: "greffe@justice.fr",
+      question_audience: "other",
+      address_origin: "court_registry_fallback",
+      court_code: "agen",
+    };
+    mocks.rows = [row({ ...court, approved_at: at(6 * 24) }), row(court)];
+    const stats = await loadAutopilotStats(NOW);
+    expect(stats.weekBySharedStructure).toEqual({ "court|agen": 2 });
+    expect(stats.todayByRecipientType).toEqual({ court_registry: 1 });
+  });
+
   it("propage une lecture impossible : un plafond illisible ne vaut pas autorisation", async () => {
     mocks.error = new Error("base indisponible");
     await expect(loadAutopilotStats(NOW)).rejects.toThrow("base indisponible");

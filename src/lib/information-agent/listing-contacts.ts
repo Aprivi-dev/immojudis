@@ -596,6 +596,29 @@ export function informationAgentTitleQuality(title: string): InformationAgentTit
   return professions.at(-1) ?? (COURT_TRUSTEE.test(text) ? "unestablished" : null);
 }
 
+const ONE_PERSON_TITLE = /\b(?:me|maitre|m|mr|mme|mlle|monsieur|madame)\b/g;
+const SEVERAL_PEOPLE_TITLE = /\b(?:mes|maitres|mm|mmes|messieurs|mesdames)\b/;
+/** Ce qui fait d'un nom sans titre de personne celui d'une structure ou de plusieurs associés. */
+const STRUCTURE_NAME =
+  /&|\b(?:et|scp|sel|selarl|selas|selafa|selurl|aarpi|sarl|sas|sasu|eurl|etude|office|cabinet|societe|associes?|notaires|avocats|huissiers)\b/;
+
+/**
+ * La rubrique de contact nomme-t-elle UNE personne et sa profession ? `stated` est la profession que la rubrique désigne
+ * elle-même (bloc avocat, bloc notaire, ligne du registre) ; l'intitulé l'emporte. Le nom d'une étude, d'un cabinet ou de
+ * plusieurs associés ne nomme personne.
+ */
+export function informationAgentNamesProfessional(
+  title: string | null,
+  role: string,
+  stated: string | null,
+): boolean {
+  if (!title || (informationAgentTitleQuality(title) ?? stated) !== role) return false;
+  const text = plain(title).replaceAll(".", "");
+  if (SEVERAL_PEOPLE_TITLE.test(text)) return false;
+  const titles = text.match(ONE_PERSON_TITLE)?.length ?? 0;
+  return titles === 1 || (titles === 0 && !STRUCTURE_NAME.test(text));
+}
+
 /** Une autre personne est nommée (« auprès de M. … ») : ce qui la précède ne la qualifie pas, sauf un libellé « … : ». */
 const OTHER_PERSON = /(?<!:\s?)\b(?:m|mr|mme|mlle|monsieur|madame|mademoiselle)\b\.?\s/;
 

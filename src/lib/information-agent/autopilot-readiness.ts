@@ -4,6 +4,7 @@ import { LEGAL_DOCUMENTS, privacyVersionAtLeast } from "@/lib/legal-documents";
 import {
   AUTOPILOT_ART14_LIVE_MAX_DAYS,
   AUTOPILOT_RECIPIENT_TYPES,
+  type AutopilotContactType,
   type AutopilotRecipientType,
   type AutopilotSettings,
   type AutopilotStats,
@@ -16,7 +17,6 @@ import {
 } from "@/lib/information-agent/config";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
 import { getPublishedInformationAgentEmailTemplate } from "@/lib/admin-information-agent-email-template";
-import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 import {
   informationAgentAudienceTemplateFingerprint,
   informationAgentTemplateFingerprint,
@@ -123,7 +123,7 @@ export type AutopilotRecipientTypeGap =
  * file et à la préparation du brouillon.
  */
 export function autopilotRecipientTypeGaps(
-  type: InformationAgentQuestionAudience,
+  type: AutopilotContactType,
   env: Readonly<Record<string, string | undefined>>,
   {
     privacyVersion = currentPrivacyVersion(),

@@ -32,6 +32,7 @@ type CourtRegistryContact = {
   courtCode: string;
   name: string;
   emails: string[];
+  importedAt: string;
 };
 
 export type CourtRegistryFallbackSaleInput = CourtRegistryFallbackSale & { id: string };
@@ -40,12 +41,17 @@ export type CourtRegistryFallbackSaleInput = CourtRegistryFallbackSale & { id: s
 async function loadCourtRegistryContact(courtCode: string): Promise<CourtRegistryContact | null> {
   const { data, error } = await supabaseAdmin
     .from("court_registry_contacts")
-    .select("court_code,name,emails")
+    .select("court_code,name,emails,imported_at")
     .eq("court_code", courtCode)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  return { courtCode: data.court_code, name: data.name, emails: data.emails ?? [] };
+  return {
+    courtCode: data.court_code,
+    name: data.name,
+    emails: data.emails ?? [],
+    importedAt: data.imported_at,
+  };
 }
 
 export type CourtRegistryFallback = {
@@ -89,7 +95,8 @@ export async function findCourtRegistryFallback(
         source: {
           kind: INFORMATION_AGENT_COURT_REGISTRY_FALLBACK,
           url: null,
-          observedAt: new Date().toISOString(),
+          // Relevée à l'import du référentiel : c'est la date que le pied du message annonce.
+          observedAt: contact.importedAt,
           observedBy: "agent",
         },
       },

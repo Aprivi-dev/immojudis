@@ -15,6 +15,7 @@ import {
   autopilotCaps,
   effectiveArt14MaxAgeDays,
   nextAutopilotRunAt,
+  type AutopilotContactType,
   type AutopilotRecipientType,
   type AutopilotSettings,
   type AutopilotStats,
@@ -24,7 +25,6 @@ import type {
   AutopilotRecipientTypeGap,
   AutopilotRecipientTypeReadiness,
 } from "@/lib/information-agent/autopilot-readiness";
-import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 
 /** Comptes de l'entonnoir : la file telle qu'elle est maintenant, le reste sur 30 jours. */
 export type AutopilotFunnelCounts = {
@@ -98,12 +98,13 @@ export type AutopilotView = {
   events: Array<{ at: string; label: string; detail: string }>;
 };
 
-export const AUTOPILOT_RECIPIENT_TYPE_LABELS: Record<InformationAgentQuestionAudience, string> = {
+export const AUTOPILOT_RECIPIENT_TYPE_LABELS: Record<AutopilotContactType, string> = {
   lawyer: "Avocats poursuivants",
   notary: "Notaires",
   state_service: "Services de l’État",
   judicial_officer: "Commissaires de justice",
   sale_organizer: "Gestionnaires et organisateurs",
+  court_registry: "Greffes des tribunaux",
   other: "Contacts au rôle non établi",
 };
 
@@ -188,9 +189,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   recipient_template_not_approved: "texte de ce type de destinataires non approuvé",
   recipient_privacy_version:
     "politique de confidentialité antérieure aux envois à ce type de destinataires",
-  consumer_domain: "messagerie grand public",
-  licitor_decoded_refused:
-    "adresse Licitor décodée, réglage fermé ou destinataire autre qu’un avocat",
+  consumer_domain: "messagerie grand public, sans professionnel nommé dans la rubrique de contact",
+  licitor_decoded_refused: "adresse Licitor décodée, réglage fermé",
   sale_too_soon: "vente dans moins de 10 jours",
   sale_undated: "vente sans date annoncée",
   notary_send_closed: "vente notariale, envois aux notaires fermés",
@@ -200,7 +200,11 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   opposed: "opposition ou rebond définitif",
   address_excluded: "adresse exclue ou structure inconnue",
   opposition_check_failed: "contrôle d’opposition impossible (panne passagère)",
-  court_registry_refused: "greffe, jamais sollicité par le pilote",
+  court_registry_refused: "adresse et type de destinataire discordants (greffe)",
+  court_registry_sale: "greffe : vente au tribunal non confirmée",
+  court_registry_professional_known: "greffe : un professionnel est déjà connu pour cette vente",
+  court_registry_no_address: "greffe : aucune adresse utilisable au référentiel",
+  court_registry_week_cap: "greffe : tribunal déjà sollicité depuis moins de 7 jours",
   source_not_sale_listing: "adresse absente de l’annonce",
   identity_incomplete:
     "identité incomplète (nom et barreau ou ville, ou structure désignée par l’annonce)",
