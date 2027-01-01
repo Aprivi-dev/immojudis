@@ -538,7 +538,20 @@ describe("information-agent offline inbound scenarios", () => {
         const query = {
           select: () => query,
           eq: () => query,
-          limit: async () => ({ data: [{ id: `${table}-row`, metadata: {} }], error: null }),
+          // Message du pilote à une adresse que l'agent a retrouvée lui-même.
+          limit: async () => ({
+            data: [
+              {
+                id: `${table}-row`,
+                case_id: "case-1",
+                metadata: {
+                  trigger: "autopilot",
+                  contact_discovery: { method: "agent_search_other_listing" },
+                },
+              },
+            ],
+            error: null,
+          }),
           update: (values: Record<string, unknown>) => {
             updates.push({ table, values });
             return { eq: async () => ({ error: null }) };
@@ -583,6 +596,12 @@ describe("information-agent offline inbound scenarios", () => {
       }
       // 3. Journal des envois (`email_send_log`) : la source des compteurs d'arrêt automatique du pilote.
       expect(recordDelivery).toHaveBeenCalledWith(expect.objectContaining({ type }));
+      // 4. Le rebond ferme le seul réglage de la recherche ; la plainte arrête tout le pilote, ailleurs.
+      expect(
+        mocks.rpc.mock.calls.filter(
+          ([name]) => name === "close_information_agent_autopilot_searched_addresses",
+        ),
+      ).toHaveLength(type === "email.bounced" ? 1 : 0);
       expect(INFORMATION_AGENT_WEBHOOK_EVENTS).toContain(type);
     },
   );

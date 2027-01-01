@@ -16,6 +16,7 @@ import {
   type AutopilotStats,
   type SharedStructureCounts,
 } from "@/lib/information-agent/autopilot-rules";
+import { isInformationAgentAddressSearchEnabled } from "@/lib/information-agent/address-search";
 import { nextWorkingDayOpening } from "@/lib/information-agent/paris-time";
 
 /**
@@ -37,6 +38,9 @@ export async function loadAutopilotSettings(): Promise<AutopilotSettings> {
     actingAdminId: data?.acting_admin_id ?? null,
     capTotalOverride: data?.cap_total_override ?? null,
     allowLicitorDecoded: data?.allow_licitor_decoded ?? false,
+    // Recherche coupée dans l'environnement : le réglage est sans effet, l'aperçu refuserait ces adresses.
+    allowSearchedAddresses:
+      (data?.allow_searched_addresses ?? false) && isInformationAgentAddressSearchEnabled(),
     recipientTypes: AUTOPILOT_RECIPIENT_TYPES.filter(
       // Ligne ou colonne absente (migration en retard) : l'avocat poursuivant seul.
       (type) => type === "lawyer" || data?.autopilot_recipient_types?.includes(type),
@@ -161,6 +165,8 @@ const EVENT_DETAIL_KEYS = new Set([
   "manual",
   // Passage à la demande arrêté par sa borne de temps.
   "stopped_by_time_budget",
+  // Empreintes des sites qui ont refusé la lecture (`autopilot-address-search.ts`).
+  "refusedSites",
 ]);
 
 /** Longueur maximale d'une chaîne des `details` du journal (motif d'un passage à la demande compris). */
@@ -185,7 +191,14 @@ export function sanitizeAutopilotEventDetails(
 }
 
 export async function recordAutopilotEvent(
-  kind: "run" | "skip" | "would_send" | "sent" | "send_error" | "wrong_recipient",
+  kind:
+    | "run"
+    | "skip"
+    | "would_send"
+    | "sent"
+    | "send_error"
+    | "wrong_recipient"
+    | "address_search",
   runId: string | null,
   details: Record<string, string | number | boolean | null | string[]>,
 ): Promise<void> {
@@ -426,6 +439,8 @@ export async function loadRecentAutopilotEvents(limit = 20): Promise<AutopilotEv
   const { data, error } = await supabaseAdmin
     .from("information_agent_autopilot_events")
     .select("id,at,kind,action,reason,details")
+    // Une ligne par vente cherchée : comptées par l'entonnoir, elles masqueraient ici les autres évènements.
+    .neq("kind", "address_search")
     .order("at", { ascending: false })
     .limit(limit);
   if (error) throw error;

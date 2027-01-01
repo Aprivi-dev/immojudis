@@ -9,6 +9,8 @@ import {
   INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
   INFORMATION_AGENT_PIPELINE_CHANNEL,
   INFORMATION_AGENT_REGISTRY_CHANNELS,
+  INFORMATION_AGENT_SEARCHED_SOURCE_KINDS,
+  isInformationAgentSearchedSourceKind,
   selectInformationAgentContact,
   type InformationAgentRegistryContact,
 } from "@/lib/information-agent/contact-resolution";
@@ -178,8 +180,8 @@ export async function loadAdminInformationAgentSale({
 }
 
 /**
- * Adresses que le pipeline relève pour l'agent sans les publier (email décodé sur Licitor ou Avoventes, personne qui suit
- * la vente) : lignes du registre interne de cette vente, de type `sale_listing`, ni opposées ni en rebond permanent. Le
+ * Adresses relevées pour l'agent sans être publiées (email décodé sur Licitor ou Avoventes, personne qui suit la vente,
+ * adresse retrouvée par l'agent) : lignes du registre interne de cette vente, ni opposées ni en rebond permanent. Le
  * registre n'est lisible que par le service ; ces adresses ne passent par aucune vue publique. Une
  * erreur de lecture donne une liste vide (avertissement sans adresse), jamais un échec du brouillon.
  */
@@ -190,8 +192,7 @@ async function loadAdminInformationAgentRegistryContacts(
     .from("information_agent_contacts")
     .select(REGISTRY_CONTACT_SELECT)
     .eq("scope_sale_id", saleId)
-    .eq("source_kind", "sale_listing")
-    .in("metadata->>observation_channel", INFORMATION_AGENT_REGISTRY_CHANNELS)
+    .or(REGISTRY_ROWS_FILTER)
     .neq("opposition_status", "opposed")
     .neq("bounce_status", "permanent")
     .order("observed_at", { ascending: false })
@@ -205,9 +206,15 @@ async function loadAdminInformationAgentRegistryContacts(
   return (data ?? []).map(toRegistryContact);
 }
 
+/** Lignes lues : canaux du pipeline, et adresses retrouvées par l'agent ; jamais une saisie de l'équipe. */
+const REGISTRY_ROWS_FILTER = [
+  `and(source_kind.eq.sale_listing,metadata->>observation_channel.in.(${INFORMATION_AGENT_REGISTRY_CHANNELS.join(",")}))`,
+  `source_kind.in.(${INFORMATION_AGENT_SEARCHED_SOURCE_KINDS.join(",")})`,
+].join(",");
+
 /** Colonnes d'une ligne du registre interne, lues pour une vente ou pour plusieurs. */
 const REGISTRY_CONTACT_SELECT =
-  "email,display_name,role,source_name,source_url,observed_at,channel:metadata->>observation_channel";
+  "email,display_name,role,source_name,source_url,source_kind,observed_at,channel:metadata->>observation_channel";
 
 function toRegistryContact(row: {
   email: string;
@@ -215,6 +222,7 @@ function toRegistryContact(row: {
   role: string;
   source_name: string | null;
   source_url: string | null;
+  source_kind: string | null;
   observed_at: string | null;
   channel: string | null;
 }): InformationAgentRegistryContact {
@@ -227,6 +235,9 @@ function toRegistryContact(row: {
     observedAt: row.observed_at,
     namedPerson: row.channel === INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
     licitorDecoded: row.channel === INFORMATION_AGENT_PIPELINE_CHANNEL,
+    ...(isInformationAgentSearchedSourceKind(row.source_kind)
+      ? { searchedKind: row.source_kind }
+      : {}),
   };
 }
 
@@ -390,8 +401,7 @@ async function loadRegistryContactsBySale(
     .from("information_agent_contacts")
     .select(`scope_sale_id,${REGISTRY_CONTACT_SELECT}` as const)
     .in("scope_sale_id", [...saleIds])
-    .eq("source_kind", "sale_listing")
-    .in("metadata->>observation_channel", INFORMATION_AGENT_REGISTRY_CHANNELS)
+    .or(REGISTRY_ROWS_FILTER)
     .neq("opposition_status", "opposed")
     .neq("bounce_status", "permanent")
     .order("observed_at", { ascending: false })

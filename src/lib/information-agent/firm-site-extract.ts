@@ -322,6 +322,39 @@ export function extractPageEmails(html: string): PageEmail[] {
   return [...result.values()];
 }
 
+/** Particule d'un nom : la page l'écrit, l'identité normalisée l'ôte. */
+const NAME_PARTICLE = /^(?:d|de|du|des|l|la|le)$/;
+
+/**
+ * La page nomme-t-elle cette personne ? Tous les mots de son nom se suivent dans le texte visible, dans n'importe quel
+ * ordre, sans balise, ponctuation ni autre mot entre eux : « Paul Dupont, Jean Martin » ne nomme pas Jean Dupont. Un
+ * prénom composé compte en entier (« Jean-Louis Dupont » n'est pas Louis Dupont). Une adresse ne nomme personne.
+ */
+export function pageNamesPerson(html: string, name: string | null | undefined): boolean {
+  const wanted = normalizeInformationAgentIdentityName(name).split(" ").filter(Boolean);
+  if (wanted.length < 2) return false;
+  const text = foldText(
+    stripNonContent(html)
+      .replace(TAG, "|")
+      .replace(EMAIL, "|")
+      .replace(/&(?:nbsp|#160);/gi, " ")
+      .replace(/&([a-z])(?:acute|grave|circ|cedil|uml|tilde);/gi, "$1"),
+  ).replace(/['’]/g, " ");
+  return text.split(/[^a-z\s-]+/).some((passage) => {
+    const words = passage.split(/\s+/).filter(Boolean);
+    return words.some((_, start) => {
+      const left = new Set(wanted);
+      for (let index = start; index < words.length; index += 1) {
+        const word = words[index]!;
+        if (left.size < wanted.length && NAME_PARTICLE.test(word)) continue;
+        if (!word.split("-").every((part) => left.delete(part))) return false;
+        if (!left.size) return true;
+      }
+      return false;
+    });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Choix d'une adresse : une seule, ou rien
 // ---------------------------------------------------------------------------

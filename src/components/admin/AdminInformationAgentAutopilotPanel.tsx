@@ -392,6 +392,32 @@ export function AdminInformationAgentAutopilotPanel({
                     : "Ouvrir les adresses Licitor décodées"}
                 </button>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p>
+                  Adresses retrouvées par recherche :{" "}
+                  <strong>
+                    {view.settings.allowSearchedAddresses
+                      ? "ouvertes au pilote"
+                      : "fermées au pilote"}
+                  </strong>
+                </p>
+                <button
+                  type="button"
+                  className={BTN}
+                  disabled={!ready}
+                  onClick={() =>
+                    change({
+                      action: "update_settings",
+                      reason,
+                      changes: { allowSearchedAddresses: !view.settings.allowSearchedAddresses },
+                    })
+                  }
+                >
+                  {view.settings.allowSearchedAddresses
+                    ? "Fermer les adresses retrouvées par recherche"
+                    : "Ouvrir les adresses retrouvées par recherche"}
+                </button>
+              </div>
               <fieldset className="space-y-2">
                 <legend>Destinataires auxquels le pilote peut écrire</legend>
                 {view.settings.recipientTypes.map(

@@ -28,7 +28,12 @@ type Route = {
 const HOME = "https://www.cabinet-dupont.fr/";
 const USER_AGENT = informationAgentSearchUserAgent("https://immojudis.com");
 
+/** Page d'un site qui nomme l'avocat cherché. */
 function page(body: string, extra: Route = {}): Route {
+  return unnamedPage(`<h1>Maître Jean Dupont</h1>${body}`, extra);
+}
+
+function unnamedPage(body: string, extra: Route = {}): Route {
   return { status: 200, type: "text/html; charset=utf-8", body, ...extra };
 }
 
@@ -104,6 +109,25 @@ describe("recherche de l'adresse sur le site du cabinet", () => {
     ]);
     expect(USER_AGENT).toBe("ImmojudisAdresses/1.0 (+https://immojudis.com/contact)");
     for (const call of calls) expect(call.userAgent).toBe(USER_AGENT);
+  });
+
+  it.each([
+    ["aucun nom", "contact@cabinet-dupont.fr"],
+    ["un homonyme", "Maître Julie Dupont jdupont@cabinet-dupont.fr"],
+    ["le nom dans la seule adresse", "jean.dupont@cabinet-dupont.fr"],
+  ])("site qui ne nomme pas l'avocat (%s) : rien n'est retenu", async (_case, body) => {
+    const { deps } = harness({ [HOME]: unnamedPage(`<p>${body}</p>`) });
+    const result = await search(deps);
+    expect(result.status).toBe("name_not_found");
+    expect(result.email).toBeUndefined();
+  });
+
+  it("le nom peut être confirmé par une autre page du site", async () => {
+    const { deps } = harness({
+      [HOME]: unnamedPage('<a href="/contact">Contact</a> contact@cabinet-dupont.fr'),
+      "https://www.cabinet-dupont.fr/contact": page(""),
+    });
+    expect(await search(deps)).toMatchObject({ status: "found", pageUrl: HOME });
   });
 
   it("ne garde aucune copie de page : le résultat ne contient que l'adresse, l'URL et un compte", async () => {

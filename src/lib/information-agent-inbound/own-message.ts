@@ -6,6 +6,7 @@ import {
   INFORMATION_AGENT_FOOTER_STRUCTURES,
   type InformationAgentLegalFooter,
 } from "@/lib/information-agent-compliance";
+import { INFORMATION_AGENT_SEARCHED_SOURCE_KINDS } from "@/lib/information-agent/contact-resolution";
 import { answerMarker } from "@/lib/information-agent-inbound/answer-marker";
 import { htmlToPlainText } from "@/lib/information-agent-inbound/html-text";
 import {
@@ -276,8 +277,14 @@ function templateVariants(): InformationAgentLegalFooter[] {
       { ...base, automaticSend: true, replyDisplay },
     ]),
     { ...base, thankYouFooterVersion: "annoncé" },
-    { ...base, automatedSearch: true, automatedSearchSource: "firm_website" },
-    { ...base, automatedSearch: true, automatedSearchSource: "other_listing" },
+    ...INFORMATION_AGENT_SEARCHED_SOURCE_KINDS.flatMap((automatedSearchSource) =>
+      [false, true].map((automaticSend) => ({
+        ...base,
+        automatedSearch: true,
+        automatedSearchSource,
+        automaticSend,
+      })),
+    ),
     ...[1, ANY_DAILY_CAP].flatMap((courtRegistryDailyCap) =>
       [false, true].map((automaticSend) => ({
         ...base,

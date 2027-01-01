@@ -17,7 +17,7 @@ set local statement_timeout = '60s';
 -- ligne 'auto' d'un autre destinataire ou d'une visite empêche de reprendre les anciennes contraintes.
 
 -- 1. Destinataire et expéditeur -----------------------------------------------------------------------------------------
--- Type établi du destinataire, ou nul : adresse saisie par l'équipe ou retrouvée par recherche, greffe, rôle non établi.
+-- Type établi du destinataire, ou nul : adresse saisie par l'équipe, greffe, rôle non établi.
 -- Un autre professionnel que l'avocat n'a de type que si son message portait established_recipient_type, écrit par l'envoi
 -- avec le texte qui annonce la publication sans relecture (announced) : un message plus ancien promettait une relecture.
 -- RÈGLE LIÉE : types de REPLY_SENDERS (src/lib/lawyer-fact-sources.ts), test de concordance.
@@ -30,11 +30,7 @@ as $$
   select
     case_row.id,
     case
-      when case_row.recipient_kind = 'source_lawyer' and not exists (
-        select 1 from public.information_agent_missions mission
-        where mission.id = case_row.initiator_mission_id
-          and mission.metadata #>> '{contact_discovery,method}' like 'agent\_search\_%'
-      ) then 'lawyer'
+      when case_row.recipient_kind = 'source_lawyer' then 'lawyer'
       when case_row.recipient_kind = 'source_contact'
         and sent.established_type in ('notary', 'state_service', 'judicial_officer', 'sale_organizer')
       then sent.established_type

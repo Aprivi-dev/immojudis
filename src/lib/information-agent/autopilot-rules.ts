@@ -5,11 +5,13 @@
  *
  * Périmètre : le pilote n'écrit qu'à un destinataire d'un type ouvert (`AutopilotSettings.recipientTypes` ; par
  * défaut, l'avocat poursuivant seul) : un professionnel dont l'adresse figure dans l'annonce de la vente
- * (`source_kind = sale_listing`) ou, si aucun n'est connu, le greffe du référentiel (`court_registry`). Messagerie
- * grand public : seulement un professionnel nommé (`autopilotNamedProfessional`). Adresses retrouvées par recherche et
- * saisies d'administrateur : validation manuelle uniquement. Aucune relance.
+ * (`source_kind = sale_listing`), un avocat dont l'agent a retrouvé l'adresse (`allowSearchedAddresses`, fermé par
+ * défaut) ou, si aucun professionnel n'est connu, le greffe du référentiel (`court_registry`). Messagerie grand public :
+ * seulement un professionnel nommé (`autopilotNamedProfessional`). Adresse saisie par l'équipe ou lue dans un annuaire :
+ * validation manuelle uniquement. Aucune relance.
  */
 import { isConsumerMailAddress } from "@/lib/information-agent/address-hygiene";
+import { isInformationAgentSearchedSourceKind } from "@/lib/information-agent/contact-resolution";
 import {
   informationAgentCapStructure,
   sharedMailDomainOf,
@@ -57,6 +59,8 @@ export type AutopilotSettings = {
   actingAdminId: string | null;
   capTotalOverride: number | null;
   allowLicitorDecoded: boolean;
+  /** Adresses d'avocats retrouvées par l'agent : recherche et envoi. */
+  allowSearchedAddresses: boolean;
   /** Types de destinataires ouverts au pilote ; l'avocat poursuivant l'est toujours (contrainte de la base). */
   recipientTypes: readonly AutopilotRecipientType[];
   /** Verrou du lot 3 : faux tant qu'une migration du lot 3 ne l'a pas levé. Le mode réel est alors impossible. */
@@ -653,7 +657,10 @@ function daysSince(iso: string | null, now: Date): number {
 
 /** Ce que le pilote sait d'un candidat avant de préparer son brouillon. */
 export type AutopilotCandidateFacts = {
-  /** `sale_listing`, ou `court_registry_fallback` pour un greffe ; autre origine ou absente (null) : refusé. */
+  /**
+   * `sale_listing`, origine d'une adresse retrouvée par l'agent, ou `court_registry_fallback` pour un greffe ; autre
+   * origine ou absente (null) : refusé.
+   */
   sourceKind: string | null;
   /** Type du destinataire (`autopilotRecipientType`) ; nul : inconnu, refusé. */
   recipientType: AutopilotContactType | null;
@@ -840,7 +847,8 @@ export function autopilotArt14Refusal(
 }
 
 /**
- * Identité, adresse et réglage Licitor : contrôles communs au tri de la file (`autopilotQueueRefusal`) et à la
+ * Identité, adresse et réglages d'origine (Licitor, recherche) : contrôles communs au tri de la file
+ * (`autopilotQueueRefusal`) et à la
  * règle du destinataire (`autopilotRecipientRefusal`). Une adresse Licitor décodée n'est admise que si le réglage
  * l'ouvre, quel que soit le type. RÈGLE LIÉE : la politique de confidentialité annonce ces cas (« Envoi automatique »).
  */
@@ -852,13 +860,17 @@ function contactRefusal(
     | "consumerDomain"
     | "namedProfessional"
     | "licitorDecoded"
-  >,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
+  > &
+    Partial<Pick<AutopilotCandidateFacts, "sourceKind">>,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "allowSearchedAddresses">,
 ): string | null {
   if (!facts.identityComplete) return "identity_incomplete";
   if (facts.addressHygieneIssue) return "address_invalid";
   if (facts.consumerDomain && !facts.namedProfessional) return "consumer_domain";
-  return facts.licitorDecoded && !settings.allowLicitorDecoded ? "licitor_decoded_refused" : null;
+  if (facts.licitorDecoded && !settings.allowLicitorDecoded) return "licitor_decoded_refused";
+  return isInformationAgentSearchedSourceKind(facts.sourceKind) && !settings.allowSearchedAddresses
+    ? "searched_address_refused"
+    : null;
 }
 
 /**
@@ -881,10 +893,11 @@ export function autopilotQueueRefusal(
     Partial<
       Pick<
         AutopilotCandidateFacts,
-        "humanDraftExists" | "alreadyInformed" | "contactFirstRecordedAt"
+        "sourceKind" | "humanDraftExists" | "alreadyInformed" | "contactFirstRecordedAt"
       >
     >,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded"> & Art14Settings,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "allowSearchedAddresses"> &
+    Art14Settings,
   now: Date,
 ): string | null {
   // La validité de l'adresse n'est pas lue ici : l'examen la contrôle.
@@ -922,12 +935,19 @@ export function autopilotRecipientRefusal(
     | "addressObservedAt"
     | "identityExcluded"
   >,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes">,
+  settings: Pick<
+    AutopilotSettings,
+    "allowLicitorDecoded" | "allowSearchedAddresses" | "recipientTypes"
+  >,
   now: Date,
 ): string | null {
   const courtRegistry = facts.sourceKind === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK;
   if (courtRegistry !== (facts.recipientType === "court_registry")) return "court_registry_refused";
-  if (!courtRegistry && facts.sourceKind !== "sale_listing") return "source_not_sale_listing";
+  const searchedLawyer =
+    facts.recipientType === "lawyer" && isInformationAgentSearchedSourceKind(facts.sourceKind);
+  if (!courtRegistry && !searchedLawyer && facts.sourceKind !== "sale_listing") {
+    return "source_not_sale_listing";
+  }
   const contact = contactRefusal(facts, settings);
   if (contact) return contact;
   if (!(daysSince(facts.addressObservedAt, now) <= AUTOPILOT_ADDRESS_MAX_AGE_DAYS)) {
@@ -939,7 +959,11 @@ export function autopilotRecipientRefusal(
 
 export function evaluateAutopilotCandidate(
   facts: AutopilotCandidateFacts,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes"> & Art14Settings,
+  settings: Pick<
+    AutopilotSettings,
+    "allowLicitorDecoded" | "allowSearchedAddresses" | "recipientTypes"
+  > &
+    Art14Settings,
   now: Date,
 ): AutopilotCandidateVerdict {
   const no = (code: string): AutopilotCandidateVerdict => ({ ok: false, code });
@@ -1035,7 +1059,11 @@ export function evaluateAutopilotSendTime(
     AutopilotCandidateFacts,
     "selectedUnambiguously" | "hasUnpublishedGap" | "humanDraftExists" | "mailDomain" | "saleDate"
   >,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes"> & Art14Settings,
+  settings: Pick<
+    AutopilotSettings,
+    "allowLicitorDecoded" | "allowSearchedAddresses" | "recipientTypes"
+  > &
+    Art14Settings,
   now: Date,
 ): AutopilotCandidateVerdict {
   return evaluateAutopilotCandidate(

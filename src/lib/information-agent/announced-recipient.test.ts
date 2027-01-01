@@ -12,7 +12,7 @@ const notary = {
   metadata: revision("notary"),
   recipient: { questionAudience: "notary", roleAudience: "notary" as const },
   recipientKind: "source_contact",
-  origin: { automated: false },
+  origin: {},
 };
 
 describe("type établi annoncé à l'envoi", () => {
@@ -23,14 +23,13 @@ describe("type établi annoncé à l'envoi", () => {
         metadata: {},
         recipient: { questionAudience: "lawyer", roleAudience: "lawyer" },
         recipientKind: "source_lawyer",
-        origin: { automated: false },
+        origin: {},
       }),
     ).toBe("lawyer");
   });
 
   it.each([
-    ["adresse retrouvée par recherche", { ...notary, origin: { automated: true } }],
-    ["greffe", { ...notary, origin: { automated: false, courtRegistry: true } }],
+    ["greffe", { ...notary, origin: { courtRegistry: true } }],
     ["adresse saisie par l'équipe", { ...notary, recipientKind: "manual_professional" }],
     [
       "type déduit de la seule vente",

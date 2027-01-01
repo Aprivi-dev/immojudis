@@ -135,6 +135,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  allowSearchedAddresses: false,
   recipientTypes: ["lawyer"],
   liveAllowed: true,
   art14RuleEnabled: true,
@@ -1694,8 +1695,8 @@ describe("cas juridiques du cahier des charges", () => {
     expect(verdict({ sourceKind: "court_registry_fallback" }).ok).toBe(false);
   });
 
-  it.each(["agent_search", "admin_entry", "official_directory", "other_listing", "firm_site"])(
-    "J-source : le pilote refuse la source %s (seule sale_listing est admise)",
+  it.each(["agent_search", "admin_entry", "official_directory", "firm_site"])(
+    "J-source : le pilote refuse la source %s (ni l'annonce, ni la recherche de l'agent)",
     (sourceKind) => {
       expect(verdict({ sourceKind })).toEqual({ ok: false, code: "source_not_sale_listing" });
     },
@@ -1746,7 +1747,12 @@ describe("cas juridiques du cahier des charges", () => {
     expect(
       evaluateAutopilotCandidate(
         { ...okFacts, licitorDecoded: true },
-        { allowLicitorDecoded: true, recipientTypes: ["lawyer"], art14MaxAgeDays: 30 },
+        {
+          allowLicitorDecoded: true,
+          allowSearchedAddresses: false,
+          recipientTypes: ["lawyer"],
+          art14MaxAgeDays: 30,
+        },
         MONDAY_10H,
       ),
     ).toEqual({ ok: true });
@@ -1947,7 +1953,12 @@ const okFacts: AutopilotCandidateFacts = {
 function verdict(facts: Partial<AutopilotCandidateFacts>) {
   return evaluateAutopilotCandidate(
     { ...okFacts, ...facts },
-    { allowLicitorDecoded: false, recipientTypes: ["lawyer"], art14MaxAgeDays: 30 },
+    {
+      allowLicitorDecoded: false,
+      allowSearchedAddresses: false,
+      recipientTypes: ["lawyer"],
+      art14MaxAgeDays: 30,
+    },
     MONDAY_10H,
   );
 }

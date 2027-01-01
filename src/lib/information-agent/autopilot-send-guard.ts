@@ -19,6 +19,7 @@ import {
   autopilotRecipientRefusal,
   evaluateAutopilotSendTime,
 } from "@/lib/information-agent/autopilot-rules";
+import { isInformationAgentSearchedSourceKind } from "@/lib/information-agent/contact-resolution";
 import { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
 import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
 import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
@@ -78,7 +79,9 @@ async function loadRecipientFacts<
     loadExcludedIdentityKeys([...identityKeys, recipientAddressExclusionKey(normalized)]),
   ]);
   const recipientType = autopilotEstablishedRecipientType(recipient);
-  const expectedOrigin = recipient.recipientOrigin ?? "sale_listing";
+  const expectedOrigin =
+    recipient.recipientOrigin ??
+    (isInformationAgentSearchedSourceKind(addressOriginKind) ? addressOriginKind : "sale_listing");
   const otherOrigin = registry.originKinds.some((kind) => kind !== expectedOrigin);
   const check = informationAgentAddressCheckEnabled();
   const facts = {
@@ -122,8 +125,9 @@ export async function isAutopilotRecipient(
  * Revérification des règles du pilote JUSTE AVANT l'envoi (déclencheur `autopilot` seulement) : l'état a pu changer
  * entre la sélection et l'envoi (origine de l'adresse, identité exclue, réponse reçue, pilote coupé…).
  *
- * Sont imposés : pilote en mode réel, aucune autre origine que l'annonce, ou que le référentiel pour un greffe (la
- * VRAIE origine résolue, et aucune autre enregistrée pour cette adresse et cette vente), destinataire d'un type encore
+ * Sont imposés : pilote en mode réel, aucune autre origine que l'annonce, que la recherche de l'agent pour un avocat
+ * (selon le réglage), ou que le référentiel pour un greffe (la VRAIE origine résolue, et aucune autre
+ * enregistrée pour cette adresse et cette vente), destinataire d'un type encore
  * ouvert, messagerie grand public d'un professionnel nommé seulement, aucune identité exclue, pauses de 90 jours et de
  * 6 mois, article 14, adresses Licitor décodées sous réserve du réglage, date de relevé présente et récente ; pour un
  * greffe, aucun professionnel connu pour la vente. Une origine absente est un refus.

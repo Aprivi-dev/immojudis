@@ -7,6 +7,7 @@ import {
   firmSiteStartUrls,
   isChallengePage,
   isPublicFirmHostname,
+  pageNamesPerson,
   type FirmSiteSale,
 } from "@/lib/information-agent/firm-site-extract";
 
@@ -348,5 +349,30 @@ describe("page d'obstacle", () => {
   it("un formulaire de contact avec captcha n'est pas un obstacle", () => {
     const content = `<html><head><title>Contact</title></head><body>${"<p>Cabinet de Maître Dupont, avocat au barreau de Bordeaux. </p>".repeat(30)}<div class="g-recaptcha"></div></body></html>`;
     expect(isChallengePage(content)).toBe(false);
+  });
+});
+
+describe("la page nomme l'avocat", () => {
+  it.each([
+    ["Maître Jean Dupont", "<p>Maître Jean DUPONT, avocat au barreau</p>"],
+    ["Maître Jean Dupont", "<title>Dupont Jean - Avocat</title>"],
+    ["Me Hélène de La Tour", "<h1>H&eacute;l&egrave;ne de la Tour</h1>"],
+    ["Me Jean-Louis Dupont", "<li>Jean Louis&nbsp;Dupont</li>"],
+  ])("oui : %s dans %s", (name, html) => {
+    expect(pageNamesPerson(html, name)).toBe(true);
+  });
+
+  it.each([
+    ["nom seul", "Maître Jean Dupont", "<h1>Cabinet Dupont</h1>"],
+    ["homonyme", "Maître Jean Dupont", "<p>Maître Julie Dupont</p>"],
+    ["prénom et nom de deux confrères", "Maître Jean Dupont", "<p>Paul Dupont, Jean Martin</p>"],
+    ["deux éléments voisins", "Maître Jean Dupont", "<li>Paul Dupont</li><li>Jean Martin</li>"],
+    ["prénom composé", "Maître Louis Dupont", "<p>Jean-Louis Dupont</p>"],
+    ["adresse", "Maître Jean Dupont", "<p>jean.dupont@cabinet.test</p>"],
+    ["script", "Maître Jean Dupont", "<script>var a = 'Jean Dupont'</script>"],
+    ["annonce sans prénom", "Maître Dupont", "<p>Maître Dupont</p>"],
+    ["annonce sans nom", null, "<p>Jean Dupont</p>"],
+  ])("non : %s", (_label, name, html) => {
+    expect(pageNamesPerson(html, name)).toBe(false);
   });
 });

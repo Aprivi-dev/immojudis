@@ -1269,6 +1269,7 @@ function autopilotFixture(pilotMission: Record<string, unknown> | null = null) {
       actingAdminId: null,
       capTotalOverride: null,
       allowLicitorDecoded: false,
+      allowSearchedAddresses: false,
       recipientTypes: [],
       art14RuleEnabled: true,
       art14MaxAgeDays: 30,

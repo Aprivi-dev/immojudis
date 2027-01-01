@@ -74,6 +74,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  allowSearchedAddresses: false,
   recipientTypes: ["lawyer"],
   liveAllowed: false,
   art14RuleEnabled: true,
@@ -121,13 +122,15 @@ describe("entonnoir du pilote", () => {
   const funnel = {
     incomplete: 40,
     withContact: 12,
+    searched: 7,
+    found: 2,
     sent: 9,
     delivered: 8,
     replied: 3,
     published: 2,
   };
 
-  it("six nombres dans l'ordre de la chaîne, et les trois premiers motifs d'écart en clair", () => {
+  it("les nombres dans l'ordre de la chaîne, et les trois premiers motifs d'écart en clair", () => {
     const shown = view(
       [],
       {},
@@ -145,7 +148,17 @@ describe("entonnoir du pilote", () => {
         },
       },
     ).funnel!;
-    expect(shown.steps.map((step) => step.value)).toEqual(["40", "12", "9", "8", "3", "2"]);
+    expect(shown.steps.map((step) => step.value)).toEqual([
+      "40",
+      "12",
+      "7",
+      "2",
+      "5",
+      "9",
+      "8",
+      "3",
+      "2",
+    ]);
     expect(shown.skips).toEqual([
       { label: "aucun contact unique dans l’annonce", value: "9" },
       { label: "vente sans date annoncée", value: "4" },

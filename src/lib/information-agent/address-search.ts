@@ -19,8 +19,9 @@ import { normalizedEmail } from "@/lib/information-agent/email-address";
 import {
   type InformationAgentContactCandidate,
   type InformationAgentContactSale,
+  type InformationAgentSearchedSourceKind,
 } from "@/lib/information-agent/contact-resolution";
-import { firmSiteStartUrls } from "@/lib/information-agent/firm-site-extract";
+import { firmSiteStartUrls, siteHost } from "@/lib/information-agent/firm-site-extract";
 import {
   informationAgentSearchUserAgent,
   searchFirmWebsiteAddress,
@@ -38,8 +39,9 @@ import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent
  *      téléphone) sur une autre annonce de moins de 6 mois ;
  *   B. `firm_website` : site du cabinet ou de l'étude cité par l'annonce.
  *
- * La recherche ne fait que préparer : elle propose une adresse avec son origine, que l'administrateur
- * relit dans l'aperçu avant de valider l'envoi. Elle ne sollicite jamais personne.
+ * La recherche ne sollicite jamais personne : elle rend une adresse avec son origine. L'administrateur la relit dans
+ * l'aperçu avant de valider l'envoi ; le pilote (`autopilot-address-search.ts`) ne peut lui écrire que si son réglage
+ * l'ouvre, sous ses propres règles.
  *
  * Gardes : opposition par identité vérifiée AVANT toute lecture ou requête réseau ; opposition par
  * adresse, exclusions (juridiction, RPVA, Ordre, CARPA, noreply…) et délai de 30 jours revérifiés
@@ -53,7 +55,7 @@ const INFORMATION_AGENT_ADDRESS_SEARCH_MAX_SITES = 2;
 export const RECIPIENT_COOLDOWN_MESSAGE_PREFIX = "Ce destinataire a déjà été sollicité";
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
-type InformationAgentAddressSearchMethod = "other_listing" | "firm_website";
+type InformationAgentAddressSearchMethod = InformationAgentSearchedSourceKind;
 
 type InformationAgentAddressSearchAttempt = {
   method: InformationAgentAddressSearchMethod;
@@ -104,6 +106,11 @@ export type InformationAgentAddressSearchSale = Pick<
 
 type Verdict = "ok" | "opposed" | "opposed_identity" | "bounced" | "cooldown" | "excluded";
 
+/** Sites que la recherche ouvrirait pour cette vente. */
+export function informationAgentSearchSites(sale: InformationAgentAddressSearchSale): string[] {
+  return firmSiteStartUrls(sale).slice(0, INFORMATION_AGENT_ADDRESS_SEARCH_MAX_SITES);
+}
+
 const FIRM_SITE_OUTCOMES: Partial<
   Record<FirmSiteSearchStatus, InformationAgentAddressSearchAttempt["outcome"]>
 > = {
@@ -123,6 +130,7 @@ export async function searchInformationAgentAddress({
   siteOrigin,
   now = new Date(),
   budgetMs = INFORMATION_AGENT_ADDRESS_SEARCH_BUDGET_MS,
+  refusedHosts,
   deps,
 }: {
   sale: InformationAgentAddressSearchSale;
@@ -131,6 +139,8 @@ export async function searchInformationAgentAddress({
   siteOrigin: string;
   now?: Date;
   budgetMs?: number;
+  /** Sites qui ont déjà refusé la lecture : jamais rouverts. */
+  refusedHosts?: ReadonlySet<string>;
   deps?: FirmSiteSearchDeps;
 }): Promise<InformationAgentAddressSearchOutcome> {
   const attempts: InformationAgentAddressSearchAttempt[] = [];
@@ -283,7 +293,9 @@ export async function searchInformationAgentAddress({
   }
 
   // B. Site du cabinet ou de l'étude, cité par l'annonce.
-  const startUrls = firmSiteStartUrls(sale).slice(0, INFORMATION_AGENT_ADDRESS_SEARCH_MAX_SITES);
+  const startUrls = informationAgentSearchSites(sale).filter(
+    (url) => !refusedHosts?.has(siteHost(new URL(url).hostname)),
+  );
   if (!startUrls.length) {
     attempts.push({ method: "firm_website", outcome: "none", detail: "no_site_in_listing" });
     return { status: "none", attempts };
@@ -375,6 +387,13 @@ const INFORMATION_AGENT_ADDRESS_SEARCH_ORIGINS: readonly string[] = [
   "https://immojudis.com",
   "https://www.immojudis.com",
 ];
+
+export function isInformationAgentAddressSearchOrigin(siteOrigin: string): boolean {
+  return (
+    URL.canParse(siteOrigin) &&
+    INFORMATION_AGENT_ADDRESS_SEARCH_ORIGINS.includes(new URL(siteOrigin).origin)
+  );
+}
 
 const ADDRESS_SEARCH_DISABLED_NOTE =
   " La recherche automatique d’adresse est désactivée : indiquez l’adresse et la page publique où vous l’avez relevée.";
@@ -477,8 +496,7 @@ export async function searchInformationAgentAddressForDraft({
   });
   if (skip) return none("");
   if (!isInformationAgentAddressSearchEnabled(env)) return none(ADDRESS_SEARCH_DISABLED_NOTE);
-  const origin = URL.canParse(input.siteOrigin) ? new URL(input.siteOrigin).origin : "";
-  if (!INFORMATION_AGENT_ADDRESS_SEARCH_ORIGINS.includes(origin)) {
+  if (!isInformationAgentAddressSearchOrigin(input.siteOrigin)) {
     return none(ADDRESS_SEARCH_NOT_PRODUCTION_NOTE);
   }
   const outcome = await searchInformationAgentAddress(input);

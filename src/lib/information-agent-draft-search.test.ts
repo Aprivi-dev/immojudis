@@ -301,6 +301,29 @@ describe("brouillon sans adresse dans l'annonce : recherche autonome", () => {
     expect((db.inserted!.metadata as SavedMetadata).address_search).toBeNull();
   });
 
+  it("adresse déjà retrouvée par le pilote : le brouillon garde sa vraie méthode, sans recherche", async () => {
+    mocks.sale.mockResolvedValue({
+      ...baseSale(),
+      registry_contacts: [
+        {
+          email: "contact@cabinet-dupont.test",
+          displayName: "Maître Jean Dupont",
+          role: "lawyer",
+          sourceName: null,
+          sourceUrl: "https://www.cabinet-dupont.test/contact",
+          observedAt: "2026-10-13T12:00:00.000Z",
+          searchedKind: "firm_website",
+        },
+      ],
+    });
+    const result = await draft();
+    expect(result.mission.recipientEmail).toBe("contact@cabinet-dupont.test");
+    expect((db.inserted?.metadata as SavedMetadata).contact_discovery.method).toBe(
+      "agent_search_firm_website",
+    );
+    expect(mocks.firm).not.toHaveBeenCalled();
+  });
+
   it("n'effectue aucune recherche quand l'administrateur saisit l'adresse", async () => {
     await draft({ recipientEmail: "manuel@example.test" });
     expect(mocks.firm).not.toHaveBeenCalled();

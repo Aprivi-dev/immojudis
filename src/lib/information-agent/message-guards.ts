@@ -2,7 +2,6 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION } from "../../../emails/information-request";
 import {
-  INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE,
   informationAgentControllerIdentity,
   type InformationAgentAddressOrigin,
   type InformationAgentFooterStructure,
@@ -99,11 +98,6 @@ export function buildInformationAgentLegalFooter({
   };
   const controller = informationAgentControllerIdentity(env);
   if (!controller) refuse(controllerIdentityMissing());
-  // Le pied d'une adresse retrouvée par recherche dit le message « relu et validé » : jamais sur un envoi automatique.
-  const searchedAutomatic = automaticSend && addressOrigin.automated;
-  if (searchedAutomatic) {
-    refuse(new Error(INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE));
-  }
   const optOut = optOutUrl({ appUrl, email, env, refuse });
   return {
     controllerName: controller?.name ?? PREVIEW_PLACEHOLDERS.controllerName,
@@ -115,8 +109,7 @@ export function buildInformationAgentLegalFooter({
     courtRegistryDailyCap: addressOrigin.courtRegistry ? courtRegistryDailyCap(env) : null,
     addressOriginUrl: addressOrigin.url,
     automatedSearch: addressOrigin.automated,
-    // En aperçu refusé, la variante automatique est retirée : le pied reste affichable, le motif est dans les blocages.
-    automaticSend: automaticSend && !searchedAutomatic,
+    automaticSend,
     thankYouFooterVersion: addressOrigin.courtRegistry ? null : thankYouFooterVersion,
     automatedSearchSource: addressOrigin.searchSource,
     structureAddress: addressOrigin.structureAddress ?? null,

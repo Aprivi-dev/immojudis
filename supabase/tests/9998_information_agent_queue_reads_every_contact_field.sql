@@ -2,7 +2,7 @@
 -- lit le résolveur : blocs structurés de l'annonce, annonces d'autres sources, blocs de visite, de vendeur ou de notaire.
 begin;
 
-select plan(17);
+select plan(21);
 
 create function pg_temp.sale(p_mark text, p_raw jsonb, p_observations jsonb default '[]', p_contact text default null)
 returns void language sql as $$
@@ -52,13 +52,24 @@ select is(pg_temp.class_of('forme-inattendue'), 'D', 'an unexpected shape is rea
 
 -- Registre interne : chaque canal de collecte que lit le résolveur fait entrer la vente dans la file, aucun autre.
 select pg_temp.sale('personne-nommee', '{}');
+select pg_temp.sale('cabinet-avoventes', '{}');
 select pg_temp.sale('autre-canal', '{}');
 insert into public.information_agent_contacts (email, observed_at, observed_by, scope_sale_id, sale_id, source_kind, metadata)
 select mark || '@etude.example', now(), 'agent', sale.id, sale.id, 'sale_listing', jsonb_build_object('observation_channel', channel)
-  from (values ('personne-nommee', 'listing_named_person'), ('autre-canal', 'inconnu')) as contact(mark, channel)
+  from (values ('personne-nommee', 'listing_named_person'), ('cabinet-avoventes', 'avoventes_script_decoded'), ('autre-canal', 'inconnu')) as contact(mark, channel)
   join public.auction_sales sale on sale.source_url = 'https://example.test/pgtap-9998/' || mark;
 select is(pg_temp.class_of('personne-nommee'), 'A', 'the person named for the sale, kept in the internal register');
+select is(pg_temp.class_of('cabinet-avoventes'), 'A', 'the address of the law firm decoded from its listing');
 select is(pg_temp.class_of('autre-canal'), 'D', 'another collection channel is ignored');
+-- Adresse de l'avocat que l'agent a retrouvée lui-même ; jamais celle que l'équipe a saisie.
+select pg_temp.sale(kind, '{}') from unnest(array['other_listing', 'firm_website', 'admin_entry']) kind;
+insert into public.information_agent_contacts (email, observed_at, observed_by, scope_sale_id, sale_id, source_kind, source_url)
+select 'trouvee@cabinet.example', now(), 'agent', sale.id, sale.id, kind, 'https://example.test/origine'
+  from unnest(array['other_listing', 'firm_website', 'admin_entry']) kind
+  join public.auction_sales sale on sale.source_url = 'https://example.test/pgtap-9998/' || kind;
+select is(pg_temp.class_of('other_listing'), 'A', 'the address found in another listing of the lawyer');
+select is(pg_temp.class_of('firm_website'), 'A', 'the address found on the website of the firm');
+select isnt(pg_temp.class_of('admin_entry'), 'A', 'an address typed by the team is not a contact of the queue');
 
 select ok(
   has_function_privilege('service_role', 'public.admin_information_agent_queue(integer,integer,text)', 'EXECUTE')
@@ -67,7 +78,7 @@ select ok(
   'only service_role reads the queue'
 );
 select is(
-  (select count(*)::integer from public.auction_sales where source_url like 'https://example.test/pgtap-9998/%'), 15,
+  (select count(*)::integer from public.auction_sales where source_url like 'https://example.test/pgtap-9998/%'), 19,
   'every sale of the test is stored'
 );
 

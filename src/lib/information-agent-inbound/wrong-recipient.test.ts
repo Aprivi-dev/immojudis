@@ -16,9 +16,11 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => {
+  const CLOSE_SEARCHED = "close_information_agent_autopilot_searched_addresses";
   const JOURNAL_KINDS: Record<string, string> = {
     record_information_agent_autopilot_auto_stop: "auto_stop",
     suspend_information_agent_autopilot_recipient_type: "settings_changed",
+    close_information_agent_autopilot_searched_addresses: "settings_changed",
   };
   return {
     supabaseAdmin: {
@@ -60,9 +62,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
           db.events.push({
             kind,
             reason: (args.p_reason as string | undefined) ?? null,
-            caseId: (args.p_details as { caseId?: unknown }).caseId,
+            caseId: (args.p_details as { caseId?: unknown } | undefined)?.caseId ?? args.p_case_id,
           });
         }
+        if (name === CLOSE_SEARCHED) return { data: true, error: null };
         if (name === "record_information_agent_autopilot_exclusions") {
           for (const key of args.p_identity_keys as string[]) db.excluded.add(key);
         }
@@ -80,7 +83,11 @@ import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipi
 import { DELIVERED, GMAIL_HEADER, OUTLOOK_HEADER, quoted, SENT } from "./delivered-message.fixture";
 import { detectWrongRecipientSignal } from "./reply-intent";
 import { cleanInboundBody } from "./text";
-import { applyWrongRecipient, stopAutopilotForUnverifiedWrongRecipient } from "./wrong-recipient";
+import {
+  applyWrongRecipient,
+  closeSearchedAddressesAfterBounce,
+  stopAutopilotForUnverifiedWrongRecipient,
+} from "./wrong-recipient";
 
 beforeEach(() => {
   db.events = [];
@@ -95,6 +102,7 @@ const EXCLUDE = "record_information_agent_autopilot_exclusions";
 const EVENT = "record_information_agent_autopilot_event";
 const STOP = "record_information_agent_autopilot_auto_stop";
 const SUSPEND = "suspend_information_agent_autopilot_recipient_type";
+const CLOSE_SEARCHED = "close_information_agent_autopilot_searched_addresses";
 const ADDRESS_KEY = "address|contact@exemple-fictif.test";
 const names = () => db.rpcs.map((call) => call.name);
 
@@ -433,5 +441,60 @@ describe("envoi du pilote à un autre destinataire qu'un avocat : son type est r
       expect(names()).toContain(STOP);
       expect(names()).not.toContain(SUSPEND);
     }
+  });
+});
+
+describe("adresse retrouvée par l'agent : seul son réglage se ferme, le pilote et les avocats continuent", () => {
+  const searchedMission = {
+    case_id: "case-20",
+    recipient_identity_keys: ["lawyer|bordeaux|dupont jean"],
+    metadata: {
+      trigger: "autopilot",
+      contact_discovery: { method: "agent_search_firm_website" },
+    },
+  };
+
+  it("« mauvais destinataire » d'un expéditeur vérifié, rejeu compris", async () => {
+    db.missions = [searchedMission];
+    expect(await applyWrongRecipient({ caseId: "case-20", source: "reply" })).toEqual({
+      stopped: false,
+      suspendedTypes: [],
+      searchedAddressesClosed: true,
+      excludedIdentities: 2,
+    });
+    expect(names()).toEqual([EXCLUDE, CLOSE_SEARCHED, EVENT]);
+    expect(db.rpcs[1].args).toEqual({
+      p_reason: "wrong_recipient",
+      p_case_id: "case-20",
+      p_source: "reply",
+    });
+    await applyWrongRecipient({ caseId: "case-20", source: "reply" });
+    expect(names()).toHaveLength(3);
+  });
+
+  it("expéditeur non vérifié", async () => {
+    db.missions = [searchedMission];
+    expect(await stopAutopilotForUnverifiedWrongRecipient("case-20")).toBe(true);
+    expect(names()).toEqual([EXCLUDE, CLOSE_SEARCHED]);
+  });
+
+  it("rebond définitif ; rien pour une adresse de l'annonce ni pour un envoi manuel", async () => {
+    db.missions = [searchedMission];
+    await closeSearchedAddressesAfterBounce("resend-1");
+    expect(db.rpcs).toEqual([
+      {
+        name: CLOSE_SEARCHED,
+        args: { p_reason: "searched_address_bounced", p_case_id: "case-20", p_source: "bounce" },
+      },
+    ]);
+    db.rpcs = [];
+    for (const metadata of [
+      { trigger: "autopilot", contact_discovery: { method: "source_data" } },
+      { contact_discovery: { method: "agent_search_firm_website" } },
+    ]) {
+      db.missions = [{ ...searchedMission, metadata }];
+      await closeSearchedAddressesAfterBounce("resend-1");
+    }
+    expect(db.rpcs).toEqual([]);
   });
 });

@@ -153,8 +153,23 @@ export const INFORMATION_AGENT_REGISTRY_CHANNELS = [
 ] as const;
 
 /**
- * Adresse relevée par le pipeline et conservée uniquement dans le registre interne
- * (`information_agent_contacts`, service_role) : elle ne figure ni dans la vente ni dans ses blocs.
+ * Origines d'une adresse que l'agent a retrouvée lui-même (`address-search.ts`) ; une adresse saisie par l'équipe ou lue
+ * dans un annuaire n'en est pas. RÈGLE LIÉE : file `admin_information_agent_queue` (migration 20270105002700) et
+ * première collecte (migration 20270105003300).
+ */
+export const INFORMATION_AGENT_SEARCHED_SOURCE_KINDS = ["other_listing", "firm_website"] as const;
+export type InformationAgentSearchedSourceKind =
+  (typeof INFORMATION_AGENT_SEARCHED_SOURCE_KINDS)[number];
+
+export function isInformationAgentSearchedSourceKind(
+  kind: unknown,
+): kind is InformationAgentSearchedSourceKind {
+  return (INFORMATION_AGENT_SEARCHED_SOURCE_KINDS as readonly unknown[]).includes(kind);
+}
+
+/**
+ * Adresse conservée uniquement dans le registre interne (`information_agent_contacts`, service_role), relevée par le
+ * pipeline ou retrouvée par l'agent : elle ne figure ni dans la vente ni dans ses blocs.
  */
 export type InformationAgentRegistryContact = {
   email: string;
@@ -167,6 +182,8 @@ export type InformationAgentRegistryContact = {
   namedPerson?: boolean;
   /** Adresse décodée sur Licitor : le pilote ne l'admet que si son réglage l'ouvre. */
   licitorDecoded?: boolean;
+  /** Adresse retrouvée par l'agent : retenue seulement si rien d'autre n'en donne une. */
+  searchedKind?: InformationAgentSearchedSourceKind;
 };
 
 /**
@@ -504,8 +521,9 @@ export function resolveInformationAgentListingContacts(
     }
   };
   const registry = sale.registry_contacts ?? [];
-  readRegistry(registry.filter((contact) => !contact.namedPerson));
+  readRegistry(registry.filter((contact) => !contact.namedPerson && !contact.searchedKind));
   if (!byEmail.size) readRegistry(registry.filter((contact) => contact.namedPerson));
+  if (!byEmail.size) readRegistry(registry.filter((contact) => contact.searchedKind));
 
   // Les blocs de l'annonce ne publient qu'un seul code d'office : c'est l'office de la vente, donc celui de
   // tout notaire retenu, que son adresse vienne d'un bloc, du champ, d'un texte ou du registre, et quel que
@@ -743,9 +761,9 @@ function registryContactRole(
 }
 
 /**
- * Adresse du registre interne pour cette vente (relevée par le pipeline, jamais publiée). Mêmes
- * exclusions que pour les données de l'annonce (juridiction, RPVA, Ordre, barreau, CARPA) ; l'origine
- * reste l'annonce (`sale_listing`), avec sa page et sa date de relevé pour le pied du message.
+ * Adresse du registre interne pour cette vente (jamais publiée). Mêmes exclusions que pour les données de l'annonce
+ * (juridiction, RPVA, Ordre, barreau, CARPA) ; l'origine est l'annonce (`sale_listing`), ou la page où l'agent a
+ * retrouvé l'adresse, avec son lien et sa date de relevé pour le pied du message.
  */
 function addRegistryContact(
   byEmail: Map<string, InformationAgentContactCandidate>,
@@ -756,14 +774,14 @@ function addRegistryContact(
   if (isInformationAgentExcludedAddress(email)) return;
   const sourceUrl = safeSourceUrlOrNull(contact.sourceUrl);
   const provenance: InformationAgentContactProvenance = {
-    kind: "source_block",
-    field: INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD,
+    kind: contact.searchedKind ? "agent_search" : "source_block",
+    field: contact.searchedKind ?? INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD,
     sourceName: cleanContactValue(contact.sourceName),
     sourceUrl,
   };
   const source: InformationAgentContactSource | undefined = contact.observedAt
     ? {
-        kind: "sale_listing",
+        kind: contact.searchedKind ?? "sale_listing",
         url: sourceUrl,
         observedAt: contact.observedAt,
         observedBy: "agent",
@@ -776,7 +794,9 @@ function addRegistryContact(
     INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role] ??
     (bySource?.role === role ? bySource.structureKind : null);
   const name = cleanContactValue(contact.displayName);
-  const named = informationAgentNamesProfessional(name, role, contact.role);
+  // L'annonce ne nomme pas le titulaire d'une adresse retrouvée ailleurs.
+  const named =
+    !contact.searchedKind && informationAgentNamesProfessional(name, role, contact.role);
   const current = byEmail.get(email);
   if (!current) {
     byEmail.set(email, {

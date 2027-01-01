@@ -80,6 +80,7 @@ const settings = {
   actingAdminId: "admin-1",
   capTotalOverride: null,
   allowLicitorDecoded: false,
+  allowSearchedAddresses: false,
   recipientTypes: ["lawyer", "state_service"],
   art14RuleEnabled: true,
   art14MaxAgeDays: 30,
@@ -157,11 +158,23 @@ describe("entonnoir du panneau", () => {
       [`information_agent_cases sent_at ${since}`]: 9,
       [`information_agent_cases sent_at ${since} metadata->delivery->>status delivered`]: 8,
       [`information_agent_cases sent_at ${since} replied_at is `]: 3,
+      [`information_agent_autopilot_events kind address_search at ${since}`]: 7,
+      [`information_agent_autopilot_events kind address_search at ${since} details->>code found`]: 2,
       [`information_agent_fact_publications published_at ${since}`]: 2,
     };
     countRows((table, filters) => counts[[table, ...filters].join(" ")] ?? 0);
     const { funnel } = await load();
-    expect(funnel?.steps.map((step) => step.value)).toEqual(["40", "12", "9", "8", "3", "2"]);
+    expect(funnel?.steps.map((step) => step.value)).toEqual([
+      "40",
+      "12",
+      "7",
+      "2",
+      "5",
+      "9",
+      "8",
+      "3",
+      "2",
+    ]);
     expect(funnel?.skips).toEqual([{ label: "aucun contact unique dans l’annonce", value: "4" }]);
   });
 
@@ -171,6 +184,30 @@ describe("entonnoir du panneau", () => {
     expect(await load()).toMatchObject({ funnel: null, mode: "simulation" });
     expect(error).toHaveBeenCalledOnce();
     error.mockRestore();
+  });
+});
+
+describe("adresses retrouvées par recherche", () => {
+  const change = (open: boolean, env: Record<string, string>) =>
+    runAdminAutopilotAction({
+      authToken: "token",
+      env,
+      input: {
+        action: "update_settings",
+        changes: { allowSearchedAddresses: open },
+        reason: "Motif suffisant",
+      },
+    });
+
+  it("s'ouvrent seulement si la recherche est active, et se ferment toujours", async () => {
+    await expect(change(true, {})).rejects.toMatchObject({ status: 409 });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    await change(false, {});
+    await change(true, { INFORMATION_AGENT_ADDRESS_SEARCH_ENABLED: "true" });
+    expect(mocks.rpc.mock.calls.map(([, args]) => args.p_changes)).toEqual([
+      { allow_searched_addresses: false },
+      { allow_searched_addresses: true },
+    ]);
   });
 });
 

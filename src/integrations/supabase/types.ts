@@ -7188,6 +7188,7 @@ export type Database = {
           aipd_attested_at: string | null;
           aipd_version: string | null;
           allow_licitor_decoded: boolean;
+          allow_searched_addresses: boolean;
           art14_max_age_days: number;
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
@@ -7210,6 +7211,7 @@ export type Database = {
           aipd_attested_at?: string | null;
           aipd_version?: string | null;
           allow_licitor_decoded?: boolean;
+          allow_searched_addresses?: boolean;
           art14_max_age_days?: number;
           art14_rule_enabled?: boolean;
           auto_stop_reason?: string | null;
@@ -7232,6 +7234,7 @@ export type Database = {
           aipd_attested_at?: string | null;
           aipd_version?: string | null;
           allow_licitor_decoded?: boolean;
+          allow_searched_addresses?: boolean;
           art14_max_age_days?: number;
           art14_rule_enabled?: boolean;
           auto_stop_reason?: string | null;
@@ -16134,6 +16137,7 @@ export type Database = {
           aipd_attested_at: string | null;
           aipd_version: string | null;
           allow_licitor_decoded: boolean;
+          allow_searched_addresses: boolean;
           art14_max_age_days: number;
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
@@ -16530,6 +16534,10 @@ export type Database = {
       clear_auction_sale_readiness_override: {
         Args: { p_sale_id: string };
         Returns: Json;
+      };
+      close_information_agent_autopilot_searched_addresses: {
+        Args: { p_case_id: string; p_reason: string; p_source: string };
+        Returns: boolean;
       };
       commune_code_aliases: {
         Args: { p_codes: string[] };
@@ -18173,6 +18181,7 @@ export type Database = {
           aipd_attested_at: string | null;
           aipd_version: string | null;
           allow_licitor_decoded: boolean;
+          allow_searched_addresses: boolean;
           art14_max_age_days: number;
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
@@ -18816,6 +18825,7 @@ export type Database = {
           aipd_attested_at: string | null;
           aipd_version: string | null;
           allow_licitor_decoded: boolean;
+          allow_searched_addresses: boolean;
           art14_max_age_days: number;
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;
@@ -18914,6 +18924,7 @@ export type Database = {
           aipd_attested_at: string | null;
           aipd_version: string | null;
           allow_licitor_decoded: boolean;
+          allow_searched_addresses: boolean;
           art14_max_age_days: number;
           art14_rule_enabled: boolean;
           auto_stop_reason: string | null;

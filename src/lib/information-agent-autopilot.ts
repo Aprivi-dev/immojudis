@@ -254,8 +254,7 @@ const PENDING_REVIEW_LIMIT = 2 * AUTOPILOT_MAX_PENDING_SIMULATED_DRAFTS;
 /**
  * Durée maximale admise d'une étape du passage (relecture d'un brouillon simulé en attente, page de la file, examen
  * d'une vente, brouillon et aperçu d'un candidat) : le contrôle DNS, borné, plus les lectures et écritures en base.
- * La recherche d'adresse (15 s) n'a jamais lieu pour le pilote (`createAdminInformationAgentDraft` la saute dès
- * qu'un déclencheur est donné).
+ * La recherche d'adresse (15 s) n'en fait pas partie : elle a lieu après les envois (`autopilot-address-search.ts`).
  */
 const AUTOPILOT_STEP_MAX_MS = MAIL_DOMAIN_CHECK_BUDGET_MS + 3_000;
 

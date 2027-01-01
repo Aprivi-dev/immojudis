@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE,
   informationAgentLegalFooterLines,
   informationAgentLegalFooterSections,
   type InformationAgentAddressOrigin,
@@ -181,10 +180,13 @@ describe("pied d'un envoi automatique du pilote", () => {
   it("n'affiche jamais « relu et validé par un membre de l'équipe » sur un envoi automatique", async () => {
     const lines = informationAgentLegalFooterLines(footer({ automaticSend: true })).join("\n");
     expect(lines).not.toMatch(REVIEWED);
-    // Une adresse retrouvée par recherche porte cette mention : avec un envoi automatique, le pied refuse.
-    expect(() =>
-      informationAgentLegalFooterSections(footer({ automaticSend: true, automatedSearch: true })),
-    ).toThrow(INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE);
+    // Adresse retrouvée par recherche : la mention de la recherche reste, sans la relecture, et l'arrêt annoncé est le sien.
+    const searched = (automaticSend: boolean) =>
+      informationAgentLegalFooterLines(footer({ automaticSend, automatedSearch: true })).join("\n");
+    expect(searched(true)).not.toMatch(REVIEWED);
+    expect(searched(true)).toContain("retrouvée automatiquement par un outil d’Immojudis");
+    expect(searched(true)).toContain("il est arrêté pour les adresses retrouvées par recherche");
+    expect(searched(false)).toMatch(REVIEWED);
     const email = await renderAutomatic(true);
     for (const output of [email.html, email.text]) expect(output).not.toMatch(REVIEWED);
   });
@@ -251,19 +253,20 @@ describe("construction du pied : seuls l'envoi et l'aperçu du pilote posent l'i
     ).toBe(true);
   });
 
-  it("refuse un envoi automatique à une adresse retrouvée par recherche ; en aperçu, c'est un blocage", () => {
-    const base = { appUrl: APP_URL, email: "me.dupont@cabinet.example", env, automaticSend: true };
-    expect(() =>
-      buildInformationAgentLegalFooter({ ...base, addressOrigin: origin(true) }),
-    ).toThrow(INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE);
-    const blockers: string[] = [];
-    const previewed = buildInformationAgentLegalFooter({
-      ...base,
+  it("adresse retrouvée par recherche : l'envoi automatique cite l'origine, avec son lien", () => {
+    const built = buildInformationAgentLegalFooter({
+      appUrl: APP_URL,
+      email: "me.dupont@cabinet.example",
+      env,
+      automaticSend: true,
       addressOrigin: origin(true),
-      preview: { blockers },
     });
-    expect(blockers).toContain(INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE);
-    expect(previewed.automaticSend).toBe(false);
+    expect(built).toMatchObject({
+      automaticSend: true,
+      automatedSearch: true,
+      addressOrigin: origin(true).text,
+      addressOriginUrl: origin(true).url,
+    });
   });
 
   it("l'envoi et l'aperçu passent l'indicateur depuis le déclencheur du pilote, et eux seuls", async () => {

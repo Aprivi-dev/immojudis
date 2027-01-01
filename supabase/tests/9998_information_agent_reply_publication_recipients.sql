@@ -4,7 +4,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(43);
+select plan(44);
 
 insert into auth.users (id) values ('99980000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -104,17 +104,18 @@ select pg_temp.reply_9998(2, 'source_contact', 'state_service', 'rooms_count', '
 select pg_temp.reply_9998(3, 'source_contact', 'judicial_officer', 'occupancy_status', '{"value": "vacant"}');
 select pg_temp.reply_9998(4, 'source_contact', 'sale_organizer', 'starting_price_eur', '{"value": 95000}');
 select pg_temp.reply_9998(5, 'source_lawyer', null, 'surface_m2', '{"value": 61}');
--- Refusés : sans type établi, type inconnu, adresse saisie, adresse retrouvée par recherche.
+-- Avocat dont l'agent a retrouvé l'adresse lui-même.
+select pg_temp.reply_9998(6, 'source_lawyer', 'lawyer', 'surface_m2', '{"value": 54}',
+  '{"sender_matches_recipient": true}', 'agent_search_firm_website');
+-- Refusés : sans type établi, type inconnu, adresse saisie.
 select pg_temp.reply_9998(11, 'source_contact', null, 'surface_m2', '{"value": 54}');
 select pg_temp.reply_9998(12, 'source_contact', 'other', 'surface_m2', '{"value": 54}');
 select pg_temp.reply_9998(13, 'manual_professional', 'notary', 'surface_m2', '{"value": 54}');
-select pg_temp.reply_9998(14, 'source_lawyer', 'lawyer', 'surface_m2', '{"value": 54}',
-  '{"sender_matches_recipient": true}', 'agent_search_firm_website');
 
 select is(
   (select array_agg(recipient_type order by case_id) from public.information_agent_case_recipients(
-    array(select pg_temp.id_9998('3000', n) from unnest(array[1, 2, 3, 4, 5, 11, 12, 13, 14]) n))),
-  array['notary', 'state_service', 'judicial_officer', 'sale_organizer', 'lawyer', null, null, null, null],
+    array(select pg_temp.id_9998('3000', n) from unnest(array[1, 2, 3, 4, 5, 6, 11, 12, 13]) n))),
+  array['notary', 'state_service', 'judicial_officer', 'sale_organizer', 'lawyer', 'lawyer', null, null, null],
   'only a type established when the message was sent counts'
 );
 select ok(
@@ -124,33 +125,33 @@ select ok(
   'the recipients are read by the server only'
 );
 select is(pg_temp.blocks_9998(n), '{}'::text[], 'no condition refuses the established recipient ' || n)
-from unnest(array[1, 2, 3, 4, 5]) n;
+from unnest(array[1, 2, 3, 4, 5, 6]) n;
 select is(pg_temp.blocks_9998(n), array['recipient_not_established'], 'recipient ' || n || ' waits for a review')
-from unnest(array[11, 12, 13, 14]) n;
+from unnest(array[11, 12, 13]) n;
 select is(
   (select count(*)::integer from public.list_information_agent_facts_to_arbitrate('auto_publication_arbiter_v3', 50)
    where fact_id::text like '99980000-5000-%'),
-  5,
+  6,
   'the model judges the replies of the established recipients only'
 );
 select is(pg_temp.publish_9998(n) ->> 'status', 'published', 'the reply of the recipient ' || n || ' is published')
-from unnest(array[1, 2, 3, 4, 5]) n;
+from unnest(array[1, 2, 3, 4, 5, 6]) n;
 select is(
   pg_temp.publish_9998(11) -> 'reasons', '["recipient_not_established"]'::jsonb,
   'a contact whose role is not established is never published'
 );
 select is(
   (select array_agg(source.sender_type order by n)
-   from unnest(array[1, 2, 3, 4, 5]) n
+   from unnest(array[1, 2, 3, 4, 5, 6]) n
    cross join lateral public.get_public_sale_reply_fact_sources(pg_temp.id_9998('1000', n)) source),
-  array['notary', 'state_service', 'judicial_officer', 'sale_organizer', 'lawyer'],
+  array['notary', 'state_service', 'judicial_officer', 'sale_organizer', 'lawyer', 'lawyer'],
   'the public page names the quality of the professional'
 );
 select is(
-  (select count(*)::integer from unnest(array[1, 2, 3, 4, 5]) n
+  (select count(*)::integer from unnest(array[1, 2, 3, 4, 5, 6]) n
    cross join lateral public.get_public_sale_lawyer_fact_sources(pg_temp.id_9998('1000', n)) source),
-  1,
-  'the former read keeps the prosecuting lawyer only'
+  2,
+  'the former read keeps the prosecuting lawyers only'
 );
 select is(
   (select array_agg(decision.recipient_kind || ' ' || decision.publication_mode || ' ' || decision.actor_kind order by n)

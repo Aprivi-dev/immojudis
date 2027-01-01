@@ -102,6 +102,7 @@ import { readVerifiedResendWebhook } from "@/lib/resend-webhook";
 import { detectWrongRecipientSignal } from "@/lib/information-agent-inbound/reply-intent";
 import {
   applyWrongRecipient,
+  closeSearchedAddressesAfterBounce,
   isAutopilotMission,
   stopAutopilotForUnverifiedWrongRecipient,
 } from "@/lib/information-agent-inbound/wrong-recipient";
@@ -172,7 +173,10 @@ export async function processInformationAgentInboundWebhook({
     if (logFailure) throw logFailure.error;
   };
   if (isAgentDeliveryEvent(event)) {
-    const processed = await processDeliveryEvent(event, env, markInformationAgentCaseDelivery);
+    const processed = await processDeliveryEvent(event, env, async (delivery) => {
+      await markInformationAgentCaseDelivery(delivery);
+      if (delivery.status === "bounced") await closeSearchedAddressesAfterBounce(delivery.emailId);
+    });
     await logDelivery();
     return processed;
   }
