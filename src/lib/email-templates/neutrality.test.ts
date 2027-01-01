@@ -205,6 +205,10 @@ import { EMAIL_TEMPLATES } from "./registry";
  * Mise à jour explicite du 01/01/2027 (dates de visite reprises sans relecture, décision du propriétaire) :
  * l'empreinte de agent_request a changé, et SEULEMENT celle-là. La liste de cette même phrase reçoit « dates de
  * visite ». En la retirant, le rendu redonne l'empreinte d'avant (461a62bd…, vérifié).
+ *
+ * Empreintes de agent_request et agent_court_registry mises à jour : « ainsi que les dates de visite écrites dans le
+ * message » dans le pied de l'avocat ; « Notre équipe relit chaque information avant toute mise à jour de la fiche. »
+ * sous la signature du message à un greffe.
  */
 const BASELINE: Record<string, string> = {
   alert: "ab7f859408bda3f51ccf502f0a7f7b0b63fd51fd15fdb6a33ba227199ab80776",
@@ -221,8 +225,8 @@ const BASELINE: Record<string, string> = {
   lawyer_referral: "bdcbf5588acdedcc0a7970de1d48291997d5d4932e60690e5b1d43d79ef489d4",
   operations_incident: "717ca37de9082db030e83e279ef38cd4c0c50dc8ec6dc524837c9f60e9d70c53",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",
-  agent_request: "a4bd40bfeb29cb3be76a5f44fe586c1a4f3833a98083d1a527d5607875c32bd6",
-  agent_court_registry: "74fa58be01fddba23ba1c2a9d0423790ff51453dd10789512156b00073763d0e",
+  agent_request: "2923e585c89747f309fc255551759a2862dc91879d808d40ee48d4cfee6e30b4",
+  agent_court_registry: "bf145f607092255980047c6573265690d99bb3bd413c975dafb01066e447006f",
 };
 
 async function fingerprints(key: string): Promise<string[]> {

@@ -48,12 +48,11 @@ const DEFAULT_PAUSE_MS = 600;
 const DNS_TIMEOUT_MS = 3_000;
 
 /**
- * User-agent de l'outil : le jeton `ImmojudisAdresses` et la page de contact du site.
- * À REMPLACER par la page `/agent-information` quand elle sera publiée : c'est une condition
- * d'activation de la recherche (voir le runbook de l'agent d'information).
+ * User-agent de l'outil : le jeton `ImmojudisAdresses` et la politique de confidentialité, qui décrit la recherche et
+ * donne l'adresse où s'opposer.
  */
 export function informationAgentSearchUserAgent(siteOrigin: string): string {
-  return `ImmojudisAdresses/1.0 (+${siteOrigin.replace(/\/+$/, "")}/contact)`;
+  return `ImmojudisAdresses/1.0 (+${siteOrigin.replace(/\/+$/, "")}/privacy)`;
 }
 
 export type FirmSiteSearchStatus =

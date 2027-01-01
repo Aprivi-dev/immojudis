@@ -374,7 +374,7 @@ export async function searchInformationAgentAddress({
 /**
  * Interrupteur de la recherche automatique d'adresse : coupée sauf valeur exactement `true`. Elle ne
  * doit être activée qu'après validation de la mise en balance et de l'analyse de seuil d'AIPD,
- * publication de `/agent-information` et mise à jour de la politique de confidentialité.
+ * et publication d'une politique de confidentialité qui décrit cette recherche.
  */
 export function isInformationAgentAddressSearchEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env,
