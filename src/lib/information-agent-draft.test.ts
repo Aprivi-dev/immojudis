@@ -372,12 +372,14 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
     // Texte propre au notaire : ni pièces de procédure, ni invitation à joindre des documents.
     const message = `${result.mission.subject}\n${result.mission.bodyText}`;
     expect(message).toContain(
-      "Répondre est facultatif. Nous ne demandons que des informations déjà destinées aux candidats acquéreurs : celles de l’annonce et du cahier des charges. Ne nous transmettez rien d’autre : votre secret professionnel prime sur notre demande.",
+      "Répondre est facultatif. Ne communiquez que des informations déjà destinées à tout candidat acquéreur : votre secret professionnel prime sur notre demande. Inutile de joindre des pièces.",
     );
     expect(message).not.toMatch(
-      /cahier des conditions de vente|procès-verbal descriptif|garantie|audience|documents ou photos|joindre|mise à prix/i,
+      /cahier des conditions de vente|procès-verbal descriptif|garantie|audience|documents ou photos|mise à prix/i,
     );
-    expect(result.mission.subject).toBe("Maison Bordeaux : vérification de l’annonce");
+    expect(result.mission.subject).toBe(
+      "Immojudis – surface et occupation, vente immobilière, 33000 Bordeaux",
+    );
     expect(inserted).toMatchObject({
       recipient_kind: "source_contact",
       // Adresse nominative : la clé de la structure n'est pas parmi ses clés d'identité.
@@ -411,7 +413,7 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
         auth: admin,
         input: { saleId, questionKeys: ["surface", "starting_price_eur"] },
       }),
-    ).rejects.toThrow("l'agent ne demande que la surface");
+    ).rejects.toThrow("n'est pas dans la liste admise pour ce type de destinataire");
     expect(inserted).toBeNull();
   });
 
@@ -432,9 +434,7 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
     expect(result.mission.bodyText).toContain(
       "- Selon l’annonce ou le cahier des charges, le bien est-il libre, occupé ou loué ?",
     );
-    expect(result.mission.bodyText).toContain(
-      "- Où et comment le cahier des charges de la vente peut-il être consulté",
-    );
+    expect(result.mission.bodyText).toContain("- Où le cahier des charges peut-il être consulté");
     expect(result.mission.bodyText).not.toMatch(/loyer|cahier des conditions de vente/i);
   });
 
@@ -460,7 +460,7 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
           questionKeys: ["sale_date"],
         },
       }),
-    ).rejects.toThrow("l'agent ne demande que la surface");
+    ).rejects.toThrow("n'est pas dans la liste admise pour ce type de destinataire");
   });
 
   it("source `notaires` sans organisateur déclaré, adresse saisie : la source donne la liste courte", async () => {
@@ -578,7 +578,7 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
     const result = await createAdminInformationAgentDraft({ auth: admin, input: { saleId } });
     expect(result.mission.recipientEmail).toBe("pgp.domaine@example.test");
     expect(result.mission.bodyText).toContain(
-      "Répondre est facultatif. Nous ne demandons que des informations déjà destinées aux candidats à l’acquisition. Les règles de votre administration priment sur notre demande.",
+      "Répondre est facultatif. Ne communiquez que des informations déjà destinées à tout candidat : les règles de votre administration priment sur notre demande.",
     );
     expect(result.mission.bodyText).not.toContain("secret professionnel");
     expect(inserted).toMatchObject({

@@ -57,6 +57,12 @@ describe("notre message cité est retiré", () => {
     const variants: InformationAgentLegalFooter[] = [
       { ...FOOTER, automaticSend: false },
       { ...FOOTER, replyDisplay: "professional", addressOrigin: origin("admin_entry") },
+      {
+        ...FOOTER,
+        replyDisplay: "professional",
+        structureAddress: "sale_organizer",
+        structureOpposition: "judicial_officer_office",
+      },
       { ...FOOTER, structureOpposition: "law_firm", addressOrigin: origin("official_directory") },
       { ...FOOTER, structureAddress: "notary_office", addressOrigin: origin("firm_website") },
       {
@@ -78,6 +84,15 @@ describe("notre message cité est retiré", () => {
       });
       expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${quoted(text)}`)).toBe("Bien reçu.");
     }
+  });
+
+  it("la phrase du pied d'avant la v17, citée, n'est pas lue comme une réponse", () => {
+    const former = quoted(DELIVERED).replace(
+      /L’outil[\s\S]*?vente, et/,
+      "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et",
+    );
+    expect(former).toContain("qu’à l’avocat dont");
+    expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${former}`)).toBe("Bien reçu.");
   });
 
   it("un message HTML seul ne fait pas passer notre texte pour une réponse", () => {

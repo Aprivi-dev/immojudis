@@ -28,6 +28,7 @@ export type InformationAgentRecipientProfile = {
 const ROLE_LABELS: Record<string, string> = {
   lawyer: "Avocat",
   notary: "Notaire",
+  commissaire_de_justice: "Commissaire de justice",
   organizer: "Organisateur de la vente",
   source_contact: "Contact de l’annonce",
   court_registry: "Greffe du tribunal",

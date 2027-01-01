@@ -36,9 +36,10 @@ export type InformationRequestEmailProps = {
  * dépôt privé ne promettent plus de relecture avant toute mise à jour ; elle permet de retrouver les messages
  * envoyés sous l'ancienne promesse. v16 (29/11/2026) : la mention sous la signature et la rubrique « Envoi
  * automatique » du pied comptent les pièces jointes parmi ce qui peut être repris sans relecture ; jusqu'à la v15,
- * elles en semblaient exclues.
+ * elles en semblaient exclues. v17 : cette rubrique dit à qui l'outil écrit, et sa variante des professionnels autres
+ * que l'avocat poursuivant annonce la relecture de leur réponse.
  */
-export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v16";
+export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v17";
 
 /** Aperçu de la messagerie sous l'objet : ce qu'on attend, et que c'est facultatif. */
 export const INFORMATION_REQUEST_PREHEADER =

@@ -1,92 +1,130 @@
 /**
  * Texte du message selon le destinataire. MODULE PUR. L'avocat poursuivant garde le modèle publié
- * (`DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE` ou sa version en base) et le greffe le sien
- * (`court-registry-template.ts`). Le notaire d'une vente notariale et le service de l'État d'une cession ont
- * chacun le leur, écrit ici (relecture juridique du 11/11/2026).
+ * (`DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE` ou sa version en base, ou le message « question en tête ») et le greffe
+ * le sien (`court-registry-template.ts`). Chaque autre destinataire a le sien, écrit ici.
  *
- * Même structure de blocs que le modèle des professionnels, donc même rendu, même pied RGPD et mêmes
- * contrôles (aucune mention commerciale, au moins une question).
+ * Mêmes blocs, même ordre et même rendu que le message « question en tête » (`question-first-message.ts`), donc même
+ * pied RGPD et mêmes contrôles (aucune mention commerciale, au moins une question).
  *
- * Notaire : le message ne cite ni le cahier des conditions de vente, ni le procès-verbal descriptif, ni la
- * garantie pour enchérir, ni l'audience, et n'invite pas à joindre de documents. Le lien de dépôt de pièces
- * n'est donc pas ajouté à ce message (`informationAgentAudienceInvitesDocuments`).
+ * La réponse d'un autre destinataire que l'avocat poursuivant n'est jamais publiée automatiquement (motif
+ * `recipient_not_lawyer` de `auto-publication-policy.ts`) : ces textes annoncent la relecture de l'équipe et changent
+ * avec cette règle. Aucun n'invite à joindre de pièces, et le lien de dépôt n'est pas ajouté.
  */
-import {
-  DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE,
-  type InformationAgentEmailTemplateContent,
+import type {
+  InformationAgentEmailBlock,
+  InformationAgentEmailTemplateContent,
 } from "@/lib/information-agent-email-template";
+import {
+  questionFirstLayout,
+  QUESTION_FIRST_EMAIL_TEMPLATE,
+  type QuestionFirstLayout,
+} from "@/lib/information-agent/question-first-message";
 import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 
-const block = (id: string) => {
-  const found = DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE.blocks.find((entry) => entry.id === id);
-  if (!found) throw new Error(`Default email template has no block "${id}"`);
-  return found;
-};
+const REPLY_BY_EMAIL = "Un retour à cet email suffit, même en un mot sous la question.";
+const NO_ATTACHMENTS = "Inutile de joindre des pièces.";
+const REVIEWED_REPLY =
+  "Votre réponse est lue avec l’aide d’un outil d’IA, puis relue par notre équipe avant toute mise à jour de la fiche.";
 
-const NOTARY_REPLY_INSTRUCTIONS =
-  "Répondre est facultatif. Nous ne demandons que des informations déjà destinées aux candidats acquéreurs : celles de l’annonce et du cahier des charges. Ne nous transmettez rien d’autre : votre secret professionnel prime sur notre demande.";
-
-const STATE_SERVICE_REPLY_INSTRUCTIONS =
-  "Répondre est facultatif. Nous ne demandons que des informations déjà destinées aux candidats à l’acquisition. Les règles de votre administration priment sur notre demande.";
-
-const REPLY_BY_EMAIL = "Un simple retour à cet email suffit ; aucun compte n’est nécessaire.";
-
-/**
- * Introduction du notaire et du service de l'État : la réponse d'un autre destinataire que l'avocat poursuivant
- * n'est jamais publiée automatiquement (motif `recipient_not_lawyer` de `auto-publication-policy.ts`), elle passe
- * toujours par la relecture de l'équipe. Le modèle des professionnels, lu par l'avocat poursuivant, annonce au
- * contraire la reprise automatique (révision 12, décision du propriétaire du 27/11/2026) : les deux textes changent
- * avec cette règle.
- */
-const REVIEWED_REQUEST_INTRO =
-  "Ces points manquent à notre fiche ou s’y contredisent. Une fiche exacte évite aux candidats de vous interroger sur ce qui est déjà connu. Une réponse, même partielle, suffit ; notre équipe la relit avant toute mise à jour.";
-
-function listingFieldTemplate(
-  name: string,
-  identity: string,
-  replyInstructions: string,
-): InformationAgentEmailTemplateContent {
+function audienceTemplate({
+  name,
+  subject,
+  identity,
+  sale = "Vente concernée",
+  reply = REPLY_BY_EMAIL,
+  limits,
+}: {
+  name: string;
+  /** Ce qui suit la marque dans l'objet, avant la ville. */
+  subject: string;
+  identity: string;
+  sale?: string;
+  reply?: string;
+  /** Ce que le destinataire peut communiquer, et ce qui prime sur notre demande. */
+  limits: string;
+}): InformationAgentEmailTemplateContent {
+  const contents: Partial<Record<InformationAgentEmailBlock["id"], string>> = {
+    identity,
+    sale_details: `${sale} : {{sale_reference}}\n{{hearing_line}}`,
+    reply_instructions: `${reply}\n\nRépondre est facultatif. ${limits} ${NO_ATTACHMENTS}`,
+    request_intro: REVIEWED_REPLY,
+  };
   return {
     name,
-    // Ni « audience » ni date de procédure dans l'objet : le bien et la demande suffisent.
-    subjectTemplate: "{{sale_subject_title}} : vérification de l’annonce",
-    blocks: [
-      block("greeting"),
-      { ...block("identity"), content: identity },
-      { ...block("sale_details"), content: "Vente concernée : {{sale_reference}}" },
-      { ...block("request_intro"), content: REVIEWED_REQUEST_INTRO },
-      block("questions"),
-      {
-        ...block("reply_instructions"),
-        content: `${replyInstructions}\n\n${REPLY_BY_EMAIL}`,
-      },
-      block("closing"),
-    ],
+    subjectTemplate: `Immojudis – ${subject}, {{location}}`,
+    blocks: QUESTION_FIRST_EMAIL_TEMPLATE.blocks.map((block) => ({
+      ...block,
+      content: contents[block.id] ?? block.content,
+    })),
   };
 }
 
-export const NOTARY_EMAIL_TEMPLATE = listingFieldTemplate(
-  "Demande à un notaire : champs de la fiche — version 1",
-  "Immojudis est un site privé d’information sur les ventes immobilières aux enchères, destiné aux candidats acquéreurs. Il ne vend aucun bien et n’agit au nom d’aucun office ni d’aucun tribunal. Nous souhaitons vérifier avec vous quelques points de la fiche que nous publions sur cette vente :",
-  NOTARY_REPLY_INSTRUCTIONS,
-);
+const IDENTITY = "Immojudis, site privé d’information sur les ventes immobilières ;";
+const PUBLIC_INFORMATION =
+  "Ne communiquez que des informations déjà destinées à tout candidat acquéreur";
 
-export const STATE_SERVICE_EMAIL_TEMPLATE = listingFieldTemplate(
-  "Demande à un service de l’État : champs de la fiche — version 1",
-  "Immojudis est un site privé d’information sur les ventes immobilières, destiné aux candidats à l’acquisition. Il ne vend aucun bien et n’agit au nom d’aucune administration ni d’aucun tribunal. Nous souhaitons vérifier avec vous quelques points de la fiche que nous publions sur cette cession :",
-  STATE_SERVICE_REPLY_INSTRUCTIONS,
-);
+/** Modèle propre à chaque destinataire ; `null` : le modèle publié des professionnels s'applique. */
+const AUDIENCE_TEMPLATES: Record<
+  InformationAgentQuestionAudience,
+  InformationAgentEmailTemplateContent | null
+> = {
+  lawyer: null,
+  notary: audienceTemplate({
+    name: "Demande à un notaire — version 2",
+    subject: "{{question_topics}}, vente immobilière",
+    identity: `${IDENTITY} nous n’agissons au nom d’aucun office ni d’aucun tribunal.`,
+    limits: `${PUBLIC_INFORMATION} : votre secret professionnel prime sur notre demande.`,
+  }),
+  state_service: audienceTemplate({
+    name: "Demande à un service de l’État — version 2",
+    subject: "{{question_topics}}, cession immobilière",
+    identity: `${IDENTITY} nous n’agissons au nom d’aucune administration.`,
+    sale: "Cession concernée",
+    reply: `${REPLY_BY_EMAIL} Vous pouvez transmettre ce message au service chargé de la cession.`,
+    limits:
+      "Ne communiquez que des informations déjà destinées à tout candidat : les règles de votre administration priment sur notre demande.",
+  }),
+  judicial_officer: audienceTemplate({
+    name: "Demande à un commissaire de justice — version 1",
+    subject: "{{question_topics}}, vente immobilière",
+    identity: `${IDENTITY} nous n’agissons pas au nom d’un tribunal.`,
+    limits: `${PUBLIC_INFORMATION}, et rien sur les personnes concernées par la procédure : votre secret professionnel prime sur notre demande.`,
+  }),
+  // Ni l'objet ni le corps ne disent d'où vient le bien (vente de l'AGRASC).
+  sale_organizer: audienceTemplate({
+    name: "Demande à l’organisateur d’une vente — version 1",
+    subject: "{{question_topics}}, vente immobilière",
+    identity: `${IDENTITY} nous n’agissons au nom d’aucune administration ni d’aucun tribunal.`,
+    limits: `${PUBLIC_INFORMATION}, et rien sur l’origine du bien ni sur une personne.`,
+  }),
+  // Rien ne dit que l'adresse vient de l'annonce (elle peut être saisie) : la phrase d'origine du rendu le précise.
+  other: audienceTemplate({
+    name: "Demande à un contact au rôle non établi — version 1",
+    subject: "question sur une vente immobilière",
+    identity: `${IDENTITY} nous n’agissons pas au nom d’un tribunal.`,
+    reply: `${REPLY_BY_EMAIL} Si cette vente ne vous concerne pas, répondez « mauvais destinataire ».`,
+    limits: `${PUBLIC_INFORMATION}.`,
+  }),
+};
 
-/** Modèle propre au destinataire, ou `null` quand le modèle publié des professionnels s'applique. */
 export function informationAgentAudienceTemplate(
   audience: InformationAgentQuestionAudience,
 ): InformationAgentEmailTemplateContent | null {
-  if (audience === "notary") return NOTARY_EMAIL_TEMPLATE;
-  if (audience === "state_service") return STATE_SERVICE_EMAIL_TEMPLATE;
-  return null;
+  return AUDIENCE_TEMPLATES[audience];
 }
 
-/** Le message propose-t-il le lien de dépôt de pièces ? Jamais à un notaire (aucune invitation à joindre). */
+/** Le message propose-t-il le lien de dépôt de pièces ? À l'avocat seulement. */
 export function informationAgentAudienceInvitesDocuments(audience: unknown): boolean {
-  return audience !== "notary";
+  return audience === "lawyer";
+}
+
+/**
+ * Mise en page du message : celle que le brouillon a retenue pour l'avocat, « question en tête » pour les autres. Le
+ * greffe aussi (`other`) : sans lien de dépôt ni phrase d'origine dans le corps, son rendu n'en dépend pas.
+ */
+export function informationAgentMessageLayout(
+  audience: unknown,
+  mission: Parameters<typeof questionFirstLayout>[0],
+): QuestionFirstLayout | null {
+  return audience === "lawyer" ? questionFirstLayout(mission) : { asksDocuments: false };
 }

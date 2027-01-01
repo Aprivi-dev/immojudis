@@ -83,17 +83,23 @@ def extract_emails(value: object) -> set[str]:
     return {email for email in map(normalized_email, _EXTRACT_EMAIL_RE.findall(value)) if email}
 
 
+# Liste de textes de la source AGRASC, seule lue comme telle (``INFORMATION_AGENT_OPERATOR_CONTACTS_FIELD``).
+_OPERATOR_CONTACTS_KEY = "operator_contacts"
+
+
 def _string_leaves(value: object) -> Iterable[str]:
     """Chaînes lues par ``collectSourceBlockContacts``.
 
     Comme le résolveur TypeScript, seules comptent les chaînes qui sont la
     valeur d'une clé d'objet : une chaîne directement contenue dans un tableau
-    est ignorée, un objet contenu dans un tableau est parcouru.
+    est ignorée (sauf la liste ``operator_contacts``), un objet contenu dans un tableau est parcouru.
     """
     if isinstance(value, Mapping):
-        for child in value.values():
+        for key, child in value.items():
             if isinstance(child, str):
                 yield child
+            elif key == _OPERATOR_CONTACTS_KEY and isinstance(child, list):
+                yield from (item for item in child if isinstance(item, str))
             else:
                 yield from _string_leaves(child)
     elif isinstance(value, list):

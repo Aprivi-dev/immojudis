@@ -1,11 +1,13 @@
 /**
  * Ce que l'agent d'information peut demander, selon le destinataire. MODULE PUR, LISTES FERMÉES
- * (décision du propriétaire du 11/11/2026, relecture juridique du même jour).
  *
- * - avocat poursuivant : inchangé (toutes les questions de `INFORMATION_AGENT_QUESTIONS`) ;
+ * - avocat poursuivant : toutes les questions de `INFORMATION_AGENT_QUESTIONS` ;
  * - notaire d'une vente notariale et service de l'État d'une cession : les champs de la fiche seulement
  *   (surface, pièces, occupation, visites) et le lieu de consultation du cahier des charges ;
- * - greffe : inchangé, une seule question (quel avocat poursuit), écrite dans `court-registry-template.ts`.
+ * - commissaire de justice : les visites seulement, qu'il organise ; l'occupation touche aux occupants ;
+ * - organisateur d'une vente (AGRASC comprise) : visites, conditions de la vente, surface, composition ;
+ * - rôle non établi : visites et conditions de la vente ;
+ * - greffe : une seule question (quel avocat poursuit), écrite dans `court-registry-template.ts`.
  *
  * Rien n'est demandé sur le vendeur, le débiteur, l'origine du bien ou la procédure. Le texte du message de
  * chaque destinataire est dans `recipient-templates.ts`.
@@ -23,6 +25,7 @@ import {
   type InformationAgentOrganizerType,
 } from "@/lib/information-agent/listing-contacts";
 
+/** Types de destinataire, SEULE liste. */
 export const INFORMATION_AGENT_QUESTION_AUDIENCES = [
   "lawyer",
   "notary",
@@ -32,7 +35,7 @@ export const INFORMATION_AGENT_QUESTION_AUDIENCES = [
   "other",
 ] as const;
 
-/** Destinataire pour le choix des questions et du texte. `other` : aucune restriction propre (inchangé). */
+/** Type de destinataire : il fixe les questions et le texte. `other` : rôle non établi. */
 export type InformationAgentQuestionAudience =
   (typeof INFORMATION_AGENT_QUESTION_AUDIENCES)[number];
 
@@ -49,43 +52,62 @@ export const INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE: Record<
   lawyer: ALL_QUESTION_KEYS,
   notary: INFORMATION_AGENT_LISTING_FIELD_QUESTION_KEYS,
   state_service: INFORMATION_AGENT_LISTING_FIELD_QUESTION_KEYS,
-  other: ALL_QUESTION_KEYS,
+  judicial_officer: ["visit"],
+  sale_organizer: ["visit", "documents", "surface", "composition"],
+  other: ["visit", "documents"],
 };
 
-/** Libellés propres à la liste courte : jamais les pièces du dossier, jamais le loyer. */
-const LISTING_FIELD_QUESTION_TEXT: Record<
-  "notary" | "state_service",
+const VISIT_QUESTION = "Quelles sont les prochaines dates de visite et comment s’y inscrire ?";
+const SPECIFICATIONS_QUESTION =
+  "Où le cahier des charges peut-il être consulté (lieu, horaires ou lien) ?";
+const SALE_TERMS_QUESTION =
+  "Où les conditions de la vente peuvent-elles être consultées (lieu, horaires ou lien) ?";
+
+/** Libellés propres à un destinataire (jamais les pièces du dossier, jamais le loyer) ; à défaut, celui de tous. */
+export const INFORMATION_AGENT_AUDIENCE_QUESTION_TEXT: Record<
+  InformationAgentQuestionAudience,
   Partial<Record<InformationAgentQuestionKey, string>>
 > = {
+  lawyer: {},
   notary: {
-    documents:
-      "Où et comment le cahier des charges de la vente peut-il être consulté (lieu, horaires ou lien de consultation) ?",
+    visit: VISIT_QUESTION,
+    documents: SPECIFICATIONS_QUESTION,
     occupancy: "Selon l’annonce ou le cahier des charges, le bien est-il libre, occupé ou loué ?",
   },
   state_service: {
-    documents:
-      "Où et comment le cahier des charges de la vente peut-il être consulté (lieu, horaires ou lien de consultation) ?",
-    occupancy: "Le bien est-il actuellement libre, occupé ou loué ?",
+    visit: VISIT_QUESTION,
+    documents: SPECIFICATIONS_QUESTION,
+    occupancy: "Le bien est-il libre, occupé ou loué ?",
   },
+  judicial_officer: {
+    visit:
+      "Quels sont les jours et heures de visite prévus pour les candidats acquéreurs ? Faut-il s’inscrire et, si oui, comment ?",
+  },
+  sale_organizer: { visit: VISIT_QUESTION, documents: SALE_TERMS_QUESTION },
+  other: { visit: VISIT_QUESTION, documents: SALE_TERMS_QUESTION },
 };
 
 /**
  * Destinataire d'une demande. Le rôle établi du destinataire prime, avocat compris : un avocat reçoit le
  * modèle de l'avocat, quelle que soit la vente (relecture du 14/11/2026). Quand le rôle n'est pas établi
  * (adresse saisie par l'administrateur, « contact de l'annonce », organisateur sans structure), c'est la
- * vente qui décide (`informationAgentSaleAudience`) : sur une vente notariale ou une cession de l'État, la
- * liste courte s'applique par défaut, à qui que l'on écrive.
+ * vente qui décide (`informationAgentSaleAudience`) : sur une vente notariale, une cession de l'État ou une vente de
+ * l'AGRASC, leur liste s'applique par défaut, à qui que l'on écrive. Le type ne prouve donc pas que le rôle est établi.
  */
 export function informationAgentQuestionAudience(recipient: {
   role: string | null | undefined;
   structureKind?: InformationAgentStructureKind | null;
   organizerType: InformationAgentOrganizerType;
-  /** Source de l'annonce de la vente (`notaires`, `cessions_etat`, `licitor`…). */
+  /** Source de l'annonce de la vente (`notaires`, `cessions_etat`, `agrasc`, `licitor`…). */
   sourceName: string | null;
 }): InformationAgentQuestionAudience {
   if (recipient.role === "notary") return "notary";
-  if (recipient.role === "organizer" && recipient.structureKind === "state_service") {
-    return "state_service";
+  if (recipient.role === "commissaire_de_justice") return "judicial_officer";
+  if (
+    recipient.role === "organizer" &&
+    (recipient.structureKind === "state_service" || recipient.structureKind === "sale_organizer")
+  ) {
+    return recipient.structureKind;
   }
   if (recipient.role === "lawyer") return "lawyer";
   return informationAgentSaleAudience(recipient) ?? "other";
@@ -95,23 +117,24 @@ export function informationAgentQuestionAudience(recipient: {
  * Destinataire que la VENTE désigne, quel que soit le rôle de la personne à qui l'on écrit : l'ORGANISATEUR
  * DE LA VENTE, et quand il n'en dit rien (organisateur non déclaré, ou déclaré « avocat poursuivant » sur une
  * source qui n'en publie pas) la SOURCE de l'annonce, comme pour le rôle (`informationAgentSourceRole`) : une
- * annonce de `notaires` est une vente notariale, une annonce de `cessions_etat` une cession. `null` : ni l'un
- * ni l'autre. Enregistré avec le brouillon (`metadata.sale_audience`) : l'envoi à tout destinataire d'une
- * vente notariale reste fermé par défaut (`assertInformationAgentNotarySendAllowed`), avocat compris.
+ * annonce de `notaires` est une vente notariale, une annonce de `cessions_etat` une cession. Une annonce de
+ * `agrasc`, hors vente notariale, a son propre organisateur, même déclarée vente de l'État. `null` : rien de cela.
+ * Enregistré avec le brouillon (`metadata.sale_audience`) : l'envoi à tout destinataire d'une vente notariale reste fermé par défaut (`assertInformationAgentNotarySendAllowed`), avocat compris.
  */
 export function informationAgentSaleAudience(sale: {
   organizerType: InformationAgentOrganizerType;
   sourceName: string | null;
-}): "notary" | "state_service" | null {
+}): "notary" | "state_service" | "sale_organizer" | null {
   if (sale.organizerType === "notary") return "notary";
-  if (sale.organizerType === "state_service") return "state_service";
   const bySource = informationAgentSourceRole(sale.sourceName);
+  if (bySource?.structureKind === "sale_organizer") return "sale_organizer";
+  if (sale.organizerType === "state_service") return "state_service";
   if (bySource?.role === "notary") return "notary";
   if (bySource?.structureKind === "state_service") return "state_service";
   return null;
 }
 
-function isInformationAgentQuestionAudience(
+export function isInformationAgentQuestionAudience(
   value: unknown,
 ): value is InformationAgentQuestionAudience {
   return (INFORMATION_AGENT_QUESTION_AUDIENCES as readonly unknown[]).includes(value);
@@ -133,17 +156,17 @@ export function informationAgentQuestionTextFor(
   if (!isInformationAgentQuestionAllowed(audience, key)) {
     throw new Error("Question key not allowed for this recipient audience");
   }
-  if (audience === "notary" || audience === "state_service") {
-    return LISTING_FIELD_QUESTION_TEXT[audience][key] ?? informationAgentQuestionText(key, context);
-  }
-  return informationAgentQuestionText(key, context);
+  return (
+    INFORMATION_AGENT_AUDIENCE_QUESTION_TEXT[audience][key] ??
+    informationAgentQuestionText(key, context)
+  );
 }
 
 export const INFORMATION_AGENT_AUDIENCE_UNKNOWN_MESSAGE =
   "Destinataire du brouillon non identifié : régénérez le brouillon avec le bouton “Régénérer le brouillon”.";
 
 export const INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE =
-  "Requête invalide : sur une vente notariale ou une cession de l'État, l'agent ne demande que la surface, les pièces, l'occupation, les visites et le lieu de consultation du cahier des charges.";
+  "Requête invalide : cette question n'est pas dans la liste admise pour ce type de destinataire.";
 
 /**
  * Contrôle rejoué à l'aperçu et à l'envoi : les questions enregistrées avec le brouillon sont toutes admises
@@ -159,9 +182,9 @@ export function assertInformationAgentQuestionsAllowed(
   if (!isInformationAgentQuestionAudience(audience)) {
     throw new PublicApiError(INFORMATION_AGENT_AUDIENCE_UNKNOWN_MESSAGE, 409);
   }
-  // Avocat et destinataire sans liste propre : inchangé, aucune question n'est écartée ici (les brouillons
-  // antérieurs peuvent porter d'anciennes clés). Seule la liste courte est une restriction à rejouer.
-  if (audience === "lawyer" || audience === "other") return;
+  // Avocat : aucune question n'est écartée ici (les brouillons antérieurs peuvent porter d'anciennes clés). Seule
+  // une liste courte est une restriction à rejouer.
+  if (audience === "lawyer") return;
   const allowed: readonly string[] = INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE[audience];
   if (questionKeys.some((key) => !allowed.includes(key))) {
     throw new PublicApiError(INFORMATION_AGENT_QUESTION_NOT_ALLOWED_MESSAGE, 400);

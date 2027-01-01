@@ -1,6 +1,6 @@
 begin;
 
-select plan(29);
+select plan(32);
 
 select has_table(
   'public',
@@ -222,6 +222,34 @@ select throws_ok(
   '55000',
   'Information-agent contact scope is immutable.',
   'archived sale scope cannot be rewritten as global'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from pg_constraint
+    where conrelid = 'public.information_agent_contacts'::regclass
+      and contype = 'c'
+      and convalidated
+      and pg_get_constraintdef(oid) like '%source_contact%'
+  ),
+  1,
+  'one validated constraint lists the contact roles'
+);
+select lives_ok(
+  $$insert into public.information_agent_contacts (email, role)
+    select role || '@example.test', role
+    from unnest(array[
+      'lawyer', 'notary', 'commissaire_de_justice', 'organizer', 'source_contact', 'manual_professional'
+    ]) as role$$,
+  'the registry accepts every contact role, judicial officers included'
+);
+select throws_ok(
+  $$insert into public.information_agent_contacts (email, role)
+    values ('unknown-role@example.test', 'huissier')$$,
+  '23514',
+  null,
+  'the registry refuses a role outside the closed list'
 );
 
 select * from finish();

@@ -14,7 +14,7 @@ from src.information_sufficiency import usable_contact_emails
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sources.common import decode_cloudflare_email, extract_cloudflare_emails, is_plausible_email
-from src.sources.licitor import parse_licitor_detail_html
+from src.sources.licitor import _internal_lawyer_contacts, parse_licitor_detail_html
 from src.sources.licitor_extraction import refresh_licitor_raw_sale
 from src.storage.column_sets import UPSERT_COLUMNS
 from tests.test_licitor_extraction import DETAIL_HTML, MULTI_LOT_TEXT, URL
@@ -100,6 +100,23 @@ def _storage_json(sale: AuctionSale) -> str:
     data = sale.to_storage_dict(exclude_none=False)
     row = {column: data.get(column) for column in UPSERT_COLUMNS}
     return json.dumps([row, sale.raw_payload, sale.observations, data], ensure_ascii=False, default=str)
+
+
+@pytest.mark.parametrize(
+    ("title", "role"),
+    [
+        (LAWYER_NAME, "lawyer"),
+        ("Maître Jeanne Exemple", "lawyer"),
+        ("Maître Jeanne Exemple, Notaire", "notary"),
+        ("SCP Exemple, Commissaires de Justice associés", "commissaire_de_justice"),
+        ("SCP Exemple, Huissier de Justice", "commissaire_de_justice"),
+    ],
+)
+def test_the_registry_role_is_the_profession_of_the_block_title(title: str, role: str) -> None:
+    html = _html(_data_cfemail_block(LAWYER_EMAIL)).replace(LAWYER_NAME, title)
+    soup = BeautifulSoup(html, "html.parser")
+    [contact] = [entry for block in _internal_lawyer_contacts(soup, soup.select(".Trust")) for entry in block]
+    assert (contact["email"], contact["name"], contact["role"]) == (LAWYER_EMAIL, title, role)
 
 
 def test_data_cfemail_address_is_kept_apart_and_never_published() -> None:

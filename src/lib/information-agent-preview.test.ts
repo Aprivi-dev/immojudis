@@ -1143,9 +1143,11 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
     vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
     db.mission = { ...db.mission, question_keys: ["surface", "starting_price_eur"] };
     expect((await preview()).blockers).toEqual([
-      expect.stringContaining("l'agent ne demande que la surface"),
+      expect.stringContaining("n'est pas dans la liste admise pour ce type de destinataire"),
     ]);
-    await expect(sendWith()).rejects.toThrow("l'agent ne demande que la surface");
+    await expect(sendWith()).rejects.toThrow(
+      "n'est pas dans la liste admise pour ce type de destinataire",
+    );
     expect(db.writes).toEqual([]);
   });
 
@@ -1161,14 +1163,13 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
     await expect(sendWith()).rejects.toThrow("Destinataire du brouillon non identifié");
   });
 
-  it("aucun lien de dépôt de pièces dans le message à un notaire", async () => {
+  it("lien de dépôt de pièces : à l'avocat seul, ni notaire ni service de l'État", async () => {
     vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
     const notary = await preview();
     for (const output of [notary.preview.html, notary.preview.text]) {
       expect(output).not.toContain("l’espace privé de ce dossier");
       expect(output).not.toContain("/contribuer/");
     }
-    // Service de l'État : le lien de dépôt reste proposé.
     db.mission = {
       ...db.mission,
       metadata: { ...(db.mission.metadata as object), question_audience: "state_service" },
@@ -1177,9 +1178,7 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
       ...(db.mission.metadata as object),
       contact_identity: { role: "organizer", structure_kind: "state_service", city: "Bordeaux" },
     };
-    expect((await preview()).preview.text).toContain(
-      "Vous pouvez aussi répondre dans l’espace privé de ce dossier",
-    );
+    expect((await preview()).preview.text).not.toContain("l’espace privé de ce dossier");
   });
 
   it("adresse nominative : pied de la personne, sans portée de structure", async () => {

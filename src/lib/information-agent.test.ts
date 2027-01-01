@@ -150,7 +150,7 @@ describe("supervised information agent", () => {
             id: "22222222-2222-4222-8222-222222222222",
             status: "draft",
             question_keys: ["documents"],
-            metadata: { question_audience: "other" },
+            metadata: { question_audience: "lawyer" },
           },
           error: null,
         }),
@@ -249,7 +249,7 @@ describe("supervised information agent", () => {
         metadata:
           scenario === "notary_sent"
             ? { question_audience: "notary", contact_identity: { role: "notary" } }
-            : { question_audience: "other" },
+            : { question_audience: "lawyer" },
       };
       // Adresse de l'annonce, admise par le pilote : l'aperçu ou l'envoi décide seul du pied.
       const thankYouOpen = scenario.startsWith("thank_you_");
