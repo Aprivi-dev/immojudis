@@ -4,7 +4,11 @@ const db = vi.hoisted(() => ({ from: vi.fn() }));
 const readParcels = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
 vi.mock("@/lib/property-report/repository", () => ({ readCadastralParcels: readParcels }));
-import { LandReportStoreError, readLandReportContext } from "./land-report-store.server";
+import {
+  LandReportStoreError,
+  readAwaitedSaleIds,
+  readLandReportContext,
+} from "./land-report-store.server";
 
 const SALE = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2027-01-10T12:00:00.000Z");
@@ -93,4 +97,26 @@ describe("contexte du dossier du terrain", () => {
     const failure = await readLandReportContext(SALE, NOW).catch((error: Error) => error);
     expect((failure as Error).message).toBe("Land report sale read refused (code 42P01)");
   });
+});
+
+it("lit toutes les pages des ventes attendues, sans demander aucun compte", async () => {
+  const selected: string[] = [];
+  const pages: Record<string, { sale_id: string }[][]> = {
+    user_sale_unlocks: [[{ sale_id: "1" }]],
+    user_favorites: [[{ sale_id: "1" }, { sale_id: "2" }], [{ sale_id: "3" }]],
+  };
+  db.from.mockImplementation((table: string) => {
+    const query = {
+      select: (columns: string) => {
+        selected.push(columns);
+        return query;
+      },
+      not: () => query,
+      order: () => query,
+      range: async () => ({ data: pages[table].shift() ?? [], error: null }),
+    };
+    return query;
+  });
+  expect(await readAwaitedSaleIds()).toEqual(new Set(["1", "2", "3"]));
+  expect(new Set(selected)).toEqual(new Set(["sale_id"]));
 });

@@ -1,0 +1,47 @@
+name: Sale land reports
+
+# Prépare à l'avance le dossier du terrain des ventes à venir (src/lib/sale-land-report-batch.ts). Géorisques refuse les
+# appels de Vercel : la route /api/cron/sale-land-reports ne fait que déclencher ce workflow. Déclenchement manuel ou par la
+# route uniquement (scripts/check-manual-data-collection.mjs). Aucune vente n'est collectée : seuls l'adresse, le point et
+# les références cadastrales d'une vente partent au cadastre, au Géoportail de l'urbanisme et à Géorisques.
+# Coupure sans livraison : variable de dépôt SALE_LAND_REPORTS_ENABLED=false.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Le bail en base (claim_cron_lease) protège déjà d'une double passe ; la file évite d'en lancer une.
+  group: immojudis-sale-land-reports
+  cancel-in-progress: false
+
+jobs:
+  run:
+    # Receives the production service-role key: only the code of `main` may run with it.
+    if: github.ref == 'refs/heads/main'
+    name: Prepare land reports
+    runs-on: ubuntu-24.04
+    environment: Production
+    # Une passe cesse d'elle-même au bout de 28 minutes ; le reste sert à l'installation.
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Pin npm
+        run: npm install --global npm@11.18.0
+      # Les secrets ne sont pas dans l'environnement du job : npm ci et la construction ne les voient pas.
+      - run: npm ci
+      - name: Build the runner
+        run: npm run land-reports:build
+      - name: Prepare land reports
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SALE_LAND_REPORTS_ENABLED: ${{ vars.SALE_LAND_REPORTS_ENABLED }}
+        run: node .land-report-runner/runner.mjs

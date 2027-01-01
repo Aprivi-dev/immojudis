@@ -92,6 +92,14 @@
       "schedule": "35 5 * * *"
     },
     {
+      "path": "/api/cron/sale-land-reports",
+      "schedule": "10 3 * * *"
+    },
+    {
+      "path": "/api/cron/sale-land-reports",
+      "schedule": "10 15 * * *"
+    },
+    {
       "path": "/api/cron/sale-pepites",
       "schedule": "42 5 * * *"
     },

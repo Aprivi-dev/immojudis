@@ -110,6 +110,7 @@ export async function readLandReportContext(
 
 const STATE_COLUMNS =
   "input_key, report_version, summary_key, planning_ok, attempted_at, failure_count, last_failure";
+const PAGE_SIZE = 1_000;
 
 export type StoredLandReportState = {
   inputKey: string;
@@ -191,4 +192,93 @@ export async function updateLandSummary(
     .eq("input_key", inputKey)
     .not("report", "is", null);
   if (error) throw new LandReportStoreError("summary write", error);
+}
+
+/** Ce que la préparation compare pour choisir ses ventes, sans charger ni dossier ni résumé. */
+export type LandReportSchedule = {
+  reportVersion: string;
+  attemptedAt: string;
+  saleReadAt: string;
+  nextCheckAt: string;
+  failureCount: number;
+};
+
+export async function readLandReportSchedules(): Promise<Map<string, LandReportSchedule>> {
+  const rows = await readAllPages("schedules read", (from, to) =>
+    supabaseAdmin
+      .from("auction_sale_land_reports")
+      .select("sale_id, report_version, attempted_at, sale_read_at, next_check_at, failure_count")
+      .order("sale_id")
+      .range(from, to),
+  );
+  return new Map(
+    rows.map((row) => [
+      row.sale_id,
+      {
+        reportVersion: row.report_version,
+        attemptedAt: row.attempted_at,
+        saleReadAt: row.sale_read_at,
+        nextCheckAt: row.next_check_at,
+        failureCount: row.failure_count,
+      },
+    ]),
+  );
+}
+
+export type UpcomingLandSale = { id: string; updatedAt: string | null; saleDate: string };
+
+export async function readUpcomingLandSales(now: Date): Promise<UpcomingLandSale[]> {
+  const rows = await readAllPages("sales read", (from, to) =>
+    supabaseAdmin
+      .from("v_auction_sales_app")
+      .select("id, updated_at, sale_date")
+      .eq("status", "upcoming")
+      .gt("sale_date", now.toISOString())
+      .order("id")
+      .range(from, to),
+  );
+  return rows.flatMap(({ id, updated_at: updatedAt, sale_date: saleDate }) =>
+    id && saleDate ? [{ id, updatedAt, saleDate }] : [],
+  );
+}
+
+/** Les ventes débloquées ou suivies par au moins un compte ; aucun compte n'est lu. */
+export async function readAwaitedSaleIds(): Promise<Set<string>> {
+  const [unlocked, followed] = await Promise.all([
+    readAllPages("unlocks read", (from, to) =>
+      supabaseAdmin
+        .from("user_sale_unlocks")
+        .select("sale_id")
+        .not("sale_id", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
+    readAllPages("favorites read", (from, to) =>
+      supabaseAdmin.from("user_favorites").select("sale_id").order("id").range(from, to),
+    ),
+  ]);
+  return new Set([...unlocked, ...followed].flatMap((row) => row.sale_id ?? []));
+}
+
+/** La vente a été relue et n'a pas changé d'entrée : elle ne sera comparée de nouveau qu'à sa prochaine modification. */
+export async function markLandSaleRead(saleId: string, readAt: Date): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("auction_sale_land_reports")
+    .update({ sale_read_at: readAt.toISOString() })
+    .eq("sale_id", saleId);
+  if (error) throw new LandReportStoreError("sale read mark", error);
+}
+
+async function readAllPages<T>(
+  operation: string,
+  readPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error } = await readPage(rows.length, rows.length + PAGE_SIZE - 1);
+    if (error) throw new LandReportStoreError(operation, error);
+    rows.push(...(data ?? []));
+    // PostgREST peut plafonner une page plus bas que demandé : seule une page vide termine la lecture.
+    if (!data?.length) return rows;
+  }
 }

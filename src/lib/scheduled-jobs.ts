@@ -47,6 +47,8 @@ export const CRON_JOBS = {
   // Après les alertes du matin, avant le récapitulatif hebdomadaire ; rattrapage le même jour, seul jour de reprise.
   "sale-completions": { vercel: ["30 10 * * *"], catchUp: { schedule: "30 12 * * *" } },
   "sale-flood-risk": { pgCron: true, catchUp: { schedule: "35 5 * * *", successWindowHours: 2 } },
+  // Deux passes : une seule ne prépare pas les dossiers d'une journée (quatre appels par seconde au plus).
+  "sale-land-reports": { vercel: ["10 3 * * *", "10 15 * * *"] },
   "sale-pepites": { pgCron: true, catchUp: { schedule: "42 5 * * *", successWindowHours: 2 } },
   // Après le suivi des changements, dont les rappels lisent les événements.
   "sale-reminders": { vercel: ["15 7 * * *"], catchUp: { schedule: "15 9 * * *" } },
