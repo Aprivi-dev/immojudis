@@ -90,8 +90,8 @@ describe("E2E server fetch mock", () => {
   it("answers the values sent by the prosecuting lawyer, read with the summary by readPublicSale", async () => {
     const supabase = client();
     expect(await fetchLawyerFactSources(supabase, "77000000-0000-4000-8000-000000000006")).toEqual([
-      { key: "starting_price_eur", receivedOn: "2026-11-12", mode: "manual" },
-      { key: "surface_m2", receivedOn: "2026-11-12", mode: "manual" },
+      { key: "starting_price_eur", receivedOn: "2026-11-12", mode: "manual", sender: "lawyer" },
+      { key: "surface_m2", receivedOn: "2026-11-12", mode: "manual", sender: "lawyer" },
     ]);
     expect(await fetchLawyerFactSources(supabase, SALE_ID)).toEqual([]);
     expect(network).not.toHaveBeenCalled();

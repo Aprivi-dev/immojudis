@@ -237,7 +237,8 @@ select ok(
   'an account can call the function, a visitor cannot'
 );
 create function pg_temp.shown() returns table (
-  fact_key text, value text, received_on date, from_lawyer boolean, document_type text, page_number integer
+  fact_key text, value text, received_on date, from_lawyer boolean, document_type text, page_number integer,
+  sender_type text
 ) language sql as $$select * from public.get_sale_accepted_reply_facts('95300000-1000-4000-8000-000000000001')$$;
 grant execute on function pg_temp.shown(), pg_temp.sign_in(uuid) to authenticated;
 create function pg_temp.visit() returns text language sql as
@@ -256,9 +257,9 @@ select is_empty('select * from pg_temp.shown()', 'another free account still get
 select pg_temp.sign_in('95300000-0000-4000-8000-000000000002');
 select results_eq(
   'select * from pg_temp.shown()',
-  $$values ('energy_diagnostics', 'DPE D, GES C', '2026-11-13'::date, true, null::text, null::integer),
+  $$values ('energy_diagnostics', 'DPE D, GES C', '2026-11-13'::date, true, null::text, null::integer, 'lawyer'::text),
            ('visit_information', 'le 06.10.2026 14h, sur rendez-vous au (numéro masqué) ou (adresse masquée)',
-            '2026-11-13'::date, true, null::text, null::integer)$$,
+            '2026-11-13'::date, true, null::text, null::integer, 'lawyer'::text)$$,
   'an Analyse account gets the accepted visit and class, without phone number nor address; never a pending value'
 );
 reset role;

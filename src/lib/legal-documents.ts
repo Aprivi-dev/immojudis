@@ -487,7 +487,7 @@ export const PRIVACY_AUTO_PUBLICATION_EFFECTIVE_DATE = "27 novembre 2026";
  *     « Professionnels contactés » et dans « Décisions automatisées et enrichissements ».
  * - Livrés dans le même lot : la mention sous la signature (rendu `information_request_v16`) et la rubrique « Envoi
  *   automatique » du pied des messages du pilote ; dans le pied de l'avocat poursuivant, manuel ou automatique, la
- *   publication automatique annoncée avec la liste fermée (`INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`) ;
+ *   publication automatique annoncée avec la liste fermée (`AUTO_PUBLICATION_STATEMENT`) ;
  *   rubrique « Envoi automatique » : liste fermée, lecture dans la limite de 300 pages par pièce, article 22 formulé
  *   comme une analyse. Le modèle de message (objet et blocs) ne change pas : son
  *   empreinte approuvée reste valable.

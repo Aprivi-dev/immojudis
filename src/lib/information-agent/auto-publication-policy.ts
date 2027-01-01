@@ -11,11 +11,16 @@ import {
   mentionsDoNotPublish,
   namesPrivatePerson,
 } from "@/lib/information-agent/auto-publication-text";
+import { visitSlotsOf } from "@/lib/information-agent-inbound/visit-announcement";
+import {
+  visitReasons,
+  type AutoPublicationVisitContext,
+} from "@/lib/information-agent/auto-publication-visit";
 import { getDisplaySurface, getRecordedSurface } from "@/lib/surface";
 
 /**
  * Moteur de décision « publier ou relire » des informations extraites d'une réponse. MODULE PUR : ni réseau, ni
- * base, ni horloge (seules comptent les dates de l'envoi et de la réception).
+ * base, ni horloge (l'heure, pour une visite, est donnée par l'appelant).
  *
  * Version 2 (étape 6, décision du propriétaire du 27/11/2026) : conditions STRUCTURELLES (authenticité de la
  * réponse, injection, contradictions, liste fermée), puis le verdict de Claude Haiku (worker Python, table
@@ -24,18 +29,19 @@ import { getDisplaySurface, getRecordedSurface } from "@/lib/surface";
  * publication, qui redit en base les contrôles de sécurité (`auto-publication-store.ts`).
  *
  * Conditions structurelles (toutes requises, voir `docs/runbooks/information-agent.md`) : réponse e-mail de
- * l'adresse contactée, DKIM et DMARC « pass », moins de 30 jours après l'envoi ; dossier adressé à l'avocat
- * poursuivant, répondu ou en relecture, sans opposition (dossier ou contact) ; réponse traitée sans autre motif de
- * relecture que le motif générique `candidate_or_attachment_review` ; information du corps du message lue par
- * les règles (jamais de l'IA seule), ou d'une pièce jointe aux conditions de `attachmentReasons` (décision du
- * propriétaire du 29/11/2026 : vente non exclue de la lecture des pièces, pièce lue en entier par l'IA, fait de l'IA
- * avec citation, ni procès-verbal descriptif ni bail…) ; aucune autre valeur pour ce champ ni dans la réponse (corps
- * et pièces) ni dans une autre information en attente pour la vente ; aucune analyse du message (pièce jointe, lecture du corps) en file, en
- * cours ou à reprendre ; aucun autre message du dossier en relecture bloquante, opposé ou qui demande de ne pas
- * publier ; ni « ne pas publier » ni consigne adressée à un modèle (objet et corps) ; champ de la liste fermée,
- * vide sur la fiche, valeur plausible pour le type de bien ; vente à un seul lot ; plafonds par jour et par
- * dossier. Puis : dernier verdict de Haiku « publier » pour cette valeur, avec la version de prompt courante. Toute
- * donnée manquante ou illisible donne « relecture ».
+ * l'adresse contactée ou d'une adresse de la même structure, DKIM et DMARC « pass », moins de 30 jours après l'envoi ;
+ * dossier adressé à un professionnel au type établi (`information_agent_case_recipients`), répondu ou en relecture,
+ * sans opposition (dossier ou contact) ; réponse traitée sans autre motif de relecture que le motif générique
+ * `candidate_or_attachment_review` ; information du corps du message lue par les règles (jamais de l'IA seule), ou
+ * d'une pièce jointe aux conditions de `attachmentReasons` (décision du propriétaire du 29/11/2026 : vente non exclue
+ * de la lecture des pièces, pièce lue en entier par l'IA, fait de l'IA avec citation, ni procès-verbal descriptif ni
+ * bail…) ; aucune autre valeur pour ce champ ni dans la réponse (corps et pièces) ni dans une autre information en
+ * attente pour la vente ; aucune analyse du message (pièce jointe, lecture du corps) en file, en cours ou à reprendre
+ * ; aucun autre message du dossier en relecture bloquante, opposé ou qui demande de ne pas publier ; ni « ne pas
+ * publier » ni consigne adressée à un modèle (objet et corps) ; champ de la liste fermée, vide sur la fiche, valeur
+ * plausible pour le type de bien ; vente à un seul lot ; plafonds par jour et par dossier. Puis : dernier verdict de
+ * Haiku « publier » pour cette valeur, avec la version de prompt courante. Toute donnée manquante ou illisible donne
+ * « relecture ».
  *
  * Règles de la version 1 confiées à Haiku (règles de prudence, sans lien avec l'authenticité ni l'injection) :
  * accord des règles et de la lecture par l'IA (`semantic_not_confirmed`), motifs de la phrase (conditionnel,
@@ -44,14 +50,14 @@ import { getDisplaySurface, getRecordedSurface } from "@/lib/surface";
  */
 
 /** Version de la règle, inscrite au journal avec chaque décision. */
-export const AUTO_PUBLICATION_POLICY_VERSION = "auto_publication_v2";
+export const AUTO_PUBLICATION_POLICY_VERSION = "auto_publication_v3";
 
 /**
  * Version du prompt de l'arbitre (Claude Haiku). Même valeur que `ARBITER_PROMPT_VERSION` du worker Python
  * (`services/data-pipeline/src/information_agent_auto_publication_arbiter.py`, test de concordance) : un verdict
  * d'une autre version est ignoré (« arbitrage en attente ») et le worker le refait.
  */
-export const AUTO_PUBLICATION_ARBITER_VERSION = "auto_publication_arbiter_v2";
+export const AUTO_PUBLICATION_ARBITER_VERSION = "auto_publication_arbiter_v3";
 
 /**
  * Codes de motif du verdict de Haiku, liste fermée : même liste que la contrainte de la table des verdicts
@@ -66,7 +72,7 @@ export const AUTO_PUBLICATION_ARBITER_REASON_LABELS = {
   correction_or_range: "correction, fourchette ou plusieurs valeurs",
   different_quantity: "autre grandeur (terrain, chambres, surface utile…)",
   not_current: "valeur ancienne ou future, pas actuelle",
-  do_not_publish_requested: "l’avocat demande de ne pas publier",
+  do_not_publish_requested: "le professionnel demande de ne pas publier",
   unclear_or_ambiguous: "phrase ambiguë ou peu claire",
   inconsistent_with_record: "valeur incohérente avec la fiche",
   possible_manipulation: "consignes adressées à un modèle",
@@ -83,7 +89,7 @@ const ARBITER_REASON_CODES = Object.keys(AUTO_PUBLICATION_ARBITER_REASON_LABELS)
 /**
  * Liste fermée des champs éligibles (mise à prix et occupation : décision du propriétaire du 29/11/2026). SEUL
  * endroit qui la définit côté application : la contrainte du journal
- * (`information_agent_auto_publication_decisions_eligible_check`, migration 20261212100200) est comparée à
+ * (`information_agent_auto_publication_decisions_eligible_check`, migration 20270105002900) est comparée à
  * cette liste par un test de concordance. Tout autre champ : toujours relecture.
  */
 export const AUTO_PUBLICATION_ELIGIBLE_FIELDS = [
@@ -92,6 +98,7 @@ export const AUTO_PUBLICATION_ELIGIBLE_FIELDS = [
   "rooms_count",
   "starting_price_eur",
   "occupancy_status",
+  "visit_information",
 ] as const;
 export type AutoPublicationEligibleField = (typeof AUTO_PUBLICATION_ELIGIBLE_FIELDS)[number];
 
@@ -99,7 +106,7 @@ export type AutoPublicationEligibleField = (typeof AUTO_PUBLICATION_ELIGIBLE_FIE
  * Listes fermées de la publication automatique, en un seul endroit côté application : champs éligibles, occupations
  * que le registre tient, types de pièce publiables (cahier des conditions de vente, conditions de vente : tout autre
  * type, nul compris, est refusé), types de bien connus et bornes de la mise à prix (euros, incluses). Mêmes listes
- * que `app_private.information_agent_auto_publication_closed_lists()` (migration 20261212100200) et
+ * que `app_private.information_agent_auto_publication_closed_lists()` (migration 20270105002900) et
  * `AUTO_PUBLICATION_CLOSED_LISTS` du worker Python (test de concordance, qui lit les deux textes).
  */
 export const AUTO_PUBLICATION_CLOSED_LISTS = {
@@ -125,7 +132,7 @@ export type AutoPublicationMode = (typeof AUTO_PUBLICATION_MODES)[number];
 
 /**
  * Plafonds appliqués dès la simulation. Par jour (heure de Paris) : au plus 10 informations publiées (ou
- * qui l'auraient été). Par dossier : au plus 2, sur les cinq champs éligibles ; une réponse qui remplirait
+ * qui l'auraient été). Par dossier : au plus 2, sur tous les champs éligibles ; une réponse qui remplirait
  * d'un coup surface, terrain et pièces garde la troisième en relecture. En mode automatique, la RPC de
  * publication tient les mêmes plafonds en base, sous verrou (mêmes valeurs, migration 20261211100000).
  */
@@ -160,11 +167,12 @@ export const AUTO_PUBLICATION_MAX_ANALYZED_TEXT_CHARS = 200_000;
 export const AUTO_PUBLICATION_REASON_LABELS = {
   input_unreadable: "données manquantes ou illisibles : relecture par précaution",
   field_not_eligible:
-    "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation)",
+    "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation, visite)",
   candidate_not_pending: "information en conflit avec la fiche ou déjà traitée",
   not_email_reply:
     "information arrivée par le portail, consignée à la main ou reçue sans référence de dossier",
-  sender_not_contacted_address: "l’expéditeur n’est pas l’adresse contactée",
+  sender_not_contacted_address:
+    "l’expéditeur n’est ni l’adresse contactée ni une adresse de la même structure",
   sender_not_authenticated: "authentification DKIM et DMARC incomplète",
   reply_outside_window: "réponse reçue hors du délai de 30 jours après l’envoi",
   recipient_not_lawyer: "dossier adressé à un autre destinataire que l’avocat poursuivant",
@@ -214,6 +222,13 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
     "valeur lue sur une page de l’échantillon de contrôle du filtre des pages : jamais publiée automatiquement",
   attachment_reading_excluded:
     "vente exclue de la lecture automatique des pièces : rien n’est publié d’une pièce",
+  recipient_not_established:
+    "destinataire sans type établi (adresse saisie ou retrouvée par recherche, greffe, rôle inconnu, ou message envoyé avant l’annonce de la publication sans relecture)",
+  publication_not_announced:
+    "le message envoyé n’annonçait pas la reprise des dates de visite sans relecture",
+  visit_out_of_window:
+    "date de visite passée, le jour de l’audience ou après, ou date d’audience inconnue",
+  visit_conflict: "la fiche donne déjà une autre visite qui peut contredire celle-ci",
 } as const satisfies Record<string, string>;
 
 export type AutoPublicationReason = keyof typeof AUTO_PUBLICATION_REASON_LABELS;
@@ -335,7 +350,8 @@ export type AutoPublicationInput = {
   } | null;
   informationCase: {
     sentAt: string | null;
-    recipientKind: string | null;
+    /** Type établi du destinataire (`information_agent_case_recipients`) ; null : sa réponse attend une relecture. */
+    recipientType: string | null;
     status: string | null;
     metadata: unknown;
   } | null;
@@ -384,6 +400,8 @@ export type AutoPublicationInput = {
    * une analyse encore en cours ou à reprendre, ou une pièce qui ne sera jamais lue en entier. Null si illisible.
    */
   messageEvidence: MessageEvidenceState | null;
+  /** Ce qui entoure une visite ; null si illisible ; sans objet pour un autre champ. */
+  visit?: AutoPublicationVisitContext | null;
   /** Une lecture annexe a échoué (journal, vente…) : relecture, motif `input_unreadable`. */
   readFailed?: boolean;
 };
@@ -407,8 +425,8 @@ export type AttachmentAnalysis =
       portalUpload: boolean;
     };
 
-/** Champs dont la valeur est un nombre ; l'occupation est un texte de la liste fermée. */
-type NumericField = Exclude<AutoPublicationEligibleField, "occupancy_status">;
+/** Champs dont la valeur est un nombre : ni l'occupation (liste fermée), ni la visite (créneaux). */
+type NumericField = Exclude<AutoPublicationEligibleField, "occupancy_status" | "visit_information">;
 
 /** Mise à prix plausible, quel que soit le type de bien (connu) : de 1 € à 100 millions d'euros. */
 const STARTING_PRICE_RANGE: [number, number] = [...AUTO_PUBLICATION_CLOSED_LISTS.startingPriceEur];
@@ -472,8 +490,8 @@ export function isAutoPublicationEligibleField(key: string): key is AutoPublicat
 
 /**
  * Valeur jugée d'un fait : un nombre pour les quatre champs numériques (`proposedNumber` ; mise à prix dans ses
- * bornes), l'occupation de la liste fermée que le registre tient (libre, occupé, loué) sinon ; null si illisible.
- * Même lecture que `app_private.information_agent_auto_publication_judged_value` (migration 20261212100200).
+ * bornes), l'occupation de la liste fermée que le registre tient (libre, occupé, loué), ou les créneaux d'une visite ;
+ * null si illisible. Même lecture que `app_private.information_agent_auto_publication_judged_value`.
  */
 export function judgedValue(
   field: AutoPublicationEligibleField,
@@ -485,6 +503,7 @@ export function judgedValue(
       ? price
       : null;
   }
+  if (field === "visit_information") return visitSlotsOf(proposedValue)?.join(", ") ?? null;
   if (field !== "occupancy_status") return proposedNumber(proposedValue);
   const value = record(proposedValue)?.value;
   if (typeof value !== "string") return null;
@@ -495,6 +514,7 @@ export function judgedValue(
 }
 
 /**
+ * Une visite ne dépend pas du type de bien : ses dates ont leurs propres conditions (`visitReasons`).
  * Valeur plausible pour le type de bien (bornes incluses, nombre de pièces entier ; occupation de la liste
  * fermée). Un type de bien inconnu (nul, « unknown » ou hors de la liste fermée) : jamais plausible, même règle
  * que la base (`information_agent_auto_publication_sale_blocks`).
@@ -504,6 +524,7 @@ export function isPlausibleValue(
   propertyType: string | null,
   value: number | string,
 ): boolean {
+  if (field === "visit_information") return typeof value === "string";
   if (
     !propertyType ||
     !(AUTO_PUBLICATION_CLOSED_LISTS.propertyTypes as readonly string[]).includes(propertyType)
@@ -559,6 +580,8 @@ function fieldIsEmpty(
     );
   }
   if (field === "starting_price_eur") return sale.startingPriceEur == null;
+  // Une visite s'ajoute à celles de la fiche : `visitReasons` les compare.
+  if (field === "visit_information") return true;
   // Une occupation « inconnue » n'est pas affichée : la case est vide (même règle que la base).
   if (field === "occupancy_status") {
     return sale.occupancyStatus == null || sale.occupancyStatus === "unknown";
@@ -618,6 +641,11 @@ export function emailReplyRefusals(message: {
   }
   if (!processedForPublication(metadata, true)) refusals.push("reply_in_review");
   return refusals;
+}
+
+/** Une adresse de la structure contactée écrit pour elle (`sender_same_structure`, posé à la réception). */
+function isSameStructureSender(metadata: unknown): boolean {
+  return record(metadata)?.sender_same_structure === true;
 }
 
 /** Réponse automatique (absence, accusé de réception), ignorée à la réception : ce n'est pas une réponse. */
@@ -688,12 +716,17 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
     reasons.add("candidate_not_pending");
   }
 
-  // 1. Réponse e-mail de l'adresse contactée, authentifiée, dans le délai, au dossier de l'avocat.
+  // 1. Réponse e-mail du professionnel contacté ou de sa structure, authentifiée, dans le délai.
   const messageMetadata = record(message?.metadata);
   if (!message || !messageMetadata) {
     reasons.add("input_unreadable");
   } else {
-    for (const reason of emailReplyRefusals(message)) reasons.add(reason);
+    for (const reason of emailReplyRefusals(message)) {
+      if (reason === "sender_not_contacted_address" && isSameStructureSender(messageMetadata)) {
+        continue;
+      }
+      reasons.add(reason);
+    }
     if (typeof message.bodyText !== "string") {
       reasons.add("input_unreadable");
     } else {
@@ -714,9 +747,7 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
   } else if (receivedAt < sentAt || receivedAt - sentAt >= REPLY_WINDOW_MS) {
     reasons.add("reply_outside_window");
   }
-  if (informationCase && informationCase.recipientKind !== "source_lawyer") {
-    reasons.add("recipient_not_lawyer");
-  }
+  if (informationCase && !informationCase.recipientType) reasons.add("recipient_not_established");
   if (
     informationCase &&
     !caseOpenForPublication(informationCase.status, informationCase.metadata)
@@ -760,6 +791,9 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
     }
   }
   if (!record(candidate.metadata)) reasons.add("input_unreadable");
+  if (field === "visit_information") {
+    for (const reason of visitFactReasons(input)) reasons.add(reason);
+  }
   // Tout le message est lu en entier : une pièce jointe encore à lire peut contredire le corps ; une pièce illisible
   // ou lue en partie renvoie à la relecture humaine.
   if (input.messageEvidence === null) reasons.add("input_unreadable");
@@ -810,6 +844,23 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
 
   if (reasons.size === 0) return { outcome: "would_publish", reasons: [] };
   return { outcome: "review", reasons: [...reasons] };
+}
+
+/** Une visite vient du corps, sans aucun doute de lecture, et répond à ses propres conditions. */
+function visitFactReasons({ candidate, visit }: AutoPublicationInput): AutoPublicationReason[] {
+  const reasons: AutoPublicationReason[] = [];
+  if (candidate.evidenceAssetId !== null) reasons.push("attachment_source");
+  if (hasReviewReasons(candidate.metadata)) reasons.push("statement_review_reason");
+  const slots = visitSlotsOf(candidate.proposedValue);
+  if (!visit) reasons.push("input_unreadable");
+  else if (slots) reasons.push(...visitReasons(slots, visit));
+  return reasons;
+}
+
+/** Motif de relecture posé par la lecture sur le fait ; une liste illisible en est un. */
+function hasReviewReasons(metadata: unknown): boolean {
+  const reasons = record(metadata)?.review_reasons;
+  return reasons !== undefined && !(Array.isArray(reasons) && reasons.length === 0);
 }
 
 /**
@@ -863,13 +914,7 @@ function attachmentReasons(
   if (sourcePageInControlSample(reading, candidate.sourcePage)) {
     reasons.push("source_page_in_control_sample");
   }
-  const reviewReasons = record(candidate.metadata)?.review_reasons;
-  if (
-    reviewReasons !== undefined &&
-    !(Array.isArray(reviewReasons) && reviewReasons.length === 0)
-  ) {
-    reasons.push("statement_review_reason");
-  }
+  if (hasReviewReasons(candidate.metadata)) reasons.push("statement_review_reason");
   if (reading?.prompt_injection_seen !== false || detectPossiblePromptInjection(citation)) {
     reasons.push("possible_manipulation");
   }
@@ -1025,9 +1070,17 @@ export type AutoPublicationCounters = {
   today: number;
   /** Faits hors du lot « publiés », par dossier, toutes dates. */
   byCase: ReadonlyMap<string, number>;
-  /** Champs déjà remplis par un fait hors du lot, clé `vente:champ`. */
+  /** Champs déjà remplis par un fait hors du lot, clé `filledFieldKey`. */
   filled: ReadonlySet<string>;
 };
+
+/** Une vente a plusieurs visites : seule la même visite « remplit » le champ deux fois. */
+function filledFieldKey(item: Pick<AutoPublicationPlanItem, "saleId" | "factKey" | "input">) {
+  const field = `${item.saleId}:${item.factKey}`;
+  return item.factKey === "visit_information"
+    ? `${field}:${judgedValue(item.factKey, item.input.candidate.proposedValue)}`
+    : field;
+}
 
 /**
  * Décisions d'un lot de faits, dans l'ordre donné (le plus ancien d'abord), avec les plafonds : un fait qui
@@ -1047,7 +1100,7 @@ export function* planAutoPublicationDecisions(
   const byCase = new Map(counters?.byCase ?? []);
   const filled = new Set(counters?.filled ?? []);
   for (const item of items) {
-    const fieldKey = `${item.saleId}:${item.factKey}`;
+    const fieldKey = filledFieldKey(item);
     const base = decideAutoPublication({
       ...item.input,
       readFailed: item.input.readFailed || counters === null,

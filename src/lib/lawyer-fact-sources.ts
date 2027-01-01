@@ -1,16 +1,16 @@
 /**
- * Origine « avocat poursuivant » des valeurs affichées sur la fiche (proposition 5, étape 2 du plan
- * d'enrichissement). La base rend une projection minimale par clé (`get_public_sale_lawyer_fact_sources`) :
- * la clé, le jour de réception de la réponse et le mode de publication, seulement quand la réponse venait
- * d'un dossier adressé à l'avocat poursuivant et que la valeur de la fiche est encore celle transmise. Jamais
- * la valeur, l'extrait, l'expéditeur ni l'identifiant du fait.
+ * Origine des valeurs affichées sur la fiche et transmises par l'avocat poursuivant ou un autre professionnel contacté
+ * (proposition 5, étape 2 du plan d'enrichissement). La base rend une projection minimale par clé
+ * (`get_public_sale_reply_fact_sources`) : la clé, le jour de réception de la réponse, le mode de publication et la
+ * qualité du professionnel, seulement quand celle-ci est établie et que la valeur de la fiche est encore celle
+ * transmise. Jamais la valeur, l'extrait, le nom de l'expéditeur ni l'identifiant du fait.
  *
  * Une seule règle décide où la mention s'affiche (`lawyerSourceForDisplayedValue`), pour la fiche publique
  * comme pour la fiche des comptes. Module chargé par la fiche seule.
  */
 
 import { isSameSaleDate } from "@/lib/sale-timezone";
-import type { LawyerFactKey, LawyerFactSource } from "@/lib/types";
+import type { LawyerFactKey, LawyerFactSource, ReplySenderType } from "@/lib/types";
 
 export type { LawyerFactKey, LawyerFactSource };
 
@@ -24,6 +24,22 @@ export const LAWYER_FACT_KEYS = [
   "sale_date",
   "property_type",
 ] as const satisfies readonly LawyerFactKey[];
+
+/**
+ * Qualité du professionnel : seule dans une mention, et après « transmis ». RÈGLE LIÉE : les types de
+ * `AUTOPILOT_RECIPIENT_TYPES` (test de concordance).
+ */
+export const REPLY_SENDERS: Readonly<Record<ReplySenderType, { label: string; by: string }>> = {
+  lawyer: { label: "avocat poursuivant", by: "par l’avocat poursuivant" },
+  notary: { label: "notaire", by: "par le notaire" },
+  state_service: { label: "service de l’État", by: "par le service de l’État" },
+  judicial_officer: { label: "commissaire de justice", by: "par le commissaire de justice" },
+  sale_organizer: { label: "organisateur de la vente", by: "par l’organisateur de la vente" },
+};
+
+export function isReplySenderType(value: unknown): value is ReplySenderType {
+  return typeof value === "string" && Object.hasOwn(REPLY_SENDERS, value);
+}
 
 const KEYS: ReadonlySet<string> = new Set(LAWYER_FACT_KEYS);
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -41,12 +57,14 @@ export function parseLawyerFactSources(data: unknown): LawyerFactSource[] {
       fact_key: key,
       received_on: receivedOn,
       publication_mode: mode,
+      sender_type: sender,
     } = row as Record<string, unknown>;
     if (typeof key !== "string" || !KEYS.has(key)) continue;
     if (typeof receivedOn !== "string" || !DAY.test(receivedOn)) continue;
     if (mode !== "manual" && mode !== "auto") continue;
+    if (!isReplySenderType(sender)) continue;
     if (!sources.has(key as LawyerFactKey)) {
-      sources.set(key as LawyerFactKey, { key: key as LawyerFactKey, receivedOn, mode });
+      sources.set(key as LawyerFactKey, { key: key as LawyerFactKey, receivedOn, mode, sender });
     }
   }
   return [...sources.values()];
@@ -54,7 +72,7 @@ export function parseLawyerFactSources(data: unknown): LawyerFactSource[] {
 
 type LawyerFactSourcesClient = {
   rpc: (
-    fn: "get_public_sale_lawyer_fact_sources",
+    fn: "get_public_sale_reply_fact_sources",
     args: { p_sale_id: string },
   ) => PromiseLike<{ data: unknown; error: unknown }>;
 };
@@ -62,7 +80,7 @@ type LawyerFactSourcesClient = {
 /** Lecture en échec : le code seul, jamais le message ni la vente. */
 export class LawyerFactSourcesReadError extends Error {
   constructor(readonly code: string) {
-    super(`get_public_sale_lawyer_fact_sources failed (${code})`);
+    super(`get_public_sale_reply_fact_sources failed (${code})`);
     this.name = "LawyerFactSourcesReadError";
   }
 }
@@ -78,7 +96,7 @@ export async function fetchLawyerFactSources(
 ): Promise<LawyerFactSource[]> {
   let answer: { data: unknown; error: unknown };
   try {
-    answer = await client.rpc("get_public_sale_lawyer_fact_sources", { p_sale_id: saleId });
+    answer = await client.rpc("get_public_sale_reply_fact_sources", { p_sale_id: saleId });
   } catch {
     throw new LawyerFactSourcesReadError("network");
   }
@@ -116,15 +134,20 @@ function frenchDay(receivedOn: string): string {
 }
 
 /**
- * Texte de la mention, retenu par le propriétaire le 14/11/2026 (conflit A de l'état des lieux) : « Source :
- * avocat poursuivant, message du … À confirmer dans le cahier des conditions de vente, comme toute donnée de
- * la fiche. » `day` est le jour de réception (JJ/MM/AAAA) ; le pied de l'email aux avocats cite ce même texte
- * avec « [date] » (`information-agent-compliance.ts`), pour annoncer exactement ce que la fiche affichera. Le
- * mode automatique ajoute « lu par un modèle d’IA ». Ni nom d'avocat, ni extrait du message.
+ * Texte de la mention, avec la qualité du professionnel qui a transmis la valeur. Celui de l'avocat a été retenu par
+ * le propriétaire le 14/11/2026 (conflit A de l'état des lieux) : « Source : avocat poursuivant, message du … À
+ * confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. » `day` est le jour de réception
+ * (JJ/MM/AAAA) ; le pied de l'email cite ce même texte avec « [date] » (`information-agent-compliance.ts`), pour
+ * annoncer exactement ce que la fiche affichera. Le mode automatique ajoute « lu par un modèle d’IA ». Ni nom, ni
+ * extrait du message.
  */
-export function lawyerFactMentionText(day: string, automatic = false): string {
+export function lawyerFactMentionText(
+  day: string,
+  automatic = false,
+  sender: ReplySenderType = "lawyer",
+): string {
   return replySourceText(
-    `avocat poursuivant, message du ${day}${automatic ? ", lu par un modèle d’IA" : ""}`,
+    `${REPLY_SENDERS[sender].label}, message du ${day}${automatic ? ", lu par un modèle d’IA" : ""}`,
   );
 }
 
@@ -134,8 +157,10 @@ export function replySourceText(source: string): string {
 }
 
 /** Mention affichée sous une seule valeur. */
-export function lawyerFactMention(source: Pick<LawyerFactSource, "receivedOn" | "mode">): string {
-  return lawyerFactMentionText(frenchDay(source.receivedOn), source.mode === "auto");
+export function lawyerFactMention(
+  source: Pick<LawyerFactSource, "receivedOn" | "mode" | "sender">,
+): string {
+  return lawyerFactMentionText(frenchDay(source.receivedOn), source.mode === "auto", source.sender);
 }
 
 /** Valeurs de la fiche qui peuvent porter la mention. */
@@ -167,7 +192,7 @@ function positive(value: number | null | undefined): number | null {
 }
 
 /**
- * LA règle : la source « avocat poursuivant » de la valeur affichée, ou `null`.
+ * LA règle : la source de la valeur affichée, transmise par un professionnel contacté, ou `null`.
  *  - `blocked` : la valeur est masquée (relecture en cours, valeur absente) : jamais de mention ;
  *  - surface : `surface` est le nombre affiché ; il vient de l'avocat s'il est la surface transmise
  *    (`app_surface_m2`) ou le terrain transmis (`land_surface_m2`, vente « terrain seul ») ;
@@ -240,7 +265,7 @@ function joinLabels(labels: string[]): string {
 }
 
 /**
- * Texte de la mention d'un bloc : une phrase par jour de réception et mode, qui nomme les valeurs
+ * Texte de la mention d'un bloc : une phrase par jour de réception, mode et qualité, qui nomme les valeurs
  * concernées (« Source du type de bien et de la surface : avocat poursuivant, message du … »). Une seule
  * valeur sans libellé (`label: ""`) garde le texte retenu tel quel (« Source : avocat poursuivant… »).
  */
@@ -248,7 +273,7 @@ export function lawyerNoteSentences(items: readonly LawyerNoteItem[]): string[] 
   const groups = new Map<string, { source: LawyerFactSource; labels: string[] }>();
   for (const item of items) {
     if (!item.source) continue;
-    const id = `${item.source.receivedOn}|${item.source.mode}`;
+    const id = `${item.source.receivedOn}|${item.source.mode}|${item.source.sender}`;
     const group = groups.get(id) ?? { source: item.source, labels: [] };
     if (item.label) group.labels.push(item.label);
     groups.set(id, group);

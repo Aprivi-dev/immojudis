@@ -9,7 +9,12 @@
 
 import { parseDocumentFactSources } from "@/lib/document-fact-sources-read";
 import { formatNumericDate } from "@/lib/format/dates";
-import { lawyerFactMentionText, replySourceText } from "@/lib/lawyer-fact-sources";
+import {
+  isReplySenderType,
+  lawyerFactMentionText,
+  REPLY_SENDERS,
+  replySourceText,
+} from "@/lib/lawyer-fact-sources";
 import type { LawyerPieces } from "@/lib/lawyer-pieces";
 import type { AcceptedReplyFacts, DocumentFactSource, LawyerPiece } from "@/lib/types";
 
@@ -116,7 +121,7 @@ export function acceptedReplyFactSentence(row: unknown): string | null {
     fact_key: key,
     value,
     received_on: receivedOn,
-    from_lawyer: fromLawyer,
+    sender_type: sentBy,
     document_type: type,
     page_number: page,
   } = row as Record<string, unknown>;
@@ -125,11 +130,12 @@ export function acceptedReplyFactSentence(row: unknown): string | null {
   if (typeof receivedOn !== "string" || !DAY.test(receivedOn)) return null;
   const text = value.trim().replace(/[\s.]+$/u, "");
   const day = formatNumericDate(receivedOn);
-  let source = fromLawyer === true ? lawyerFactMentionText(day) : null;
+  const sender = isReplySenderType(sentBy) ? sentBy : null;
+  let source = sender ? lawyerFactMentionText(day, false, sender) : null;
   if (typeof page === "number") {
     const [, inSentence, sent] = pieceName(typeof type === "string" ? type : null);
-    const sender = fromLawyer === true ? "par l’avocat poursuivant" : "avec une réponse reçue";
-    source = replySourceText(`${inSentence} ${sent} ${sender} le ${day}, page ${page}`);
+    const origin = sender ? REPLY_SENDERS[sender].by : "avec une réponse reçue";
+    source = replySourceText(`${inSentence} ${sent} ${origin} le ${day}, page ${page}`);
   }
   source ??= replySourceText(`réponse reçue le ${day}`);
   return `${key === "visit_information" ? "Visite : " : ""}${text}. ${source}`;
@@ -142,8 +148,10 @@ export function parseAcceptedReplyFacts(data: unknown): AcceptedReplyFacts {
   for (const row of data) {
     const sentence = acceptedReplyFactSentence(row);
     if (!sentence) continue;
-    if ((row as { fact_key: unknown }).fact_key === "visit_information") facts.visit = sentence;
-    else facts.energy = sentence;
+    if ((row as { fact_key: unknown }).fact_key === "visit_information") {
+      // Une visite publiée sans relecture s'ajoute aux autres.
+      facts.visit = facts.visit ? `${facts.visit} ${sentence}` : sentence;
+    } else facts.energy = sentence;
   }
   return facts;
 }

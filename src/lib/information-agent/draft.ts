@@ -46,6 +46,7 @@ import {
   informationAgentOfficeCodeFor,
   isInformationAgentStructureKey,
 } from "@/lib/information-agent/contact-structure";
+import { autopilotEstablishedRecipientType } from "@/lib/information-agent/autopilot-rules";
 import {
   recipientOppositionKeys,
   type InformationAgentRecipientOppositionKeys,
@@ -55,6 +56,7 @@ import {
   informationAgentQuestionNotAllowedMessage,
   informationAgentQuestionTextFor,
   informationAgentQuestionTopics,
+  informationAgentRoleAudience,
   informationAgentSaleAudience,
   isInformationAgentQuestionAllowed,
   type InformationAgentQuestionAudience,
@@ -401,7 +403,21 @@ export async function createAdminInformationAgentDraft({
     ? [...COURT_REGISTRY_DRAFT_OPTIONS.questionKeys]
     : (requestedQuestionKeys ??
       selectDefaultInformationAgentQuestionKeys(gaps.filter((gap) => isAllowed(gap.key))));
-  const audienceTemplate = informationAgentAudienceTemplate(questionAudience);
+  const recipientKind =
+    selectedByEmail?.recipientKind ??
+    (explicitRecipientEmail ? "manual_professional" : "source_contact");
+  const audienceTemplate = informationAgentAudienceTemplate(
+    questionAudience,
+    !foundContact &&
+      autopilotEstablishedRecipientType({
+        recipientKind,
+        questionAudience,
+        roleAudience: informationAgentRoleAudience({
+          role: recipientIdentityRole,
+          structureKind: selectedByEmail?.structureKind,
+        }),
+      }) !== null,
+  );
   const ownTemplate = courtFallback ? COURT_REGISTRY_DRAFT_OPTIONS.template : audienceTemplate;
   if (!questionKeys.length) {
     throw new PublicApiError(
@@ -454,9 +470,7 @@ export async function createAdminInformationAgentDraft({
     .insert({
       user_id: auth.userId,
       sale_id: sale.id,
-      recipient_kind:
-        selectedByEmail?.recipientKind ??
-        (explicitRecipientEmail ? "manual_professional" : "source_contact"),
+      recipient_kind: recipientKind,
       recipient_name: recipientName || null,
       recipient_email: recipientEmail,
       recipient_identity_keys: recipientIdentityKeys,

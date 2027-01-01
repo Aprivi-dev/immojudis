@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   authErrorKind: null as "expired" | "unavailable" | null,
   retry: vi.fn(),
   hint: false,
-  lawyerSources: [] as Array<{ key: string; receivedOn: string; mode: string }>,
+  lawyerSources: [] as Array<{ key: string; receivedOn: string; mode: string; sender: string }>,
   lawyerReads: [] as string[],
   documentSources: [] as Array<{ key: string; documentType: string | null; page: number }>,
   documentReads: [] as string[],
@@ -245,7 +245,9 @@ describe("listing access resolution", () => {
     mocks.authenticated = true;
     mocks.entitlements.mockResolvedValue({ plan: { hasAnalysisAccess: true } });
     mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
-    mocks.lawyerSources = [{ key: "surface_m2", receivedOn: "2026-11-12", mode: "manual" }];
+    mocks.lawyerSources = [
+      { key: "surface_m2", receivedOn: "2026-11-12", mode: "manual", sender: "lawyer" },
+    ];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>

@@ -16957,6 +16957,15 @@ export type Database = {
         Returns: string;
       };
       get_public_sale_pepite: { Args: { p_sale_id: string }; Returns: boolean };
+      get_public_sale_reply_fact_sources: {
+        Args: { p_sale_id: string };
+        Returns: {
+          fact_key: string;
+          publication_mode: string;
+          received_on: string;
+          sender_type: string;
+        }[];
+      };
       get_public_sale_source_name: {
         Args: { p_sale_id: string };
         Returns: string;
@@ -17052,6 +17061,7 @@ export type Database = {
           from_lawyer: boolean;
           page_number: number | null;
           received_on: string;
+          sender_type: string | null;
           value: string;
         }[];
       };
@@ -17193,6 +17203,14 @@ export type Database = {
         Args: { p_emails: string[]; p_sale_ids: string[] };
         Returns: Json;
       };
+      information_agent_case_recipients: {
+        Args: { p_case_ids: string[] };
+        Returns: {
+          announced: boolean;
+          case_id: string;
+          recipient_type: string | null;
+        }[];
+      };
       information_agent_opposed_cases: {
         Args: { p_case_ids: string[] };
         Returns: string[];
@@ -17299,6 +17317,7 @@ export type Database = {
           received_on: string;
           reviewed_at: string | null;
           sale_id: string;
+          sender_type: string | null;
           value: string;
         }[];
       };
@@ -17418,6 +17437,7 @@ export type Database = {
           from_lawyer: boolean;
           page_number: number | null;
           received_on: string;
+          sender_type: string | null;
           value: string | null;
         }[];
       };

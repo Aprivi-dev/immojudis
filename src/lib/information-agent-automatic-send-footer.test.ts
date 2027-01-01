@@ -11,6 +11,7 @@ import {
   DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE,
   renderInformationAgentEmailContent,
 } from "@/lib/information-agent-email-template";
+import { lawyerFactMentionText } from "@/lib/lawyer-fact-sources";
 import { buildInformationAgentLegalFooter } from "@/lib/information-agent/message-guards";
 import { renderInformationRequestEmail } from "../../emails/information-request";
 
@@ -28,19 +29,19 @@ const APP_URL = "https://immojudis.example";
 const REVIEWED = /relu et validé par un membre de l’équipe/;
 const AUTOMATIC_SENTENCES = [
   "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
-  "L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
+  "L’outil n’écrit qu’à un professionnel ou à un service qui intervient dans la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce. L’origine de votre adresse est indiquée sous « Vos données ».",
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
   // Décision du propriétaire du 27/11/2026 : publication automatique de certaines informations, sans relecture
   // préalable (la phrase disait « rien n’est publié automatiquement »). Décision du 29/11/2026 : pièces jointes
   // comprises, la pièce n'est jamais diffusée. Correction du 29/11/2026, validée par le propriétaire : liste fermée
   // complète et limite de lecture de 300 pages par pièce ; article 22 formulé comme une analyse.
-  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
+  "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce. Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, dates de visite, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche. Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.",
   "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
 ];
 /** Publication automatique annoncée à l'avocat poursuivant, envoi manuel ou automatique (correction du 29/11/2026). */
 const LAWYER_AUTO_PUBLICATION =
-  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
+  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, dates de visite, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
 const RETENTION_COMPLEMENT =
   "Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
 const OBJECTION_COMPLEMENT =
@@ -97,7 +98,26 @@ describe("pied d'un envoi automatique du pilote", () => {
     }
   });
 
-  it("autre professionnel : relecture annoncée, erreur de destinataire limitée à son type de contact", () => {
+  it.each(["notary", "state_service", "judicial_officer", "sale_organizer"] as const)(
+    "%s : même annonce que l'avocat, erreur de destinataire limitée à son type de contact",
+    (replyDisplay) => {
+      const sections = informationAgentLegalFooterSections(
+        footer({ automaticSend: true, replyDisplay }),
+      );
+      expect(section(sections, "Envoi automatique :")).toBe(
+        [
+          ...AUTOMATIC_SENTENCES.slice(0, 5),
+          "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
+        ].join(" "),
+      );
+      const display = section(sections, "Affichage sur la fiche :");
+      expect(display).toContain(`« ${lawyerFactMentionText("[date]", false, replyDisplay)} »`);
+      expect(display).toContain("Cette mention peut vous rendre identifiable.");
+      expect(display.endsWith(` ${LAWYER_AUTO_PUBLICATION}`)).toBe(true);
+    },
+  );
+
+  it("rôle non établi : relecture annoncée, erreur de destinataire limitée à son type de contact", () => {
     const sections = informationAgentLegalFooterSections(
       footer({ automaticSend: true, replyDisplay: "professional" }),
     );
@@ -115,7 +135,7 @@ describe("pied d'un envoi automatique du pilote", () => {
     expect(text).not.toMatch(/sans relecture préalable|reprises? automatiquement/);
   });
 
-  it("greffe : mêmes phrases, sauf celle qui dit que l'adresse vient de l'annonce", () => {
+  it("greffe : mêmes phrases qu'un rôle non établi, réponse relue", () => {
     const sections = informationAgentLegalFooterSections(
       footer({ automaticSend: true, replyDisplay: "court_registry", courtRegistryDailyCap: 3 }),
     );
@@ -123,11 +143,11 @@ describe("pied d'un envoi automatique du pilote", () => {
       footer({ automaticSend: true, replyDisplay: "professional" }),
     );
     expect(section(sections, "Envoi automatique :")).toBe(
-      section(professional, "Envoi automatique :").replace(`${AUTOMATIC_SENTENCES[1]} `, ""),
+      section(professional, "Envoi automatique :"),
     );
   });
 
-  it("annonce la publication automatique à l'avocat poursuivant, que l'envoi soit manuel ou automatique, et à lui seul", () => {
+  it("annonce la publication automatique à l'avocat poursuivant, que l'envoi soit manuel ou automatique, jamais au rôle non établi ni au greffe", () => {
     for (const automaticSend of [false, true]) {
       const display = section(
         informationAgentLegalFooterSections(footer({ automaticSend })),
@@ -141,7 +161,6 @@ describe("pied d'un envoi automatique du pilote", () => {
         `automaticSend=${automaticSend}`,
       ).toBe(true);
     }
-    // Les autres destinataires ne sont jamais publiés automatiquement : la phrase ne leur est pas adressée.
     for (const replyDisplay of ["professional", "court_registry"] as const) {
       const lines = informationAgentLegalFooterLines(footer({ replyDisplay })).join("\n");
       expect(lines, replyDisplay).not.toContain(LAWYER_AUTO_PUBLICATION);

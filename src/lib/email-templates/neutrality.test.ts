@@ -112,7 +112,7 @@ import { EMAIL_TEMPLATES } from "./registry";
  *
  * Mise à jour explicite du même jour (correction validée par le propriétaire, point 5) : l'empreinte de
  * agent_request a changé, et SEULEMENT celle-là. Seule la section « Affichage sur la fiche : » du pied de l'avocat
- * poursuivant reçoit une phrase de plus (`INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT` : « Certaines
+ * poursuivant reçoit une phrase de plus (`AUTO_PUBLICATION_STATEMENT` : « Certaines
  * informations de votre réponse par email, pièces jointes comprises (surface, … occupation : libre, occupé ou
  * loué), peuvent être reprises sur la fiche sans relecture préalable… Vos pièces ne sont jamais diffusées. »). En
  * retirant cette phrase du HTML et du texte rendus, le rendu redonne l'empreinte d'avant (fd60e200…, vérifié). Le
@@ -201,6 +201,10 @@ import { EMAIL_TEMPLATES } from "./registry";
  * anciennes phrases, chaque rendu redonne l'empreinte d'avant (vérifié).
  *
  * Empreinte de operations_incident mise à jour : alerte critique seulement, en français, sans clé technique en tête.
+ *
+ * Mise à jour explicite du 01/01/2027 (dates de visite reprises sans relecture, décision du propriétaire) :
+ * l'empreinte de agent_request a changé, et SEULEMENT celle-là. La liste de cette même phrase reçoit « dates de
+ * visite ». En la retirant, le rendu redonne l'empreinte d'avant (461a62bd…, vérifié).
  */
 const BASELINE: Record<string, string> = {
   alert: "ab7f859408bda3f51ccf502f0a7f7b0b63fd51fd15fdb6a33ba227199ab80776",
@@ -217,7 +221,7 @@ const BASELINE: Record<string, string> = {
   lawyer_referral: "bdcbf5588acdedcc0a7970de1d48291997d5d4932e60690e5b1d43d79ef489d4",
   operations_incident: "717ca37de9082db030e83e279ef38cd4c0c50dc8ec6dc524837c9f60e9d70c53",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",
-  agent_request: "461a62bdb4386e71aa319bca9998c0f71c484180c90ea03b23ed183bae2bfe4b",
+  agent_request: "a4bd40bfeb29cb3be76a5f44fe586c1a4f3833a98083d1a527d5607875c32bd6",
   agent_court_registry: "74fa58be01fddba23ba1c2a9d0423790ff51453dd10789512156b00073763d0e",
 };
 

@@ -658,7 +658,7 @@ def test_a_starting_price_is_judged_with_the_record_and_the_caution_rules() -> N
     system, user = calls[0]
     assert "Information à juger : mise à prix de la vente (euros) = 95000\n" in user
     assert "- mise à prix de la vente (euros) : vide" in user and "- occupation actuelle du bien : vide" in user
-    assert "Source de l'information : corps de la réponse de l'avocat" in user
+    assert "Source de l'information : corps de la réponse du professionnel" in user
     for rule in ("surenchère", "baisse de mise à prix", "clause type", "libre de toute occupation"):
         assert rule in system, rule
     assert rest.recorded[0]["p_value"] == 95000 and rest.recorded[0]["p_value_text"] is None

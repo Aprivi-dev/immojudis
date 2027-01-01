@@ -1,8 +1,8 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
-  AUTOPILOT_RECIPIENT_TYPES,
   autopilotRecipientType,
+  isAutopilotRecipientType,
   type AutopilotRecipientType,
 } from "@/lib/information-agent/autopilot-rules";
 import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
@@ -50,7 +50,7 @@ type AutopilotHalt = { stopped: boolean; suspendedTypes: SuspendableType[] };
 const NO_HALT: AutopilotHalt = { stopped: false, suspendedTypes: [] };
 
 function isSuspendableType(type: string | null): type is SuspendableType {
-  return type !== "lawyer" && (AUTOPILOT_RECIPIENT_TYPES as readonly unknown[]).includes(type);
+  return type !== "lawyer" && isAutopilotRecipientType(type);
 }
 
 /**

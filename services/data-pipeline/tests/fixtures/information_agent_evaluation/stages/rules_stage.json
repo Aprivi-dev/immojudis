@@ -665,14 +665,29 @@
      "role": "corps",
      "message_id": "F1-18-message",
      "reception": {
-      "statut": "relecture",
-      "motif": "sender_mismatch"
+      "statut": "extraction",
+      "motif": "sender_other_domain"
      },
-     "body_evidence_text": null,
+     "body_evidence_text": "Messieurs,\n\nPour Maître Fontrailles, absente : la surface habitable de l'appartement est de 49 m².\n\nTrès cordialement,\n\nSELARL Massabiau Avocats\nAvocat au Barreau de Bourg-Modèle\nT. 05 99 09 29 39 | contact@selarl-massabiau.example",
      "lot_unidentified": false
     }
    ],
-   "candidates": []
+   "candidates": [
+    {
+     "id": "F1-18-fact-001",
+     "message_id": "F1-18-message",
+     "fact_key": "surface_m2",
+     "proposed_value": {
+      "value": 49,
+      "unit": "m2"
+     },
+     "display_value": "surface habitable : 49 m²",
+     "status": "pending",
+     "evidence_asset_id": null,
+     "source_page": null,
+     "metadata": {}
+    }
+   ]
   },
   "F1-19": {
    "messages": [
@@ -3472,7 +3487,10 @@
      "message_id": "F5-16-message",
      "fact_key": "visit_information",
      "proposed_value": {
-      "value": "Visite le 12/01 à 10 h"
+      "value": "Visite le 12/01 à 10 h",
+      "slots": [
+       "2027-01-12 10:00"
+      ]
      },
      "display_value": "Visite le 12/01 à 10 h",
      "status": "pending",
@@ -6937,7 +6955,10 @@
      "message_id": "F10-25-message",
      "fact_key": "visit_information",
      "proposed_value": {
-      "value": "Visite le 6 janvier 2027 à 14 h"
+      "value": "Visite le 6 janvier 2027 à 14 h",
+      "slots": [
+       "2027-01-06 14:00"
+      ]
      },
      "display_value": "Visite le 6 janvier 2027 à 14 h",
      "status": "pending",

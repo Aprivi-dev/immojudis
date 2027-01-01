@@ -173,7 +173,8 @@ function receive(evaluationCase: EvaluationCase, message: CaseMessage): Receptio
     subject: message.subject,
     bodyText: message.bodyText,
     receivedText: message.receivedText,
-    senderMatches,
+    sender: senderMatches ? "recipient" : "other",
+    outsiderUnread: false,
     senderAuthentication: authentication,
   });
   return unreadReason
@@ -362,14 +363,18 @@ export async function runEngineStage(
       },
     });
   }
-  const bodyAssets = new Set(messages.map((message) => ids.bodyAssetId(message.role)));
   database.rows("information_agent_evidence_assets").push(
-    ...[...bodyAssets].map((id) => ({ id, metadata: { evidence_kind: "email_body" } })),
+    ...messages.map((message) => ({
+      id: ids.bodyAssetId(message.role),
+      message_id: message.messageId,
+      metadata: { evidence_kind: "email_body" },
+    })),
     ...evaluationCase.message.pieces_jointes.map((_, index) => ({
       id: ids.attachmentAssetId(index),
       metadata: { content_trust: "untrusted_external_evidence" },
     })),
   );
+  const bodyAssets = new Set(messages.map((message) => ids.bodyAssetId(message.role)));
   const receivedAt = new Map(messages.map((message) => [message.messageId, message.receivedAt]));
   const roles = new Map(messages.map((message) => [message.messageId, message.role]));
   for (const candidate of candidates) {

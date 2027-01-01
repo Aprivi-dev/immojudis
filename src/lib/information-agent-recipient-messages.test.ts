@@ -1,3 +1,4 @@
+import type { AutopilotRecipientType } from "@/lib/information-agent/autopilot-rules";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -233,6 +234,10 @@ describe("texte du message selon le destinataire", () => {
     audience: InformationAgentQuestionAudience,
     structureAddress: InformationAgentLegalFooter["structureAddress"],
     questionKeys: readonly InformationAgentQuestionKey[],
+    announcedType: Exclude<AutopilotRecipientType, "lawyer"> | null = audience === "other" ||
+    audience === "lawyer"
+      ? null
+      : audience,
   ) => {
     const draft = buildInformationRequestDraft({
       sale: {
@@ -249,7 +254,7 @@ describe("texte du message selon le destinataire", () => {
       questionKeys,
       topics: informationAgentQuestionTopics(audience, questionKeys),
       questionLines: questionKeys.map((key) => informationAgentQuestionTextFor(audience, key)),
-      template: informationAgentAudienceTemplate(audience) ?? undefined,
+      template: informationAgentAudienceTemplate(audience, announcedType !== null) ?? undefined,
     });
     const origin = informationAgentAddressOrigin({
       sourceKind: "sale_listing",
@@ -274,9 +279,9 @@ describe("texte du message selon le destinataire", () => {
         saleReference: "Maison — Valmont-sur-Exemple",
         addressOrigin: origin.text,
         structureAddress,
-        replyDisplay: "professional",
+        replyDisplay: announcedType ?? "professional",
         // Un contact au rôle non établi ne reçoit de message qu'après validation par l'équipe.
-        automaticSend: audience !== "other",
+        automaticSend: announcedType !== null,
         aiProvider: { id: "exemple", name: "Lecteur Exemple", country: "Irlande" },
         privacyUrl: "https://immojudis.example/privacy",
         optOutUrl: "https://immojudis.example/opposition",
@@ -290,26 +295,44 @@ describe("texte du message selon le destinataire", () => {
     expect(message(audience, kind, keys).full).toMatchSnapshot();
   });
 
-  it.each(PROFESSIONALS)(
-    "%s : relecture annoncée, aucune pièce demandée",
+  it.each(PROFESSIONALS.map(([audience, kind, keys]) => [audience, kind, keys] as const))(
+    "%s, rôle non établi : relecture annoncée, rien sans relecture",
     (audience, kind, keys) => {
-      const { draft, full } = message(audience, kind, keys);
+      const { draft, full } = message(audience, kind, keys, null);
       expect(draft.bodyText).toContain(
         "Votre réponse est lue avec l’aide d’un outil d’IA, puis relue par notre équipe avant toute mise à jour de la fiche.",
-      );
-      expect(draft.bodyText).toContain("Inutile de joindre des pièces.");
-      expect(draft.bodyText.indexOf("- ")).toBeLessThan(
-        draft.bodyText.indexOf("Répondre est facultatif"),
-      );
-      expect(full).not.toMatch(/reprises? automatiquement|espace privé/);
-      // Ni l'origine du bien, ni la procédure, ni le prix.
-      expect(`${draft.subject}\n${draft.bodyText}`).not.toMatch(
-        /confisqu|saisi|débiteur|garantie|mise à prix|cahier des conditions de vente|procès-verbal/i,
       );
       expect(full).toContain(
         "Notre équipe relit chaque information avant toute mise à jour de la fiche.",
       );
-      expect(full).not.toContain("sans relecture préalable");
+      expect(full).not.toMatch(/sans relecture préalable|reprises? automatiquement/);
+    },
+  );
+
+  it.each(PROFESSIONALS.filter(([audience]) => audience !== "other"))(
+    "%s, type établi : la reprise sans relecture est annoncée, jamais une relecture de chaque information",
+    (audience, kind, keys) => {
+      const { draft, full } = message(audience, kind, keys);
+      expect(draft.bodyText).toContain(
+        "Certaines informations d’une réponse par email peuvent être reprises automatiquement sur la fiche, après une analyse par un outil d’IA et sans relecture préalable par notre équipe ; vous pouvez en demander le retrait à tout moment.",
+      );
+      expect(full).not.toMatch(/relue par notre équipe avant|vérifie chaque|relit chaque/);
+    },
+  );
+
+  it.each(PROFESSIONALS)(
+    "%s : aucune pièce demandée, ni origine du bien",
+    (audience, kind, keys) => {
+      const { draft, full } = message(audience, kind, keys);
+      expect(draft.bodyText).toContain("Inutile de joindre des pièces.");
+      expect(draft.bodyText.indexOf("- ")).toBeLessThan(
+        draft.bodyText.indexOf("Répondre est facultatif"),
+      );
+      expect(full).not.toContain("espace privé");
+      // Ni l'origine du bien, ni la procédure, ni le prix.
+      expect(`${draft.subject}\n${draft.bodyText}`).not.toMatch(
+        /confisqu|saisi|débiteur|garantie|mise à prix|cahier des conditions de vente|procès-verbal/i,
+      );
       expect(informationAgentMessageInvitesDocuments({ audience, courtRegistry: false })).toBe(
         false,
       );
@@ -329,7 +352,7 @@ describe("texte du message selon le destinataire", () => {
   });
 
   it("l'avocat garde le modèle publié", () => {
-    expect(informationAgentAudienceTemplate("lawyer")).toBeNull();
+    expect(informationAgentAudienceTemplate("lawyer", true)).toBeNull();
   });
 
   it("avocat : les deux modèles approuvés ne changent pas d'un caractère", () => {

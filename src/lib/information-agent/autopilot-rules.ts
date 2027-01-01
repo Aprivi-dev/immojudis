@@ -46,6 +46,10 @@ export const AUTOPILOT_RECIPIENT_TYPES = [
 ] as const satisfies readonly AutopilotContactType[];
 export type AutopilotRecipientType = (typeof AUTOPILOT_RECIPIENT_TYPES)[number];
 
+export function isAutopilotRecipientType(value: unknown): value is AutopilotRecipientType {
+  return (AUTOPILOT_RECIPIENT_TYPES as readonly unknown[]).includes(value);
+}
+
 export type AutopilotMode = "off" | "simulation" | "live";
 
 export type AutopilotSettings = {

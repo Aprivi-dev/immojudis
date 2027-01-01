@@ -23,6 +23,7 @@ import {
   THANK_YOU_FOOTER_VERSION,
 } from "@/lib/information-agent/thank-you-switch";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
+import type { ReplySenderType } from "@/lib/types";
 
 /**
  * Garde-fous du message sortant de l'agent d'information : identité du responsable de traitement, pied
@@ -65,6 +66,7 @@ export function buildInformationAgentLegalFooter({
   saleReference = null,
   structureOpposition = null,
   recipientKind = null,
+  announcedType = null,
   thankYouFooterVersion = null,
   automaticSend = false,
   env = process.env,
@@ -78,10 +80,12 @@ export function buildInformationAgentLegalFooter({
   saleReference?: string | null;
   /**
    * Nature du destinataire du dossier (`sentRecipientKind`) : elle choisit ce que le pied annonce de l'affichage
-   * des réponses (avocat poursuivant avec la mention de source, autre professionnel sans nom ni qualité, greffe).
+   * des réponses (avocat poursuivant avec la mention de source, autre contact sans nom ni qualité, greffe).
    * Nulle : aucune section.
    */
   recipientKind?: string | null;
+  /** Type établi (`announcedRecipientType`) : le pied annonce la reprise sans relecture, avec sa qualité. */
+  announcedType?: ReplySenderType | null;
   /** Pied qui annonce le remerciement (`loadThankYouFooterVersion`) ; absent : pied habituel. */
   thankYouFooterVersion?: string | null;
   /** Envoi (ou aperçu) du pilote automatique : variante « envoi automatique » du pied. */
@@ -121,9 +125,11 @@ export function buildInformationAgentLegalFooter({
       ? "court_registry"
       : recipientKind === "source_lawyer"
         ? "source_lawyer"
-        : recipientKind
-          ? "professional"
-          : null,
+        : announcedType && announcedType !== "lawyer"
+          ? announcedType
+          : recipientKind
+            ? "professional"
+            : null,
     aiProvider: INFORMATION_AGENT_AI_PROVIDER,
     privacyUrl: new URL("/privacy", appUrl).toString(),
     optOutUrl: optOut,

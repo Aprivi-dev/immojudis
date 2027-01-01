@@ -41,6 +41,7 @@ const FIELD_LABELS: Record<AutoPublicationEligibleField, string> = {
   rooms_count: "nombre de pièces",
   starting_price_eur: "mise à prix",
   occupancy_status: "occupation",
+  visit_information: "visite",
 };
 
 export const adminAutoPublicationActionSchema = z.discriminatedUnion("action", [

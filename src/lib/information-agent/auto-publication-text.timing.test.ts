@@ -87,7 +87,7 @@ describe("plafond de taille du texte analysé", () => {
     },
     informationCase: {
       sentAt: "2026-11-01T09:00:00.000Z",
-      recipientKind: "source_lawyer",
+      recipientType: "lawyer",
       status: "replied",
       metadata: {},
     },

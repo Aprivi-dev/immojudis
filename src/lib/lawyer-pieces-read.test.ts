@@ -176,7 +176,7 @@ describe("visite et DPE acceptés par une personne", () => {
     fact_key: "visit_information",
     value: "le 06/10/2026 à 14 h.",
     received_on: "2026-09-13",
-    from_lawyer: true,
+    sender_type: "lawyer",
     document_type: null,
     page_number: null,
   };
@@ -189,9 +189,9 @@ describe("visite et DPE acceptés par une personne", () => {
           fact_key: "energy_diagnostics",
           value: "DPE F",
           received_on: "2026-09-14",
-          from_lawyer: false,
+          sender_type: null,
         },
-        { fact_key: "surface_m2", value: "84", received_on: "2026-09-14", from_lawyer: true },
+        { fact_key: "surface_m2", value: "84", received_on: "2026-09-14", sender_type: "lawyer" },
         { fact_key: "energy_diagnostics", value: "", received_on: "2026-09-15" },
         { fact_key: "visit_information", value: "hier", received_on: "hier" },
         null,
@@ -209,8 +209,25 @@ describe("visite et DPE acceptés par une personne", () => {
       `Visite : le 06/10/2026 à 14 h. Source : le cahier des conditions de vente transmis par l’avocat poursuivant le 13/09/2026, page 3. ${CONFIRM}`,
     );
     expect(
-      acceptedReplyFactSentence({ ...inPiece, document_type: null, from_lawyer: false }),
+      acceptedReplyFactSentence({ ...inPiece, document_type: null, sender_type: null }),
     ).toContain("Source : une pièce transmise avec une réponse reçue le 13/09/2026, page 3.");
+  });
+
+  it("dit la qualité du professionnel, et garde chaque visite publiée sans relecture", () => {
+    expect(
+      acceptedReplyFactSentence({ ...visit, sender_type: "state_service", page_number: 2 }),
+    ).toContain("transmise par le service de l’État le 13/09/2026, page 2.");
+    const slots = (day: string) => `le ${day} à 10 h, à confirmer auprès du contact`;
+    expect(
+      parseAcceptedReplyFacts([
+        { ...visit, value: slots("12/03/2027"), sender_type: "notary" },
+        { ...visit, value: slots("19/03/2027"), sender_type: "notary" },
+      ]).visit,
+    ).toBe(
+      ["12/03/2027", "19/03/2027"]
+        .map((day) => `Visite : ${slots(day)}. Source : notaire, message du 13/09/2026. ${CONFIRM}`)
+        .join(" "),
+    );
   });
 
   it("est portée par la vente, même sans pièce", () => {

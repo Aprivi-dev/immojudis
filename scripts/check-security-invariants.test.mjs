@@ -1222,10 +1222,18 @@ $$;`,
   it.each([
     ["l'exclusion de la lecture des pièces", "public.sales_excluded_from_document_reading"],
     ["l'opposition du destinataire", "public.information_agent_opposed_cases"],
-  ])("garde dans la source d'un fait %s", (_label, rule) => {
-    const current = migration(
-      "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql",
-    );
+    [
+      "le type établi du destinataire",
+      "public.information_agent_case_recipients",
+      "must refuse a recipient without an established type",
+    ],
+    [
+      "les conditions d'une visite",
+      "app_private.information_agent_auto_publication_visit_blocks",
+      "and read the conditions of a visit",
+    ],
+  ])("garde dans la source d'un fait %s", (_label, rule, message) => {
+    const current = migration("20270105002900_information_agent_reply_publication_recipients.sql");
     const start = current.indexOf(
       "create or replace function app_private.information_agent_auto_publication_source_blocks(",
     );
@@ -1235,7 +1243,24 @@ $$;`,
     expect(current.includes(sql)).toBe(false);
     const result = runInvariants({ "99990101000000_source_without_rule.sql": sql });
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("must refuse a fact of an attachment of a sale excluded");
+    expect(result.stderr).toContain(
+      message ?? "must refuse a fact of an attachment of a sale excluded",
+    );
+  });
+
+  it("refuse une forme des publications automatiques ouverte à un autre genre de destinataire", () => {
+    const name = "20270105002900_information_agent_reply_publication_recipients.sql";
+    const original = migration(name);
+    const changed = original.replace(
+      "recipient_kind in ('source_lawyer', 'source_contact')",
+      "recipient_kind in ('source_lawyer', 'source_contact', 'manual_professional')",
+    );
+    expect(changed).not.toBe(original);
+    const result = runInvariants({ [name]: changed }, [name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "drops the automatic publication lock information_agent_fact_publications_auto_shape",
+    );
   });
 
   it("garde le repère du procès-verbal ou du bail, les motifs de relecture, les valeurs des règles et les listes fermées", () => {
@@ -1644,8 +1669,13 @@ describe("invariants de sécurité : pièces transmises par l'avocat poursuivant
 describe("invariants de sécurité : visite et DPE acceptés, affichés sur la fiche", () => {
   const name = "20270102100000_information_agent_reply_reading.sql";
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
-  // Redéfinit l'affichage et la mention des pièces : retirée, pour que la définition contrôlée soit la dernière.
+  // Redéfinit la mention des pièces : retirée, pour que la définition contrôlée soit la dernière.
   const later = "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql";
+  const displayName = "20270105002900_information_agent_reply_publication_recipients.sql";
+  const displayFile = readFileSync(join(repo, "supabase/migrations", displayName), "utf8");
+  const displayStart = displayFile.indexOf(
+    "create or replace function app_private.information_agent_reply_facts_display(",
+  );
   const identityGate =
     /and not exists \(\s+select 1 from public\.information_agent_missions mission[\s\S]*?recipient_identity_keys\)\s+\)/;
 
@@ -1658,19 +1688,37 @@ describe("invariants de sécurité : visite et DPE acceptés, affichés sur la f
     ],
     [
       "une valeur pas encore acceptée",
-      "and fact.status = 'accepted'\n      and fact.reviewed_by is not null\n",
-      "and fact.reviewed_by is not null\n",
+      "      and fact.status = 'accepted'\n      and (fact.reviewed_by",
+      "      and (fact.reviewed_by",
       "get_sale_accepted_reply_facts does not require an accepted value read through the display rule",
     ],
     [
       "une valeur que personne n'a relue",
-      "      and fact.reviewed_by is not null\n      and fact.fact_key",
-      "      and fact.fact_key",
-      "get_sale_accepted_reply_facts does not require a review by a person",
+      "      and (fact.reviewed_by is not null or fact.fact_key = 'visit_information')\n",
+      "",
+      "get_sale_accepted_reply_facts does not require a review by a person, except for a visit",
+    ],
+    [
+      "une visite ni relue ni publiée sans relecture",
+      " and (shown.automatic or shown.reviewed_by is not null)",
+      "",
+      "get_sale_accepted_reply_facts does not require a review by a person or an automatic publication",
+    ],
+    [
+      "le texte reçu d'une visite publiée sans relecture",
+      "when published.automatic then app_private.information_agent_visit_slots_text(",
+      "when published.automatic then app_private.other_text(",
+      "information_agent_reply_facts_display does not require the rewritten slots of a visit published without review",
+    ],
+    [
+      "une visite dite automatique sans trace de sa publication",
+      "publication.actor_kind = 'auto'",
+      "true",
+      "information_agent_reply_facts_display does not require the trace of an automatic publication",
     ],
     [
       "l'accès contrôlé seulement après la lecture du texte",
-      /( {6}and \(\(select public\.has_analysis_access\(\)\) or app_private\.current_user_unlocked_sale\(p_sale_id\)\)\n)([\s\S]*?where shown\.value is not null\n)/,
+      /( {6}and \(\(select public\.has_analysis_access\(\)\) or app_private\.current_user_unlocked_sale\(p_sale_id\)\)\n)([\s\S]*?where shown\.value is not null [^\n]*\n)/,
       "$2$1",
       "get_sale_accepted_reply_facts does not require the access of the caller before any text is read",
     ],
@@ -1704,20 +1752,28 @@ describe("invariants de sécurité : visite et DPE acceptés, affichés sur la f
       "fact.display_value",
       "information_agent_reply_facts_display does not require the masked text of a visit",
     ],
-    [
-      "le retrait ouvert à un compte",
-      "grant execute on function public.withdraw_sale_accepted_reply_fact(uuid, uuid) to service_role;",
-      "grant execute on function public.withdraw_sale_accepted_reply_fact(uuid, uuid) to authenticated;",
-      "public.withdraw_sale_accepted_reply_fact is open to an account or a visitor",
-    ],
   ])("refuse %s", (_label, from, to, failure) => {
-    const changed = original.replace(from, (_match, first, second) =>
+    const display = displayFile.slice(displayStart);
+    const changed = display.replace(from, (_match, first, second) =>
       typeof from === "string" ? to : to.replace("$2$1", `${second}${first}`),
     );
-    expect(changed).not.toBe(original);
-    const result = runInvariants({ [name]: changed }, [name, later]);
+    expect(changed).not.toBe(display);
+    const result = runInvariants({ [displayName]: displayFile.slice(0, displayStart) + changed }, [
+      displayName,
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(failure);
+  });
+
+  it("refuse le retrait ouvert à un compte", () => {
+    const result = runInvariants({
+      "99990101000000_open_withdrawal.sql":
+        "grant execute on function public.withdraw_sale_accepted_reply_fact(uuid, uuid) to authenticated;",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "public.withdraw_sale_accepted_reply_fact is open to an account or a visitor",
+    );
   });
 
   it("refuse une mention de pièce qui ignore une opposition par identité", () => {
@@ -1732,8 +1788,10 @@ describe("invariants de sécurité : visite et DPE acceptés, affichés sur la f
 });
 
 describe("invariants de sécurité : règle commune des destinataires opposés et des ventes exclues", () => {
-  const name = "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql";
-  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+  const piecesName =
+    "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql";
+  // Redéfinit l'affichage et la publication ; la mention des pièces reste celle de la précédente.
+  const currentName = "20270105002900_information_agent_reply_publication_recipients.sql";
   const opposedCase =
     "and pg_catalog.cardinality(public.information_agent_opposed_cases(array[case_row.id])) = 0";
 
@@ -1763,6 +1821,8 @@ describe("invariants de sécurité : règle commune des destinataires opposés e
       "must lock the sale before it reads the conditions of the source",
     ],
   ])("refuse %s", (_label, owner, rule, failure) => {
+    const name = owner === "app_private.get_sale_lawyer_pieces" ? piecesName : currentName;
+    const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
     const start = original.indexOf(`create or replace function ${owner}(`);
     const changed = original.slice(0, start) + original.slice(start).replace(rule, "");
     expect(changed).not.toBe(original);
@@ -1815,13 +1875,14 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
 
   it("refuse le noyau de publication d'avant, qui écrivait la pièce dans auction_documents", () => {
-    // 20261212100700, 20270102100000 et 20270104155000 redéfinissent le noyau après 20261212100100 : les quatre sont
+    // Les migrations suivantes redéfinissent le noyau après 20261212100100 : toutes sont
     // retirées pour retrouver celui d'avant.
     const result = runInvariants({}, [
       name,
       "20261212100700_information_agent_attachment_trace_without_file_name.sql",
       "20270102100000_information_agent_reply_reading.sql",
       "20270104155000_accepted_date_replaces_sale_window.sql",
+      "20270105002900_information_agent_reply_publication_recipients.sql",
     ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(

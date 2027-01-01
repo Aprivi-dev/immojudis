@@ -1453,12 +1453,12 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
         ],
       ],
     },
-    // Visite et DPE acceptés par une personne (20270102100000) : mêmes accès ; le texte, ses masques et les
-    // oppositions viennent de la fonction interne contrôlée plus bas.
+    // Visite et DPE acceptés par une personne, ou visite publiée sans relecture (20270105002900) : mêmes accès ; le
+    // texte, ses masques et les oppositions viennent de la fonction interne contrôlée plus bas.
     {
       name: "get_sale_accepted_reply_facts",
       returns:
-        /returns\s+table\s*\(\s*fact_key\s+text\s*,\s*value\s+text\s*,\s*received_on\s+date\s*,\s*from_lawyer\s+boolean\s*,\s*document_type\s+text\s*,\s*page_number\s+integer\s*\)/i,
+        /returns\s+table\s*\(\s*fact_key\s+text\s*,\s*value\s+text\s*,\s*received_on\s+date\s*,\s*from_lawyer\s+boolean\s*,\s*document_type\s+text\s*,\s*page_number\s+integer\s*,\s*sender_type\s+text\s*\)/i,
       columns: "field, value, reception day, author kind, type and page",
       required: [
         [
@@ -1473,8 +1473,14 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
         ],
         [inDisplaySelection(accessGate.source), "the access of the caller before any text is read"],
         [
-          inDisplaySelection(String.raw`fact\.reviewed_by\s+is\s+not\s+null`),
-          "a review by a person",
+          inDisplaySelection(
+            String.raw`\(\s*fact\.reviewed_by\s+is\s+not\s+null\s+or\s+fact\.fact_key\s*=\s*'visit_information'\s*\)`,
+          ),
+          "a review by a person, except for a visit",
+        ],
+        [
+          /where\s+shown\.value\s+is\s+not\s+null\s+and\s+\(\s*shown\.automatic\s+or\s+shown\.reviewed_by\s+is\s+not\s+null\s*\)/i,
+          "a review by a person or an automatic publication",
         ],
       ],
     },
@@ -1564,6 +1570,14 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
     [
       /app_private\.information_agent_visit_display_text\(fact\.display_value\)/i,
       "the masked text of a visit",
+    ],
+    [
+      /when\s+published\.automatic\s+then\s+app_private\.information_agent_visit_slots_text\(/i,
+      "the rewritten slots of a visit published without review",
+    ],
+    [
+      /select\s+fact\.fact_key\s*=\s*'visit_information'\s+and\s+fact\.status\s*=\s*'accepted'\s+and\s+fact\.reviewed_by\s+is\s+null\s+and\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_fact_publications\s+publication\s+where\s+publication\.fact_id\s*=\s*fact\.id\s+and\s+publication\.actor_kind\s*=\s*'auto'\s*\)\s+as\s+automatic/i,
+      "the trace of an automatic publication",
     ],
   ]) {
     if (!pattern.test(display)) {
@@ -3236,7 +3250,8 @@ function functionSignature(schema, name, argumentText) {
 //    page source est inconnue ; motif source_page_in_pv_or_lease, fonction donnée à aucun rôle de l'API),
 //    l'absence de consigne adressée à un modèle, l'absence de motif de relecture du fait (`metadata.review_reasons`),
 //    le refus de la lecture du corps par l'IA seule, d'un dépôt du portail, d'une pièce d'une vente exclue de la lecture
-//    des pièces et de tout fait d'un destinataire opposé (adresse, identité, structure), et l'absence d'une autre valeur dans la
+//    des pièces, de tout fait d'un destinataire opposé (adresse, identité, structure) ou sans type établi, les
+//    conditions propres à une visite, et l'absence d'une autre valeur dans la
 //    pièce (valeurs des règles gardées hors des faits comprises) ; elle n'est donnée à aucun rôle de l'API, pas plus
 //    que la valeur jugée d'un fait (`app_private.information_agent_auto_publication_judged_value`) ni les listes
 //    fermées (`app_private.information_agent_auto_publication_closed_lists`, dont les types de pièce publiables sont
@@ -3245,6 +3260,8 @@ function functionSignature(schema, name, argumentText) {
   const PUBLISH_RPC = "public.publish_information_agent_fact_auto";
   const AUTO_ACCEPT = "app_private.accept_information_agent_claim_automatically";
   const STEP6_MIGRATION = "20261211100000_information_agent_auto_publication_live.sql";
+  const ESTABLISHED_RECIPIENTS_MIGRATION =
+    "20270105002900_information_agent_reply_publication_recipients.sql";
   const stripSql = (text) =>
     text
       .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -3586,12 +3603,20 @@ function functionSignature(schema, name, argumentText) {
       }
     }
   }
+  // Formes élargies par 20270105002900 aux autres professionnels que l'avocat (type établi contrôlé par source_blocks) :
+  // « former » est celle de l'étape 6, admise dans sa seule migration.
+  const LAWYER_ONLY = "recipient_kind\\s*=\\s*'source_lawyer'";
+  const LISTING_RECIPIENT =
+    "recipient_kind\\s+in\\s*\\(\\s*'source_lawyer'\\s*,\\s*'source_contact'\\s*\\)";
+  const widened = (shape) => ({ definition: shape(LISTING_RECIPIENT), former: shape(LAWYER_ONLY) });
   const locks = [
     {
       name: "information_agent_fact_publications_auto_shape",
       table: "information_agent_fact_publications",
-      definition:
-        "check\\s*\\(\\s*actor_kind\\s*<>\\s*'auto'\\s+or\\s+\\(\\s*actor_id\\s+is\\s+null\\s+and\\s+policy_version\\s*~\\s*'\\^auto_publication_v\\[0-9\\]\\{1,4\\}\\$'\\s+and\\s+recipient_kind\\s*=\\s*'source_lawyer'\\s*\\)\\s*\\)",
+      ...widened(
+        (recipient) =>
+          `check\\s*\\(\\s*actor_kind\\s*<>\\s*'auto'\\s+or\\s+\\(\\s*actor_id\\s+is\\s+null\\s+and\\s+policy_version\\s*~\\s*'\\^auto_publication_v\\[0-9\\]\\{1,4\\}\\$'\\s+and\\s+${recipient}\\s*\\)\\s*\\)`,
+      ),
     },
     {
       name: "auction_fact_claim_decisions_policy_check",
@@ -3600,12 +3625,14 @@ function functionSignature(schema, name, argumentText) {
         "check\\s*\\(\\s*\\(\\s*publication_mode\\s*=\\s*'auto'\\s*\\)\\s*=\\s*\\(\\s*policy_version\\s+is\\s+not\\s+null\\s*\\)\\s+and\\s+\\(\\s*policy_version\\s+is\\s+null\\s+or\\s+policy_version\\s*~\\s*'\\^auto_publication_v\\[0-9\\]\\{1,4\\}\\$'\\s*\\)\\s*\\)",
     },
     // Une décision automatique n'a qu'une forme : acceptation par le système, sans personne, d'un fait de l'agent,
-    // première décision, vente à un seul lot, avocat poursuivant.
+    // première décision, vente à un seul lot, destinataire trouvé dans l'annonce.
     {
       name: "auction_fact_claim_decisions_auto_shape",
       table: "auction_fact_claim_decisions",
-      definition:
-        "check\\s*\\(\\s*publication_mode\\s*<>\\s*'auto'\\s+or\\s+\\(\\s*decision\\s*=\\s*'accepted'\\s+and\\s+actor_kind\\s*=\\s*'system'\\s+and\\s+actor_id\\s+is\\s+null\\s+and\\s+information_agent_fact_id\\s+is\\s+not\\s+null\\s+and\\s+supersedes_decision_id\\s+is\\s+null\\s+and\\s+lot_attachment\\s*=\\s*'single_lot'\\s+and\\s+recipient_kind\\s*=\\s*'source_lawyer'\\s*\\)\\s*\\)",
+      ...widened(
+        (recipient) =>
+          `check\\s*\\(\\s*publication_mode\\s*<>\\s*'auto'\\s+or\\s+\\(\\s*decision\\s*=\\s*'accepted'\\s+and\\s+actor_kind\\s*=\\s*'system'\\s+and\\s+actor_id\\s+is\\s+null\\s+and\\s+information_agent_fact_id\\s+is\\s+not\\s+null\\s+and\\s+supersedes_decision_id\\s+is\\s+null\\s+and\\s+lot_attachment\\s*=\\s*'single_lot'\\s+and\\s+${recipient}\\s*\\)\\s*\\)`,
+      ),
     },
     // Une acceptation vient d'un administrateur nommé, ou de la publication automatique, et de rien d'autre.
     {
@@ -3639,15 +3666,22 @@ function functionSignature(schema, name, argumentText) {
       failures.push(`the automatic publication lock ${lock.name} is missing`);
     }
     for (const [name, sql] of all) {
-      // La migration de l'étape 6 retire puis recrée aussitôt ses contraintes de forme (aucun reste d'une version
-      // antérieure) : un retrait suivi, dans la même migration, de la recréation exacte est admis.
+      // La migration de l'étape 6, et celle des types établis pour ses deux formes, retire puis recrée aussitôt ses
+      // contraintes de forme (aucun reste d'une version antérieure) : un retrait suivi, dans la même migration, de la
+      // recréation exacte est admis.
       for (const drop of sql.matchAll(
         new RegExp(`drop\\s+constraint\\s+(?:if\\s+exists\\s+)?${lock.name}\\b`, "gi"),
       )) {
+        const shape =
+          name === STEP6_MIGRATION
+            ? (lock.former ?? lock.definition)
+            : name === ESTABLISHED_RECIPIENTS_MIGRATION && lock.former
+              ? lock.definition
+              : null;
         const recreated =
-          name === STEP6_MIGRATION &&
+          shape &&
           new RegExp(
-            `^\\s*;\\s*alter\\s+table\\s+public\\.${lock.table}\\s+add\\s+constraint\\s+${lock.name}\\s+${lock.definition}`,
+            `^\\s*;\\s*alter\\s+table\\s+public\\.${lock.table}\\s+add\\s+constraint\\s+${lock.name}\\s+${shape}`,
             "i",
           ).test(sql.slice(drop.index + drop[0].length));
         if (!recreated) failures.push(`${name} drops the automatic publication lock ${lock.name}`);
@@ -3986,6 +4020,18 @@ function functionSignature(schema, name, argumentText) {
     ) {
       failures.push(
         `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must refuse a fact of an attachment of a sale excluded from document reading, and every fact of an opposed recipient (address, identity or structure)`,
+      );
+    }
+    if (
+      !/if\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_case_recipients\s*\(\s*array\[v_fact\.case_id\]\s*\)\s+recipient\s+where\s+recipient\.recipient_type\s+is\s+not\s+null\s*\)\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'recipient_not_established'/i.test(
+        source?.body ?? "",
+      ) ||
+      !/if\s+v_fact\.fact_key\s*=\s*'visit_information'\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*app_private\.information_agent_auto_publication_visit_blocks\s*\(\s*v_fact\.id\s*\)/i.test(
+        source?.body ?? "",
+      )
+    ) {
+      failures.push(
+        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must refuse a recipient without an established type, and read the conditions of a visit`,
       );
     }
     if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {

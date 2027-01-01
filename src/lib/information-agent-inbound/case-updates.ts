@@ -19,7 +19,11 @@ import {
   type InboundLeaseFence,
 } from "@/lib/information-agent-inbound/lease";
 import type { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
-import type { InboundSenderAuthentication } from "@/lib/information-agent-inbound/sender-authentication";
+import {
+  inboundSenderMetadata,
+  type InboundSender,
+  type InboundSenderAuthentication,
+} from "@/lib/information-agent-inbound/sender-authentication";
 import {
   addInboundLeaseFence,
   updateInboundMessageMetadata,
@@ -244,7 +248,7 @@ export async function insertOrLoadInboundMessage({
   subject,
   bodyText,
   receivedAt,
-  senderMatches,
+  sender,
   senderAuthentication,
   providerMessageIdHeader,
   receivedFor,
@@ -258,7 +262,7 @@ export async function insertOrLoadInboundMessage({
   subject: string;
   bodyText: string;
   receivedAt: string;
-  senderMatches: boolean;
+  sender: InboundSender;
   senderAuthentication: InboundSenderAuthentication;
   providerMessageIdHeader?: string;
   receivedFor: string[];
@@ -271,7 +275,7 @@ export async function insertOrLoadInboundMessage({
     imported_manually: false,
     content_trust: "untrusted",
     ...(channel ? { channel } : {}),
-    sender_matches_recipient: senderMatches,
+    ...inboundSenderMetadata(sender),
     sender_authentication: senderAuthentication,
     ...(providerMessageIdHeader ? { rfc_message_id: providerMessageIdHeader } : {}),
     ...(receivedFor.length ? { received_for: receivedFor.slice(0, 20) } : {}),

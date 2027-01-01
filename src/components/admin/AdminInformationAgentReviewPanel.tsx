@@ -1061,7 +1061,9 @@ const PROCESSING_STATUS_LABELS: Record<string, string> = {
 
 const PROCESSING_REASON_LABELS: Record<string, string> = {
   contact_opposed: "opposition enregistrée automatiquement",
-  sender_mismatch: "expéditeur différent du contact sollicité",
+  sender_mismatch: "expéditeur différent du contact sollicité, réponse non lue",
+  sender_other_domain:
+    "expéditeur d’un autre domaine que le contact : jamais publié sans relecture",
   sender_authentication_failed: "authentification de l’expéditeur échouée",
   sender_authentication_unverified: "authentification de l’expéditeur non vérifiée",
   auto_reply: "réponse automatique (absence ou accusé de réception) : ignorée",

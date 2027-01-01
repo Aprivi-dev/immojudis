@@ -1,3 +1,4 @@
+import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
@@ -1109,6 +1110,16 @@ describe("destinataire notaire ou structure : questions, envoi fermé, pied et o
   it("réglage explicite `true` : l'aperçu n'a plus de motif de blocage", async () => {
     vi.stubEnv("INFORMATION_AGENT_NOTARY_SEND_ENABLED", "true");
     expect((await preview()).blockers).toEqual([]);
+  });
+
+  it("le pied annonce la reprise sans relecture au notaire établi dont le texte l'annonce, sinon une relecture", async () => {
+    const metadata = db.mission.metadata as Record<string, unknown>;
+    const REVIEWED = "Notre équipe relit chaque information avant toute mise à jour de la fiche.";
+    expect((await preview()).preview.text).toContain(REVIEWED);
+    metadata.recipient_template_revision = informationAgentAudienceTemplateFingerprint("notary");
+    const { text } = (await preview()).preview;
+    expect(text).not.toContain(REVIEWED);
+    expect(text).toContain("« Source : notaire, message du [date].");
   });
 
   it("vente notariale, adresse saisie par l'administrateur (rôle non établi) : fermé de même", async () => {

@@ -26,7 +26,7 @@ const CONTEXT = [
   "sender_not_authenticated",
   "sender_not_contacted_address",
   "reply_outside_window",
-  "recipient_not_lawyer",
+  "recipient_not_established",
   "field_not_empty",
   "candidate_not_pending",
   "conflict",

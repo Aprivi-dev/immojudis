@@ -1,4 +1,5 @@
 import "server-only";
+import { announcedRecipientType } from "@/lib/information-agent/announced-recipient";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -314,6 +315,12 @@ export async function approveAndSendMission({
           saleAudience: recipient.saleAudience,
         })
       : null;
+    const announcedType = announcedRecipientType({
+      metadata: subscribedMission.metadata,
+      recipient,
+      recipientKind: edited.recipient_kind,
+      origin: addressOrigin.origin,
+    });
     const legalFooter = buildInformationAgentLegalFooter({
       appUrl: config.appUrl,
       email: edited.recipient_email,
@@ -321,6 +328,7 @@ export async function approveAndSendMission({
       saleReference: missionSaleReference(subscribedMission),
       structureOpposition: courtFallback ? null : recipient.structureOpposition,
       recipientKind: edited.recipient_kind,
+      announcedType,
       thankYouFooterVersion,
       automaticSend: Boolean(trigger),
     });
@@ -413,6 +421,8 @@ export async function approveAndSendMission({
         // Prestataire d'IA nommé dans le pied : la lecture des réponses par un autre prestataire est refusée
         // (services/data-pipeline/src/information_agent_evidence.py, AI_PROVIDER_MISMATCH).
         ai_provider_id: legalFooter.aiProvider.id,
+        // Sans cette marque, la réponse d'un autre professionnel que l'avocat attend une relecture.
+        ...(announcedType ? { established_recipient_type: announcedType } : {}),
         email_content_template_id: missionMetadata.email_content_template_id ?? null,
         email_content_template_revision: missionMetadata.email_content_template_revision ?? null,
       },

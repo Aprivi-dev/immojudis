@@ -112,8 +112,18 @@ const SALES = {
 /** Values of the listing sent by the prosecuting lawyer (key, reception day, mode): one sale only. */
 const LAWYER_FACT_SOURCES = {
   [LAWYER_SALE_ID]: [
-    { fact_key: "starting_price_eur", received_on: "2026-11-12", publication_mode: "manual" },
-    { fact_key: "surface_m2", received_on: "2026-11-12", publication_mode: "manual" },
+    {
+      fact_key: "starting_price_eur",
+      received_on: "2026-11-12",
+      publication_mode: "manual",
+      sender_type: "lawyer",
+    },
+    {
+      fact_key: "surface_m2",
+      received_on: "2026-11-12",
+      publication_mode: "manual",
+      sender_type: "lawyer",
+    },
   ],
 };
 
@@ -149,7 +159,7 @@ globalThis.fetch = async function e2eFetch(input, init) {
   // The source name of the public page (an enrichment, like the band): none in the E2E build.
   if (pathname.endsWith("/rpc/get_public_sale_source_name")) return json(null);
   // The values sent by the prosecuting lawyer (an enrichment): none, except for the sale above.
-  if (pathname.endsWith("/rpc/get_public_sale_lawyer_fact_sources"))
+  if (pathname.endsWith("/rpc/get_public_sale_reply_fact_sources"))
     return json(LAWYER_FACT_SOURCES[body.p_sale_id] ?? []);
   // No source withdrawn (the default state): without this answer the lookup waits for a DNS error.
   if (pathname.endsWith("/rpc/get_withdrawn_catalogue_sources")) return json([]);

@@ -1,4 +1,5 @@
 import "server-only";
+import { announcedRecipientType } from "@/lib/information-agent/announced-recipient";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
 import { errorCode } from "@/lib/log-error-code";
 import { assertAdmin } from "@/lib/admin-auth.server";
@@ -206,6 +207,12 @@ export async function previewAdminInformationAgentMission({
     saleReference: missionSaleReference(mission),
     structureOpposition: courtFallback ? null : missionTarget.structureOpposition,
     recipientKind,
+    announcedType: announcedRecipientType({
+      metadata: mission.metadata,
+      recipient: missionTarget,
+      recipientKind,
+      origin: addressOrigin.origin,
+    }),
     thankYouFooterVersion: await loadThankYouFooterVersion(
       {
         saleId: mission.sale_id,

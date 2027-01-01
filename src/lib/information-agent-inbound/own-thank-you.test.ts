@@ -34,7 +34,8 @@ const read = (text: string | null, html: string | null = null) => {
     ...reviewReceivedReply({
       ...reply,
       subject: `Re: ${MESSAGE.subject}`,
-      senderMatches: true,
+      sender: "recipient",
+      outsiderUnread: false,
       senderAuthentication: { status: "pass", dkim: "pass", dmarc: "pass" } as never,
     }),
   };

@@ -4,6 +4,7 @@ import {
   informationAgentLegalFooterLines,
   informationAgentLegalFooterSections,
   type InformationAgentLegalFooter,
+  type InformationAgentReplyDisplay,
 } from "../src/lib/information-agent-compliance";
 import type { QuestionFirstLayout } from "../src/lib/information-agent/question-first-message";
 import {
@@ -37,9 +38,10 @@ export type InformationRequestEmailProps = {
  * envoyés sous l'ancienne promesse. v16 (29/11/2026) : la mention sous la signature et la rubrique « Envoi
  * automatique » du pied comptent les pièces jointes parmi ce qui peut être repris sans relecture ; jusqu'à la v15,
  * elles en semblaient exclues. v17 : cette rubrique dit à qui l'outil écrit, et sa variante des professionnels autres
- * que l'avocat poursuivant annonce la relecture de leur réponse, comme la mention sous la signature.
+ * que l'avocat poursuivant annonce la relecture de leur réponse, comme la mention sous la signature. v18 : cette
+ * variante ne vaut plus que pour un rôle non établi ; les dates de visite s'ajoutent à ce qui peut être repris.
  */
-export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v17";
+export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v18";
 
 /** Aperçu de la messagerie sous l'objet : ce qu'on attend, et que c'est facultatif. */
 export const INFORMATION_REQUEST_PREHEADER =
@@ -123,23 +125,31 @@ export function buildInformationRequestParts(props: InformationRequestEmailProps
 }
 
 /**
- * Mentions de transparence du pied (IA, rôle d'Immojudis, pièces). Seule la réponse par email de l'avocat poursuivant,
- * pièces jointes comprises, peut être publiée sans relecture (`auto-publication-policy.ts`) : les autres
- * professionnels lisent que leur réponse est relue, le greffe garde la mention commune. La ligne sur les pièces reste
+ * Mentions de transparence du pied (IA, rôle d'Immojudis, pièces). La réponse par email d'un professionnel au type
+ * établi, pièces jointes comprises, peut être publiée sans relecture (`auto-publication-policy.ts`) ; un contact au
+ * rôle non établi lit que la sienne est relue, le greffe garde la mention commune. La ligne sur les pièces reste
  * telle quelle, pour ne pas inviter à en joindre.
  */
 const AI_READING_NOTICE =
   "Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes.";
-const LAWYER_PUBLICATION_NOTICE =
-  "Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.";
+const unreviewedNotice = (reply: string) =>
+  `Certaines informations d’${reply}, pièces jointes comprises, peuvent être reprises sur la fiche sans relecture préalable par notre équipe ; les autres sont relues avant toute mise à jour.`;
 const REVIEWED_REPLY_NOTICE =
   "Notre équipe relit chaque information avant toute mise à jour de la fiche.";
 const NO_DOCUMENTS_NOTICE =
   "Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit.";
 
+function publicationNotice(display: InformationAgentReplyDisplay | null | undefined): string {
+  if (display === "professional") return REVIEWED_REPLY_NOTICE;
+  return unreviewedNotice(
+    !display || display === "source_lawyer" || display === "court_registry"
+      ? "une réponse par email de l’avocat poursuivant"
+      : "une réponse par email",
+  );
+}
+
 function noticeLines({ questionFirst, legalFooter }: InformationRequestEmailProps): string[] {
-  const reviewed = legalFooter?.replyDisplay === "professional";
-  const notice = `${AI_READING_NOTICE} ${reviewed ? REVIEWED_REPLY_NOTICE : LAWYER_PUBLICATION_NOTICE}`;
+  const notice = `${AI_READING_NOTICE} ${publicationNotice(legalFooter?.replyDisplay)}`;
   // La dernière ligne contredirait une demande qui accepte les pièces du dossier.
   return questionFirst?.asksDocuments ? [notice] : [notice, NO_DOCUMENTS_NOTICE];
 }

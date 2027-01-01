@@ -90,6 +90,21 @@ def case_recipient_opposed(client: httpx.Client, base_url: str, key: str, case_i
     return bool(_retained_ids(client, base_url, key, "information_agent_opposed_cases", "p_case_ids", [case_id]))
 
 
+def case_recipient(client: httpx.Client, base_url: str, key: str, case_id: str) -> dict[str, Any]:
+    """Type établi du destinataire (``recipient_type``, nul s'il ne l'est pas) et annonce des dates de visite reprises sans
+    relecture (``announced``) ; vide pour un dossier inconnu."""
+    response = client.get(
+        f"{base_url}/rest/v1/rpc/information_agent_case_recipients",
+        headers=rest_headers(key),
+        params={"p_case_ids": "{" + case_id + "}"},
+    )
+    response.raise_for_status()
+    rows = response.json()
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise RuntimeError("Unexpected PostgREST response for information_agent_case_recipients")
+    return next((row for row in rows if row.get("case_id") == case_id), {})
+
+
 def download_asset(client: httpx.Client, base_url: str, key: str, asset: dict[str, Any]) -> bytes:
     bucket = quote(str(asset.get("storage_bucket") or ""), safe="")
     path = quote(str(asset.get("storage_path") or ""), safe="/")
