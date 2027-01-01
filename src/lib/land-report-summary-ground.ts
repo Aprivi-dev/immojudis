@@ -83,7 +83,10 @@ export function parcelsUnder(ground: LandGround, constraint: LandConstraint): La
 }
 
 const PART_SHARE = 0.1;
-const isRestrictedFamily = (zone: LandZone) => /^[AN]$/.test(landZoneFamily(zone) ?? "");
+/** Zone agricole ou naturelle : construire y est en principe très limité. */
+export const isRestrictedZone = (zone: LandZone) => /^[AN]$/.test(landZoneFamily(zone) ?? "");
+/** Zone à urbaniser plus tard : fermée à la construction pour le moment. */
+export const isLaterZone = (zone: LandZone) => zone.type === "AUs";
 
 export type LandZoning = {
   /** Les zones qu'on peut rattacher au terrain. */
@@ -110,9 +113,9 @@ export function landZoning(ground: LandGround): LandZoning {
       labels.every((own) => own.join() === labels[0]!.join());
     return { zones: same ? zones : [], restrictedShare: null, undetermined: false };
   }
-  const restricted = zones.filter(isRestrictedFamily);
-  const others = zones.filter((zone) => !isRestrictedFamily(zone));
-  if (!restricted.length || others.every((zone) => zone.type === "AUs")) {
+  const restricted = zones.filter(isRestrictedZone);
+  const others = zones.filter((zone) => !isRestrictedZone(zone));
+  if (!restricted.length || others.every(isLaterZone)) {
     return { zones, restrictedShare: null, undetermined: false };
   }
   const shareOf = (part: LandZone[]) => {

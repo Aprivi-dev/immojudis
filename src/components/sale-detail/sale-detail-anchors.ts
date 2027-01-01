@@ -68,7 +68,7 @@ export function partLabel(part: SaleDetailPart, venueType: SaleVenueType): strin
 /** « Les pièces » du dossier : cible du lien « Où consulter le cahier » des mentions de l'avocat. */
 export const SALE_DETAIL_PIECES_HREF = `#${"pieces" satisfies SaleDetailSection}`;
 
-/** « Urbanisme et cadastre » du dossier, où mène le résumé « La parcelle ». */
+/** « Dossier complet du terrain », où mène le résumé « La parcelle ». */
 export const SALE_DETAIL_LAND_HREF = `#${"urbanism" satisfies SaleDetailSection}`;
 /** « Risques de la commune » du dossier. */
 export const SALE_DETAIL_COMMUNE_RISKS_HREF = `#${"risques-commune" satisfies SaleDetailSection}`;

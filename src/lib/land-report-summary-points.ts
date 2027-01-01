@@ -7,7 +7,9 @@ import {
 } from "@/lib/land-report-coherence";
 import {
   isBuildable,
+  isLaterZone,
   isLotOnly,
+  isRestrictedZone,
   listed,
   parcelName,
   parcelsRead,
@@ -72,8 +74,8 @@ function surfacePoint({ ground, context, toSeller }: PointInput): LandSummaryPoi
 
 function zonePoint({ ground, zoning, context }: PointInput): LandSummaryPoint | null {
   if (!ground.identified || !isBuildable(context.propertyFamily)) return null;
-  const later = zoning.zones.filter((zone) => zone.type === "AUs");
-  const limited = zoning.zones.filter((zone) => /^[AN]$/.test(landZoneFamily(zone) ?? ""));
+  const later = zoning.zones.filter(isLaterZone);
+  const limited = zoning.zones.filter(isRestrictedZone);
   const partial = zoning.restrictedShare;
   if (partial === null && later.length + limited.length < zoning.zones.length) return null;
   if (!later.length && !limited.length) return null;
