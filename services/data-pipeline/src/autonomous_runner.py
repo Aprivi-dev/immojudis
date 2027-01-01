@@ -756,6 +756,20 @@ def _run_dpe_search(env: dict[str, str]) -> int:
     return _run_optional_pass('DPE search', [sys.executable, '-m', 'src.dpe'], env=env, timeout=DPE_SEARCH_BUDGET_SECONDS)
 
 
+DOCUMENT_PARCELS_BUDGET_SECONDS = 3 * 60
+
+
+def _run_document_parcels(env: dict[str, str]) -> int:
+    """Bounded reading of the cadastral references in the stored text of the documents (src.document_parcels_pass), off
+    unless DOCUMENT_PARCELS_ENABLED.
+
+    200 sales and 120 s per pass, no model and no external host: it is not in ``EXTERNAL_PASS_KEYS``. Optional like the
+    other passes: its exit code is reported in the run summary and never changes the run status.
+    """
+    command = [sys.executable, '-m', 'src.document_parcels_pass']
+    return _run_optional_pass('Document parcels', command, env=env, timeout=DOCUMENT_PARCELS_BUDGET_SECONDS)
+
+
 LICITOR_HISTORY_BUDGET_SECONDS = 330
 # Copie des lots pour les scénarios d'enchères, seule, quand le tick a épuisé son budget (60 s de SQL au plus).
 LICITOR_SNAPSHOT_ONLY_SECONDS = 90
@@ -1131,6 +1145,7 @@ def _run_enrichment_cycle(env: dict[str, str], unit: EnrichmentUnit, *, db_url: 
             ('address_positions_exit_code', _run_address_positions, ADDRESS_POSITIONS_BUDGET_SECONDS),
             ('pdf_photos_exit_code', _run_pdf_photos, PDF_PHOTOS_BUDGET_SECONDS),
             ('dpe_search_exit_code', _run_dpe_search, DPE_SEARCH_BUDGET_SECONDS),
+            ('document_parcels_exit_code', _run_document_parcels, DOCUMENT_PARCELS_BUDGET_SECONDS),
         ]
     if not licitor_withdrawn:
         passes.append(('licitor_history_exit_code', _run_licitor_history_refresh,

@@ -232,6 +232,11 @@ def _starts_with_a_street(words: list[str]) -> bool:
     return words[0] in _STREET_ADJECTIVES and len(words) > 1 and words[1] in _LEADING_STREET_TYPES
 
 
+def starts_with_a_street(text: str) -> bool:
+    """Le texte commence par un nom de voie (« rue Hugo », « , av. Foch », « Grande Rue »)."""
+    return _starts_with_a_street(_words(text))
+
+
 def has_street_number(text: str) -> bool:
     """Le texte commence par un numéro de voie (« 12 bis, avenue Foch », « 12 et 14 rue Hugo »)."""
     return _LEADING_NUMBERS.match(text) is not None

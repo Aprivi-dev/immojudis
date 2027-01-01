@@ -469,6 +469,39 @@ describe("invariants de sécurité : risque d'inondation", () => {
     );
   });
 
+  it("refuse un module qui nomme la table ou la vue des références lues dans les pièces", () => {
+    const refusal = "names the private document parcels table or view";
+    for (const name of ["auction_sale_document_parcels", "auction_sale_document_parcel_refs"]) {
+      const result = runInvariants({}, [], {
+        "src/lib/rogue-parcels.ts": `export const table = "${name}";\n`,
+      });
+      expect(result.status, name).toBe(1);
+      expect(result.stderr).toContain(`src/lib/rogue-parcels.ts ${refusal}`);
+    }
+    const pipeline = "services/data-pipeline/src/rogue_parcels.py";
+    const result = runInvariants(
+      {},
+      [],
+      {},
+      { [pipeline]: 'TABLE = "auction_sale_document_parcels"\n' },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${pipeline} ${refusal}`);
+  });
+
+  it("refuse un droit du navigateur sur la table ou la vue des références lues dans les pièces", () => {
+    for (const name of ["auction_sale_document_parcels", "auction_sale_document_parcel_refs"]) {
+      const file = "99990101000000_open_parcels.sql";
+      const result = runInvariants({
+        [file]: `GRANT SELECT ON public.${name} TO authenticated;\n`,
+      });
+      expect(result.status, name).toBe(1);
+      expect(result.stderr).toContain(
+        `${file} grants a right on the document parcels to anon, authenticated or public`,
+      );
+    }
+  });
+
   it("refuse la migration de la table d'inondation sans row level security", () => {
     const file = "20261106100200_sale_flood_risk.sql";
     const bad = migration(file).replace(

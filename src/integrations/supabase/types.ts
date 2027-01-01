@@ -3591,6 +3591,56 @@ export type Database = {
           },
         ];
       };
+      auction_sale_document_parcels: {
+        Row: {
+          checked_at: string;
+          context_key: string;
+          document_type: string | null;
+          document_url: string | null;
+          outcome: string;
+          page_number: number | null;
+          parcel_refs: Json | null;
+          rule_version: string;
+          sale_id: string;
+          texts_updated_at: string | null;
+          total_area_m2: number | null;
+        };
+        Insert: {
+          checked_at?: string;
+          context_key: string;
+          document_type?: string | null;
+          document_url?: string | null;
+          outcome: string;
+          page_number?: number | null;
+          parcel_refs?: Json | null;
+          rule_version: string;
+          sale_id: string;
+          texts_updated_at?: string | null;
+          total_area_m2?: number | null;
+        };
+        Update: {
+          checked_at?: string;
+          context_key?: string;
+          document_type?: string | null;
+          document_url?: string | null;
+          outcome?: string;
+          page_number?: number | null;
+          parcel_refs?: Json | null;
+          rule_version?: string;
+          sale_id?: string;
+          texts_updated_at?: string | null;
+          total_area_m2?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auction_sale_document_parcels_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       auction_sale_dpe: {
         Row: {
           address_number: string | null;
@@ -14402,6 +14452,19 @@ export type Database = {
       };
     };
     Views: {
+      auction_sale_document_parcel_refs: {
+        Row: {
+          checked_at: string | null;
+          document_type: string | null;
+          document_url: string | null;
+          page_number: number | null;
+          parcel_refs: Json | null;
+          sale_id: string | null;
+          source_url: string | null;
+          total_area_m2: number | null;
+        };
+        Relationships: [];
+      };
       auction_sale_dpe_matches: {
         Row: {
           address_number: string | null;

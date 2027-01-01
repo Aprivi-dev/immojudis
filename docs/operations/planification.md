@@ -658,6 +658,14 @@ aboutie. Pour les masquer tout de suite, sans redéploiement, en une commande à
 `update public.auction_sale_dpe set rule_version = 'masque', next_check_at = now();`. La vue ne rend plus rien ; chaque
 vente retrouve une ligne de la version en cours à sa prochaine recherche.
 
+La référence cadastrale des ventes à venir, lue dans le texte déjà enregistré de leurs pièces
+(`src.document_parcels_pass`), suit le même chemin : au plus 200 ventes et 120 secondes par passage, sans IA, sans
+téléchargement ni service externe, et sans le verrou des écritures du catalogue. Elle est **éteinte par défaut** : la variable
+de dépôt `DOCUMENT_PARCELS_ENABLED=true` l'allume sans commit. Une vente est relue quand le texte de ses pièces, sa commune,
+ses lots ou la version de la règle changent. Son code de sortie est noté dans `auction_runs.summary`
+(`document_parcels_exit_code`). Essai à blanc, ouverture et fermeture : `services/data-pipeline/README.md`, « Référence
+cadastrale lue dans les pièces ».
+
 ## Workflows GitHub Actions
 
 | Workflow                                                      | Déclencheur                                                                                                                                                                                                                                                                                | Supervision                                                                                                                          |
