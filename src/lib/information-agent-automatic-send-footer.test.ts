@@ -42,7 +42,7 @@ const AUTOMATIC_SENTENCES = [
 const LAWYER_AUTO_PUBLICATION =
   "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
 const RETENTION_COMPLEMENT =
-  "Si vous signalez une erreur de destinataire, votre identité professionnelle est conservée 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
+  "Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
 const OBJECTION_COMPLEMENT =
   "Le lien « Ne plus être contacté » ouvre une page où un seul bouton enregistre votre opposition, sans compte ni motif. Si votre messagerie affiche un bouton « Se désinscrire », il l’enregistre directement. Vous pouvez aussi répondre « STOP ».";
 
@@ -109,7 +109,7 @@ describe("pied d'un envoi automatique du pilote", () => {
       ].join(" "),
     );
     expect(section(sections, "Conservation :")).toMatch(
-      /Si vous signalez une erreur de destinataire, votre adresse ou votre identité professionnelle est conservée 24 mois, à cette seule fin\. Le journal de l’envoi automatique ne contient pas votre adresse\.$/,
+      /Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin\. Le journal de l’envoi automatique ne contient pas votre adresse\.$/,
     );
     const text = sections.map((item) => item.text).join("\n");
     expect(text).not.toMatch(/sans relecture préalable|reprises? automatiquement/);
