@@ -17,6 +17,7 @@ import {
   loadAutopilotSettings,
   loadAutopilotStats,
   loadLastAutopilotRunAt,
+  loadLastWorkingAutopilotRun,
   loadPendingSimulatedDrafts,
   loadRecentAutopilotEvents,
 } from "@/lib/information-agent/autopilot-settings";
@@ -32,6 +33,7 @@ import {
   AUTOPILOT_RECIPIENT_TYPE_LABELS,
   buildAutopilotView,
   countsByCode,
+  type AutopilotFunnelCounts,
   type AutopilotPreparedDraft,
   type AutopilotView,
 } from "@/lib/information-agent/autopilot-view";
@@ -203,6 +205,53 @@ async function actingAdminState(userId: string | null): Promise<boolean | null> 
   }
 }
 
+/** Fenêtre de l'entonnoir, celle des indicateurs de l'onglet « Envois ». */
+const FUNNEL_WINDOW_MS = 30 * 86_400_000;
+
+/**
+ * Comptes de l'entonnoir. Les demandes viennent des dossiers, pas du journal des emails : celui-ci compte aussi les
+ * remerciements. Une lecture impossible rend null : le panneau porte l'arrêt d'urgence, il doit s'afficher.
+ */
+async function loadFunnelCounts(now: Date): Promise<AutopilotFunnelCounts | null> {
+  const since = new Date(now.getTime() - FUNNEL_WINDOW_MS).toISOString();
+  const requests = () =>
+    supabaseAdmin
+      .from("information_agent_cases")
+      .select("id", { count: "exact", head: true })
+      .gte("sent_at", since);
+  const [queue, ...counts] = await Promise.all([
+    supabaseAdmin.rpc("admin_information_agent_queue", { p_limit: 1, p_offset: 0 }),
+    requests(),
+    requests().eq("metadata->delivery->>status", "delivered"),
+    requests().not("replied_at", "is", null),
+    supabaseAdmin
+      .from("information_agent_fact_publications")
+      .select("id", { count: "exact", head: true })
+      .gte("published_at", since),
+  ]);
+  const failed = [queue, ...counts].find((result) => result.error)?.error;
+  if (failed) {
+    console.error(
+      JSON.stringify({
+        scope: "admin.autopilot",
+        code: "funnel_unreadable",
+        error: { code: failed.code },
+      }),
+    );
+    return null;
+  }
+  const classes = (queue.data as { counts?: Record<string, number> } | null)?.counts ?? {};
+  const [sent, delivered, replied, published] = counts.map((result) => result.count ?? 0);
+  return {
+    incomplete: Object.values(classes).reduce((total, count) => total + count, 0),
+    withContact: classes.A ?? 0,
+    sent,
+    delivered,
+    replied,
+    published,
+  };
+}
+
 async function readiness(now: Date, env: Readonly<Record<string, string | undefined>>) {
   const [settings, stats] = await Promise.all([loadAutopilotSettings(), loadAutopilotStats(now)]);
   const roundtripProof = await loadRoundtripProof(now);
@@ -272,13 +321,21 @@ export async function getAdminAutopilotView(
   }: { env?: Readonly<Record<string, string | undefined>>; now?: Date } = {},
 ): Promise<AutopilotView> {
   await assertAdminAuth(authToken);
-  const [{ settings, stats, report, recipientTypes, roundtripProof }, events, lastRunAt, prepared] =
-    await Promise.all([
-      readiness(now, env),
-      loadRecentAutopilotEvents(20),
-      loadLastAutopilotRunAt(),
-      loadPreparedDrafts(),
-    ]);
+  const [
+    { settings, stats, report, recipientTypes, roundtripProof },
+    events,
+    lastRunAt,
+    lastWorkingRun,
+    prepared,
+    funnel,
+  ] = await Promise.all([
+    readiness(now, env),
+    loadRecentAutopilotEvents(20),
+    loadLastAutopilotRunAt(),
+    loadLastWorkingAutopilotRun(),
+    loadPreparedDrafts(),
+    loadFunnelCounts(now),
+  ]);
   return buildAutopilotView({
     settings,
     stats,
@@ -288,7 +345,9 @@ export async function getAdminAutopilotView(
     now,
     events,
     lastRunAt,
+    lastWorkingRun,
     prepared,
+    funnel,
     roundtripProbe: await loadRoundtripProbeOutlook({
       settings,
       provenAt: roundtripProof?.provenAt ?? null,

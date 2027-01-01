@@ -26,6 +26,16 @@ import type {
 } from "@/lib/information-agent/autopilot-readiness";
 import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 
+/** Comptes de l'entonnoir : la file telle qu'elle est maintenant, le reste sur 30 jours. */
+export type AutopilotFunnelCounts = {
+  incomplete: number;
+  withContact: number;
+  sent: number;
+  delivered: number;
+  replied: number;
+  published: number;
+};
+
 /** Brouillon préparé par le pilote en simulation, que l'administrateur peut ouvrir pour le valider. */
 export type AutopilotPreparedDraft = { missionId: string; saleId: string; label: string };
 
@@ -51,6 +61,12 @@ export type AutopilotView = {
   /** Raison d'un arrêt automatique ou d'une pause, déjà rédigée ; null sinon. */
   notice: { tone: "alert" | "warn"; text: string } | null;
   counters: Array<{ label: string; value: string }>;
+  /** De la vente incomplète à l'information publiée : des nombres seulement. Null : lecture impossible. */
+  funnel: {
+    steps: Array<{ label: string; value: string }>;
+    /** Premiers motifs d'écart du dernier passage planifié. */
+    skips: Array<{ label: string; value: string }>;
+  } | null;
   /** Envois du jour (manuels inclus) rapportés au plafond, par exemple « 3 sur 10 » : bandeau de synthèse. */
   sentToday: string;
   settings: {
@@ -176,6 +192,7 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   licitor_decoded_refused:
     "adresse Licitor décodée, réglage fermé ou destinataire autre qu’un avocat",
   sale_too_soon: "vente dans moins de 10 jours",
+  sale_undated: "vente sans date annoncée",
   notary_send_closed: "vente notariale, envois aux notaires fermés",
   simulated_draft_pending: "brouillon simulé déjà en attente de validation",
   contact_ambiguous: "contact ambigu",
@@ -252,6 +269,22 @@ export function autopilotCodeLabel(code: string): string | null {
 function codeText(code: unknown): string {
   const value = String(code ?? "");
   return autopilotCodeLabel(value) ?? `motif non répertorié (${value})`;
+}
+
+/** Motifs d'écart d'un passage (`skip_<code>` de son journal), du plus fréquent au moins fréquent. */
+export function topAutopilotSkips(
+  details: unknown,
+  limit: number,
+): Array<{ label: string; count: number }> {
+  const record = details && typeof details === "object" ? details : {};
+  return Object.entries(record)
+    .flatMap(([key, count]) =>
+      key.startsWith("skip_") && typeof count === "number" && count > 0
+        ? [{ label: codeText(key.slice("skip_".length)), count }]
+        : [],
+    )
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
 }
 
 /**
@@ -396,6 +429,8 @@ export function buildAutopilotView({
   lastRunAt,
   prepared,
   roundtripProbe,
+  funnel,
+  lastWorkingRun,
 }: {
   settings: AutopilotSettings;
   stats: AutopilotStats;
@@ -409,6 +444,9 @@ export function buildAutopilotView({
   /** Brouillons simulés en attente : leur nombre total et les plus récents. */
   prepared: { total: number; items: AutopilotPreparedDraft[] };
   roundtripProbe: RoundtripProbeOutlook;
+  funnel: AutopilotFunnelCounts | null;
+  /** Journal du dernier passage planifié qui a examiné la file (`loadLastWorkingAutopilotRun`). */
+  lastWorkingRun: { details: unknown } | null;
 }): AutopilotView {
   const actions = { ...READINESS_ACTIONS, roundtrip: ROUNDTRIP_PROBE_OUTLOOK_TEXT[roundtripProbe] };
   const caps = autopilotCaps(stats, settings, env, now);
@@ -450,6 +488,20 @@ export function buildAutopilotView({
         value: String(stats.cleanSimulationDays),
       },
     ],
+    funnel: funnel && {
+      steps: [
+        { label: "Ventes incomplètes à interroger, aujourd’hui", value: String(funnel.incomplete) },
+        { label: "dont l’annonce donne un contact", value: String(funnel.withContact) },
+        { label: "Demandes envoyées", value: String(funnel.sent) },
+        { label: "Demandes remises", value: String(funnel.delivered) },
+        { label: "Demandes avec réponse", value: String(funnel.replied) },
+        { label: "Informations publiées", value: String(funnel.published) },
+      ],
+      skips: topAutopilotSkips(lastWorkingRun?.details, 3).map(({ label, count }) => ({
+        label,
+        value: String(count),
+      })),
+    },
     settings: {
       actingAdminId: settings.actingAdminId,
       capTotalOverride: settings.capTotalOverride,

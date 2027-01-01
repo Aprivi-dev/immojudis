@@ -576,7 +576,7 @@ export const AUTOPILOT_MAX_PENDING_SIMULATED_DRAFTS = 10;
 // ---------------------------------------------------------------------------------------------------------
 // Candidat
 // ---------------------------------------------------------------------------------------------------------
-/** RÈGLE LIÉE : `is_too_soon` de la file `admin_information_agent_queue` (migration 20270105002200) ; un test le vérifie. */
+/** RÈGLE LIÉE : `is_too_soon` de la file `admin_information_agent_queue` (migration 20270105002700) ; un test le vérifie. */
 export const AUTOPILOT_MIN_DAYS_BEFORE_SALE = 10;
 /**
  * Délai d'information de l'article 14 : réglable de 1 à ce nombre de jours. 90 : décision du propriétaire du
@@ -742,9 +742,14 @@ export function autopilotIdentityComplete(recipient: {
   );
 }
 
-function saleTooSoon(saleDate: string | null, now: Date): boolean {
-  const at = saleDate ? Date.parse(saleDate) : NaN;
-  return !Number.isFinite(at) || (at - now.getTime()) / DAY_MS < AUTOPILOT_MIN_DAYS_BEFORE_SALE;
+/** Sans date, le catalogue ne montre en général pas la vente, or les messages parlent de la fiche que le site publie. */
+function saleDateRefusal(
+  saleDate: string | null,
+  now: Date,
+): "sale_undated" | "sale_too_soon" | null {
+  const at = Date.parse(saleDate ?? "");
+  if (!Number.isFinite(at)) return "sale_undated";
+  return (at - now.getTime()) / DAY_MS < AUTOPILOT_MIN_DAYS_BEFORE_SALE ? "sale_too_soon" : null;
 }
 
 /**
@@ -817,7 +822,8 @@ export function autopilotQueueRefusal(
   // La validité de l'adresse n'est pas lue ici : l'examen la contrôle.
   const contact = contactRefusal({ ...facts, addressHygieneIssue: null }, settings);
   if (contact) return contact;
-  if (saleTooSoon(facts.saleDate, now)) return "sale_too_soon";
+  const date = saleDateRefusal(facts.saleDate, now);
+  if (date) return date;
   if (facts.humanDraftExists) return "admin_draft_exists";
   if (facts.alreadyInformed === false && facts.contactFirstRecordedAt) {
     return autopilotArt14Refusal(
@@ -873,7 +879,8 @@ export function evaluateAutopilotCandidate(
   if (recipient) return no(recipient);
   if (!facts.selectedUnambiguously) return no("contact_ambiguous");
   if (facts.mailDomain === "no_mail") return no("mx_invalid");
-  if (saleTooSoon(facts.saleDate, now)) return no("sale_too_soon");
+  const date = saleDateRefusal(facts.saleDate, now);
+  if (date) return no(date);
   if (!facts.hasUnpublishedGap) return no("no_unpublished_gap");
   if (facts.humanDraftExists) return no("admin_draft_exists");
   const art14 = autopilotArt14Refusal(facts, settings, now);

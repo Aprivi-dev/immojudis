@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   rpc: vi.fn(),
   from: vi.fn(),
+  queue: vi.fn(),
+  lastWorkingRun: vi.fn(),
   settings: vi.fn(),
   stats: vi.fn(),
   events: vi.fn(),
@@ -21,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: mocks.from, rpc: vi.fn() },
+  supabaseAdmin: { from: mocks.from, rpc: mocks.queue },
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
   requireSupabaseAuthContext: mocks.auth,
@@ -31,6 +33,7 @@ vi.mock("@/lib/information-agent/autopilot-settings", () => ({
   loadAutopilotStats: mocks.stats,
   loadRecentAutopilotEvents: mocks.events,
   loadLastAutopilotRunAt: mocks.lastRun,
+  loadLastWorkingAutopilotRun: mocks.lastWorkingRun,
   loadPendingSimulatedDrafts: mocks.pending,
   AUTOPILOT_EVENT_TEXT_MAX: 200,
   // Dépendances par défaut du passage, toutes remplacées par celles en mémoire (`pilot()`).
@@ -103,6 +106,8 @@ beforeEach(() => {
   mocks.stats.mockResolvedValue(parseAutopilotStats({}));
   mocks.events.mockResolvedValue([]);
   mocks.lastRun.mockResolvedValue(null);
+  mocks.lastWorkingRun.mockResolvedValue(null);
+  mocks.queue.mockResolvedValue({ data: { counts: {} }, error: null });
   mocks.pending.mockResolvedValue({ rows: [], total: 0 });
   mocks.isAdmin.mockResolvedValue(true);
   mocks.readiness.mockReturnValue({
@@ -110,10 +115,62 @@ beforeEach(() => {
     checks: [{ key: "aipd", label: "AIPD attestée", ok: false, detail: "" }],
   });
   const query: Record<string, unknown> = {};
-  for (const name of ["select", "eq", "order", "limit", "in"]) query[name] = () => query;
+  for (const name of ["select", "eq", "order", "limit", "in", "gte", "not"])
+    query[name] = () => query;
   query.then = (resolve: (value: unknown) => unknown) =>
     Promise.resolve({ data: [], error: null }).then(resolve);
   mocks.from.mockReturnValue(query);
+});
+
+describe("entonnoir du panneau", () => {
+  const load = () =>
+    getAdminAutopilotView("token", { env: {}, now: new Date("2026-11-16T08:41:00Z") });
+
+  /** Nombre rendu selon la table et les filtres réellement posés. */
+  function countRows(countFor: (table: string, filters: string[]) => number | Error) {
+    mocks.from.mockImplementation((table: string) => {
+      const filters: string[] = [];
+      const query: Record<string, unknown> = {};
+      for (const name of ["select", "order", "limit", "in"]) query[name] = () => query;
+      for (const name of ["eq", "gte", "not"]) {
+        query[name] = (...args: unknown[]) => (filters.push(args.join(" ")), query);
+      }
+      query.then = (resolve: (value: unknown) => unknown) => {
+        const count = countFor(table, filters);
+        const failed = count instanceof Error;
+        return Promise.resolve({
+          data: [],
+          count: failed ? null : count,
+          error: failed ? count : null,
+        }).then(resolve);
+      };
+      return query;
+    });
+  }
+
+  it("compte la file, puis les demandes et les publications des 30 derniers jours", async () => {
+    mocks.queue.mockResolvedValue({ data: { counts: { A: 12, B: 8, C: 1, D: 19 } }, error: null });
+    mocks.lastWorkingRun.mockResolvedValue({ at: "x", details: { skip_not_class_a: 4 } });
+    const since = "2026-10-17T08:41:00.000Z";
+    const counts: Record<string, number> = {
+      [`information_agent_cases sent_at ${since}`]: 9,
+      [`information_agent_cases sent_at ${since} metadata->delivery->>status delivered`]: 8,
+      [`information_agent_cases sent_at ${since} replied_at is `]: 3,
+      [`information_agent_fact_publications published_at ${since}`]: 2,
+    };
+    countRows((table, filters) => counts[[table, ...filters].join(" ")] ?? 0);
+    const { funnel } = await load();
+    expect(funnel?.steps.map((step) => step.value)).toEqual(["40", "12", "9", "8", "3", "2"]);
+    expect(funnel?.skips).toEqual([{ label: "aucun contact unique dans l’annonce", value: "4" }]);
+  });
+
+  it("une lecture impossible ne prive pas l'écran du reste (arrêt d'urgence)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    countRows((table) => (table === "information_agent_cases" ? new Error("illisible") : 0));
+    expect(await load()).toMatchObject({ funnel: null, mode: "simulation" });
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
 });
 
 describe("schéma des actions du pilote", () => {
@@ -231,7 +288,8 @@ describe("panneau du pilote (serveur)", () => {
     };
     mocks.from.mockImplementation((table: string) => {
       const query: Record<string, unknown> = {};
-      for (const name of ["select", "eq", "order", "limit", "in"]) query[name] = () => query;
+      for (const name of ["select", "eq", "order", "limit", "in", "gte", "not"])
+        query[name] = () => query;
       query.then = (resolve: (value: unknown) => unknown) =>
         Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve);
       return query;

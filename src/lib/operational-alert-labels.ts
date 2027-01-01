@@ -105,6 +105,11 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Pilote de l’Agent IA : dernière preuve de réception trop ancienne (échéance de 30 jours)",
     "agentPilot",
   ],
+  // Même famille, sans seuil d'arrêt : mode réel sans envoi depuis deux jours ouvrés (`autopilot-no-send.ts`).
+  "information_agent.autopilot.warning.no_send": [
+    "Pilote de l’Agent IA en mode réel : aucun envoi depuis deux jours ouvrés (motif dans le détail)",
+    "agentPilot",
+  ],
   // Migration 20261213100200 : appels au modèle de « Ce que l'annonce ne dit pas » et « Interroger le
   // dossier » en échec ; les catégories de panne sont dans le détail de l'alerte. Procédure :
   // `docs/runbooks/dossier-ai-calls-failing.md`.

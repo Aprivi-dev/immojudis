@@ -91,6 +91,7 @@ const PRIVACY_GAP = "politique de confidentialité à publier, décrivant ces en
 function view(
   events: Array<{ kind: string; reason?: string | null; details?: unknown }>,
   overrides: Partial<AutopilotSettings> = {},
+  chain: Partial<Pick<Parameters<typeof buildAutopilotView>[0], "funnel" | "lastWorkingRun">> = {},
 ) {
   return buildAutopilotView({
     settings: settings(overrides),
@@ -108,8 +109,53 @@ function view(
     lastRunAt: null,
     prepared: { total: 0, items: [] },
     roundtripProbe: "scheduled",
+    funnel: null,
+    lastWorkingRun: null,
+    ...chain,
   });
 }
+
+describe("entonnoir du pilote", () => {
+  const funnel = {
+    incomplete: 40,
+    withContact: 12,
+    sent: 9,
+    delivered: 8,
+    replied: 3,
+    published: 2,
+  };
+
+  it("six nombres dans l'ordre de la chaîne, et les trois premiers motifs d'écart en clair", () => {
+    const shown = view(
+      [],
+      {},
+      {
+        funnel,
+        lastWorkingRun: {
+          details: {
+            examined: 5,
+            skip_sale_too_soon: 2,
+            skip_not_class_a: 9,
+            skip_sale_undated: 4,
+            skip_reply_pause: 1,
+            error_draft_error: 50,
+          },
+        },
+      },
+    ).funnel!;
+    expect(shown.steps.map((step) => step.value)).toEqual(["40", "12", "9", "8", "3", "2"]);
+    expect(shown.skips).toEqual([
+      { label: "aucun contact unique dans l’annonce", value: "9" },
+      { label: "vente sans date annoncée", value: "4" },
+      { label: "vente dans moins de 10 jours", value: "2" },
+    ]);
+  });
+
+  it("aucun passage encore : aucun motif ; chiffres illisibles : pas de faux zéros", () => {
+    expect(view([], {}, { funnel }).funnel?.skips).toEqual([]);
+    expect(view([]).funnel).toBeNull();
+  });
+});
 
 describe("libellés des codes du pilote", () => {
   const codes = codesWrittenByThePilot();

@@ -91,6 +91,12 @@ describe("describeOperationalAlert", () => {
       label: "Pilote de l’Agent IA : dernier passage en erreur",
       place: { href: "/admin/agent-ia?onglet=pilote", label: "Agent IA › Pilote" },
     });
+    // Aucun envoi en mode réel : aucun seuil d'arrêt non plus.
+    expect(describeOperationalAlert("information_agent.autopilot.warning.no_send")).toEqual({
+      label:
+        "Pilote de l’Agent IA en mode réel : aucun envoi depuis deux jours ouvrés (motif dans le détail)",
+      place: { href: "/admin/agent-ia?onglet=pilote", label: "Agent IA › Pilote" },
+    });
     // Échéance de l'aller-retour (25 jours, puis expiré à 30) : aucun seuil d'arrêt non plus.
     expect(
       describeOperationalAlert("information_agent.autopilot.warning.roundtrip_expiry"),

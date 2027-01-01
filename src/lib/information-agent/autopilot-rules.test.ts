@@ -706,7 +706,7 @@ describe("candidat du pilote", () => {
     ["adresse sans date de relevé", { addressObservedAt: null }, "address_stale"],
     ["domaine sans messagerie", { mailDomain: "no_mail" }, "mx_invalid"],
     ["audience dans moins de 10 jours", { saleDate: "2026-11-10T10:00:00Z" }, "sale_too_soon"],
-    ["audience inconnue", { saleDate: null }, "sale_too_soon"],
+    ["audience inconnue", { saleDate: null }, "sale_undated"],
     [
       "aucune lacune sur des pièces ou faits non publiés",
       { hasUnpublishedGap: false },
@@ -736,7 +736,7 @@ describe("candidat du pilote", () => {
       ["recipient_type_closed_notary", { recipientType: "notary" }],
       ["contact_ambiguous", { selectedUnambiguously: false }],
       ["mx_invalid", { mailDomain: "no_mail" }],
-      ["sale_too_soon", { saleDate: null }],
+      ["sale_undated", { saleDate: null }],
       ["no_unpublished_gap", { hasUnpublishedGap: false }],
       ["admin_draft_exists", { humanDraftExists: true }],
       ["art14_unknown", { contactFirstRecordedAt: null }],
@@ -851,7 +851,7 @@ describe("candidat du pilote", () => {
         {},
         "sale_too_soon",
       ],
-      ["date de vente inconnue", { saleDate: null }, {}, "sale_too_soon"],
+      ["date de vente inconnue", { saleDate: null }, {}, "sale_undated"],
       ["identité incomplète", { identityComplete: false }, {}, "identity_incomplete"],
       ["brouillon d'un administrateur", { humanDraftExists: true }, {}, "admin_draft_exists"],
       [

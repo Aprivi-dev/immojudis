@@ -292,6 +292,23 @@ export async function loadLastAutopilotRunAt(): Promise<string | null> {
   return data?.[0]?.at ?? null;
 }
 
+/** Dernier passage PLANIFIÉ qui a examiné la file, avec son journal ; un passage refusé en tête n'écrit pas `examined`. */
+export async function loadLastWorkingAutopilotRun(): Promise<{
+  at: string;
+  details: unknown;
+} | null> {
+  const { data, error } = await supabaseAdmin
+    .from("information_agent_autopilot_events")
+    .select("at,details")
+    .eq("kind", "run")
+    .not("details", "cs", JSON.stringify(AUTOPILOT_MANUAL_RUN_MARK))
+    .not("details->examined", "is", null)
+    .order("at", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return data?.[0] ?? null;
+}
+
 export type AutopilotSilence = {
   state: AutopilotSilenceState;
   lastScheduledRunAt: string | null;

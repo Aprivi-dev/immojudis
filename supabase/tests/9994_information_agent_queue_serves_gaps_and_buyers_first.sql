@@ -160,7 +160,7 @@ select is(
   array['class', 'id'], 'chaque vente ne porte que son identifiant et sa classe'
 );
 select ok(
-  (select prosecdef and provolatile = 's' and proconfig = array['search_path=""']
+  (select prosecdef and provolatile = 's' and proconfig = array['search_path=""', 'jit=off']
      from pg_proc where oid = 'public.admin_information_agent_queue(integer, integer, text)'::regprocedure),
   'la fonction garde ses réglages'
 );
