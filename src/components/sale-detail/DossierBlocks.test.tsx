@@ -55,6 +55,15 @@ function renderWithQuery(element: ReactElement) {
 }
 
 describe("DossierQuestionSection", () => {
+  const QUESTION = "Le bien est-il loué ?";
+  /** Écrit la question et l'envoie, puis rend la zone de saisie. */
+  async function askQuestion() {
+    const field = (await screen.findByLabelText("Votre question")) as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: QUESTION } });
+    fireEvent.click(screen.getByRole("button", { name: "Poser la question" }));
+    return field;
+  }
+
   it("asks a question and shows the answer with its passage linked to the page", async () => {
     mocks.availability.mockResolvedValue({ access: "full", available: true, documentCount: 3 });
     mocks.ask.mockResolvedValue({
@@ -75,12 +84,10 @@ describe("DossierQuestionSection", () => {
     });
     renderWithQuery(<DossierQuestionSection saleId="sale-1" enabled access="unlocked" />);
 
-    const field = await screen.findByLabelText("Votre question");
-    fireEvent.change(field, { target: { value: "Le bien est-il loué ?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser la question" }));
+    await askQuestion();
 
     await screen.findByText("Oui, un bail du 1er juin 2021 est cité.");
-    expect(mocks.ask).toHaveBeenCalledWith("sale-1", "Le bien est-il loué ?");
+    expect(mocks.ask).toHaveBeenCalledWith("sale-1", QUESTION);
     const link = screen.getByRole("link", { name: /Procès-verbal descriptif, page 4/ });
     expect(link.getAttribute("href")).toContain("https://example.test/pv.pdf");
     expect(link.getAttribute("href")).toContain("page=4");
@@ -96,11 +103,9 @@ describe("DossierQuestionSection", () => {
     );
     const dots = () => container.querySelector('[aria-hidden="true"]');
 
-    fireEvent.change(await screen.findByLabelText("Votre question"), {
-      target: { value: "Le bien est-il loué ?" },
-    });
+    await screen.findByLabelText("Votre question");
     expect(dots()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Poser la question" }));
+    await askQuestion();
 
     expect((await screen.findByRole("status")).textContent).toContain("jusqu’à une minute");
     expect(dots()).not.toBeNull();
@@ -120,10 +125,7 @@ describe("DossierQuestionSection", () => {
     });
     renderWithQuery(<DossierQuestionSection saleId="sale-1" enabled access="analysis" />);
 
-    fireEvent.change(await screen.findByLabelText("Votre question"), {
-      target: { value: "Le bien est-il loué ?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Poser la question" }));
+    await askQuestion();
 
     await screen.findByText("Le bien serait loué.");
     expect(screen.getByRole("region").textContent).toMatch(/aucun passage/i);
@@ -134,12 +136,10 @@ describe("DossierQuestionSection", () => {
     mocks.ask.mockRejectedValue(new Error("Limite quotidienne atteinte, réessayez demain."));
     renderWithQuery(<DossierQuestionSection saleId="sale-1" enabled access="analysis" />);
 
-    const field = (await screen.findByLabelText("Votre question")) as HTMLTextAreaElement;
-    fireEvent.change(field, { target: { value: "Le bien est-il loué ?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Poser la question" }));
+    const field = await askQuestion();
 
     await screen.findByText(/Limite quotidienne atteinte/);
-    expect(field.value).toBe("Le bien est-il loué ?");
+    expect(field.value).toBe(QUESTION);
   });
 
   it("tells a free account the block is closed, without a question box nor an offer", async () => {

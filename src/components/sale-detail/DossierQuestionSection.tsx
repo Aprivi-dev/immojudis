@@ -71,21 +71,7 @@ export function DossierQuestionSection({
   // lecture par IA se dit à l'échec d'une question.
   if (!enabled || !data) return null;
 
-  if (data.access === "teaser") {
-    return (
-      <section
-        id="questions-dossier"
-        className={styles.block}
-        aria-labelledby="dossier-question-title"
-      >
-        <h3 id="dossier-question-title">Interroger le dossier</h3>
-        <p className={styles.lead}>
-          <ClosedForSale describedBy="dossier-question-title" />
-        </p>
-      </section>
-    );
-  }
-  if (!data.available) return null;
+  if (data.access !== "teaser" && !data.available) return null;
 
   const question = normalizeDossierQuestion(draft);
   function submit(event: FormEvent) {
@@ -100,99 +86,107 @@ export function DossierQuestionSection({
       aria-labelledby="dossier-question-title"
     >
       <h3 id="dossier-question-title">Interroger le dossier</h3>
-      <p className={styles.lead}>
-        Posez une question sur les{" "}
-        {data.documentCount > 1 ? `${data.documentCount} pièces` : "pièces"} publiées avec cette
-        vente. La réponse vient des pièces seules et cite le passage et sa page.
-      </p>
-      <form className={styles.form} onSubmit={submit}>
-        <label htmlFor={fieldId}>Votre question</label>
-        <textarea
-          id={fieldId}
-          value={draft}
-          maxLength={DOSSIER_QUESTION_MAX_CHARS}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Exemple : le locataire a-t-il un bail, et jusqu’à quand ?"
-        />
-        <div className={styles.formRow}>
-          <button type="submit" className={styles.submit} disabled={!question || ask.isPending}>
-            {ask.isPending ? "Lecture des pièces…" : "Poser la question"}
-          </button>
-          {ask.isPending ? (
-            <span role="status" className={styles.asked}>
-              La lecture prend jusqu’à une minute.
-            </span>
-          ) : null}
-        </div>
-      </form>
-      {ask.isPending ? <div aria-hidden="true" className={styles.reading} /> : null}
-      {exchanges.length === 0 && !ask.isPending ? (
-        <div className={styles.suggestions} role="group" aria-label="Exemples de questions">
-          {DOSSIER_QUESTION_EXAMPLES.map((example) => (
-            <button
-              key={example}
-              type="button"
-              className={styles.suggestion}
-              onClick={() => setDraft(example)}
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {ask.isError ? (
-        <p role="alert" className={styles.highlight}>
-          {ask.error instanceof Error && ask.error.message
-            ? ask.error.message
-            : "La réponse n’a pas pu être préparée. Réessayez dans un instant."}
+      {data.access === "teaser" ? (
+        <p className={styles.lead}>
+          <ClosedForSale describedBy="dossier-question-title" />
         </p>
-      ) : null}
-      <div aria-live="polite">
-        {exchanges.map((exchange, index) => {
-          const note = STATUS_NOTE[exchange.answer.status];
-          return (
-            <article
-              key={`${exchanges.length - index}-${exchange.question}`}
-              className={styles.answer}
-            >
-              <p className={styles.asked}>{exchange.question}</p>
-              <p className={styles.answerText}>{exchange.answer.answer}</p>
-              {note ? <p className={styles.highlight}>{note}</p> : null}
-              {exchange.answer.citations.map((citation, citationIndex) => {
-                const href = documentPageHref(citation.document.url, citation.page);
-                const source = `${citation.document.label}, page ${citation.page}`;
-                return (
-                  <div key={citationIndex}>
-                    <blockquote className={styles.quote}>« {citation.quote} »</blockquote>
-                    <p className={styles.source}>
-                      {href ? (
-                        <a href={href} target="_blank" rel="noopener noreferrer">
-                          {source}
-                        </a>
-                      ) : (
-                        source
-                      )}
-                    </p>
-                  </div>
-                );
-              })}
-              {exchange.answer.partial ? (
-                <p className={styles.note}>
-                  Dossier volumineux : seules les pages les plus proches de votre question ont été
-                  lues.
-                </p>
+      ) : (
+        <>
+          <p className={styles.lead}>
+            Posez une question sur les{" "}
+            {data.documentCount > 1 ? `${data.documentCount} pièces` : "pièces"} publiées avec cette
+            vente. La réponse vient des pièces seules et cite le passage et sa page.
+          </p>
+          <form className={styles.form} onSubmit={submit}>
+            <label htmlFor={fieldId}>Votre question</label>
+            <textarea
+              id={fieldId}
+              value={draft}
+              maxLength={DOSSIER_QUESTION_MAX_CHARS}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Exemple : le locataire a-t-il un bail, et jusqu’à quand ?"
+            />
+            <div className={styles.formRow}>
+              <button type="submit" className={styles.submit} disabled={!question || ask.isPending}>
+                {ask.isPending ? "Lecture des pièces…" : "Poser la question"}
+              </button>
+              {ask.isPending ? (
+                <span role="status" className={styles.asked}>
+                  La lecture prend jusqu’à une minute.
+                </span>
               ) : null}
-            </article>
-          );
-        })}
-      </div>
-      <p className={styles.note}>
-        Réponse préparée par un modèle d’IA à partir des pièces, noms de personnes remplacés par
-        leur rôle. Elle peut être incomplète ou inexacte : vérifiez le passage cité dans la pièce et
-        faites confirmer par votre avocat. Votre question est transmise à ce modèle (Anthropic) et
-        n’est pas conservée par Immojudis : n’y indiquez ni nom ni donnée personnelle. Information,
-        pas un conseil juridique.
-      </p>
+            </div>
+          </form>
+          {ask.isPending ? <div aria-hidden="true" className={styles.reading} /> : null}
+          {exchanges.length === 0 && !ask.isPending ? (
+            <div className={styles.suggestions} role="group" aria-label="Exemples de questions">
+              {DOSSIER_QUESTION_EXAMPLES.map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  className={styles.suggestion}
+                  onClick={() => setDraft(example)}
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {ask.isError ? (
+            <p role="alert" className={styles.highlight}>
+              {ask.error instanceof Error && ask.error.message
+                ? ask.error.message
+                : "La réponse n’a pas pu être préparée. Réessayez dans un instant."}
+            </p>
+          ) : null}
+          <div aria-live="polite">
+            {exchanges.map((exchange, index) => {
+              const note = STATUS_NOTE[exchange.answer.status];
+              return (
+                <article
+                  key={`${exchanges.length - index}-${exchange.question}`}
+                  className={styles.answer}
+                >
+                  <p className={styles.asked}>{exchange.question}</p>
+                  <p className={styles.answerText}>{exchange.answer.answer}</p>
+                  {note ? <p className={styles.highlight}>{note}</p> : null}
+                  {exchange.answer.citations.map((citation, citationIndex) => {
+                    const href = documentPageHref(citation.document.url, citation.page);
+                    const source = `${citation.document.label}, page ${citation.page}`;
+                    return (
+                      <div key={citationIndex}>
+                        <blockquote className={styles.quote}>« {citation.quote} »</blockquote>
+                        <p className={styles.source}>
+                          {href ? (
+                            <a href={href} target="_blank" rel="noopener noreferrer">
+                              {source}
+                            </a>
+                          ) : (
+                            source
+                          )}
+                        </p>
+                      </div>
+                    );
+                  })}
+                  {exchange.answer.partial ? (
+                    <p className={styles.note}>
+                      Dossier volumineux : seules les pages les plus proches de votre question ont
+                      été lues.
+                    </p>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+          <p className={styles.note}>
+            Réponse préparée par un modèle d’IA à partir des pièces, noms de personnes remplacés par
+            leur rôle. Elle peut être incomplète ou inexacte : vérifiez le passage cité dans la
+            pièce et faites confirmer par votre avocat. Votre question est transmise à ce modèle
+            (Anthropic) et n’est pas conservée par Immojudis : n’y indiquez ni nom ni donnée
+            personnelle. Information, pas un conseil juridique.
+          </p>
+        </>
+      )}
     </section>
   );
 }
