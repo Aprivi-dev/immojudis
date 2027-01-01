@@ -145,6 +145,31 @@ describe("land report input", () => {
     ]);
   });
 
+  it("complète la référence écrite avec le préfixe de la parcelle enregistrée", () => {
+    const stored = (parcelId: string) => ({
+      parcelKey: null,
+      parcelId,
+      codeInsee: "31555",
+      department: "31",
+      city: "Toulouse",
+      section: "AN",
+      parcelNumber: "0112",
+      surfaceM2: null,
+      centroidLat: null,
+      centroidLng: null,
+      matchKind: "reference_lookup",
+      confidence: 0.9,
+      sourceApi: null,
+    });
+    const prefixes = (...parcels: ReturnType<typeof stored>[]) =>
+      landLocationInputFromSale(
+        sale({ source_description: "Maison cadastrée section AN n° 112." }),
+        parcels,
+      ).references?.map(({ prefix }) => prefix);
+    expect(prefixes(stored("31555844AN0112"))).toEqual(["844"]);
+    expect(prefixes(stored("31555844AN0112"), stored("31555829AN0112"))).toEqual([null]);
+  });
+
   it("ne lit aucune référence dans le titre ni dans la description de la fiche", () => {
     const text = "Maison cadastrée section ZZ n° 999";
     expect(landLocationInputFromSale(sale({ title: text, description: text })).references).toEqual(

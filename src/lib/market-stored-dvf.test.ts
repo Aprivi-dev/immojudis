@@ -119,12 +119,17 @@ describe("market estimate normalized DVF corpus", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json([
-          { code: "33063", nom: "Bordeaux", codeDepartement: "33", population: 260_000 },
-        ]),
-      ),
+      vi.fn(async (input: string | URL | Request) => {
+        if (!String(input).includes("/cadastre/parcelle")) {
+          return Response.json([
+            { code: "33063", nom: "Bordeaux", codeDepartement: "33", population: 260_000 },
+          ]);
+        }
+        cadastreCalls.push(new URL(String(input)).searchParams.get("numero")!);
+        return Response.json({ features: [{ properties: { idu: "33063000AB0003" } }] });
+      }),
     );
+    const cadastreCalls: string[] = [];
     const { getMarketEstimate } = await import("@/lib/market.server");
     const estimateFor = async (city: string, cadastralReferences?: object[]) =>
       (
@@ -142,11 +147,18 @@ describe("market estimate normalized DVF corpus", () => {
 
     // La parcelle la plus proche du point (AB 0) n'est pas celle du bien.
     const unproven = await estimateFor("Bordeaux");
+    // Aucune vente ne porte AB 99 : rien n'est demandé au cadastre, rien n'est affirmé.
+    expect(await estimateFor("Bordeaux", [{ section: "AB", number: "99" }])).toMatchObject({
+      addressHistory: [],
+      addressHistoryProven: false,
+    });
+    expect(cadastreCalls).toEqual([]);
     expect(unproven).toMatchObject({ addressHistory: [], addressHistoryProven: false });
 
     const proven = await estimateFor("Bordeaux", [reference]);
     expect(proven.addressHistory.map((sale) => sale.date)).toEqual(["2025-04-15"]);
     expect(proven.addressHistoryProven).toBe(true);
+    expect(cadastreCalls).toEqual(["0003"]);
     expect(proven.estimatedValueEur).toBe(unproven.estimatedValueEur);
     expect(proven.sampleSize).toBe(unproven.sampleSize);
 

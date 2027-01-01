@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  communalRisksText,
   compareListingZone,
   landConstraintsOverview,
   landParcelCertainty,
@@ -178,6 +179,18 @@ describe("certitude sur la parcelle", () => {
   it("ne parle d'un zonage absent que si une parcelle a été consultée", () => {
     expect(noZoneText({ parcels: [] })).toContain("non recherché");
     expect(noZoneText({ parcels: [{}] as never })).toContain("Aucun zonage");
+  });
+});
+
+describe("communalRisksText", () => {
+  it("dit quand les risques ne sont que ceux de la commune, et pourquoi", () => {
+    const unknown = { parcels: [], coordinates: null, codeInsee: "33063" };
+    expect(communalRisksText(unknown)).toMatch(/toute la commune.*adresse exacte/);
+    expect(communalRisksText({ ...unknown, codeInsee: null })).toContain("non recherchés");
+    expect(
+      communalRisksText({ ...unknown, coordinates: { latitude: 44.8, longitude: -0.5 } }),
+    ).toBeNull();
+    expect(communalRisksText({ ...unknown, parcels: [{}] as never })).toBeNull();
   });
 });
 

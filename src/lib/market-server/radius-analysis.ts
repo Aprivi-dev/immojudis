@@ -7,12 +7,7 @@ import {
   type MarketPropertySegment,
 } from "@/lib/market-estimation-engine";
 import { fetchDataGouvDvfCommune } from "@/lib/dvf-data-gouv";
-import type {
-  CommuneInfo,
-  MarketAddressSale,
-  RadiusAnalysis,
-  StoredDvfRow,
-} from "@/lib/market-server/types";
+import type { CommuneInfo, RadiusAnalysis, StoredDvfRow } from "@/lib/market-server/types";
 import {
   HISTORY_YEARS,
   MIN_BUILT_SURFACE,
@@ -27,7 +22,11 @@ import {
   pointInFeature,
 } from "@/lib/market-server/geometry";
 import { finiteFloat, finiteNumber, monthDistance } from "@/lib/market-server/numbers";
-import { isProvenParcel } from "@/lib/market-server/proven-parcels";
+import {
+  mayBeSoldParcel,
+  type ParcelSale,
+  type SoldParcel,
+} from "@/lib/market-server/proven-parcels";
 import { fetchDvfYear, parcelKey } from "@/lib/market-server/sources";
 import { supabaseServiceRoleConfigured as storedDvfConfigured } from "@/lib/supabase-service-configured";
 
@@ -37,13 +36,13 @@ export async function analyzeAtRadius(
   radiusM: number,
   segment: Exclude<MarketPropertySegment, "unsupported">,
   commune: CommuneInfo | null,
-  /** Les parcelles vendues (`provenParcelIds`) : seules leurs ventes passées forment l'historique. */
-  provenIds: readonly string[],
+  /** Les parcelles vendues (`soldParcels`) : leurs ventes passées sont rendues à part, à prouver. */
+  sold: readonly SoldParcel[],
 ): Promise<RadiusAnalysis> {
-  const stored = await analyzeStoredDvfAtRadius(lat, lng, radiusM, segment, provenIds);
+  const stored = await analyzeStoredDvfAtRadius(lat, lng, radiusM, segment, sold);
   if (stored) return stored;
 
-  const dataGouv = await analyzeDataGouvDvfAtRadius(lat, lng, radiusM, segment, commune, provenIds);
+  const dataGouv = await analyzeDataGouvDvfAtRadius(lat, lng, radiusM, segment, commune, sold);
   if (dataGouv && (dataGouv.collectionComplete || dataGouv.candidates.length > 0)) {
     return dataGouv;
   }
@@ -79,7 +78,7 @@ export async function analyzeAtRadius(
   if (subjectKey == null && nearestDist <= 25) subjectKey = nearestKey;
 
   const candidates: MarketEngineCandidate[] = [];
-  const addressMutations: MarketAddressSale[] = [];
+  const addressMutations: ParcelSale[] = [];
   let totalNearby = 0;
 
   for (const feature of features) {
@@ -107,8 +106,9 @@ export async function analyzeAtRadius(
         : null;
 
     // Historique parcellaire du même segment que le bien étudié.
-    if (isProvenParcel(key, provenIds) && date) {
+    if (mayBeSoldParcel(key, sold) && date) {
       addressMutations.push({
+        parcelId: key,
         date,
         totalPrice: Number.isFinite(price) ? price : 0,
         surface: primarySurface,
@@ -156,7 +156,7 @@ async function analyzeDataGouvDvfAtRadius(
   radiusM: number,
   segment: Exclude<MarketPropertySegment, "unsupported">,
   commune: CommuneInfo | null,
-  provenIds: readonly string[],
+  sold: readonly SoldParcel[],
 ): Promise<RadiusAnalysis | null> {
   if (!commune?.departmentCode) return null;
   const collection = await fetchDataGouvDvfCommune({
@@ -179,7 +179,7 @@ async function analyzeDataGouvDvfAtRadius(
     .filter((candidate) => candidate.distanceM <= radiusM);
   return {
     source: "DVF data.gouv",
-    ...comparablesAndHistory(normalized, segment, provenIds),
+    ...comparablesAndHistory(normalized, segment, sold),
     collectionComplete: collection.complete,
     missingYears: collection.missingYears,
   };
@@ -190,10 +190,10 @@ async function analyzeStoredDvfAtRadius(
   lng: number,
   radiusM: number,
   segment: Exclude<MarketPropertySegment, "unsupported">,
-  provenIds: readonly string[],
+  sold: readonly SoldParcel[],
 ): Promise<RadiusAnalysis | null> {
   if (!storedDvfConfigured()) return null;
-  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusM}:${segment}:${provenIds.join(",")}`;
+  const cacheKey = `${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusM}:${segment}:${JSON.stringify(sold)}`;
   const cached = storedDvfCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
@@ -264,7 +264,7 @@ async function analyzeStoredDvfAtRadius(
 
     const value: RadiusAnalysis = {
       source: "DVF normalisé",
-      ...comparablesAndHistory(normalized, segment, provenIds),
+      ...comparablesAndHistory(normalized, segment, sold),
       collectionComplete: rows.length < STORED_DVF_LIMIT,
       missingYears: [],
     };
@@ -285,15 +285,16 @@ async function analyzeStoredDvfAtRadius(
 function comparablesAndHistory(
   sales: MarketEngineCandidate[],
   segment: Exclude<MarketPropertySegment, "unsupported">,
-  provenIds: readonly string[],
+  sold: readonly SoldParcel[],
 ): Pick<RadiusAnalysis, "candidates" | "addressMutations" | "totalNearby"> {
   const nearest = [...sales].sort((a, b) => a.distanceM - b.distanceM)[0];
   const subjectParcel = nearest?.distanceM <= 25 ? nearest.parcelId : null;
   return {
     candidates: latestSaleByParcel(sales.filter((sale) => sale.parcelId !== subjectParcel)),
     addressMutations: sales
-      .filter((sale) => isProvenParcel(sale.parcelId, provenIds))
+      .filter((sale) => mayBeSoldParcel(sale.parcelId, sold))
       .map((sale) => ({
+        parcelId: sale.parcelId,
         date: sale.date,
         totalPrice: sale.totalPrice,
         surface: primarySurfaceForStoredCandidate(segment, sale),

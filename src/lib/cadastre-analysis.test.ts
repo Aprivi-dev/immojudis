@@ -302,6 +302,10 @@ describe("référence de parcelle ou simple mesure", () => {
     "Plan cadastré en 2019.",
     "Terrain divisé : parcelle B 450 m².",
     "MAISON CADASTRÉE AU 45 RUE DE PARIS",
+    "Immeubles cadastrés 12 rue Foch",
+    "Parcelles 12 et 13",
+    "Cadastré section AB, 10 rue Foch",
+    "Cadastré section AB, 10 Grande Rue",
   ])("aucune référence dans « %s »", (text) => {
     expect(references(text)).toEqual([]);
   });
@@ -323,6 +327,40 @@ describe("référence de parcelle ou simple mesure", () => {
     ["Cadastré section AB n° 12, 10/09/2026.", "AB 12"],
     ["Cadastré section AB n° 12, 450 m².", "AB 12"],
     ["Cadastré section AB n° 12 - 33000 Bordeaux.", "AB 12"],
+    ...[
+      ", 1 520 m²",
+      ", 5 a 20 ca",
+      " - 3 a 45 ca",
+      ", 45 000 €",
+      " - 10, rue Foch",
+      ", 10-12 rue Foch",
+      ", 10 et 12 rue Foch",
+      ", 10, Grande Rue",
+      ", 10 Petite Rue",
+      ", n° 10 rue Foch",
+      ", 10, La Canebière",
+      ", 10 bis, rue Foch",
+      ", 3,5 ha",
+      ", 1 ha 20",
+      " pour 1 ha 20",
+      " (5 a 20 ca)",
+      " (1 520 m²)",
+      " et une cave",
+      ", lot 3",
+      " et lot 3",
+      ", page 4",
+      ", 2e étage",
+      ", 1 et 2ème étages",
+      ", 3 à 5 pièces",
+      " - 10 septembre 2026",
+      ", 10 septembre 2026",
+      " - 2019.",
+      ", 12 450.",
+      ", D 910",
+      " et N 20",
+      ", B 4.",
+    ].map((rest) => [`Maison cadastrée section AB n° 12${rest}`, "AB 12"]),
+    ["Maison cadastrée section AB n° 12 450.", "AB 12"],
     ["Terrain cadastré section DE n° 45.", "DE 45"],
     ["TERRAIN CADASTRE SECTION DE N° 45", "DE 45"],
     ["CADASTREE SECTION A 125", "A 125"],
@@ -346,6 +384,16 @@ describe("référence de parcelle ou simple mesure", () => {
     ["Cadastré AM 346 349 352", ["AM 346", "AM 349", "AM 352"]],
     ["Cadastré section AB n° 12 à 15.", ["AB 12", "AB 13", "AB 14", "AB 15"]],
     ["Terrain cadastré section AB n° 5 125 et 126.", ["AB 5"]],
+    ["Maison cadastrée section AB n° 12 et 13, 10 rue Foch", ["AB 12", "AB 13"]],
+    ["Cadastrée section AB n° 12 et 13, 1 520 m²", ["AB 12", "AB 13"]],
+    ["Cadastrée section AB n° 12, 13 et 14 (5 a 20 ca)", ["AB 12", "AB 13", "AB 14"]],
+    ["Cadastrée section AB n° 12 et 13 à Bordeaux", ["AB 12", "AB 13"]],
+    ["Cadastrée section AB n° 12 et 13, maison de 3 pièces", ["AB 12", "AB 13"]],
+    ["Cadastrée section D n° 12, D 13", ["D 12", "D 13"]],
+    ["Cadastré AB 12 et D n° 910", ["AB 12", "D 910"]],
+    ["Parcelles n° 12 et 13 section AB", ["AB 12", "AB 13"]],
+    ["Parcelle n° 12, section 844 AN.", ["AN 12"]],
+    ["Parcelles n° 12 section AB n° 13", ["AB 13"]],
   ])("liste « %s »", (text, expected) => {
     expect(references(text)).toEqual(expected);
   });
@@ -395,5 +443,18 @@ describe("annonce en plusieurs lots", () => {
   it("ne confond pas avec les lots d'une copropriété", () => {
     const text = "Immeuble cadastré section AB n° 12. Lot n° 5 : appartement. Lot n° 7 : cave.";
     expect(references("Appartement, lot 5", text)).toEqual(["AB 12"]);
+  });
+
+  it.each(["Le tout cadastré", "L'ensemble est cadastré", "Immeuble cadastré"])(
+    "garde la référence commune écrite après les lots : « %s »",
+    (words) => {
+      const text = `Lot n° 5 : un appartement. Lot n° 7 : une cave. ${words} section AB n° 12 et 13.`;
+      expect(references("Appartement, lot n° 5", text)).toEqual(["AB 12", "AB 13"]);
+    },
+  );
+
+  it("ne prend pas la seule référence du texte si c'est celle d'un autre lot", () => {
+    const text = "Lot 1 : appartement. Lot 2 : terrain cadastré section AC n° 5.";
+    expect(references("Lot 1", text)).toEqual([]);
   });
 });

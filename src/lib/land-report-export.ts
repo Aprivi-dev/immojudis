@@ -1,4 +1,5 @@
 import {
+  communalRisksText,
   compareListingZone,
   landConstraintsOverview,
   landReportReliability,
@@ -118,6 +119,7 @@ export function landReportToLines(
       constraint.documentUrl ?? "",
     ]),
     LAND_REPORT_HEADINGS[4],
+    communalRisksText(report.planning) ?? "",
     report.risks.findings.length
       ? ""
       : "Aucun constat de risque retourné : cela ne permet pas de conclure à l’absence de risque.",

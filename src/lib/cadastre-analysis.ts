@@ -1,6 +1,12 @@
 import { flattenKeyValues } from "@/lib/analysis-text";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
-import { propertyPointPrecision } from "@/lib/building-position";
+import { propertyPointPrecision, STREET_ADJECTIVE } from "@/lib/building-position";
+import {
+  NUMBER_MARK,
+  type ParcelReference,
+  referencesListedAfter,
+  UNIT,
+} from "@/lib/cadastre-reference-list";
 import { cleanText } from "@/lib/clean-text";
 import { shownDocumentLabel } from "@/lib/document-file-name";
 import { counted } from "@/lib/format/counted";
@@ -70,10 +76,8 @@ const NUMBER_KEYS =
 const COMPACT_REFERENCE_KEY =
   /(?:^|\.)(?:cadastre|reference_cadastrale|cadastral_reference|parcelle|parcel_reference)$/i;
 
-const UNIT = "(?:m[2²]?|metres?|km|ha|hectares?|ares?|ca|centiares?|€|eur|euros?|%|min(?:utes?)?)";
 /** Les lettres d'une section, sans couper un mot en deux, sauf devant un « n° » collé. */
 const SECTION = "(?<section>[A-Z]{1,4})(?:(?![A-Z])|(?=n(?:o|umero)?\\s?[°º.]|numero))\\s*";
-const NUMBER_MARK = "n(?:(?:umero|o|°|º)s?)?\\.?\\s*";
 /** Le préfixe d'un quartier ou d'une ancienne commune (« 826 AE 188 »). */
 const PREFIX = "(?:(?<prefix>[0-9]{3})\\s+)?";
 /**
@@ -84,76 +88,18 @@ const PARCEL_NUMBER = `(?:${NUMBER_MARK}(?<thousands>[1-9]\\s\\d{3}(?!\\d|\\s?${
 
 const REFERENCE_PATTERNS = [
   `\\bsections?\\s+${PREFIX}${SECTION}(?:,|\\s|-)*(?:parcelles?\\s*)?(?:sous\\s+les?\\s+)?${PARCEL_NUMBER}`,
-  `\\b(?<keyword>parcelles?)(?:\\s+cadastree?s?)?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
-  `\\b(?<keyword>cadastr(?:ee?s?|ales?))\\s*:?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
+  `\\b(?<keyword>parcelles?)(?![a-z])(?:\\s+cadastree?s?)?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
+  `\\b(?<keyword>cadastr(?:ee?s?|ales?))(?![a-z])\\s*:?\\s*${PREFIX}${SECTION}${PARCEL_NUMBER}`,
 ].map((pattern) => new RegExp(pattern, "gi"));
 
-/**
- * La suite d'une liste (« n° 323 et 328 », « AB 12, 13 et 14 », « AM n°346 et AN n°12 »), lue juste après une
- * référence. Un nombre n'y entre que s'il est suivi de la fin de la phrase, d'un autre élément ou de la
- * contenance : « AB 12, 3 pièces » et « AB 12, 45, rue Foch » n'ajoutent rien.
- */
-const LIST_ITEM = new RegExp(
-  `\\s*(?<link>[,;&@-]|et\\b)?\\s*(?:et\\s+)?(?<word>sections?\\s+)?(?:(?<prefix>[0-9]{3})\\s+(?=[a-z]))?(?:(?<section>[a-z]{1,2})\\s*)??(?<mark>n(?:umero|o|°|º)s?\\.?\\s*)?(?<number>0[0-9]{3}|[1-9][0-9]{0,3})(?![a-z0-9])(?!(?:[.,][0-9]+)?\\s?${UNIT}(?![a-z0-9]))(?=\\s*(?:$|[,;:)&@-]|\\.(?!\\d)|(?:et|pour|sis|sise|sises|lieu|lieudit|formant)\\b|d une\\b|de (?:la )?contenance|[0-9]|section|[a-z]{1,2}\\s?(?:n[o°º]\\s*)?[0-9]))`,
-  "iy",
-);
+/** « Parcelles n° 12 et 13 section AB » : les numéros d'abord, la section ensuite. */
+const NUMBERS_THEN_SECTION =
+  /\bparcelles?(?:\s+cadastree?s?)?\s+n(?:umero|o|°|º)s?\.?\s*(?<numbers>[0-9]{1,4}(?:\s*(?:,|&|et)\s*[0-9]{1,4})*)\s*,?\s*(?:de la\s+)?section\s+(?:(?<prefix>[0-9]{3})\s+)?(?<section>[A-Z]{1,2})(?![A-Z0-9])(?!\s*(?:n\s?[o°º]|[0-9]))/gi;
+/** Après une virgule, « 10 rue Foch » est une adresse : « section AB, 10 rue Foch ». */
 const STREET_NEXT = new RegExp(
-  `^\\s*,?\\s*(?:(?:bis|ter)\\s*,?\\s*)?(?:${streetTypePattern()})${STREET_TYPE_END}`,
+  `^\\s*(?:bis|ter)?\\s*,?\\s*${STREET_ADJECTIVE}?(?:${streetTypePattern()})${STREET_TYPE_END}`,
   "i",
 );
-/** Deux lettres et un nombre qui ne sont pas une section : mot de liaison ou nom de route. */
-const NOT_A_SECTION = /^(?:au|de|du|en|et|la|le|no|ou|un|cd|rd|rn)$/i;
-/** Plus longue suite « n° 12 à 45 » lue comme une plage de parcelles. */
-const MAX_RANGE = 40;
-
-type ListedReference = { prefix: string | null; section: string; number: string };
-
-/** Les références qui continuent, dans la même liste, celle qui finit à `start`. */
-function referencesListedAfter(
-  text: string,
-  start: number,
-  first: ListedReference,
-): ListedReference[] {
-  const listed: ListedReference[] = [];
-  let last = first;
-  let position = start;
-  while (true) {
-    LIST_ITEM.lastIndex = position;
-    const match = LIST_ITEM.exec(text);
-    if (!match) return listed;
-    const { link, word, prefix, section, mark, number } = match.groups as Record<
-      string,
-      string | undefined
-    > & { number: string };
-    const end = match.index + match[0].length;
-    if (section) {
-      const standsOut = Boolean(mark || word) || section === section.toUpperCase();
-      // « T5 », « F3 » : un type de logement ; « 12 A 15 » : une plage ou une autre section, on ne sait pas.
-      const housingType = !mark && !word && /^[TF]$/i.test(section) && /^[1-9]$/.test(number);
-      if (!standsOut || housingType || (!mark && !word && NOT_A_SECTION.test(section)))
-        return listed;
-      if (!link && !word && section.length === 1) return listed;
-    } else {
-      if (prefix || word) return listed;
-      if (link === "," && !mark && STREET_NEXT.test(text.slice(end))) return listed;
-      // « 1 250 » : un nombre de milliers ou deux parcelles, on ne sait pas.
-      if (!link && !mark && (number.length < 2 || last.number.length < 2)) return listed;
-    }
-    const from = Number.parseInt(last.number, 10);
-    const to = Number(number);
-    if (link === "@" && !section) {
-      if (to <= from || to - from > MAX_RANGE) return listed;
-      for (let value = from + 1; value < to; value += 1) {
-        listed.push({ ...last, number: String(value) });
-      }
-    }
-    last = section
-      ? { prefix: prefix ?? null, section: section.toUpperCase(), number }
-      : { ...last, number };
-    listed.push(last);
-    position = end;
-  }
-}
 
 /**
  * Sans le mot « section », les lettres qui suivent « parcelle » ou « cadastré » peuvent être un mot de la
@@ -273,24 +219,45 @@ function lotNumber(mention: RegExpExecArray | null): number | null {
   return number ? Number(number) : null;
 }
 
-/**
- * Quand l'annonce décrit plusieurs lots sous leurs titres et que l'on sait duquel elle parle, la partie
- * commune et celle de ce lot seulement : la parcelle d'un autre lot n'est pas celle du bien.
- */
-function textOfLot(text: string, ownLot: number | null): string {
-  const headings = [...text.matchAll(LOT_HEADING)].map((match) => ({
-    start: match.index,
-    lot: lotNumber(match),
-  }));
-  if (ownLot == null || !headings.some(({ lot }) => lot === ownLot)) return text;
-  const sections = headings.map(({ start, lot }, index) => ({
+type LotPart = { start: number; lot: number | null; text: string };
+
+/** Le texte découpé à chaque titre de lot ; `lot` vaut `null` pour ce qui est commun à tous. */
+function lotParts(text: string): LotPart[] {
+  const headings = [...text.matchAll(LOT_HEADING)];
+  const starts = [
+    { start: 0, lot: null as number | null },
+    ...headings.map((match) => ({ start: match.index, lot: lotNumber(match) })),
+  ];
+  // « Le tout cadastré… », après la description des lots, vaut pour tous.
+  const whole = headings.length
+    ? /[.;]\s*(?:le tout|l ensemble)\b/i.exec(text.slice(headings.at(-1)!.index))
+    : null;
+  if (whole) starts.push({ start: headings.at(-1)!.index + whole.index + 1, lot: null });
+  return starts.map(({ start, lot }, index) => ({
+    start,
     lot,
-    text: text.slice(start, headings[index + 1]?.start),
+    text: text.slice(start, starts[index + 1]?.start),
   }));
-  return [
-    text.slice(0, headings[0]!.start),
-    ...sections.filter(({ lot }) => lot === ownLot).map((section) => section.text),
-  ].join("\n");
+}
+
+/**
+ * Les références du lot que le titre de l'annonce nomme : celles de sa partie et de la partie commune, pas
+ * celles d'un autre lot. Sans aucune, la seule référence du texte est gardée, sauf si elle est écrite dans
+ * la phrase même d'un autre lot.
+ */
+function referencesOfLot(text: string, ownLot: number | null): FoundReference[] {
+  const all = referencesInText(text);
+  const parts = lotParts(text);
+  if (ownLot == null || !parts.some(({ lot }) => lot === ownLot)) return all;
+  const partOf = ({ start }: FoundReference) => parts.filter((part) => part.start <= start).at(-1)!;
+  const own = all.filter((reference) => [null, ownLot].includes(partOf(reference).lot));
+  if (own.length) return own;
+  const inOtherLotSentence = all.some((reference) => {
+    const part = partOf(reference);
+    return !/[.;]\s/.test(part.text.slice(0, reference.start - part.start));
+  });
+  const groups = new Set(all.map(({ group }) => group));
+  return groups.size === 1 && !inOtherLotSentence ? all : [];
 }
 
 function referencesFromStructuredParcels(
@@ -433,38 +400,65 @@ function extractReferencesFromCandidate(
   ownLot: number | null,
 ): CadastralReference[] {
   // « Parcelle à 450 » : la préposition accentuée n'est pas une section A.
-  const normalizedText = textOfLot(
-    withoutAccents(candidate.text.normalize("NFC").replace(/(?<!section\s+)à(?=\s)/gi, "@")),
-    ownLot,
+  const text = withoutAccents(
+    candidate.text.normalize("NFC").replace(/(?<!section\s+)à(?=\s)/gi, "@"),
   );
-  if (!CADASTRAL_CONTEXT.test(normalizedText)) return [];
+  if (!CADASTRAL_CONTEXT.test(text)) return [];
+  const { source, confidence } = candidate;
+  return referencesOfLot(text, ownLot).map(({ prefix, section, number, raw }) => ({
+    prefix,
+    section,
+    number,
+    raw,
+    source,
+    confidence,
+  }));
+}
 
-  const references: CadastralReference[] = [];
+type FoundReference = ParcelReference & {
+  raw: string;
+  /** Où commence, dans le texte, la liste qui la cite. */
+  start: number;
+  /** La première référence de cette liste. */
+  group: string;
+};
+
+function referencesInText(text: string): FoundReference[] {
+  const found: FoundReference[] = [];
+  const add = (start: number, raw: string, [first, ...others]: ParcelReference[]) => {
+    if (!first) return;
+    const group = `${first.section} ${first.number}`;
+    found.push({ ...first, raw, start, group });
+    for (const other of others) {
+      found.push({ ...other, raw: `${other.section} ${other.number}`, start, group });
+    }
+  };
   for (const pattern of REFERENCE_PATTERNS) {
-    pattern.lastIndex = 0;
-    for (const match of normalizedText.matchAll(pattern)) {
+    for (const match of text.matchAll(pattern)) {
       const groups = match.groups ?? {};
       if (isSentenceWord(groups)) continue;
       const section = normalizeSection(groups.section);
       const number = normalizeParcelNumber(groups.thousands ?? groups.marked ?? groups.bare);
       if (!section || !number) continue;
-      const { source, confidence } = candidate;
+      const end = match.index + match[0].length;
+      if (groups.bare && /,\s*\w+$/.test(match[0]) && STREET_NEXT.test(text.slice(end))) continue;
       const first = { prefix: groups.prefix ?? null, section, number };
-      references.push(
-        { ...first, raw: match[0].trim().toUpperCase(), source, confidence },
-        ...referencesListedAfter(normalizedText, match.index + match[0].length, first).map(
-          (listed) => ({
-            ...listed,
-            raw: `${listed.section} ${listed.number}`,
-            source,
-            confidence,
-          }),
-        ),
-      );
+      add(match.index, match[0].trim().toUpperCase(), [
+        first,
+        ...referencesListedAfter(text, end, first),
+      ]);
     }
   }
-
-  return references;
+  for (const match of text.matchAll(NUMBERS_THEN_SECTION)) {
+    const { numbers = "", prefix = null, section = "" } = match.groups ?? {};
+    const references = (numbers.match(/\d+/g) ?? []).map((number) => ({
+      prefix,
+      section: section.toUpperCase(),
+      number,
+    }));
+    add(match.index, `${section} ${references[0]?.number}`.toUpperCase(), references);
+  }
+  return found;
 }
 
 function collectCadastralDocuments(documents: SaleDocumentRich[]): CadastralDocument[] {

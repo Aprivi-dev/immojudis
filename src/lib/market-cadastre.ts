@@ -1,3 +1,6 @@
+import { asRecord } from "@/lib/guards";
+import { cadastreCommune } from "@/lib/land-planning-provider";
+
 const CADASTRE_API = "https://apicarto.ign.fr/api/cadastre/parcelle";
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 const MAX_CADASTRE_FEATURES = 16;
@@ -33,6 +36,42 @@ export async function fetchCadastreSurfaceAtPoint(
   } catch {
     cache.set(key, { expiresAt: Date.now() + 60_000, value: null });
     return null;
+  }
+}
+
+const onlyParcelCache = new Map<string, { expiresAt: number; value: boolean }>();
+
+/**
+ * La parcelle (identifiant de 14 caractères) est la seule de sa commune à porter sa section et son numéro,
+ * tous préfixes confondus. Service muet ou réponse illisible : `false`, rien n'est prouvé.
+ */
+export async function isOnlyParcelOfCommune(parcelId: string): Promise<boolean> {
+  const cached = onlyParcelCache.get(parcelId);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  try {
+    const url = new URL(CADASTRE_API);
+    const query = {
+      ...cadastreCommune(parcelId.slice(0, 5)),
+      section: parcelId.slice(8, 10),
+      numero: parcelId.slice(10),
+      source_ign: "PCI",
+      _limit: "2",
+    };
+    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+    const response = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "immojudis/1.0" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { features } = asRecord(await response.json());
+    if (!Array.isArray(features)) throw new Error("réponse illisible");
+    const value =
+      features.length === 1 && text(asRecord(asRecord(features[0]).properties).idu) === parcelId;
+    onlyParcelCache.set(parcelId, { expiresAt: Date.now() + CACHE_TTL_MS, value });
+    return value;
+  } catch {
+    onlyParcelCache.set(parcelId, { expiresAt: Date.now() + 60_000, value: false });
+    return false;
   }
 }
 

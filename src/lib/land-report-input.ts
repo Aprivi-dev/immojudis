@@ -20,38 +20,49 @@ export function soldParcelReferences(
   const proven = storedParcels.filter(
     (parcel) => validInsee(parcel.codeInsee) && !isPointMatch(parcel.matchKind),
   );
-  const references: LandParcelReference[] = listingCadastralReferences(sale).flatMap(
-    ({ section, number, prefix }) =>
-      section && number
-        ? [
-            {
-              codeInsee: proven[0]?.codeInsee ?? null,
-              section,
-              number,
-              prefix: prefix ?? null,
-              source: "listing" as const,
-            },
-          ]
-        : [],
-  );
-  for (const { codeInsee, parcelId, section, parcelNumber } of proven) {
+  const written = listingCadastralReferences(sale);
+  const references: LandParcelReference[] = written.flatMap(({ section, number, prefix }) => {
+    if (!section || !number) return [];
+    const same = proven.filter((parcel) => isSameParcelNumber(parcel, { section, number }));
+    const storedPrefixes = new Set(same.map(storedPrefix));
+    return [
+      {
+        codeInsee: (same[0] ?? proven[0])?.codeInsee ?? null,
+        section,
+        number,
+        prefix: prefix ?? (storedPrefixes.size === 1 ? [...storedPrefixes][0]! : null),
+        source: "listing" as const,
+      },
+    ];
+  });
+  for (const parcel of proven) {
+    const { codeInsee, section, parcelNumber } = parcel;
     if (!section || !parcelNumber) continue;
-    const alreadyPresent = references.some(
-      (reference) =>
-        reference.section.padStart(2, "0") === section.padStart(2, "0") &&
-        Number(reference.number) === Number(parcelNumber),
-    );
-    if (alreadyPresent) continue;
+    if (references.some((reference) => isSameParcelNumber(parcel, reference))) continue;
     references.push({
       codeInsee,
       section,
       number: parcelNumber,
-      // Identifiant cadastral : commune (5), préfixe (3), section (2), numéro (4).
-      ...(parcelId?.length === 14 ? { prefix: parcelId.slice(5, 8) } : {}),
+      prefix: storedPrefix(parcel),
       source: "stored",
     });
   }
   return references;
+}
+
+function isSameParcelNumber(
+  parcel: StructuredCadastralParcel,
+  reference: Pick<LandParcelReference, "section" | "number">,
+): boolean {
+  return (
+    parcel.section?.padStart(2, "0") === reference.section.padStart(2, "0") &&
+    Number(parcel.parcelNumber) === Number(reference.number)
+  );
+}
+
+/** Identifiant cadastral : commune (5), préfixe (3), section (2), numéro (4). */
+function storedPrefix({ parcelId }: StructuredCadastralParcel): string | null {
+  return parcelId?.length === 14 ? parcelId.slice(5, 8) : null;
 }
 
 export function landLocationInputFromSale(

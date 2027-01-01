@@ -17,6 +17,7 @@ import type {
   LandRuleEvidence,
 } from "@/lib/land-report-types";
 import {
+  communalRisksText,
   compareListingZone,
   landConstraintsOverview,
   landReportReliability,
@@ -149,6 +150,7 @@ export function LandPotentialPanel({
   const surfaceGap = report ? parcelSurfaceGap(report.planning.parcels, landSurfaceM2) : null;
   const zoneCheck = report ? compareListingZone(listingZone, report.planning.zones) : null;
   const verdict = report ? landZoneVerdict(report.planning.zones) : null;
+  const communalRisks = report ? communalRisksText(report.planning) : null;
   const constraints = report ? landConstraintsOverview(report.planning) : null;
   const warnings = report
     ? [
@@ -273,7 +275,12 @@ export function LandPotentialPanel({
                   </div>
                   <div className={styles.summaryRow}>
                     <dt>Risques</dt>
-                    <dd>{riskSummary(report.risks.findings)}</dd>
+                    <dd>
+                      {riskSummary(report.risks.findings)}
+                      {communalRisks && report.risks.findings.length
+                        ? " (à l’échelle de la commune)"
+                        : ""}
+                    </dd>
                   </div>
                 </dl>
                 {surfaceGap ? <p className={styles.attention}>{surfaceGap}</p> : null}
@@ -487,6 +494,7 @@ export function LandPotentialPanel({
                   {report.risks.findings.length ? ` (${report.risks.findings.length})` : ""}
                 </summary>
                 <div className={styles.blockBody}>
+                  {communalRisks ? <p className={styles.notice}>{communalRisks}</p> : null}
                   {report.risks.findings.length ? (
                     <div className={styles.riskGroups}>
                       {groupRisks(report.risks.findings).map(([category, findings]) => (

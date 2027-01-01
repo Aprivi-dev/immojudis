@@ -1,6 +1,6 @@
 import "server-only";
 import type { Database } from "@/integrations/supabase/types";
-import type { ProvenParcelReference } from "@/lib/market-server/proven-parcels";
+import type { ParcelSale, ProvenParcelReference } from "@/lib/market-server/proven-parcels";
 import type { MarketEstimateErrorCode } from "@/lib/market-server/errors";
 import type {
   MarketComparableMode,
@@ -202,7 +202,8 @@ export type Ring = Array<[number, number]>;
 export type RadiusAnalysis = {
   source: MarketEstimate["source"];
   candidates: MarketEngineCandidate[];
-  addressMutations: MarketAddressSale[];
+  /** Ventes qui portent la référence d'une parcelle vendue, à prouver (`provenHistory`). */
+  addressMutations: ParcelSale[];
   totalNearby: number;
   collectionComplete: boolean;
   missingYears: number[];

@@ -466,11 +466,13 @@ describe("LandPotentialPanel", () => {
     expect(document.body.textContent).not.toContain("01-00");
   });
 
-  it("sans parcelle, dit que le zonage n’est pas recherché", () => {
+  it("sans parcelle ni position, dit que le zonage n’est pas recherché et que les risques sont communaux", () => {
     const report = makeReport();
-    report.planning = { ...report.planning, parcels: [], zones: [] };
+    expect(document.body.textContent).not.toContain("toute la commune");
+    report.planning = { ...report.planning, parcels: [], zones: [], coordinates: null };
     renderPanel({ initialReport: report });
     expect(document.body.textContent).toContain("Zonage non recherché");
+    expect(document.body.textContent).toContain("Risques recensés pour toute la commune");
     expect(document.body.textContent).not.toContain("Aucun zonage n’a été identifié");
   });
 
