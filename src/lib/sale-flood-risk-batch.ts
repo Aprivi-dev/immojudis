@@ -32,6 +32,7 @@ import {
   createStartPacer,
   fetchCommuneTri,
   fetchTriZonage,
+  type FloodApiFailure,
   type FloodApiOptions,
 } from "@/lib/land-risks-provider";
 import { syncSaleCommunes } from "@/lib/sale-communes-sync.server";
@@ -158,7 +159,7 @@ export type SaleFloodRiskBatchResult = {
   writeRejected: number;
   /** Ventes à venir en attente de réobservation (`failure_count > 0`) à la fin de la passe. */
   awaitingReobservation: number;
-  /** Codes d'échec (`http_503`, `timeout`…), jamais une URL ni une coordonnée. */
+  /** Échecs (`http_503`, `timeout`, `network_redirect : HTTP 302 vers <hôte>`…), jamais une URL ni une coordonnée. */
   errors: string[];
 };
 
@@ -218,7 +219,7 @@ type Outcome =
       /** Au moins un appel à la source a été fait pour cette vente (sinon : cache ou aucune donnée à lire). */
       called: boolean;
     }
-  | { kind: "failure"; code: string }
+  | FloodApiFailure
   | { kind: "rate_limited" }
   | { kind: "deadline" };
 
@@ -385,14 +386,19 @@ function isSourceFailureCode(code: string): boolean {
   return code !== "invalid_position" && code !== "invalid_commune";
 }
 
+/** L'échec tel qu'il s'écrit dans un message : son code, et la précision de la source quand il y en a une. */
+function failureLabel({ code, detail }: Pick<FloodApiFailure, "code" | "detail">): string {
+  return detail ? `${code} : ${detail}` : code;
+}
+
 /**
- * Interroge le point de contrôle connu. `null` : la source répond comme prévu (scénario `01For`) ; sinon le code
+ * Interroge le point de contrôle connu. `null` : la source répond comme prévu (scénario `01For`) ; sinon le libellé
  * de ce qu'elle a rendu (`no_scenario`, `rate_limited`, `network_…`, `http_…`), jamais de coordonnée.
  */
 async function checkFloodControlPoint(api: FloodApiOptions): Promise<string | null> {
   const response = await fetchTriZonage(FLOOD_CONTROL_POINT, api);
   if (response.kind === "rate_limited") return "rate_limited";
-  if (response.kind === "failure") return response.code;
+  if (response.kind === "failure") return failureLabel(response);
   return response.scenarios.includes(FLOOD_CONTROL_SCENARIO) ? null : "no_scenario";
 }
 
@@ -423,14 +429,16 @@ async function runPass({
   const startedAt = clock();
   const deadlineReached = () => clock() - startedAt > timeBudgetMs;
   const result = emptyResult();
-  const fail = (code: string) => {
+  const fail = (code: string, detail?: string) => {
     result.failed += 1;
     if (isSourceFailureCode(code)) result.callsFailed += 1;
     const known = code in result.failedByCode;
     const key =
       known || Object.keys(result.failedByCode).length < MAX_FAILURE_CODES ? code : "other";
     result.failedByCode[key] = (result.failedByCode[key] ?? 0) + 1;
-    if (result.errors.length < MAX_REPORTED_ERRORS) result.errors.push(code);
+    if (result.errors.length < MAX_REPORTED_ERRORS) {
+      result.errors.push(failureLabel({ code, detail }));
+    }
   };
   const apiOptions: FloodApiOptions = {
     ...api,
@@ -597,7 +605,7 @@ async function runPass({
     }
     done += 1;
     if (outcome.kind === "failure") {
-      fail(outcome.code);
+      fail(outcome.code, outcome.detail);
       awaiting.add(item.sale.id);
       networkStreak = isNetworkFailureCode(outcome.code) ? networkStreak + 1 : 0;
       await recordAttempt(item, outcome.code, key, kind, commune);

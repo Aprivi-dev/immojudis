@@ -67,6 +67,8 @@ type RequestResult =
       message: string;
       httpStatus?: number;
       cause?: string;
+      /** Redirection refusée : le résumé de `redirectSummary`. */
+      detail?: string;
       /** Réponse 200 dont le corps n'est pas du JSON (page HTML d'un pare-feu, défi anti-robot…). */
       invalidJson?: true;
     };
@@ -276,10 +278,12 @@ export async function fetchLandRisks(
 }
 
 /** Résultat d'un appel d'inondation : jamais l'URL, ni une coordonnée, ni le corps de la réponse d'erreur. */
-type FloodApiFailure = {
+export type FloodApiFailure = {
   kind: "failure";
   /** `http_<statut>`, `invalid_json`, `timeout` ou `network_<cause>` : de quoi journaliser sans donnée de la vente. */
   code: string;
+  /** Précision pour le message d'échec de la passe (destination d'une redirection), jamais enregistrée avec la vente. */
+  detail?: string;
 };
 type FloodApiRateLimited = { kind: "rate_limited" };
 
@@ -344,7 +348,11 @@ function floodFailure(
   if (response.invalidJson) return { kind: "failure", code: "invalid_json" };
   if (response.httpStatus) return { kind: "failure", code: `http_${response.httpStatus}` };
   if (/délai/i.test(response.message)) return { kind: "failure", code: "timeout" };
-  return { kind: "failure", code: response.cause ? `network_${response.cause}` : "network" };
+  return {
+    kind: "failure",
+    code: response.cause ? `network_${response.cause}` : "network",
+    detail: response.detail,
+  };
 }
 
 /**
@@ -665,7 +673,7 @@ async function requestJson(
   timeoutOption: number | undefined,
   token: string | null,
   userAgent?: string,
-  /** Appels d'inondation : une redirection est refusée (`redirect: "error"`), jamais suivie vers un autre hôte. */
+  /** Appels d'inondation : une redirection est un échec, jamais suivie : les coordonnées ne partent pas ailleurs. */
   refuseRedirect = false,
 ): Promise<RequestResult> {
   const timeoutMs = boundedTimeout(timeoutOption);
@@ -678,8 +686,18 @@ async function requestJson(
     const response = await fetcher(url, {
       headers,
       signal: controller.signal,
-      ...(refuseRedirect ? { redirect: "error" as const } : {}),
+      // `manual` plutôt que `error` : la redirection n'est pas suivie non plus, et sa destination reste lisible.
+      ...(refuseRedirect ? { redirect: "manual" as const } : {}),
     });
+    if (refuseRedirect && REDIRECT_STATUSES.includes(response.status)) {
+      await response.body?.cancel();
+      return {
+        kind: "failure",
+        message: "Redirection refusée",
+        cause: "redirect",
+        detail: redirectSummary(response, url),
+      };
+    }
     if (response.status === 204) return { kind: "empty", httpStatus: response.status };
     if (!response.ok && response.status !== 404) {
       return {
@@ -734,17 +752,35 @@ async function requestJson(
   }
 }
 
+/** Statuts que `fetch` traite comme une redirection. */
+const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
+
 /**
- * Cause d'une panne réseau, réduite à un code sans donnée (`econnreset`, `und_err_socket`, `redirect`…) : de quoi
- * distinguer une redirection refusée, un refus de connexion ou une coupure, sans URL ni coordonnée.
+ * « HTTP 302 vers hote.exemple/api » : le statut, l'hôte et le premier segment du chemin. La destination peut
+ * recopier les coordonnées de la requête : ni paramètre, ni suite du chemin, ni segment contenant autre chose que
+ * des lettres et des tirets (donc aucun chiffre).
+ */
+function redirectSummary(response: Response, requestUrl: string): string {
+  const status = `HTTP ${response.status}`;
+  const location = response.headers.get("location");
+  if (!location) return `${status} sans adresse de destination`;
+  const target = URL.canParse(location, requestUrl) ? new URL(location, requestUrl) : null;
+  if (!target || !/^[a-z0-9.-]{1,100}$/.test(target.hostname)) {
+    return `${status} vers une adresse illisible`;
+  }
+  const segment = target.pathname.split("/")[1];
+  return `${status} vers ${target.hostname}${/^[a-z_-]{1,30}$/i.test(segment) ? `/${segment}` : ""}`;
+}
+
+/**
+ * Cause d'une panne réseau, réduite à un code sans donnée (`econnreset`, `und_err_socket`…) : de quoi distinguer un
+ * refus de connexion d'une coupure, sans URL ni coordonnée.
  */
 function networkCause(error: unknown): string | undefined {
-  const cause = (error as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
-  if (typeof cause?.code === "string" && /^[A-Z][A-Z0-9_]{1,29}$/.test(cause.code)) {
-    return cause.code.toLowerCase();
-  }
-  const message = typeof cause?.message === "string" ? cause.message : errorMessage(error);
-  return /redirect/i.test(message) ? "redirect" : undefined;
+  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,29}$/.test(code)
+    ? code.toLowerCase()
+    : undefined;
 }
 
 async function readBoundedResponseText(

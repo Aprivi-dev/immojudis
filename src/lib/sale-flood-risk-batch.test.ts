@@ -1391,6 +1391,11 @@ const reset = () =>
   new TypeError("fetch failed", {
     cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
   });
+const redirected = () =>
+  new Response(null, {
+    status: 302,
+    headers: { location: "https://autre.example/api/0.689,47.399?latlon=0.689,47.399" },
+  });
 const manySales = (count: number) =>
   Array.from({ length: count }, (_, index) => sale(`m${String(index).padStart(3, "0")}`));
 
@@ -1484,6 +1489,18 @@ describe("runSaleFloodRiskBatch : coupe-circuit des pannes réseau", () => {
     expect(api.triCalls()).toBe(8);
   });
 
+  it("une redirection compte comme une panne réseau : l'hôte va dans le message, le code seul avec la vente", async () => {
+    db.sales = manySales(12);
+    const api = scriptedApi(redirected);
+    const error = await run(api).catch((caught: Error) => caught);
+    expect((error as Error).message).toMatch(
+      /^Observation du risque d'inondation impossible : network_redirect : HTTP 302 vers autre\.example\/api,/,
+    );
+    expect((error as Error).message).not.toMatch(/47\.399|0\.689/);
+    expect(api.triCalls()).toBe(5);
+    expect(written().map((row) => row.last_failure)).toEqual(Array(5).fill("network_redirect"));
+  });
+
   it("une réussite remet le compte à zéro : des pannes isolées n'ouvrent pas le circuit", async () => {
     db.sales = manySales(18);
     // 4 pannes, 1 réussite, 4 pannes, 1 réussite, 4 pannes, 1 réussite, 3 pannes.
@@ -1532,6 +1549,21 @@ describe("runSaleFloodRiskBatch : point de contrôle de la source", () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toMatch(/source_degraded.*http_403/);
     expect((error as Error).message).not.toMatch(/43\.6026|1\.4314/);
+    expect(written()).toEqual([]);
+  });
+
+  it("une redirection au point de contrôle : l'hôte est dans le message, et aucun autre appel ne part", async () => {
+    db.sales = manySales(2);
+    const api = makeApi();
+    const calls: string[] = [];
+    api.fetcher = async (input) => {
+      calls.push(String(input));
+      return redirected();
+    };
+    await expect(run(api)).rejects.toThrow(
+      "Source Géorisques dégradée (source_degraded) : le point de contrôle ne rend pas le scénario 01For (network_redirect : HTTP 302 vers autre.example/api) ; aucun verdict écrit dans cette passe",
+    );
+    expect(calls).toHaveLength(1);
     expect(written()).toEqual([]);
   });
 
