@@ -293,21 +293,43 @@ export function collectInboundTokens(
 }
 
 /**
- * « Ce n'est pas moi » : le destinataire dit qu'il n'est pas la bonne personne (pas l'avocat poursuivant de ce
- * dossier, erreur de destinataire). Détection prudente par mots-clés :
+ * « Ce n'est pas moi » : le destinataire dit qu'il n'est pas la bonne personne (pas l'avocat ou le notaire de cette
+ * vente, vente qui ne le concerne pas, erreur de destinataire). Détection prudente par mots-clés :
  * - `strong` : formules sans ambiguïté. Pour un envoi du pilote, arrêt automatique de celui-ci ; l'identité ne
  *   repasse qu'en validation manuelle.
- * - `possible` : vocabulaire voisin (pas concerné, autre cabinet, confrère). Aucun arrêt : le doute envoie la
- *   réponse en relecture humaine (`possible_wrong_recipient`).
+ * - `possible` : vocabulaire voisin (pas concerné, autre cabinet, confrère, plus en charge). Aucun arrêt : le doute
+ *   envoie la réponse en relecture humaine (`possible_wrong_recipient`).
  * L'historique cité ne donne jamais `strong` : un ancien message transféré n'arrête pas le pilote.
  */
 export type WrongRecipientSignal = "strong" | "possible";
 
+const WE_ARE_NOT = String.raw`\b(?:je\s+ne\s+suis|nous\s+ne\s+sommes)\s+pas`;
+const THIS_SALE = String.raw`(?:ce\s+dossier|cette\s+(?:vente|affaire))`;
+const IN_CHARGE = String.raw`(?:en\s+charge|charg[ée]e?s?)`;
+const PROFESSIONAL = String.raw`(?:avocate?s?|notaires?|commissaires?\s+de\s+justice|[ée]tude|cabinet|service|organisat(?:eur|rice)s?|gestionnaires?)`;
+/** La phrase s'arrête là : « directement », « mais », « sauf » ou « seule » la nuancent, une personne tranche. */
+const NOTHING_ADDED = String.raw`(?:${SENTENCE_ENDS}|(?=\s*[,;:]))(?![\s,;:]*(?:mais|sauf|hormis|seul\p{L}*|uniquement)(?!\p{L}))`;
+
 const STRONG_WRONG_RECIPIENT_PATTERNS: RegExp[] = [
   /\bce\s+n['’]est\s+pas\s+moi\b/iu,
-  /(?<!\bcas\s+d['’])\berreur\s+de\s+destinataire\b|\bmauvais\s+destinataire\b|\bmauvaise\s+adresse\b/iu,
+  /(?<!\bcas\s+d['’])\berreur\s+de\s+destinataire\b|(?<!\br[ée]pondez\s*[«“"]\s*)\bmauvais\s+destinataire\b|\bmauvaise\s+adresse\b/iu,
   /\bje\s+ne\s+suis\s+pas\s+(?:l['’]|le\s+|la\s+|votre\s+)?(?:avocat(?:e)?\s+(?:poursuivant(?:e)?|de\s+(?:ce|cette)\s+(?:dossier|vente|affaire))|bon\s+interlocuteur|bonne\s+personne|bon\s+destinataire|destinataire\s+(?:de\s+ce|concern))/iu,
-  /\bje\s+ne\s+suis\s+pas\s+concern[ée]e?\s+par\s+(?:ce|cette)\s+(?:dossier|vente|affaire)\b/iu,
+  new RegExp(
+    String.raw`${WE_ARE_NOT}\s+concern[ée]e?s?\s+par\s+(?:${THIS_SALE}|ce\s+bien)\b`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`(?<!\b(?:si|pas\s+que|de)\s+)\b(?:${THIS_SALE}|la\s+vente|ce\s+bien)\s+ne\s+(?:me|nous)\s+concerne\s+pas${NOTHING_ADDED}`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`${WE_ARE_NOT}\s+(?:${IN_CHARGE}|(?:l['’]|(?:les?|la|une?)\s+)${PROFESSIONAL}(?:\s+${IN_CHARGE})?)\s+de\s+${THIS_SALE}${NOTHING_ADDED}`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\bnotre\s+(?:[ée]tude|cabinet|service)\s+ne\s+(?:g[èe]re\s+pas|s['’]occupe\s+pas\s+de)\s+${THIS_SALE}${NOTHING_ADDED}`,
+    "iu",
+  ),
   /\bvous\s+(?:vous\s+(?:[êe]tes\s+tromp[ée]e?s?|trompez)|avez\s+fait\s+erreur)\b[^.!?\n]{0,40}\b(?:destinataire|adresse|personne)\b/iu,
   /\bi\s+am\s+not\s+the\s+(?:right\s+person|lawyer\s+(?:for|of)\s+this)\b|\bwrong\s+(?:recipient|person|address)\b/iu,
 ].map(unicodeWordBoundaries);

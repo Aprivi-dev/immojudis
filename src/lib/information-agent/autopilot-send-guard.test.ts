@@ -235,6 +235,27 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
     await expect(check).rejects.toMatchObject({ refusal: code, status: 409 });
   });
 
+  it("adresse Licitor décodée, réglage activé : l'avocat passe, un notaire ou un commissaire de justice est refusé", async () => {
+    mocks.settings.mockResolvedValue({
+      ...(await mocks.settings()),
+      allowLicitorDecoded: true,
+      recipientTypes: ["lawyer", "notary", "judicial_officer"],
+    });
+    mocks.registry.mockResolvedValue({ ...(await mocks.registry()), licitorDecoded: true });
+    await expect(assertAutopilotSendAllowed(base)).resolves.toBeUndefined();
+    for (const type of ["notary", "judicial_officer"] as const) {
+      await expect(
+        assertAutopilotSendAllowed({
+          ...base,
+          identityKeys: [`${type}|bordeaux|martin jean`],
+          recipientKind: "source_contact",
+          questionAudience: type,
+          roleAudience: type,
+        }),
+      ).rejects.toMatchObject({ refusal: "licitor_decoded_refused" });
+    }
+  });
+
   it("type ouvert : la boîte d'un service passe sans personne nommée ; le même envoi est refusé type fermé", async () => {
     const service = {
       ...base,

@@ -183,7 +183,7 @@ describe("derniers événements : des libellés, jamais un code brut", () => {
       { kind: "run", details: { code: "not_ready", failed: ["aipd", "live_allowed"] } },
     ]);
     expect(events.map((event) => event.detail)).toEqual([
-      "7 examinées, 2 préparées, 2 simulées, 0 envoyées · écartées : brouillon simulé déjà en attente de validation (3), adresse Licitor décodée, non ouverte au pilote (30), brouillon caduc (vente changée), annulé (1) · en erreur : brouillon simulé non marqué (1)",
+      "7 examinées, 2 préparées, 2 simulées, 0 envoyées · écartées : brouillon simulé déjà en attente de validation (3), adresse Licitor décodée, réglage fermé ou destinataire autre qu’un avocat (30), brouillon caduc (vente changée), annulé (1) · en erreur : brouillon simulé non marqué (1)",
       "0 examinées, 0 préparées, 0 simulées, 0 envoyées · écartées : plafond des brouillons simulés en attente atteint (1)",
       "contrôle de préparation au mode réel non satisfait",
     ]);

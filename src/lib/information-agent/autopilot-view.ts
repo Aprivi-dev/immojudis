@@ -173,7 +173,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   recipient_privacy_version:
     "politique de confidentialité antérieure aux envois à ce type de destinataires",
   consumer_domain: "messagerie grand public",
-  licitor_decoded_refused: "adresse Licitor décodée, non ouverte au pilote",
+  licitor_decoded_refused:
+    "adresse Licitor décodée, réglage fermé ou destinataire autre qu’un avocat",
   sale_too_soon: "vente dans moins de 10 jours",
   notary_send_closed: "vente notariale, envois aux notaires fermés",
   simulated_draft_pending: "brouillon simulé déjà en attente de validation",
