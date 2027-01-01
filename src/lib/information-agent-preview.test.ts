@@ -17,6 +17,8 @@ vi.mock("@/integrations/supabase/client.server", () => {
   class Query {
     private filters: Array<[string, unknown]> = [];
     private requested: unknown[] | null = null;
+    private keyPattern: RegExp | null = null;
+    private suffix = "";
     constructor(private readonly table: string) {}
     select() {
       return this;
@@ -33,7 +35,21 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.requested = values;
       return this;
     }
+    contains() {
+      return this;
+    }
+    containedBy() {
+      return this;
+    }
+    filter(_column: string, _operator: "match", pattern: string) {
+      this.keyPattern = new RegExp(pattern);
+      return this;
+    }
     ilike() {
+      return this;
+    }
+    like(_column: string, pattern: string) {
+      this.suffix = pattern.slice(1);
       return this;
     }
     overlaps() {
@@ -89,12 +105,18 @@ vi.mock("@/integrations/supabase/client.server", () => {
       }
       const data =
         this.table === "information_agent_contacts"
-          ? db.contacts.filter((row) =>
-              this.filters.every(([column, value]) => (row[column] ?? null) === value),
+          ? db.contacts.filter(
+              (row) =>
+                this.filters.every(([column, value]) => (row[column] ?? null) === value) &&
+                String(row.normalized_email).endsWith(this.suffix),
             )
           : this.table === "information_agent_identity_oppositions"
             ? // Comme en base : seules les clés demandées sont rendues.
-              db.identityOppositions.filter((row) => this.requested?.includes(row.identity_key))
+              db.identityOppositions.filter(
+                (row) =>
+                  this.keyPattern?.test(String(row.identity_key)) ??
+                  this.requested?.includes(row.identity_key),
+              )
             : [];
       const count = this.table === "information_agent_missions" ? db.approvedToday : null;
       return Promise.resolve({ data, error: null, count }).then(onFulfilled);
@@ -1027,6 +1049,98 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
     const result = await previewAdminInformationAgentMission({ auth: ADMIN, input: content });
     expect(result.blockers.join(" ")).toContain("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL");
   });
+});
+
+describe("avocat connu par un seul mot, sur un domaine au nom de son cabinet", () => {
+  const email = "marie@dupont-avocats.fr";
+  const firmContent = {
+    ...content,
+    recipientEmail: email,
+    recipientName: "SELARL Dupont",
+    bodyText: content.bodyText.replace("Maître Jean Dupont", "Maître"),
+  };
+  const preview = (input = firmContent) =>
+    previewAdminInformationAgentMission({ auth: ADMIN, input });
+  let registryRow: Record<string, unknown>;
+
+  beforeEach(() => {
+    registryRow = { ...db.contacts[0], normalized_email: email };
+    db.contacts = [registryRow];
+    db.mission = { ...db.mission, recipient_email: email, recipient_name: "SELARL Dupont" };
+  });
+
+  it("le pied promet une opposition pour tout le cabinet, et l'aperçu est valable", async () => {
+    const result = await preview();
+    expect(result.blockers).toEqual([]);
+    expect(result.preview.text).toContain("nous n’écrirons plus à aucune adresse");
+  });
+
+  it.each([
+    [
+      "la clé du domaine",
+      "Cette structure",
+      () => {
+        db.identityOppositions = [{ identity_key: "structure|domain|dupont-avocats.fr" }];
+      },
+    ],
+    [
+      "le nom complet d'un avocat du même barreau, depuis une messagerie",
+      "Ce professionnel s'est opposé",
+      () => {
+        db.identityOppositions = [{ identity_key: "lawyer|bordeaux|dupont jean" }];
+      },
+    ],
+    [
+      "une adresse d'un sous-domaine",
+      "Cette structure",
+      () => {
+        db.contacts = [
+          registryRow,
+          {
+            normalized_email: "jean@mail.dupont-avocats.fr",
+            scope_sale_id: null,
+            opposition_status: "opposed",
+            bounce_status: "none",
+          },
+        ];
+      },
+    ],
+    [
+      "une autre adresse du domaine",
+      "Cette structure",
+      () => {
+        db.contacts = [
+          registryRow,
+          {
+            normalized_email: "jean@dupont-avocats.fr",
+            scope_sale_id: null,
+            opposition_status: "opposed",
+            bounce_status: "none",
+          },
+        ];
+      },
+    ],
+  ])(
+    "opposée par %s : aperçu bloqué, envoi refusé sans rien écrire",
+    async (_label, message, oppose) => {
+      const { fingerprint } = await preview();
+      oppose();
+      expect((await preview()).blockers).toEqual([expect.stringContaining(message)]);
+      await expect(
+        runAdminInformationAgentAction({
+          auth: ADMIN,
+          input: {
+            action: "approve_and_send",
+            approvalConfirmed: true,
+            ...firmContent,
+            previewFingerprint: fingerprint!,
+          },
+        }),
+      ).rejects.toThrow(message);
+      expect(db.writes).toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("destinataire notaire ou structure : questions, envoi fermé, pied et opposition", () => {

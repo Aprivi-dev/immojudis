@@ -226,7 +226,7 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   court_registry_week_cap: "greffe : tribunal déjà sollicité depuis moins de 7 jours",
   source_not_sale_listing: "adresse ni donnée par l’annonce, ni retrouvée par l’agent",
   identity_incomplete:
-    "identité incomplète (nom et barreau ou ville, ou structure désignée par l’annonce)",
+    "identité incomplète (nom et barreau ou ville, domaine au nom du cabinet, ou structure désignée par l’annonce)",
   address_stale: "adresse relevée il y a plus de 6 mois",
   mx_invalid: "domaine sans messagerie",
   no_unpublished_gap: "aucune information à demander",

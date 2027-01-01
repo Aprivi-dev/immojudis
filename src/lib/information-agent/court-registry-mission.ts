@@ -88,7 +88,7 @@ export function isCourtRegistryDraft(metadata: Json): boolean {
   );
 }
 
-/** Limites d'un brouillon au greffe : une demande par tribunal et par vente, plafond du jour. */
+/** Limites d'un brouillon au greffe : une demande par tribunal et par vente, un message par tribunal et par semaine. */
 export async function assertCourtRegistryDraftAllowed(
   fallback: CourtRegistryFallback,
   saleId: string,
@@ -137,7 +137,7 @@ async function assertCourtRegistrySaleCurrent({
 }
 
 /**
- * Contrôles propres au greffe à l'aperçu et avant l'approbation : adresse toujours dans le référentiel,
+ * Contrôles propres au greffe à l'aperçu et avant l'approbation : adresse toujours dans le référentiel, greffe non opposé,
  * vente relue, limites du tribunal. `fallback` est nul pour toute autre mission (aucun contrôle).
  */
 export function courtRegistryMissionChecks({
@@ -157,7 +157,7 @@ export function courtRegistryMissionChecks({
   return {
     fallback,
     checks: [
-      () => assertCourtRegistryFallbackAddress(fallback.courtCode, recipientEmail),
+      () => assertCourtRegistryFallbackAddress(fallback.courtCode, recipientEmail, mission.sale_id),
       () =>
         assertCourtRegistrySaleCurrent({ saleId: mission.sale_id, courtCode: fallback.courtCode }),
       () =>

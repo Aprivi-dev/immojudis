@@ -49,6 +49,30 @@ vi.mock("@/integrations/supabase/client.server", () => {
       );
       return this;
     }
+    like(column: string, pattern: string) {
+      const suffix = pattern.replace(/^%/, "");
+      this.filters.push((row) => String(row[column] ?? "").endsWith(suffix));
+      return this;
+    }
+    ilike(column: string, pattern: string) {
+      return this.like(column, pattern);
+    }
+    contains(column: string, values: unknown[]) {
+      this.filters.push((row) =>
+        values.every((v) => ((row[column] as unknown[]) ?? []).includes(v)),
+      );
+      return this;
+    }
+    containedBy(column: string, values: unknown[]) {
+      this.filters.push((row) =>
+        ((row[column] as unknown[]) ?? []).every((v) => values.includes(v)),
+      );
+      return this;
+    }
+    order(column: string, options: { ascending: boolean }) {
+      expect([column, options]).toEqual(["sent_at", { ascending: false }]);
+      return this;
+    }
     limit(count: number) {
       this.max = count;
       return this;
@@ -279,7 +303,11 @@ describe("lectures groupées du tri de la file : même définition que les lectu
     const informed = await loadAutopilotAlreadyInformed(recipients);
     expect(informed).toEqual([true, false, true]);
     for (const [index, recipient] of recipients.entries()) {
-      const history = await loadAutopilotHistoryFacts(recipient.email, recipient.identityKeys, NOW);
+      const history = await loadAutopilotHistoryFacts(
+        recipient.email,
+        { identityKeys: recipient.identityKeys, firmDomain: null },
+        NOW,
+      );
       expect(history.alreadyInformed).toBe(informed?.[index]);
     }
   });
@@ -298,7 +326,8 @@ describe("lectures groupées du tri de la file : même définition que les lectu
       });
     };
     const silences = async () =>
-      (await loadAutopilotHistoryFacts(EMAIL, [KEY], NOW)).silentSendsInSixMonths;
+      (await loadAutopilotHistoryFacts(EMAIL, { identityKeys: [KEY], firmDomain: null }, NOW))
+        .silentSendsInSixMonths;
     db.cases = [];
     db.missions = [];
 
@@ -359,11 +388,19 @@ describe("lectures groupées du tri de la file : même définition que les lectu
     const informed = await loadAutopilotAlreadyInformed(recipients);
     expect(informed).toEqual([false, true]);
     for (const [index, recipient] of recipients.entries()) {
-      const history = await loadAutopilotHistoryFacts(recipient.email, recipient.identityKeys, NOW);
+      const history = await loadAutopilotHistoryFacts(
+        recipient.email,
+        { identityKeys: recipient.identityKeys, firmDomain: null },
+        NOW,
+      );
       expect(history.alreadyInformed).toBe(informed?.[index]);
     }
     // Les pauses comptent toujours tous les envois, rebonds compris.
-    const bounced = await loadAutopilotHistoryFacts(EMAIL, ["lawyer|bordeaux|dupont jean"], NOW);
+    const bounced = await loadAutopilotHistoryFacts(
+      EMAIL,
+      { identityKeys: ["lawyer|bordeaux|dupont jean"], firmDomain: null },
+      NOW,
+    );
     expect(bounced).toMatchObject({
       silentSendsInSixMonths: 2,
       lastSendAt: "2026-10-01T08:00:00.000Z",
@@ -392,7 +429,11 @@ describe("lectures groupées du tri de la file : même définition que les lectu
     ];
     expect(await loadAutopilotAlreadyInformed(recipients)).toEqual([false, false]);
     for (const recipient of recipients) {
-      const history = await loadAutopilotHistoryFacts(recipient.email, recipient.identityKeys, NOW);
+      const history = await loadAutopilotHistoryFacts(
+        recipient.email,
+        { identityKeys: recipient.identityKeys, firmDomain: null },
+        NOW,
+      );
       expect(history.alreadyInformed).toBe(false);
       // L'envoi compte quand même pour les pauses.
       expect(history.lastSendAt).toBe("2026-10-01T08:00:00.000Z");
@@ -422,13 +463,119 @@ describe("lectures groupées du tri de la file : même définition que les lectu
       expect(await loadAutopilotAlreadyInformed([{ email: EMAIL, identityKeys: keys }])).toEqual([
         false,
       ]);
-      expect((await loadAutopilotHistoryFacts(EMAIL, keys, NOW)).alreadyInformed).toBe(false);
+      expect(
+        (await loadAutopilotHistoryFacts(EMAIL, { identityKeys: keys, firmDomain: null }, NOW))
+          .alreadyInformed,
+      ).toBe(false);
     }
     // Un sous-domaine du domaine interne n'est pas interne (même comparaison exacte qu'en base).
     db.missions[0]!.recipient_email = "me.dupont@cabinet.immojudis.com.example";
     expect(await loadAutopilotAlreadyInformed([{ email: EMAIL, identityKeys: keys }])).toEqual([
       true,
     ]);
+  });
+
+  it("collègue du même domaine : son envoi remis compte pour les pauses, mais n'informe que lui", async () => {
+    const keys = ["structure|domain|dupont-avocats.fr"];
+    db.cases = [];
+    db.missions = [
+      {
+        recipient_identity_keys: keys,
+        recipient_email: "contact@dupont-avocats.fr",
+        sent_at: "2026-10-01T08:00:00Z",
+        replied_at: "2026-10-02T08:00:00Z",
+        delivery_status: "delivered",
+      },
+    ];
+    expect(
+      await loadAutopilotHistoryFacts(
+        "marie@dupont-avocats.fr",
+        { identityKeys: keys, firmDomain: null },
+        NOW,
+      ),
+    ).toMatchObject({
+      alreadyInformed: false,
+      lastReplyAt: "2026-10-02T08:00:00.000Z",
+    });
+  });
+
+  describe("cabinet connu par son seul domaine : pauses partagées, « déjà informé » propre à chacun", () => {
+    const sent = { sent_at: "2026-10-01T08:00:00Z", replied_at: "2026-10-02T08:00:00Z" };
+    const jean = {
+      email: "jean@dupont-avocats.fr",
+      keys: { identityKeys: ["lawyer|bordeaux|dupont jean"], firmDomain: null },
+    };
+    const firm = {
+      email: "contact@dupont-avocats.fr",
+      keys: {
+        identityKeys: ["structure|domain|dupont-avocats.fr"],
+        firmDomain: "dupont-avocats.fr",
+      },
+    };
+    const box = {
+      email: "accueil@dupont-avocats.fr",
+      keys: { identityKeys: ["structure|domain|dupont-avocats.fr"], firmDomain: null },
+    };
+    const sendTo = (recipient: { email: string; keys: { identityKeys: string[] } }) => {
+      db.cases = [
+        {
+          ...sent,
+          id: "case",
+          normalized_recipient_email: recipient.email,
+          delivery_status: "delivered",
+        },
+      ];
+      db.missions = [
+        {
+          ...sent,
+          id: "mission",
+          case_id: "case",
+          recipient_email: recipient.email,
+          recipient_identity_keys: recipient.keys.identityKeys,
+          delivery_status: "delivered",
+        },
+      ];
+    };
+
+    it.each([
+      ["Jean Dupont puis SELARL Dupont", jean, firm],
+      ["SELARL Dupont puis Jean Dupont", firm, jean],
+      ["Jean Dupont puis boîte sans nom", jean, box],
+      ["boîte sans nom puis Jean Dupont", box, jean],
+    ])("%s", async (_label, first, second) => {
+      sendTo(first);
+      expect(await loadAutopilotHistoryFacts(second.email, second.keys, NOW)).toMatchObject({
+        alreadyInformed: false,
+        lastSendAt: "2026-10-01T08:00:00.000Z",
+        lastReplyAt: "2026-10-02T08:00:00.000Z",
+      });
+    });
+
+    it("dossier sans demande lisible : il compte aussi pour la boîte du cabinet", async () => {
+      sendTo(jean);
+      db.missions = [];
+      expect((await loadAutopilotHistoryFacts(box.email, box.keys, NOW)).lastSendAt).toBe(
+        "2026-10-01T08:00:00.000Z",
+      );
+    });
+
+    it("silence : le dossier et sa demande comptent une seule fois", async () => {
+      sendTo(jean);
+      db.cases[0]!.replied_at = null;
+      db.missions[0]!.replied_at = null;
+      expect(
+        (await loadAutopilotHistoryFacts(firm.email, firm.keys, NOW)).silentSendsInSixMonths,
+      ).toBe(1);
+    });
+
+    it("deux confrères nommés en entier au même domaine : chacun garde son rythme", async () => {
+      sendTo(jean);
+      const paul = { identityKeys: ["lawyer|bordeaux|durand paul"], firmDomain: null };
+      expect(await loadAutopilotHistoryFacts("paul@dupont-avocats.fr", paul, NOW)).toMatchObject({
+        lastSendAt: null,
+        lastReplyAt: null,
+      });
+    });
   });
 
   it("déjà informé, lecture pleine : aucune réponse (personne n'est dit jamais informé)", async () => {

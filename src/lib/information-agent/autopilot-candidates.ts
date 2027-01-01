@@ -75,8 +75,10 @@ import {
 } from "@/lib/information-agent/recipient-questions";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
 import {
+  NO_RECIPIENT_OPPOSITION_KEYS,
   personIdentityKeys,
   recipientAddressExclusionKey,
+  type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
 import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 
@@ -258,11 +260,14 @@ async function salesWithPendingSimulatedDraft(saleIds: readonly string[]): Promi
  */
 async function recipientCooldownActive(
   email: string,
-  identityKeys: readonly string[],
+  {
+    identityKeys,
+    firmDomain,
+  }: Pick<InformationAgentRecipientOppositionKeys, "identityKeys" | "firmDomain">,
   now: Date,
 ): Promise<boolean> {
   try {
-    await assertInformationAgentRecipientCooldown({ email, identityKeys, now });
+    await assertInformationAgentRecipientCooldown({ email, identityKeys, firmDomain, now });
     return false;
   } catch (error) {
     if (error instanceof PublicApiError && error.status === 409) return true;
@@ -364,6 +369,7 @@ function contactIdentity(
       recipientType,
       identityKeys,
       serviceContact: isAutopilotServiceContact(selected),
+      firmDomain: oppositionKeys.firmDomain,
     }),
     namedProfessional: autopilotNamedProfessional({
       recipientType,
@@ -604,7 +610,7 @@ async function examineCourtRegistrySale(
   if (!fallback) return { skip: "court_registry_no_address" };
   const { email, source } = fallback.candidate;
   const [history, excluded, humanDraft, gaps] = await Promise.all([
-    loadAutopilotHistoryFacts(email, [], now),
+    loadAutopilotHistoryFacts(email, NO_RECIPIENT_OPPOSITION_KEYS, now),
     loadExcludedIdentityKeys([recipientAddressExclusionKey(email)]),
     humanDraftExists(saleId),
     saleInformationGaps(sale),
@@ -673,8 +679,7 @@ async function examineAutopilotSale(
     assertInformationAgentContactAllowed({
       saleId,
       email,
-      identityKeys: oppositionKeys.identityKeys,
-      checkKeys: oppositionKeys.checkKeys,
+      ...oppositionKeys,
     }),
   );
   if (oppositionRefusal) return { skip: oppositionRefusal };
@@ -684,8 +689,8 @@ async function examineAutopilotSale(
   await persistInformationAgentContactObservations({ saleId, candidates: [selected] });
   const [registry, history, excluded, humanDraft, saleGaps] = await Promise.all([
     loadAutopilotRegistryFacts(email, saleId),
-    loadAutopilotHistoryFacts(email, identityKeys, now),
-    loadExcludedIdentityKeys([...identityKeys, recipientAddressExclusionKey(email)]),
+    loadAutopilotHistoryFacts(email, oppositionKeys, now),
+    loadExcludedIdentityKeys([...oppositionKeys.identityKeys, recipientAddressExclusionKey(email)]),
     humanDraftExists(saleId),
     saleInformationGaps(sale),
   ]);
@@ -721,7 +726,7 @@ async function examineAutopilotSale(
   );
   if (!verdict.ok) return { skip: verdict.code };
   if (!recipientType) return { skip: "recipient_type_unknown" };
-  if (await recipientCooldownActive(email, oppositionKeys.identityKeys, now)) {
+  if (await recipientCooldownActive(email, oppositionKeys, now)) {
     return { skip: "recipient_cooldown" };
   }
   return {

@@ -9,7 +9,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client.server", () => {
   const query: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "ilike", "in", "neq", "gte", "lte", "overlaps"]) {
+  for (const method of [
+    "select",
+    "eq",
+    "ilike",
+    "in",
+    "neq",
+    "gte",
+    "lte",
+    "overlaps",
+    "contains",
+    "containedBy",
+  ]) {
     query[method] = (...args: unknown[]) => {
       mocks.calls.push([method, ...args]);
       return query;

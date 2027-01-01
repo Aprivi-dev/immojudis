@@ -4,6 +4,15 @@ import {
   INFORMATION_AGENT_PIPELINE_CHANNEL,
   isSupersededInformationAgentContact,
 } from "@/lib/information-agent/contact-resolution";
+import {
+  domainAddressPattern,
+  firmMissions,
+  firmRhythmDomain,
+} from "@/lib/information-agent/firm-history";
+import {
+  personIdentityKeys,
+  type InformationAgentRecipientOppositionKeys,
+} from "@/lib/information-agent/opposition-keys";
 import type { AutopilotCandidateFacts } from "@/lib/information-agent/autopilot-rules";
 
 /**
@@ -233,13 +242,19 @@ function silentCaseCount(
 }
 
 /**
- * Envois et réponses précédents à cette adresse ou à cette identité (dossiers et missions). RÈGLE LIÉE :
- * `alreadyInformed` est lu pour plusieurs destinataires à la fois par le tri de la file
+ * Envois et réponses précédents à cette adresse, à cette identité ou à ce cabinet (`firm-history.ts`), dossiers et
+ * missions. RÈGLE LIÉE : `alreadyInformed` est lu pour plusieurs destinataires à la fois par le tri de la file
  * (`loadAutopilotAlreadyInformed`).
  */
 export async function loadAutopilotHistoryFacts(
   email: string,
-  identityKeys: readonly string[],
+  {
+    identityKeys,
+    firmDomain,
+  }: {
+    identityKeys: readonly string[];
+    firmDomain: InformationAgentRecipientOppositionKeys["firmDomain"];
+  },
   now: Date,
 ): Promise<
   Pick<
@@ -247,7 +262,17 @@ export async function loadAutopilotHistoryFacts(
     "alreadyInformed" | "lastReplyAt" | "silentSendsInSixMonths" | "lastSendAt"
   >
 > {
-  const [nonProfessional, cases, missions] = await Promise.all([
+  const recipient = { email, identityKeys, firmDomain };
+  const rhythmDomain = firmRhythmDomain(recipient);
+  const firm = firmMissions(
+    supabaseAdmin
+      .from("information_agent_missions")
+      .select("id,case_id,sent_at,replied_at")
+      .not("sent_at", "is", null),
+    recipient,
+  );
+  const none = { data: [], error: null };
+  const [nonProfessional, cases, missions, firmCases, firmSends] = await Promise.all([
     identityKeys.length ? loadNonProfessionalDomains() : Promise.resolve(new Set<string>()),
     supabaseAdmin
       .from("information_agent_cases")
@@ -259,36 +284,51 @@ export async function loadAutopilotHistoryFacts(
       ? supabaseAdmin
           .from("information_agent_missions")
           .select(
-            "id,case_id,sent_at,replied_at,recipient_email,delivery_status:metadata->delivery->>status",
+            "id,case_id,sent_at,replied_at,recipient_email,recipient_identity_keys,delivery_status:metadata->delivery->>status",
           )
           .overlaps("recipient_identity_keys", [...identityKeys])
           .not("sent_at", "is", null)
           .limit(50)
-      : Promise.resolve({ data: [], error: null }),
+      : none,
+    rhythmDomain
+      ? supabaseAdmin
+          .from("information_agent_cases")
+          .select("id,sent_at,replied_at")
+          .like("normalized_recipient_email", domainAddressPattern(rhythmDomain))
+          .not("sent_at", "is", null)
+          .order("sent_at", { ascending: false })
+          .limit(50)
+      : none,
+    firm ? firm.order("sent_at", { ascending: false }).limit(50) : none,
   ]);
-  if (cases.error) throw cases.error;
-  if (missions.error) throw missions.error;
+  for (const { error } of [cases, missions, firmCases, firmSends]) if (error) throw error;
+  const personKeys = new Set(personIdentityKeys(identityKeys));
   const caseRows = cases.data ?? [];
   const missionRows = missions.data ?? [];
-  const rows = [...caseRows, ...missionRows];
+  // Une mission sans dossier est un envoi à elle seule.
+  const rows = [
+    ...[...caseRows, ...(firmCases.data ?? [])].map((row) => ({ ...row, caseId: row.id })),
+    ...[...missionRows, ...(firmSends.data ?? [])].map((row) => ({
+      ...row,
+      caseId: row.case_id ?? row.id,
+    })),
+  ];
   const sixMonthsAgo = now.getTime() - 183 * DAY_MS;
   const sentAt = rows.map((row) => Date.parse(row.sent_at ?? "")).filter(Number.isFinite);
   const replies = rows.map((row) => Date.parse(row.replied_at ?? "")).filter(Number.isFinite);
   const iso = (time: number) => new Date(time).toISOString();
   return {
-    // Seuls les envois remis informent ; les pauses (réponse, silence, dernier envoi) comptent tous les envois.
+    // Seuls les envois remis informent, à cette adresse ou à cette personne, jamais à un collègue de sa structure ; les
+    // pauses (réponse, silence, dernier envoi) comptent tous les envois.
     alreadyInformed:
       caseRows.some((row) => sendInformedRecipient(row.delivery_status)) ||
-      missionRows.some((row) => missionInformedRecipient(row, nonProfessional)),
+      missionRows.some(
+        (row) =>
+          row.recipient_identity_keys.some((key) => personKeys.has(key)) &&
+          missionInformedRecipient(row, nonProfessional),
+      ),
     lastReplyAt: replies.length ? iso(Math.max(...replies)) : null,
-    silentSendsInSixMonths: silentCaseCount(
-      [
-        ...caseRows.map((row) => ({ ...row, caseId: row.id })),
-        // Une mission sans dossier est un envoi à elle seule.
-        ...missionRows.map((row) => ({ ...row, caseId: row.case_id ?? row.id })),
-      ],
-      sixMonthsAgo,
-    ),
+    silentSendsInSixMonths: silentCaseCount(rows, sixMonthsAgo),
     lastSendAt: sentAt.length ? iso(Math.max(...sentAt)) : null,
   };
 }

@@ -12,7 +12,9 @@ import {
 } from "@/lib/information-agent/contact-structure";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
 import {
+  listedRecipientOppositionKeys,
   recipientOppositionKeys,
+  type InformationAgentListedIdentity,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
 import {
@@ -38,6 +40,32 @@ export function saleIdentityPlace(sale: Pick<AuctionSale, "tribunal" | "city">):
 
 function metadataText(value: Json | undefined): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** `metadata.contact_identity.listing` : l'identité lue dans l'annonce, et le nom affiché par le brouillon. */
+export function storedListedIdentity(
+  identity: InformationAgentListedIdentity,
+  draftedName: string | null,
+): Json {
+  return {
+    name: identity.name,
+    sale_lawyer_name: identity.saleLawyerName,
+    drafted_name: draftedName,
+  };
+}
+
+/** Relit `storedListedIdentity` ; `null` si le brouillon n'en a pas, ou si un autre nom a été saisi depuis. */
+function listedIdentityFor(
+  stored: Json | undefined,
+  name: string | null,
+): InformationAgentListedIdentity | null {
+  if (!stored) return null;
+  const listing = asRecord(stored);
+  if (name?.trim() && name.trim() !== metadataText(listing.drafted_name)) return null;
+  return {
+    name: metadataText(listing.name),
+    saleLawyerName: metadataText(listing.sale_lawyer_name),
+  };
 }
 
 /**
@@ -120,7 +148,7 @@ export function missionRecipient(
   const discovery = asRecord(metadata.contact_discovery ?? {});
   const selected = metadataText(discovery.selected_email);
   const email = recipientEmail.trim().toLowerCase();
-  // Ce que le brouillon sait de SON adresse (nature désignée par l'annonce, office du notaire) ne vaut plus
+  // Ce que le brouillon sait de SON adresse (nature et nom selon l'annonce, office du notaire) ne vaut plus
   // pour une adresse saisie ensuite : seul l'office de la vente peut encore s'y appliquer.
   const sameAddress = selected?.toLowerCase() === email;
   const storedKind = metadataText(identity.address_kind);
@@ -131,9 +159,9 @@ export function missionRecipient(
   const role =
     metadataText(identity.role) ?? (mission.recipient_kind === "source_lawyer" ? "lawyer" : null);
   const name = recipientName?.trim() || mission.recipient_name;
-  const keys = recipientOppositionKeys({
+  const listed = sameAddress ? listedIdentityFor(identity.listing, name) : null;
+  const recipient = {
     role,
-    name,
     place: { bar: metadataText(identity.bar), city: metadataText(identity.city) },
     siren: metadataText(identity.siren),
     email,
@@ -143,7 +171,10 @@ export function missionRecipient(
       saleOfficeCode: metadataText(identity.sale_office_code),
     }),
     addressKind,
-  });
+  };
+  const keys = listed
+    ? listedRecipientOppositionKeys(listed, recipient)
+    : recipientOppositionKeys({ ...recipient, name });
   // Structure du destinataire : celle que le brouillon a retenue pour SON adresse, sinon celle du rôle.
   const storedStructure = sameAddress ? metadataText(identity.structure_kind) : null;
   const structure: InformationAgentFooterStructure = isInformationAgentStructureKind(

@@ -248,7 +248,16 @@ describe("nom du bloc plus pauvre que celui de la vente", () => {
     ["bloc lu sur une autre annonce", { source_block_urls: { "autre:1": "https://a.test/1" } }],
     ["rôle non établi", { lawyer_name: "Maître Jeanne Exemple, avocat des héritiers" }],
   ])("%s : le nom du bloc reste", (_case, overrides) => {
-    expect(resolve(overrides)).toMatchObject({ name: "Maître Exemple", identityKeys: [] });
+    const { name, identityKeys } = resolve(overrides);
+    expect(name).toBe("Maître Exemple");
+    expect(personIdentityKeys(identityKeys)).toEqual([]);
+  });
+
+  it("nom d'un seul mot : le domaine qui le porte identifie l'avocat, sauf rôle non établi", () => {
+    const merged = { source_urls: [LISTING_URL, "https://a.test/1"] };
+    expect(resolve(merged).firmDomain).toBe("exemple.test");
+    const lawyer_name = "Maître Jeanne Exemple, avocat des héritiers";
+    expect(resolve({ ...merged, lawyer_name }).firmDomain).toBeNull();
   });
 
   it("un nom de bloc déjà complet garde ses propres clés", () => {

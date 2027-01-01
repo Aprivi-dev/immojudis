@@ -1,6 +1,7 @@
 /**
- * Clés d'opposition d'un contact lu dans l'annonce. MODULE PUR et SEUL calcul avant le brouillon : la préparation, la
- * sélection du pilote et la mesure à blanc l'appellent toutes.
+ * Clés d'opposition d'un contact lu dans l'annonce. MODULE PUR : la préparation, le brouillon, la sélection du pilote et
+ * la mesure à blanc l'appellent toutes ; l'aperçu et l'envoi relisent l'identité que le brouillon a enregistrée
+ * (`missionRecipient`).
  */
 import {
   informationAgentContactName,
@@ -8,34 +9,32 @@ import {
 } from "@/lib/information-agent/contact-resolution";
 import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
 import {
-  recipientOppositionKeys,
+  listedRecipientOppositionKeys,
+  type InformationAgentListedIdentity,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
 import type { AuctionSale } from "@/lib/types";
 
-/**
- * Les clés PORTÉES suivent le nom établi (`informationAgentContactName`). Les clés à CONTRÔLER ajoutent, pour tout
- * avocat sans nom, celles de l'avocat de la vente : son opposition écarte aussi une adresse qui pourrait être la sienne.
- */
+/** Ce que l'annonce dit du nom de ce contact. */
+export function listingContactIdentity(
+  sale: Pick<AuctionSale, "lawyer_name">,
+  contact: InformationAgentContactCandidate,
+): InformationAgentListedIdentity {
+  return {
+    name: informationAgentContactName(contact, sale.lawyer_name),
+    saleLawyerName: contact.role === "lawyer" ? (sale.lawyer_name ?? null) : null,
+  };
+}
+
 export function listingContactOppositionKeys(
   sale: Pick<AuctionSale, "tribunal" | "city" | "lawyer_name">,
   contact: InformationAgentContactCandidate,
 ): InformationAgentRecipientOppositionKeys {
-  const keysFor = (name: string | null | undefined) =>
-    recipientOppositionKeys({
-      role: contact.role,
-      name,
-      place: saleIdentityPlace(sale),
-      email: contact.email,
-      officeCode: contact.officeCode,
-      addressKind: contact.addressKind,
-    });
-  const { identityKeys, checkKeys } = keysFor(
-    informationAgentContactName(contact, sale.lawyer_name),
-  );
-  const possible = contact.role === "lawyer" ? keysFor(contact.name ?? sale.lawyer_name) : null;
-  return {
-    identityKeys,
-    checkKeys: [...new Set([...checkKeys, ...(possible?.checkKeys ?? [])])],
-  };
+  return listedRecipientOppositionKeys(listingContactIdentity(sale, contact), {
+    role: contact.role,
+    place: saleIdentityPlace(sale),
+    email: contact.email,
+    officeCode: contact.officeCode,
+    addressKind: contact.addressKind,
+  });
 }

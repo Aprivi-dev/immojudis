@@ -79,15 +79,16 @@ export function courtRegistryFallbackEmails(
   return emails;
 }
 
-/** Plafond par défaut de sollicitations de greffes, par tribunal et par jour (valeur prudente). */
+/** Nombre annoncé par défaut de sollicitations de greffes, par tribunal et par jour. */
 export const COURT_REGISTRY_DAILY_CAP_DEFAULT = 3;
-/** Variable d'environnement qui règle le plafond quotidien par tribunal (0 : aucun envoi aux greffes). */
+/** Variable d'environnement qui règle ce nombre (0 : aucun envoi aux greffes). */
 const COURT_REGISTRY_DAILY_CAP_ENV = "INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP";
 const COURT_REGISTRY_DAILY_CAP_MAX = 100;
 
 /**
- * Plafond quotidien par tribunal : entier de 0 à 100 dans `INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP`,
- * sinon la valeur par défaut. Une valeur illisible ne désactive jamais la limite.
+ * Plafond quotidien par tribunal, annoncé par le pied du message et la politique de confidentialité : entier de 0 à 100
+ * dans `INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP`, sinon la valeur par défaut. À 0, aucune demande ne part ; au-dessus,
+ * l'envoi suit une règle plus stricte (`assertCourtRegistryFallbackLimits` : un message par tribunal sur 7 jours).
  */
 export function courtRegistryDailyCap(
   env: Readonly<Record<string, string | undefined>> = process.env,

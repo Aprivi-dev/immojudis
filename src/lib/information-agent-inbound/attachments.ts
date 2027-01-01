@@ -103,6 +103,46 @@ export type StoredInboundEvidenceAsset = {
  */
 export const OUTSIDER_EVIDENCE_CAP = 12;
 
+/**
+ * Inscrit sur chaque pièce d'un tiers : la base compte celles du dossier sous verrou et refuse la suivante (migration
+ * 20270105003430). `outsiderEvidenceRoom` ne voit pas un autre message lu au même moment.
+ */
+function outsiderCapMetadata(outsider: boolean) {
+  return outsider ? { outsider_evidence_cap: OUTSIDER_EVIDENCE_CAP } : {};
+}
+/** Refus de la base ; le fichier déjà déposé, sans ligne de pièce, est supprimé par le ramassage des orphelins. */
+const OUTSIDER_CAP_REACHED = "54000";
+
+type RejectedInboundEvidence = { filename: string; reason: string };
+type InboundEvidenceStorage = {
+  stored: StoredInboundEvidenceAsset[];
+  rejected: RejectedInboundEvidence[];
+};
+
+function storedEvidence(row: {
+  id: string;
+  original_filename: string;
+  mime_type: string;
+  storage_path: string;
+  size_bytes: number;
+}): StoredInboundEvidenceAsset {
+  return {
+    id: row.id,
+    filename: row.original_filename,
+    mimeType: row.mime_type,
+    storagePath: row.storage_path,
+    size: Number(row.size_bytes),
+  };
+}
+
+/** Refus du plafond, à montrer à la relecture. */
+function outsiderCapRejection(filename: string): RejectedInboundEvidence {
+  return {
+    filename,
+    reason: `Expéditeur tiers : plafond de ${OUTSIDER_EVIDENCE_CAP} pièces par dossier atteint`,
+  };
+}
+
 /** Places restantes dans le dossier, sans compter ce message (un rejeu retrouve les siennes). */
 export async function outsiderEvidenceRoom(caseId: string, messageId: string): Promise<number> {
   const { count, error } = await supabaseAdmin
@@ -171,6 +211,7 @@ export async function persistInboundBodyEvidence({
   sharedCase,
   messageId,
   providerEmailId,
+  outsider,
   assertJobLease,
   leaseId,
 }: {
@@ -178,15 +219,18 @@ export async function persistInboundBodyEvidence({
   sharedCase: SharedCase;
   messageId: string;
   providerEmailId: string;
+  outsider: boolean;
   assertJobLease?: InboundJobLeaseGuard;
   leaseId?: string;
-}): Promise<StoredInboundEvidenceAsset | null> {
+}): Promise<InboundEvidenceStorage> {
   const bodyForEvidence = replyTextForExtraction(bodyText).trim();
-  if (!bodyForEvidence || bodyForEvidence === EMPTY_REPLY_TEXT) return null;
+  if (!bodyForEvidence || bodyForEvidence === EMPTY_REPLY_TEXT) return { stored: [], rejected: [] };
   await ensureInboundJobLease(assertJobLease);
 
   const bytes = new TextEncoder().encode(bodyForEvidence);
-  if (!bytes.length || bytes.length > MAX_TOTAL_ATTACHMENT_BYTES) return null;
+  if (!bytes.length || bytes.length > MAX_TOTAL_ATTACHMENT_BYTES) {
+    return { stored: [], rejected: [] };
+  }
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const providerAttachmentId = `email-body:${messageId}`;
   const { data: existing, error: existingError } = await supabaseAdmin
@@ -201,11 +245,8 @@ export async function persistInboundBodyEvidence({
       throw new Error("Inbound body asset already stored with different content");
     }
     return {
-      id: existing.id,
-      filename: existing.original_filename,
-      mimeType: existing.mime_type,
-      storagePath: existing.storage_path,
-      size: Number(existing.size_bytes),
+      stored: [storedEvidence(existing)],
+      rejected: [],
     };
   }
 
@@ -237,6 +278,7 @@ export async function persistInboundBodyEvidence({
         content_trust: "untrusted_external_evidence",
         prompt_instructions_ignored: true,
         provider_email_id: providerEmailId,
+        ...outsiderCapMetadata(outsider),
         ...(leaseId ? { inbound_lease_id: leaseId, inbound_message_id: messageId } : {}),
       },
     })
@@ -249,6 +291,9 @@ export async function persistInboundBodyEvidence({
       .eq("message_id", messageId)
       .eq("provider_attachment_id", providerAttachmentId)
       .maybeSingle();
+    if (!concurrentError && !concurrentAsset && assetError.code === OUTSIDER_CAP_REACHED) {
+      return { stored: [], rejected: [outsiderCapRejection("Corps du message")] };
+    }
     if (concurrentError || !concurrentAsset) {
       throw assetError;
     }
@@ -256,19 +301,13 @@ export async function persistInboundBodyEvidence({
       throw new Error("Concurrent inbound body asset has different content");
     }
     return {
-      id: concurrentAsset.id,
-      filename: concurrentAsset.original_filename,
-      mimeType: concurrentAsset.mime_type,
-      storagePath: concurrentAsset.storage_path,
-      size: Number(concurrentAsset.size_bytes),
+      stored: [storedEvidence(concurrentAsset)],
+      rejected: [],
     };
   }
   return {
-    id: asset.id,
-    filename: asset.original_filename,
-    mimeType: asset.mime_type,
-    storagePath: asset.storage_path,
-    size: Number(asset.size_bytes),
+    stored: [storedEvidence(asset)],
+    rejected: [],
   };
 }
 
@@ -277,6 +316,7 @@ export async function storeInboundAttachments({
   sharedCase,
   messageId,
   fetchImpl,
+  outsider,
   assertJobLease,
   leaseId,
 }: {
@@ -284,11 +324,12 @@ export async function storeInboundAttachments({
   sharedCase: SharedCase;
   messageId: string;
   fetchImpl: typeof fetch;
+  outsider: boolean;
   assertJobLease?: InboundJobLeaseGuard;
   leaseId?: string;
-}) {
+}): Promise<InboundEvidenceStorage> {
   const stored: StoredInboundEvidenceAsset[] = [];
-  const rejected: Array<{ filename: string; reason: string }> = [];
+  const rejected: RejectedInboundEvidence[] = [];
   let totalBytes = 0;
 
   for (const attachment of attachments) {
@@ -342,13 +383,7 @@ export async function storeInboundAttachments({
       .maybeSingle();
     if (existingError) throw existingError;
     if (existing) {
-      stored.push({
-        id: existing.id,
-        filename: existing.original_filename,
-        mimeType: existing.mime_type,
-        storagePath: existing.storage_path,
-        size: Number(existing.size_bytes),
-      });
+      stored.push(storedEvidence(existing));
       totalBytes += Number(existing.size_bytes);
       continue;
     }
@@ -424,6 +459,7 @@ export async function storeInboundAttachments({
           ...(fields.content_id ? { content_id: fields.content_id } : {}),
           ...(rawMimeType ? { declared_content_type: rawMimeType } : {}),
           declared_size: declaredSize,
+          ...outsiderCapMetadata(outsider),
           ...(leaseId ? { inbound_lease_id: leaseId, inbound_message_id: messageId } : {}),
         },
       })
@@ -438,16 +474,14 @@ export async function storeInboundAttachments({
         .eq("message_id", messageId)
         .eq("provider_attachment_id", attachmentId)
         .maybeSingle();
+      if (!concurrentError && !concurrentAsset && assetError.code === OUTSIDER_CAP_REACHED) {
+        rejected.push(outsiderCapRejection(filename));
+        continue;
+      }
       if (concurrentError || !concurrentAsset || concurrentAsset.sha256 !== sha256) {
         throw assetError;
       }
-      stored.push({
-        id: concurrentAsset.id,
-        filename: concurrentAsset.original_filename,
-        mimeType: concurrentAsset.mime_type,
-        storagePath: concurrentAsset.storage_path,
-        size: Number(concurrentAsset.size_bytes),
-      });
+      stored.push(storedEvidence(concurrentAsset));
       totalBytes += Number(concurrentAsset.size_bytes);
       continue;
     }

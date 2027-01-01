@@ -127,6 +127,8 @@ export type ResendEmailMessage = {
   oneClickUnsubscribe?: boolean;
   /** `Message-ID` du message auquel celui-ci répond (chevrons compris) : même fil dans la messagerie. */
   inReplyTo?: string;
+  /** Étiquettes Resend en plus de la catégorie : ASCII (lettres, chiffres, `_`, `-`), 256 au plus, aucune donnée personnelle. */
+  tags?: ReadonlyArray<{ name: string; value: string }>;
 };
 
 /**
@@ -1153,7 +1155,7 @@ export async function sendResendEmail({
     subject: message.subject,
     html: message.html,
     text: message.text,
-    tags: [{ name: "category", value: category }],
+    tags: [{ name: "category", value: category }, ...(message.tags ?? [])],
   };
   // `replyTo` absent : l'adresse de réponse du site ; `null` : volontairement aucune.
   const replyTo = message.replyTo === undefined ? resolveReplyTo() : message.replyTo;

@@ -65,6 +65,16 @@ vi.mock("@/integrations/supabase/client.server", () => {
     order() {
       return this;
     }
+    like(column: string, pattern: string) {
+      const suffix = pattern.slice(1);
+      this.filters.push((row) => String(row[column] ?? "").endsWith(suffix));
+      return this;
+    }
+    filter(column: string, operator: string, pattern: string) {
+      expect(operator).toBe("match");
+      this.filters.push((row) => new RegExp(pattern).test(String(row[column])));
+      return this;
+    }
     limit() {
       return this;
     }
@@ -346,6 +356,25 @@ describe("mesure à blanc des destinataires", () => {
     ]);
   });
 
+  it.each([
+    ["d'une collègue du domaine", "structure_opposed", "anne@dupont-avocats.fr", null],
+    ["de la personne qui porte ce nom", "identity_opposed", null, "lawyer|bordeaux|dupont jean"],
+    ["d'un homonyme d'un autre barreau", null, null, "lawyer|lyon|dupont jean"],
+  ])("cabinet connu par son domaine, opposition %s : %s", async (_label, blockedBy, email, key) => {
+    db.tables.auction_sales = [
+      saleRow(1, "avoventes", "pursuing_lawyer", {
+        lawyer_name: "SELARL Dupont",
+        lawyer_contact: "contact@dupont-avocats.fr",
+      }),
+    ];
+    db.tables.information_agent_contacts = email
+      ? [{ scope_sale_id: null, normalized_email: email, email, opposition_status: "opposed" }]
+      : [];
+    db.tables.information_agent_identity_oppositions = key ? [{ identity_key: key }] : [];
+    const [row] = (await measure([id(1)])).rows;
+    expect(row).toMatchObject({ outcome: blockedBy ? "blocked" : "selected", blockedBy });
+  });
+
   it("office opposé, autre adresse du même office : aucun destinataire", async () => {
     db.tables.information_agent_identity_oppositions = [{ identity_key: "structure|office|33001" }];
     // Le registre porte une autre adresse de l'office, sans code : elle reçoit celui de la vente.
@@ -401,6 +430,26 @@ describe("opposition au niveau de la structure", () => {
         checkKeys: free.checkKeys,
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it("messagerie collective : l'opposition de l'adresse exacte vaut toujours, celle d'une autre adresse non", async () => {
+    const check = (email: string) =>
+      assertInformationAgentContactAllowed({
+        email,
+        saleId: id(3),
+        ...recipientOppositionKeys({ role: "lawyer", name: "Cabinet Avocatparis", place, email }),
+      });
+    db.tables.information_agent_contacts = [
+      {
+        scope_sale_id: null,
+        normalized_email: "contact@avocatparis.org",
+        email: "contact@avocatparis.org",
+        opposition_status: "opposed",
+        bounce_status: "none",
+      },
+    ];
+    await expect(check("contact@avocatparis.org")).rejects.toThrow("explicitement opposé");
+    await expect(check("accueil@avocatparis.org")).resolves.toBeUndefined();
   });
 
   it("enregistre l'opposition par code d'office et par domaine propre, jamais par domaine partagé", async () => {

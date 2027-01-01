@@ -668,12 +668,17 @@ describe("type du destinataire", () => {
       recipientType: InformationAgentQuestionAudience,
       identityKeys: string[],
       serviceContact: boolean,
-    ) => autopilotIdentityComplete({ recipientType, identityKeys, serviceContact });
+      firmDomain: string | null = null,
+    ) => autopilotIdentityComplete({ recipientType, identityKeys, serviceContact, firmDomain });
     expect(complete("lawyer", person, false)).toBe(true);
     expect(complete("lawyer", structure, true)).toBe(false);
     expect(complete("state_service", structure, true)).toBe(true);
     expect(complete("state_service", [], true)).toBe(true);
     expect(complete("state_service", structure, false)).toBe(false);
+    // Domaine au nom du cabinet : pour un avocat seulement.
+    expect(complete("lawyer", structure, false, "cabinet-dupont.fr")).toBe(true);
+    expect(complete("notary", structure, false, "cabinet-dupont.fr")).toBe(false);
+    expect(complete("other", structure, false, "cabinet-dupont.fr")).toBe(false);
   });
 });
 

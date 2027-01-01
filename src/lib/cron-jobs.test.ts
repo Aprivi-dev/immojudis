@@ -172,6 +172,7 @@ describe("operational cron errors", () => {
       dossierAi: { ok: true },
       stripeWebhook: { ok: true },
       withheldSales: { ok: true },
+      informationAgentWithdrawnVisits: { ok: true },
       approvedErasure: { outcome: "none" },
       alertDigest: { ok: true, sent: 0 },
       externalAlerts: {
@@ -182,7 +183,7 @@ describe("operational cron errors", () => {
         failed: 0,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(8);
+    expect(mocks.rpc).toHaveBeenCalledTimes(9);
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_health", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
@@ -193,6 +194,9 @@ describe("operational cron errors", () => {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_withheld_sales_health", {
+      p_now: "2026-10-09T10:00:00.000Z",
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_withdrawn_visits", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_followup_health", {

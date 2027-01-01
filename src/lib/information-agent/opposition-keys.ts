@@ -10,29 +10,47 @@ import {
   isInformationAgentStructureKey,
   type InformationAgentAddressKind,
 } from "@/lib/information-agent/contact-structure";
-import { informationAgentIdentityKeys } from "@/lib/information-agent/identity";
+import { lawyerFirmDomain } from "@/lib/information-agent/firm-domain";
+import {
+  informationAgentIdentityKeys,
+  lawyerKeyPatternForNameWord,
+  normalizeInformationAgentIdentityName,
+} from "@/lib/information-agent/identity";
+import { informationAgentTitleQuality } from "@/lib/information-agent/listing-contacts";
+import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
 
 export type InformationAgentRecipientOppositionKeys = {
   /**
    * Clés PORTÉES par le destinataire (registre, mission) : celles de la personne, et celles de sa structure
-   * si l'adresse est générique. Quand l'adresse s'oppose, le déclencheur de la base les verse dans la liste
-   * d'opposition : l'opposition d'une adresse générique vaut pour la structure, celle d'une adresse
-   * nominative pour la personne seule.
+   * si l'adresse est générique ou si seul son domaine l'identifie (`firmDomain`). Quand l'adresse s'oppose, le
+   * déclencheur de la base les verse dans la liste d'opposition : l'opposition vaut alors pour la structure ; celle
+   * d'une autre adresse nominative vaut pour la personne seule.
    */
   identityKeys: string[];
   /** Clés à CONTRÔLER avant d'écrire : les précédentes, la structure et ses domaines parents. */
   checkKeys: string[];
+  /**
+   * Domaine propre qui identifie un avocat connu par un seul mot (`lawyerFirmDomain`), `null` sinon : aucune adresse de
+   * ce domaine ne doit être opposée (`assertInformationAgentContactAllowed`), et le rythme des demandes se compte sur tout
+   * ce domaine (`firm-history.ts`).
+   */
+  firmDomain: string | null;
+  /**
+   * Clés de personne qui peuvent désigner cet avocat connu par un seul mot : aucune ne doit être opposée. Expression
+   * régulière de `lawyerKeyPatternForNameWord` ; `null` si `firmDomain` l'est.
+   */
+  firmPersonKeyPattern: string | null;
 };
 
-export function recipientOppositionKeys({
-  role,
-  name,
-  place,
-  email,
-  officeCode = null,
-  addressKind,
-  siren = null,
-}: {
+/** Un greffe n'a ni nom de personne ni structure opposable : aucune clé. */
+export const NO_RECIPIENT_OPPOSITION_KEYS: InformationAgentRecipientOppositionKeys = {
+  identityKeys: [],
+  checkKeys: [],
+  firmDomain: null,
+  firmPersonKeyPattern: null,
+};
+
+type RecipientIdentity = {
   role: string | null | undefined;
   name: string | null | undefined;
   place: { bar: string | null; city: string | null };
@@ -43,13 +61,24 @@ export function recipientOppositionKeys({
   officeCode?: string | null;
   /** Nature de l'adresse quand l'annonce la désigne (boîte de service) ; sinon lue dans l'adresse. */
   addressKind?: InformationAgentAddressKind | null;
-}): InformationAgentRecipientOppositionKeys {
+};
+
+export function recipientOppositionKeys({
+  role,
+  name,
+  place,
+  email,
+  officeCode = null,
+  addressKind,
+  siren = null,
+}: RecipientIdentity): InformationAgentRecipientOppositionKeys {
   const personKeys = informationAgentIdentityKeys({ role, name, ...place, siren });
   const generic = (addressKind ?? informationAgentAddressKind(email)) === "generic";
+  const firmDomain = personKeys.length ? null : lawyerFirmDomain({ role, name, place, email });
   const identityKeys = [
     ...new Set([
       ...personKeys,
-      ...(generic ? informationAgentStructureKeys({ email, officeCode }) : []),
+      ...(generic || firmDomain ? informationAgentStructureKeys({ email, officeCode }) : []),
     ]),
   ];
   return {
@@ -57,6 +86,43 @@ export function recipientOppositionKeys({
     checkKeys: [
       ...new Set([...identityKeys, ...informationAgentStructureCheckKeys({ email, officeCode })]),
     ],
+    firmDomain,
+    firmPersonKeyPattern: firmDomain
+      ? lawyerKeyPatternForNameWord(normalizeInformationAgentIdentityName(name), place)
+      : null,
+  };
+}
+
+/** Ce que l'annonce dit du nom d'un contact ; enregistré avec le brouillon (`metadata.contact_identity.listing`). */
+export type InformationAgentListedIdentity = {
+  /** Nom établi, propre au contact ou prêté par la vente (`informationAgentContactName`). */
+  name: string | null;
+  /** Nom de l'avocat de la vente, pour un contact avocat seulement. */
+  saleLawyerName: string | null;
+};
+
+/**
+ * Clés d'un contact que l'annonce donne. Les clés PORTÉES suivent le nom établi. Les clés à CONTRÔLER ajoutent celles du
+ * nom tel qu'il est publié et, pour un avocat sans nom, celles de l'avocat de la vente : son opposition écarte aussi une
+ * adresse qui pourrait être la sienne. Un domaine n'identifie personne (`firmDomain` et `firmPersonKeyPattern` nuls) si la
+ * vente n'établit pas le rôle de son avocat : un seul mot ne dit pas s'il s'agit du même.
+ */
+export function listedRecipientOppositionKeys(
+  { name, saleLawyerName }: InformationAgentListedIdentity,
+  recipient: Omit<RecipientIdentity, "name">,
+): InformationAgentRecipientOppositionKeys {
+  const keys = recipientOppositionKeys({
+    ...recipient,
+    name: withoutProfessionSuffix(name ?? ""),
+  });
+  const possible = recipientOppositionKeys({ ...recipient, name: name ?? saleLawyerName });
+  const saleLawyerQuality = informationAgentTitleQuality(saleLawyerName ?? "");
+  return {
+    ...keys,
+    checkKeys: [...new Set([...keys.checkKeys, ...possible.checkKeys])],
+    ...(saleLawyerQuality && saleLawyerQuality !== "lawyer"
+      ? { firmDomain: null, firmPersonKeyPattern: null }
+      : {}),
   };
 }
 

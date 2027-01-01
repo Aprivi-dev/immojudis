@@ -4,7 +4,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(63);
+select plan(75);
 
 insert into auth.users (id) values ('99980000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -267,8 +267,37 @@ $$;
 create function pg_temp.shown_9998(n integer default 31) returns integer language sql as $$
   select count(*)::integer from public.list_sale_accepted_reply_facts() where sale_id = pg_temp.id_9998('1000', n)
 $$;
+-- Créneaux retirés que l'administration doit vérifier (migration 20270105003410) ; nul : rien à signaler.
+create function pg_temp.withdrawn_9998(n integer default 31) returns text language sql as $$
+  select value from public.list_information_agent_withdrawn_visits() where sale_id = pg_temp.id_9998('1000', n)
+$$;
+create function pg_temp.alert_9998() returns text language plpgsql as $$
+declare
+  v_evaluated jsonb := public.evaluate_information_agent_withdrawn_visits();
+begin
+  return (v_evaluated ->> 'count') || ' ' || coalesce((
+    select alert.status || ' ' || alert.severity || ' ' || (alert.details ->> 'count') || ' ' ||
+      (select string_agg(key, ',' order by key) from jsonb_object_keys(alert.details) key)
+    from public.operational_alerts alert where alert.alert_key = 'information_agent.visit.withdrawn'), '-');
+end;
+$$;
+select ok(
+  has_function_privilege('service_role', fn, 'execute') and not has_function_privilege('authenticated', fn, 'execute')
+    and not has_function_privilege('anon', fn, 'execute'), fn || ' is read by the server only')
+from unnest(array['public.list_information_agent_withdrawn_visits()',
+  'public.evaluate_information_agent_withdrawn_visits(timestamptz)']) fn;
+select is(pg_temp.withdrawn_9998(), null, 'a displayed visit is not reported');
+select is(pg_temp.alert_9998(), '0 -', 'no alert without a withdrawn visit');
 select pg_temp.later_9998(132, 'Re: Demande', 'Bien reçu, merci.');
 select is(pg_temp.shown_9998(), 0, 'any later message, even a thank-you, hides the visit published without review');
+select is(
+  pg_temp.withdrawn_9998(),
+  'le ' || to_char(current_date + 5, 'DD/MM/YYYY') || ' de 14 h à 16 h 30 ; le '
+    || to_char(current_date + 9, 'DD/MM/YYYY') || ' à 10 h, à confirmer auprès du contact',
+  'the withdrawn visit is reported with its rebuilt slots only'
+);
+select is(pg_temp.alert_9998(), '1 open warning 1 count,oldest_published_at',
+  'the alert opens with a number and a date only');
 select is(
   (select count(*)::integer from public.preview_information_agent_reply_facts(array[pg_temp.id_9998('5000', 31)])),
   0,
@@ -277,6 +306,7 @@ select is(
 update public.information_agent_fact_candidates
 set reviewed_by = '99980000-0000-4000-8000-0000000000a1', reviewed_at = now() where id = pg_temp.id_9998('5000', 31);
 select is(pg_temp.shown_9998(), 1, 'a visit a person accepted is shown');
+select is(pg_temp.withdrawn_9998(), null, 'a visit a person accepted is not reported');
 update public.information_agent_fact_candidates
 set reviewed_by = null, reviewed_at = null, message_id = pg_temp.id_9998('4000', 132)
 where id = pg_temp.id_9998('5000', 31);
@@ -294,6 +324,7 @@ delete from public.information_agent_messages where id = pg_temp.id_9998('4000',
 -- L'annonce modifiée depuis la publication l'emporte.
 update public.auction_sales set visit_dates = '["Visite modifiée"]' where id = pg_temp.id_9998('1000', 31);
 select is(pg_temp.shown_9998(), 0, 'new visits in the listing hide the one published without review');
+select isnt(pg_temp.withdrawn_9998(), null, 'a visit withdrawn by the listing is reported');
 update public.auction_sales set visit_dates = '[]' where id = pg_temp.id_9998('1000', 31);
 select is(pg_temp.shown_9998(), 1, 'the same visits in the listing leave it');
 
@@ -346,6 +377,16 @@ select pg_temp.visit_case_9998('5 14:00', false, '5 14:00');
 select is(pg_temp.shown_9998(39), 0, 'the confirmation hides the first visit');
 select is(pg_temp.publish_9998(40) ->> 'status', 'published', 'the confirmed visit is published');
 select is(pg_temp.shown_9998(39), 1, 'the page shows the confirmed visit once');
+select is(pg_temp.withdrawn_9998(39), null, 'the same slots published again leave nothing to report');
+update public.information_agent_fact_candidates
+set proposed_value = pg_temp.visit_9998(pg_temp.slot_9998(5, '14:00'), pg_temp.slot_9998(9, '10:00'))
+where id = pg_temp.id_9998('5000', 39);
+select is(pg_temp.withdrawn_9998(39),
+  'le ' || to_char(current_date + 9, 'DD/MM/YYYY') || ' à 10 h, à confirmer auprès du contact',
+  'only the slots the page no longer shows are reported');
+select public.withdraw_sale_accepted_reply_fact('99980000-0000-4000-8000-0000000000a1', pg_temp.id_9998('5000', 39));
+select is(pg_temp.withdrawn_9998(39), null, 'a visit a person settled is no longer reported');
+select is(pg_temp.shown_9998(39), 1, 'settling it leaves the newer visit on the page');
 
 -- Passée, la visite quitte la fiche d'elle-même ; l'heure est celle du lieu de la vente.
 update public.information_agent_fact_candidates

@@ -99,6 +99,26 @@ export async function listDisplayedReplyFacts(): Promise<DisplayedReplyFact[]> {
   });
 }
 
+export type WithdrawnVisit = {
+  factId: string;
+  saleId: string;
+  /** Créneaux à venir que la fiche ne montre plus. */
+  slots: string;
+  publishedAt: string;
+};
+
+/** Visites publiées sans relecture, puis retirées de la fiche par un message plus récent ou par l'annonce. */
+export async function listWithdrawnVisits(): Promise<WithdrawnVisit[]> {
+  const { data, error } = await supabaseAdmin.rpc("list_information_agent_withdrawn_visits");
+  if (error) throw error;
+  return data.map((row) => ({
+    factId: row.fact_id,
+    saleId: row.sale_id,
+    slots: row.value,
+    publishedAt: row.published_at,
+  }));
+}
+
 export const withdrawDisplayedReplyFactSchema = z.object({ factId: z.string().guid() });
 
 /** « Retirer de la fiche » : définitif, sans opposition ; la base garde l'auteur et la date. */

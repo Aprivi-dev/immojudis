@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { OUTSIDER_EVIDENCE_CAP } from "@/lib/information-agent-inbound/attachments";
 import { renderCurrentRequest } from "@/lib/information-agent/evaluation/dataset";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -260,6 +261,11 @@ function fixture({
             bodyAssets.push(collision);
             operations.push("email_body_asset_collision");
             return { data: [], error: { code: "23505" } as never };
+          }
+          // Déclencheur information_agent_evidence_assets_outsider_cap (migration 20270105003430).
+          const cap = (row.metadata as Row | undefined)?.outsider_evidence_cap;
+          if (typeof cap === "number" && evidenceAssets.length >= cap) {
+            return { data: [], error: { code: "54000" } as never };
           }
           if (
             this.table === "information_agent_messages" &&
@@ -1298,6 +1304,51 @@ describe("information-agent offline inbound scenarios", () => {
       expect(fetchImpl).toHaveBeenCalledTimes(2);
       expect(state.evidenceAssets).toHaveLength(OUTSIDER_EVIDENCE_CAP);
       expect(JSON.stringify(state.messages[0]?.metadata)).toContain("3 pièce(s) au-delà");
+    });
+
+    it("autre domaine : un autre message a pris la place entre-temps, la base refuse la pièce", async () => {
+      const state = fixture();
+      receivedEmail({ from: "Confrère <tiers@ailleurs.test>" });
+      const fetchImpl = pieces(1);
+      const download = fetchImpl.getMockImplementation()!;
+      fetchImpl.mockImplementation((...args) => {
+        state.evidenceAssets.push(...existingEvidence(OUTSIDER_EVIDENCE_CAP));
+        return download(...args);
+      });
+      await webhook(fetchImpl);
+      expect(state.evidenceAssets).toHaveLength(OUTSIDER_EVIDENCE_CAP);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        rejected_attachments: [
+          { filename: "Corps du message", reason: expect.stringContaining("plafond de 12 pièces") },
+          { reason: expect.stringContaining("plafond de 12 pièces") },
+        ],
+        inbound_processing: { status: "review", reason: "sender_other_domain" },
+      });
+    });
+
+    it("autre domaine : la même pièce vient d'être gardée, le plafond ne la dit pas refusée", async () => {
+      const state = fixture();
+      receivedEmail({ from: "Confrère <tiers@ailleurs.test>" });
+      const fetchImpl = pieces(1);
+      const download = fetchImpl.getMockImplementation()!;
+      fetchImpl.mockImplementation(async (...args) => {
+        const response = await download(...args);
+        const bytes = new Uint8Array(await response.clone().arrayBuffer());
+        state.evidenceAssets.push(...existingEvidence(OUTSIDER_EVIDENCE_CAP - 1), {
+          ...existingEvidence(1)[0],
+          id: "asset-same",
+          message_id: state.messages[0]!.id,
+          provider_attachment_id: "piece-0",
+          original_filename: "piece-0.pdf",
+          mime_type: "application/pdf",
+          storage_path: "fixture/piece-0.pdf",
+          size_bytes: bytes.length,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        });
+        return response;
+      });
+      expect(await webhook(fetchImpl)).toMatchObject({ attachmentCount: 1 });
+      expect(state.evidenceAssets).toHaveLength(OUTSIDER_EVIDENCE_CAP);
     });
 
     it("autre domaine, dossier au plafond : réponse gardée sans être lue", async () => {

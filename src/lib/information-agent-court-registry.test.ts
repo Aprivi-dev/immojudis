@@ -11,7 +11,6 @@ import {
 } from "@/lib/information-agent/court-registry";
 import { issueAutopilotTrigger } from "@/lib/information-agent/schemas";
 import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
-import { startOfParisDay } from "@/lib/paris-time";
 import {
   courtRegistryDailyCap,
   COURT_REGISTRY_DAILY_CAP_DEFAULT,
@@ -56,7 +55,7 @@ const db = vi.hoisted(() => ({
   contacts: [] as Array<Record<string, unknown>>,
   identityOppositions: [] as Array<Record<string, unknown>>,
   courtMissionsForSale: [] as Array<Record<string, unknown>>,
-  courtMissionsToday: [] as Array<Record<string, unknown>>,
+  courtMissionsThisWeek: [] as Array<Record<string, unknown>>,
   courtMissionsUnverified: [] as Array<Record<string, unknown>>,
   cooldownMissions: [] as Array<Record<string, unknown>>,
   mission: null as Record<string, unknown> | null,
@@ -98,12 +97,22 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.filters.push(["neq", column, value]);
       return this;
     }
+    gt(column: string, value: unknown) {
+      this.filters.push(["gt", column, value]);
+      return this;
+    }
     gte(column: string, value: unknown) {
       this.filters.push(["gte", column, value]);
       return this;
     }
     lte(column: string, value: unknown) {
       this.filters.push(["lte", column, value]);
+      return this;
+    }
+    contains() {
+      return this;
+    }
+    containedBy() {
       return this;
     }
     ilike() {
@@ -180,7 +189,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
             ? db.courtMissionsUnverified
             : has("sale_id")
               ? db.courtMissionsForSale
-              : db.courtMissionsToday;
+              : db.courtMissionsThisWeek;
       } else if (this.table === "information_agent_missions") {
         data = db.cooldownMissions;
       }
@@ -247,7 +256,7 @@ beforeEach(() => {
   db.contacts = [];
   db.identityOppositions = [];
   db.courtMissionsForSale = [];
-  db.courtMissionsToday = [];
+  db.courtMissionsThisWeek = [];
   db.courtMissionsUnverified = [];
   db.cooldownMissions = [];
   db.mission = null;
@@ -451,22 +460,18 @@ describe("brouillon pour une vente au tribunal sans aucun avocat : le greffe de 
     expect(db.inserted).toBeNull();
   });
 
-  it("plafond par tribunal et par jour : 3 par défaut, réglable", async () => {
-    db.courtMissionsToday = [{ id: "a" }, { id: "b" }];
-    await expect(draft()).resolves.toBeDefined();
+  it("un message par tribunal sur 7 jours, et le réglage à 0 ferme les greffes", async () => {
+    db.courtMissionsThisWeek = [{ id: "a" }];
+    await expect(draft()).rejects.toThrow("depuis moins de 7 jours");
+    expect(db.inserted).toBeNull();
 
-    db.courtMissionsToday = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    await expect(draft()).rejects.toThrow("Plafond atteint : 3 demandes");
-
-    vi.stubEnv("INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP", "4");
-    await expect(draft()).resolves.toBeDefined();
-
+    db.courtMissionsThisWeek = [];
     vi.stubEnv("INFORMATION_AGENT_COURT_REGISTRY_DAILY_CAP", "0");
-    await expect(draft()).rejects.toThrow("Plafond atteint : 0 demande ");
+    await expect(draft()).rejects.toThrow("Les demandes aux greffes sont fermées");
   });
 });
 
-describe("plafond quotidien des greffes", () => {
+describe("limites des demandes aux greffes", () => {
   it("vaut 3 sans configuration, le réglage lisible sinon, jamais une valeur illisible", () => {
     expect(COURT_REGISTRY_DAILY_CAP_DEFAULT).toBe(3);
     expect(courtRegistryDailyCap({})).toBe(3);
@@ -477,19 +482,7 @@ describe("plafond quotidien des greffes", () => {
     }
   });
 
-  it("compte le jour calendaire de Paris, pas une fenêtre de 24 heures", () => {
-    expect(startOfParisDay(new Date("2026-10-14T12:00:00Z")).toISOString()).toBe(
-      "2026-10-13T22:00:00.000Z",
-    );
-    expect(startOfParisDay(new Date("2026-10-13T22:30:00Z")).toISOString()).toBe(
-      "2026-10-13T22:00:00.000Z",
-    );
-    expect(startOfParisDay(new Date("2026-12-14T12:00:00Z")).toISOString()).toBe(
-      "2026-12-13T23:00:00.000Z",
-    );
-  });
-
-  it("interroge le tribunal, la vente, le jour et les envois à vérifier, hors la mission elle-même", async () => {
+  it("interroge le tribunal, la vente, la semaine et les envois à vérifier, hors la mission elle-même", async () => {
     await assertCourtRegistryFallbackLimits({
       courtCode: "agen",
       saleId: SALE_ID,
@@ -507,23 +500,21 @@ describe("plafond quotidien des greffes", () => {
       expect(filters).toContainEqual(["neq", "id", MISSION_ID]);
       expect(filters).toContainEqual(["lte", "approved_at", "2026-10-14T11:00:00.000Z"]);
     }
-    const day = db.courtQueries.filter((filters) =>
-      filters.some(
-        ([, column]) => column === "approved_at" && filters.some(([op]) => op === "gte"),
-      ),
+    const week = db.courtQueries.filter((filters) =>
+      filters.some(([, column]) => column === "approved_at" && filters.some(([op]) => op === "gt")),
     );
-    expect(day).toHaveLength(2);
-    expect(day[0]).toContainEqual(["gte", "approved_at", "2026-10-13T22:00:00.000Z"]);
+    expect(week).toHaveLength(2);
+    expect(week[0]).toContainEqual(["gt", "approved_at", "2026-10-07T12:00:00.000Z"]);
     expect(
       db.courtQueries.filter((filters) => filters.some(([, column]) => column === "sale_id")),
     ).toHaveLength(2);
   });
 
-  it("un envoi à vérifier compte dans le plafond", async () => {
-    db.courtMissionsUnverified = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("un envoi à vérifier compte dans les 7 jours", async () => {
+    db.courtMissionsUnverified = [{ id: "a" }];
     await expect(
       assertCourtRegistryFallbackLimits({ courtCode: "agen", saleId: null }),
-    ).rejects.toThrow("Plafond atteint");
+    ).rejects.toThrow("depuis moins de 7 jours");
   });
 });
 
@@ -750,12 +741,12 @@ describe("aperçu et envoi d'une demande au greffe", () => {
     expect(result.fingerprint).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it("l'aperçu bloque quand le plafond du jour est atteint ou quand la vente a déjà été sollicitée", async () => {
-    db.courtMissionsToday = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("l'aperçu bloque quand le tribunal a reçu un message cette semaine ou quand la vente a déjà été sollicitée", async () => {
+    db.courtMissionsThisWeek = [{ id: "a" }];
     expect(
       (await previewAdminInformationAgentMission({ auth: admin, input: content })).blockers,
-    ).toEqual([expect.stringContaining("Plafond atteint")]);
-    db.courtMissionsToday = [];
+    ).toEqual([expect.stringContaining("depuis moins de 7 jours")]);
+    db.courtMissionsThisWeek = [];
     db.courtMissionsForSale = [{ id: "a", approved_at: "2026-10-01T10:00:00.000Z" }];
     expect(
       (await previewAdminInformationAgentMission({ auth: admin, input: content })).blockers,
@@ -773,6 +764,18 @@ describe("aperçu et envoi d'une demande au greffe", () => {
     expect(blockers).toEqual(
       expect.arrayContaining([expect.stringContaining("n’est plus celle du greffe")]),
     );
+  });
+
+  it("l'aperçu bloque quand une autre adresse du greffe s'est opposée depuis le brouillon", async () => {
+    db.court = { ...db.court!, emails: [COURT_EMAIL, "greffe.agen@justice.fr"] };
+    db.contacts.push({
+      normalized_email: "greffe.agen@justice.fr",
+      scope_sale_id: null,
+      opposition_status: "opposed",
+      bounce_status: "none",
+    });
+    const { blockers } = await previewAdminInformationAgentMission({ auth: admin, input: content });
+    expect(blockers).toEqual([expect.stringContaining("ce greffe s’est opposée")]);
   });
 
   it("une adresse de juridiction substituée par l'administrateur reste exclue", async () => {
@@ -855,8 +858,8 @@ describe("aperçu et envoi d'une demande au greffe", () => {
     expect(mocks.send.mock.calls[0]![0].message.text).toContain("au plus 3 messages par jour");
   });
 
-  it("n'envoie rien quand le plafond du jour est atteint", async () => {
-    db.courtMissionsToday = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("n'envoie rien quand le tribunal a reçu un message cette semaine", async () => {
+    db.courtMissionsThisWeek = [{ id: "a" }];
     mocks.rpc.mockResolvedValue({ data: null, error: null });
     const fingerprint = informationAgentPreviewFingerprint(
       { adminId: ADMIN_ID, ...content },
@@ -872,7 +875,7 @@ describe("aperçu et envoi d'une demande au greffe", () => {
           previewFingerprint: fingerprint,
         },
       }),
-    ).rejects.toThrow("Plafond atteint");
+    ).rejects.toThrow("depuis moins de 7 jours");
     expect(mocks.send).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

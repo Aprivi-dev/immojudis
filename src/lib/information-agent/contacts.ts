@@ -229,6 +229,8 @@ export async function assertInformationAgentContactAllowed({
   saleId,
   identityKeys = [],
   checkKeys = [],
+  firmDomain = null,
+  firmPersonKeyPattern = null,
   courtRegistryAddress = false,
 }: {
   email: string;
@@ -240,6 +242,10 @@ export async function assertInformationAgentContactAllowed({
    * domaines parents. Une opposition enregistrée pour la structure vaut pour toutes ses adresses.
    */
   checkKeys?: readonly string[];
+  /** Domaine qui identifie à lui seul le destinataire (`recipientOppositionKeys().firmDomain`). */
+  firmDomain?: string | null;
+  /** Clés de personne qui peuvent le désigner (`recipientOppositionKeys().firmPersonKeyPattern`). */
+  firmPersonKeyPattern?: string | null;
   /**
    * L'adresse est celle du greffe du référentiel des tribunaux, vérifiée par l'appelant
    * (`assertCourtRegistryFallbackAddress`) : seule l'exclusion `court` est levée, pour cette adresse.
@@ -258,11 +264,77 @@ export async function assertInformationAgentContactAllowed({
       409,
     );
   }
-  const opposed = await loadOpposedInformationAgentIdentityKeys([...identityKeys, ...checkKeys]);
-  if (opposed.some(isInformationAgentStructureKey)) {
+  const opposition = await informationAgentRecipientOpposition({
+    identityKeys,
+    checkKeys,
+    firmDomain,
+    firmPersonKeyPattern,
+  });
+  if (opposition === "structure") {
     throw new PublicApiError(INFORMATION_AGENT_STRUCTURE_OPPOSED_MESSAGE, 409);
   }
-  if (opposed.length) throw new PublicApiError(INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE, 409);
+  if (opposition === "identity") {
+    throw new PublicApiError(INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE, 409);
+  }
+}
+
+/**
+ * Opposition enregistrée sous une autre adresse : celle de la structure du destinataire, celle de sa personne, ou `null`.
+ * Une erreur de base est propagée.
+ */
+export async function informationAgentRecipientOpposition({
+  identityKeys,
+  checkKeys,
+  firmDomain,
+  firmPersonKeyPattern,
+}: {
+  identityKeys: readonly string[];
+  checkKeys: readonly string[];
+  firmDomain: string | null;
+  firmPersonKeyPattern: string | null;
+}): Promise<"structure" | "identity" | null> {
+  const opposed = await loadOpposedInformationAgentIdentityKeys([...identityKeys, ...checkKeys]);
+  if (
+    opposed.some(isInformationAgentStructureKey) ||
+    (firmDomain && (await hasOpposedAddressOnDomain(firmDomain)))
+  ) {
+    return "structure";
+  }
+  return opposed.length ||
+    (firmPersonKeyPattern && (await hasOpposedIdentityKeyLike(firmPersonKeyPattern)))
+    ? "identity"
+    : null;
+}
+
+/**
+ * Une adresse de ce domaine ou de l'un de ses sous-domaines est-elle opposée, sans que son opposition ait versé la clé du
+ * domaine (personne nommée en entier, collègue jamais sollicité) ? Une erreur de base est propagée.
+ */
+async function hasOpposedAddressOnDomain(domain: string): Promise<boolean> {
+  const suffix = escapeLikePattern(domain);
+  const reads = await Promise.all(
+    [`%@${suffix}`, `%.${suffix}`].map((pattern) =>
+      supabaseAdmin
+        .from("information_agent_contacts")
+        .select("id")
+        .eq("opposition_status", "opposed")
+        .like("normalized_email", pattern)
+        .limit(1),
+    ),
+  );
+  for (const { error } of reads) if (error) throw error;
+  return reads.some(({ data }) => Boolean(data?.length));
+}
+
+/** Une clé opposée suit-elle cette expression régulière ? Une erreur de base est propagée. */
+async function hasOpposedIdentityKeyLike(pattern: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from("information_agent_identity_oppositions")
+    .select("identity_key")
+    .filter("identity_key", "match", pattern)
+    .limit(1);
+  if (error) throw error;
+  return Boolean(data?.length);
 }
 
 export const INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE =

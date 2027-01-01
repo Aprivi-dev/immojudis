@@ -16738,6 +16738,10 @@ export type Database = {
         Args: { p_now?: string };
         Returns: Json;
       };
+      evaluate_information_agent_withdrawn_visits: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
       evaluate_withheld_sales_health: {
         Args: { p_now?: string };
         Returns: Json;
@@ -17207,6 +17211,21 @@ export type Database = {
         Args: { p_report_id: string };
         Returns: number;
       };
+      confirm_information_agent_send: {
+        Args: {
+          p_case_id: string;
+          p_event_at: string;
+          p_event_type: string;
+          p_provider_message_id: string;
+          p_recipient_email: string;
+          p_sent_at: string;
+        };
+        Returns: boolean;
+      };
+      settle_information_agent_unverified_send: {
+        Args: { p_case_id: string };
+        Returns: boolean;
+      };
       information_agent_autopilot_stats: {
         Args: { p_now?: string };
         Returns: Json;
@@ -17324,6 +17343,15 @@ export type Database = {
           review_key: string;
           reviewed_at: string;
           reviewed_by: string;
+        }[];
+      };
+      list_information_agent_withdrawn_visits: {
+        Args: never;
+        Returns: {
+          fact_id: string;
+          published_at: string;
+          sale_id: string;
+          value: string;
         }[];
       };
       list_sale_accepted_reply_facts: {

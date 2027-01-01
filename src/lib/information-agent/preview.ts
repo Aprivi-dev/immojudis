@@ -54,6 +54,7 @@ import {
   sentRecipientKind,
 } from "@/lib/information-agent/mission-identity";
 import { loadOwnedMission } from "@/lib/information-agent/mission-store";
+import { NO_RECIPIENT_OPPOSITION_KEYS } from "@/lib/information-agent/opposition-keys";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
 import { loadThankYouFooterVersion } from "@/lib/information-agent/thank-you-recipient";
 import {
@@ -145,7 +146,7 @@ export async function previewAdminInformationAgentMission({
   });
   for (const check of courtChecks) await collect(check);
   const missionTarget = missionRecipient(mission, input.recipientName, recipient);
-  const oppositionKeys = courtFallback ? { identityKeys: [], checkKeys: [] } : missionTarget.keys;
+  const oppositionKeys = courtFallback ? NO_RECIPIENT_OPPOSITION_KEYS : missionTarget.keys;
   await collect(() => assertInformationAgentMissionRecipient(mission));
   await collect(() =>
     assertInformationAgentNotarySendAllowed({ ...missionTarget, email: recipient }, env),
@@ -154,8 +155,7 @@ export async function previewAdminInformationAgentMission({
     assertInformationAgentContactAllowed({
       saleId: mission.sale_id,
       email: recipient,
-      identityKeys: oppositionKeys.identityKeys,
-      checkKeys: oppositionKeys.checkKeys,
+      ...oppositionKeys,
       courtRegistryAddress: Boolean(courtFallback),
     }),
   );
@@ -172,6 +172,7 @@ export async function previewAdminInformationAgentMission({
       email: recipient,
       missionId: mission.id,
       identityKeys: oppositionKeys.identityKeys,
+      firmDomain: oppositionKeys.firmDomain,
       courtRegistryFallback: Boolean(courtFallback),
     }),
   );

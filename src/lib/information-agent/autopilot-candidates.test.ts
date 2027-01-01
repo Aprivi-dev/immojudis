@@ -208,6 +208,26 @@ describe("sélection du pilote : identité du professionnel et clé de structure
     expect((await search()).skipped).toEqual({ identity_incomplete: 1 });
   });
 
+  it("avocat connu par un seul mot : retenu seulement si son domaine porte ce mot, clé du domaine contrôlée", async () => {
+    const firm = { lawyer_name: "SELARL Dupont", lawyer_contact: "marie@dupont-avocats.fr" };
+    mocks.sale.mockResolvedValue(sale(firm));
+    const KEYS = ["structure|domain|dupont-avocats.fr"];
+    const result = await search();
+    expect(result.skipped).toEqual({});
+    expect(result.candidates).toMatchObject([{ email: firm.lawyer_contact, identityKeys: [] }]);
+    expect(mocks.allowed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ identityKeys: KEYS, firmDomain: "dupont-avocats.fr" }),
+    );
+    const rhythm = expect.objectContaining({ identityKeys: KEYS, firmDomain: "dupont-avocats.fr" });
+    expect(mocks.history).toHaveBeenCalledWith(firm.lawyer_contact, rhythm, NOW);
+    expect(mocks.cooldown).toHaveBeenCalledWith(rhythm);
+
+    mocks.allowed.mockRejectedValue(new PublicApiError("opposée", 409));
+    expect((await search()).skipped).toEqual({ opposed: 1 });
+    mocks.sale.mockResolvedValue(sale({ ...firm, lawyer_contact: "marie@dupontel-avocats.fr" }));
+    expect((await search()).skipped).toEqual({ identity_incomplete: 1 });
+  });
+
   it("adresse générique d'un avocat nommé : retenue, avec les seules clés de la personne", async () => {
     mocks.sale.mockResolvedValue(
       sale({
@@ -1001,6 +1021,7 @@ describe("T1 (14/11/2026) : aucun brouillon caduc ne part en aperçu", () => {
     expect(mocks.cooldown).toHaveBeenCalledExactlyOnceWith({
       email: "contact@cabinet-durand.example.test",
       identityKeys: ["lawyer|bordeaux|dupont jean", "structure|domain|cabinet-durand.example.test"],
+      firmDomain: null,
       now: NOW,
     });
   });

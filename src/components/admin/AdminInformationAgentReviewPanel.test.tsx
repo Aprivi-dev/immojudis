@@ -1464,6 +1464,31 @@ describe("AdminInformationAgentReviewPanel", () => {
     await waitFor(() => expect(mocks.fetchReview).toHaveBeenCalledTimes(3));
   });
 
+  it("montre une visite retirée automatiquement de la fiche, et la classe", async () => {
+    mocks.fetchReview.mockResolvedValue({
+      facts: [],
+      cases: [],
+      assets: [],
+      extractions: [],
+      messages: [],
+      withdrawnVisits: [
+        {
+          factId: "fact-withdrawn",
+          saleId: "11111111-1111-4111-8111-111111111111",
+          slots: "le 06/10/2026 à 14 h, à confirmer auprès du contact",
+          publishedAt: "2026-09-14T10:00:00Z",
+        },
+      ],
+    });
+    mocks.withdrawDisplayed.mockReset().mockResolvedValue({ ok: true });
+    renderPanel();
+    expect(await screen.findByText(/Visite le 06\/10\/2026 à 14 h/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Vente 11111111" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Classer" }));
+    await waitFor(() => expect(mocks.withdrawDisplayed.mock.calls[0]?.[0]).toBe("fact-withdrawn"));
+    await waitFor(() => expect(mocks.fetchReview).toHaveBeenCalledTimes(2));
+  });
+
   it("flags first a reply that announces a postponed or cancelled sale", async () => {
     mocks.fetchReview.mockResolvedValue({
       facts: [],
