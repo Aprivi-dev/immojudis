@@ -588,7 +588,7 @@ def parse_licitor_page(page_text: str | None) -> LicitorPage:
 def _occupancy(lot: LicitorLot) -> tuple[str | None, list[str]]:
     """Statut d'occupation déclaré par le lot : ``unknown`` s'il est prudent, partiel ou contradictoire."""
     lines = lot.occupancy_lines()
-    return resolve_occupancy(read_occupancy_statements(*lines)).status, lines
+    return resolve_occupancy(read_occupancy_statements(*lines, about=lot.text)).status, lines
 
 
 def _prior_adjudication(text: str) -> dict[str, Any] | None:

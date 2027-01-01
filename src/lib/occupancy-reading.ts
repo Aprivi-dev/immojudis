@@ -93,7 +93,9 @@ const EQUIPMENT_RENTAL = rentalOf(EQUIPMENT);
 const DWELLING = String.raw`(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)`;
 /** Ce qu'une annexe accompagne. « Garage dans un immeuble », « au sous-sol de l'immeuble » ne font que situer. */
 const MAIN_PREMISES = String.raw`(?:${DWELLING}|local|locaux|terrains?|parcelles?|bureaux|boutiques?|magasins?|hangars?|entrepots?|(?<!\b(?:dans\s+(?:une?|le|la|l)|de\s+l)\s)(?:immeubles?|batiments?))`;
-const MAIN_PREMISES_NAMED = new RegExp(String.raw`\b${MAIN_PREMISES}\b`);
+const MAIN_PREMISES_NAMED = new RegExp(
+  String.raw`\b(?:${MAIN_PREMISES}|(?<!\b(?:immeuble|batiment|copropriete|bail)\s+a\s+)usage\s+d\s+habitation)\b`,
+);
 const SEPARATE_PREMISES = new RegExp(
   String.raw`\b(?:${MAIN_PREMISES}|${ANNEX}|lots?|etages?|rez[\s-]de[\s-]chaussee|dependances?)\b`,
 );
@@ -103,8 +105,11 @@ const DWELLING_NAMED = new RegExp(String.raw`\b${DWELLING}\b`);
 const IN_SENTENCE = String.raw`(?:[^.;]|\.(?=\d)|(?<=\bmm?)\.)`;
 /** Entre le bail et sa fin : ni négation, ni futur, ni loyer (« à terme échu »), ni autre bail. */
 const LEASE_TO_ITS_END = String.raw`(?:(?!\b(?:pas|non|ni|ne|n|jamais|sans|si|etre|ser(?:a|ont|ait|aient)|loyers?|terme|loue\w*|bail|baux|contrats?|precedent|en\s+cours)\b)${IN_SENTENCE}){0,100}?`;
-/** Un bail dont le terme est passé mais qui est reconduit, renouvelé, prolongé ou se poursuit court encore. */
-const NOT_CONTINUED = String.raw`(?!(?:(?!\b(?:pas|non|ni|n|jamais|sans)\b)${IN_SENTENCE}){0,80}?\b(?:tacite|reconduit|renouvele|proroge|prolonge|poursui))`;
+/**
+ * Un bail dont le terme est passé court encore s'il est reconduit, renouvelé, prolongé, se poursuit, ou si le preneur
+ * est toujours en place. La date seule ne prouve pas la fin.
+ */
+const NOT_CONTINUED = String.raw`(?!(?:(?!\b(?:pas|non|ni|n|jamais|sans)\b)${IN_SENTENCE}){0,80}?\b(?:tacite|reconduit|renouvele|proroge|prolonge|poursui|(?:toujours|encore|se\s+mainti\w+)\s+(?:en\s+place|dans\s+les\s+lieux)))`;
 /** La fin s'accorde avec le bail : « taxes échues » ou « loyers échus » n'en sont pas une. */
 const endedLease = (lease: string, plural: string) =>
   String.raw`\b${lease}\b${LEASE_TO_ITS_END}\b(?:(?:resilie|caduc|caduque|declare${plural}\s+nul)${plural}\b|pris\s+fin\b|(?:echu${plural}|arrive${plural}\s+a\s+(?:son|leur)\s+terme|(?:a|ont|ayant|est|sont|etant|desormais)\s+(?:expire|termine)${plural}|` +
@@ -112,11 +117,6 @@ const endedLease = (lease: string, plural: string) =>
   String.raw`expire(?!\s+(?:le|la|au|en|dans|a|fin|bientot|prochainement|\d)))\b${NOT_CONTINUED})`;
 const ENDED_LEASE = globalPattern(
   `${endedLease(String.raw`(?:bail|contrat\s+de\s+(?:location|bail))`, "")}|${endedLease(String.raw`(?:baux|contrats\s+de\s+(?:location|bail))`, "s")}`,
-);
-const MONTHS =
-  "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split(" ");
-const LEASE_UNTIL = globalPattern(
-  String.raw`\b${ANY_LEASE}\b${LEASE_TO_ITS_END}\b(?:jusqu\s+\w+|expirant\s+(?:le|en|au))\s+(?:\S+\s+){0,3}?(?:(?<month>${MONTHS.join("|")})\s+|\d{1,2}[/.](?<monthNumber>\d{1,2})[/.])?(?<year>(?:19|20)\d\d)\b${NOT_CONTINUED}`,
 );
 /** « ancien bail …, moyennant un loyer de … » : le loyer est celui de l'ancien bail. */
 const NO_LEASE_YET_OR_ANY_MORE = globalPattern(
@@ -135,30 +135,14 @@ type EndedLease = { before: string; clause: string; business: boolean; name: str
 /** Tient la place d'un bail fini. */
 const ENDED_MARK = "¤";
 
-function isPast({ groups }: RegExpMatchArray): boolean {
-  const { month, monthNumber, year } = groups ?? {};
-  const today = new Date();
-  const end = Number(year) * 12 + (month ? MONTHS.indexOf(month) : Number(monthNumber ?? 12) - 1);
-  return end < today.getFullYear() * 12 + today.getMonth();
-}
-
 /** La phrase où une marque remplace les baux finis, et le premier d'entre eux. */
 function withoutEndedLeases(sentence: string): { current: string; ended: EndedLease | null } {
-  const [first, ...others] = [
-    ...sentence.matchAll(ENDED_LEASE),
-    ...[...sentence.matchAll(LEASE_UNTIL)].filter(isPast),
-  ].sort((a, b) => a.index - b.index);
+  const [first] = sentence.matchAll(ENDED_LEASE);
   if (!first) return { current: sentence, ended: null };
   const before = sentence.slice(0, first.index);
   const { business, name } = LEASE_NAME.exec(first[0])?.groups ?? {};
-  let current = before;
-  let end = first.index;
-  for (const match of [first, ...others]) {
-    current += `${sentence.slice(end, match.index)} ${ENDED_MARK} `;
-    end = Math.max(end, match.index + match[0].length);
-  }
   return {
-    current: current + sentence.slice(end),
+    current: sentence.replace(ENDED_LEASE, ` ${ENDED_MARK} `),
     ended: {
       before,
       clause: before.slice(Math.max(...[...",;.("].map((mark) => before.lastIndexOf(mark))) + 1),

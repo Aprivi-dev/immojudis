@@ -3,6 +3,8 @@
 from src.pdf_document_types import classify_document_type
 from src.sources.licitor import parse_licitor_detail_html
 from src.sources.licitor_extraction import (
+    LicitorLot,
+    _occupancy,
     dedupe_licitor_images,
     extract_licitor_fields,
     parse_licitor_page,
@@ -229,6 +231,15 @@ def test_multi_lot_page_text_is_read_lot_by_lot() -> None:
     items = {item["key"]: item["value"] for item in extracted["source_blocks"]["caracteristiques_bien"]["items"]}
     assert items["lot_2"] == "Un terrain — mise à prix 15 000 €"
     assert extracted["source_blocks"]["lots_detail"].count("\n") == 1
+
+
+def test_a_let_annex_does_not_make_the_described_property_rented() -> None:
+    def status(title: str, *paragraphs: str) -> str | None:
+        return _occupancy(LicitorLot(number=1, title=title, paragraphs=list(paragraphs)))[0]
+
+    assert status("Une maison d'habitation", "avec garage", "Le garage est loué 60 € par mois") is None
+    assert status("Un appartement", "La cave est libre") is None
+    assert status("Un garage", "Le garage est loué 60 € par mois") == "rented"
 
 
 def test_refresh_replays_stored_page_text_and_fixes_old_readings() -> None:
