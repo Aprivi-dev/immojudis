@@ -44,6 +44,7 @@ from src.sources.licitor_extraction import (
 from src.sources.licitor_lots import apply_licitor_lot
 from src.sources.licitor_lots import postal_code_from_arrondissement as _postal_code_from_arrondissement
 from src.sources.licitor_lots import text_facts as licitor_text_facts
+from src.sources.professional_contact import fold
 from src.sources.protected_emails import decoding_enabled, keeps_professional_email, registry_role
 from src.sources.source_features import normalize_document_text as _normalize_document_text
 from src.timestamps import NEW_HEARING, SALE_DATE_ROLE
@@ -354,6 +355,21 @@ def _block_quality(block: list[str]) -> str | None:
     return next(filter(None, map(title_quality, titles)), None)
 
 
+def _has_rival(blocks: list[list[str]], published: int) -> bool:
+    """Un autre bloc, sous un autre nom, peut-il être le même interlocuteur ? Alors rien ne dit à qui écrire.
+
+    Un bloc sans profession peut être n'importe lequel ; l'avocat d'un client inconnu reste un avocat.
+    """
+
+    def profession(block: list[str]) -> str | None:
+        quality = _block_quality(block)
+        lawyer = any(professional_role(line) == "avocat" for line in block if _names_a_profession(line))
+        return "avocat" if quality == "unestablished" and lawyer else quality
+
+    name, expected = fold(blocks[published][0]), profession(blocks[published]) or "avocat"
+    return any(block and fold(block[0]) != name and profession(block) in (None, expected) for block in blocks)
+
+
 def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[list[dict[str, str]]]:
     """Adresses masquées des blocs avocats, décodées pour un usage INTERNE seulement, bloc par bloc.
 
@@ -363,7 +379,8 @@ def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[li
     clé que ``normalize_sale`` extrait de la vente avant ``raw_payload`` et qui n'est écrite que
     dans le registre des contacts de l'agent d'information (service_role).
     Tous les blocs sont décodés (pour retirer leurs éléments masqués) ; une liste par bloc, dans
-    l'ordre de ``trusts``, dont seul sert celui de l'avocat publié (``_published_block_index``).
+    l'ordre de ``trusts``, dont seul sert celui de l'avocat publié (``_published_block_index``), et seulement
+    si aucun autre bloc ne peut être le sien (``_has_rival``).
     """
     decode = decode_protected_emails_enabled()
     per_trust: list[list[dict[str, str]]] = []
@@ -400,7 +417,12 @@ def _published_block_index(trusts: list[Any], lawyer_name: str | None) -> int | 
 
 
 def _contact_outcome(
-    trusts: list[Any], masked: list[bool], decoded: bool, published: int | None, contacts: list[dict[str, str]]
+    trusts: list[Any],
+    masked: list[bool],
+    decoded: bool,
+    published: int | None,
+    rival: bool,
+    contacts: list[dict[str, str]],
 ) -> str:
     """Ce que devient l'adresse d'une fiche : une seule issue par fiche, pour les compteurs du journal."""
     if not trusts:
@@ -411,6 +433,8 @@ def _contact_outcome(
         return "name_not_found"
     if not masked[published]:
         return "without_address"
+    if rival:
+        return "several_names"
     if not decoded:
         return "not_decoded"
     return "kept" if contacts else "refused"
@@ -420,13 +444,13 @@ def _log_contact_counts(counts: Counter[str]) -> None:
     """Une ligne par passage, des nombres seulement : ni nom, ni adresse, ni URL."""
     LOGGER.info(
         "Licitor contacts : %d fiche(s) lue(s), %d sans bloc professionnel, %d bloc sans adresse, %d adresse refusée "
-        "par le filtre, %d nom introuvable dans les blocs, %d adresse gardée, %d non décodée (décodage coupé ou en "
-        "échec) ; dont %d avec un site de cabinet sans adresse email",
+        "par le filtre, %d nom introuvable dans les blocs, %d plusieurs professionnels possibles, %d adresse gardée, "
+        "%d non décodée (décodage coupé ou en échec) ; dont %d avec un site de cabinet sans adresse email",
         *(
             counts[key]
             for key in (
-                "read", "without_block", "without_address", "refused", "name_not_found", "kept", "not_decoded",
-                "website_only",
+                "read", "without_block", "without_address", "refused", "name_not_found", "several_names", "kept",
+                "not_decoded", "website_only",
             )
         ),
     )
@@ -475,7 +499,8 @@ def parse_licitor_detail_html(
         headline_department=_extract_headline_department(soup),
     )
     address = _extract_address(soup, lines, city, postal_code)
-    lawyer_name, lawyer_contact = _extract_lawyer(lines, [_block_lines(trust) for trust in trusts])
+    blocks = [_block_lines(trust) for trust in trusts]
+    lawyer_name, lawyer_contact = _extract_lawyer(lines, blocks)
     latitude, longitude = _extract_coordinates(soup)
     description = _extract_description(soup, title)
     images = _extract_images(soup, source_url)
@@ -578,12 +603,13 @@ def parse_licitor_detail_html(
     )
     # Après la lecture structurée, qui fixe le nom publié. ``contacts_per_trust`` est vide si le décodage a échoué.
     published = _published_block_index(trusts, sale["lawyer_name"])
-    internal_contacts = contacts_per_trust[published] if published is not None and contacts_per_trust else []
+    rival = published is not None and _has_rival(blocks, published)
+    internal_contacts = contacts_per_trust[published] if published is not None and contacts_per_trust and not rival else []
     if contact_counts is not None:
         decoded = bool(contacts_per_trust) and decode_protected_emails_enabled()
         website = published is not None and any(map(_WEBSITE_RE.match, _text_lines(trusts[published])))
         contact_counts["read"] += 1
-        contact_counts[_contact_outcome(trusts, masked, decoded, published, internal_contacts)] += 1
+        contact_counts[_contact_outcome(trusts, masked, decoded, published, rival, internal_contacts)] += 1
         contact_counts["website_only"] += bool(website and not masked[published])
     if internal_contacts:
         # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne.
@@ -993,15 +1019,14 @@ def _extract_lawyer(lines: list[str], blocks: list[list[str]]) -> tuple[str | No
     """Nom et coordonnées de l'avocat, quand la lecture structurée n'en trouve pas.
 
     Les blocs des professionnels font foi : le texte de la page (``lines``) ne sert que si elle n'en a aucun, une phrase
-    de l'annonce pouvant citer « l'avocat poursuivant ». Un avocat déclaré passe avant un nom sans profession.
+    de l'annonce pouvant citer « l'avocat poursuivant ». Un avocat déclaré et un nom sans profession se valent : le premier de la page.
     """
-    for accepted in ("avocat", None):
-        for block in blocks:
-            if _block_quality(block) != accepted:
-                continue
-            for index, line in enumerate(block):
-                if _LAWYER_TITLE_RE.match(line) or (professional_role(line) == "avocat" and _names_a_profession(line)):
-                    return line, _contact_after(block, index)
+    for block in blocks:
+        if _block_quality(block) not in ("avocat", None):
+            continue
+        for index, line in enumerate(block):
+            if _LAWYER_TITLE_RE.match(line) or (professional_role(line) == "avocat" and _names_a_profession(line)):
+                return line, _contact_after(block, index)
     for block in blocks or [lines]:
         for index, line in enumerate(block):
             if _CONTACTS_LINK_RE.match(line) or _WEBSITE_RE.match(line):

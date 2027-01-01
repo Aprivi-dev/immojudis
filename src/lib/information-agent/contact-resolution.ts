@@ -27,6 +27,7 @@ import {
 import { normalizedEmailsInText, replaceEmailsInText } from "@/lib/information-agent/email-in-text";
 import { isInformationAgentExcludedAddress } from "@/lib/information-agent/excluded-addresses";
 import {
+  informationAgentFieldNamesOtherParty,
   informationAgentImpliedOrganizerType,
   informationAgentListingBlockRole,
   informationAgentMentionedProfession,
@@ -460,7 +461,11 @@ export function resolveInformationAgentListingContacts(
         const domain = ownMailDomainOf(email);
         if (domain) group(`sale_field|${domain}`, email);
       } else if (!designated) {
-        if (isNonInterlocutorMention(observation.field, String(observation.value), email)) {
+        if (
+          isNonInterlocutorMention(observation.field, String(observation.value), email) ||
+          (isLawyerField(observation) &&
+            informationAgentFieldNamesOtherParty(String(observation.value)))
+        ) {
           refuse("not_sale_interlocutor", email);
           continue;
         }
@@ -568,7 +573,11 @@ function saleLawyerTitles(sale: InformationAgentContactSale) {
     if (quality === "party_counsel") partyCounsel.add(email);
     if (quality === "unestablished") unestablished.add(email);
   };
-  for (const email of normalizedEmailsInText(sale.lawyer_contact)) read(email, sale.lawyer_name);
+  const otherParty = informationAgentFieldNamesOtherParty(sale.lawyer_contact ?? "");
+  for (const email of normalizedEmailsInText(sale.lawyer_contact)) {
+    read(email, sale.lawyer_name);
+    if (otherParty) partyCounsel.add(email);
+  }
   const saleName = new Set(normalizeInformationAgentIdentityName(sale.lawyer_name).split(" "));
   for (const { email, name } of (sale.listing_contact_blocks ?? []).flatMap(
     ({ lawyer }) => lawyer,
@@ -794,9 +803,11 @@ function addRegistryContact(
     INFORMATION_AGENT_STRUCTURE_KIND_BY_ROLE[role] ??
     (bySource?.role === role ? bySource.structureKind : null);
   const name = cleanContactValue(contact.displayName);
-  // L'annonce ne nomme pas le titulaire d'une adresse retrouvée ailleurs.
+  // L'annonce ne nomme pas le titulaire d'une adresse retrouvée ailleurs. Le rôle d'une personne qui suit la vente vient de
+  // la source, pas de l'annonce : il ne prouve pas sa profession.
   const named =
-    !contact.searchedKind && informationAgentNamesProfessional(name, role, contact.role);
+    !contact.searchedKind &&
+    informationAgentNamesProfessional(name, role, contact.namedPerson ? null : contact.role);
   const current = byEmail.get(email);
   if (!current) {
     byEmail.set(email, {

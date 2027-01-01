@@ -263,6 +263,20 @@ describe("personne qui suit la vente, relevée quand l'annonce ne donne rien d'a
     });
   });
 
+  it.each([
+    ["Camille Exemple", false],
+    ["Camille Exemple, particulier", false],
+    ["Camille Exemple (fille du défunt)", false],
+    ["Camille Exemple, notaire", true],
+  ])(
+    "« %s » sur une messagerie grand public : profession dite par l'annonce, %s",
+    (name, named) => {
+      const email = "camille.exemple@gmail.com";
+      const [candidate] = resolve([person({ email, displayName: name })]);
+      expect(candidate?.namedInContactField ?? false).toBe(named);
+    },
+  );
+
   it("responsable chez l'opérateur de l'AGRASC : organisateur de la vente, identité complète", () => {
     const overrides = {
       source_name: "agrasc",

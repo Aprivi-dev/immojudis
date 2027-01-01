@@ -162,6 +162,7 @@ export const INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS: readonly string[] = [
   "avocat.fr",
   "avocatline.fr",
   "avocat-conseil.fr",
+  "huissier-justice.fr",
   "justice.fr",
 ];
 

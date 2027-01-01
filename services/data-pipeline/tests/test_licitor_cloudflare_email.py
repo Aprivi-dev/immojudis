@@ -21,6 +21,8 @@ from src.sources.licitor_extraction import refresh_licitor_raw_sale, title_quali
 from src.storage.column_sets import UPSERT_COLUMNS
 from tests.test_licitor_extraction import DETAIL_HTML, MULTI_LOT_TEXT, URL
 
+# Le second bloc dit une autre profession : un seul avocat possible sur la page.
+ONE_LAWYER_HTML = DETAIL_HTML.replace("SCP Fictive et Associés, Avocats", "SCP Fictive et Associés, Commissaires de Justice")
 PLACEHOLDER_BLOCK = (
     '<p><a href="/cdn-cgi/l/email-protection#00"><span class="__cf_email__" data-cfemail="00">'
     "[email&#160;protected]</span></a></p>"
@@ -46,7 +48,7 @@ def cloudflare_encode(email: str, key: int = 0x2A) -> str:
 
 def _html(block: str) -> str:
     assert PLACEHOLDER_BLOCK in DETAIL_HTML
-    return DETAIL_HTML.replace(PLACEHOLDER_BLOCK, block)
+    return ONE_LAWYER_HTML.replace(PLACEHOLDER_BLOCK, block)
 
 
 def _data_cfemail_block(email: str) -> str:
@@ -476,10 +478,33 @@ def test_the_address_of_another_block_is_never_borrowed(name: str) -> None:
     assert _read(_page(_trust(name, POSTAL), other)) == (name, [])
 
 
-def test_the_address_follows_the_published_lawyer_when_a_firm_without_profession_comes_first() -> None:
-    first = _trust("SELARL Fictive", POSTAL, email=CONFRERE_EMAIL)
-    second = _trust("Maître Jeanne Exemple, Avocat", POSTAL, email=LAWYER_EMAIL)
-    assert _read(_page(first, second)) == ("Maître Jeanne Exemple, Avocat", [LAWYER_EMAIL])
+@pytest.mark.parametrize("swapped", [False, True])
+def test_a_lawyer_and_a_name_without_profession_are_equal_candidates(swapped: bool) -> None:
+    plain = ("Maître Paul Fictif", _trust("Maître Paul Fictif", POSTAL, email=CONFRERE_EMAIL))
+    declared = "Maître Jeanne Exemple, Avocat au barreau de Ville-Fictive"
+    other = (declared, _trust(declared, "Intervenant pour Madame Fictive", POSTAL, email=LAWYER_EMAIL))
+    first, second = (other, plain) if swapped else (plain, other)
+    assert _read(_page(first[1], second[1])) == (first[0], [])
+
+
+@pytest.mark.parametrize(
+    ("published", "other", "kept"),
+    [
+        (LAWYER_NAME, "SELARL Fictive", False),
+        (LAWYER_NAME, "Maître Paul Fictif, avocat de la SCI Modèle", False),
+        (LAWYER_NAME, "Maître Paul Fictif, Notaire", True),
+        (LAWYER_NAME, "SCP Fictive, Commissaires de Justice associés", True),
+        (LAWYER_NAME, "SELARL Fictive, Mandataire judiciaire", True),
+        (LAWYER_NAME, "Maître Paul Fictif, avocat du débiteur", True),
+        (LAWYER_NAME, LAWYER_NAME, True),
+        ("Maître Anne Modèle, Notaire", "Maître Paul Fictif, Notaire", False),
+        ("Maître Anne Modèle, Notaire", "Étude Fictive", False),
+        ("Maître Anne Modèle, Notaire", "SCP Fictive, Commissaires de Justice associés", True),
+    ],
+)
+def test_an_address_is_kept_only_without_another_possible_name(published: str, other: str, kept: bool) -> None:
+    html = _page(_trust(published, POSTAL, email=LAWYER_EMAIL), _trust(other, POSTAL, email=CONFRERE_EMAIL))
+    assert _read(html) == (published, [LAWYER_EMAIL] if kept else [])
 
 
 def test_a_block_that_only_mentions_the_published_lawyer_does_not_lend_its_address() -> None:
@@ -515,6 +540,7 @@ def test_the_footer_link_is_never_a_lawyer(trusts: tuple[str, ...]) -> None:
         ((_trust(LAWYER_NAME, POSTAL),), {"without_address"}),
         ((_trust(LAWYER_NAME, POSTAL, "www.exemple-avocats.test"),), {"without_address", "website_only"}),
         ((_trust(LAWYER_NAME, POSTAL), _trust("SELARL Fictive", email=CONFRERE_EMAIL)), {"without_address"}),
+        ((_trust(LAWYER_NAME, email=LAWYER_EMAIL), _trust("SELARL Fictive", POSTAL)), {"several_names"}),
         ((_trust(LAWYER_NAME, email="greffe@tj-exemple.justice.fr"),), {"refused"}),
         ((_trust("Régie Exemple", POSTAL, email=LAWYER_EMAIL),), {"name_not_found"}),
         ((_trust(LAWYER_NAME, "www.exemple-avocats.test", email=LAWYER_EMAIL),), {"kept"}),

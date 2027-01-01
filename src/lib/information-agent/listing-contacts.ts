@@ -430,7 +430,8 @@ const INVOLVED_PERSON =
 /** Copropriétaires d'un même bien : dans une licitation, leur avocat peut être celui qui poursuit la vente. */
 const CO_OWNER = "heriti(?:er|ere)s?|epou(?:x|ses?)|indivisaires?";
 /** Parties dont seul le conseil compte : seuls, ces mots s'adressent aussi aux acheteurs ou décrivent la procédure. */
-const OPPOSING_PARTY = "defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?";
+const OPPOSING_PARTY =
+  "defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?|vendeurs? particuliers?";
 const COUNSEL = "(?:avocate?|conseil|notaire|huissier|commissaire de justice)s?";
 
 /** Conseil d'une partie : « avocat du débiteur », « locataire représenté par… », « propriétaire ou son avocat ». */
@@ -594,6 +595,24 @@ export function informationAgentTitleQuality(title: string): InformationAgentTit
   const professions = qualitiesIn<Profession>(text, NAMED_PROFESSION);
   if (professions.includes("lawyer")) return "lawyer";
   return professions.at(-1) ?? (COURT_TRUSTEE.test(text) ? "unestablished" : null);
+}
+
+const OTHER_PARTY_TITLE = new RegExp(
+  `^(?:(?:le|la|les|l) )?(?:${INVOLVED_PERSON}|${OPPOSING_PARTY}|saisie?s?(?! immobiliere))\\b`,
+);
+
+/**
+ * Une ligne du champ de contact de l'avocat désigne-t-elle une autre partie ou son conseil ? Rien n'y dit où finit un
+ * interlocuteur : la réponse vaut pour tout le champ.
+ */
+export function informationAgentFieldNamesOtherParty(value: string): boolean {
+  return value
+    .split(/[|;·\n\r]/)
+    .some(
+      (line) =>
+        informationAgentTitleQuality(line) === "party_counsel" ||
+        OTHER_PARTY_TITLE.test(plain(line).trim()),
+    );
 }
 
 const ONE_PERSON_TITLE = /\b(?:me|maitre|m|mr|mme|mlle|monsieur|madame)\b/g;

@@ -1363,6 +1363,28 @@ describe("rôles fiables : champ fermé de la source, ou profession nommée à c
     }
   });
 
+  it.each([
+    ["Conseil du débiteur | x@example.test", false],
+    ["Me Paul Fictif | Avocat du saisi | 01 00 00 00 01 | x@example.test", false],
+    ["Vendeur particulier | x@example.test", false],
+    ["Avocat du vendeur particulier · x@example.test", false],
+    ["Locataire : 01 00 00 00 01\nx@example.test", false],
+    ["Occupant | x@example.test", false],
+    ["x@example.test | Conseil des créanciers inscrits", false],
+    ["Avocat du créancier poursuivant | x@example.test", true],
+    ["Avocat du vendeur | x@example.test", true],
+    ["1, rue du Palais - 75001 Paris | x@example.test", true],
+  ])("champ de contact de l'avocat « %s » : retenu %s", (contact, kept) => {
+    const lawyer_name = "Maître Jean Exemple";
+    const features = { lawyer: { name: lawyer_name, email: "x@example.test" } };
+    for (const { candidates } of [
+      resolve("petites_affiches", { lawyer_name, lawyer_contact: contact }, { features }),
+      resolve("petites_affiches", { lawyer_name, source_blocks: { contact_avocat: contact } }),
+    ]) {
+      expect(candidates.map(({ email }) => email)).toEqual(kept ? ["x@example.test"] : []);
+    }
+  });
+
   it("l'intitulé de l'avocat de la vente ne vaut pas pour un autre avocat publié", () => {
     const { candidates } = resolve(
       "petites_affiches",

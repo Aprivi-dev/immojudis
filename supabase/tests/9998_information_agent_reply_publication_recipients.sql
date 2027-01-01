@@ -4,7 +4,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(44);
+select plan(49);
 
 insert into auth.users (id) values ('99980000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -243,6 +243,39 @@ select ok(
   and not has_function_privilege('authenticated', 'public.preview_information_agent_reply_facts(uuid[])', 'execute'),
   'the accesses are unchanged'
 );
+
+-- Un message plus récent du dossier qui parle de visite la retire de la fiche.
+create function pg_temp.later_9998(key integer, subject text, body text) returns void language sql as $$
+  insert into public.information_agent_messages (
+    id, mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, body_text, received_at,
+    provider_message_id, metadata
+  ) values (
+    pg_temp.id_9998('4000', key), pg_temp.id_9998('2000', 31), pg_temp.id_9998('3000', 31),
+    '99980000-0000-4000-8000-0000000000a1', 'inbound', 'reply', 'received', subject, body, now() - interval '1 day',
+    'in-9998-' || key, '{}'
+  )
+$$;
+create function pg_temp.shown_9998() returns integer language sql as $$
+  select count(*)::integer from public.list_sale_accepted_reply_facts() where sale_id = pg_temp.id_9998('1000', 31)
+$$;
+select pg_temp.later_9998(131, 'Re: Demande', 'Le diagnostic suivra.');
+select is(pg_temp.shown_9998(), 1, 'a later message about something else leaves the visit');
+select pg_temp.later_9998(132, 'Re: Demande', 'Les Visites prévues sont annulées.');
+select is(pg_temp.shown_9998(), 0, 'a later message about a visit hides the one published without review');
+update public.information_agent_messages set subject = 'Visite annulée', body_text = 'Bonjour.'
+where id = pg_temp.id_9998('4000', 132);
+select is(pg_temp.shown_9998(), 0, 'the subject counts too');
+update public.information_agent_fact_candidates
+set reviewed_by = '99980000-0000-4000-8000-0000000000a1', reviewed_at = now() where id = pg_temp.id_9998('5000', 31);
+select is(pg_temp.shown_9998(), 1, 'a visit a person accepted is shown');
+update public.information_agent_fact_candidates
+set reviewed_by = null, reviewed_at = null, message_id = pg_temp.id_9998('4000', 132)
+where id = pg_temp.id_9998('5000', 31);
+select is(pg_temp.shown_9998(), 1, 'the visit published from the latest message is shown');
+update public.information_agent_fact_candidates set message_id = pg_temp.id_9998('4000', 31)
+where id = pg_temp.id_9998('5000', 31);
+delete from public.information_agent_messages
+where id in (pg_temp.id_9998('4000', 131), pg_temp.id_9998('4000', 132));
 
 -- Autre heure le même jour : une personne tranche. Mêmes créneaux : rien à ajouter.
 insert into public.information_agent_fact_candidates (
