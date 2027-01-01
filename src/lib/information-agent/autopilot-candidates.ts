@@ -30,10 +30,10 @@ import {
 } from "@/lib/information-agent/autopilot-facts";
 import {
   autopilotArt14Refusal,
+  autopilotEstablishedRecipientType,
   autopilotIdentityComplete,
   autopilotQueueRefusal,
   autopilotRecipientBudgetRefusal,
-  autopilotRecipientType,
   autopilotRecipientTypeRefusal,
   evaluateAutopilotCandidate,
   isAutopilotServiceContact,
@@ -60,6 +60,7 @@ import { informationAgentNotarySendClosed } from "@/lib/information-agent/config
 import { informationAgentCapStructure } from "@/lib/information-agent/contact-structure";
 import {
   informationAgentQuestionAudience,
+  informationAgentRoleAudience,
   informationAgentSaleAudience,
   isInformationAgentQuestionAllowed,
   type InformationAgentQuestionAudience,
@@ -165,7 +166,11 @@ function listingSelection(
     selected,
     questionAudience,
     saleAudience: informationAgentSaleAudience({ organizerType, sourceName }),
-    recipientType: autopilotRecipientType({ recipientKind, questionAudience }),
+    recipientType: autopilotEstablishedRecipientType({
+      recipientKind,
+      questionAudience,
+      roleAudience: informationAgentRoleAudience({ role, structureKind }),
+    }),
   };
 }
 

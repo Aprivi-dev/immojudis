@@ -44,7 +44,7 @@ import {
 } from "@/lib/information-agent/message-guards";
 import { assertInformationAgentQuestionsAllowed } from "@/lib/information-agent/recipient-questions";
 import {
-  informationAgentAudienceInvitesDocuments,
+  informationAgentMessageInvitesDocuments,
   informationAgentMessageLayout,
 } from "@/lib/information-agent/recipient-templates";
 import {
@@ -229,18 +229,21 @@ export async function previewAdminInformationAgentMission({
     env.INFORMATION_AGENT_INBOUND_DOMAIN?.trim().toLowerCase() ||
     "[domaine de réception à configurer]";
   const replyTo = `enquete+jeton-attribue-a-l-envoi@${inboundDomain}`;
+  const messageTarget = {
+    audience: missionTarget.questionAudience,
+    courtRegistry: Boolean(courtFallback),
+  };
   const rendered = await renderInformationRequestEmail({
     subject: input.subject,
     bodyText: input.bodyText,
     replyTo,
     caseReference: mission.case_id ? informationAgentCaseReference(mission.case_id) : "IJ-APERCU",
     appUrl,
-    // Le lien de dépôt de pièces n'est proposé qu'à l'avocat.
-    contributionUrl: informationAgentAudienceInvitesDocuments(missionTarget.questionAudience)
+    contributionUrl: informationAgentMessageInvitesDocuments(messageTarget)
       ? new URL("/contribuer/lien-prive-attribue-a-l-envoi", appUrl).toString()
       : undefined,
     legalFooter,
-    questionFirst: informationAgentMessageLayout(missionTarget.questionAudience, mission),
+    questionFirst: informationAgentMessageLayout(messageTarget, mission),
   });
   await collect(() =>
     assertNoInformationAgentCommercialMention(`${rendered.html}\n${rendered.text}`, {

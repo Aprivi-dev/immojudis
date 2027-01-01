@@ -193,6 +193,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       {
         recipientKind: "source_contact",
         questionAudience: "notary",
+        roleAudience: "notary",
         identityKeys: ["notary|bordeaux|martin jean"],
       },
       "recipient_type_closed_notary",
@@ -241,14 +242,19 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
       identityKeys: [],
       recipientKind: "source_contact",
       questionAudience: "state_service",
+      roleAudience: "state_service",
       serviceContact: true,
-    };
+    } as const;
     await expect(assertAutopilotSendAllowed(service)).rejects.toMatchObject({
       refusal: "recipient_type_closed_state_service",
     });
     const opened = await mocks.settings();
     mocks.settings.mockResolvedValue({ ...opened, recipientTypes: ["lawyer", "state_service"] });
     await expect(assertAutopilotSendAllowed(service)).resolves.toBeUndefined();
+    // La vente seule le désigne comme un service : le rôle du contact n'est pas établi.
+    await expect(
+      assertAutopilotSendAllowed({ ...service, roleAudience: null }),
+    ).rejects.toMatchObject({ refusal: "recipient_type_unknown" });
     await expect(
       assertAutopilotSendAllowed({ ...service, serviceContact: false }),
     ).rejects.toMatchObject({ refusal: "identity_incomplete" });

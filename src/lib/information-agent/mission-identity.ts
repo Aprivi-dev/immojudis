@@ -15,6 +15,10 @@ import {
   recipientOppositionKeys,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
+import {
+  informationAgentRoleAudience,
+  type InformationAgentQuestionAudience,
+} from "@/lib/information-agent/recipient-questions";
 import { tribunalBarAssociation } from "@/lib/lawyer-bar";
 import type { AuctionSale } from "@/lib/types";
 
@@ -76,6 +80,8 @@ export type InformationAgentMissionRecipient = {
    * destinataire. Lu par la fermeture des envois sur une vente notariale ; `undefined` pour un brouillon antérieur.
    */
   saleAudience: Json | undefined;
+  /** Type que le rôle établi du destinataire désigne (`informationAgentRoleAudience`) ; lu par le pilote. */
+  roleAudience: InformationAgentQuestionAudience | null;
   /** L'annonce désigne cette adresse comme celle d'une structure (`isAutopilotServiceContact`) ; lu par le pilote. */
   serviceContact: boolean;
 };
@@ -154,6 +160,7 @@ export function missionRecipient(
       : null,
     questionAudience: metadata.question_audience,
     saleAudience: metadata.sale_audience,
+    roleAudience: informationAgentRoleAudience({ role, structureKind: storedStructure }),
     serviceContact: isListedServiceContact(discovery.candidates, email),
   };
 }

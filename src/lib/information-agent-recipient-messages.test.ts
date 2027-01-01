@@ -20,7 +20,7 @@ import {
   INFORMATION_AGENT_QUESTIONS,
   type InformationAgentQuestionKey,
 } from "@/lib/information-agent-questions";
-import { informationAgentTemplateFingerprint } from "@/lib/information-agent/autopilot-readiness";
+import { informationAgentTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 import {
   QUESTION_FIRST_EMAIL_TEMPLATE,
   QUESTION_FIRST_METADATA,
@@ -49,14 +49,15 @@ import {
   INFORMATION_AGENT_QUESTION_KEYS_BY_AUDIENCE,
   informationAgentQuestionAudience,
   informationAgentQuestionTextFor,
+  informationAgentQuestionTopics,
   informationAgentSaleAudience,
   isInformationAgentQuestionAllowed,
   isInformationAgentQuestionAudience,
   type InformationAgentQuestionAudience,
 } from "@/lib/information-agent/recipient-questions";
 import {
-  informationAgentAudienceInvitesDocuments,
   informationAgentAudienceTemplate,
+  informationAgentMessageInvitesDocuments,
   informationAgentMessageLayout,
 } from "@/lib/information-agent/recipient-templates";
 
@@ -245,6 +246,7 @@ describe("texte du message selon le destinataire", () => {
       } as never,
       recipientName: null,
       questionKeys,
+      topics: informationAgentQuestionTopics(audience, questionKeys),
       questionLines: questionKeys.map((key) => informationAgentQuestionTextFor(audience, key)),
       template: informationAgentAudienceTemplate(audience) ?? undefined,
     });
@@ -260,7 +262,10 @@ describe("texte du message selon le destinataire", () => {
       ...draft,
       replyTo: "enquete+0000@reponses.example",
       caseReference: "IJ-0001",
-      questionFirst: informationAgentMessageLayout(audience, { question_keys: questionKeys }),
+      questionFirst: informationAgentMessageLayout(
+        { audience, courtRegistry: false },
+        { question_keys: questionKeys },
+      ),
       legalFooter: {
         controllerName: "Exemple Éditions SAS",
         controllerAddress: "1 rue de l’Exemple, 99000 Exempleville",
@@ -299,18 +304,30 @@ describe("texte du message selon le destinataire", () => {
       expect(`${draft.subject}\n${draft.bodyText}`).not.toMatch(
         /confisqu|saisi|débiteur|garantie|mise à prix|cahier des conditions de vente|procès-verbal/i,
       );
-      expect(informationAgentAudienceInvitesDocuments(audience)).toBe(false);
+      expect(full).toContain(
+        "Notre équipe relit chaque information avant toute mise à jour de la fiche.",
+      );
+      expect(full).not.toContain("sans relecture préalable");
+      expect(informationAgentMessageInvitesDocuments({ audience, courtRegistry: false })).toBe(
+        false,
+      );
     },
   );
 
-  it("l'avocat garde le modèle publié, le lien de dépôt et la mise en page de son brouillon", () => {
-    expect(informationAgentAudienceTemplate("lawyer")).toBeNull();
-    expect(informationAgentAudienceInvitesDocuments("lawyer")).toBe(true);
+  it.each([
+    ["avocat", { audience: "lawyer", courtRegistry: false }],
+    ["greffe", { audience: "other", courtRegistry: true }],
+  ])("%s : lien de dépôt et mise en page retenue par le brouillon", (_recipient, target) => {
+    expect(informationAgentMessageInvitesDocuments(target)).toBe(true);
     const mission = { question_keys: ["surface"], metadata: {} };
-    expect(informationAgentMessageLayout("lawyer", mission)).toBeNull();
+    expect(informationAgentMessageLayout(target, mission)).toBeNull();
     expect(
-      informationAgentMessageLayout("lawyer", { ...mission, metadata: QUESTION_FIRST_METADATA }),
+      informationAgentMessageLayout(target, { ...mission, metadata: QUESTION_FIRST_METADATA }),
     ).toEqual({ asksDocuments: false });
+  });
+
+  it("l'avocat garde le modèle publié", () => {
+    expect(informationAgentAudienceTemplate("lawyer")).toBeNull();
   });
 
   it("avocat : les deux modèles approuvés ne changent pas d'un caractère", () => {

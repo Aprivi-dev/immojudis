@@ -11,6 +11,7 @@ import {
   autopilotQueueRefusal,
   autopilotRunGate,
   autopilotIdentityComplete,
+  autopilotEstablishedRecipientType,
   autopilotRecipientType,
   autopilotRecipientTypeRefusal,
   evaluateAutopilotCandidate,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/information-agent/autopilot-rules";
 import {
   INFORMATION_AGENT_QUESTION_AUDIENCES,
+  informationAgentRoleAudience,
   type InformationAgentQuestionAudience,
 } from "@/lib/information-agent/recipient-questions";
 import { frenchPublicHolidays } from "@/lib/french-public-holidays";
@@ -535,6 +537,31 @@ describe("type du destinataire", () => {
     expect(typeOf("source_contact", "seller")).toBeNull();
     expect(typeOf("source_contact")).toBeNull();
     expect(typeOf("manual_professional", "notary")).toBeNull();
+  });
+
+  it("le type vient du rôle du contact : celui que seule la vente désigne ne suffit pas", () => {
+    const type = (
+      questionAudience: string,
+      role: string | null,
+      structureKind: string | null = null,
+    ) =>
+      autopilotEstablishedRecipientType({
+        recipientKind: role === "lawyer" ? "source_lawyer" : "source_contact",
+        questionAudience,
+        roleAudience: informationAgentRoleAudience({ role, structureKind }),
+      });
+    expect(type("lawyer", "lawyer")).toBe("lawyer");
+    expect(type("notary", "notary")).toBe("notary");
+    expect(type("judicial_officer", "commissaire_de_justice")).toBe("judicial_officer");
+    expect(type("state_service", "organizer", "state_service")).toBe("state_service");
+    expect(type("sale_organizer", "organizer", "sale_organizer")).toBe("sale_organizer");
+    expect(type("other", "source_contact")).toBe("other");
+    // « Contact de l'annonce » d'une vente notariale, d'une cession ou d'une vente d'un organisateur.
+    for (const audience of ["notary", "state_service", "sale_organizer"]) {
+      expect(type(audience, "source_contact")).toBeNull();
+      expect(type(audience, "organizer")).toBeNull();
+      expect(type(audience, null)).toBeNull();
+    }
   });
 
   it("réglage par défaut : l'avocat seul ; chaque autre type est fermé, puis ouvert par le réglage", () => {

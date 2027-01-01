@@ -11,12 +11,13 @@ import {
   loadAutopilotSaleContactFacts,
 } from "@/lib/information-agent/autopilot-facts";
 import {
+  autopilotEstablishedRecipientType,
   autopilotIdentityComplete,
   autopilotRecipientRefusal,
-  autopilotRecipientType,
   evaluateAutopilotSendTime,
 } from "@/lib/information-agent/autopilot-rules";
 import { recipientAddressExclusionKey } from "@/lib/information-agent/opposition-keys";
+import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
 import {
   loadAutopilotSettings,
   loadExcludedIdentityKeys,
@@ -45,10 +46,11 @@ export type AutopilotRecipient = {
   identityKeys: readonly string[];
   recipientKind: string;
   /**
-   * `metadata.question_audience` de la mission et `missionRecipient().serviceContact`. Le remerciement, réservé à
-   * l'avocat, ne les donne pas : tout autre destinataire est alors refusé.
+   * `metadata.question_audience` de la mission, `missionRecipient().roleAudience` et `.serviceContact`. Le
+   * remerciement, réservé à l'avocat, ne les donne pas : tout autre destinataire est alors refusé.
    */
   questionAudience?: unknown;
+  roleAudience?: InformationAgentQuestionAudience | null;
   serviceContact?: boolean;
   addressOriginKind: string | null;
 };
@@ -69,7 +71,7 @@ async function loadRecipientFacts<
     loadExcludedIdentityKeys([...identityKeys, recipientAddressExclusionKey(normalized)]),
   ]);
   const otherOrigin = registry.originKinds.some((kind) => kind !== "sale_listing");
-  const recipientType = autopilotRecipientType(recipient);
+  const recipientType = autopilotEstablishedRecipientType(recipient);
   const check = informationAgentAddressCheckEnabled();
   const facts = {
     sourceKind: otherOrigin ? "multiple_origins" : addressOriginKind,

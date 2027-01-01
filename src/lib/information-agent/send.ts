@@ -68,7 +68,7 @@ import {
 } from "@/lib/information-agent/mission-identity";
 import { assertInformationAgentQuestionsAllowed } from "@/lib/information-agent/recipient-questions";
 import {
-  informationAgentAudienceInvitesDocuments,
+  informationAgentMessageInvitesDocuments,
   informationAgentMessageLayout,
 } from "@/lib/information-agent/recipient-templates";
 import {
@@ -167,6 +167,7 @@ export async function approveAndSendMission({
       identityKeys,
       recipientKind: mission.recipient_kind,
       questionAudience: recipient.questionAudience,
+      roleAudience: recipient.roleAudience,
       serviceContact: recipient.serviceContact,
       addressOriginKind: addressOrigin.kind,
       courtFallback: Boolean(courtFallback),
@@ -244,8 +245,11 @@ export async function approveAndSendMission({
   });
   if (subscribeError) throw subscribeError;
   const subscribedMission = await loadOwnedMission(adminId, mission.id);
-  // Le lien de dépôt de pièces n'est proposé qu'à l'avocat.
-  const contributionUrl = informationAgentAudienceInvitesDocuments(recipient.questionAudience)
+  const messageTarget = {
+    audience: recipient.questionAudience,
+    courtRegistry: Boolean(courtFallback),
+  };
+  const contributionUrl = informationAgentMessageInvitesDocuments(messageTarget)
     ? informationAgentContributionUrl(subscribedMission)
     : undefined;
   const messageHash = approvalFingerprint(subscribedMission);
@@ -326,7 +330,7 @@ export async function approveAndSendMission({
       appUrl: config.appUrl,
       contributionUrl,
       legalFooter,
-      questionFirst: informationAgentMessageLayout(recipient.questionAudience, edited),
+      questionFirst: informationAgentMessageLayout(messageTarget, edited),
     });
     assertNoInformationAgentCommercialMention(`${renderedEmail.html}\n${renderedEmail.text}`, {
       appOrigin: config.appUrl,
