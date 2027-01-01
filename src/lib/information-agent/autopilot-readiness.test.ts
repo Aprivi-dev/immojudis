@@ -9,7 +9,6 @@ import {
   currentPrivacyVersion,
 } from "@/lib/information-agent/autopilot-readiness";
 import { AUTOPILOT_RECIPIENT_TYPES } from "@/lib/information-agent/autopilot-rules";
-import { INFORMATION_AGENT_QUESTION_AUDIENCES } from "@/lib/information-agent/recipient-questions";
 import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 
 const LAWYER = "0123456789abcdef";
