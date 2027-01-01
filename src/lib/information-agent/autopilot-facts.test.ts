@@ -123,6 +123,23 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
     });
   });
 
+  it.each([
+    ["licitor_cloudflare_decoded", true],
+    ["avoventes_script_decoded", false],
+  ])("canal %s : réglage Licitor applicable = %s", async (channel, licitorDecoded) => {
+    db.contacts.push({
+      normalized_email: EMAIL,
+      scope_sale_id: SALE_ID,
+      observed_at: "2026-11-10T08:00:00Z",
+      source_kind: "sale_listing",
+      metadata: { observation_channel: channel },
+    });
+    expect(await loadAutopilotRegistryFacts(EMAIL, SALE_ID)).toMatchObject({
+      originKinds: ["sale_listing"],
+      licitorDecoded,
+    });
+  });
+
   it("première collecte demandée pour l'adresse et la vente courante ; inconnue : nulle", async () => {
     db.rpc.information_agent_first_collected_at = { data: null, error: null };
     expect((await loadAutopilotRegistryFacts(EMAIL, SALE_ID)).firstRecordedAt).toBeNull();

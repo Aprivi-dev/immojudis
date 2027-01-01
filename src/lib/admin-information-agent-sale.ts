@@ -7,6 +7,7 @@ import type { InformationAgentInventorySignals } from "@/lib/information-agent-i
 import {
   discoverInformationAgentContacts,
   INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
+  INFORMATION_AGENT_PIPELINE_CHANNEL,
   INFORMATION_AGENT_REGISTRY_CHANNELS,
   selectInformationAgentContact,
   type InformationAgentRegistryContact,
@@ -177,7 +178,7 @@ export async function loadAdminInformationAgentSale({
 }
 
 /**
- * Adresses que le pipeline relève pour l'agent sans les publier (email Licitor décodé, personne qui suit
+ * Adresses que le pipeline relève pour l'agent sans les publier (email décodé sur Licitor ou Avoventes, personne qui suit
  * la vente) : lignes du registre interne de cette vente, de type `sale_listing`, ni opposées ni en rebond permanent. Le
  * registre n'est lisible que par le service ; ces adresses ne passent par aucune vue publique. Une
  * erreur de lecture donne une liste vide (avertissement sans adresse), jamais un échec du brouillon.
@@ -225,6 +226,7 @@ function toRegistryContact(row: {
     sourceUrl: row.source_url,
     observedAt: row.observed_at,
     namedPerson: row.channel === INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
+    licitorDecoded: row.channel === INFORMATION_AGENT_PIPELINE_CHANNEL,
   };
 }
 

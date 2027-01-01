@@ -134,14 +134,21 @@ export const INFORMATION_AGENT_REGISTRY_PROVENANCE_FIELD = "information_agent_co
 export const INFORMATION_AGENT_PIPELINE_CHANNEL = "licitor_cloudflare_decoded";
 
 /**
+ * Canal de l'adresse du cabinet poursuivant décodée sur Avoventes, avec l'accord écrit du site : hors du réglage
+ * Licitor, soumise à tous les autres contrôles du pilote. Miroir de `AVOVENTES_CHANNEL` du même fichier Python.
+ */
+export const INFORMATION_AGENT_AVOVENTES_CHANNEL = "avoventes_script_decoded";
+
+/**
  * Canal de la personne qui suit la vente (négociateur d'une étude, responsable chez l'opérateur), relevée quand
  * l'annonce ne donne rien d'autre. Miroir de `NAMED_PERSON_CHANNEL` du même fichier Python.
  */
 export const INFORMATION_AGENT_NAMED_PERSON_CHANNEL = "listing_named_person";
 
-/** Canaux du registre interne que le résolveur lit. */
+/** Canaux du registre interne que le résolveur lit. RÈGLE LIÉE : le filtre SQL de `admin_information_agent_queue`. */
 export const INFORMATION_AGENT_REGISTRY_CHANNELS = [
   INFORMATION_AGENT_PIPELINE_CHANNEL,
+  INFORMATION_AGENT_AVOVENTES_CHANNEL,
   INFORMATION_AGENT_NAMED_PERSON_CHANNEL,
 ] as const;
 
@@ -158,6 +165,8 @@ export type InformationAgentRegistryContact = {
   observedAt: string | null;
   /** Personne qui suit la vente : retenue seulement si l'annonce ne donne aucune autre adresse. */
   namedPerson?: boolean;
+  /** Adresse décodée sur Licitor : le pilote ne l'admet que si son réglage l'ouvre. */
+  licitorDecoded?: boolean;
 };
 
 /**

@@ -1,7 +1,7 @@
 """Écriture des adresses internes (``AuctionSale.internal_contacts``) dans le registre de l'agent.
 
-Deux adresses y vont : l'adresse e-mail décodée d'un avocat Licitor, et celle de la personne qui suit la vente quand
-l'annonce ne donne aucun autre contact (notaires, AGRASC). Chacune est conservée uniquement dans
+Y vont l'adresse e-mail décodée d'un professionnel (avocat sur Licitor, cabinet poursuivant sur Avoventes), et celle de
+la personne qui suit la vente quand l'annonce ne donne aucun autre contact (notaires, AGRASC). Chacune est conservée uniquement dans
 ``public.information_agent_contacts`` (service_role, aucun grant pour anon ni authenticated) et n'est jamais publiée.
 Aucune colonne de ``auction_sales`` ne la porte.
 
@@ -13,7 +13,8 @@ Règles (écriture dans la transaction de publication, seul chemin) :
   identité reste contrôlée à l'envoi par l'agent ;
 * à chaque recollecte, une ligne ``sale_listing`` existante est rafraîchie (``observed_at``, ``source_url``,
   ``last_seen_at``), ce qui repousse la purge de 21 jours ; une adresse non recollectée et non utilisée est
-  purgée comme prévu. Une ligne d'un autre type (saisie d'administrateur, annuaire…) n'est jamais réécrite ;
+  purgée comme prévu. Relue sur un autre site, l'adresse en prend l'origine entière (site, page, canal) : le message
+  ne cite jamais un site avec le lien d'un autre. Une ligne d'un autre type (saisie d'administrateur, annuaire…) n'est jamais réécrite ;
 * ni écriture ni rafraîchissement pour une vente sans date d'audience, dont l'audience est passée, ou
   retirée, annulée ou reportée sans nouvelle date (``registers_internal_contacts``) : l'adresse n'est donc plus entretenue
   après la vente et la purge de 21 jours (hebdomadaire) la supprime au plus tard 28 jours après la
@@ -38,13 +39,19 @@ except ModuleNotFoundError:  # pragma: no cover - same guard as supabase_client.
 
 LOGGER = logging.getLogger(__name__)
 OBSERVATION_CHANNEL = "licitor_cloudflare_decoded"
+# RÈGLE LIÉE : ``INFORMATION_AGENT_AVOVENTES_CHANNEL`` (``contact-resolution.ts``) et le filtre SQL de la file de l'agent.
+AVOVENTES_CHANNEL = "avoventes_script_decoded"
 # Personne qui suit la vente, seul contact de l'annonce (``src.sources.named_person_contact``). RÈGLE LIÉE :
 # ``INFORMATION_AGENT_NAMED_PERSON_CHANNEL`` (``contact-resolution.ts``), qui ne la retient que sans autre adresse.
 NAMED_PERSON_CHANNEL = "listing_named_person"
 # Ce que chaque source envoie au registre : (canal d'observation, champ de la page) ; à défaut, le bloc avocat de Licitor.
 _LICITOR_OBSERVATION = (OBSERVATION_CHANNEL, "source_blocks.avocats")
 _NAMED_PERSON_OBSERVATION = (NAMED_PERSON_CHANNEL, "contact")
-_OBSERVATION_BY_SOURCE = {"notaires": _NAMED_PERSON_OBSERVATION, "agrasc": _NAMED_PERSON_OBSERVATION}
+_OBSERVATION_BY_SOURCE = {
+    "avoventes": (AVOVENTES_CHANNEL, "cabinet"),
+    "notaires": _NAMED_PERSON_OBSERVATION,
+    "agrasc": _NAMED_PERSON_OBSERVATION,
+}
 
 _INSERT_SQL = """
 insert into public.information_agent_contacts
@@ -59,6 +66,12 @@ where not exists (
 )
 on conflict (scope_sale_id, normalized_email) do update
   set observed_at = excluded.observed_at,
+      provenance = case when public.information_agent_contacts.source_name is distinct from excluded.source_name
+        then excluded.provenance else public.information_agent_contacts.provenance end,
+      metadata = case when public.information_agent_contacts.source_name is distinct from excluded.source_name
+        then public.information_agent_contacts.metadata || excluded.metadata
+        else public.information_agent_contacts.metadata end,
+      source_name = excluded.source_name,
       source_url = excluded.source_url,
       last_seen_at = excluded.last_seen_at
   where public.information_agent_contacts.source_kind = 'sale_listing'
@@ -75,7 +88,7 @@ def contact_rows(sales: list[AuctionSale], sale_ids: dict[str, str], now: str) -
             continue
         for contact in sale.internal_contacts:
             email = contact["email"]
-            # La source de l'adresse (Licitor) peut différer de celle de la vente survivante d'une fusion.
+            # La source de l'adresse peut différer de celle de la vente survivante d'une fusion.
             source_name = contact.get("source_name") or sale.source_name
             source_url = contact.get("source_url") or sale.source_url
             channel, field = _OBSERVATION_BY_SOURCE.get(source_name, _LICITOR_OBSERVATION)

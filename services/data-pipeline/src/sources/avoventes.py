@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -12,10 +13,12 @@ from src.catalogue_proof import CatalogueEvidence, canonical
 from src.config import TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
 from src.listing_location import classify_address
+from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import clean_text, extract_department, parse_surface
 from src.occupancy_statements import occupancy_from_text
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
+from src.sources.avoventes_contacts import cabinet_contacts, log_contact_counts
 from src.sources.avoventes_extraction import (
     apply_avoventes_fields,
     extract_avoventes_html_extras,
@@ -84,6 +87,7 @@ def scrape_avoventes_aquitaine_result(known: dict[str, str] | None = None) -> Sc
     parsed_count = 0
     unresolved_locations: list[str] = []
     undetermined_department_urls: list[str] = []
+    contact_counts: Counter[str] = Counter()
     # With every department targeted there is nothing to filter: a listing whose department the list card and the
     # detail page do not give is kept (the department is inferred later, from its city or its geocoding) instead
     # of being "discovered but not emitted", which left the catalogue inventory incomplete and failed every run of
@@ -118,7 +122,7 @@ def scrape_avoventes_aquitaine_result(known: dict[str, str] | None = None) -> Sc
             detail_checked = restore_detail(sale)
             department = sale.get("department") or extract_department(sale.get("postal_code")) or department
             if not department and not detail_checked:
-                _enrich_sale_from_detail(client, sale, errors)
+                _enrich_sale_from_detail(client, sale, errors, contact_counts)
                 detail_checked = True
                 department = sale.get("department") or extract_department(sale.get("postal_code"))
             if not department and not keeps_unlocated:
@@ -137,8 +141,9 @@ def scrape_avoventes_aquitaine_result(known: dict[str, str] | None = None) -> Sc
             # Avoventes keeps photos and several detail fields off the list page;
             # always refresh the detail page after filtering to the target territory.
             if not detail_checked:
-                _enrich_sale_from_detail(client, sale, errors)
+                _enrich_sale_from_detail(client, sale, errors, contact_counts)
             raw_sales.append(sale)
+    log_contact_counts(contact_counts)
     validated_sales = validate_raw_sales("avoventes", raw_sales, errors)
     catalogue_metrics = catalogue.metrics(
         validated_sales,
@@ -298,13 +303,15 @@ def _extract_documents(links: list[Tag], page_url: str) -> list[dict[str, str]]:
     return documents
 
 
-def _enrich_sale_from_detail(client: AvoventesClient, sale: dict[str, Any], errors: list[str]) -> None:
+def _enrich_sale_from_detail(
+    client: AvoventesClient, sale: dict[str, Any], errors: list[str], contact_counts: Counter[str] | None = None
+) -> None:
     source_url = str(sale.get("source_url") or "")
     if not is_allowed_origin_url(source_url, ALLOWED_ORIGINS):
         return
     try:
         html = client.get(source_url)
-        details = parse_avoventes_detail_html(html, source_url)
+        details = parse_avoventes_detail_html(html, source_url, sale.get("lawyer_name"), contact_counts)
     except Exception as exc:
         LOGGER.warning("Avoventes detail fetch failed for %s: %s", source_url, exc)
         errors.append(DetailReadError(f"detail {source_url}: {exc}"))
@@ -358,6 +365,9 @@ def _enrich_sale_from_detail(client: AvoventesClient, sale: dict[str, Any], erro
             sale[key] = list(dict.fromkeys([*existing_flags, *details[key]]))
         elif details.get(key) and (key == "description" or not sale.get(key) or _is_coarser_address(key, sale.get(key))):
             sale[key] = details[key]
+    if details.get(INTERNAL_CONTACTS_KEY):
+        # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne.
+        sale[INTERNAL_CONTACTS_KEY] = details[INTERNAL_CONTACTS_KEY]
     if structured:
         # Encadré de vente, tuiles, caractéristiques, cabinet et parcelles de la fiche.
         apply_avoventes_fields(sale, structured)
@@ -368,7 +378,10 @@ def _is_coarser_address(key: str, current: object) -> bool:
     return key == "address" and classify_address(str(current)) in {None, "commune"}
 
 
-def parse_avoventes_detail_html(html: str, page_url: str) -> dict[str, Any]:
+def parse_avoventes_detail_html(
+    html: str, page_url: str, listing_cabinet: str | None = None, contact_counts: Counter[str] | None = None
+) -> dict[str, Any]:
+    """Champs d'une fiche ; ``listing_cabinet`` : cabinet que la carte de la liste nomme, donc celui que la vente publie."""
     soup = parse_html(html, "html.parser")
     if len(soup.select('select option')) > 100 and not soup.select_one('#lightSliderDetails') and not _property_description(soup):
         raise ValueError('Requested detail returned the catalogue/search page; property identity unverified')
@@ -415,8 +428,10 @@ def parse_avoventes_detail_html(html: str, page_url: str) -> dict[str, Any]:
         photos=len(images),
         html_extras=extract_avoventes_html_extras(html),
     )
+    published_cabinet = listing_cabinet or ((structured or {}).get("fields") or {}).get("lawyer_name")
     return {
         PAGE_DESCRIBED_KEY: own_description is not None,
+        INTERNAL_CONTACTS_KEY: cabinet_contacts(soup, published_cabinet, contact_counts),
         "structured": structured,
         **location,
         "documents": documents,

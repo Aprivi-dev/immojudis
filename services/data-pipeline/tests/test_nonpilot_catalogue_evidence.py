@@ -147,7 +147,7 @@ def test_avoventes_certifies_before_department_filter(monkeypatch):
 
     monkeypatch.setattr(source, "AvoventesClient", Client)
     monkeypatch.setattr(source, "TARGET_DEPARTMENTS", ("33",))
-    monkeypatch.setattr(source, "_enrich_sale_from_detail", lambda client, sale, errors: None)
+    monkeypatch.setattr(source, "_enrich_sale_from_detail", lambda *_args: None)
     monkeypatch.setattr(source, "validate_raw_sales", lambda source_name, sales, errors: sales)
 
     result = source.scrape_avoventes_aquitaine_result()

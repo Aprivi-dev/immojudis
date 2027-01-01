@@ -558,7 +558,7 @@ def _scrape_with_catalogue(monkeypatch, html: str, *, target_departments: tuple[
             return html
 
     monkeypatch.setattr(avoventes, "AvoventesClient", FakeClient)
-    monkeypatch.setattr(avoventes, "_enrich_sale_from_detail", lambda client, sale, errors: None)
+    monkeypatch.setattr(avoventes, "_enrich_sale_from_detail", lambda *_args: None)
     monkeypatch.setattr(avoventes, "TARGET_DEPARTMENTS", target_departments or FRANCE_DEPARTMENTS)
     return avoventes.scrape_avoventes_aquitaine_result()
 

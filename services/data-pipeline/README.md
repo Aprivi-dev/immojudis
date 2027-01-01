@@ -1523,7 +1523,8 @@ Commande à lancer à la main ; elle n'est dans aucun workflow.
 > sont toujours retirés de la page (jamais publiés) mais aucune adresse n'est décodée ni écrite au registre de
 > l'agent. En production, depuis la décision du propriétaire du 11/11/2026 (accord de Licitor déclaré par le
 > propriétaire ; pièce à verser au dossier), le workflow de collecte l'active quand la variable de dépôt GitHub
-> `LICITOR_DECODE_PROTECTED_EMAILS` est absente ; posée à `false`, elle le coupe sans commit. Procédure complète :
+> `LICITOR_DECODE_PROTECTED_EMAILS` est absente ; posée à `false`, elle le coupe sans commit. Même règle pour
+> Avoventes, avec l'accord écrit du site : `AVOVENTES_DECODE_PROTECTED_EMAILS`. Procédure complète :
 > `docs/runbooks/information-agent.md`.
 
 > **Licitor est collecté et affiché normalement.** Une seule source est retirée du catalogue à ce jour :

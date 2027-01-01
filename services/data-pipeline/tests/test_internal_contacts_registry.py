@@ -182,7 +182,7 @@ def test_the_first_observation_date_is_never_rewritten() -> None:
     update = insert[insert.index("do update") :]
 
     assert "created_at" not in insert
-    assert set(re.findall(r"(\w+) = excluded", update)) == {"observed_at", "source_url", "last_seen_at"}
+    assert set(re.findall(r"(\w+) = excluded", update)) == {"observed_at", "source_name", "source_url", "last_seen_at"}
 
 
 @pytest.mark.parametrize(

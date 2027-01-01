@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import itertools
 import logging
-import os
 import re
 from collections import Counter, deque
 from typing import Any
@@ -14,7 +13,6 @@ from src.base_reads import PAGE_DESCRIBED_KEY
 from src.catalogue_proof import CatalogueEvidence
 from src.config import FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
-from src.information_sufficiency import excluded_contact_reason
 from src.normalize import (
     clean_text,
     extract_department,
@@ -28,7 +26,6 @@ from src.sources.common import (
     extract_cloudflare_emails,
     extract_surface,
     is_allowed_origin_url,
-    is_plausible_email,
     parse_html,
     source_budget_deadline,
     source_budget_expired,
@@ -47,7 +44,7 @@ from src.sources.licitor_extraction import (
 from src.sources.licitor_lots import apply_licitor_lot
 from src.sources.licitor_lots import postal_code_from_arrondissement as _postal_code_from_arrondissement
 from src.sources.licitor_lots import text_facts as licitor_text_facts
-from src.sources.professional_contact import clear_email
+from src.sources.protected_emails import decoding_enabled, keeps_professional_email, registry_role
 from src.sources.source_features import normalize_document_text as _normalize_document_text
 from src.timestamps import NEW_HEARING, SALE_DATE_ROLE
 
@@ -316,56 +313,12 @@ def _log_cloudflare_scope(soup: BeautifulSoup, trusts: list[Any], source_url: st
         LOGGER.debug("Licitor %s : aucun bloc .Trust (aucun professionnel présenté), rien à décoder", source_url)
 
 
-def publishable_licitor_email(email: str) -> bool:
-    """Adresse de professionnel gardée : mêmes filtres pour une adresse décodée et une adresse en clair.
-
-    Plausible, lue par ``clear_email`` (la messagerie RPVA ``@avocat-conseil.fr`` est écartée) et
-    jamais celle d'une juridiction, de l'Ordre, d'un barreau ou d'une CARPA (``excluded_contact_reason``).
-    """
-    return (
-        is_plausible_email(email)
-        and clear_email(email) is not None
-        and excluded_contact_reason(email) is None
-    )
-
-
 DECODE_ENV = "LICITOR_DECODE_PROTECTED_EMAILS"
 
 
-_DECODE_OFF = frozenset({"false", "0", "off", "no", "non", "disabled"})
-_DECODE_ON = frozenset({"true", "1", "on", "yes", "oui", "enabled"})
-_warned_values: set[str] = set()
-
-
 def decode_protected_emails_enabled() -> bool:
-    """Interrupteur du décodage (désactivé par défaut, lu à chaque fiche).
-
-    Activé seulement par une valeur explicitement vraie (``true``, ``1``, ``on``, ``yes``, ``oui`` ou
-    ``enabled``, espaces et casse ignorés). Absent, vide, faux (``false``, ``0``, ``off``, ``no``, ``non``,
-    ``disabled``) ou inconnu : désactivé. Une valeur inconnue est signalée par un avertissement journalisé une
-    fois (sans la valeur). Désactivé, les éléments masqués sont tout de même retirés de la page (jamais
-    publiés) mais aucune adresse n'est décodée ni écrite au registre.
-
-    La collecte planifiée pose la variable : depuis la décision du propriétaire du 11/11/2026 (accord de Licitor
-    déclaré par le propriétaire), ``.github/workflows/data-pipeline.yml`` l'active quand la variable de dépôt est
-    absente. Ici, rien ne change : sans valeur explicitement vraie, aucun décodage.
-    """
-    value = (os.getenv(DECODE_ENV) or "").strip().lower()
-    if value in _DECODE_ON:
-        return True
-    if value and value not in _DECODE_OFF and value not in _warned_values:
-        _warned_values.add(value)
-        LOGGER.warning("%s a une valeur non reconnue : le décodage reste désactivé (utiliser « true » pour l'activer)", DECODE_ENV)
-    return False
-
-
-# Qualité de l'intitulé -> rôle du registre ``information_agent_contacts`` ; sans qualité dite, l'avocat du bloc. Le
-# conseil d'une autre partie (``party_counsel``) n'est pas écrit.
-_REGISTRY_ROLES = {
-    "commissaire_de_justice": "commissaire_de_justice",
-    "notaire": "notary",
-    "unestablished": "source_contact",
-}
+    """Coupé, les éléments masqués sont tout de même retirés de la page, mais aucune adresse n'est décodée."""
+    return decoding_enabled(DECODE_ENV)
 
 
 # Une ligne d'adresse postale ne dit aucune profession (« 2, rue des Notaires »).
@@ -418,11 +371,14 @@ def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[li
         heading = trust.find("h3")
         name = clean_text(heading.get_text(" ", strip=True)) if heading is not None else None
         quality = _block_quality(_block_lines(trust))
-        role = _REGISTRY_ROLES.get(quality or "", "lawyer")
-        emails = extract_cloudflare_emails(soup, accept=publishable_licitor_email, within=[trust], decode=decode)
-        kept = [] if quality == "party_counsel" else dict.fromkeys(emails)
+        role = registry_role(quality)
+        emails = extract_cloudflare_emails(soup, accept=keeps_professional_email, within=[trust], decode=decode)
         per_trust.append(
-            [{"email": email, "name": name or "", "role": role, "source_name": "licitor"} for email in kept]
+            [
+                {"email": email, "name": name or "", "role": role, "source_name": "licitor"}
+                for email in dict.fromkeys(emails)
+                if role
+            ]
         )
     return per_trust
 

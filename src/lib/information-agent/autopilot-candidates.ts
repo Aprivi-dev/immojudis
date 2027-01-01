@@ -186,14 +186,13 @@ function listingSelection(
 }
 
 /**
- * Adresse Licitor décodée parmi les `registry_contacts` de la vente. RÈGLE LIÉE : ces lignes viennent des canaux
- * `INFORMATION_AGENT_REGISTRY_CHANNELS` (`contact-resolution.ts`), l'email Licitor décodé ou la personne qui suit la
- * vente (`namedPerson`). Si un canal s'ajoute, ce tri préalable change avec lui.
+ * Adresse Licitor décodée parmi les `registry_contacts` de la vente : même canal que `loadAutopilotSaleContactFacts`
+ * (`autopilot-facts.ts`), relu à l'examen.
  */
 function isLicitorRegistryAddress(sale: AdminInformationAgentSale, email: string): boolean {
   const wanted = normalizedEmail(email);
   return (sale.registry_contacts ?? []).some(
-    (contact) => !contact.namedPerson && normalizedEmail(contact.email) === wanted,
+    (contact) => contact.licitorDecoded && normalizedEmail(contact.email) === wanted,
   );
 }
 

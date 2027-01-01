@@ -141,6 +141,8 @@ jobs:
       # absente ; la variable de depot garde la main ('false' le coupe sans commit). Usage interne seulement :
       # registre prive de l'agent, jamais publie (docs/runbooks/information-agent.md).
       LICITOR_DECODE_PROTECTED_EMAILS: ${{ vars.LICITOR_DECODE_PROTECTED_EMAILS || 'true' }}
+      # Meme interrupteur pour l'adresse du cabinet poursuivant sur Avoventes, avec l'accord ecrit du site.
+      AVOVENTES_DECODE_PROTECTED_EMAILS: ${{ vars.AVOVENTES_DECODE_PROTECTED_EMAILS || 'true' }}
       ENABLE_VENCH_BENCHMARK: true
       ENABLE_INFO_ENCHERES_BENCHMARK: true
       # A repository variable is required for each half of the future source

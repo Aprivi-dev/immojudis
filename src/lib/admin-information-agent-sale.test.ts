@@ -331,6 +331,15 @@ describe("admin information-agent sale loader", () => {
           channel: "licitor_cloudflare_decoded",
         },
         {
+          email: "contact@exemple.test",
+          display_name: "SELARL Exemple Avocats",
+          role: "lawyer",
+          source_name: "avoventes",
+          source_url: "https://avoventes.fr/enchere/un-bien-exemple",
+          observed_at: "2026-10-14T10:00:00Z",
+          channel: "avoventes_script_decoded",
+        },
+        {
           email: "camille@exemple.test",
           display_name: "Camille Exemple",
           role: "notary",
@@ -353,6 +362,17 @@ describe("admin information-agent sale loader", () => {
         sourceUrl: "https://www.licitor.com/annonce/10/99/99/x/109999.html",
         observedAt: "2026-10-14T10:00:00Z",
         namedPerson: false,
+        licitorDecoded: true,
+      },
+      {
+        email: "contact@exemple.test",
+        displayName: "SELARL Exemple Avocats",
+        role: "lawyer",
+        sourceName: "avoventes",
+        sourceUrl: "https://avoventes.fr/enchere/un-bien-exemple",
+        observedAt: "2026-10-14T10:00:00Z",
+        namedPerson: false,
+        licitorDecoded: false,
       },
       {
         email: "camille@exemple.test",
@@ -362,19 +382,21 @@ describe("admin information-agent sale loader", () => {
         sourceUrl: null,
         observedAt: "2026-10-14T10:00:00Z",
         namedPerson: true,
+        licitorDecoded: false,
       },
     ]);
     expect(registry.eq).toHaveBeenCalledWith("scope_sale_id", saleId);
     expect(registry.eq).toHaveBeenCalledWith("source_kind", "sale_listing");
     expect(registry.in).toHaveBeenCalledWith("metadata->>observation_channel", [
       "licitor_cloudflare_decoded",
+      "avoventes_script_decoded",
       "listing_named_person",
     ]);
     expect(registry.neq).toHaveBeenCalledWith("opposition_status", "opposed");
     expect(registry.neq).toHaveBeenCalledWith("bounce_status", "permanent");
     // L'adresse du registre n'est recopiée dans aucun champ de la vente.
     const { registry_contacts: _internal, ...visible } = sale;
-    expect(JSON.stringify(visible)).not.toMatch(/(?:maitre|camille)@exemple\.test/);
+    expect(JSON.stringify(visible)).not.toMatch(/(?:maitre|contact|camille)@exemple\.test/);
   });
 
   it("degrades to no registry address, without leaking anything, when the registry cannot be read", async () => {
