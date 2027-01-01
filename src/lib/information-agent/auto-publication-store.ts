@@ -370,6 +370,10 @@ function sameValue(factKey: string, left: unknown, right: unknown): boolean {
   return a !== null && b !== null && a === b;
 }
 
+function isAcceptedVisit(fact: { fact_key: string; status: string }): boolean {
+  return fact.fact_key === "visit_information" && fact.status === "accepted";
+}
+
 /**
  * Contexte de chaque fait du lot : message, messages postérieurs, dossier, vente, autres valeurs, pièce (et son
  * analyse, pour un fait d'une pièce jointe).
@@ -514,7 +518,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
     }),
   ]);
   // Opposition du destinataire (adresse, identité, structure) et exclusion de la lecture des pièces, lues en dernier.
-  const [opposedCases, excludedSales] = await Promise.all([
+  const [opposedCases, excludedSales, displayedVisits] = await Promise.all([
     readRetainedIds("opposed_cases", caseIds, (ids) =>
       supabaseAdmin.rpc("information_agent_opposed_cases", { p_case_ids: ids }),
     ),
@@ -522,6 +526,19 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
       "reading_exclusions",
       plan.flatMap((row) => (row.evidence_asset_id ? [row.sale_id] : [])),
       (ids) => supabaseAdmin.rpc("sales_excluded_from_document_reading", { p_sale_ids: ids }),
+    ),
+    // Visites acceptées que la fiche affiche encore.
+    readRetainedIds(
+      "displayed_visits",
+      (related ?? []).flatMap((other) =>
+        visitMessageIds.length && isAcceptedVisit(other) ? [other.id] : [],
+      ),
+      async (ids) => {
+        const { data, error } = await supabaseAdmin.rpc("preview_information_agent_reply_facts", {
+          p_fact_ids: ids,
+        });
+        return { data: data && data.map((row) => row.fact_id), error };
+      },
     ),
   ]);
   const analysesByMessage = new Map<string, MessageEvidenceAnalysis[]>();
@@ -691,7 +708,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
         visit:
           row.fact_key !== "visit_information"
             ? undefined
-            : sale && related
+            : sale && related && displayedVisits
               ? {
                   now,
                   announced: recipientByCase.get(row.case_id)?.announced === true,
@@ -699,15 +716,11 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
                   saleTimeZone: sale.sale_timezone,
                   listedVisits: sale.visit_dates,
                   acceptedVisits: related
-                    .filter(
-                      (other) =>
-                        other.sale_id === row.sale_id &&
-                        other.fact_key === row.fact_key &&
-                        other.status === "accepted",
-                    )
-                    .map((other) =>
-                      other.reviewed_by === null ? visitSlotsOf(other.proposed_value) : null,
-                    ),
+                    .filter((other) => other.sale_id === row.sale_id && isAcceptedVisit(other))
+                    .map((other) => ({
+                      slots: other.reviewed_by === null ? visitSlotsOf(other.proposed_value) : null,
+                      displayed: displayedVisits.has(other.id),
+                    })),
                 }
               : null,
         // Calculé par le plan à partir des compteurs.
@@ -730,6 +743,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           !arbitrations ||
           !opposedCases ||
           !excludedSales ||
+          !displayedVisits ||
           !analyses ||
           !attachmentAnalyses ||
           !bodyAssets ||

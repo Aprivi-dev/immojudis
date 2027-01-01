@@ -37,9 +37,15 @@ const NEUTRAL_WORDS = new Set(
     "est sont sera seront aura auront lieu se tiendra tiendront deroulera derouleront prevue prevues fixee fixees " +
     "organisee organisees programmee programmees proposee proposees possible possibles bien immeuble maison appartement " +
     "logement local terrain sur place bonjour maitre madame monsieur nous vous je informe informons confirme confirmons " +
-    "indique indiquons voici suivante suivantes suivants aux a"
+    "indique indiquons voici suivante suivantes suivants au aux a"
   ).split(" "),
 );
+
+/** Entre deux créneaux, une énumération et rien d'autre : tout autre mot peut dire que l'un remplace l'autre. */
+const ENUMERATION =
+  /^\s*(?:,|(?:et|puis|ainsi que)\b)(?:[\s,]|\b(?:et|puis|ainsi que|le|les|du|de)\b)*$/;
+/** Tient la place d'un créneau lu ; absent d'un texte reçu, dont les caractères de contrôle sont des espaces. */
+const SLOT_MARK = "\u0001";
 
 /** Formules de politesse : une phrase faite de ces seuls mots ne dit rien de la visite. */
 const COURTESY_WORDS = new Set(
@@ -50,17 +56,28 @@ const COURTESY_WORDS = new Set(
     "renseignement renseignements complementaire complementaires tout toute tous toutes reste restons restant " +
     "disposition question questions dossier objet reference concernant bonne journee reception cordialement " +
     "cordiales salutations distinguees meilleures sinceres sentiments devoues expression veuillez agreer recevoir croire " +
-    "trouver prie prions bien equipe immojudis"
+    "trouver trouverez demandee demandees prie prions bien equipe immojudis"
   ).split(" "),
 );
-/** Mots en minuscules d'une signature, à côté des noms propres et des numéros. */
+/** Mots en minuscules d'une signature, à côté des noms propres et des numéros : liaisons, puis adresse et fonction. */
+const SIGNATURE_LINKS = new Set("au aux a la le les l de du des d et pour".split(" "));
 const SIGNATURE_WORDS = new Set(
   (
     "avocat avocate avocats associe associee associes notaire notaires huissier commissaire commissaires justice " +
-    "clerc secretariat assistante assistant juridique cabinet etude office au aux a la le les l de du des d et pour " +
+    "clerc secretariat assistante assistant juridique cabinet etude office selarl selas scp aarpi bp cs " +
     "barreau cour tribunal rue avenue boulevard place cours allee quai impasse chemin route bis ter cedex tel telephone " +
     "fax telecopie mobile portable port ligne directe standard site mail email courriel"
   ).split(" "),
+);
+/** Une majuscule ne fait pas un nom propre : ligne qui parle d'une date, d'un état ou d'une consigne. */
+const STATE_OR_INSTRUCTION = new RegExp(
+  [
+    "complet|supprim|erreur|errone|errat|rectif|corrig|correct|inexact|\\bfau(?:x|sse)\\b|obsolet|perim|caduc|expir",
+    "\\bferme(?:e|s|es|ture)?\\b|absen|conges?\\b|vacances|indispo|suspen|remis|retir|retrait|termin|clotur|vendue?s?\\b",
+    "refus|hostil|occupant|locataire|\\bgreve\\b|deced|maintenu|differe|attache|\\bavec\\b",
+    "telephone[rz]|\\bvoir\\b|rappel|attention|importan|urgen|\\bnotes?\\b|\\bnb\\b|nouve(?:au|l)|attente|\\bstop\\b",
+    "\\bdates?\\b|horaire|\\bheures?\\b|\\blistes?\\b|veille|lendemain|demain|\\bdu \\d+ au\\b",
+  ].join("|"),
 );
 const CONTACT_DETAILS =
   /\S+@\S+|(?:https?:\/\/|www\.)\S+|(?<!\d)(?:\+33[ .]?|0)\d(?:[ .]?\d{2}){4}(?!\d)/gi;
@@ -77,13 +94,28 @@ const ANY_DAY = `\\d{1,2}(?:er)?\\s+(?:${MONTHS.join("|")})|\\b\\d{1,2}[/.]\\d{1
 const ANY_MOMENT = new RegExp(
   `${ANY_DAY}|\\b\\d{1,2}\\s*(?:h\\b|heures?|:)|\\b\\d{1,2}h\\d{2}|\\b(?:${WEEKDAYS.join("|")})s?\\b`,
 );
-/** Autre évènement ou acte, qui a sa propre date. */
-const DATED_TOPIC =
-  /audience|adjudication|\bvente\b|encheres?\b|mise a prix|diagnostic|\bdpe\b|\bbail\b|jugement|cahier/;
+/** Autre évènement, qui a sa propre date, et les seuls mots admis autour d'elle. */
+const DATED_TOPIC = /audience|adjudication|\bvente\b|encheres?\b/;
+const DATED_TOPIC_WORDS =
+  "audience adjudication vente enchere encheres tribunal judiciaire la le les l d de du des au a aux est sera aura lieu " +
+  "se tiendra fixee prevue";
 /** Autre sujet de la réponse, sans date. */
 const OTHER_TOPIC = new RegExp(
-  `${DATED_TOPIC.source}|surface|superficie|\\bpieces?\\b|\\b(?:in)?occupee?s?\\b|occupation|\\bfrais\\b|copropriete|barreau`,
+  `${DATED_TOPIC.source}|\\bdpe\\b|diagnostic|mise a prix|surface|superficie|\\bpieces\\b|\\b(?:in)?occupee?s?\\b|\\blouee?s?\\b|\\blibres?\\b`,
 );
+/** Vocabulaire fermé d'un autre sujet : un mot absent d'ici peut dire un refus, un doute ou une condition. */
+const OTHER_TOPIC_WORDS =
+  `${DATED_TOPIC_WORDS} surface superficie habitable habitables carrez terrain m m2 environ piece pieces principales ` +
+  "mise prix euro euros eur bien appartement maison immeuble logement local locaux libre libres occupe occupee occupes " +
+  "occupees inoccupe inoccupee loue louee loues louees occupation toute proprietaire locataire cahier conditions charges " +
+  "sont joint jointe jointes ci dessous veuillez trouver trouverez nous vous je informe informons que il s agit " +
+  // « réalisé » au masculin seulement : une vente réalisée n'aura pas lieu.
+  "dpe ges diagnostic diagnostics classe ete realise realises b c e f g " +
+  "un une deux trois quatre cinq six et en par son sa";
+const DATED_TOPIC_VOCABULARY = new Set(DATED_TOPIC_WORDS.split(" "));
+const OTHER_TOPIC_VOCABULARY = new Set(OTHER_TOPIC_WORDS.split(" "));
+/** « Pour rappel, » : n'ajoute rien à la phrase, alors que « pour » seul peut restreindre la visite. */
+const REMINDER = /\bpour (?:rappel|information|memoire)\b/g;
 const NEGATION = /\b(?:ne|n|ni|non|pas|plus|aucune?|jamais|sans)\b/;
 /** Ce qui rattache une phrase à une visite : elle en parle, en annonce une autre, l'empêche ou y met une condition. */
 const TIED_TO_VISIT = new RegExp(
@@ -156,16 +188,17 @@ function isContradiction(sentence: string): boolean {
   return NEGATION.test(sentence) || TIED_TO_VISIT.test(sentence);
 }
 
-/** La phrase parle d'un autre sujet ; datée, elle nomme son évènement avant sa seule date. */
+/** La phrase parle d'un autre sujet, sans un mot de plus ; datée, elle nomme son évènement avant sa seule date. */
 function isOtherTopic(sentence: string): boolean {
   if (isContradiction(sentence)) return false;
   const moment = sentence.search(ANY_MOMENT);
-  if (moment < 0) return OTHER_TOPIC.test(sentence);
-  const before = sentence.slice(0, moment);
+  const vocabulary = moment < 0 ? OTHER_TOPIC_VOCABULARY : DATED_TOPIC_VOCABULARY;
   return (
-    DATED_TOPIC.test(before) &&
-    !/\b(?:avant|apres|hors)\b/.test(before) &&
-    [...sentence.matchAll(new RegExp(ANY_DAY, "g"))].length <= 1
+    (moment < 0 ? OTHER_TOPIC.test(sentence) : DATED_TOPIC.test(sentence.slice(0, moment))) &&
+    [...sentence.matchAll(new RegExp(ANY_DAY, "g"))].length <= 1 &&
+    wordsOf(sentence.replace(REMINDER, " ").replace(new RegExp(ANY_MOMENT.source, "g"), " ")).every(
+      (word) => /^\d+$/.test(word) || vocabulary.has(word),
+    )
   );
 }
 
@@ -180,17 +213,34 @@ function isUnrelated(text: string): boolean {
   );
 }
 
-/** Ligne de signature : des noms propres, des numéros et les mots d'une adresse ou d'une fonction. */
+/**
+ * Ligne de signature : des noms propres, des numéros et les mots d'une adresse ou d'une fonction. Toute en capitales, elle
+ * doit porter un de ces mots ou un code postal : rien d'autre n'y distingue un nom d'une annonce.
+ */
 function isSignature(line: string): boolean {
   const text = normalized(line);
-  if (isContradiction(text) || ANY_MOMENT.test(text)) return false;
+  if (isContradiction(text) || ANY_MOMENT.test(text) || STATE_OR_INSTRUCTION.test(text)) {
+    return false;
+  }
+  const allCapitals = /\p{Lu}/u.test(line) && !/\p{Ll}/u.test(line);
+  if (
+    allCapitals &&
+    !/\b\d{5}\b/.test(text) &&
+    !wordsOf(text).some((word) => SIGNATURE_WORDS.has(word))
+  ) {
+    return false;
+  }
   return wordsOf(normalized(line.replace(PROPER_NAME, " "))).every(
-    (word) => /^\d/.test(word) || SIGNATURE_WORDS.has(word),
+    (word) => /^\d/.test(word) || SIGNATURE_WORDS.has(word) || SIGNATURE_LINKS.has(word),
   );
 }
 
 function sentencesOf(text: string): string[] {
-  return text.replace(NAMED_PERSON, "maitre").split(/[!?\n;]|\.(?!\d)/);
+  return text
+    .replace(NAMED_PERSON, (person) =>
+      STATE_OR_INSTRUCTION.test(normalized(person)) ? person : "maitre",
+    )
+    .split(/[!?\n;]|\.(?!\d)/);
 }
 
 /**
@@ -221,8 +271,10 @@ export function readVisitAnnouncement(
   const slots: Array<string | null> = [];
   const rest = normalized(reply.slice(sentenceStart, end)).replace(ANNOUNCED_SLOT, (...match) => {
     slots.push(readSlot(match.at(-1) as Record<string, string | undefined>, received));
-    return " ";
+    return SLOT_MARK;
   });
+  const between = rest.split(SLOT_MARK).slice(1, -1);
+  if (!between.every((gap) => ENUMERATION.test(gap))) return null;
   if (!wordsOf(rest).every((word) => NEUTRAL_WORDS.has(word))) return null;
   const read = slots.filter((slot): slot is string => slot !== null);
   const unique = [...new Set(read)].sort();

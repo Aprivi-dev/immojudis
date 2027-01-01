@@ -1579,6 +1579,10 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
       /select\s+fact\.fact_key\s*=\s*'visit_information'\s+and\s+fact\.status\s*=\s*'accepted'\s+and\s+fact\.reviewed_by\s+is\s+null\s+and\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_fact_publications\s+publication\s+where\s+publication\.fact_id\s*=\s*fact\.id\s+and\s+publication\.actor_kind\s*=\s*'auto'\s*\)\s+as\s+automatic/i,
       "the trace of an automatic publication",
     ],
+    [
+      /and\s+not\s+\(\s*published\.automatic\s+and\s+app_private\.information_agent_visit_outdated\(fact\.id\)\s*\)/i,
+      "the withdrawal of an outdated visit",
+    ],
   ]) {
     if (!pattern.test(display)) {
       failures.push(`information_agent_reply_facts_display does not require ${label}`);
@@ -3874,7 +3878,15 @@ function functionSignature(schema, name, argumentText) {
       ],
       [
         "app_private.information_agent_auto_publication_visit_blocks",
-        "eb0bb304329a81644e66446b2ca20f3bf1891dde4eff4c59615734df51889741",
+        "1195be4157765677a629da35f4e56413e823142830de31a38120d8c0fd031234",
+      ],
+      [
+        "app_private.information_agent_visit_outdated",
+        "b69f1055df2d62057da1370a6eb142d4029ff62786fdb90a4b2b0dd49b2f9e99",
+      ],
+      [
+        "app_private.information_agent_may_affect_visit",
+        "c01795ba83365f7cc825f477ec568111ae71dfdd034e6fb5172f1bdf0b78f918",
       ],
       [
         "public.information_agent_case_recipients",

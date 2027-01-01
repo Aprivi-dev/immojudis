@@ -19,8 +19,13 @@ export type AutoPublicationVisitContext = {
    * reprend pas est peut-être remplacée par elle : relecture.
    */
   listedVisits: unknown;
-  /** Visites de réponses déjà acceptées pour la vente ; `null` : un texte validé par une personne, sans créneau lu. */
-  acceptedVisits: ReadonlyArray<readonly string[] | null>;
+  /** Visites de réponses déjà acceptées pour la vente. */
+  acceptedVisits: ReadonlyArray<{
+    /** `null` : un texte validé par une personne, sans créneau lu. */
+    slots: readonly string[] | null;
+    /** La fiche l'affiche encore (`information_agent_reply_facts_display`) : un message plus récent peut l'en retirer. */
+    displayed: boolean;
+  }>;
 };
 
 type VisitReason =
@@ -48,12 +53,14 @@ function isPast(listed: VisitSlot, now: Date, timeZone?: string): boolean {
     : listed.at.getTime() <= now.getTime();
 }
 
-type Comparison = "same" | "conflict" | "other";
-
-function compareWithAccepted(slot: string, accepted: readonly string[] | null): Comparison {
-  if (!accepted) return "conflict";
-  if (accepted.includes(slot)) return "same";
-  return accepted.some((other) => other.slice(0, 10) === slot.slice(0, 10)) ? "conflict" : "other";
+/** Texte validé par une personne, ou autre heure un même jour ; une visite retirée de la fiche compte encore ici. */
+function contradicts(slots: readonly string[], accepted: readonly string[] | null): boolean {
+  return (
+    accepted === null ||
+    accepted.some((old) =>
+      slots.some((slot) => slot.slice(0, 10) === old.slice(0, 10) && slot !== old),
+    )
+  );
 }
 
 /** Toutes les dates ou aucune : un seul créneau refusé refuse la visite. */
@@ -86,13 +93,14 @@ export function visitReasons(
       (!isPast(visit, context.now, timeZone) &&
         !slots.some((slot) => repeats(slot, visit, timeZone))),
   );
-  const accepted = slots.map((slot) =>
-    context.acceptedVisits.map((visit) => compareWithAccepted(slot, visit)),
-  );
-  const isShown = (slot: string, index: number) =>
-    accepted[index]!.includes("same") ||
+  const isShown = (slot: string) =>
+    context.acceptedVisits.some((visit) => visit.displayed && visit.slots?.includes(slot)) ||
     listed.some((visit) => visit?.kind === "instant" && repeats(slot, visit, timeZone));
-  if (contradictsListing || accepted.flat().includes("conflict")) reasons.push("visit_conflict");
-  else if (slots.every(isShown)) reasons.push("field_not_empty");
+  if (
+    contradictsListing ||
+    context.acceptedVisits.some((visit) => contradicts(slots, visit.slots))
+  ) {
+    reasons.push("visit_conflict");
+  } else if (slots.every(isShown)) reasons.push("field_not_empty");
   return reasons;
 }

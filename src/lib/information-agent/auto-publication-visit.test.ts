@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   visitReasons,
@@ -84,13 +85,38 @@ describe("conditions propres à une date de visite", () => {
     expect(
       visitReasons(["2027-03-15 10:00"], context({ listedVisits: ["Lundi 15 mars 2027 à 10h"] })),
     ).toEqual(["field_not_empty"]);
-    expect(visitReasons(SLOTS, context({ acceptedVisits: [SLOTS] }))).toEqual(["field_not_empty"]);
+    expect(
+      visitReasons(SLOTS, context({ acceptedVisits: [{ slots: SLOTS, displayed: true }] })),
+    ).toEqual(["field_not_empty"]);
   });
 
-  it.each<[string, AutoPublicationVisitContext["acceptedVisits"]]>([
-    ["même jour, autre créneau", [["2027-03-12 09:00"]]],
-    ["texte validé par une personne", [null]],
-  ])("visite déjà acceptée, %s : relecture", (_case, acceptedVisits) => {
+  it("texte validé par une personne : relecture", () => {
+    const acceptedVisits = [{ slots: null, displayed: true }];
     expect(visitReasons(SLOTS, context({ acceptedVisits }))).toEqual(["visit_conflict"]);
+  });
+
+  // Même table que la base : le test SQL la tient, « jour heure » compté depuis un même jour.
+  const cases = [
+    ...readFileSync(
+      "supabase/tests/9998_information_agent_reply_publication_recipients.sql",
+      "utf8",
+    ).matchAll(
+      /^ {2}\('(?<label>[^']+)', '(?<published>[^']+)', (?<displayed>true|false), '(?<reply>[^']+)', '(?<reason>[a-z_]*)'\)[,;]$/gm,
+    ),
+  ].map(({ groups }) => groups as Record<string, string>);
+  const slotsOf = (text: string) =>
+    text.split(", ").map((slot) => `2027-03-${slot.replace(/^\d /, "0$&")}`);
+
+  it("la table partagée avec la base est lue", () => {
+    expect(cases.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it.each(cases)("visite déjà publiée, $label : « $reason »", (row) => {
+    const acceptedVisits = [
+      { slots: slotsOf(row.published!), displayed: row.displayed === "true" },
+    ];
+    expect(visitReasons(slotsOf(row.reply!), context({ acceptedVisits }))).toEqual(
+      row.reason ? [row.reason] : [],
+    );
   });
 });

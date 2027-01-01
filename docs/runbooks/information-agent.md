@@ -784,12 +784,22 @@ vaut pour tous les types ci-dessous, sans autre réglage.
   (« sur rendez-vous », « à confirmer », personne à appeler : relecture) ni visite contraire sur la fiche. Une date de
   l’annonce encore à venir que la réponse ne reprend pas est peut-être remplacée : `visit_conflict`, relecture ; passée ou
   reprise, elle ne gêne pas. Chaque autre phrase de la réponse doit être une formule de politesse, un autre sujet reconnu
-  (audience, mise à prix, occupation…) sans négation ni mot qui la rattache à une visite, ou la signature : sinon,
-  relecture. Une plage n’est lue que pour « entre 14h et 15h », « de 14h à 15h », « 14h à 15h » et « 14h-15h ». Une seule
+  (audience, mise à prix, occupation…) dont **tous** les mots sont dans une liste fermée, ou la signature, sans mot de
+  date, d’état ou de consigne (« COMPLET », « ABSENT ») ni ligne tout en capitales qui ne soit pas une adresse ou une
+  fonction : sinon, relecture. Entre deux dates, seule une énumération (« , »,
+  « et », « puis », « ainsi que ») est lue : « la visite du 12 aura lieu le 15 » part en relecture. Une plage n’est lue que pour « entre 14h et 15h », « de 14h à 15h », « 14h à 15h » et « 14h-15h ». Une seule
   date douteuse renvoie toute l’information en relecture. Règles : `auto-publication-visit.ts` et
   `app_private.information_agent_auto_publication_visit_blocks`. La fiche affiche les créneaux reconstruits, jamais le
   texte reçu, avec « à confirmer auprès du contact » ; un créneau passé disparaît de lui-même. Accès inchangé. Une visite
   acceptée par une personne garde son affichage.
+- **Retrait d’une visite publiée sans relecture** (`app_private.information_agent_visit_outdated`, seule règle, lue par la
+  fiche, la liste d’administration et les conditions de publication). Elle quitte la fiche quand un message reçu depuis,
+  dans **tout** dossier de la même vente, parle dans son corps de visite, de rendez-vous, d’annulation, de report, d’un
+  jour, d’une date ou d’une heure (l’objet, souvent le nôtre, n’est pas lu), ou quand les visites de l’annonce ont changé
+  depuis la publication, y compris quand une date passée en est ôtée. Une confirmation des mêmes créneaux est alors publiée
+  à sa place ; une autre heure le même jour reste `visit_conflict`, en relecture. Limites : une annulation écrite
+  seulement dans l’objet ou dans une pièce jointe ne retire rien ; un horaire de bureau dans la signature d’un message
+  plus récent retire la visite ; une visite retirée n’est pas signalée, une personne peut l’accepter de nouveau.
 - **Collègue** : adresse du même domaine **propre** que l’adresse contactée (jamais une messagerie grand public ni un
   domaine partagé), DKIM et DMARC « pass » : traité comme le contact pour la publication. L’opposition automatique, la
   preuve d’aller-retour, le remerciement et le signalement sûr d’un mauvais destinataire restent réservés à l’adresse

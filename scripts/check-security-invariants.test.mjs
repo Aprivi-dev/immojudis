@@ -1258,6 +1258,8 @@ $$;`,
       "app_private.information_agent_auto_publication_visit_blocks",
       "(p_fact_id uuid) returns text[]",
     ],
+    ["app_private.information_agent_visit_outdated", "(p_fact_id uuid) returns boolean"],
+    ["app_private.information_agent_may_affect_visit", "(p_body text) returns boolean"],
   ])("refuse un autre corps de %s, quelle que soit sa forme", (rule, signature) => {
     for (const [create, quote] of [
       ["create or replace function", "$$"],
@@ -1740,6 +1742,12 @@ describe("invariants de sécurité : visite et DPE acceptés, affichés sur la f
       "publication.actor_kind = 'auto'",
       "true",
       "information_agent_reply_facts_display does not require the trace of an automatic publication",
+    ],
+    [
+      "une visite contredite depuis sa publication",
+      "    and not (published.automatic and app_private.information_agent_visit_outdated(fact.id))\n",
+      "",
+      "information_agent_reply_facts_display does not require the withdrawal of an outdated visit",
     ],
     [
       "l'accès contrôlé seulement après la lecture du texte",

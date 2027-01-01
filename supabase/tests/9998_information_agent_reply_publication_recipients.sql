@@ -4,7 +4,7 @@ begin;
 
 set local timezone = 'UTC';
 
-select plan(49);
+select plan(65);
 
 insert into auth.users (id) values ('99980000-0000-4000-8000-0000000000a1');
 insert into public.user_profiles (user_id, email, user_role) values
@@ -244,27 +244,57 @@ select ok(
   'the accesses are unchanged'
 );
 
--- Un message plus récent du dossier qui parle de visite la retire de la fiche.
-create function pg_temp.later_9998(key integer, subject text, body text) returns void language sql as $$
+-- Corps qui peuvent toucher à une visite, et corps qui n'en disent rien.
+select is(
+  (select array_agg(body) from unnest(array[
+    'Les Visites prévues sont annulées.', 'Le rendez-vous du 12 mars est annulé.', 'RDV décalé', 'LE CRÉNEAU EST DÉPLACÉ',
+    normalize('Le créneau est déplacé', NFD), 'Finalement ce sera le 15 mars à 10h.', 'Plutôt à 14 h 30', 'à 14:30',
+    'vers 14 heures', 'le 1er février', 'le 12/03', 'le 12.03.2027', 'Ce sera vendredi']) body
+   where not app_private.information_agent_may_affect_visit(body)),
+  null,
+  'a message about a visit, a day or an hour may affect the visit'
+);
+select is(
+  (select array_agg(body) from unnest(array[
+    null, '', 'Bien reçu, merci.', 'Tél. 05.56.00.00.00', 'Tél. 01 02.03.04.05', 'Tél. 05/56/00/00/00', 'Tél. 05 56 00 00 00',
+    'Le diagnostic suivra.', 'Le terrain fait 12 ha.', '12 maisons, 13 Marseille', 'RG 27/01234']) body
+   where app_private.information_agent_may_affect_visit(body)),
+  null,
+  'a thank-you, a dotted phone number or a surface does not'
+);
+
+-- Un message reçu depuis, dans tout dossier de la vente, retire la visite de la fiche ; son objet n'est pas lu.
+insert into public.information_agent_cases (
+  id, sale_id, created_by, status, recipient_kind, recipient_email, normalized_recipient_email, subject, body_text,
+  question_keys, missing_information, sent_at
+) values (
+  pg_temp.id_9998('3000', 131), pg_temp.id_9998('1000', 31), '99980000-0000-4000-8000-0000000000a1', 'sent',
+  'source_contact', 'contact-131@example.test', 'contact-131@example.test', 'Demande', 'Bonjour, merci de nous transmettre les informations.', array['surface'], array['surface'],
+  now() - interval '3 days'
+);
+create function pg_temp.later_9998(key integer, subject text, body text, case_key integer default 31) returns void
+language sql as $$
   insert into public.information_agent_messages (
     id, mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, body_text, received_at,
     provider_message_id, metadata
   ) values (
-    pg_temp.id_9998('4000', key), pg_temp.id_9998('2000', 31), pg_temp.id_9998('3000', 31),
+    pg_temp.id_9998('4000', key), pg_temp.id_9998('2000', 31), pg_temp.id_9998('3000', case_key),
     '99980000-0000-4000-8000-0000000000a1', 'inbound', 'reply', 'received', subject, body, now() - interval '1 day',
     'in-9998-' || key, '{}'
   )
 $$;
-create function pg_temp.shown_9998() returns integer language sql as $$
-  select count(*)::integer from public.list_sale_accepted_reply_facts() where sale_id = pg_temp.id_9998('1000', 31)
+create function pg_temp.shown_9998(n integer default 31) returns integer language sql as $$
+  select count(*)::integer from public.list_sale_accepted_reply_facts() where sale_id = pg_temp.id_9998('1000', n)
 $$;
-select pg_temp.later_9998(131, 'Re: Demande', 'Le diagnostic suivra.');
-select is(pg_temp.shown_9998(), 1, 'a later message about something else leaves the visit');
-select pg_temp.later_9998(132, 'Re: Demande', 'Les Visites prévues sont annulées.');
+select pg_temp.later_9998(131, 'Re: Dates de visites', 'Bien reçu, merci.');
+select is(pg_temp.shown_9998(), 1, 'the subject of a later message, which repeats ours, leaves the visit');
+select pg_temp.later_9998(132, 'Re: Demande', 'Le rendez-vous est annulé.');
 select is(pg_temp.shown_9998(), 0, 'a later message about a visit hides the one published without review');
-update public.information_agent_messages set subject = 'Visite annulée', body_text = 'Bonjour.'
-where id = pg_temp.id_9998('4000', 132);
-select is(pg_temp.shown_9998(), 0, 'the subject counts too');
+select is(
+  (select count(*)::integer from public.preview_information_agent_reply_facts(array[pg_temp.id_9998('5000', 31)])),
+  0,
+  'the engine reads the same rule'
+);
 update public.information_agent_fact_candidates
 set reviewed_by = '99980000-0000-4000-8000-0000000000a1', reviewed_at = now() where id = pg_temp.id_9998('5000', 31);
 select is(pg_temp.shown_9998(), 1, 'a visit a person accepted is shown');
@@ -274,21 +304,66 @@ where id = pg_temp.id_9998('5000', 31);
 select is(pg_temp.shown_9998(), 1, 'the visit published from the latest message is shown');
 update public.information_agent_fact_candidates set message_id = pg_temp.id_9998('4000', 31)
 where id = pg_temp.id_9998('5000', 31);
+delete from public.information_agent_messages where id = pg_temp.id_9998('4000', 132);
+select pg_temp.later_9998(133, 'Re: Demande', 'Finalement ce sera le 15 mars à 10h.', 131);
+select is(pg_temp.shown_9998(), 0, 'a later message of another case of the sale counts');
 delete from public.information_agent_messages
-where id in (pg_temp.id_9998('4000', 131), pg_temp.id_9998('4000', 132));
+where id in (pg_temp.id_9998('4000', 131), pg_temp.id_9998('4000', 133));
 
--- Autre heure le même jour : une personne tranche. Mêmes créneaux : rien à ajouter.
+-- L'annonce modifiée depuis la publication l'emporte.
+update public.auction_sales set visit_dates = '["Visite modifiée"]' where id = pg_temp.id_9998('1000', 31);
+select is(pg_temp.shown_9998(), 0, 'new visits in the listing hide the one published without review');
+update public.auction_sales set visit_dates = '[]' where id = pg_temp.id_9998('1000', 31);
+select is(pg_temp.shown_9998(), 1, 'the same visits in the listing leave it');
+
+-- Visite déjà publiée, puis nouvelle réponse : même table que auto-publication-visit.test.ts, qui lit ces lignes.
+select pg_temp.reply_9998(39, 'source_lawyer', 'lawyer', 'visit_information',
+  pg_temp.visit_9998(pg_temp.slot_9998(5, '14:00')));
+select is(pg_temp.publish_9998(39) ->> 'status', 'published', 'the first visit is published');
+insert into public.information_agent_messages (
+  id, mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, body_text, received_at,
+  provider_message_id, metadata
+)
+select pg_temp.id_9998('4000', 40), mission_id, case_id, user_id, direction, message_kind, delivery_status, subject, 'Bien reçu.',
+  now() - interval '1 day', 'in-9998-40', metadata
+from public.information_agent_messages where id = pg_temp.id_9998('4000', 39);
 insert into public.information_agent_fact_candidates (
   id, case_id, message_id, sale_id, fact_key, proposed_value, display_value, evidence_excerpt, confidence, status
-) values
-  (pg_temp.id_9998('5000', 38), pg_temp.id_9998('3000', 31), pg_temp.id_9998('4000', 31), pg_temp.id_9998('1000', 31),
-   'visit_information', pg_temp.visit_9998(pg_temp.slot_9998(5, '15:00')), 'x', 'x', 0.9, 'pending');
-select ok('visit_conflict' = any(app_private.information_agent_auto_publication_visit_blocks(pg_temp.id_9998('5000', 38))),
-  'another hour on a displayed day waits for a review');
-update public.information_agent_fact_candidates
-set proposed_value = pg_temp.visit_9998(pg_temp.slot_9998(9, '10:00')) where id = pg_temp.id_9998('5000', 38);
-select ok('field_not_empty' = any(app_private.information_agent_auto_publication_visit_blocks(pg_temp.id_9998('5000', 38))),
-  'a slot already displayed is not published twice');
+) values (
+  pg_temp.id_9998('5000', 40), pg_temp.id_9998('3000', 39), pg_temp.id_9998('4000', 40), pg_temp.id_9998('1000', 39),
+  'visit_information', '{}', 'x', 'x', 0.9, 'pending'
+);
+create function pg_temp.visit_case_9998(published text, displayed boolean, reply text) returns text[]
+language plpgsql as $$
+begin
+  update public.information_agent_messages
+  set body_text = case when displayed then 'Bien reçu.' else 'Je confirme la visite.' end
+  where id = pg_temp.id_9998('4000', 40);
+  update public.information_agent_fact_candidates fact
+  set proposed_value = jsonb_build_object('value', 'Visite', 'slots', (
+    select jsonb_agg(pg_temp.slot_9998(split_part(slot, ' ', 1)::integer, split_part(slot, ' ', 2)))
+    from unnest(string_to_array(case fact.id when pg_temp.id_9998('5000', 39) then published else reply end, ', ')) slot))
+  where fact.id in (pg_temp.id_9998('5000', 39), pg_temp.id_9998('5000', 40));
+  return app_private.information_agent_auto_publication_visit_blocks(pg_temp.id_9998('5000', 40));
+end;
+$$;
+create temporary table visit_cases_9998 (label text, published text, displayed boolean, reply text, reason text);
+insert into visit_cases_9998 values
+  ('the same slot, displayed', '5 14:00', true, '5 14:00', 'field_not_empty'),
+  ('the same slots on two days, displayed', '5 14:00, 9 10:00', true, '5 14:00, 9 10:00', 'field_not_empty'),
+  ('the same slot, no longer displayed', '5 14:00', false, '5 14:00', ''),
+  ('another day', '5 14:00', true, '9 10:00', ''),
+  ('a displayed slot and another day', '5 14:00', true, '5 14:00, 9 10:00', ''),
+  ('another hour the same day', '5 14:00', true, '5 15:00', 'visit_conflict'),
+  ('another hour the same day, no longer displayed', '5 14:00', false, '5 15:00', 'visit_conflict'),
+  ('one of two slots of a day', '5 14:00, 5 16:00', true, '5 14:00, 9 10:00', 'visit_conflict'),
+  ('an hour instead of a range', '5 14:00-16:00', true, '5 14:00', 'visit_conflict');
+select is(pg_temp.visit_case_9998(published, displayed, reply), array_remove(array[reason], ''), label)
+from visit_cases_9998;
+select pg_temp.visit_case_9998('5 14:00', false, '5 14:00');
+select is(pg_temp.shown_9998(39), 0, 'the confirmation hides the first visit');
+select is(pg_temp.publish_9998(40) ->> 'status', 'published', 'the confirmed visit is published');
+select is(pg_temp.shown_9998(39), 1, 'the page shows the confirmed visit once');
 
 -- Passée, la visite quitte la fiche d'elle-même ; l'heure est celle du lieu de la vente.
 update public.information_agent_fact_candidates
