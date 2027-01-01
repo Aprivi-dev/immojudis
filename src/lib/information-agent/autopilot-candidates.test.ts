@@ -186,6 +186,17 @@ describe("sélection du pilote : identité du professionnel et clé de structure
     expect(mocks.persist).not.toHaveBeenCalled();
   });
 
+  it("adresse lue dans un texte libre : le nom de l'avocat de la vente ne l'identifie pas", async () => {
+    mocks.sale.mockResolvedValue(
+      sale({
+        lawyer_name: "Maître Jean Dupont",
+        lawyer_contact: null,
+        source_blocks: { visites: "Sur rendez-vous avec l'avocat : visites@cabinet.example.test" },
+      }),
+    );
+    expect((await search()).skipped).toEqual({ identity_incomplete: 1 });
+  });
+
   it("adresse générique d'un avocat nommé : retenue, avec les seules clés de la personne", async () => {
     mocks.sale.mockResolvedValue(
       sale({

@@ -133,29 +133,15 @@ export const INFORMATION_AGENT_SHARED_MAIL_DOMAINS: readonly string[] = [
 ];
 
 /**
- * Autres domaines qui n'identifient aucune structure : messageries de profession et fournisseurs d'accès
- * français que la liste des messageries grand public (`address-hygiene.ts`) ne reconnaît pas. Aucune clé
- * d'opposition de structure n'y est jamais rattachée. Le plafond du pilote y reste compté par domaine (plus
- * strict). LISTE FERMÉE, comparée au domaine exact ou à ses sous-domaines.
+ * Messageries de profession : elles n'identifient aucune structure. Aucune clé d'opposition de structure n'y est
+ * jamais rattachée, comme pour une messagerie grand public (`isConsumerMailAddress`). Le plafond du pilote y reste
+ * compté par domaine (plus strict). LISTE FERMÉE, comparée au domaine exact ou à ses sous-domaines.
  */
-export const INFORMATION_AGENT_PROVIDER_MAIL_DOMAINS: readonly string[] = [
-  // Messageries de profession
+export const INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS: readonly string[] = [
   "avocat.fr",
   "avocatline.fr",
   "avocat-conseil.fr",
-  "nomade.fr",
   "justice.fr",
-  // Fournisseurs d'accès et messageries français
-  "aliceadsl.fr",
-  "alice.fr",
-  "cegetel.net",
-  "noos.fr",
-  "voila.fr",
-  "nordnet.fr",
-  "libertysurf.fr",
-  "tiscali.fr",
-  "dartybox.com",
-  "9online.fr",
 ];
 
 /**
@@ -185,13 +171,13 @@ export function sharedMailDomainOf(emailOrDomain: string): string | null {
   return listedDomainOf(INFORMATION_AGENT_SHARED_MAIL_DOMAINS, mailDomainOf(emailOrDomain));
 }
 
-/** Un domaine identifie-t-il une structure ? Ni partagé, ni messagerie de profession ou d'accès, ni grand public. */
+/** Un domaine identifie-t-il une structure ? Ni partagé, ni messagerie de profession, ni grand public. */
 function isOwnMailDomain(domain: string): boolean {
   return (
     domain.includes(".") &&
     !INFORMATION_AGENT_PUBLIC_SUFFIXES.includes(domain) &&
     !listedDomainOf(INFORMATION_AGENT_SHARED_MAIL_DOMAINS, domain) &&
-    !listedDomainOf(INFORMATION_AGENT_PROVIDER_MAIL_DOMAINS, domain) &&
+    !listedDomainOf(INFORMATION_AGENT_PROFESSION_MAIL_DOMAINS, domain) &&
     !isConsumerMailAddress(`x@${domain}`)
   );
 }

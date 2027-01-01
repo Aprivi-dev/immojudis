@@ -93,6 +93,7 @@ import {
 import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
 import { missingRecipientMessage } from "@/lib/information-agent/email-address";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
+import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
 import {
   cancelMission,
@@ -266,18 +267,11 @@ export async function createAdminInformationAgentDraft({
   // opposé n'est plus sollicité sous une autre adresse, et son adresse n'est pas stockée.
   const identityPlace = saleIdentityPlace(sale);
   const resolution = resolveInformationAgentListingContacts(sale);
-  // Clés d'opposition de chaque adresse (opposition-keys.ts) : celles qu'elle porte et celles à contrôler,
+  // Clés d'opposition de chaque adresse (listing-contact-keys.ts) : celles qu'elle porte et celles à contrôler,
   // dont la structure. Une structure opposée écarte toutes ses adresses.
   const keysByEmail = new Map<string, InformationAgentRecipientOppositionKeys>();
   const discovered = resolution.candidates.map((candidate) => {
-    const keys = recipientOppositionKeys({
-      role: candidate.role,
-      name: candidate.name ?? (candidate.role === "lawyer" ? sale.lawyer_name : null),
-      place: identityPlace,
-      email: candidate.email,
-      officeCode: candidate.officeCode,
-      addressKind: candidate.addressKind,
-    });
+    const keys = listingContactOppositionKeys(sale, candidate);
     keysByEmail.set(candidate.email, keys);
     return { ...candidate, identityKeys: keys.identityKeys };
   });

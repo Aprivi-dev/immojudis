@@ -24,8 +24,7 @@ import {
   loadOpposedInformationAgentIdentityKeys,
 } from "@/lib/information-agent/contacts";
 import type { InformationAgentOrganizerType } from "@/lib/information-agent/listing-contacts";
-import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
-import { recipientOppositionKeys } from "@/lib/information-agent/opposition-keys";
+import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 import {
   informationAgentQuestionAudience,
   type InformationAgentQuestionAudience,
@@ -154,16 +153,8 @@ export async function measureInformationAgentRecipients({
         return false;
       });
       // Oppositions par identité et par structure, comme à la préparation du brouillon (draft.ts).
-      const place = saleIdentityPlace(sale);
       const checkKeysOf = (candidate: InformationAgentContactCandidate) =>
-        recipientOppositionKeys({
-          role: candidate.role,
-          name: candidate.name ?? (candidate.role === "lawyer" ? sale.lawyer_name : null),
-          place,
-          email: candidate.email,
-          officeCode: candidate.officeCode,
-          addressKind: candidate.addressKind,
-        }).checkKeys;
+        listingContactOppositionKeys(sale, candidate).checkKeys;
       const opposed = new Set(
         await loadOpposedInformationAgentIdentityKeys(clean.flatMap(checkKeysOf)),
       );

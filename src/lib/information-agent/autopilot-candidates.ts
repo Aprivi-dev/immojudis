@@ -69,9 +69,8 @@ import { normalizedEmail } from "@/lib/information-agent/email-address";
 import {
   personIdentityKeys,
   recipientAddressExclusionKey,
-  recipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
-import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
+import { listingContactOppositionKeys } from "@/lib/information-agent/listing-contact-keys";
 
 /**
  * Candidats du pilote automatique. Point de départ : la file de l'agent (RPC `admin_information_agent_queue`,
@@ -337,23 +336,14 @@ async function loadHumanDraftSaleIds(saleIds: readonly string[]): Promise<Set<st
 }
 
 /**
- * Clés d'opposition du contact retenu, clés de la personne seule, et règle « identité complète »
- * (`autopilotIdentityComplete`). Même calcul pour le tri de la file et pour l'examen. Le nom de l'avocat de la vente ne
- * sert de repli qu'à un avocat.
+ * Clés d'opposition du contact retenu (`listingContactOppositionKeys`), clés de la personne seule, et règle « identité
+ * complète » (`autopilotIdentityComplete`). Même calcul pour le tri de la file et pour l'examen.
  */
 function contactIdentity(
   sale: AdminInformationAgentSale,
   { selected, recipientType }: ListingSelection,
-  email: string,
 ) {
-  const oppositionKeys = recipientOppositionKeys({
-    role: selected.role,
-    name: selected.name ?? (recipientType === "lawyer" ? sale.lawyer_name : null),
-    place: saleIdentityPlace(sale),
-    email,
-    officeCode: selected.officeCode,
-    addressKind: selected.addressKind,
-  });
+  const oppositionKeys = listingContactOppositionKeys(sale, selected);
   const identityKeys = personIdentityKeys(oppositionKeys.identityKeys);
   return {
     oppositionKeys,
@@ -406,7 +396,7 @@ async function queuePageRefusals(
         continue;
       }
       const { selected } = selection;
-      const { identityKeys, identityComplete } = contactIdentity(sale, selection, selected.email);
+      const { identityKeys, identityComplete } = contactIdentity(sale, selection);
       const facts = {
         identityComplete,
         consumerDomain: isConsumerMailAddress(selected.email),
@@ -528,11 +518,7 @@ async function examineAutopilotSale(
   const { selected, recipientType } = selection;
   const email = normalizedEmail(selected.email);
   if (!email) return { skip: "address_invalid" };
-  const { oppositionKeys, identityKeys, identityComplete } = contactIdentity(
-    sale,
-    selection,
-    email,
-  );
+  const { oppositionKeys, identityKeys, identityComplete } = contactIdentity(sale, selection);
   // Opposition (adresse et identité) vérifiée dès la sélection.
   const oppositionRefusal = await oppositionCheckRefusal(saleId, () =>
     assertInformationAgentContactAllowed({

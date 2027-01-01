@@ -42,6 +42,8 @@ type InformationAgentListingContactRecord = {
    * d'une liste (`manager.managers[1..]`) : leur adresse nominative n'est jamais retenue.
    */
   principal: boolean;
+  /** Adresse du notaire que le bloc avocat de la même annonce porte aussi. */
+  alsoLawyer?: boolean;
   /** Générique ou nominative ; la boîte de service d'une cession est générique par désignation du pipeline. */
   addressKind: InformationAgentAddressKind;
 };
@@ -210,7 +212,14 @@ export function readInformationAgentListingContactBlock(
     });
   }
 
-  const notary = single("lawyer.notary", asRecord(root.lawyer).notary);
+  const lawyer = asRecord(root.lawyer);
+  const lawyerAddresses = [lawyer, asRecord(lawyer.lawyer)].flatMap(({ email }) =>
+    normalizedEmailsInText(email),
+  );
+  const notary = single("lawyer.notary", lawyer.notary).map((record) => ({
+    ...record,
+    alsoLawyer: lawyerAddresses.includes(record.email),
+  }));
   const block: InformationAgentListingContactBlock = {
     sourceName,
     sourceUrl,
@@ -260,7 +269,7 @@ export function informationAgentSourceRole(
 }
 
 /** Bloc cité FERMÉ de la source `agrasc` : liste des adresses que la page de l'opérateur donne pour la vente. */
-export const INFORMATION_AGENT_OPERATOR_CONTACTS_FIELD = "operator_contacts";
+const OPERATOR_CONTACTS = /\.operator_contacts(?:\[\d+\])?$/;
 
 const SEIZURE_WORDS = /confis(?:qu|c)|saisi/i;
 
@@ -275,6 +284,11 @@ export function informationAgentSaleTitle(
   return title && informationAgentSourceRole(sourceName) === ORGANIZER && SEIZURE_WORDS.test(title)
     ? null
     : title;
+}
+
+/** Le champ est-il cette liste, ou l'une de ses adresses (`source_blocks.operator_contacts[0]`) ? */
+export function isInformationAgentOperatorContactsField(field: string): boolean {
+  return OPERATOR_CONTACTS.test(field);
 }
 
 /** Rôle d'une adresse de cette liste : l'étude notariale se reconnaît à son domaine, sinon l'organisateur. */
@@ -397,25 +411,51 @@ export function isInterlocutorRoleForSale(
   return true;
 }
 
+/** Professions en mots entiers, comme tous les motifs qui suivent, dans un texte passé par `plain`. LISTE FERMÉE. */
+const NAMED_PROFESSION =
+  /(?<commissaire_de_justice>\b(?:commissaire|huissier)s? de justice\b)|(?<notary>\b(?:notaires?|notariale?s?)\b)|(?<lawyer>\bavocate?s?\b)/g;
+
+/** Le vendeur d'une licitation est aussi celui pour qui l'avocat poursuit : un intitulé qui le nomme n'écarte pas. */
+const SELLER = "vendeurs?|venderesses?";
+/** Personnes qu'une vente met en cause : jamais des interlocuteurs, pas plus que leur conseil. LISTE FERMÉE. */
+const INVOLVED_PERSON =
+  "partie saisie|debit(?:eur|rice)s?|proprietaires?|occupante?s?|locataires?|adjudicataires?|gardien(?:ne)?s?|concierges?|personnes? (?:condamnee|saisie)s?";
+/** Copropriétaires d'un même bien : dans une licitation, leur avocat peut être celui qui poursuit la vente. */
+const CO_OWNER = "heriti(?:er|ere)s?|epou(?:x|ses?)|indivisaires?";
+/** Parties dont seul le conseil compte : seuls, ces mots s'adressent aussi aux acheteurs ou décrivent la procédure. */
+const OPPOSING_PARTY = "defend(?:eur|eresse)s?|creanciers? inscrits?|colicitants?|acquereurs?";
+const COUNSEL = "(?:avocate?|conseil|notaire|huissier|commissaire de justice)s?";
+
+/** Conseil d'une partie : « avocat du débiteur », « locataire représenté par… », « propriétaire ou son avocat ». */
+function counselOf(people: string): RegExp {
+  return new RegExp(
+    `\\b${COUNSEL} (?:du |de la |de l |des |de |d une? )(?:ancien(?:ne)?s? )?(?:${people}|${OPPOSING_PARTY}|saisie?s?(?! immobiliere))\\b` +
+      `|\\b(?:${people})\\b(?:(?!poursuivant).)*\\b(?:(?:represente|assiste|defendu)e?s? par|(?:son|leurs?|dont l|dont le) ${COUNSEL})\\b`,
+  );
+}
+const PARTY_COUNSEL_IN_TITLE = counselOf(INVOLVED_PERSON);
+const CO_OWNER_COUNSEL_IN_TITLE = counselOf(CO_OWNER);
+
+/** Mandataires de justice et syndics : professionnels, mais jamais l'avocat de la vente. */
+const COURT_TRUSTEE =
+  /\b(?:syndics?|liquidat(?:eur|rice)s?|mandataires? (?:judiciaires?|liquidateurs?|ad hoc)|administrat(?:eur|rice)s? (?:judiciaires?|provisoires?))\b/;
+
 /**
- * Qualités qui ne sont pas celles de l'interlocuteur de la vente. LISTE FERMÉE, comparée sans accents ni
- * casse au nom du champ et à ce que la même ligne ou la même phrase dit de l'adresse, avant ou juste après elle.
+ * Qualités qui écartent l'adresse OÙ QU'ELLES SOIENT dans ce que la même ligne ou la même phrase dit d'elle, avant ou
+ * juste après. LISTE FERMÉE.
  */
 const NON_INTERLOCUTOR_PATTERNS: readonly RegExp[] = [
-  /\bsyndic\b/,
+  counselOf(`${INVOLVED_PERSON}|${CO_OWNER}|${SELLER}`),
+  COURT_TRUSTEE,
   /\bsyndicat des coproprietaires\b/,
-  /\b(?:avocat|conseil|notaire)s? (?:du|de la|de l|des) (?:debiteur|debitrice|saisi|saisie|partie saisie|defendeur|defenderesse|creancier inscrit|creanciers inscrits|colicitant|colicitants|locataire|occupant|vendeur|acquereur|adjudicataire)/,
   /\bpartie saisie\b/,
   /\bdebit(?:eur|rice)s?\b/,
-  /\bliquidateur\b/,
-  /\bmandataire (?:judiciaire|liquidateur)\b/,
-  /\badministrateur judiciaire\b/,
   /\bcreanciers? inscrits?\b/,
   /\blocataire\b/,
   /\boccupant\b/,
 ];
 const NON_INTERLOCUTOR_FIELD =
-  /syndic|debiteur|partie_saisie|liquidateur|mandataire|creancier_inscrit|locataire|occupant|colicitant/;
+  /syndic|debiteur|partie_saisie|liquidateur|mandataire|creancier_inscrit|locataire|occupant|colicitant|proprietaire|adjudicataire/;
 const CONTEXT_WINDOW = 160;
 
 function plain(value: string): string {
@@ -458,48 +498,106 @@ function mentionsAfter(value: string, email: string): string[] {
   );
 }
 
+/** Une partie nommée. « Le saisi » en est une ; « la saisie » est la procédure, sauf seule (« x@… (saisie) »). */
+const NAMED_PARTY = new RegExp(
+  `\\b(?:${INVOLVED_PERSON}|${CO_OWNER}|${SELLER}|(?:le|au|du) saisi|(?:les|aux|des) saisis)\\b|^saisie?s?(?: ?:)? ?$`,
+);
+
+/**
+ * Qualités nommées dans une phrase. « huissier » seul n'y est une profession que parce que c'est une phrase : dans un
+ * nom, c'est aussi un patronyme (`informationAgentTitleQuality`).
+ */
+const MENTIONED_QUALITY = new RegExp(
+  `(?<party>${NAMED_PARTY.source})|${NAMED_PROFESSION.source}` +
+    "|(?<huissier>\\bhuissiers?\\b)|(?<cabinet>\\bcabinets?\\b)",
+  "g",
+);
+
+type Profession = "commissaire_de_justice" | "notary" | "lawyer";
+
+/** Groupes nommés que `pattern` reconnaît dans le texte, dans l'ordre. */
+function qualitiesIn<Quality extends string>(text: string, pattern: RegExp): Quality[] {
+  return [...text.matchAll(pattern)].flatMap(
+    ({ groups }) => Object.keys(groups ?? {}).filter((key) => groups?.[key]) as Quality[],
+  );
+}
+
+type MentionedQuality = Profession | "party" | "cabinet";
+
+function mentionedQualities(text: string): MentionedQuality[] {
+  return qualitiesIn<MentionedQuality | "huissier">(text, MENTIONED_QUALITY).map((quality) =>
+    quality === "huissier" ? "commissaire_de_justice" : quality,
+  );
+}
+
 /**
  * L'adresse est-elle citée à un autre titre que celui d'interlocuteur de la vente ? `value` est le texte
- * complet où elle figure ; le reste du texte parle d'autre chose et ne la qualifie pas.
+ * complet où elle figure ; le reste du texte parle d'autre chose et ne la qualifie pas. Une partie nommée avant
+ * l'adresse ne l'écarte que si elle est la dernière qualité nommée : « occupé par le propriétaire » décrit le bien.
  */
 export function isNonInterlocutorMention(field: string, value: string, email: string): boolean {
   if (NON_INTERLOCUTOR_FIELD.test(plain(field).replace(/[\s.-]/g, "_"))) return true;
   const before = mentionBefore(value, email);
   const after = mentionsAfter(value, email);
-  return NON_INTERLOCUTOR_PATTERNS.some(
-    (pattern) => pattern.test(before) || after.some((segment) => segment.search(pattern) === 0),
+  return (
+    mentionedQualities(before).pop() === "party" ||
+    [...NON_INTERLOCUTOR_PATTERNS, NAMED_PARTY].some((pattern) =>
+      after.some((segment) => segment.search(pattern) === 0),
+    ) ||
+    NON_INTERLOCUTOR_PATTERNS.some((pattern) => pattern.test(before))
   );
 }
 
-/** Professions qu'un texte nomme expressément, sans accents ni casse. LISTE FERMÉE. */
-const NAMED_PROFESSION =
-  /(?<commissaire_de_justice>commissaires? de justice|huissier)|(?<notary>notair|notari|notary)|(?<lawyer>avocat|lawyer)/g;
+/**
+ * Ce que dit un nom affiché ou un intitulé : sa profession, `party_counsel` (conseil d'une autre partie),
+ * `unestablished` (mandataire de justice, syndic, conseil de copropriétaires qui poursuivent peut-être), ou `null` s'il ne dit rien. « Avocat »
+ * l'emporte sur toute autre profession du même nom, sinon la dernière nommée vaut. MIROIR de `title_quality`
+ * (`services/data-pipeline/src/sources/licitor_extraction.py`), cas communs dans `tests/fixtures/professional_title_cases.json`.
+ */
+export type InformationAgentTitleQuality = Profession | "party_counsel" | "unestablished";
 
-/** Dernière profession nommée par un texte court (intitulé, libellé, nom affiché), ou `null`. */
-export function informationAgentNamedProfession(value: string): InformationAgentContactRole | null {
-  const groups = [...plain(value).replace(/_/g, " ").matchAll(NAMED_PROFESSION)].pop()?.groups;
-  const role = Object.keys(groups ?? {}).find((key) => groups?.[key]);
-  return (role as InformationAgentContactRole | undefined) ?? null;
+export function informationAgentTitleQuality(title: string): InformationAgentTitleQuality | null {
+  const text = plain(title).trim();
+  if (PARTY_COUNSEL_IN_TITLE.test(text)) return "party_counsel";
+  if (CO_OWNER_COUNSEL_IN_TITLE.test(text)) return "unestablished";
+  const professions = qualitiesIn<Profession>(text, NAMED_PROFESSION);
+  if (professions.includes("lawyer")) return "lawyer";
+  return professions.at(-1) ?? (COURT_TRUSTEE.test(text) ? "unestablished" : null);
 }
 
 /** Une autre personne est nommée (« auprès de M. … ») : ce qui la précède ne la qualifie pas, sauf un libellé « … : ». */
 const OTHER_PERSON = /(?<!:\s?)\b(?:m|mr|mme|mlle|monsieur|madame|mademoiselle)\b\.?\s/;
 
+/** Un professionnel nommé par son titre. */
+const TITLED_PERSON = /\b(?:mes?|maitres?)\b/;
+
 /**
- * Profession que le texte donne au titulaire de l'adresse, nommée juste avant ou juste après elle. Seul contexte lu :
- * « vente devant notaire » ailleurs dans le texte ne qualifie pas l'adresse.
+ * Profession que le texte donne au titulaire de l'adresse : la dernière personne ou qualité nommée avant elle ou, à
+ * défaut, celle qui est écrite juste après. Seul contexte lu : « vente devant notaire » ailleurs dans le texte ne
+ * qualifie pas l'adresse.
  */
 export function informationAgentMentionedProfession(
   value: string,
   email: string,
 ): InformationAgentContactRole | null {
-  const before = mentionBefore(value, email).split(OTHER_PERSON).pop() ?? "";
-  const named = informationAgentNamedProfession(before);
-  if (named) return named;
-  const after = mentionsAfter(value, email).find(
-    (segment) => segment.search(NAMED_PROFESSION) === 0,
-  );
-  return after ? informationAgentNamedProfession(after) : null;
+  const people = mentionBefore(value, email).split(OTHER_PERSON);
+  const quality =
+    mentionedQualities(people.at(-1) ?? "")
+      .filter((mentioned) => mentioned !== "cabinet")
+      .pop() ?? qualityAfter(value, email, people.length > 1);
+  return !quality || quality === "party" || quality === "cabinet" ? null : quality;
+}
+
+/** Qualité écrite juste après l'adresse. « M. X, x@…, avocat Me Y » : celle de Me Y, pas de la personne déjà nommée. */
+function qualityAfter(
+  value: string,
+  email: string,
+  personNamed: boolean,
+): MentionedQuality | undefined {
+  const after = mentionsAfter(value, email);
+  if (personNamed && after.some((segment) => TITLED_PERSON.test(segment))) return undefined;
+  const segment = after.find((text) => text.search(MENTIONED_QUALITY) === 0);
+  return mentionedQualities(segment ?? "")[0];
 }
 
 /** L'adresse est-elle celle d'un « cabinet », nommé juste avant elle ? Mot d'usage des avocats, pas une profession. */

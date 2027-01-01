@@ -40,7 +40,7 @@ from src.sources.licitor_extraction import (
     extract_licitor_fields,
     french_date,
     licitor_department,
-    professional_role,
+    title_quality,
 )
 from src.sources.licitor_lots import apply_licitor_lot
 from src.sources.licitor_lots import postal_code_from_arrondissement as _postal_code_from_arrondissement
@@ -355,8 +355,13 @@ def decode_protected_emails_enabled() -> bool:
     return False
 
 
-# Profession de l'intitulé -> rôle du registre ``information_agent_contacts`` ; sans profession dite, l'avocat du bloc.
-_REGISTRY_ROLES = {"commissaire_de_justice": "commissaire_de_justice", "notaire": "notary"}
+# Qualité de l'intitulé -> rôle du registre ``information_agent_contacts`` ; sans qualité dite, l'avocat du bloc. Le
+# conseil d'une autre partie (``party_counsel``) n'est pas écrit.
+_REGISTRY_ROLES = {
+    "commissaire_de_justice": "commissaire_de_justice",
+    "notaire": "notary",
+    "unestablished": "source_contact",
+}
 
 
 def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[list[dict[str, str]]]:
@@ -375,10 +380,12 @@ def _internal_lawyer_contacts(soup: BeautifulSoup, trusts: list[Any]) -> list[li
     for trust in trusts:
         heading = trust.find("h3")
         name = clean_text(heading.get_text(" ", strip=True)) if heading is not None else None
-        role = _REGISTRY_ROLES.get(professional_role(name) or "", "lawyer")
+        quality = title_quality(name)
+        role = _REGISTRY_ROLES.get(quality or "", "lawyer")
         emails = extract_cloudflare_emails(soup, accept=publishable_licitor_email, within=[trust], decode=decode)
+        kept = [] if quality == "party_counsel" else dict.fromkeys(emails)
         per_trust.append(
-            [{"email": email, "name": name or "", "role": role, "source_name": "licitor"} for email in dict.fromkeys(emails)]
+            [{"email": email, "name": name or "", "role": role, "source_name": "licitor"} for email in kept]
         )
     return per_trust
 
