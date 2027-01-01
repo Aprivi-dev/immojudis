@@ -11,7 +11,8 @@ import { ANNEX, ANNEX_OR_EQUIPMENT, EQUIPMENT, LEASE, NOW, PREMISES } from "@/li
  *   « À confirmer » (`reported`) : ce que la lecture écarte ne rend jamais un bien « Libre »
  *   (`mentionsOccupation`).
  * - Dans un texte qui dit le bien libre, seule une phrase qui parle du bien vendu le contredit : ni le
- *   commerce du rez-de-chaussée, ni la copropriété, ni une annexe.
+ *   commerce du rez-de-chaussée, ni la copropriété, ni une annexe. Un commerce ne compte que vendu avec le
+ *   bien libre (`soldShopInUse`).
  *
  * Les motifs lisent une proposition passée par `normalizeText` (sans accents ni apostrophes).
  */
@@ -706,6 +707,67 @@ function isAboutSale(before: string, after: string, listed: boolean, freeText: s
   );
 }
 
+// --- Le commerce vendu avec le bien libre ---
+// L'énumération dans une même phrase se lit comme `_is_shop_listed_with_free_dwelling` de
+// `services/data-pipeline/src/occupancy_statements.py` ; d'une phrase à l'autre, seul le site lit.
+
+/** « commerce de 80 m² loué », « boutique au rez-de-chaussée, louée » ; « un commerce occupe l'angle » ne dit rien. */
+const SHOP_IN_USE = globalPattern(
+  String.raw`(?<!\bancien(?:ne)?s?\s)\b(?:commerces?|boutiques?|magasins?|local\s+commercial|locaux\s+commerciaux)` +
+    String.raw`(?:\s+(?:au|en|du)\s+(?:rez[\s-]de[\s-]chaussee|rdc)|\s+(?:de|d\s+environ)\s+\d[\d.,]*\s*m\S*)*[\s,(]+` +
+    String.raw`(?:(?:est|sont|(?<reported>serai(?:t|ent)))\s+)?${NOW}?(?:(?<rented>louee?s?)|occupee?s?)\b` +
+    String.raw`(?!\s+(?:les?|la|l|une?)\s|\s*[,(]\s*(?:lot\s+)?(?:non\s+(?:comprise?s?|vendue?s?)|hors\s+vente)\b|\s+par\s+(?:des|du)\s+(?:gravats|meubles|encombrants|mobilier|materiel)|` +
+    String.raw`(?:(?!\bet\b)[^,;]){0,60}?\b(?:precedemment|auparavant|autrefois|jadis|a\s+proximite|dans\s+la\s+rue|hors\s+vente|(?:pas|non)\s+comprise?s?\s+(?:dans|a)|partie\s+de\s+la\s+vente)\b)`,
+);
+const FREE_STATE = String.raw`(?:(?!\btout\b)[^;]){0,60}?\b(?:libre|vide|vacante?|inoccupee?)s?\b`;
+/**
+ * Après le commerce, un lien d'énumération : « et … », « , un … », « , au premier étage un … ». « Immeuble avec commerce
+ * occupé, appartement libre » ne fait que situer le bien.
+ */
+const FREE_DWELLING_AFTER = new RegExp(
+  String.raw`^(?:(?!\btout\b)[^;])*?(?:\bet\s+(?:(?!\btout\b)[^;,])*?|,\s+(?:aux?\s[^,;]{0,25}?\s)?(?:d\s+)?(?:une?|deux|trois|quatre|\d+)\s+)${DWELLING}\b${FREE_STATE}`,
+);
+const FREE_DWELLING_BEFORE = new RegExp(
+  String.raw`\b${DWELLING}\b${FREE_STATE}(?:(?!\b(?:proches?|proximite|pres|dans|avec|sur|dessus|face)\b)[^,;]){0,60}?\b(?:et|ainsi\s+que?)\s+(?:(?:de|d)\s+)?(?:(?:une?|le|la|les|des|deux|trois|\d+)\s+)?$`,
+);
+/** « à deux pas d'un », « au-dessus de la », « environnement : » : un commerce des alentours. */
+const AROUND =
+  /\b(?:proches?|proximite|pres|pas|face|cote|dessus|dessous|jouxt\w+|surplomb\w+|environnement)(?:\s+(?:immediate|de|du|des|d|les?|la|une?|deux|plusieurs|nombreux))*[\s:]*$/;
+/** « dans un immeuble avec un », « la copropriété comprend un ». */
+const IN_SHARED_BUILDING =
+  /\b(?:copropriete|residence|quartier|secteur|(?:dans|depend\w*\s+d)\s+(?:une?|le|la|l)\s+(?:\S+\s+)?(?:immeuble|batiment))\b[^,;:]*\b(?:avec|dont|offr\w+|compren\w+|compos\w+|compt\w+|abrit\w+)\b[^,;:]*$/;
+/** « les logements sont vacants », « immeuble libre ». */
+const SEVERAL_FREE = new RegExp(
+  String.raw`\b(?:(?:logement|appartement|studio)s|(?<!\b(?:dans\s+(?:une?|le|la|l)|de\s+l)\s)immeubles?)\s(?:[^,;:]{0,40}?\s)?(?:libre|vide|vacante?|inoccupee?)s?\b`,
+);
+const LOT_LABEL = /\blot\s+(?:n\s*°?\s*)?\d+\s*:\s*(?:(?:une?|le|la)\s+)?$/;
+
+/**
+ * L'état du commerce loué ou occupé de la phrase, s'il est vendu avec le bien que `freeText` dit libre : énuméré avec
+ * un logement libre, lot numéroté, ou vendu avec plusieurs logements ou l'immeuble entier.
+ */
+function soldShopInUse(
+  sentence: string,
+  freeText: string,
+): "rented" | "occupied" | "reported" | null {
+  for (const match of sentence.matchAll(SHOP_IN_USE)) {
+    const end = match.index + match[0].length;
+    const before = sentence.slice(Math.max(0, match.index - 2 * CONTEXT), match.index);
+    const after = sentence.slice(end, end + 2 * CONTEXT);
+    const listed = FREE_DWELLING_AFTER.test(after) || FREE_DWELLING_BEFORE.test(before);
+    const soldTogether =
+      LOT_LABEL.test(before) ||
+      (!AROUND.test(before) &&
+        !IN_SHARED_BUILDING.test(before) &&
+        !/\bd[eu]s?\s+$/.test(before) &&
+        SEVERAL_FREE.test(freeText));
+    if (!listed && !soldTogether) continue;
+    if (match.groups?.reported) return "reported";
+    return match.groups?.rented ? "rented" : "occupied";
+  }
+  return null;
+}
+
 /** Vrai si l'occupant n'est cité que par une règle (« l'occupant qui se maintient peut être expulsé »). */
 const isRule = (before: string, after: string): boolean =>
   RULE_VERB.test(after) && (RULE_SUBJECT.test(before) || /^\s+qui\b/.test(after));
@@ -907,6 +969,13 @@ export function readOccupancy(value: string): OccupancyReading {
       if (!evictionSignal) evictionSignal = states(rest, EVICTION_PATTERNS);
     });
   }
+
+  const soldShops = isFree
+    ? sentences.map(({ sentence }) => soldShopInUse(sentence, freeText))
+    : [];
+  if (soldShops.includes("rented")) rented = leaseSignal = true;
+  if (soldShops.includes("occupied")) occupied = true;
+  if (soldShops.includes("reported")) reported = true;
 
   // « Était loué ; désormais occupé sans droit ni titre » : l'état présent l'emporte.
   if (wasRented && !occupied) rented = true;

@@ -294,6 +294,39 @@ _MAIN_PREMISES_NAMED = re.compile(
 _SEPARATE_PREMISES = re.compile(rf"\b(?:{_MAIN_PREMISES}|{_ANNEX}|lots?|etages?|rez[- ]de[- ]chaussee|dependances?)\b")
 _DWELLING_NAMED = re.compile(rf"\b{_DWELLING}\b")
 
+# --- Le commerce vendu avec un logement libre ---
+# « Un commerce occupé et un appartement libre » : il n'établit pas l'occupation de la vente, mais interdit « libre ».
+# Même énumération que ``soldShopInUse`` de ``src/lib/occupancy-reading.ts``, qui lit aussi d'une phrase à l'autre.
+_SHOP_IN_USE = re.compile(
+    r"(?<!\bancien\s)(?<!\bancienne\s)(?<!\banciens\s)(?<!\banciennes\s)\b(?:commerces?|boutiques?|magasins?)"
+    r"(?:\s+(?:au|en|du)\s+(?:rez[- ]de[- ]chaussee|rdc)|\s+(?:de|d'environ)\s+\d[\d.,]*\s*m\S*)*[\s,(]+"
+    r"(?:(?:est|sont)\s+)?(?:actuellement\s+)?(?:occupe|loue)(?:e|s|es)?\b"
+    r"(?!\s+(?:(?:les?|la|une?)\s|l')|\s*[,(]\s*(?:lot\s+)?(?:non\s+(?:comprise?s?|vendue?s?)|hors\s+vente)\b"
+    r"|(?:(?!\bet\b)[^,;]){0,60}?\b(?:precedemment|auparavant|autrefois|jadis"
+    r"|a\s+proximite|dans\s+la\s+rue|hors\s+vente|(?:pas|non)\s+comprise?s?\s+(?:dans|a)|partie\s+de\s+la\s+vente)\b)"
+)
+_FREE_STATE = r"(?:(?!\btout\b)[^;]){0,60}?\b(?:libre|vide|vacante?|inoccupee?)s?\b"
+# Après le commerce, un lien d'énumération : « et … », « , un … », « , au premier étage un … ». « Immeuble avec commerce
+# occupé, appartement libre » ne fait que situer le bien.
+_FREE_DWELLING_AFTER = re.compile(
+    r"(?:(?!\btout\b)[^;])*?(?:\bet\s+(?:(?!\btout\b)[^;,])*?"
+    r"|,\s+(?:aux?\s[^,;]{0,25}?\s)?(?:d')?(?:une?|deux|trois|quatre|\d+)\s+)"
+    rf"{_DWELLING}\b{_FREE_STATE}"
+)
+_FREE_DWELLING_BEFORE = re.compile(
+    rf"\b{_DWELLING}\b{_FREE_STATE}"
+    r"(?:(?!\b(?:proches?|proximite|pres|dans|avec|sur|dessus|face)\b)[^,;]){0,60}?"
+    r"\b(?:et|ainsi\s+qu(?:e\s|'))\s*(?:de\s+|d')?"
+    r"(?:(?:une?|le|la|les|des|deux|trois|\d+)\s+)?$"
+)
+
+
+def _is_shop_listed_with_free_dwelling(text: str, shop: re.Match[str]) -> bool:
+    before = text[max(0, shop.start() - 200) : shop.start()]
+    after = text[shop.end() : shop.end() + 200]
+    return bool(_FREE_DWELLING_AFTER.match(after) or _FREE_DWELLING_BEFORE.search(before))
+
+
 # Le point de « M. X » ou de « 01.03.2020 » ne finit pas la phrase.
 _IN_SENTENCE = r"(?:[^.;]|\.(?=\d)|(?<=\bm)\.|(?<=\bmm)\.)"
 # Entre le bail et sa fin : ni négation (« n'a pas été résilié »), ni futur, ni loyer (« à terme échu »), ni autre bail.
@@ -401,7 +434,7 @@ class OccupancyReading:
     hedged: bool = False
     departure: bool = False
     at_sale: bool = False
-    # Location d'une annexe, ou dont le bail est fini : elle n'établit pas « loué », mais interdit « libre ».
+    # Location d'une annexe ou dont le bail est fini, commerce en usage : n'établit pas « loué », mais interdit « libre ».
     aside: bool = False
 
     @property
@@ -471,7 +504,9 @@ def _read_statement(sentence: str, *, annex_is_the_property: bool) -> tuple[Occu
             found[status] = hits
         elif status == RENTED and ended and _hits(text, patterns):
             aside = True
-    aside = aside and not denied
+    aside = (aside and not denied) or any(
+        _is_shop_listed_with_free_dwelling(text, shop) for shop in _SHOP_IN_USE.finditer(text)
+    )
     first_match = min((match.start() for hits in found.values() for match in hits), default=0)
     departure = bool(_hits(text, _DEPARTURE))
     if departure or at_sale:
