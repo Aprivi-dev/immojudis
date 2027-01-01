@@ -216,6 +216,59 @@ describe("fusion source par source", () => {
     expect(mergeLandReport(before, next).planning.parcels).toHaveLength(2);
   });
 
+  it("recherche d'adresse en panne pour une référence : à relire, et l'ancienne réponse reste", () => {
+    const missing = (outcome: "absent" | "address_unavailable") => ({
+      cited: 2,
+      found: 1,
+      notFound: [{ section: "AB", number: "0013", source: "listing" as const, outcome }],
+    });
+    const checks = [landCheck("geocode.address", OUTAGE), landCheck("cadastre.parcels")];
+    const next = landReport({ planning: { checks, references: missing("address_unavailable") } });
+    expect(landReportCoverage(next).planning).toBe(false);
+    const before = landReport({
+      planning: {
+        checks: [landCheck("geocode.address"), landCheck("cadastre.parcels")],
+        references: missing("absent"),
+      },
+    });
+    const merged = mergeLandReport(before, next);
+    expect(merged.planning.references).toEqual(missing("absent"));
+    expect(landReportCoverage(merged).planning).toBe(true);
+  });
+
+  it("risques lus à un autre point de la même parcelle : gardés si l'ancienne lecture est vide", () => {
+    const at = (id: string) => [{ ...PARCEL, id, match: "address_point" } as LandParcel];
+    const before = (risks: Parameters<typeof landReport>[0]) =>
+      landReport({
+        planning: { parcels: at("a"), checks: [landCheck("geocode.address")] },
+        ...risks,
+      });
+    const next = (id: string) =>
+      landReport({
+        planning: {
+          parcels: at(id),
+          coordinates: { longitude: 3.0002, latitude: 49.0002 },
+          checks: [landCheck("geocode.address", OUTAGE)],
+        },
+        risks: { findings: [finding("tri")], checks: [landCheck("tri")] },
+      });
+    const unread = before({ risks: risksOutage });
+    expect(mergeLandReport(unread, next("a")).risks).toEqual(next("a").risks);
+    expect(mergeLandReport(unread, next("b")).risks).toEqual(unread.risks);
+    const read = before({ risks: { checks: [landCheck("tri", { status: "empty" })] } });
+    expect(mergeLandReport(read, next("a")).risks).toEqual(read.risks);
+  });
+
+  it("un libellé de source qui change ne fait pas perdre son constat", () => {
+    const before = landReport({
+      risks: { findings: [finding("tri")], checks: [landCheck("tri", { label: "Ancien nom" })] },
+    });
+    const next = landReport({
+      risks: { checks: [landCheck("tri", { ...OUTAGE, label: "Nouveau nom" }), landCheck("rga")] },
+    });
+    expect(mergeLandReport(before, next).risks.findings).toEqual(before.risks.findings);
+  });
+
   it("le géocodage en panne ne change pas l'endroit d'une parcelle trouvée par sa référence", () => {
     const before = landReport({
       risks: { findings: [finding("tri")], checks: [landCheck("tri")] },

@@ -38,9 +38,14 @@ export function landReportCoverage(
   };
 }
 
-/** Une parcelle trouvée par sa référence ne doit rien au géocodage de l'adresse. */
-function planningChecks({ parcels, checks }: LandPlanningResult): LandSourceCheck[] {
-  return byReference(parcels) ? checks.filter(({ key }) => key !== "geocode.address") : checks;
+/** Parcelles trouvées par leur référence : le géocodage ne compte que s'il a manqué pour en chercher une autre. */
+function planningChecks({ parcels, references, checks }: LandPlanningResult): LandSourceCheck[] {
+  const addressMissed = references.notFound?.some(
+    ({ outcome }) => outcome === "address_unavailable",
+  );
+  return byReference(parcels) && !addressMissed
+    ? checks.filter(({ key }) => key !== "geocode.address")
+    : checks;
 }
 
 function byReference(parcels: LandParcel[]): boolean {
@@ -85,13 +90,14 @@ function mergePlanning(previous: LandPlanningResult, next: LandPlanningResult): 
   });
   const kept = keptSources(reading(previous), reading(next));
   if (!kept.size) return next;
+  const keepsReferences = kept.has("cadastre.parcels") || (!isLocated(next) && isLocated(previous));
   const from = (key: string) => (kept.has(key) ? previous : next);
   const isKept = ({ layer }: LandConstraint) => kept.has(`gpu.${layer}`);
   return {
     ...next,
     coordinates: from("geocode.address").coordinates,
     codeInsee: from("geocode.address").codeInsee,
-    references: from("cadastre.parcels").references,
+    references: (keepsReferences ? previous : next).references,
     zones: kept.has("gpu.zone-urba") ? union(previous.zones, next.zones) : next.zones,
     documents:
       kept.has("gpu.document") || kept.has(DOCUMENT_DETAILS)
@@ -109,14 +115,8 @@ function mergeRisks(
   next: StoredLandReport,
   planning: LandPlanningResult,
 ): LandRisksResult {
-  const place = riskPlaceKey(planning);
-  if (riskPlaceKey(next.planning) !== place) return previous.risks;
-  if (riskPlaceKey(previous.planning) !== place) return next.risks;
-
   const reading = ({ checks, findings }: LandRisksResult): Reading => {
-    const labels = new Map(checks.map(({ key, label }) => [key, label]));
-    const hasFindings = (key: string) =>
-      findings.some(({ sourceLabel }) => sourceLabel === labels.get(key));
+    const hasFindings = (key: string) => findings.some((finding) => isFromSource(finding, key));
     return {
       checks,
       // « Partielle » sans constat : la réponse n'a pas pu être interprétée.
@@ -126,17 +126,27 @@ function mergeRisks(
     };
   };
   const [before, after] = [reading(previous.risks), reading(next.risks)];
+  const place = riskPlaceKey(planning);
+  if (riskPlaceKey(next.planning) !== place) {
+    // Un autre point de la même parcelle vaut mieux que rien ; une autre parcelle, jamais.
+    const sameParcels =
+      planning.parcels.length > 0 && parcelsKey(next.planning) === parcelsKey(planning);
+    return sameParcels && !hasRead(before) ? next.risks : previous.risks;
+  }
+  if (riskPlaceKey(previous.planning) !== place) return next.risks;
   // Rien de lu (une seule vérification quand tout le service manque) : l'ancienne lecture reste entière.
-  if (after.checks.every(after.isUnread))
-    return before.checks.every(before.isUnread) ? next.risks : previous.risks;
+  if (!hasRead(after)) return hasRead(before) ? previous.risks : next.risks;
   const kept = keptSources(before, after);
   if (!kept.size) return next.risks;
-  const labels = after.checks.flatMap(({ key, label }) => (kept.has(key) ? [label] : []));
-  const isKept = ({ sourceLabel }: LandRiskFinding) => labels.includes(sourceLabel);
+  const isKept = (finding: LandRiskFinding) => [...kept].some((key) => isFromSource(finding, key));
   const merged = [
     ...previous.risks.findings.filter(isKept),
     ...next.risks.findings.filter((finding) => !isKept(finding)),
   ];
+  // Un avertissement n'a que son texte, qui commence par le libellé de sa source.
+  const labels = [...before.checks, ...after.checks].flatMap(({ key, label }) =>
+    kept.has(key) ? [label] : [],
+  );
   const isAboutKept = (warning: string) => labels.some((label) => warning.startsWith(label));
   return {
     findings: merged,
@@ -171,6 +181,15 @@ type Reading = {
   isUnread: (check: LandSourceCheck) => boolean;
   hasFindings: (key: string) => boolean;
 };
+
+/** L'identifiant d'un constat commence par la clé de sa source (`tri-1`) ; son libellé, affiché, peut changer. */
+function isFromSource({ id }: LandRiskFinding, key: string): boolean {
+  return id.startsWith(`${key}-`);
+}
+
+function hasRead({ checks, isUnread, hasFindings }: Reading): boolean {
+  return checks.some((check) => !isUnread(check) || hasFindings(check.key));
+}
 
 /** Les sources que la nouvelle lecture n'a pas pu lire, et dont l'ancienne avait une réponse ou des constats. */
 function keptSources(previous: Reading, next: Reading): Set<string> {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { LandReferenceNotFound } from "./land-report-types";
 import { cadastreCommune } from "./land-planning/parcels";
 import { fetchLandPlanning, geocodeQuery } from "./land-planning-provider";
 
@@ -800,7 +801,7 @@ describe("références cadastrales citées", () => {
     expect(bare.result).toMatchObject({
       locationStatus: "unresolved",
       parcels: [],
-      references: { cited: 1, found: 0, notFound: [{ outcome: "not_searched" }] },
+      references: { cited: 1, found: 0, notFound: [{ outcome: "several" }] },
     });
     expect(bare.result.warnings.join(" ")).toContain("sans son préfixe");
   });
@@ -813,8 +814,8 @@ describe("références cadastrales citées", () => {
     expect(result.references.notFound?.map(({ number, outcome }) => [number, outcome])).toEqual([
       ["0003", "absent"],
       ["0004", "absent"],
-      ["0005", "not_searched"],
-      ["0006", "not_searched"],
+      ["0005", "over_limit"],
+      ["0006", "over_limit"],
     ]);
     expect(calls).toHaveLength(4);
     expect(result.warnings.join(" ")).toContain("Seules les 4 premières");
@@ -846,7 +847,7 @@ describe("référence citée, non retrouvée : la parcelle de l'adresse ne la re
   async function plan(
     codeInsee: string | null,
     { geocoder, cadastre }: { geocoder: () => Response; cadastre: () => Response },
-    outcome: "absent" | "not_searched" | "unavailable",
+    outcome: LandReferenceNotFound["outcome"],
   ) {
     const { fetcher, calls } = fetcherFor((url) =>
       url.hostname === "data.geopf.fr"
@@ -899,7 +900,7 @@ describe("référence citée, non retrouvée : la parcelle de l'adresse ne la re
     const unknown = await plan(null, { geocoder: empty, cadastre: empty }, "not_searched");
     expect(unknown["cadastre.parcels"].status).toBe("not_checked");
     expect(unknown["geocode.address"].status).toBe("empty");
-    const outage = await plan(null, { geocoder: down, cadastre: empty }, "not_searched");
+    const outage = await plan(null, { geocoder: down, cadastre: empty }, "address_unavailable");
     expect(outage["geocode.address"]).toMatchObject({ status: "unavailable", retriable: true });
     const refused = await plan(
       null,

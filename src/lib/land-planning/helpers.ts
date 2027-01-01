@@ -144,6 +144,9 @@ export function featureIdentity(feature: GeoJsonFeature): string {
   return JSON.stringify({ geometry: feature.geometry, properties });
 }
 
+/** Références citées, ou parcelles sous un point, cherchées au cadastre pour une vente. */
+export const MAX_SEARCHED_PARCELS = 4;
+
 /** Le cadastre écrit les sections sur deux caractères (« 0A ») et les numéros sur quatre. */
 export function cadastreSpelling(
   reference: Pick<LandParcelReference, "section" | "number">,

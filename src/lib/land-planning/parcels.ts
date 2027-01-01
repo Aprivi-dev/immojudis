@@ -7,6 +7,7 @@ import {
   featureIdentity,
   finiteCoordinate,
   geometryOf,
+  MAX_SEARCHED_PARCELS,
   normaliseReference,
   parcelInCommune,
   propertiesOf,
@@ -29,7 +30,6 @@ import type {
 } from "@/lib/land-report-types";
 
 const CADASTRE_URL = `${API_CARTO_BASE_URL}/cadastre/parcelle`;
-const DEFAULT_MAX_PARCELS = 4;
 
 type ParcelResolution = {
   parcels: LandParcel[];
@@ -112,9 +112,11 @@ export async function resolveParcels(
   input: LandLocationInput,
   /** Références citées, écartées parce que leur commune contredit l'adresse. */
   skippedReferences: LandParcelReference[],
+  /** La recherche d'adresse a manqué pour une raison passagère. */
+  addressOutage: boolean,
   options: ProviderOptions,
 ): Promise<ParcelResolution> {
-  const maxParcels = boundedInteger(options.maxParcels, DEFAULT_MAX_PARCELS, 1, 20);
+  const maxParcels = boundedInteger(options.maxParcels, MAX_SEARCHED_PARCELS, 1, 20);
   const allowInputCodeInsee =
     Boolean(text(input.address)) ||
     (input.references ?? []).some((reference) => reference.source !== "stored");
@@ -139,10 +141,17 @@ export async function resolveParcels(
   }
 
   const notSearched = [
-    ...completeReferences.slice(maxParcels),
-    ...incompleteReferences,
-    ...skippedReferences,
-  ].map((reference) => missed(reference, "not_searched"));
+    ...completeReferences.slice(maxParcels).map((reference) => missed(reference, "over_limit")),
+    ...incompleteReferences.map((reference) => {
+      const { section, number } = cadastreSpelling(reference);
+      const onlyCommuneMissing = section && number && !input.codeInsee;
+      return missed(
+        reference,
+        addressOutage && onlyCommuneMissing ? "address_unavailable" : "not_searched",
+      );
+    }),
+    ...skippedReferences.map((reference) => missed(reference, "not_searched")),
+  ];
 
   // L'annonce cite une parcelle qui n'a pas pu être cherchée : celle du point de l'adresse ne la remplace pas.
   const unsearched = [...incompleteReferences, ...skippedReferences].some(
@@ -203,7 +212,7 @@ export async function resolveParcels(
     const notFound = [
       ...results.flatMap(({ reference, response, parcels }) => {
         if (parcels.length === 1) return [];
-        if (parcels.length > 1) return [missed(reference, "not_searched")];
+        if (parcels.length > 1) return [missed(reference, "several")];
         // Une réponse partielle ou illisible ne prouve pas que la parcelle n'existe pas.
         return [missed(reference, response.status === "empty" ? "absent" : "unavailable")];
       }),
