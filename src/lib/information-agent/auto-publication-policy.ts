@@ -580,7 +580,7 @@ function fieldIsEmpty(
     );
   }
   if (field === "starting_price_eur") return sale.startingPriceEur == null;
-  // Une visite s'ajoute à celles de la fiche : `visitReasons` les compare.
+  // La fiche peut porter plusieurs visites : `visitReasons` les compare.
   if (field === "visit_information") return true;
   // Une occupation « inconnue » n'est pas affichée : la case est vide (même règle que la base).
   if (field === "occupancy_status") {

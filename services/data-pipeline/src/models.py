@@ -116,6 +116,8 @@ class AuctionSale(BaseModel):
     # (``exclude=True`` : ni ``to_storage_dict``, ni ``model_dump``, donc ni colonne, ni prompt, ni
     # export) ; elles ne sont écrites que dans le registre ``information_agent_contacts``.
     internal_contacts: list[dict[str, str]] = Field(default_factory=list, exclude=True, repr=False)
+    # Pages dont les contacts viennent d'être lus (``src.internal_contact_readings``) ; mêmes limites.
+    internal_contact_readings: list[dict[str, Any]] = Field(default_factory=list, exclude=True, repr=False)
     content_hash: str | None = None
     last_run_id: str | None = None
     first_seen_at: datetime | None = None

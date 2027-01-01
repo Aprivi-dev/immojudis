@@ -30,6 +30,7 @@ _MASKED_EMAIL_RE = re.compile(
     r'var c=\\"(?P<masked>[\w.+@-]+)\\";.*?getElementById\(\\"(?P<target>\w+)\\"\)\.innerHTML=.*?mailto:',
     re.ASCII | re.DOTALL,
 )
+_PLACEHOLDER_RE = re.compile(r"\[javascript protected email address\]", re.I)
 _EMAIL_LABEL_RE = re.compile(r"\be-?mail\b[\s.:]*$", re.I)
 # Le site et son éditeur (Conseil national des barreaux) ne sont pas le cabinet de la vente.
 _SITE_DOMAIN_RE = re.compile(r"@(?:[\w-]+\.)*(?:avoventes\.fr|cnb\.avocat\.fr)$", re.I)
@@ -64,9 +65,11 @@ def _masked_emails(block: Tag) -> list[re.Match[str]]:
 
 def cabinet_contacts(
     soup: BeautifulSoup, published_name: str | None, counts: Counter[str] | None = None
-) -> list[dict[str, str]]:
+) -> list[dict[str, str]] | None:
     """Contact interne du cabinet dont la vente publie le nom, ou liste vide au moindre doute.
 
+    ``None`` : la page ne prouve rien (``src.internal_contact_readings``), le décodage est coupé, le bloc du cabinet
+    est introuvable ou l'une de ses adresses masquées est illisible.
     ``counts`` reçoit l'issue de la fiche : la vente, enregistrée, ne doit pas la porter.
     """
     contacts, outcome = _read_cabinet(soup, published_name)
@@ -76,18 +79,20 @@ def cabinet_contacts(
     return contacts
 
 
-def _read_cabinet(soup: BeautifulSoup, published_name: str | None) -> tuple[list[dict[str, str]], str]:
+def _read_cabinet(soup: BeautifulSoup, published_name: str | None) -> tuple[list[dict[str, str]] | None, str]:
+    nothing = [] if decoding_enabled(DECODE_ENV) else None
     blocks = _cabinet_blocks(soup)
     if not blocks:
-        return [], "without_block"
+        return None, "without_block"
     masked = [match for block in blocks for match in _masked_emails(block)]
     if not masked:
-        return [], "without_address"
+        unread = any(_PLACEHOLDER_RE.search(block.get_text(" ")) for block in blocks)
+        return None if unread else nothing, "without_address"
     name = clean_text(next(blocks[0].stripped_strings, None))
     if len(blocks) > 1 or not name or ascii_lower_single_spaced(name) != ascii_lower_single_spaced(published_name or ""):
-        return [], "name_not_confirmed"
-    if not decoding_enabled(DECODE_ENV):
-        return [], "not_decoded"
+        return nothing, "name_not_confirmed"
+    if nothing is None:
+        return None, "not_decoded"
     role = registry_role(title_quality(name))
     emails = dict.fromkeys(_decode(match["alphabet"], match["masked"]) for match in masked)
     contacts = [
@@ -95,7 +100,9 @@ def _read_cabinet(soup: BeautifulSoup, published_name: str | None) -> tuple[list
         for email in emails
         if role and email and keeps_professional_email(email) and not _SITE_DOMAIN_RE.search(email)
     ]
-    return contacts, "kept" if contacts else "refused"
+    if contacts:
+        return contacts, "kept"
+    return None if None in emails else nothing, "refused"
 
 
 def log_contact_counts(counts: Counter[str]) -> None:

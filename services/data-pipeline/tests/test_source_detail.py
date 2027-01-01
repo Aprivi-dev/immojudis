@@ -484,7 +484,7 @@ def _registry_existing():
     first = _registry_raw()
     record_source_checks([first], {})
     existing = normalize_sale(deepcopy(first))
-    existing.internal_contacts = []
+    existing.internal_contacts = existing.internal_contact_readings = []
     return existing
 
 
@@ -501,6 +501,7 @@ def test_unchanged_detail_refreshes_the_registry(monkeypatch):
     revised = source_detail.prepare_source_revision(existing, _registry_raw())
     # Branche « inchangé » : la copie profonde de la ligne en base ne doit pas perdre les adresses.
     assert revised.internal_contacts == [_REGISTRY_CONTACT]
+    assert [reading['emails'] for reading in revised.internal_contact_readings] == [[_REGISTRY_CONTACT['email']]]
     assert existing.internal_contacts == []
 
 
@@ -519,8 +520,10 @@ def test_detail_without_address_gives_an_empty_registry_refresh(monkeypatch):
 
     monkeypatch.setattr(sale_finalization, 'finalize_sale_for_app', lambda sale, **kwargs: None)
     existing = _registry_existing()
-    revised = source_detail.prepare_source_revision(existing, _registry_raw(internal_contacts=[]))
-    assert revised.internal_contacts == []
+    for changes in ({}, {'habitable_surface_m2': 70}):
+        revised = source_detail.prepare_source_revision(existing, _registry_raw(internal_contacts=[], **changes))
+        assert revised.internal_contacts == []
+        assert [reading['emails'] for reading in revised.internal_contact_readings] == [[]]
 
 
 def test_identity_conflict_does_not_write_the_registry(monkeypatch):
@@ -531,7 +534,7 @@ def test_identity_conflict_does_not_write_the_registry(monkeypatch):
     existing.raw_payload['lot_number'] = '1'
     revised = source_detail.prepare_source_revision(existing, _registry_raw(lot_number='2'))
     assert revised.status == 'quarantined'
-    assert revised.internal_contacts == []
+    assert revised.internal_contacts == [] == revised.internal_contact_readings
 
 
 def test_robots_refusal_also_covers_a_redirected_licitor_detail(monkeypatch):

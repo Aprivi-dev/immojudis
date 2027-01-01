@@ -25,8 +25,21 @@ describe("dates de visite annoncées sans ambiguïté", () => {
       "Bonjour,\nVisite le 12 mars 2027 de 14h à 16h.\nL’audience est fixée au 20 avril 2027 à 9h.",
       ["2027-03-12 14:00-16:00"],
     ],
+    ["Visite le 12/03 14h-15h", ["2027-03-12 14:00-15:00"]],
+    ["Visite le 12/03 14h à 15h", ["2027-03-12 14:00-15:00"]],
   ])("« %s »", (text, expected) => {
     expect(slots(text)).toEqual(expected);
+  });
+
+  it.each([
+    "Bonjour Madame,\nJe vous remercie de votre message.\nVisite le 12 mars 2027 à 14h.\nJe reste à votre disposition pour tout renseignement.\nCordialement,\nJeanne Exemple\nAvocate au barreau de Bordeaux\n12 rue des Exemples, 33000 Bordeaux\nTél. 05.56.00.00.00 - jeanne@exemple.test\nwww.exemple.test",
+    "Bonjour Maître Exemple,\nVoici les informations.\nVisite le 12 mars 2027 à 14h.\nBien à vous,\nMe Jeanne EXEMPLE",
+    "Visite le 12 mars 2027 à 14h. L’audience d’adjudication aura lieu le mardi 20 avril 2027 à 9h au tribunal judiciaire.",
+    "Visite le 12 mars 2027 à 14h. Pour rappel, la vente est fixée au 20/04/2027 à 14h30.",
+    "Le bien est occupé. La surface est de 45 m². La mise à prix est de 50 000 euros.\nVisite le 12 mars 2027 à 14h.",
+    "Veuillez trouver ci-joint le cahier des conditions de vente.\nVisite le 12 mars 2027 à 14h.\nVeuillez agréer, Madame, l’expression de mes salutations distinguées.",
+  ])("réponse ordinaire : « %s »", (text) => {
+    expect(slots(text)).toEqual(["2027-03-12 14:00"]);
   });
 
   it("une année absente est la prochaine fois que ce jour vient, s'il est proche", () => {
@@ -55,6 +68,64 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     "Visite le 12 mars 2027 à 14h. Une seconde le 14 mars 2027 à 10h.",
     "Visite le 12 mars 2027 à 14h. Ou plutôt vendredi.",
     "Il n’y aura plus de visite le 12 mars 2027 à 14h",
+  ])("« %s » reste à relire", (text) => {
+    expect(slots(text) ?? null).toBeNull();
+  });
+
+  it.each([
+    // Annulation ou doute.
+    "Elle n’aura finalement pas lieu.",
+    "Elle n’aura pas lieu.",
+    "Cela n’est plus possible.",
+    "L’étude ne pourra pas l’assurer.",
+    "Elle est suspendue.",
+    "La vente est suspendue.",
+    "Finalement, c’est impossible.",
+    "Impossible en réalité.",
+    "L’audience n’aura pas lieu.",
+    // Condition.
+    "Merci d’écrire à l’étude avant de venir.",
+    "Écrivez-nous avant de venir.",
+    "Merci de se présenter à l’étude.",
+    "Il faut se signaler à l’accueil.",
+    "Sur demande.",
+    "Sur demande uniquement.",
+    "Uniquement pour les acquéreurs munis d’une pièce d’identité.",
+    "Réservée aux personnes solvables.",
+    "Prévoir des bottes.",
+    "Prendre attache avec le cabinet.",
+    "Merci de lire le cahier des conditions de vente.",
+    // Autre visite.
+    "La seconde le 15 mars à 10h avant l’audience.",
+    "La deuxième suivra avant la vente.",
+    "Une autre le 15 mars à 10h.",
+    "Également le 15 mars à 10h, avant la vente.",
+    "Puis le 15 mars à 10h.",
+    "Le 15 mars à 10h avant l’audience.",
+    "Avant l’audience, le 15 mars à 10h.",
+    "L’audience est le 20 avril à 9h et le bien se voit le 15 mars à 10h.",
+    "Le bien est occupé, ouverture le 15 mars à 10h.",
+    "Deux visites sont prévues.",
+  ])("« Visite le 12 mars 2027 à 14h. » suivi de « %s » reste à relire", (sentence) => {
+    for (const text of [
+      `Visite le 12 mars 2027 à 14h.\n${sentence}`,
+      `Visite le 12 mars 2027 à 14h. ${sentence}\nCordialement`,
+      `Visite le 12 mars 2027 à 14h.\nCordialement,\nJeanne Exemple\nPS : ${sentence}`,
+      `${sentence}\nVisite le 12 mars 2027 à 14h.`,
+    ]) {
+      expect(slots(text) ?? null, text).toBeNull();
+    }
+  });
+
+  it.each([
+    "Visite le 12/03 à 14h et 15h",
+    "Visite le 12/03 de 14h et 15h",
+    "Visite le 12/03 entre 14h à 15h",
+    "Visite le 12/03 à 14h ou 15h",
+    "Visite le 12/03 à 14h, 15h",
+    "Visite le 12/03 à 14h et à 15h",
+    "Deux visites sont prévues le 12 mars 2027 à 14h",
+    "La visite aura lieu le 12 mars 2027 à 14h ?",
   ])("« %s » reste à relire", (text) => {
     expect(slots(text) ?? null).toBeNull();
   });

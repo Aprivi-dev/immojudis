@@ -71,7 +71,13 @@ def sale_fingerprint(sale: AuctionSale) -> str:
     Chaque finalisation refait ce contrôle : son heure seule ne justifie pas de réécrire la vente.
     """
     return json.dumps(
-        [_without_procedure_check_times(sale.to_storage_dict(exclude_none=False)), sale.internal_contacts],
+        [
+            {
+                **_without_procedure_check_times(sale.to_storage_dict(exclude_none=False)),
+                "internal_contact_readings": sale.internal_contact_readings,
+            },
+            sale.internal_contacts,
+        ],
         sort_keys=True,
         default=str,
         ensure_ascii=False,

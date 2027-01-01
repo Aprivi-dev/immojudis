@@ -415,6 +415,7 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
     target.internal_contacts.extend(
         contact for contact in named_internal_contacts(source) if contact["email"] not in known_contacts
     )
+    target.internal_contact_readings = [*target.internal_contact_readings, *source.internal_contact_readings]
     merge_lawyer(target, source)
     results = Result.announced((target, source))
     visits = [(civil_day(sale.sale_date), sale.visit_dates) for sale in (target, source)]

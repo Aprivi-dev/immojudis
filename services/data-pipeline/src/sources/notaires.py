@@ -1045,7 +1045,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
 
 def _merge_detail(sale: dict[str, Any], detail: dict[str, Any]) -> None:
     for key, value in detail.items():
-        if value in (None, "", [], {}):
+        if value in (None, "", [], {}) and key != INTERNAL_CONTACTS_KEY:  # vide : lu, aucune adresse
             continue
         if key == "quality_flags" and isinstance(value, list):
             existing = sale.get(key)

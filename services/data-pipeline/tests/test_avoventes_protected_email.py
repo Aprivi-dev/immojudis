@@ -89,7 +89,7 @@ def _collected(html: str, counts: Counter[str] | None = None, errors: list[str] 
 
 
 def _emails(html: str) -> list[str]:
-    return [contact["email"] for contact in _collected(html).get(INTERNAL_CONTACTS_KEY, [])]
+    return [contact["email"] for contact in _collected(html).get(INTERNAL_CONTACTS_KEY) or []]
 
 
 def _text(value: object) -> str:
@@ -198,7 +198,7 @@ def test_the_registry_row_names_avoventes_as_its_origin() -> None:
 def test_an_address_that_is_not_the_cabinet_s_is_refused(address: str) -> None:
     counts: Counter[str] = Counter()
     raw = _collected(_page(_block(contact=_masked(address))), counts)
-    assert INTERNAL_CONTACTS_KEY not in raw and address not in _text(raw)
+    assert raw[INTERNAL_CONTACTS_KEY] == [] and address not in _text(raw)
     assert +counts == Counter({"read", "refused"})
 
 
@@ -223,8 +223,28 @@ def test_an_address_that_is_not_the_cabinet_s_is_refused(address: str) -> None:
 def test_in_doubt_nothing_is_kept(page: str, outcome: str) -> None:
     counts: Counter[str] = Counter()
     raw = _collected(page, counts)
-    assert INTERNAL_CONTACTS_KEY not in raw and EMAIL not in _text(raw)
+    assert not raw.get(INTERNAL_CONTACTS_KEY) and EMAIL not in _text(raw)
     assert +counts == Counter({"read", outcome})
+
+
+@pytest.mark.parametrize(
+    ("page", "proven"),
+    [
+        pytest.param(_page(_block(contact="")), True, id="bloc sans adresse"),
+        pytest.param(_page(_block("SELARL Autre Cabinet")), True, id="cabinet non publié"),
+        pytest.param(_page(""), False, id="aucun bloc cabinet"),
+        pytest.param(_page(_block(contact=_masked(EMAIL, alphabet="aab"))), False, id="adresse illisible"),
+        pytest.param(
+            _page(_block(contact="<p>Email : [javascript protected email address]</p>")), False, id="script non reconnu"
+        ),
+    ],
+)
+def test_only_a_cabinet_read_in_full_proves_that_there_is_no_address(
+    monkeypatch: pytest.MonkeyPatch, page: str, proven: bool
+) -> None:
+    assert bool(normalize_sale(_collected(page)).internal_contact_readings) is proven
+    monkeypatch.setenv(avoventes_contacts.DECODE_ENV, "false")
+    assert normalize_sale(_collected(page)).internal_contact_readings == []
 
 
 def test_the_counsel_of_another_party_is_never_kept() -> None:

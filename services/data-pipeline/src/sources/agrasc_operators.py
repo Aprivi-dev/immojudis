@@ -113,7 +113,7 @@ def enrich_agrasc_operator(
         record_page_description(sale, detail)
         if detail.get("description"):
             for key, value in detail.items():
-                if value in (None, "", [], {}):
+                if value in (None, "", [], {}) and key != INTERNAL_CONTACTS_KEY:  # vide : lu, aucune adresse
                     continue
                 if key == "source_blocks":
                     sale[key] = {**(sale.get(key) or {}), **value}

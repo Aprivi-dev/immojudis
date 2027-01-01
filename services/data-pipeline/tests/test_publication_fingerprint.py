@@ -66,7 +66,8 @@ def _another(value: Any) -> Any:
 def test_a_change_of_any_stored_field_is_published_again(field: str) -> None:
     sale = _sale()
     # Les contacts internes partent dans leur propre table ; tout le reste est dans la ligne écrite.
-    assert {*sale.to_storage_dict(exclude_none=False), "internal_contacts"} == set(AuctionSale.model_fields)
+    registry = {"internal_contacts", "internal_contact_readings"}
+    assert set(sale.to_storage_dict(exclude_none=False)) | registry == set(AuctionSale.model_fields)
     published = sale_fingerprints([sale])
     assert not _changed(published, sale)
 
