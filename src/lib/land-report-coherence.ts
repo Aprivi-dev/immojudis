@@ -177,6 +177,17 @@ export function noZoneText(planning: Pick<LandPlanningResult, "parcels">): strin
     : "Zonage non recherché : la parcelle n’est pas identifiée.";
 }
 
+/** Dit que les risques ne sont que ceux de la commune, et pourquoi ; `null` s'ils sont lus à une position. */
+export function communalRisksText(
+  planning: Pick<LandPlanningResult, "parcels" | "coordinates" | "codeInsee">,
+): string | null {
+  if (planning.parcels.length || planning.coordinates) return null;
+  const reason = "ni la parcelle ni l’adresse exacte du bien ne sont connues";
+  return planning.codeInsee
+    ? `Risques recensés pour toute la commune, pas à l’emplacement du bien : ${reason}.`
+    : `Risques non recherchés : ${reason}, et sa commune n’est pas confirmée.`;
+}
+
 /** Why no article could be read, in words a buyer understands. */
 export function rulesUnavailableReason(checks: Pick<LandSourceCheck, "message">[]): string {
   const messages = checks.map((check) => check.message ?? "").join(" ");

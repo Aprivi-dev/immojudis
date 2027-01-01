@@ -37,10 +37,10 @@ export function propertyPointPrecision(
 }
 
 /** Mots qui, juste avant un nombre, en font un numéro de lot, de local ou de parcelle, pas de rue. */
-const NOT_A_STREET_NUMBER_BEFORE =
+export const NOT_A_STREET_NUMBER_BEFORE =
   "lots?|parcelles?|sections?|appartements?|appart|apt|app|b[âa]timents?|b[âa]t|[ée]tages?|escalier|esc|box|garage|cave|local|n[°o]|num[ée]ro";
 /** « Grande Rue », « Petite Route », « Grand'Rue » : l'adjectif précède le type de voie. */
-const STREET_ADJECTIVE =
+export const STREET_ADJECTIVE =
   "(?:(?:grande?|petite?|vieille|vieux|nouvelle|nouveau|haute?|bas(?:se)?|ancienne?)\\s+|grand['’]\\s*)";
 /** « 12 place de parking » est un emplacement de stationnement, pas une rue. */
 const PARKING_AFTER_TYPE =

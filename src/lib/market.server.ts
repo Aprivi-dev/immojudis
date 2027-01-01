@@ -16,7 +16,7 @@ import {
   isAggregateFallbackEstimate,
 } from "@/lib/market-estimate-display";
 import { recordValuationEstimate } from "@/lib/valuation-model-registry";
-import { fetchCadastreSurfaceAtPoint } from "@/lib/market-cadastre";
+import { fetchCadastreSurfaceAtPoint, isOnlyParcelOfCommune } from "@/lib/market-cadastre";
 import type { BuildEstimateInput, MarketContext, MarketEstimate } from "@/lib/market-server/types";
 import {
   failedMarketContext,
@@ -39,7 +39,7 @@ import {
 } from "@/lib/market-server/sources";
 import { partialRightsEstimateReason } from "@/lib/partial-rights";
 import { isSaleInCommune } from "@/lib/same-commune";
-import { provenParcelIds } from "@/lib/market-server/proven-parcels";
+import { provenHistory, soldParcels } from "@/lib/market-server/proven-parcels";
 import { analyzeAtRadius } from "@/lib/market-server/radius-analysis";
 import { shouldWidenRadius } from "@/lib/market-server/radius-widening";
 import { buildParkingEstimate, isParkingProperty } from "@/lib/market-server/parking";
@@ -94,7 +94,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
   const detailedCommune = commune
     ? { ...commune, code: officialDvfCommuneCode(commune.code, input.postalCode) }
     : null;
-  const provenIds = provenParcelIds(input.cadastralReferences, {
+  const sold = soldParcels(input.cadastralReferences, {
     // La commune du point ne vaut pour une référence écrite que si l'annonce nomme la même.
     communeCode:
       commune &&
@@ -110,7 +110,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     commune && commune.population >= URBAN_POPULATION_THRESHOLD ? "urban" : "rural";
 
   const radii = input.radiusOverride ? [input.radiusOverride] : comparableRadiiM(segment, areaKind);
-  let analysis = await analyzeAtRadius(lat, lng, radii[0], segment, detailedCommune, provenIds);
+  let analysis = await analyzeAtRadius(lat, lng, radii[0], segment, detailedCommune, sold);
   let engineResult = analyzeMarketCandidates({
     segment,
     subjectBuiltSurfaceM2: subjectBuiltSurface,
@@ -135,14 +135,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     ) {
       break;
     }
-    const wideAnalysis = await analyzeAtRadius(
-      lat,
-      lng,
-      radii[i],
-      segment,
-      detailedCommune,
-      provenIds,
-    );
+    const wideAnalysis = await analyzeAtRadius(lat, lng, radii[i], segment, detailedCommune, sold);
     const wideResult = analyzeMarketCandidates({
       segment,
       subjectBuiltSurfaceM2: subjectBuiltSurface,
@@ -189,9 +182,8 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     }
   }
   const radiusWidened = !input.radiusOverride && radiusM > radii[0];
-  const addressHistory = analysis.addressMutations
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 5);
+  const history = await provenHistory(analysis.addressMutations, sold, isOnlyParcelOfCommune);
+  const addressHistory = history.sales.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const recentTransactions = (engineResult?.comparables ?? []).slice(0, 8).map((candidate) => ({
     date: candidate.date,
     pricePerM2: Math.round(candidate.pricePerM2),
@@ -358,7 +350,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     marketCell: engineResult?.marketCell ?? null,
     predictionInterval,
     modelDiagnostics,
-    addressHistoryProven: provenIds.length > 0,
+    addressHistoryProven: history.proven,
     addressHistory,
     recentTransactions,
   };

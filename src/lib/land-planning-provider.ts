@@ -32,6 +32,7 @@ import {
   text,
 } from "@/lib/land-planning/helpers";
 import { propertyPointPrecision } from "@/lib/building-position";
+import { constraintTexts } from "@/lib/land-planning/constraint-text";
 import { isRequestedAddress } from "@/lib/land-planning/address-point";
 
 const API_CARTO_BASE_URL = "https://apicarto.ign.fr/api";
@@ -1280,38 +1281,27 @@ function mapConstraints(
     if (!isConstraintLayer(layer)) continue;
     for (const { feature, parcelIds } of values) {
       const properties = propertiesOf(feature);
-      const label =
-        text(
-          properties.libelle ??
-            properties.libelong ??
-            properties.typeass ??
-            properties.nomsuplitt ??
-            properties.nomass ??
-            properties.type,
-        ) ?? "Contrainte GPU";
+      const { label, detail } = constraintTexts([
+        text(properties.libelle),
+        text(properties.libelong),
+        text(properties.typeass),
+        text(properties.nomsuplitt),
+      ]);
       const documentId =
         text(properties.gpu_doc_id) ?? text(properties.document_id) ?? text(properties.idurba);
       const directUrl = safeOfficialUrl(properties.urlreg ?? properties.urlfic ?? properties.url);
       const documentUrl = directUrl ?? regulationLink(properties, documents, documentId).url;
-      const detailParts = [
-        text(properties.libelong),
-        text(properties.typeass),
-        text(properties.fichier),
-        text(properties.nomsuplitt),
-      ].filter((part): part is string => Boolean(part));
       const geometry = geometryOf(feature);
       constraints.push({
         id: `${layer}:${featureIdentity(feature)}`,
         kind: constraintKind(layer),
-        label,
+        label: label ?? "Contrainte sans libellé publié",
         typeCode: constraintTypeCode(properties),
         layer,
         parcelIds: [...parcelIds],
         documentId,
         documentUrl,
-        detail: detailParts.length
-          ? detailParts.join(" · ")
-          : `Preuve API Carto GPU · couche ${layer} · objet ${featureIdentity(feature)}`,
+        ...(detail ? { detail } : {}),
         isEnvelope: layer.startsWith("assiette-sup-"),
         ...(geometry ? { geometry } : {}),
       });

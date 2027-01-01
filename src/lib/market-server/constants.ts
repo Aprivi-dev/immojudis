@@ -19,7 +19,7 @@ import { partialRightKinds } from "@/lib/partial-rights";
 //   2. On collecte les mutations DVF des dernières années dans une bbox couvrant
 //      ce rayon (filtrage fin par distance ensuite).
 //   3. Historique de l'adresse : les 5 dernières ventes de la parcelle du bien, si une référence
-//      cadastrale de la vente la prouve (`provenParcelIds`).
+//      cadastrale de la vente la prouve (`provenHistory`).
 //   4. Base parcellaire : la dernière vente bâtie de CHAQUE parcelle du rayon
 //      (une seule par parcelle) → fourchette de prix au m² (p25 / médiane / p75).
 
