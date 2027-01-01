@@ -734,8 +734,48 @@
    "semantic": []
   },
   "F1-18": {
-   "candidates": [],
-   "semantic": []
+   "candidates": [
+    {
+     "display_value": "surface habitable : 49 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F1-18-fact-001",
+     "message_id": "F1-18-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 49
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "apartment",
+     "evidence_asset_id": "F1-18-asset-body",
+     "fact_key": "property_type",
+     "id": "F1-18-py-001",
+     "message_id": "F1-18-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "completed"
+    }
+   ]
   },
   "F1-19": {
    "candidates": [
@@ -1821,6 +1861,9 @@
      "message_id": "F10-25-message",
      "metadata": {},
      "proposed_value": {
+      "slots": [
+       "2027-01-06 14:00"
+      ],
       "value": "Visite le 6 janvier 2027 à 14 h"
      },
      "source_page": null,
@@ -5041,6 +5084,9 @@
      "message_id": "F5-16-message",
      "metadata": {},
      "proposed_value": {
+      "slots": [
+       "2027-01-12 10:00"
+      ],
       "value": "Visite le 12/01 à 10 h"
      },
      "source_page": null,
@@ -8703,7 +8749,7 @@
  "essai": null,
  "format": "information_agent_evaluation_worker_stage_v2",
  "modele_reel": false,
- "rules_stage_sha256": "47736d581d6e9c67bb41f81b4e6b12b996bacec8ada741d9546aced0ddabd53f",
+ "rules_stage_sha256": "3760af19bb663959a7b9df8e0bfaeda3bdb0539e257184c0d5062ed278cf17e6",
  "semantic_processor_version": "semantic_evidence_v3",
  "source": null,
  "system_prompt_sha256": "efe9ceb0c97d22c534aa24d1275a2140d1330c552bc9f6f18f37b682f6239ab2"

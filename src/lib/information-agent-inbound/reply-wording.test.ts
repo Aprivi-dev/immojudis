@@ -19,7 +19,8 @@ const review = (bodyText: string) =>
     subject: "Re: vérification",
     bodyText,
     receivedText: bodyText,
-    senderMatches: true,
+    sender: "recipient",
+    outsiderUnread: false,
     senderAuthentication: { status: "pass", dkim: "pass", dmarc: "pass" } as never,
   });
 

@@ -1,3 +1,4 @@
+import { OUTSIDER_EVIDENCE_CAP } from "@/lib/information-agent-inbound/attachments";
 import { renderCurrentRequest } from "@/lib/information-agent/evaluation/dataset";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -144,6 +145,10 @@ function fixture({
       this.conditions.push((row) => row[key] === value);
       return this;
     }
+    neq(key: string, value: unknown) {
+      this.conditions.push((row) => row[key] !== value);
+      return this;
+    }
     in(key: string, values: unknown[]) {
       this.conditions.push((row) => values.includes(row[key]));
       return this;
@@ -229,7 +234,7 @@ function fixture({
     ): Promise<TResult1 | TResult2> {
       return Promise.resolve(this.execute()).then(onfulfilled, onrejected);
     }
-    private execute(): { data: Row[]; error: null } {
+    private execute(): { data: Row[]; error: null; count?: number } {
       const rows = tables[this.table];
       if (!rows) throw new Error(`Unexpected table: ${this.table}`);
       if (this.operation === "insert") {
@@ -317,7 +322,7 @@ function fixture({
         if (this.table === "information_agent_messages") messageMetadataWrites += 1;
         selected.forEach((row) => Object.assign(row, this.values));
       }
-      return { data: selected, error: null };
+      return { data: selected, error: null, count: selected.length };
     }
   }
 
@@ -335,6 +340,7 @@ function fixture({
     messages,
     assets,
     bodyAssets,
+    evidenceAssets,
     facts,
     jobs,
     contacts,
@@ -1149,9 +1155,12 @@ describe("information-agent offline inbound scenarios", () => {
     expect(state.facts).toHaveLength(3);
   });
 
-  it("keeps an unexpected sender for review without creating facts or downloading attachments", async () => {
+  it("keeps an unauthenticated sender for review without creating facts or downloading attachments", async () => {
     const state = fixture();
-    receivedEmail({ from: "Other <other@example.test>" });
+    receivedEmail({
+      from: "Other <other@ailleurs.test>",
+      authentication: { spf: "pass", dkim: "pass", dmarc: "fail" },
+    });
     const fetchImpl = vi.fn();
 
     expect(await webhook(fetchImpl)).toMatchObject({
@@ -1179,7 +1188,10 @@ describe("information-agent offline inbound scenarios", () => {
 
   it("uses the actual From address when the display name contains another email", async () => {
     const state = fixture();
-    receivedEmail({ from: "Expected contact@example.test <attacker@example.test>" });
+    receivedEmail({
+      from: "Expected contact@example.test <attacker@ailleurs.test>",
+      authentication: null,
+    });
     const fetchImpl = vi.fn();
 
     expect(await webhook(fetchImpl)).toMatchObject({
@@ -1192,6 +1204,107 @@ describe("information-agent offline inbound scenarios", () => {
     expect(state.messages[0]?.metadata).toMatchObject({ sender_matches_recipient: false });
     expect(mocks.list).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  describe("réponse d'une autre adresse que le contact, authentifiée", () => {
+    const pieces = (count: number) => {
+      mocks.list.mockResolvedValue({
+        data: {
+          data: Array.from({ length: count }, (_, index) => ({
+            id: `piece-${index}`,
+            filename: `piece-${index}.pdf`,
+            content_type: "application/pdf",
+            size: 16,
+            download_url: `https://example.test/piece-${index}.pdf`,
+            content_disposition: "attachment",
+          })),
+        },
+        error: null,
+      });
+      return vi.fn(async () => new Response("%PDF-1.7\nfixture", { status: 200 }));
+    };
+    const existingEvidence = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `old-${index}`,
+        case_id: CASE_A,
+        message_id: "older-message",
+      }));
+
+    it("collègue au même domaine que le contact : lu comme lui, même suite", async () => {
+      const state = fixture();
+      receivedEmail({ from: "Collègue <secretariat@example.test>" });
+      expect(await webhook(pieces(1))).toMatchObject({ factCount: 3, attachmentCount: 1 });
+      expect(state.messages[0]?.metadata).toMatchObject({
+        sender_matches_recipient: false,
+        sender_same_structure: true,
+      });
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { reason: "candidate_or_attachment_review" },
+      });
+    });
+
+    it("messagerie grand public : le même domaine ne fait pas un collègue", async () => {
+      const state = fixture();
+      state.cases[0]!.normalized_recipient_email = "contact@gmail.com";
+      receivedEmail({ from: "Inconnu <inconnu@gmail.com>" });
+      expect(await webhook()).toMatchObject({ processingStatus: "review" });
+      expect(state.messages[0]?.metadata).not.toHaveProperty("sender_same_structure");
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { status: "review", reason: "sender_other_domain" },
+      });
+    });
+
+    it("autre domaine : texte et pièces lus, informations préparées, dossier en relecture", async () => {
+      const state = fixture();
+      receivedEmail({ from: "Confrère <tiers@ailleurs.test>" });
+      expect(await webhook(pieces(1))).toMatchObject({
+        factCount: 3,
+        attachmentCount: 1,
+        processingStatus: "review",
+      });
+      expect(state.cases[0]?.status).toBe("review");
+      expect(state.facts.every((fact) => fact.status === "pending")).toBe(true);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        sender_matches_recipient: false,
+        inbound_processing: { status: "review", reason: "sender_other_domain" },
+      });
+    });
+
+    it("autre domaine : les pièces s'arrêtent au plafond du dossier, le reste est signalé", async () => {
+      const state = fixture();
+      state.evidenceAssets.push(...existingEvidence(OUTSIDER_EVIDENCE_CAP - 3));
+      receivedEmail({ from: "Confrère <tiers@ailleurs.test>" });
+      const fetchImpl = pieces(5);
+      await webhook(fetchImpl);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(state.evidenceAssets).toHaveLength(OUTSIDER_EVIDENCE_CAP);
+      expect(JSON.stringify(state.messages[0]?.metadata)).toContain("3 pièce(s) au-delà");
+    });
+
+    it("autre domaine, dossier au plafond : réponse gardée sans être lue", async () => {
+      const state = fixture();
+      state.evidenceAssets.push(...existingEvidence(OUTSIDER_EVIDENCE_CAP));
+      receivedEmail({ from: "Confrère <tiers@ailleurs.test>" });
+      expect(await webhook(pieces(1))).toMatchObject({ factCount: 0, attachmentCount: 0 });
+      expect(state.facts).toHaveLength(0);
+      expect(state.messages[0]?.metadata).toMatchObject({
+        inbound_processing: { status: "review", reason: "sender_mismatch" },
+      });
+    });
+
+    it.each(["Collègue <secretariat@example.test>", "Confrère <tiers@ailleurs.test>"])(
+      "« STOP » de %s : gardé à relire, aucune opposition enregistrée",
+      async (from) => {
+        const state = fixture();
+        receivedEmail({ from, text: "STOP" });
+        await webhook();
+        expect(state.contacts).toEqual([]);
+        expect(state.facts).toHaveLength(0);
+        expect(state.messages[0]?.metadata).toMatchObject({
+          inbound_processing: { status: "review", reason: "possible_opposition" },
+        });
+      },
+    );
   });
 
   describe("dossier envoyé par le pilote, expéditeur non vérifié (relecture sécurité, PR #553)", () => {

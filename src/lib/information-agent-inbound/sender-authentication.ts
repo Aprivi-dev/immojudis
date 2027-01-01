@@ -1,5 +1,6 @@
 import "server-only";
 import { asRecord } from "@/lib/guards";
+import { ownMailDomainOf } from "@/lib/information-agent/contact-structure";
 
 const RESEND_AUTHENTICATION_RESULTS = [
   "pass",
@@ -17,6 +18,31 @@ export type InboundSenderAuthentication = {
   dkim: NormalizedInboundAuthenticationResult;
   dmarc: NormalizedInboundAuthenticationResult;
 };
+
+/**
+ * Qui a écrit, d'après l'adresse : le contact sollicité (`recipient`), une adresse du même domaine propre à sa structure
+ * (`same_structure`, lue et publiée comme lui) ou un tiers (`other`, lu sans jamais être publié sans relecture). Un
+ * domaine partagé (messagerie grand public ou de profession, `notaires.fr`, `gouv.fr`) ne dit rien de la structure.
+ */
+export type InboundSender = "recipient" | "same_structure" | "other";
+
+export function inboundSenderOf(
+  senderEmail: string | null,
+  recipientEmail: string | null,
+): InboundSender {
+  if (!senderEmail || !recipientEmail) return "other";
+  if (senderEmail === recipientEmail) return "recipient";
+  const domain = ownMailDomainOf(senderEmail);
+  return domain !== null && domain === ownMailDomainOf(recipientEmail) ? "same_structure" : "other";
+}
+
+/** Marques de l'expéditeur sur le message ; lues par la publication automatique et l'affichage de la source. */
+export function inboundSenderMetadata(sender: InboundSender) {
+  return {
+    sender_matches_recipient: sender === "recipient",
+    ...(sender === "same_structure" ? { sender_same_structure: true } : {}),
+  };
+}
 
 type InboundReviewReason =
   | "sender_mismatch"
@@ -60,14 +86,19 @@ function isResendAuthenticationResult(value: unknown): value is ResendAuthentica
   );
 }
 
+/** `outsiderUnread` : un tiers a épuisé les pièces du dossier, ou n'a pas d'adresse lisible. */
 export function inboundReviewReason({
-  senderMatches,
+  sender,
+  outsiderUnread,
   senderAuthentication,
 }: {
-  senderMatches: boolean;
+  sender: InboundSender;
+  outsiderUnread: boolean;
   senderAuthentication: InboundSenderAuthentication;
 }): InboundReviewReason | null {
-  if (!senderMatches) return "sender_mismatch";
+  if (sender === "other" && (outsiderUnread || senderAuthentication.status !== "pass")) {
+    return "sender_mismatch";
+  }
   if (senderAuthentication.status === "fail") return "sender_authentication_failed";
   if (senderAuthentication.status !== "pass") {
     return "sender_authentication_unverified";

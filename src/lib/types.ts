@@ -48,7 +48,7 @@ export type AuctionSale = {
   source_label?: string | null;
   /**
    * Keys whose displayed value was sent by the prosecuting lawyer, still unchanged
-   * (`get_public_sale_lawyer_fact_sources`): key, reception day and publication mode only. Absent when
+   * (`get_public_sale_reply_fact_sources`): key, reception day, publication mode and quality only. Absent when
    * there is none.
    */
   lawyer_fact_sources?: LawyerFactSource[];
@@ -467,15 +467,24 @@ export type LawyerFactKey =
   | "sale_date"
   | "property_type";
 
+/** Quality of the contacted professional who sent a value: shown on the listing, never their name. */
+export type ReplySenderType =
+  | "lawyer"
+  | "notary"
+  | "state_service"
+  | "judicial_officer"
+  | "sale_organizer";
+
 /**
- * Public projection of one such value (`get_public_sale_lawyer_fact_sources`): the key, the day the reply
- * was received (`YYYY-MM-DD`, Paris time) and how it was published (`manual`: accepted by an
- * administrator; `auto`: automatic publication, a later step). Never the value, the message or the fact id.
+ * Public projection of one such value (`get_public_sale_reply_fact_sources`): the key, the day the reply
+ * was received (`YYYY-MM-DD`, Paris time), how it was published (`manual`: accepted by an administrator;
+ * `auto`: without review) and who sent it. Never the value, the message or the fact id.
  */
 export type LawyerFactSource = {
   key: LawyerFactKey;
   receivedOn: string;
   mode: "manual" | "auto";
+  sender: ReplySenderType;
 };
 
 /** Displayed columns that the automatic reading of the pieces may fill (lot V3b-2). */

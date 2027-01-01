@@ -128,6 +128,7 @@ describe("réglage de la publication automatique", () => {
       "nombre de pièces",
       "mise à prix",
       "occupation",
+      "visite",
     ]);
     expect(view.caps).toEqual({ daily: 10, perCase: 2 });
   });
@@ -157,7 +158,7 @@ describe("annotations de l'onglet Réponses", () => {
       outcome,
       reasons,
       decidedAt: "2026-11-20T09:00:00.000Z",
-      policyVersion: "auto_publication_v2",
+      policyVersion: "auto_publication_v3",
     });
     mocks.latest.mockResolvedValue(
       new Map([
@@ -200,7 +201,7 @@ describe("annotations de l'onglet Réponses", () => {
           outcome: "review",
           label: "À relire (hors liste)",
           reasons: [
-            "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation)",
+            "champ hors de la liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation, visite)",
           ],
           arbiterReason: null,
           recorded: false,
@@ -237,7 +238,7 @@ describe("annotations de l'onglet Réponses", () => {
             outcome: "published",
             reasons: [],
             decidedAt: "2026-11-27T09:00:00.000Z",
-            policyVersion: "auto_publication_v2",
+            policyVersion: "auto_publication_v3",
           },
         ],
         [
@@ -246,7 +247,7 @@ describe("annotations de l'onglet Réponses", () => {
             outcome: "review",
             reasons: ["arbiter_declined"],
             decidedAt: "2026-11-27T09:00:00.000Z",
-            policyVersion: "auto_publication_v2",
+            policyVersion: "auto_publication_v3",
           },
         ],
       ]),

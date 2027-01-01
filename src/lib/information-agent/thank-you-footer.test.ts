@@ -175,7 +175,7 @@ describe("pied de la demande", () => {
 
     it("pied habituel : empreinte figée, elle ne change qu'avec la version du rendu", () => {
       expect(fingerprint(null)).toBe(
-        "ecc35620a3e1909c3187901d83a15596291c91caede0e3dfa777637dd6820d2f",
+        "b8ac5d5e760e8d6fc63936d1b8736bcd5cbab753a35a55dbb1f9eb3516149925",
       );
     });
 

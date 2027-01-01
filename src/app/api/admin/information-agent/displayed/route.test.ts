@@ -35,6 +35,7 @@ const row = {
   value: "le 06/10/2026",
   received_on: "2026-09-13",
   from_lawyer: false,
+  sender_type: null,
   document_type: null,
   page_number: null,
   reviewed_at: "2026-09-14T10:00:00Z",

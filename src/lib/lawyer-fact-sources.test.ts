@@ -14,8 +14,10 @@ import {
   parseLawyerFactSources,
   warnLawyerFactSourcesFailure,
   withLawyerFactSources,
+  REPLY_SENDERS,
   type LawyerFactSource,
 } from "./lawyer-fact-sources";
+import { AUTOPILOT_RECIPIENT_TYPES } from "@/lib/information-agent/autopilot-rules";
 
 const ID = "005a914d-563c-427b-88a4-740cbf851afb";
 const MENTION =
@@ -24,13 +26,16 @@ const source = (key: LawyerFactSource["key"], receivedOn = "2026-11-12"): Lawyer
   key,
   receivedOn,
   mode: "manual",
+  sender: "lawyer",
 });
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("texte de la mention", () => {
   it("dit le texte retenu le 14/11/2026, avec la date de réception au format JJ/MM/AAAA", () => {
-    expect(lawyerFactMention({ receivedOn: "2026-11-12", mode: "manual" })).toBe(MENTION);
+    expect(lawyerFactMention({ receivedOn: "2026-11-12", mode: "manual", sender: "lawyer" })).toBe(
+      MENTION,
+    );
     // Le pied de l'email aux avocats cite le même texte, la date restant à venir.
     expect(lawyerFactMentionText("[date]")).toBe(
       "Source : avocat poursuivant, message du [date]. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
@@ -38,7 +43,7 @@ describe("texte de la mention", () => {
   });
 
   it("ajoute « lu par un modèle d’IA » pour une publication automatique", () => {
-    expect(lawyerFactMention({ receivedOn: "2026-01-05", mode: "auto" })).toBe(
+    expect(lawyerFactMention({ receivedOn: "2026-01-05", mode: "auto", sender: "lawyer" })).toBe(
       "Source : avocat poursuivant, message du 05/01/2026, lu par un modèle d’IA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
     );
   });
@@ -71,6 +76,22 @@ describe("texte de la mention", () => {
     ]);
   });
 
+  it("donne la qualité de chaque professionnel, sans son nom, dans une phrase à part", () => {
+    expect(Object.keys(REPLY_SENDERS)).toEqual([...AUTOPILOT_RECIPIENT_TYPES]);
+    expect(
+      lawyerNoteSentences([
+        { label: LAWYER_SURFACE_LABEL, source: source("surface_m2") },
+        {
+          label: LAWYER_ROOMS_LABEL,
+          source: { ...source("rooms_count"), mode: "auto", sender: "notary" },
+        },
+      ]),
+    ).toEqual([
+      "Source de la surface : avocat poursuivant, message du 12/11/2026. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
+      "Source du nombre de pièces (sans les chambres) : notaire, message du 12/11/2026, lu par un modèle d’IA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.",
+    ]);
+  });
+
   it("borne la date au jour (l'heure vient de l'annonce) et les pièces au nombre de pièces", () => {
     expect(LAWYER_DAY_LABEL).toBe("le jour de la vente (l’heure vient de l’annonce)");
     expect(LAWYER_ROOMS_LABEL).toBe("le nombre de pièces (sans les chambres)");
@@ -100,29 +121,72 @@ describe("lecture de la projection publique", () => {
   it("garde les lignes conformes et ignore le reste", () => {
     expect(
       parseLawyerFactSources([
-        { fact_key: "surface_m2", received_on: "2026-11-12", publication_mode: "manual" },
-        { fact_key: "surface_m2", received_on: "2026-11-14", publication_mode: "manual" },
-        { fact_key: "rooms_count", received_on: "2026-11-13", publication_mode: "auto" },
-        { fact_key: "address", received_on: "2026-11-12", publication_mode: "manual" },
-        { fact_key: "sale_date", received_on: "12/11/2026", publication_mode: "manual" },
-        { fact_key: "sale_date", received_on: "2026-11-12", publication_mode: "robot" },
+        {
+          fact_key: "surface_m2",
+          received_on: "2026-11-12",
+          publication_mode: "manual",
+          sender_type: "lawyer",
+        },
+        {
+          fact_key: "surface_m2",
+          received_on: "2026-11-14",
+          publication_mode: "manual",
+          sender_type: "lawyer",
+        },
+        {
+          fact_key: "rooms_count",
+          received_on: "2026-11-13",
+          publication_mode: "auto",
+          sender_type: "notary",
+        },
+        {
+          fact_key: "address",
+          received_on: "2026-11-12",
+          publication_mode: "manual",
+          sender_type: "lawyer",
+        },
+        {
+          fact_key: "sale_date",
+          received_on: "12/11/2026",
+          publication_mode: "manual",
+          sender_type: "lawyer",
+        },
+        {
+          fact_key: "sale_date",
+          received_on: "2026-11-12",
+          publication_mode: "robot",
+          sender_type: "lawyer",
+        },
+        {
+          fact_key: "sale_date",
+          received_on: "2026-11-12",
+          publication_mode: "manual",
+          sender_type: "court_registry",
+        },
         null,
         "surface_m2",
       ]),
     ).toEqual([
-      { key: "surface_m2", receivedOn: "2026-11-12", mode: "manual" },
-      { key: "rooms_count", receivedOn: "2026-11-13", mode: "auto" },
+      { key: "surface_m2", receivedOn: "2026-11-12", mode: "manual", sender: "lawyer" },
+      { key: "rooms_count", receivedOn: "2026-11-13", mode: "auto", sender: "notary" },
     ]);
     expect(parseLawyerFactSources(null)).toEqual([]);
   });
 
   it("lit la clé, le jour de réception et le mode", async () => {
     const rpc = vi.fn().mockResolvedValue({
-      data: [{ fact_key: "surface_m2", received_on: "2026-11-12", publication_mode: "manual" }],
+      data: [
+        {
+          fact_key: "surface_m2",
+          received_on: "2026-11-12",
+          publication_mode: "manual",
+          sender_type: "lawyer",
+        },
+      ],
       error: null,
     });
     expect(await fetchLawyerFactSources({ rpc }, ID)).toEqual([source("surface_m2")]);
-    expect(rpc).toHaveBeenCalledWith("get_public_sale_lawyer_fact_sources", { p_sale_id: ID });
+    expect(rpc).toHaveBeenCalledWith("get_public_sale_reply_fact_sources", { p_sale_id: ID });
   });
 
   it("lève aussi l'erreur d'une fonction absente : jamais « aucune mention » à sa place", async () => {

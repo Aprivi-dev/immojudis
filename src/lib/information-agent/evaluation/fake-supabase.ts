@@ -48,8 +48,8 @@ export class EvaluationDatabase {
   }
 
   /**
-   * RPC appelées par la passe : les deux règles lues en base (dossiers opposés, ventes exclues de la lecture des
-   * pièces : aucun cas du banc n'en a) et l'inscription d'une décision au journal.
+   * RPC appelées par la passe : les règles lues en base (dossiers opposés, ventes exclues de la lecture des
+   * pièces : aucun cas du banc n'en a ; type établi du destinataire) et l'inscription d'une décision au journal.
    */
   rpc(name: string, args: Row): Promise<Result> {
     if (
@@ -57,6 +57,16 @@ export class EvaluationDatabase {
       name === "sales_excluded_from_document_reading"
     ) {
       return Promise.resolve({ data: [], error: null });
+    }
+    if (name === "information_agent_case_recipients") {
+      const data = this.rows("information_agent_cases")
+        .filter((row) => (args.p_case_ids as unknown[]).includes(row.id))
+        .map((row) => ({
+          case_id: row.id,
+          recipient_type: row.recipient_kind === "source_lawyer" ? "lawyer" : null,
+          announced: false,
+        }));
+      return Promise.resolve({ data, error: null });
     }
     if (name !== "record_information_agent_auto_publication_decision") {
       throw new Error(`Banc d'évaluation : RPC inattendue ${name}`);

@@ -97,6 +97,23 @@ export type StoredInboundEvidenceAsset = {
   size: number;
 };
 
+/**
+ * Pièces qu'un dossier peut porter quand un tiers écrit (corps des messages compris, chacun étant lu par l'IA). Même
+ * nombre que le plafond des dépôts par dossier (`reserve_information_agent_portal_upload`).
+ */
+export const OUTSIDER_EVIDENCE_CAP = 12;
+
+/** Places restantes dans le dossier, sans compter ce message (un rejeu retrouve les siennes). */
+export async function outsiderEvidenceRoom(caseId: string, messageId: string): Promise<number> {
+  const { count, error } = await supabaseAdmin
+    .from("information_agent_evidence_assets")
+    .select("id", { count: "exact", head: true })
+    .eq("case_id", caseId)
+    .neq("message_id", messageId);
+  if (error) throw error;
+  return Math.max(0, OUTSIDER_EVIDENCE_CAP - (count ?? OUTSIDER_EVIDENCE_CAP));
+}
+
 export async function fetchInboundAttachments(resend: Resend, emailId: string) {
   const attachments: AttachmentData[] = [];
   let after: string | undefined;

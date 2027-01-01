@@ -68,7 +68,7 @@ function cleanInput(overrides: Partial<AutoPublicationInput> = {}): AutoPublicat
     },
     informationCase: {
       sentAt: SENT_AT,
-      recipientKind: "source_lawyer",
+      recipientType: "lawyer",
       status: "replied",
       metadata: {},
     },
@@ -161,7 +161,7 @@ describe("moteur « publier ou relire » : le cas net", () => {
         }),
         informationCase: {
           sentAt: SENT_AT,
-          recipientKind: "source_lawyer",
+          recipientType: "lawyer",
           status: "review",
           metadata: {},
         },
@@ -247,16 +247,16 @@ describe("moteur : chaque condition manquante renvoie en relecture avec sa raiso
       "reply_outside_window",
     ],
     [
-      "dossier adressé à un greffe ou un notaire",
+      "greffe, adresse saisie ou retrouvée, rôle inconnu : aucun type établi",
       cleanInput({
         informationCase: {
           sentAt: SENT_AT,
-          recipientKind: "source_contact",
+          recipientType: null,
           status: "replied",
           metadata: {},
         },
       }),
-      "recipient_not_lawyer",
+      "recipient_not_established",
     ],
     // 2. Pièce jointe : jamais publiée sans son analyse (lecture par l'IA en entier, voir plus bas).
     [
@@ -425,7 +425,7 @@ describe("moteur : chaque condition manquante renvoie en relecture avec sa raiso
       cleanInput({
         informationCase: {
           sentAt: SENT_AT,
-          recipientKind: "source_lawyer",
+          recipientType: "lawyer",
           status: "completed",
           metadata: {},
         },
@@ -437,7 +437,7 @@ describe("moteur : chaque condition manquante renvoie en relecture avec sa raiso
       cleanInput({
         informationCase: {
           sentAt: SENT_AT,
-          recipientKind: "source_lawyer",
+          recipientType: "lawyer",
           status: "review",
           metadata: { last_inbound_contact_opposed: true },
         },
@@ -533,7 +533,7 @@ describe("moteur : échec fermé sur une donnée manquante ou illisible", () => 
       cleanInput({
         informationCase: {
           sentAt: null,
-          recipientKind: "source_lawyer",
+          recipientType: "lawyer",
           status: "replied",
           metadata: {},
         },
@@ -1546,13 +1546,14 @@ describe("noms des contraintes de la migration 20261115100000", () => {
 });
 
 describe("verrous figés", () => {
-  it("la liste fermée des champs éligibles est surface, terrain, nombre de pièces, mise à prix et occupation", () => {
+  it("la liste fermée des champs éligibles est surface, terrain, nombre de pièces, mise à prix, occupation et visite", () => {
     expect([...AUTO_PUBLICATION_ELIGIBLE_FIELDS]).toEqual([
       "surface_m2",
       "land_surface_m2",
       "rooms_count",
       "starting_price_eur",
       "occupancy_status",
+      "visit_information",
     ]);
   });
 

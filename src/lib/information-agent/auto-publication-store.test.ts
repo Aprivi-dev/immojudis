@@ -6,7 +6,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: mocks.from,
     rpc: (name: string, args: Record<string, unknown>) =>
-      name in retainedIds ? readRetainedIds(name, args) : mocks.rpc(name, args),
+      name === "information_agent_case_recipients"
+        ? readRecipients(args)
+        : name in retainedIds
+          ? readRetainedIds(name, args)
+          : mocks.rpc(name, args),
   },
 }));
 
@@ -34,6 +38,21 @@ const retainedIds: Record<string, string[]> = {
   information_agent_opposed_cases: [],
   sales_excluded_from_document_reading: [],
 };
+
+/** Type établi du destinataire (`information_agent_case_recipients`), porté par la ligne du dossier en mémoire. */
+function readRecipients(args: Row) {
+  const name = "information_agent_case_recipients";
+  queries.push({ table: name, filters: [] });
+  if (failures[name]) return Promise.resolve({ data: null, error: failures[name] });
+  const data = db
+    .information_agent_cases!.filter((row) => (args.p_case_ids as unknown[]).includes(row.id))
+    .map((row) => ({
+      case_id: row.id,
+      recipient_type: row.recipient_type,
+      announced: row.announced,
+    }));
+  return Promise.resolve({ data, error: null });
+}
 
 function readRetainedIds(name: string, args: Row) {
   queries.push({ table: name, filters: [] });
@@ -132,7 +151,7 @@ function verdict(factId: string, value: number, patch: Row = {}) {
     publish: true,
     reason_code: "clear_statement",
     value,
-    prompt_version: "auto_publication_arbiter_v2",
+    prompt_version: "auto_publication_arbiter_v3",
     recorded_at: "2026-11-19T11:00:00Z",
     ...patch,
   });
@@ -163,7 +182,8 @@ function seedCleanFact({
   db.information_agent_cases!.push({
     id: caseId,
     sent_at: "2026-11-18T09:00:00Z",
-    recipient_kind: "source_lawyer",
+    recipient_type: "lawyer",
+    announced: true,
     status: "replied",
     metadata: {},
   });
@@ -202,7 +222,7 @@ function seedCleanFact({
 function decision(row: Row) {
   db.information_agent_auto_publication_decisions!.push({
     id: uuid("decision"),
-    policy_version: "auto_publication_v2",
+    policy_version: "auto_publication_v3",
     ...row,
   });
 }
@@ -314,7 +334,7 @@ describe("passe de simulation : lecture filtrée", () => {
         p_fact_key: "surface_m2",
         p_outcome: "would_publish",
         p_reasons: [],
-        p_policy_version: "auto_publication_v2",
+        p_policy_version: "auto_publication_v3",
       },
     ]);
     expect(recorded().some((args) => args.p_fact_id === occupancy.factId)).toBe(false);
@@ -936,8 +956,8 @@ describe("passe du moteur v2 : mode automatique", () => {
       {
         p_fact_id: factId,
         p_fact_key: "surface_m2",
-        p_policy_version: "auto_publication_v2",
-        p_arbiter_version: "auto_publication_arbiter_v2",
+        p_policy_version: "auto_publication_v3",
+        p_arbiter_version: "auto_publication_arbiter_v3",
       },
     ]);
     expect(recorded()).toEqual([]);
@@ -1383,5 +1403,88 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
     db.auction_sales!.find((row) => row.id === occupancy.saleId)!.occupancy_status = "rented";
     await runAutoPublicationPass({ now: NOW });
     for (const args of recorded()) expect(args.p_reasons).toContain("field_not_empty");
+  });
+});
+
+describe("passe du moteur : dates de visite", () => {
+  const SLOTS = ["2026-12-03 14:00-16:00", "2026-12-04 10:00"];
+  function seedVisit(slots = SLOTS) {
+    db.information_agent_auto_publication_settings = [{ singleton: true, mode: "auto" }];
+    const seeded = seedCleanFact({ factKey: "visit_information" });
+    const sale = db.auction_sales!.find((row) => row.id === seeded.saleId)!;
+    Object.assign(sale, {
+      property_type: null,
+      sale_date: "2026-12-10T13:00:00Z",
+      visit_dates: ["Mardi 1 décembre 2026 à 9h"],
+      sale_timezone: null,
+    });
+    const fact = db.information_agent_fact_candidates!.find((row) => row.id === seeded.factId)!;
+    fact.proposed_value = { value: "phrase du message", slots };
+    const message = db.information_agent_messages!.find((row) => row.id === seeded.messageId)!;
+    message.body_text = "Une visite est organisée le 3 décembre 2026 de 14 h à 16 h.";
+    Object.assign(db.information_agent_auto_publication_arbitrations!.at(-1)!, {
+      value: null,
+      value_text: slots.join(", "),
+    });
+    const informationCase = db.information_agent_cases!.find((row) => row.id === seeded.caseId)!;
+    return { ...seeded, sale, fact, message, informationCase };
+  }
+  async function reasonsFor() {
+    await runAutoPublicationPass({ now: NOW });
+    return recorded().at(-1)?.p_reasons;
+  }
+
+  it("publie des dates à venir, avant l'audience, à côté de la visite de l'annonce", async () => {
+    const { factId } = seedVisit();
+    await runAutoPublicationPass({ now: NOW });
+    expect(published()).toEqual([expect.objectContaining({ p_fact_id: factId })]);
+  });
+
+  it("la lecture du même corps par l'IA n'est pas une seconde visite", async () => {
+    const { factId, fact } = seedVisit();
+    db.information_agent_evidence_assets!.push({
+      id: "asset-body",
+      message_id: fact.message_id,
+      metadata: { evidence_kind: "email_body" },
+      "metadata->>evidence_kind": "email_body",
+    });
+    db.information_agent_fact_candidates!.push({
+      ...fact,
+      id: "fact-body",
+      status: "conflict",
+      evidence_asset_id: "asset-body",
+      proposed_value: { value: "3 décembre" },
+    });
+    await runAutoPublicationPass({ now: NOW });
+    expect(published().map((args) => args.p_fact_id)).toEqual([factId]);
+  });
+
+  it("type non établi, message d'avant l'annonce, visite contraire ou déjà acceptée : relecture", async () => {
+    const unknown = seedVisit();
+    unknown.informationCase.recipient_type = null;
+    expect(await reasonsFor()).toEqual(["recipient_not_established"]);
+    unknown.informationCase.recipient_type = "lawyer";
+    unknown.informationCase.announced = false;
+    expect(await reasonsFor()).toEqual(["publication_not_announced"]);
+    unknown.informationCase.announced = true;
+    unknown.sale.visit_dates = ["Jeudi 3 décembre 2026 à 9h"];
+    expect(await reasonsFor()).toEqual(["visit_conflict"]);
+    unknown.sale.visit_dates = [];
+    db.information_agent_fact_candidates!.push({
+      ...unknown.fact,
+      id: "fact-accepted",
+      message_id: "message-older",
+      status: "accepted",
+      reviewed_by: "admin",
+    });
+    expect(await reasonsFor()).toEqual(["visit_conflict"]);
+    expect(published()).toEqual([]);
+  });
+
+  it("lecture des destinataires en échec : rien n'est publié", async () => {
+    seedVisit();
+    failures.information_agent_case_recipients = { code: "PGRST301" };
+    expect(await reasonsFor()).toEqual(expect.arrayContaining(["input_unreadable"]));
+    expect(published()).toEqual([]);
   });
 });

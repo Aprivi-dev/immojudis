@@ -8,6 +8,7 @@ import {
 import { normalizeComparableText } from "@/lib/normalize-comparable-text";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
 import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
+import { readVisitAnnouncement } from "@/lib/information-agent-inbound/visit-announcement";
 import { orientationVerdict } from "@/lib/information-agent-inbound/orientation-hearing";
 import { reviewStatement } from "@/lib/information-agent-inbound/review-signals";
 import { factConflictFlags } from "@/lib/fact-reliability";
@@ -59,7 +60,8 @@ export type ExtractedInformationAgentFact = {
     | "energy_diagnostics"
     | "property_type"
     | "address";
-  proposedValue: { value: number | string; unit?: string };
+  /** `slots` : dates de visite annoncées sans ambiguïté (`readVisitAnnouncement`), absentes sinon. */
+  proposedValue: { value: number | string; unit?: string; slots?: string[] };
   displayValue: string;
   evidenceExcerpt: string;
   confidence: number;
@@ -301,15 +303,17 @@ export function extractInformationAgentFacts(
 
   const visitObservation = extractVisitObservation(normalized);
   if (visitObservation) {
+    const { index, end } = visitObservation;
+    const slots = readVisitAnnouncement(normalized, [index, end], receivedAt);
     facts.push(
       {
         factKey: "visit_information",
-        proposedValue: { value: visitObservation.value },
+        proposedValue: { value: visitObservation.value, ...(slots ? { slots } : {}) },
         displayValue: visitObservation.value,
         evidenceExcerpt: visitObservation.evidenceExcerpt,
         confidence: 0.72,
       },
-      [visitObservation.index, visitObservation.index + 1],
+      [index, index + 1],
     );
   }
 
@@ -706,11 +710,12 @@ function isLandSurfaceContext(text: string, index: number): boolean {
   return /\b(?:terrain|parcelle|contenance)\b/i.test(text.slice(Math.max(0, index - 70), index));
 }
 
-function extractVisitObservation(
-  text: string,
-): { value: string; evidenceExcerpt: string; index: number } | null {
+/** `index` et `end` : place de la phrase de visite dans le texte lu. */
+type VisitObservation = { value: string; evidenceExcerpt: string; index: number; end: number };
+
+function extractVisitObservation(text: string): VisitObservation | null {
   const pattern = /\bvisites?\b/giu;
-  const observations: Array<{ value: string; evidenceExcerpt: string; index: number }> = [];
+  const observations: VisitObservation[] = [];
   for (const match of text.matchAll(pattern)) {
     const start = match.index ?? 0;
     const source = text.slice(start, Math.min(text.length, start + 240));
@@ -759,8 +764,9 @@ function extractVisitObservation(
     const value = raw ? `${raw.slice(0, 1).toLocaleUpperCase("fr-FR")}${raw.slice(1)}` : raw;
     observations.push({
       value: value.slice(0, 500),
-      evidenceExcerpt: excerptAround(text, match.index ?? 0),
-      index: match.index ?? 0,
+      evidenceExcerpt: excerptAround(text, start),
+      index: start,
+      end: start + end,
     });
   }
   const unique = new Map(

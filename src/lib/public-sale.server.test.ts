@@ -87,13 +87,14 @@ describe("public sale lookup", () => {
         Promise.resolve(
           fn === "get_public_sale_summary"
             ? { data: [{ id: ID, city: "Pau", starting_price_eur: 1 }], error: null }
-            : fn === "get_public_sale_lawyer_fact_sources"
+            : fn === "get_public_sale_reply_fact_sources"
               ? {
                   data: [
                     {
                       fact_key: "starting_price_eur",
                       received_on: "2026-11-12",
                       publication_mode: "manual",
+                      sender_type: "lawyer",
                     },
                   ],
                   error: null,
@@ -107,7 +108,7 @@ describe("public sale lookup", () => {
     const result = await lookupPublicSale(ID);
     if (result.status !== "found") throw new Error("expected a found sale");
     expect(result.sale.lawyer_fact_sources).toEqual([
-      { key: "starting_price_eur", receivedOn: "2026-11-12", mode: "manual" },
+      { key: "starting_price_eur", receivedOn: "2026-11-12", mode: "manual", sender: "lawyer" },
     ]);
 
     // Without a value from the lawyer, the sale is unchanged.
@@ -131,7 +132,7 @@ describe("public sale lookup", () => {
         Promise.resolve(
           fn === "get_public_sale_summary"
             ? { data: [{ id: ID, city: "Pau", starting_price_eur: 1 }], error: null }
-            : fn === "get_public_sale_lawyer_fact_sources"
+            : fn === "get_public_sale_reply_fact_sources"
               ? lawyer
               : { data: null, error: null },
         ),
@@ -155,7 +156,12 @@ describe("public sale lookup", () => {
     // The next lookup reads again (the failure was not stored), the sale itself comes from the cache.
     lawyer = {
       data: [
-        { fact_key: "starting_price_eur", received_on: "2026-11-12", publication_mode: "manual" },
+        {
+          fact_key: "starting_price_eur",
+          received_on: "2026-11-12",
+          publication_mode: "manual",
+          sender_type: "lawyer",
+        },
       ],
       error: null,
     };
@@ -253,7 +259,7 @@ describe("public sale lookup", () => {
     mocks.client.mockReturnValue(supabase);
     expect(await lookupPublicSale(ID)).toEqual({ status: "missing" });
     expect(
-      supabase.rpc.mock.calls.filter(([fn]) => fn === "get_public_sale_lawyer_fact_sources"),
+      supabase.rpc.mock.calls.filter(([fn]) => fn === "get_public_sale_reply_fact_sources"),
     ).toHaveLength(0);
   });
 

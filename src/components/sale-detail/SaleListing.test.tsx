@@ -995,6 +995,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
     key,
     receivedOn: "2026-11-12",
     mode: "manual" as const,
+    sender: "lawyer" as const,
   });
   const future = "2099-06-15T09:30:00+02:00";
   const mentions = () =>

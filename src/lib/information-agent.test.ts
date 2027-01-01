@@ -615,6 +615,8 @@ describe("supervised information agent", () => {
           const announced = scenario === "thank_you_announced";
           const metadata = insertedMessages[0]!.metadata as Record<string, unknown>;
           expect("thank_you_footer_version" in metadata).toBe(announced);
+          // Adresse saisie par l'équipe : aucun type établi, sa réponse attend une relecture.
+          expect(metadata.established_recipient_type).toBe(thankYouOpen ? "lawyer" : undefined);
           expect(
             emailMocks.sendResendEmail.mock.calls[0][0].message.text.includes(
               "un message automatique de remerciement",

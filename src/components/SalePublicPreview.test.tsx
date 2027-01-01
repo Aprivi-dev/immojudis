@@ -2092,6 +2092,7 @@ describe("source « avocat poursuivant » sur la fiche publique", () => {
     key,
     receivedOn: "2026-11-12",
     mode: "manual" as const,
+    sender: "lawyer" as const,
   });
 
   it("dit une seule mention pour les valeurs voisines du bloc « Le bien », en les nommant", () => {
@@ -2144,7 +2145,9 @@ describe("source « avocat poursuivant » sur la fiche publique", () => {
   it("dit « lu par un modèle d’IA » pour une publication automatique", () => {
     renderPreview({
       ...facts,
-      lawyer_fact_sources: [{ key: "starting_price_eur", receivedOn: "2026-11-13", mode: "auto" }],
+      lawyer_fact_sources: [
+        { key: "starting_price_eur", receivedOn: "2026-11-13", mode: "auto", sender: "lawyer" },
+      ],
     });
     expect(screen.getByTestId("lawyer-fact-source").textContent).toBe(
       "Source : avocat poursuivant, message du 13/11/2026, lu par un modèle d’IA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. Où consulter le cahier",

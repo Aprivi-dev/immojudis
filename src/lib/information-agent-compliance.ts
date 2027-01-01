@@ -10,6 +10,7 @@ import {
 } from "@/lib/information-agent/contact-structure";
 import type { InformationAgentAiProvider } from "@/lib/information-agent-ai-provider";
 import { lawyerFactMentionText } from "@/lib/lawyer-fact-sources";
+import type { ReplySenderType } from "@/lib/types";
 import { sourceLabel } from "@/lib/sale-source-links";
 
 export const INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS = 30;
@@ -59,7 +60,8 @@ export type InformationAgentLegalFooter = {
   /**
    * Ce que deviennent les réponses sur la fiche publique (J10 et relecture juridique-rgpd du 14/11/2026) :
    *  - `source_lawyer` : avocat poursuivant, la mention de source le rend identifiable ;
-   *  - `professional` : notaire, service de l'État, professionnel saisi à la main, sans nom ni qualité ;
+   *  - un type établi (`notary`, `state_service`…) : publiée sans relecture, la mention de source donne la qualité ;
+   *  - `professional` : rôle non établi ou adresse saisie à la main, réponse relue, sans nom ni qualité ;
    *  - `court_registry` : un greffe, dont la réponse sert seulement à trouver l'avocat poursuivant.
    * Absent : aucune section (aperçu d'un modèle sans destinataire).
    */
@@ -166,7 +168,11 @@ export const INFORMATION_AGENT_FOOTER_STRUCTURES = [
 ] as const;
 export type InformationAgentFooterStructure = (typeof INFORMATION_AGENT_FOOTER_STRUCTURES)[number];
 
-type InformationAgentReplyDisplay = "source_lawyer" | "professional" | "court_registry";
+export type InformationAgentReplyDisplay =
+  | "source_lawyer"
+  | Exclude<ReplySenderType, "lawyer">
+  | "professional"
+  | "court_registry";
 
 type StructureWords = {
   /** « de votre cabinet » */
@@ -379,12 +385,15 @@ export function informationAgentLegalFooterSections(
   const purpose = court
     ? informationAgentCourtRegistryPurposeStatement(footer.courtRegistryDailyCap as number)
     : `${INFORMATION_AGENT_PURPOSE_STATEMENT} ${footer.thankYouFooterVersion ? INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT : INFORMATION_AGENT_FREQUENCY_STATEMENT}`;
-  // Seule la réponse de l'avocat poursuivant peut être publiée sans relecture (`auto-publication-policy.ts`).
-  const automatic = court
-    ? INFORMATION_AGENT_AUTOMATIC_SEND_COURT_REGISTRY
-    : footer.replyDisplay === "professional"
-      ? INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL
-      : INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER;
+  // La réponse d'un greffe ou d'un rôle non établi est toujours relue (`auto-publication-policy.ts`).
+  const reviewed = footer.replyDisplay === "professional" || court;
+  const lawyer = !footer.replyDisplay || footer.replyDisplay === "source_lawyer";
+  const automatic = [
+    AUTOMATIC_SEND_COMMON,
+    reviewed ? AUTOMATIC_SEND_REVIEWED : AUTOMATIC_SEND_PUBLISHED,
+    PIECES_NEVER_PUBLISHED,
+    lawyer ? LAWYER_WRONG_RECIPIENT : PROFESSIONAL_WRONG_RECIPIENT,
+  ].join(" ");
   const sections: InformationAgentFooterSection[] = [
     {
       label: "Pourquoi ce message ?",
@@ -456,26 +465,21 @@ export const INFORMATION_AGENT_AUTOMATIC_SEND_SEARCHED_ADDRESS_MESSAGE =
  * confidentialité 2026-11-27.1). Depuis celle du 29/11/2026, pièces jointes comprises, lues dans la limite de 300
  * pages par pièce ; la pièce
  * n'est jamais diffusée (politique de confidentialité 2026-11-29.1) ; la phrase donne la liste fermée complète
- * (celle de `INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT`), la limite de lecture de 300 pages par pièce de la
+ * (celle de `AUTO_PUBLICATION_STATEMENT`), la limite de lecture de 300 pages par pièce de la
  * politique, et l'article 22 formulé comme une analyse (corrections validées par le propriétaire le 29/11/2026, hors
  * empreinte du modèle : seuls l'objet et les blocs y entrent). La
  * phrase ne dit rien qui invite à joindre des pièces : la mention sous la signature garde « Inutile de nous transmettre des pièces ».
- * Un autre professionnel est toujours relu : sa variante l'annonce. « Mauvais destinataire » d'un expéditeur
+ * Elle vaut pour tout professionnel au type établi, dates de visite comprises ; un rôle non établi est toujours relu :
+ * sa variante l'annonce. « Mauvais destinataire » d'un expéditeur
  * authentifié (`reply-intent.ts`, `wrong-recipient.ts`) exclut 24 mois et arrête l'envoi automatique : tout entier
- * pour un avocat, pour ce type de contact sinon. L'adresse d'un greffe ne vient pas de l'annonce : sa variante omet la
- * phrase qui le dit, son origine est donnée sous « Vos données ». Chaque variante change avec la règle qu'elle annonce.
+ * pour un avocat, pour ce type de contact sinon. Chaque variante change avec la règle qu'elle annonce.
  */
-const AUTOMATIC_SEND_NOTICE =
-  "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.";
-const AUTOMATIC_SEND_TEXT_AND_REPLY = [
+const AUTOMATIC_SEND_COMMON = [
+  "Ce message a été préparé et envoyé automatiquement par un outil d’Immojudis, sans relecture par un membre de l’équipe avant son envoi.",
+  "L’outil n’écrit qu’à un professionnel ou à un service qui intervient dans la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce. L’origine de votre adresse est indiquée sous « Vos données ».",
   "Le texte est un modèle fixe : il n’est pas rédigé par une IA.",
   "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte d’aucune autre manière importante : selon notre analyse, ce n’est pas une décision prise à votre sujet au sens de l’article 22 du RGPD. Répondre est facultatif ; ne pas répondre n’a aucune conséquence pour vous.",
   "Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA, dans la limite de 300 pages par pièce.",
-].join(" ");
-const AUTOMATIC_SEND_COMMON = [
-  AUTOMATIC_SEND_NOTICE,
-  "L’outil n’écrit qu’à un professionnel ou à un service dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
-  AUTOMATIC_SEND_TEXT_AND_REPLY,
 ].join(" ");
 const PIECES_NEVER_PUBLISHED =
   "Les pièces elles-mêmes ne sont jamais diffusées. Vous pouvez demander le retrait d’une information à tout moment.";
@@ -483,21 +487,15 @@ const PIECES_NEVER_PUBLISHED =
 const AUTOMATIC_SEND_RETENTION =
   "Si vous signalez une erreur de destinataire, votre adresse et, si nous la connaissons, votre identité professionnelle sont conservées 24 mois, à cette seule fin. Le journal de l’envoi automatique ne contient pas votre adresse.";
 
-/** Rubrique « Envoi automatique ». Autre qu'un avocat : réponse relue, et seul son type de contact s'arrête. */
-const AUTOMATIC_SEND_REVIEWED = [
-  "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.",
-  PIECES_NEVER_PUBLISHED,
-  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.",
-].join(" ");
-const INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL = `${AUTOMATIC_SEND_COMMON} ${AUTOMATIC_SEND_REVIEWED}`;
-const INFORMATION_AGENT_AUTOMATIC_SEND_COURT_REGISTRY = `${AUTOMATIC_SEND_NOTICE} ${AUTOMATIC_SEND_TEXT_AND_REPLY} ${AUTOMATIC_SEND_REVIEWED}`;
-
-const INFORMATION_AGENT_AUTOMATIC_SEND_LAWYER = [
-  AUTOMATIC_SEND_COMMON,
-  "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.",
-  PIECES_NEVER_PUBLISHED,
-  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.",
-].join(" ");
+/** Rubrique « Envoi automatique » : phrases qui dépendent du destinataire. */
+const AUTOMATIC_SEND_REVIEWED =
+  "Un membre de l’équipe vérifie chaque information avant toute mise à jour de la fiche.";
+const AUTOMATIC_SEND_PUBLISHED =
+  "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, dates de visite, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.";
+const PROFESSIONAL_WRONG_RECIPIENT =
+  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique n’écrira plus à cette adresse pendant 24 mois, et il est arrêté pour ce type de contact jusqu’à vérification.";
+const LAWYER_WRONG_RECIPIENT =
+  "Si ce message ne vous concerne pas, répondez « mauvais destinataire » : l’envoi automatique ne vous écrira plus pendant 24 mois, et il est arrêté jusqu’à vérification.";
 
 /** Complément de l'opposition, variante automatique (page à un seul bouton, désinscription en un clic, « STOP »). */
 const INFORMATION_AGENT_AUTOMATIC_SEND_OBJECTION_STATEMENT =
@@ -628,17 +626,26 @@ export const INFORMATION_AGENT_OBJECTION_STATEMENT =
  */
 export const INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT = `Les informations que vous nous transmettez peuvent être affichées sur la fiche publique de cette vente, sans votre nom ; certaines y portent la mention « ${lawyerFactMentionText("[date]")} » La fiche reprenant le nom de l’avocat poursuivant donné par l’annonce, cette mention vous rend identifiable. Pour les faire retirer, au plus tard un mois après votre demande : répondez à cet email ou utilisez le lien « Ne plus être contacté ».`;
 
+/** Même annonce pour un autre professionnel au type établi, dont la mention donne la qualité. */
+function professionalReplyDisplayStatement(sender: Exclude<ReplySenderType, "lawyer">): string {
+  return `Les informations que vous nous transmettez peuvent être affichées sur la fiche publique de cette vente, sans votre nom ; certaines y portent la mention « ${lawyerFactMentionText("[date]", false, sender)} » Cette mention peut vous rendre identifiable. Pour les faire retirer, au plus tard un mois après votre demande : répondez à cet email ou utilisez le lien « Ne plus être contacté ». ${AUTO_PUBLICATION_STATEMENT}`;
+}
+
 /**
- * Publication automatique annoncée à l'avocat poursuivant, que le message parte du pilote ou d'un membre de l'équipe
- * (correction validée par le propriétaire le 29/11/2026, risque R13 de l'avenant AIPD v1.3) : la réponse à un envoi
- * manuel peut aussi être publiée sans relecture. Liste fermée de la décision du 29/11/2026, celle que
+ * Publication automatique annoncée à un professionnel au type établi, que le message parte du pilote ou d'un membre
+ * de l'équipe (correction validée par le propriétaire le 29/11/2026, risque R13 de l'avenant AIPD v1.3) : la réponse
+ * à un envoi manuel peut aussi être publiée sans relecture. Liste fermée de la décision du 29/11/2026, celle que
  * `auto-publication-policy.ts` applique avec le lot de code associé : les deux changent ensemble.
  */
-const INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT =
-  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
+const AUTO_PUBLICATION_STATEMENT =
+  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, dates de visite, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
 
 const INFORMATION_AGENT_REPLY_DISPLAY_STATEMENTS: Record<InformationAgentReplyDisplay, string> = {
-  source_lawyer: `${INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT} ${INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT}`,
+  source_lawyer: `${INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT} ${AUTO_PUBLICATION_STATEMENT}`,
+  notary: professionalReplyDisplayStatement("notary"),
+  state_service: professionalReplyDisplayStatement("state_service"),
+  judicial_officer: professionalReplyDisplayStatement("judicial_officer"),
+  sale_organizer: professionalReplyDisplayStatement("sale_organizer"),
   professional:
     "Les informations que vous nous transmettez peuvent compléter ou corriger la fiche publique de cette vente, sans votre nom ni votre qualité. Pour les faire retirer : répondez à cet email.",
   court_registry:

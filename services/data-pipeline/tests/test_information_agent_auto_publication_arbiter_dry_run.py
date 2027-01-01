@@ -37,7 +37,12 @@ SUBJECT = "Re: demande SUJET-SENTINELLE"
 BODY = "Bonjour, la mise à prix est de 98765 euros. CORPS-SENTINELLE Maître Dupont, 12 rue des Lilas."
 RECIPIENT = "avocat.sentinelle@example.test"
 # Fonctions de lecture (« stable ») que le test à blanc appelle en GET.
-READ_ONLY_FUNCTIONS = {"sales_excluded_from_document_reading", "information_agent_opposed_cases"}
+READ_ONLY_FUNCTIONS = {
+    "sales_excluded_from_document_reading",
+    "information_agent_opposed_cases",
+    "information_agent_case_recipients",
+}
+MIGRATION = "supabase/migrations/20270105002900_information_agent_reply_publication_recipients.sql"
 
 
 class DryRunRest:
@@ -53,6 +58,7 @@ class DryRunRest:
         self.analyses: list[dict[str, Any]] = []
         self.assets: dict[str, dict[str, Any]] = {}
         self.piece: dict[str, Any] | None = None
+        self.body_assets: list[str] = []
         self.opposed_cases: list[str] = []
         self.excluded_sales: list[str] = []
         self.message: dict[str, Any] = {
@@ -68,10 +74,10 @@ class DryRunRest:
         }
         self.case: dict[str, Any] = {
             "id": "case-1",
-            "recipient_kind": "source_lawyer",
             "status": "replied",
             "contact_opposed": None,
         }
+        self.recipient: dict[str, Any] = {"case_id": "case-1", "recipient_type": "notary", "announced": True}
         self.sale: dict[str, Any] = {
             "id": "sale-1",
             "property_type": "apartment",
@@ -110,6 +116,8 @@ class DryRunRest:
             return httpx.Response(200, json=[row for row in self.excluded_sales if params["p_sale_ids"] == f"{{{row}}}"])
         if table == "information_agent_opposed_cases":
             return httpx.Response(200, json=[row for row in self.opposed_cases if params["p_case_ids"] == f"{{{row}}}"])
+        if table == "information_agent_case_recipients":
+            return httpx.Response(200, json=[self.recipient])
         row_id = params.get("id", "").removeprefix("eq.")
         if table == "information_agent_auto_publication_settings":
             return httpx.Response(200, json=[{"mode": self.mode}])
@@ -120,6 +128,9 @@ class DryRunRest:
                 return httpx.Response(200, json=[fact for fact in self.facts.values() if fact["fact_key"] == key])
             return httpx.Response(200, json=[self.facts[row_id]] if row_id in self.facts else [])
         if table == "information_agent_evidence_assets":
+            if "message_id" in params:
+                assert params["metadata->>evidence_kind"] == "eq.email_body"
+                return httpx.Response(200, json=[{"id": row_id} for row_id in self.body_assets])
             return httpx.Response(200, json=[self.assets[row_id]] if row_id in self.assets else [])
         if table == "information_agent_messages":
             if params.get("direction") == "eq.outbound":
@@ -298,8 +309,8 @@ def test_a_footer_without_a_recorded_provider_is_no_provider_mismatch() -> None:
         (lambda rest: rest.message.update(imported_manually="true"), "not_email_reply"),
         (lambda rest: rest.message.update(channel="portal"), "not_email_reply"),
         (lambda rest: rest.message.update(sender_matches_recipient="false"), "sender_not_contacted_address"),
+        (lambda rest: rest.recipient.update(recipient_type=None), "recipient_not_established"),
         (lambda rest: rest.message.update(dmarc="fail"), "sender_not_authenticated"),
-        (lambda rest: rest.case.update(recipient_kind="court_registry"), "recipient_not_lawyer"),
         (lambda rest: rest.case.update(status="sent"), "case_not_replied"),
         (lambda rest: rest.case.update(contact_opposed="true"), "contact_opposed"),
         (lambda rest: rest.opposed_cases.append("case-1"), "contact_opposed"),
@@ -356,15 +367,9 @@ def test_an_attachment_of_an_excluded_sale_is_never_read_nor_sent_even_dry() -> 
 
 def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
     # Lien rendu visible : les conditions redites ici sont celles de list_information_agent_facts_to_arbitrate.
-    # Définition en vigueur des conditions de la source : 20270104230000.
-    sql = (
-        ROOT / "supabase/migrations/20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql"
-    ).read_text(encoding="utf-8")
-    # Définition en vigueur de la liste : 20261212100600 (décompte des verdicts d'un pied sans prestataire enregistré).
-    current = (ROOT / "supabase/migrations/20261212100600_requeue_evidence_for_unrecorded_footer.sql").read_text(
-        encoding="utf-8"
-    )
-    rpc = current.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
+    # Définition en vigueur des conditions de la source : 20270105002900.
+    sql = (ROOT / MIGRATION).read_text(encoding="utf-8")
+    rpc = sql.split("create or replace function public.list_information_agent_facts_to_arbitrate(", 1)[1]
     rpc = rpc.split("\n$$;", 1)[0]
     for condition in (
         "v_mode not in ('simulation', 'auto')",
@@ -376,10 +381,9 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "message.direction = 'inbound'",
         "(message.metadata ->> 'imported_manually') = 'false'",
         "coalesce(message.metadata ->> 'channel', 'email') = 'email'",
-        "(message.metadata ->> 'sender_matches_recipient') = 'true'",
+        "app_private.information_agent_contacted_sender(message.metadata)",
         "(message.metadata #>> '{sender_authentication,dkim}') = 'pass'",
         "(message.metadata #>> '{sender_authentication,dmarc}') = 'pass'",
-        "case_row.recipient_kind = 'source_lawyer'",
         "case_row.status in ('replied', 'review')",
         "coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'",
         "contact.opposition_status = 'opposed'",
@@ -403,6 +407,7 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "information_agent_auto_publication_outside_annexes(",
         "sales_excluded_from_document_reading(array[v_fact.sale_id])",
         "information_agent_opposed_cases(array[v_fact.case_id])",
+        "information_agent_case_recipients(array[v_fact.case_id])",
         "'{reading,prompt_injection_seen}'",
         "v_fact.metadata -> 'review_reasons'",
         "v_extraction.extracted_facts",
@@ -417,6 +422,7 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "rooms_count",
         "starting_price_eur",
         "occupancy_status",
+        "visit_information",
     }
     assert arbiter.MAX_FACT_AGE == timedelta(days=45)
     assert len(set(DRY_RUN_BLOCK_CODES)) == len(DRY_RUN_BLOCK_CODES)
@@ -775,3 +781,53 @@ def test_a_numeric_value_of_a_report_page_does_not_block_and_a_diagnostic_carrez
     # Un fait de la même pièce sur une page de procès-verbal n'est ni une autre valeur du message, ni de la vente.
     assert not {"other_value_in_reply", "other_value_for_sale"} & set(blocks([], candidate_page=22))
     assert "other_value_in_reply" in blocks([], candidate_page=30)
+
+
+def test_a_visit_is_judged_by_its_slots_and_reported_with_its_own_conditions() -> None:
+    def visit(**fields: Any) -> DryRunRest:
+        rest = DryRunRest()
+        rest.footer_provider = "anthropic"
+        rest.sale.update(property_type=None, visit_dates=["12/03/2027 à 10h"])
+        slots = {"value": "texte du message", "slots": ["2027-03-14 14:00-16:00", "2027-03-15 10:00"]}
+        rest.add_fact(FACT_A, "visit_information", **fields)
+        rest.facts[FACT_A]["proposed_value"] = slots
+        return rest
+
+    # La lecture du même corps par l'IA ne compte pas comme une autre visite.
+    rest = visit()
+    rest.body_assets.append("body-1")
+    rest.add_fact(FACT_B, "visit_information", "autre lecture", evidence_asset_id="body-1")
+    model = FakeModel()
+    (report,) = dry_run(rest, model, [FACT_A])
+    assert report.structural_blocks == ()
+    assert "= 2027-03-14 14:00-16:00, 2027-03-15 10:00\n" in model.calls[0][1]
+    assert "12/03/2027 à 10h" in model.calls[0][1]
+
+    rest = visit(metadata={"review_reasons": ["sale_status_change"]})
+    rest.recipient["announced"] = False
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ("statement_review_reason", "publication_not_announced")
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [
+        [],
+        ["2027-02-30 10:00"],
+        ["2027-03-14 24:30"],
+        ["2027-03-14 16:00-14:00"],
+        ["2027-03-14 10:00", "sur rendez-vous"],
+        ["2027-03-14 10:00"] * 7,
+    ],
+)
+def test_one_unreadable_slot_refuses_the_whole_visit(slots: list[str]) -> None:
+    assert arbiter._judged_value("visit_information", {"slots": slots}) is None
+
+
+def test_a_colleague_of_the_same_structure_is_the_contacted_sender() -> None:
+    rest = DryRunRest()
+    rest.footer_provider = "anthropic"
+    rest.add_fact(FACT_A)
+    rest.message.update(sender_matches_recipient="false", sender_same_structure="true")
+    (report,) = dry_run(rest, FakeModel(), [FACT_A])
+    assert report.structural_blocks == ()

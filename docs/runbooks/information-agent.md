@@ -365,7 +365,7 @@ Décision du propriétaire (11/11/2026) : l’outil ne contacte pas que des avoc
   - Contrôlée au brouillon, à l’aperçu, avant l’approbation, après l’approbation, juste avant le fournisseur, à la sélection du pilote et dans la mesure à blanc, toujours par `recipientOppositionKeys`.
   - Enregistrement manuel : fonction serveur `recordInformationAgentStructureOpposition` (réservée à un administrateur, aucun bouton à ce stade) ou, en `service_role`, `insert into public.information_agent_identity_oppositions (identity_key) values ('structure|domain|<domaine>');`. Levée : même procédure que pour une clé d’identité.
 - **Pied du message, variante « structure ».** Le mot suit la structure : « votre cabinet » pour un avocat, « votre étude » pour un notaire ou un commissaire de justice, « votre service » pour un service de l’État, « votre organisme » pour un organisateur, formule générale quand la structure n’est pas connue. Adresse générique **sans personne nommée** : catégories « l’adresse de contact de votre cabinet et, si vous répondez, le nom, la fonction et les coordonnées de la personne qui répond » et origine « L’adresse de contact de votre cabinet figure dans l’annonce… ». Adresse générique **avec un nom** (« Me … ») : catégories et origine ordinaires. Dans les deux cas, quand une structure est identifiée : « Si vous vous opposez depuis l’adresse de contact de votre cabinet, nous n’écrirons plus à aucune adresse de ce cabinet. »
-- **Pied d’un envoi automatique.** Avocat poursuivant : certaines informations peuvent être reprises sans relecture, « mauvais destinataire » arrête l’envoi automatique. Autre professionnel : un membre de l’équipe vérifie chaque information, « mauvais destinataire » exclut l’adresse 24 mois et arrête l’envoi automatique pour ce type de contact (`INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL`, `information-agent-compliance.ts`). Chaque variante change avec la règle qu’elle annonce.
+- **Pied d’un envoi automatique.** Avocat poursuivant : certaines informations peuvent être reprises sans relecture, « mauvais destinataire » arrête l’envoi automatique. Autre professionnel au type établi : même annonce de publication sans relecture que l’avocat, « mauvais destinataire » exclut l’adresse 24 mois et arrête l’envoi automatique pour ce type de contact (`INFORMATION_AGENT_AUTOMATIC_SEND_PROFESSIONAL`, `information-agent-compliance.ts`). Chaque variante change avec la règle qu’elle annonce.
 - **Rôle `commissaire_de_justice` au registre** : migration `20270105002600`, à appliquer avant le code et avant la collecte, qui l’écrivent.
 - **Plafonds du pilote** (`autopilot-rules.ts`). `AUTOPILOT_STRUCTURE_DAY_CAP` (1) et `AUTOPILOT_STRUCTURE_WEEK_CAP` (2) : hors domaine partagé la structure est le domaine (inchangé, code `domain_cap`) ; sur `notaires.fr` et `gouv.fr` elle est l’office ou la boîte (`structure_cap`), et le domaine a son plafond bas `AUTOPILOT_SHARED_DOMAIN_DAY_CAP` (3 par jour, sous-domaines confondus, `shared_domain_cap`). Les envois par structure y sont comptés par l’application (`loadAutopilotStats`, lecture seule des missions des 8 derniers jours, même définition d’un envoi que la fonction SQL de la migration `20261110230000_information_agent_autopilot.sql`). Au-delà de 1 000 missions sur 8 jours le compte est rendu incomplet : le pilote n’écrit plus en domaine partagé (`structure_count_incomplete`) et l’écran du pilote l’affiche, sans erreur. Le pilote refusant aujourd’hui tout destinataire qui n’est pas un avocat, ces plafonds ne servent qu’à partir du jour où ce périmètre sera élargi.
 - **Adresses écartées**, inchangées et valables pour tous les rôles : juridictions (`justice.fr` hors greffe de secours), RPVA, Ordre, CARPA, adresses techniques, opposition, rebond définitif. Une messagerie grand public publiée dans l’annonce reste admise en validation manuelle ; le pilote ne l’admet que pour un professionnel nommé.
@@ -414,8 +414,9 @@ marquée en conflit. Exception : une occupation inconnue parce que des sources s
 
 **Visite et DPE acceptés.** Une visite ou une classe de DPE acceptée s’affiche sur la fiche des comptes qui reçoivent
 les pièces de la vente (`get_sale_accepted_reply_facts`) : « Visite : … Source : avocat poursuivant, message du
-JJ/MM/AAAA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. » L’avocat n’est cité que
-si l’adresse contactée a répondu par e-mail et que DKIM et DMARC sont valides ; sinon « Source : réponse reçue le … ».
+JJ/MM/AAAA. À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche. » La qualité (avocat
+poursuivant, notaire, service de l’État, commissaire de justice, organisateur de la vente) n’est citée que si le type du
+destinataire est établi, que l’adresse contactée (ou une adresse du même domaine propre) a répondu par e-mail et que DKIM et DMARC sont valides ; sinon « Source : réponse reçue le … ».
 Une valeur lue dans une pièce dit la pièce et sa page ; sans page connue, elle ne s’affiche pas. Une visite lue dans un
 procès-verbal descriptif, un bail, une pièce de type inconnu ou des annexes ne s’affiche pas.
 
@@ -711,15 +712,47 @@ est tiré, aux conditions de la section « Faits d’une pièce jointe » ci-des
 (`starting_price_eur`) et l’**occupation** (`occupancy_status`) rejoignent la liste fermée, pour le corps comme pour
 les pièces, case vide seulement. Prompt de l’arbitre `auto_publication_arbiter_v2` : tous les faits sont rejugés.
 
-### Schéma de décision (moteur `auto_publication_v2`)
+**Décisions du propriétaire du 01/01/2027 (migration `20270105002900`)** : voir « Destinataires, visites et collègues »
+ci-dessous. Prompt de l’arbitre `auto_publication_arbiter_v3` : tous les faits encore en attente sont rejugés.
+
+### Destinataires, visites et collègues (01/01/2027)
+
+**Ordre de mise en ligne** : la migration `20270105002900` **avant** le code. Mode de publication inchangé : « auto »
+vaut pour tous les types ci-dessous, sans autre réglage.
+
+- **Type établi du destinataire.** Avocat, notaire, service de l’État, commissaire de justice ou organisateur. Il est
+  inscrit à l’envoi (`metadata.established_recipient_type`, `announced-recipient.ts`) et lu par un seul prédicat en
+  base, `public.information_agent_case_recipients`, que le moteur TypeScript et l’arbitre Python appellent aussi.
+  Sans type : `recipient_not_established`, relecture. C’est le cas d’un greffe, d’un rôle non établi, d’une adresse
+  saisie par l’équipe ou retrouvée par recherche, et d’un dossier d’un autre professionnel envoyé avant cette version
+  (son message promettait une relecture).
+- **Visites** (`visit_information`). Publiées sans relecture seulement si **toutes** les dates données ont un jour et une
+  heure explicites, à venir et avant la vente (date de vente connue), pour une vente à un seul lot, sans condition
+  (« sur rendez-vous », « à confirmer », personne à appeler : relecture) ni visite contraire sur la fiche. Une seule date
+  douteuse renvoie toute l’information en relecture. Règles : `auto-publication-visit.ts` et
+  `app_private.information_agent_auto_publication_visit_blocks`. La fiche affiche les créneaux reconstruits, jamais le
+  texte reçu, avec « à confirmer auprès du contact » ; un créneau passé disparaît de lui-même. Accès inchangé. Une visite
+  acceptée par une personne garde son affichage.
+- **Collègue** : adresse du même domaine **propre** que l’adresse contactée (jamais une messagerie grand public ni un
+  domaine partagé), DKIM et DMARC « pass » : traité comme le contact pour la publication. L’opposition automatique, la
+  preuve d’aller-retour, le remerciement et le signalement sûr d’un mauvais destinataire restent réservés à l’adresse
+  exacte ; venant d’un collègue, une demande d’arrêt part en relecture.
+- **Tiers authentifié** d’un autre domaine, avec le jeton du dossier : message et pièces lus, faits préparés, motif
+  `sender_other_domain`, **jamais** publiés sans relecture. Au plus 12 éléments lus par dossier
+  (`OUTSIDER_EVIDENCE_CAP`, corps compris) ; au-delà, relecture sans lecture par l’IA (`sender_mismatch`) ou pièces en
+  trop refusées et listées. Non authentifié : rien n’est lu, comme avant.
+- **Avant d’ouvrir l’envoi automatique à un type** : les textes ont changé, leurs empreintes sont donc à approuver de
+  nouveau dans `INFORMATION_AGENT_AUTOPILOT_APPROVED_TEMPLATE`.
+
+### Schéma de décision (moteur `auto_publication_v3`)
 
 1. **Conditions structurelles** (sécurité, authenticité, injection ; `auto-publication-policy.ts`) : champ de la
-   liste fermée (surface, terrain, nombre de pièces, mise à prix, occupation `vacant`, `occupied` ou `rented` : les
+   liste fermée (visite, aux conditions ci-dessus, surface, terrain, nombre de pièces, mise à prix, occupation `vacant`, `occupied` ou `rented` : les
    valeurs que le registre tient, jamais qui occupe ni une occupation inconnue) ; fait en attente lu par les règles
    dans le **corps** du message (jamais l’IA seule), ou fait d’une **pièce jointe** aux conditions ci-dessous ;
    réponse par e-mail (ni portail, ni import), expéditeur = adresse
-   contactée, DKIM **et** DMARC « pass », reçue moins de 30 jours après l’envoi ; dossier adressé à l’avocat poursuivant
-   (`source_lawyer`), au statut « répondu » ou « en relecture », sans opposition (dossier, ou professionnel opposé sous
+   contactée ou collègue du même domaine propre, DKIM **et** DMARC « pass », reçue moins de 30 jours après l’envoi ;
+   destinataire au type établi, dossier au statut « répondu » ou « en relecture », sans opposition (dossier, ou professionnel opposé sous
    cette adresse, une autre ou sa structure : `public.information_agent_opposed_cases`) ;
    réponse traitée sans autre motif de relecture que le motif générique `candidate_or_attachment_review` (consigne
    adressée à un modèle, mauvais destinataire, opposition possible, réponse ambiguë, expéditeur différent, lot non
@@ -1068,7 +1101,7 @@ Un fait d’une pièce jointe n’est publié automatiquement qu’à **toutes**
 TypeScript **et** redites en base (`app_private.information_agent_auto_publication_source_blocks`, lue par la liste
 des faits à juger et par la RPC de publication ; la base fait foi) :
 
-- celles d’un fait du corps : expéditeur = adresse contactée, DKIM et DMARC « pass », avocat poursuivant, aucune
+- celles d’un fait du corps : expéditeur = adresse contactée ou collègue, DKIM et DMARC « pass », type établi, aucune
   opposition, délai de 30 jours, plafonds 10 par jour et 2 par dossier ;
 - vente **non exclue de la lecture des pièces** (`document_reading_exclusions`, tout motif, par toute URL de la vente :
   `public.sales_excluded_from_document_reading`, sinon `attachment_reading_excluded`), relue au moment de publier : un
@@ -1111,8 +1144,8 @@ worker que si une analyse attend **ou si un fait attend un verdict** (RPC `list_
 Une panne de cette lecture (RPC absente, erreur, réponse inattendue) ne bloque jamais l’analyse des pièces :
 avertissement « Arbitre de la publication automatique » dans le workflow. Les faits à juger sont choisis en base, le
 plus ancien d’abord, et **rien n’est envoyé à Haiku pour une réponse qui ne peut pas être publiée** : champ rempli,
-plusieurs lots, DKIM ou DMARC en échec, expéditeur différent de l’adresse contactée, import manuel ou portail, dossier
-d’un autre destinataire que l’avocat poursuivant, dossier ni répondu ni en relecture, opposition (dossier ou contact),
+plusieurs lots, DKIM ou DMARC en échec, expéditeur d’un autre domaine que l’adresse contactée, import manuel ou portail, dossier
+sans type de destinataire établi, dossier ni répondu ni en relecture, opposition (dossier ou contact),
 message pas lu en entier (analyse en cours, à reprendre, illisible ou partielle) ; un verdict final (`completed`, `skipped`) n’est jamais refait ; un verdict passager
 (`unavailable`, `invalid_output` : délai, 429 ou 5xx, plafond horaire, prestataire différent) est refait au plus 3
 fois, une heure au moins après le précédent. Après 3 erreurs du fournisseur de suite, la passe s’arrête (les faits
@@ -1126,7 +1159,7 @@ vérifiées après, 30 s au plus, OCR seulement si `INFORMATION_AGENT_EVIDENCE_O
 retrouvée sur la page relue, sinon `ARBITER_SOURCE_PAGE_MISSING`) et la citation retenue par la lecture de l’IA, expurgées et délimitées (`<untrusted-attachment>`) : une
 page de plus de 12 000 caractères n’est jamais tronquée (`ARBITER_TEXT_TOO_LONG`), une page ou une citation
 introuvable n’est pas jugée (`ARBITER_SOURCE_PAGE_MISSING`), et une consigne adressée à un modèle dans la page ou la
-citation empêche l’appel (`PROMPT_INJECTION_SUSPECTED`). Le prompt `auto_publication_arbiter_v2` juge aussi la mise à
+citation empêche l’appel (`PROMPT_INJECTION_SUSPECTED`). Le prompt `auto_publication_arbiter_v3` juge aussi les visites (toutes les dates, telles qu’écrites) et la mise à
 prix (celle de CETTE vente, jamais une mise à prix de surenchère, de baisse ou de folle enchère, d’un autre lot, une
 consignation ou des frais) et l’occupation (l’état actuel constaté ou déclaré ; une clause type d’un cahier, « libre
 de toute occupation » sans constatation, n’en est pas une). Il refuse aussi de publier une valeur dont la citation ou
@@ -1189,8 +1222,8 @@ production seulement) appelle pour chaque décision « publier » la RPC de serv
 **seul chemin d’écriture `'auto'`**, depuis le seul module `src/lib/information-agent/auto-publication-store.ts`. Dans
 une seule transaction : mode relu sous verrou partagé (hors « auto », rien), verrou consultatif global (plafonds
 exacts), fait déjà publié rendu `already_published` sans rien réécrire (réponse perdue, second appel), contrôles de
-sécurité redits en base (fait du corps en attente, e-mail authentifié de l’adresse contactée, traité sans motif
-bloquant, reçu moins de 30 jours après l’envoi, analyses du message finies, avocat poursuivant, dossier ouvert et non
+sécurité redits en base (fait du corps en attente, e-mail authentifié de l’adresse contactée ou d’un collègue, traité sans motif
+bloquant, reçu moins de 30 jours après l’envoi, analyses du message finies, type du destinataire établi, dossier ouvert et non
 opposé, contact non opposé, aucun autre message entrant du dossier en relecture bloquante, opposé ou mal adressé,
 dernier verdict « publier » de la version courante du prompt pour la valeur, champ vide, vente à un seul lot,
 plafonds ; la demande « ne pas publier » écrite dans un autre message du dossier n’est lue que par le moteur
@@ -1648,7 +1681,8 @@ professionnel. Avant toute réponse à la personne, vérifier la fiche publique 
 - Si la revue indique « expéditeur différent du contact », ou pour une réponse consignée à la main, n’accepter pour
   affichage que si l’expéditeur appartient au cabinet de l’avocat poursuivant. Une réponse téléphonique n’est jamais
   affichée avec la mention. (La base n’écrit la mention « avocat poursuivant », sur la fiche comme dans le libellé d’une
-  pièce, que si l’expéditeur de la réponse est le contact sollicité.)
+  pièce, que si l’expéditeur de la réponse est le contact sollicité ; celle d’une valeur de la fiche admet aussi un
+  collègue du même domaine propre.)
 
 **Mention « Source : avocat poursuivant ».** Elle n’est affichée que si l’observation du registre créée pour cette
 réponse est encore acceptée (dernière décision au journal) et, pour surface, terrain, pièces et occupation, si la fiche
@@ -1673,8 +1707,9 @@ plus de mention, sa valeur reste affichée.
   consultables ; le message, le formulaire de dépôt et la question au greffe disent qu’il est inutile de joindre des
   pièces.
 - Pied du message, « Affichage sur la fiche » : à l’avocat poursuivant, ses informations peuvent être affichées avec
-  la mention de source, qui le rend identifiable, et retirées au plus tard un mois après sa demande ; à un notaire, un
-  service de l’État ou un professionnel saisi à la main, elles complètent la fiche sans nom ni qualité ; à un greffe,
+  la mention de source, qui le rend identifiable, et retirées au plus tard un mois après sa demande ; à un notaire,
+  un service de l’État, un commissaire de justice ou un organisateur au type établi, même annonce avec sa qualité ; à un
+  professionnel saisi à la main, elles complètent la fiche sans nom ni qualité ; à un greffe,
   sa réponse sert à identifier l’avocat poursuivant.
 - Portée de l’opposition dans le pied : « toute la structure » dès qu’une clé de structure vaut pour l’adresse (cabinet
   ou étude à domaine propre, numéro d’office), même si une personne est nommée ; à une adresse générique sans telle clé

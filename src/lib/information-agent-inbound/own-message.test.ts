@@ -96,6 +96,15 @@ describe("notre message cité est retiré", () => {
     expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${former}`)).toBe("Bien reçu.");
   });
 
+  it("les phrases du pied d'avant les dates de visite, citées, ne sont pas lues comme une réponse", () => {
+    const former = quoted(DELIVERED).replace(
+      /(prix,\s+(?:>\s*)?)dates\s+(?:>\s*)?de\s+(?:>\s*)?visite,\s+/g,
+      "$1",
+    );
+    expect(former).not.toBe(quoted(DELIVERED));
+    expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${former}`)).toBe("Bien reçu.");
+  });
+
   it("un message HTML seul ne fait pas passer notre texte pour une réponse", () => {
     const html = `<div>Bien reçu, je reviens vers vous.</div><div id="divRplyFwdMsg"><b>De :</b> Immojudis &lt;enquete+0000@reponses.example&gt;<br><b>Envoyé :</b> mardi 6 novembre 2026<br><b>À :</b> contact@cabinet.example<br><b>Objet :</b> Vérification</div>${DELIVERED_HTML}`;
     const body = clean(null, html);
@@ -204,7 +213,8 @@ describe("une phrase à nous n'est retirée que dans notre message cité", () =>
     reviewReceivedReply({
       ...cleanInboundReply(text, html, SENT),
       subject: "Re: vérification",
-      senderMatches: true,
+      sender: "recipient",
+      outsiderUnread: false,
       senderAuthentication: { status: "pass", dkim: "pass", dmarc: "pass" } as never,
     });
   const ANSWER = "La surface habitable de la maison est de 84 m².";

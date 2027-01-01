@@ -11,7 +11,6 @@ import {
   assertInformationAgentQuestionsAllowed,
   isInformationAgentQuestionAudience,
 } from "@/lib/information-agent/recipient-questions";
-import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipient-templates";
 import { isAskableQuestionSet, MAX_QUESTIONS_PER_REQUEST } from "@/lib/information-agent-questions";
 
 /**
@@ -145,7 +144,7 @@ export function assertInformationAgentMissionRecipient(
   if (isInformationAgentQuestionAudience(audience)) {
     if (isCourtRegistryDraft(mission.metadata)) return;
     if (
-      informationAgentAudienceTemplate(audience) &&
+      audience !== "lawyer" &&
       !metadata.recipient_template_revision &&
       metadata.send_outcome !== UNVERIFIED_SEND_OUTCOME
     ) {

@@ -22,7 +22,11 @@ import {
   type InboundJobLeaseGuard,
   InformationAgentInboundLeaseLostError,
 } from "@/lib/information-agent-inbound/lease";
-import { normalizeInboundSenderAuthentication } from "@/lib/information-agent-inbound/sender-authentication";
+import {
+  inboundSenderMetadata,
+  inboundSenderOf,
+  normalizeInboundSenderAuthentication,
+} from "@/lib/information-agent-inbound/sender-authentication";
 import {
   classifyInformationAgentReplyIntent,
   collectInboundTokens,
@@ -40,6 +44,8 @@ import { reviewReceivedReply } from "@/lib/information-agent-inbound/reception-r
 import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
 import {
   fetchInboundAttachments,
+  OUTSIDER_EVIDENCE_CAP,
+  outsiderEvidenceRoom,
   persistFactCandidates,
   persistInboundBodyEvidence,
   type StoredInboundEvidenceAsset,
@@ -412,9 +418,8 @@ async function ingestReceivedEmail({
   const receivedAt = received.created_at || event.created_at;
   const senderEmail = normalizeEmail(received.from);
   const expectedRecipientEmail = normalizeEmail(sharedCase.normalized_recipient_email);
-  const senderMatches = Boolean(
-    senderEmail && expectedRecipientEmail && senderEmail === expectedRecipientEmail,
-  );
+  const sender = inboundSenderOf(senderEmail, expectedRecipientEmail);
+  const senderMatches = sender === "recipient";
   const senderAuthentication = normalizeInboundSenderAuthentication(receivedExtras.authentication);
   await ensureInboundJobLease(assertJobLease);
   const inboundMessage = await insertOrLoadInboundMessage({
@@ -426,7 +431,7 @@ async function ingestReceivedEmail({
     subject: received.subject || `Re: ${sharedCase.subject}`,
     bodyText: cleanedBody,
     receivedAt,
-    senderMatches,
+    sender,
     senderAuthentication,
     providerMessageIdHeader:
       receivedExtras.message_id ?? parseProviderMessageId(event.data) ?? undefined,
@@ -440,7 +445,7 @@ async function ingestReceivedEmail({
   // separate stale-snapshot update for a duplicate delivery.
   let inboundMetadata = inboundMessage.duplicate
     ? mergeJsonObject(inboundMessage.metadata, {
-        sender_matches_recipient: senderMatches,
+        ...inboundSenderMetadata(sender),
         sender_authentication: senderAuthentication,
       })
     : inboundMessage.metadata;
@@ -485,11 +490,17 @@ async function ingestReceivedEmail({
     headers: receivedExtras.headers,
     subject: received.subject,
   });
+  // Le jeton du dossier peut être transmis à n'importe qui : un tiers ne dépasse pas les pièces d'un dossier.
+  const outsiderRoom =
+    sender === "other" && senderAuthentication.status === "pass"
+      ? await outsiderEvidenceRoom(sharedCase.id, messageId)
+      : null;
   const { unreadReason: reviewReason, readingReason } = reviewReceivedReply({
     subject: received.subject,
     bodyText,
     receivedText,
-    senderMatches,
+    sender,
+    outsiderUnread: !senderEmail || outsiderRoom === 0,
     senderAuthentication,
   });
   // Dossier envoyé par le pilote automatique (mission initiatrice marquée `trigger = autopilot`). Pour lui, un signal
@@ -797,8 +808,11 @@ async function ingestReceivedEmail({
     let bodyEvidence: StoredInboundEvidenceAsset | null = null;
     await ensureInboundJobLease(assertJobLease);
     const { attachments, truncated } = await fetchInboundAttachments(resend, event.data.email_id);
+    // Une place est gardée pour le corps du message, lui aussi lu par l'IA.
+    const accepted =
+      outsiderRoom === null ? attachments : attachments.slice(0, Math.max(0, outsiderRoom - 1));
     const { stored: storedAssets, rejected } = await storeInboundAttachments({
-      attachments,
+      attachments: accepted,
       sharedCase,
       messageId,
       fetchImpl,
@@ -810,6 +824,11 @@ async function ingestReceivedEmail({
       rejected.push({
         filename: "Lot de pièces jointes",
         reason: "Plus de 500 pièces jointes : traitement partiel, contrôle manuel requis",
+      });
+    if (accepted.length < attachments.length)
+      rejected.push({
+        filename: "Pièces non gardées",
+        reason: `Expéditeur tiers : ${attachments.length - accepted.length} pièce(s) au-delà du plafond de ${OUTSIDER_EVIDENCE_CAP} par dossier`,
       });
     if (rejected.length) {
       const previousInboundMetadata = inboundMetadata;

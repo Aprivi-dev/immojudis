@@ -202,7 +202,7 @@ function ownTemplate(): OwnTemplate {
     .map((text) => withVariables(text).replaceAll(String(ANY_DAILY_CAP), WILDCARD));
   ownTemplateCache = templateOf(
     texts,
-    [...addressOriginTexts(), FORMER_AUTOMATIC_SEND_SENTENCE].map(withVariables),
+    [...addressOriginTexts(), ...FORMER_SENTENCES].map(withVariables),
   );
   return ownTemplateCache;
 }
@@ -271,9 +271,11 @@ function templateVariants(): InformationAgentLegalFooter[] {
   return [
     { ...base, replyDisplay: "source_lawyer" },
     { ...base, automaticSend: true },
-    { ...base, automaticSend: true, replyDisplay: "professional" },
+    ...PROFESSIONAL_DISPLAYS.flatMap((replyDisplay) => [
+      { ...base, replyDisplay },
+      { ...base, automaticSend: true, replyDisplay },
+    ]),
     { ...base, thankYouFooterVersion: "annoncé" },
-    { ...base, replyDisplay: "professional" },
     { ...base, automatedSearch: true, automatedSearchSource: "firm_website" },
     { ...base, automatedSearch: true, automatedSearchSource: "other_listing" },
     ...[1, ANY_DAILY_CAP].flatMap((courtRegistryDailyCap) =>
@@ -291,11 +293,24 @@ function templateVariants(): InformationAgentLegalFooter[] {
   ];
 }
 
+/** Affichages annoncés à un autre contact que l'avocat ou le greffe. */
+const PROFESSIONAL_DISPLAYS = [
+  "professional",
+  "notary",
+  "state_service",
+  "judicial_officer",
+  "sale_organizer",
+] as const;
+
 /** Plafond quotidien d'un greffe, réglable : remplacé par une partie variable. */
 const ANY_DAILY_CAP = 7_777;
-/** Phrase du pied avant `information_request_v17`, encore citée dans les réponses aux messages déjà envoyés. */
-const FORMER_AUTOMATIC_SEND_SENTENCE =
-  "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.";
+/** Phrases du pied avant `information_request_v18`, encore citées dans les réponses aux messages déjà envoyés. */
+const FORMER_SENTENCES = [
+  "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
+  // Jusqu'à `information_request_v17` : sans les dates de visite.
+  "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.",
+  "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA.",
+];
 
 /** Phrases d'origine de l'adresse, avec et sans lien, nom de source ou date de consultation. */
 function addressOriginTexts(): string[] {

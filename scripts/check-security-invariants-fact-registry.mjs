@@ -244,15 +244,17 @@ const DECIDE_BODY_SHA256 = "889cccd7fff80bcffe5a357889257aae87844fe7d23a91357ac9
 // DECIDE_BODY_SHA256). Seconde migration (accord du propriétaire du 29/11/2026, pièces jointes, mise à prix et
 // occupation) : origine email_attachment, valeur texte de l'occupation, champ hors registre enregistré sans être tenu.
 // Troisième : la RPC de publication seule, qui verrouille la vente avant ses contrôles ; la décision est inchangée.
+// Quatrième : la décision inscrit la nature du destinataire de la publication (avocat ou autre professionnel établi).
 const AUTO_DECIDE_FUNCTION = "app_private.accept_information_agent_claim_automatically";
 const AUTO_PUBLISH_RPC = "public.publish_information_agent_fact_auto";
 const AUTO_DECISION_MIGRATIONS = new Set([
   "20261211100000_information_agent_auto_publication_live.sql",
   "20261212100200_information_agent_attachment_auto_publication.sql",
   "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql",
+  "20270105002900_information_agent_reply_publication_recipients.sql",
 ]);
 const AUTO_DECISION_MIGRATION_LIST = [...AUTO_DECISION_MIGRATIONS].join(", ");
-const AUTO_DECIDE_BODY_SHA256 = "f494fd7787e1cc86f120a82cd2fb3092a4679a75fd5e66a4fec93d1338a40155";
+const AUTO_DECIDE_BODY_SHA256 = "8ae640987aa5069a15f075c31a83fecf22502baf1d90764dae32601f6851031c";
 // Première migration du lot R2b. Depuis elle, un EXECUTE ne prend qu'un littéral.
 const R2B_MIGRATION = "20261118100000";
 // Seules migrations qui nomment la fonction de décision et ses quatre fonctions publiques, et qui écrivent le
