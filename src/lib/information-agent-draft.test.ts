@@ -105,6 +105,7 @@ beforeEach(() => {
       filter: () => query,
       gte: () => query,
       neq: () => query,
+      or: () => query,
       overlaps: () => query,
       contains: () => query,
       containedBy: () => query,
@@ -616,6 +617,18 @@ describe("brouillon pour un notaire lu dans l'annonce", () => {
     expect(inserted).toBeNull();
   });
 
+  it("office opposé : l'adresse de l'annonce ressaisie garde son code d'office", async () => {
+    opposedIdentityKeys = ["structure|office|33001"];
+    inserted = null;
+    await expect(
+      createAdminInformationAgentDraft({
+        auth: admin,
+        input: { saleId, recipientEmail: "jean.martin@example.test" },
+      }),
+    ).rejects.toThrow("Cette structure (cabinet, office ou service) s'est opposée");
+    expect(inserted).toBeNull();
+  });
+
   it("service de l'État d'une cession : son propre texte, la liste courte", async () => {
     const listing = "https://annonces.example.test/cessions/bien-2";
     mocks.sale.mockResolvedValue({
@@ -724,7 +737,7 @@ describe("téléphone dans `lawyer_contact`, adresse dans un autre champ : même
     expect(inserted).toBeNull();
   });
 
-  it("un nom ou une adresse saisis n'héritent pas de l'avocat de l'annonce", async () => {
+  it("un nom ou une adresse saisis ne portent jamais les clés de l'avocat de l'annonce", async () => {
     await announce("Maître Jean Dupont");
     await draft();
     const other = missionKeys("Maître Anne Fictive");
@@ -733,7 +746,7 @@ describe("téléphone dans `lawyer_contact`, adresse dans un autre champ : même
     // Nom saisi puis enregistré dans la demande par l'envoi.
     const sent = { ...inserted, recipient_name: "Maître Anne Fictive" };
     expect(missionKeys(sent.recipient_name, EMAIL, sent)).toEqual(other);
-    expect(missionKeys(null, "autre@cabinet-fictif.fr").checkKeys).not.toContain(PERSON_KEY);
+    expect(missionKeys(null, "autre@cabinet-fictif.fr").identityKeys).toEqual([]);
 
     await draft({ recipientName: "Maître Anne Fictive" });
     expect(inserted?.recipient_identity_keys).toEqual(other.identityKeys);
@@ -741,11 +754,146 @@ describe("téléphone dans `lawyer_contact`, adresse dans un autre champ : même
     expect(inserted?.recipient_identity_keys).toEqual([]);
   });
 
+  it.each([undefined, "Maître Dupont"])(
+    "adresse saisie, nom %s : l'opposition de l'avocat de la vente est contrôlée, du brouillon à l'envoi",
+    async (recipientName) => {
+      await announce("Maître Jean Dupont");
+      const entered = { recipientEmail: "jdupont@lexcabinet.fr", recipientName };
+      await draft(entered);
+      expect(inserted?.recipient_identity_keys).toEqual([]);
+      const keys = missionKeys(recipientName ?? null, entered.recipientEmail);
+      expect(keys.identityKeys).toEqual([]);
+      expect(keys.checkKeys).toContain(PERSON_KEY);
+
+      inserted = null;
+      opposedIdentityKeys = [PERSON_KEY];
+      await expect(draft(entered)).rejects.toThrow("s'est opposé");
+      expect(inserted).toBeNull();
+      // Un nom complet et différent : c'est lui qui compte.
+      await draft({ ...entered, recipientName: "Maître Anne Fictive" });
+      expect(missionKeys("Maître Anne Fictive", entered.recipientEmail).checkKeys).not.toContain(
+        PERSON_KEY,
+      );
+      // Ce nom effacé ensuite, l'avocat de la vente est de nouveau possible.
+      expect(missionKeys(null, entered.recipientEmail).checkKeys).toContain(PERSON_KEY);
+    },
+  );
+
+  it("adresse ou nom corrigés après le brouillon : l'avocat de la vente reste contrôlé", async () => {
+    await announce("Maître Jean Dupont");
+    await draft();
+    for (const keys of [
+      missionKeys(null, "autre@cabinet-fictif.fr"),
+      missionKeys("Maître Martin", "autre@cabinet-fictif.fr"),
+      missionKeys("Maître Martin"),
+    ]) {
+      expect(keys.identityKeys).not.toContain(PERSON_KEY);
+      expect(keys.checkKeys).toContain(PERSON_KEY);
+    }
+  });
+
+  it("nom court saisi pour un contact que l'annonce nomme en entier : son opposition vaut encore", async () => {
+    await announce("Maître Jean Dupont");
+    await draft({ recipientEmail: EMAIL, recipientName: "Maître Martin" });
+    const metadata = inserted?.metadata as { contact_identity: { listing: object } };
+    const { contact_identity } = metadata;
+    const listing = { ...contact_identity.listing, name: "Maître Anne Fictive" };
+    const mission = {
+      ...inserted,
+      metadata: { ...metadata, contact_identity: { ...contact_identity, listing } },
+    };
+    expect(missionKeys("Maître Martin", EMAIL, mission).checkKeys).toEqual(
+      expect.arrayContaining(["lawyer|bordeaux|anne fictive", PERSON_KEY]),
+    );
+  });
+
+  it("adresse saisie sans nom : les contacts avocats de l'annonce sont contrôlés, pas un rôle établi autre", async () => {
+    await announce("SELARL Exemple");
+    const named = (email: string, name: string) => ({
+      email,
+      name,
+      field: "source_blocks.contact.email",
+      principal: true,
+      addressKind: "nominative",
+    });
+    const block = (sourceName: string, contacts: object) => ({
+      sourceName,
+      sourceUrl: `https://${sourceName}.example.test/1`,
+      officeCode: null,
+      contact: [],
+      manager: [],
+      lawyer: [],
+      ...contacts,
+    });
+    mocks.sale.mockResolvedValue({
+      ...(await mocks.sale()),
+      listing_contact_blocks: [
+        block("avoventes", { lawyer: [named("jean@cabinet-fictif.fr", "Maître Jean Dupont")] }),
+        block("notaires", { manager: [named("anne@etude-fictive.fr", "Maître Anne Fictive")] }),
+      ],
+    });
+    const email = "jdupont@lexcabinet.fr";
+    await draft({ recipientEmail: email });
+    const { identityKeys, checkKeys } = missionKeys(null, email);
+    expect(identityKeys).toEqual([]);
+    expect(checkKeys).toContain(PERSON_KEY);
+    expect(checkKeys.join()).not.toContain("anne fictive");
+
+    opposedIdentityKeys = [PERSON_KEY];
+    await expect(draft({ recipientEmail: email })).rejects.toThrow("saisissez son nom complet");
+  });
+
+  it("adresse saisie sans nom, cabinet de la vente connu par un seul mot : identifiée par son domaine", async () => {
+    await announce("SELARL Dupont");
+    const email = "jean@dupont-avocats.fr";
+    await draft({ recipientEmail: email });
+    expect(inserted?.recipient_identity_keys).toEqual([FIRM_KEY]);
+    expect(missionKeys(null, email)).toMatchObject({
+      identityKeys: [FIRM_KEY],
+      firmDomain: "dupont-avocats.fr",
+      firmPersonKeyPattern: expect.stringContaining("dupont"),
+    });
+    for (const other of ["jean@gmail.com", "jean@dupont-notaires.fr", "jean@lexcabinet.fr"]) {
+      expect(missionKeys(null, other).firmDomain).toBeNull();
+    }
+    // Un nom complet compte seul.
+    expect(missionKeys("Maître Anne Fictive", email).firmDomain).toBeNull();
+  });
+
+  it("adresse saisie avec un nom de cabinet d'un seul mot : identifiée par son domaine, comme dans l'annonce", async () => {
+    await announce("Maître Jean Dupont");
+    await draft({ recipientEmail: "jean@dupont-avocats.fr", recipientName: "SELARL Dupont" });
+    expect(inserted?.recipient_identity_keys).toEqual([FIRM_KEY]);
+    expect(missionKeys("SELARL Dupont", "jean@dupont-avocats.fr")).toMatchObject({
+      identityKeys: [FIRM_KEY],
+      firmDomain: "dupont-avocats.fr",
+    });
+  });
+
+  it("adresse remplacée sur le brouillon d'un notaire : le rôle du notaire ne s'y applique plus", async () => {
+    await announce("Maître Jean Dupont");
+    await draft();
+    const metadata = inserted?.metadata as { contact_identity: object };
+    const mission = {
+      ...inserted,
+      recipient_kind: "source_contact",
+      metadata: { ...metadata, contact_identity: { ...metadata.contact_identity, role: "notary" } },
+    };
+    const keys = (name: string) => missionKeys(name, "marie@martin-avocats.fr", mission);
+    expect(keys("SELARL Martin").firmDomain).toBe("martin-avocats.fr");
+    expect(keys("SELARL Martin").checkKeys).toContain(PERSON_KEY);
+    expect(keys("Maître Jean Dupont").checkKeys).toContain(PERSON_KEY);
+  });
+
   it("demande enregistrée sans cette identité : le nom de la demande seul", async () => {
     await announce("Maître Jean Dupont");
     await draft();
     const metadata = inserted?.metadata as { contact_identity: Record<string, unknown> };
-    const { listing: _listing, ...contact_identity } = metadata.contact_identity;
+    const {
+      listing: _listing,
+      lawyer_names: _names,
+      ...contact_identity
+    } = metadata.contact_identity;
     const legacy = { ...inserted, metadata: { ...metadata, contact_identity } };
     expect(missionKeys(null, EMAIL, legacy)).toMatchObject({
       identityKeys: [],

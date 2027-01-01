@@ -38,7 +38,10 @@ function row(id: string, revision: number) {
     question_keys: ["documents"],
     missing_information: ["documents"],
     failure_reason: null,
-    metadata: { email_content_template_revision: revision },
+    metadata: {
+      email_content_template_revision: revision,
+      contact_identity: { listing: null, lawyer_names: [] },
+    },
     approved_at: null,
     sent_at: null,
     replied_at: null,
@@ -120,6 +123,11 @@ describe("prepareAdminInformationAgentDraft : brouillon et aperçu en une répon
     [
       "plus de deux questions, préparé avant la règle actuelle",
       [{ ...row("old", 9), question_keys: ["surface", "occupancy", "documents"] }],
+      { saleId },
+    ],
+    [
+      "identité à contrôler absente du brouillon",
+      [{ ...row("old", 9), metadata: { email_content_template_revision: 9 } }],
       { saleId },
     ],
     ["plusieurs brouillons : aucun n'est choisi au hasard", [row("a", 9), row("b", 9)], { saleId }],

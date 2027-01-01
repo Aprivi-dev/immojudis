@@ -38,6 +38,7 @@ import {
   assertInformationAgentMissionRecipient,
   assertInformationAgentQuestionsUpToDate,
   assertInformationAgentSaleCurrent,
+  assertUnverifiedSendKeepsAddress,
   saleSourceTexts,
 } from "@/lib/information-agent/draft-checks";
 import {
@@ -139,6 +140,7 @@ export async function previewAdminInformationAgentMission({
   if (mission.status !== "draft" && mission.status !== "failed") {
     blockers.push("Cette mission n’est plus un brouillon : elle ne peut pas être envoyée.");
   }
+  await collect(() => assertUnverifiedSendKeepsAddress(mission, recipient));
   const { fallback: courtFallback, checks: courtChecks } = courtRegistryMissionChecks({
     mission,
     recipientEmail: recipient,

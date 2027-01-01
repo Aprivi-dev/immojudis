@@ -715,7 +715,11 @@ describe("matrice du pilote : S01 à S32", () => {
       subject: "S",
       body_text: "B",
       question_keys: ["surface"],
-      metadata: { trigger: "autopilot", email_content_template_revision: 9 },
+      metadata: {
+        trigger: "autopilot",
+        email_content_template_revision: 9,
+        contact_identity: { listing: null, lawyer_names: [] },
+      },
     };
     mocks.db.rows = [upToDate];
     mocks.createDraft.mockClear();
@@ -734,6 +738,28 @@ describe("matrice du pilote : S01 à S32", () => {
     expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ missionId: "current" }),
     );
+    // Préparé sans l'identité que le contrôle des oppositions relit : annulé puis régénéré.
+    mocks.cancel.mockClear();
+    mocks.db.rows = [
+      { ...upToDate, metadata: { ...upToDate.metadata, contact_identity: { role: "lawyer" } } },
+    ];
+    expect(await prepareAutopilotDraft(candidate(), settings(), "run-4")).toMatchObject({
+      missionId: "new-draft",
+    });
+    expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ missionId: "current" }),
+    );
+    // Envoi « à vérifier » sur cette vente : jamais annulé.
+    mocks.cancel.mockClear();
+    mocks.db.rows = [
+      {
+        ...upToDate,
+        status: "failed",
+        metadata: { ...upToDate.metadata, send_outcome: "unverified" },
+      },
+    ];
+    await prepareAutopilotDraft(candidate(), settings(), "run-5");
+    expect(mocks.cancel).not.toHaveBeenCalled();
     // Mention commerciale à l'aperçu : refus de contenu, brouillon annulé, aucun envoi.
     const { deps, calls } = harness({
       preview: async () => ({
@@ -824,6 +850,7 @@ describe("matrice du pilote : S01 à S32", () => {
       metadata: {
         trigger: "autopilot",
         question_audience: "state_service",
+        contact_identity: { listing: null, lawyer_names: [] },
         email_content_template_revision: 1,
         recipient_template_revision: revision,
         ...overrides,
@@ -1547,7 +1574,7 @@ describe("passage de simulation lancé à la main (demande du 14/11/2026)", () =
         missionId: `pending-${index}`,
         saleId: `s-${index}`,
         saleSnapshot: {},
-        outdatedQuestions: false,
+        outdated: false,
         createdAt: new Date(Date.UTC(2026, 10, 13, 12) - index * 60_000).toISOString(),
         ownerId: "admin-1",
       })),
@@ -2007,6 +2034,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
     metadata: {
       trigger: "autopilot",
       email_content_template_revision: 9,
+      contact_identity: { listing: null, lawyer_names: [] },
       autopilot_simulated: true,
     },
   });
@@ -2129,7 +2157,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         missionId: `pending-${index}`,
         saleId: `s-${index}`,
         saleSnapshot: {},
-        outdatedQuestions: false,
+        outdated: false,
         createdAt: new Date(Date.UTC(2026, 10, 13, 12) - index * 60_000).toISOString(),
         ownerId: "admin-1",
       })),
@@ -2503,18 +2531,18 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
         missionId: "m",
         saleId: "sale-1",
         saleSnapshot: snapshot,
-        outdatedQuestions: false,
+        outdated: false,
         createdAt: "2026-11-13T12:00:00Z",
         ownerId: "admin-1",
       }),
     ).toBe(true);
     mocks.db.sale = { status: "upcoming", ...snapshot };
-    const unchanged = (outdatedQuestions: boolean) =>
+    const unchanged = (outdated: boolean) =>
       deps.draftIsStale({
         missionId: "m",
         saleId: "sale-1",
         saleSnapshot: snapshot,
-        outdatedQuestions,
+        outdated,
         createdAt: "2026-11-13T12:00:00Z",
         ownerId: "admin-1",
       });

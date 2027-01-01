@@ -24,6 +24,15 @@ import type { ThankYouState } from "@/lib/information-agent/thank-you-state";
 /** Valeur de `metadata.send_outcome` d'un envoi dont on ignore s'il est parti. */
 export const UNVERIFIED_SEND_OUTCOME = "unverified";
 
+/** L'email de cette demande est peut-être parti : Resend ne l'a ni confirmé ni refusé. */
+export function isUnverifiedSend(mission: { metadata: unknown }): boolean {
+  const metadata = mission.metadata as { send_outcome?: unknown } | null | undefined;
+  return metadata?.send_outcome === UNVERIFIED_SEND_OUTCOME;
+}
+
+/** Même règle pour une requête (`.or`) : les demandes qui ne sont pas « à vérifier ». */
+export const NOT_UNVERIFIED_SEND_FILTER = `metadata->>send_outcome.is.null,metadata->>send_outcome.neq.${UNVERIFIED_SEND_OUTCOME}`;
+
 type MissionRow = Database["public"]["Tables"]["information_agent_missions"]["Row"];
 type FactRow = Database["public"]["Tables"]["information_agent_fact_candidates"]["Row"];
 

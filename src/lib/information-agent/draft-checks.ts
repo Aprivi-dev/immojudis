@@ -5,7 +5,7 @@ import { isAvailableInformationAgentStatus } from "@/lib/admin-information-agent
 import { PublicApiError } from "@/lib/api-errors";
 import { formatInformationAgentOriginDate } from "@/lib/information-agent-compliance";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
-import { UNVERIFIED_SEND_OUTCOME } from "@/lib/information-agent/schemas";
+import { isUnverifiedSend } from "@/lib/information-agent/schemas";
 import { isCourtRegistryDraft } from "@/lib/information-agent/court-registry-mission";
 import {
   assertInformationAgentQuestionsAllowed,
@@ -110,13 +110,26 @@ export const INFORMATION_AGENT_OUTDATED_QUESTIONS_MESSAGE = `Ce brouillon pose p
  * vérifier » n'est pas un brouillon : l'email est peut-être parti, et seul son renvoi à l'identique, sous la même clé
  * d'idempotence, évite un second message.
  */
-export function hasOutdatedQuestions(
-  mission: Pick<MissionRow, "question_keys" | "metadata">,
-): boolean {
+function hasOutdatedQuestions(mission: Pick<MissionRow, "question_keys" | "metadata">): boolean {
+  return !isUnverifiedSend(mission) && !isAskableQuestionSet(mission.question_keys);
+}
+
+/**
+ * Brouillon préparé sans tout ce que le contrôle des oppositions relit (`missionRecipient`) : l'identité lue dans l'annonce
+ * et les noms de ses avocats. `null` est une réponse (l'annonce n'en donne pas), l'absence n'en est pas une. Un
+ * envoi « à vérifier » n'est pas concerné (voir `hasOutdatedQuestions`).
+ */
+function hasOutdatedIdentity(mission: Pick<MissionRow, "metadata">): boolean {
+  const identity = asObject(asObject(mission.metadata).contact_identity ?? null);
   return (
-    asObject(mission.metadata).send_outcome !== UNVERIFIED_SEND_OUTCOME &&
-    !isAskableQuestionSet(mission.question_keys)
+    !isUnverifiedSend(mission) &&
+    (identity.listing === undefined || identity.lawyer_names === undefined)
   );
+}
+
+/** L'aperçu et l'envoi refuseraient ce brouillon à cause de son âge : il est à refaire, jamais à reprendre. */
+export function isOutdatedDraft(mission: Pick<MissionRow, "question_keys" | "metadata">): boolean {
+  return hasOutdatedQuestions(mission) || hasOutdatedIdentity(mission);
 }
 
 export function assertInformationAgentQuestionsUpToDate(
@@ -134,7 +147,7 @@ export const INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE =
  * Le brouillon correspond au type de son destinataire : texte écrit pour lui, questions admises. Un destinataire autre
  * que l'avocat reçoit un modèle propre, dont le brouillon enregistre la révision ; sans elle, son texte a été écrit pour
  * un autre type. Le greffe a son propre texte et sa propre question : rien à comparer. Un envoi « à vérifier » garde son
- * texte (voir `hasOutdatedQuestions`).
+ * texte (voir `hasOutdatedQuestions`). Dans tous les cas, l'identité à contrôler est enregistrée (`hasOutdatedIdentity`).
  */
 export function assertInformationAgentMissionRecipient(
   mission: Pick<MissionRow, "question_keys" | "metadata">,
@@ -142,16 +155,35 @@ export function assertInformationAgentMissionRecipient(
   const metadata = asObject(mission.metadata);
   const audience = metadata.question_audience;
   if (isInformationAgentQuestionAudience(audience)) {
+    if (hasOutdatedIdentity(mission)) {
+      throw new PublicApiError(INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE, 409);
+    }
     if (isCourtRegistryDraft(mission.metadata)) return;
     if (
       audience !== "lawyer" &&
       !metadata.recipient_template_revision &&
-      metadata.send_outcome !== UNVERIFIED_SEND_OUTCOME
+      !isUnverifiedSend(mission)
     ) {
       throw new PublicApiError(INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE, 409);
     }
   }
   assertInformationAgentQuestionsAllowed(audience, mission.question_keys);
+}
+
+export const INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE =
+  "Envoi à vérifier, l’email est peut-être parti : l’adresse ne peut pas changer. Attendez la confirmation du service d’envoi, ou faites trancher cet envoi (envoyé ou non envoyé).";
+
+/** Une autre adresse ouvrirait un autre dossier, donc une autre clé d'idempotence : un second message pourrait partir. */
+export function assertUnverifiedSendKeepsAddress(
+  mission: Pick<MissionRow, "recipient_email" | "metadata">,
+  recipientEmail: string,
+): void {
+  if (
+    isUnverifiedSend(mission) &&
+    normalizedEmail(recipientEmail) !== normalizedEmail(mission.recipient_email)
+  ) {
+    throw new PublicApiError(INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE, 409);
+  }
 }
 
 /**

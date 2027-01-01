@@ -15,7 +15,11 @@ import {
   informationAgentStructureKeyHolds,
   type InformationAgentStructureKind,
 } from "@/lib/information-agent/contact-structure";
-import { INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE } from "@/lib/information-agent/draft-checks";
+import {
+  INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE,
+  INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE,
+} from "@/lib/information-agent/draft-checks";
+import { INFORMATION_AGENT_UNVERIFIED_CANCEL_MESSAGE } from "@/lib/information-agent/mission-store";
 import { missionRecipient } from "@/lib/information-agent/mission-identity";
 import { classifyApiError } from "@/lib/api-observability";
 import {
@@ -698,6 +702,8 @@ describe("les messages de refus de l'agent arrivent tels quels à l'administrate
     ["professionnel opposé", INFORMATION_AGENT_IDENTITY_OPPOSED_MESSAGE],
     ["question hors liste", informationAgentQuestionNotAllowedMessage("notary")],
     ["brouillon antérieur aux modèles propres", INFORMATION_AGENT_OUTDATED_TEMPLATE_MESSAGE],
+    ["adresse changée, envoi à vérifier", INFORMATION_AGENT_UNVERIFIED_ADDRESS_MESSAGE],
+    ["abandon, envoi à vérifier", INFORMATION_AGENT_UNVERIFIED_CANCEL_MESSAGE],
     ["aucune lacune", INFORMATION_AGENT_NO_GAP_MESSAGE],
     ["aucune lacune de la liste courte", INFORMATION_AGENT_NO_GAP_FOR_LISTING_FIELDS_MESSAGE],
   ])("%s : ni marqueur technique ni longueur excessive", async (_label, message) => {

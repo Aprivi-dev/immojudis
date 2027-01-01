@@ -60,6 +60,7 @@ import {
   assertInformationAgentMissionRecipient,
   assertInformationAgentQuestionsUpToDate,
   assertInformationAgentSaleCurrent,
+  assertUnverifiedSendKeepsAddress,
   saleSourceTexts,
 } from "@/lib/information-agent/draft-checks";
 import {
@@ -92,6 +93,7 @@ import {
 import { loadThankYouFooterVersion } from "@/lib/information-agent/thank-you-recipient";
 import {
   assertIssuedAutopilotTrigger,
+  isUnverifiedSend,
   UNVERIFIED_SEND_OUTCOME,
   type InformationAgentAdminActionPayload,
   type InformationAgentSendTrigger,
@@ -118,6 +120,7 @@ export async function approveAndSendMission({
     throw new PublicApiError(MISSION_NOT_APPROVABLE_MESSAGE, 409);
   }
   assertUnverifiedSendWithinIdempotencyWindow(mission);
+  assertUnverifiedSendKeepsAddress(mission, input.recipientEmail);
   // Envoi strictement manuel : l'administrateur a affiché l'aperçu de ce contenu exact.
   const previewed = assertInformationAgentPreviewFingerprint({ adminId, input });
   // Aucune mention commerciale : le message reste purement informatif.
@@ -490,7 +493,8 @@ export async function approveAndSendMission({
       failure_reason: reason,
       metadata: {
         ...asObject(edited.metadata),
-        last_send_attempt_at: sendingAt,
+        // Resend compte ses 24 heures depuis la première tentative au résultat inconnu : un renvoi garde sa date.
+        ...(isUnverifiedSend(edited) ? {} : { last_send_attempt_at: sendingAt }),
         ...(unverified ? { send_outcome: UNVERIFIED_SEND_OUTCOME } : {}),
       },
       ...(unverified ? { reply_to_email: replyTo } : {}),
@@ -526,9 +530,8 @@ export function assertUnverifiedSendWithinIdempotencyWindow(
   mission: Pick<MissionRow, "metadata">,
   now = Date.now(),
 ): void {
-  const metadata = asObject(mission.metadata);
-  if (metadata.send_outcome !== UNVERIFIED_SEND_OUTCOME) return;
-  const attemptedAt = Date.parse(String(metadata.last_send_attempt_at ?? ""));
+  if (!isUnverifiedSend(mission)) return;
+  const attemptedAt = Date.parse(String(asObject(mission.metadata).last_send_attempt_at ?? ""));
   if (Number.isFinite(attemptedAt) && now - attemptedAt <= IDEMPOTENCY_WINDOW_MS) return;
   throw new PublicApiError(
     "Le résultat du dernier envoi n’a jamais été confirmé et la fenêtre de 24 h de la clé d’idempotence est dépassée : un renvoi pourrait créer un doublon. Vérifiez dans Resend (docs/runbooks/information-agent.md, « Envoi à vérifier »).",

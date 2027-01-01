@@ -93,7 +93,10 @@ vi.mock("@/lib/information-agent/autopilot-facts", async (original) => ({
 }));
 
 import { assertAutopilotSendAllowed } from "@/lib/information-agent/autopilot-send-guard";
-import { recipientOppositionKeys } from "@/lib/information-agent/opposition-keys";
+import {
+  draftedRecipientOppositionKeys,
+  recipientOppositionKeys,
+} from "@/lib/information-agent/opposition-keys";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
 
 const NOW = new Date("2026-11-03T09:30:00Z");
@@ -182,6 +185,36 @@ describe("un cabinet connu par son seul domaine partage le rythme de tout le dom
     await expect(guard(second)).resolves.toBeUndefined();
     solicited(first);
     await expect(guard(second)).rejects.toMatchObject({ refusal: "reply_pause" });
+  });
+
+  it.each([
+    ["renvoi interrompu d'un envoi « à vérifier »", "unverified", true],
+    ["brouillon jamais envoyé", null, false],
+  ])("%s, en brouillon : compté %s", async (_label, outcome, counted) => {
+    solicited(jean);
+    Object.assign(db.tables.information_agent_missions[0], {
+      status: "draft",
+      "metadata->>send_outcome": outcome,
+    });
+    const check = expect(cooldown(jean));
+    await (counted
+      ? check.rejects.toThrow("déjà été sollicité le 20/10/2026")
+      : check.resolves.toBeUndefined());
+  });
+
+  it("adresses saisies sans nom, vente d'un cabinet connu par un seul mot : tout le domaine, dans les deux sens", async () => {
+    const entered = (email: string) => {
+      const place = { bar: "Bordeaux", city: "Bordeaux" };
+      const keys = draftedRecipientOppositionKeys(
+        { role: null, name: null, place, email },
+        { listed: null, proposedName: null, lawyerNames: ["SELARL Dupont"], enteredName: null },
+      );
+      return { role: "lawyer", email, ...keys };
+    };
+    solicited(entered("jean@dupont-avocats.fr"));
+    await expect(cooldown(entered("marie@dupont-avocats.fr"))).rejects.toThrow("déjà été");
+    await expect(cooldown(paul)).rejects.toThrow("déjà été");
+    await expect(cooldown(entered("marie@gmail.com"))).resolves.toBeUndefined();
   });
 
   it("deux personnes nommées en entier au même domaine gardent chacune leur rythme", async () => {

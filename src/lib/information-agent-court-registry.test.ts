@@ -97,6 +97,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.filters.push(["neq", column, value]);
       return this;
     }
+    or() {
+      return this;
+    }
     gt(column: string, value: unknown) {
       this.filters.push(["gt", column, value]);
       return this;
@@ -675,6 +678,7 @@ describe("aperçu et envoi d'une demande au greffe", () => {
       sale_snapshot: { title: "Maison à Agen", tribunal: "TJ Agen" },
       contribution_token_version: 1,
       metadata: {
+        contact_identity: { listing: null, lawyer_names: [] },
         contact_discovery: { method: "court_registry_fallback" },
         court_registry_fallback: { court_code: "agen", court_name: "Tribunal judiciaire d'Agen" },
         question_audience: "other",
@@ -957,6 +961,7 @@ describe("vente relue à l'aperçu et à l'envoi d'une demande au greffe", () =>
       question_keys: ["documents"],
       sale_snapshot: { title: "Maison à Agen" },
       metadata: {
+        contact_identity: { listing: null, lawyer_names: [] },
         contact_discovery: { method: "court_registry_fallback" },
         court_registry_fallback: { court_code: "agen", court_name: "Tribunal judiciaire d'Agen" },
         question_audience: "other",
