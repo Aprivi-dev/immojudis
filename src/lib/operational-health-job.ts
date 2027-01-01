@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { evaluateAutopilotBlockage } from "@/lib/information-agent/autopilot-blockage";
+import { evaluateAutopilotNoSend } from "@/lib/information-agent/autopilot-no-send";
 import { evaluateAutopilotSilence } from "@/lib/information-agent/autopilot-settings";
 import { logCron, operationalErrorMessage } from "@/lib/monitored-job.server";
 import { sendDueOperationalAlertDigest } from "@/lib/operational-alert-digest";
@@ -31,6 +32,8 @@ export async function evaluateOperationalHealth(
       data,
       error: null,
     })),
+    // Mode réel dont les passages tournent mais n'envoient rien depuis deux jours ouvrés : même partage.
+    informationAgentNoSend: evaluateAutopilotNoSend(now).then((data) => ({ data, error: null })),
     // Sonde d'aller-retour non revenue, réponses et informations en attente de relecture (20270101100000).
     informationAgentFollowup: supabaseAdmin.rpc("evaluate_information_agent_followup_health", args),
     // Demandes de droits : alertes d'échéance (`compliance.privacy_requests.*`) et reprise des emails de

@@ -51,6 +51,7 @@ import {
   loadAutopilotSettings,
   loadAutopilotStats,
   loadLastAutopilotRunAt,
+  loadLastWorkingAutopilotRun,
   sanitizeAutopilotEventDetails,
   scheduledWouldSendSince,
 } from "@/lib/information-agent/autopilot-settings";
@@ -258,6 +259,18 @@ describe("passages lancés à la main : journal", () => {
     ]);
     mocks.rows = [];
     expect(await loadLastAutopilotRunAt()).toBeNull();
+  });
+
+  it("dernier passage qui a examiné la file : planifié, jamais un passage refusé en tête", async () => {
+    const run = { at: "2026-11-14T12:40:00+00:00", details: { examined: 0 } };
+    mocks.rows = [run];
+    expect(await loadLastWorkingAutopilotRun()).toEqual(run);
+    expect(mocks.calls.filter(({ method }) => method === "not").map(({ args }) => args)).toEqual([
+      ["details", "cs", '{"manual":true}'],
+      ["details->examined", "is", null],
+    ]);
+    mocks.rows = [];
+    expect(await loadLastWorkingAutopilotRun()).toBeNull();
   });
 
   it("garde dans le journal la marque « à la main », l'administrateur et le motif", () => {

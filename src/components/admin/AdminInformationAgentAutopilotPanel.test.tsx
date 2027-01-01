@@ -36,6 +36,10 @@ function view(overrides: Record<string, unknown> = {}) {
     runs: "Dernier passage planifié : 16/11/2026 09:33 · prochain passage : 16/11/2026 09:43",
     notice: null,
     counters: [{ label: "Envois aujourd’hui (manuels inclus)", value: "2 sur 5" }],
+    funnel: {
+      steps: [{ label: "Demandes envoyées", value: "9" }],
+      skips: [{ label: "vente sans date annoncée", value: "4" }],
+    },
     settings: {
       actingAdminId: null,
       capTotalOverride: null,
@@ -132,6 +136,18 @@ describe("AdminInformationAgentAutopilotPanel", () => {
       saleId: "sale-1",
       label: "Appartement E2E à Bordeaux",
     });
+  });
+
+  it("montre l'entonnoir et les premiers motifs d'écart, ou dit qu'ils sont indisponibles", async () => {
+    mocks.fetch.mockResolvedValue(view());
+    renderPanel();
+    expect((await screen.findByText("Demandes envoyées")).nextSibling?.textContent).toBe("9");
+    expect(screen.getByText("vente sans date annoncée").nextSibling?.textContent).toBe("4");
+    cleanup();
+
+    mocks.fetch.mockResolvedValue(view({ funnel: null }));
+    renderPanel();
+    expect(await screen.findByText("Chiffres indisponibles pour le moment.")).toBeTruthy();
   });
 
   it("exige un motif de 8 caractères pour changer de mode, puis journalise le changement", async () => {

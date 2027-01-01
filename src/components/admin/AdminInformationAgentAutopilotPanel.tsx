@@ -319,14 +319,27 @@ export function AdminInformationAgentAutopilotPanel({
               ) : null}
             </div>
           ) : null}
-          <dl className="grid gap-x-6 sm:grid-cols-2">
-            {view.counters.map((counter) => (
-              <div key={counter.label} className="flex justify-between gap-3 border-b py-1">
-                <dt className="text-brand-navy/70">{counter.label}</dt>
-                <dd className="font-medium">{counter.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <FigureList figures={view.counters} />
+          <div>
+            <p className="font-medium">
+              De la vente à l’information publiée (demandes et publications des 30 derniers jours)
+            </p>
+            {view.funnel ? (
+              <>
+                <FigureList figures={view.funnel.steps} />
+                {view.funnel.skips.length ? (
+                  <>
+                    <p className="mt-2 text-xs text-ink-soft">
+                      Ventes écartées au dernier passage planifié, premiers motifs
+                    </p>
+                    <FigureList figures={view.funnel.skips} />
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-warning">Chiffres indisponibles pour le moment.</p>
+            )}
+          </div>
           <details>
             <summary className="cursor-pointer font-medium">Réglages du pilote</summary>
             <div className="mt-2 space-y-3 text-xs">
@@ -530,6 +543,19 @@ export function AdminInformationAgentAutopilotPanel({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function FigureList({ figures }: { figures: AutopilotView["counters"] }) {
+  return (
+    <dl className="grid gap-x-6 sm:grid-cols-2">
+      {figures.map((figure) => (
+        <div key={figure.label} className="flex justify-between gap-3 border-b py-1">
+          <dt className="text-brand-navy/70">{figure.label}</dt>
+          <dd className="font-medium">{figure.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

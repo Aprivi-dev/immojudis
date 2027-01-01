@@ -1264,6 +1264,7 @@ function autopilotFixture(pilotMission: Record<string, unknown> | null = null) {
     notice: null,
     sentToday: "0 sur 5",
     counters: [{ label: "Envois aujourd’hui (manuels inclus)", value: "0 sur 5" }],
+    funnel: null,
     settings: {
       actingAdminId: null,
       capTotalOverride: null,

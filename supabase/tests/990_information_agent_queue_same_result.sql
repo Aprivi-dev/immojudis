@@ -1,7 +1,8 @@
 -- 20270104235800 : la file de l'agent d'information donne à chaque vente la même classe de contact que le calcul de référence
 -- (pg_temp.queue_before : classes de 20261110220000), page par page et classe par classe. L'ordre est celui de
 -- 20270105002200, réduit au délai et à la date : aucune vente du jeu d'essai n'est suivie, et toutes ont une lacune grave
--- (ni surface, ni occupation, ni pièce), fiches « premium_ready » comprises. Test 9994 : l'ordre complet.
+-- (ni surface, ni occupation, ni pièce), fiches « premium_ready » comprises. Test 9994 : l'ordre complet ; test 9998 : les
+-- champs de contact ajoutés depuis, absents de ce jeu d'essai.
 begin;
 
 select plan(12);
@@ -280,7 +281,7 @@ select throws_ok(
 
 -- Droits et réglages -------------------------------------------------------------------------------------------------------
 select ok(
-  (select prosecdef and provolatile = 's' and proconfig = array['search_path=""']
+  (select prosecdef and provolatile = 's' and proconfig = array['search_path=""', 'jit=off']
      from pg_proc where oid = 'public.admin_information_agent_queue(integer, integer, text)'::regprocedure)
   and (select bool_and(not prosecdef and provolatile = 's' and proconfig = array['search_path=""'])
          from pg_proc where oid in (
