@@ -1,8 +1,8 @@
-# Ouverture de la règle `pepite-v2` (`PEPITE_RULE_V2_ENABLED`)
+# Ouverture de la règle `pepite-v2.2` (`PEPITE_RULE_V2_ENABLED`)
 
-La règle `pepite-v2` ajoute à `pepite-v1` un critère éliminatoire : le risque d'inondation. Elle est livrée
+La règle `pepite-v2.2` ajoute à `pepite-v1.3` un critère éliminatoire : le risque d'inondation. Elle est livrée
 derrière un interrupteur serveur, **fermé par défaut**. Tant qu'il est fermé, la règle appliquée est
-`pepite-v1`, `/admin/pepites` affiche « Règle pepite-v1 » et le traitement d'inondation s'alimente sans rien
+`pepite-v1.3`, `/admin/pepites` affiche « Règle pepite-v1.3 » et le traitement d'inondation s'alimente sans rien
 changer. Ce runbook dit quand et comment l'ouvrir, et comment revenir en arrière. La description complète de
 la règle et de son déploiement en deux temps est dans `docs/operations/planification.md`.
 
@@ -57,7 +57,7 @@ Dernier essai : jamais (à dater après un essai en préproduction ou à blanc).
 
 - En local ou en préproduction : `PEPITE_RULE_V2_ENABLED=true`, puis
   `npx vitest run src/lib/pepite-policy src/lib/sale-pepites-batch`.
-- En production, la lecture seule : `/admin/pepites` affiche « Règle pepite-v1 » tant que l'interrupteur est
+- En production, la lecture seule : `/admin/pepites` affiche « Règle pepite-v1.3 » tant que l'interrupteur est
   fermé, et les compteurs ne bougent pas.
 
 ## Ouverture (dans cet ordre)
@@ -68,7 +68,7 @@ Dernier essai : jamais (à dater après un essai en préproduction ou à blanc).
 2. **Vercel > Production** : poser `PEPITE_RULE_V2_ENABLED=true` (`true` ou `1` ouvrent ; toute autre valeur ou
    l'absence ferment).
 3. **Redéployer** : Vercel n'applique une variable qu'à un nouveau déploiement.
-4. Contrôler que `/admin/pepites` affiche « Règle pepite-v2 ».
+4. Contrôler que `/admin/pepites` affiche « Règle pepite-v2.2 ».
 
 Constantes qui ne sont pas des variables : `PEPITE_EXTREME_START_RATIO_MIN` (0,1) et
 `PEPITE_EXTREME_START_RATIO_MAX` (1,5) sont dans `src/lib/pepite-policy.ts` ; les changer crée une nouvelle
@@ -80,7 +80,7 @@ version de règle.
 - Un risque **élevé** (`high`) fait sortir une pépite publiée immédiatement.
 - Un verdict **inconnu** empêche l'entrée d'une nouvelle pépite, mais ne fait jamais sortir une pépite publiée.
 - Un verdict « exposé » (périmètre d'un PPRi) n'exclut pas : la fiche affiche « zonage à vérifier ».
-- La page `/methode-pepites` décrit la règle `pepite-v2`.
+- La page `/methode-pepites` décrit la règle `pepite-v2.2`.
 
 ## Vérifier
 
@@ -88,13 +88,13 @@ version de règle.
 select rule_version, status, count(*) from public.auction_sale_pepites group by 1, 2 order by 1, 2;
 ```
 
-- Au fil des passages horaires (:35), les lignes passent de `pepite-v1` à `pepite-v2`.
+- Au fil des passages horaires (:35), les lignes passent de `pepite-v1.3` à `pepite-v2.2`.
 - Le dernier passage de `sale-pepites` est en `success`.
-- `/methode-pepites` décrit `pepite-v2` et la date d'entrée en vigueur.
+- `/methode-pepites` décrit `pepite-v2.2` et la date d'entrée en vigueur.
 
 ## Retour arrière
 
-- **Normal** : retirer la variable (ou la passer à `false`) et redéployer. La règle `pepite-v1` est rejouée
+- **Normal** : retirer la variable (ou la passer à `false`) et redéployer. La règle `pepite-v1.3` est rejouée
   telle quelle ; les pépites sorties pour risque élevé redeviennent éligibles à l'évaluation suivante. Le
   traitement d'inondation peut continuer à tourner.
 - **Urgence** : tout retirer du public avec `docs/runbooks/pepites-arret-urgence.md`.

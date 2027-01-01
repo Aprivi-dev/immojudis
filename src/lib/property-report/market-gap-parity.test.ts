@@ -7,7 +7,6 @@ import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { buildValuePreview } from "@/lib/value-preview";
 import { buildOpportunityAnalysis } from "./analysis";
 import { buildCeilingSnapshot, partialRightsCeilingNotes } from "./ceiling-snapshot";
-import { deriveOpportunityScore } from "./serialization";
 
 const SURFACE = 80;
 
@@ -157,22 +156,5 @@ describe("décote du rapport et de la fiche", () => {
       totalCostPerM2: null,
     });
     expect(opportunity.bidCeiling.marginTotal).toBeNull();
-  });
-
-  it("le score d'opportunité ne reçoit plus la décote d'un bien occupé ou aberrante", () => {
-    const occupied = reportOpportunity(100_000, "occupied");
-    const absurd = reportOpportunity(10_000, "vacant");
-    const ceiling = { available: false } as Parameters<
-      typeof deriveOpportunityScore
-    >[0]["ceilingSnapshot"];
-    const score = (apparentDiscountPct: number | null) =>
-      deriveOpportunityScore({ apparentDiscountPct, grossYieldPct: 5, ceilingSnapshot: ceiling });
-
-    // Avant : une décote de 37 % (occupé) ou 94 % (aberrante) ajoutait 24 points.
-    expect(score(occupied.apparentDiscountPct)).toBe(score(null));
-    expect(score(absurd.apparentDiscountPct)).toBe(score(null));
-    expect(score(reportOpportunity(100_000, "vacant").apparentDiscountPct)).toBe(
-      (score(null) ?? 0) + 24,
-    );
   });
 });

@@ -43,9 +43,47 @@ export function splitSentences(text: string): string[] {
   );
 }
 
-export function excerpt(value: string, maxLength = 180): string {
+/** Le début d'un texte, sans son dernier mot s'il est coupé. */
+function wholeWords(text: string, length: number): string {
+  return text.length <= length ? text : text.slice(0, length).replace(/\s+\S*$/, "");
+}
+
+/**
+ * Un texte trop long, réduit à partir de la première phrase que `found` reconnaît (sinon du début) et coupé en fin
+ * de phrase ou de mot ; « … » marque chaque coupe. Une phrase reconnue plus longue que la place avance de mot en
+ * mot, jusqu'à ce que l'extrait le soit aussi.
+ */
+export function excerpt(
+  value: string,
+  found: (text: string) => boolean = () => false,
+  maxLength = 180,
+): string {
   const text = value.replace(/\s+/g, " ").trim();
-  return text.length > maxLength ? `${text.slice(0, maxLength - 3).trim()}...` : text;
+  if (text.length <= maxLength) return text;
+  const sentences = splitSentences(text);
+  const recognized = sentences.findIndex(found);
+  const shown = sentences.slice(Math.max(0, recognized));
+  // « … » de chaque côté.
+  const length = maxLength - 3;
+  if (recognized >= 0 && shown[0]!.length > length) {
+    const words = shown[0]!.split(" ");
+    const from = words.findIndex((_, index) =>
+      found(wholeWords(words.slice(index).join(" "), length)),
+    );
+    if (from > 0) shown[0] = words.slice(from).join(" ");
+  }
+  const rest = shown.join(" ");
+  const lead = rest.length < text.length ? "… " : "";
+  if (lead.length + rest.length <= maxLength) return `${lead}${rest}`;
+
+  let whole = "";
+  for (const sentence of shown) {
+    const longer = whole ? `${whole} ${sentence}` : sentence;
+    if (longer.length >= length) break;
+    whole = longer;
+  }
+  if (whole.length >= maxLength / 2) return `${lead}${whole} …`;
+  return `${lead}${wholeWords(rest, length).replace(/[\s,;:–—-]+$/, "")}…`;
 }
 
 export function dedupeNormalizedStrings(values: string[]): string[] {

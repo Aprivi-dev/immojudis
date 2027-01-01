@@ -17,6 +17,7 @@ import {
 } from "@/integrations/supabase/lazy";
 import type { AccountProfile } from "@/lib/account";
 import { profileFromUserMetadata } from "@/lib/account";
+import { databaseErrorFields } from "@/lib/log-error-code";
 import { trackSignupConfirmed } from "@/lib/signup-confirmation";
 
 // Share only concurrent reads. Settled results are never cached across auth events.
@@ -164,7 +165,7 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
     let stopWatchingAnonymous: (() => void) | undefined;
 
     async function fetchProfile(nextUser: User): Promise<AccountProfile | null> {
-      const { data, error } = await supabase
+      const profileRead = await supabase
         .from("user_profiles")
         .select(
           "user_id,email,full_name,account_type,account_tier,user_role,professional_role,organization_name,professional_status,created_at,updated_at",
@@ -172,12 +173,15 @@ export function useVerifiedAuth(enabled = true, routeKey?: string) {
         .eq("user_id", nextUser.id)
         .maybeSingle();
 
-      if (error) {
-        console.warn("Profil utilisateur indisponible, fallback user_metadata.", error.message);
+      if (profileRead.error) {
+        console.warn(
+          "Profil utilisateur indisponible, fallback user_metadata.",
+          databaseErrorFields(profileRead),
+        );
         return profileFromUserMetadata(nextUser);
       }
 
-      return (data as AccountProfile | null) ?? profileFromUserMetadata(nextUser);
+      return (profileRead.data as AccountProfile | null) ?? profileFromUserMetadata(nextUser);
     }
 
     function reportAuthError(kind: AuthErrorKind) {

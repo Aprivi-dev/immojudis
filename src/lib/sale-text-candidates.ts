@@ -18,14 +18,14 @@ export type SaleTextCandidate = TextCandidate & {
 };
 
 /**
- * L'extrait et la provenance d'un candidat à l'écran. À poser après les doublons et les comptes, qui se
+ * L'extrait, pris à la phrase que `found` reconnaît, et la provenance d'un candidat à l'écran. À poser après les doublons et les comptes, qui se
  * font sur le texte et la provenance d'origine.
  */
-export function shownCandidate({ text, displayText, source }: SaleTextCandidate): {
-  excerpt: string;
-  source: string;
-} {
-  return { excerpt: excerpt(displayText ?? text), source: shownSourceName(source) };
+export function shownCandidate(
+  { text, displayText, source }: SaleTextCandidate,
+  found: (sentence: string) => boolean,
+): { excerpt: string; source: string } {
+  return { excerpt: excerpt(displayText ?? text, found), source: shownSourceName(source) };
 }
 
 /** Ce qu'une analyse lit d'une vente ; une source absente n'est pas lue. */

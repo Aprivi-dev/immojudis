@@ -270,7 +270,7 @@ function collectEvidence(candidates: SaleTextCandidate[]): FoundItem<RenovationE
       label: statusLabel(status),
       source: candidate.source,
       excerpt: excerpt(candidate.text),
-      shown: shownCandidate(candidate),
+      shown: shownCandidate(candidate, (sentence) => detectStatus(sentence) === status),
     });
   }
   return evidence;

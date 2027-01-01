@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { readAdministratorUserIds } from "@/lib/administrators.server";
 import { parseStored } from "@/lib/api-error-detail";
 import { ConfigurationError } from "@/lib/api-errors";
 import {
@@ -132,15 +133,6 @@ async function releaseNotices(ids: string[]): Promise<void> {
   if (error) throw error;
 }
 
-async function administrators(): Promise<string[]> {
-  const { data, error } = await supabaseAdmin
-    .from("user_profiles")
-    .select("user_id")
-    .eq("user_role", "admin");
-  if (error) throw error;
-  return (data ?? []).map((row) => row.user_id);
-}
-
 async function observeAndQueue(now: Date) {
   const p_now = now.toISOString();
   const observation = await supabaseAdmin.rpc("observe_sale_completions", { p_now });
@@ -182,7 +174,7 @@ export async function runSaleCompletions({
 
   const deadline = Date.now() + budgetMs;
   let recipients: string[];
-  if (mode === "internal") recipients = await administrators();
+  if (mode === "internal") recipients = await readAdministratorUserIds();
   else {
     const queue = await observeAndQueue(now);
     recipients = queue.recipients;

@@ -934,13 +934,22 @@ describe("webhook : achat payé", () => {
     stubDatabase({
       grant_purchased_sale_unlock: {
         data: null,
-        error: { code: "23514", message: "mismatch", details: "sale_unlock_purchase_mismatch" },
+        error: {
+          code: "23514",
+          message: "Sale unlock purchase session mismatch.",
+          details: "sale_unlock_purchase_mismatch",
+        },
       },
     });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const result = await deliver("checkout.session.completed", paidSession());
 
     expect(result.handled).toBe(false);
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).toContain('"code":"sale_unlock_purchase_mismatch"');
+    expect(logged).toContain('"reason":"Sale unlock purchase session mismatch."');
+    expect(logged).not.toContain("cs_unit");
     expect(completionStatus()).toMatchObject({ p_processing_status: "ignored" });
   });
 

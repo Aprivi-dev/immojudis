@@ -17,19 +17,14 @@ import {
   deliverConfirmationOnce,
   listRetryableConfirmations,
   OrderRevokedError,
+  subscriptionOrderRevoked,
 } from "@/lib/commercial-confirmation-delivery";
 import { errorCode } from "@/lib/log-error-code";
 import { openSendGate, type SendGate } from "@/lib/resend-limits";
-import { REVOKED_PAYMENT_STATES, revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
+import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
-import {
-  getStripe,
-  invoicePaymentSettled,
-  PAYMENT_READ_OPTIONS,
-  readStripePaymentState,
-  stripeObjectId,
-} from "@/lib/billing-stripe";
+import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
 import { unitPurchaseDeductionCentsOf } from "@/lib/billing-unit-deduction";
 import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
@@ -473,28 +468,6 @@ async function confirmationContent(
     footer: {},
   });
   return { subject, text, html };
-}
-
-/**
- * Le paiement de la première facture de l'abonnement est-il remboursé en totalité ou perdu en litige ? Même règle
- * que l'achat à l'unité (`REVOKED_PAYMENT_STATES`). Une première facture à 0 € n'a aucun paiement à rembourser.
- */
-async function subscriptionOrderRevoked(checkoutSessionId: string): Promise<boolean> {
-  const { invoice } = await getStripe().checkout.sessions.retrieve(
-    checkoutSessionId,
-    { expand: ["invoice.payments"] },
-    PAYMENT_READ_OPTIONS,
-  );
-  if (!invoice) return false;
-  if (typeof invoice === "string" || !invoice.payments) {
-    throw new Error("Stripe checkout session: invoice payments not expanded.");
-  }
-  for (const payment of invoice.payments.data) {
-    const paymentIntentId = stripeObjectId(payment.payment.payment_intent);
-    if (!paymentIntentId || !invoicePaymentSettled(payment)) continue;
-    if (REVOKED_PAYMENT_STATES.includes(await readStripePaymentState(paymentIntentId))) return true;
-  }
-  return false;
 }
 
 /**

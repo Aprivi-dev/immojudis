@@ -268,7 +268,7 @@ function collectEvidence({
         : "Indice diagnostic",
       source: candidate.source,
       excerpt: excerpt(candidate.field ? (cleanText(candidate.field.value) ?? "") : candidate.text),
-      shown: shownCandidate(candidate),
+      shown: shownCandidate(candidate, (sentence) => DPE_CONTEXT.test(sentence)),
       ...(candidate.field ? { sourceField: candidate.field.path } : {}),
     });
   }

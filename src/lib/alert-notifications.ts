@@ -4,6 +4,7 @@ import { UUID_PATTERN } from "@/lib/uuid";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { readAdministratorUserIds } from "@/lib/administrators.server";
 import type { Database } from "@/integrations/supabase/types";
 import {
   dispatchQueuedEmailAlertNotifications,
@@ -335,19 +336,6 @@ export async function updateAlertNotificationState({
   return { notification: notificationRowToSummary(data) };
 }
 
-/** Les administrateurs (peu nombreux) : borne de lecture pour la file d'emails du mode `internal`. */
-const MAX_INTERNAL_ADMIN_USER_IDS = 200;
-
-async function readAllAdminUserIds(): Promise<string[]> {
-  const { data, error } = await supabaseAdmin
-    .from("user_profiles")
-    .select("user_id")
-    .eq("user_role", "admin")
-    .limit(MAX_INTERNAL_ADMIN_USER_IDS);
-  if (error) throw error;
-  return (data ?? []).map((row) => row.user_id);
-}
-
 /** PostgREST rend au plus 1 000 lignes par requête : la file d'emails est lue par pages. */
 const EMAIL_QUEUE_PAGE_SIZE = 1_000;
 /** Comptes dont la file et les ventes sont relues ensemble, juste avant leur envoi. */
@@ -475,7 +463,7 @@ async function dispatchDueEmails({
 
   const accounts = await readDueEmailAccounts({
     dueAt,
-    restrictTo: emailMode === "internal" ? await readAllAdminUserIds() : null,
+    restrictTo: emailMode === "internal" ? await readAdministratorUserIds() : null,
   });
   const gate = openSendGate({ reserve: true });
   let served = 0;

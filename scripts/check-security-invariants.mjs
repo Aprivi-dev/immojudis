@@ -7,6 +7,7 @@ import {
   maskSqlStrings,
   stripSqlComments,
 } from "./check-security-invariants-fact-registry.mjs";
+import { viewOpeningFailures } from "./check-security-invariants-views.mjs";
 
 // Lectures partagées des arborescences de code (src/, pipeline) : chacune n'est parcourue qu'une fois et ses
 // fichiers de code sont lus en parallèle (par lots) au premier parcours, puis servis depuis le cache. Plusieurs
@@ -534,6 +535,7 @@ const migrationSources = new Map(
       .map(async (file) => [file, await readFile(new URL(file, migrationsUrl), "utf8")]),
   ),
 );
+failures.push(...viewOpeningFailures(migrationSources));
 const internalAuctionSalesColumns = [
   /^raw_text$/,
   /^content_hash$/,
@@ -5043,6 +5045,7 @@ console.log(
       "invoker-functions-callees-granted-to-service-role",
       "private-reference-tables-only-in-server-module",
       "new-public-tables-rls-and-no-client-grants",
+      "new-public-views-security-options-and-browser-grants",
       "migrations-no-top-level-data-changes",
       "cron-routes-authenticated",
       "admin-routes-guarded-before-any-read",

@@ -48,7 +48,7 @@ const ACCEPTED_FILE_TYPES =
 
 type ContributionSession = {
   caseReference: string;
-  subject: string;
+  saleReference: string;
   /** Questions de l'email, rappelées pour répondre sans revenir au message. */
   questions: string[];
   /** Questions à choix fermés (demande « question en tête ») ; vide : réponse libre. */
@@ -210,7 +210,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
           if (version !== requestVersion.current) return;
           setSession({
             caseReference: data.caseReference,
-            subject: data.subject,
+            saleReference: data.saleReference,
             questions: Array.isArray(data.questions)
               ? data.questions.filter((item): item is string => typeof item === "string")
               : [],
@@ -678,7 +678,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
               <div className="grid gap-x-20 gap-y-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
                 <div className="self-start lg:sticky lg:top-28">
                   <p className="font-semibold">Vente concernée</p>
-                  <p className="title-section mt-2">{session.subject}</p>
+                  <p className="title-section mt-2">{session.saleReference}</p>
                   <p className="mt-4 text-ink-soft">
                     Référence de suivi :{" "}
                     <span className="font-semibold text-brand-navy">{session.caseReference}</span>

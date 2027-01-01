@@ -1,5 +1,5 @@
 // Harnais des tests d'invariants de sécurité : lance scripts/check-security-invariants.mjs sur un dépôt factice.
-// Partagé par scripts/check-security-invariants.test.mjs et scripts/check-security-invariants-fact-registry.test.mjs.
+// Partagé par les tests scripts/check-security-invariants*.test.mjs.
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -97,10 +97,11 @@ export function runInvariants(
   if (overridden.length) mirrorSource(root, sourceOverrides);
   if (servicesMirrored) mirrorSource(root, serviceFiles, "services");
   mkdirSync(join(root, "scripts"));
-  // Le script et le module qu'il importe (invariants du registre des pièces).
+  // Le script et les modules qu'il importe.
   for (const script of [
     "check-security-invariants.mjs",
     "check-security-invariants-fact-registry.mjs",
+    "check-security-invariants-views.mjs",
   ]) {
     copyFileSync(join(repo, "scripts", script), join(root, "scripts", script));
   }

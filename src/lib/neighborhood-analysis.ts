@@ -269,7 +269,10 @@ function collectSourceSignals(sale: AuctionSale): NeighborhoodSignal[] {
   for (const candidate of candidates) {
     const status = sourceSignalStatus(candidate.text);
     if (!status) continue;
-    const { excerpt: detail, source } = shownCandidate(candidate);
+    const { excerpt: detail, source } = shownCandidate(
+      candidate,
+      (sentence) => sourceSignalStatus(sentence) === status,
+    );
     signals.push({
       kind: "source",
       label: status === "watch" ? "Point quartier à vérifier" : "Atout quartier",

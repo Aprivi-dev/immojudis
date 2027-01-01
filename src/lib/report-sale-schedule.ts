@@ -1,3 +1,4 @@
+import { POSTPONED_SALE_LABEL } from "./postponed-sale";
 import { saleMoment } from "./sale-listing";
 import { readTimeZone } from "./sale-timezone";
 import { parseSaleWindow, saleEndDate } from "./sale-window";
@@ -23,7 +24,10 @@ export function reportSaleSchedule(
     : [
         {
           label: "Date de vente",
-          value: saleMoment(typeof sale.saleDate === "string" ? sale.saleDate : null, timeZone),
+          value:
+            sale.postponedToUnknownDate === true
+              ? POSTPONED_SALE_LABEL
+              : saleMoment(typeof sale.saleDate === "string" ? sale.saleDate : null, timeZone),
         },
       ];
 }

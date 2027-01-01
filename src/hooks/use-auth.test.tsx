@@ -64,6 +64,21 @@ afterEach(() => {
   mocks.pathname = "/";
 });
 describe("verified authentication state", () => {
+  it("journalise le code d'un profil illisible, jamais son message", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.getSession.mockResolvedValue({ data: { session: session("unreadable") } });
+    mocks.getUser.mockResolvedValue({ data: { user: { id: "unreadable" } }, error: null });
+    mocks.profile.mockResolvedValue({
+      data: null,
+      error: { code: "57014", message: "client@example.test" },
+      status: 500,
+    });
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { code: "57014", status: 500 });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("client@example.test");
+    warn.mockRestore();
+  });
   it("refreshes profile changes once in the background on navigation", async () => {
     mocks.getSession.mockResolvedValue({ data: { session: session("navigation") } });
     mocks.getUser.mockResolvedValue({ data: { user: { id: "navigation" } }, error: null });

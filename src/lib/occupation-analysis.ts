@@ -142,7 +142,9 @@ function collectTextEvidence(readings: ReadCandidate[]): FoundItem<OccupancyEvid
       label: statusLabel(status),
       excerpt: excerpt(candidate.text),
       source: candidate.source,
-      shown: shownCandidate(candidate),
+      shown: shownCandidate(candidate, (sentence) =>
+        readOccupancy(sentence).statuses.includes(status),
+      ),
     })),
   );
 }

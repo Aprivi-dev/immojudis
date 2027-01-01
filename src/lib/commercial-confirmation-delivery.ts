@@ -2,9 +2,18 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { SALE_UNLOCK_OFFER_CODE } from "@/lib/analysis-offer";
+import {
+  getStripe,
+  invoicePaymentSettled,
+  PAYMENT_READ_OPTIONS,
+  readStripePaymentState,
+  stripeObjectId,
+  stripeSubscriptionTerminated,
+} from "@/lib/billing-stripe";
 import { isCertainResendRefusal, resendLimit, ResendRejectedError } from "@/lib/resend-limits";
 import { errorCode } from "@/lib/log-error-code";
-import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
+import { REVOKED_PAYMENT_STATES, revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 
 /**
  * Suivi d'envoi des confirmations de commande (`commercial_confirmation_deliveries`) : une ligne par
@@ -235,17 +244,95 @@ export async function listRetryableConfirmations(
   );
 }
 
+/** La commande d'un abonnement chez Stripe : son abonnement et les paiements qui ont réglé sa première facture. */
+async function readSubscriptionOrder(checkoutSessionId: string) {
+  const { invoice, subscription } = await getStripe().checkout.sessions.retrieve(
+    checkoutSessionId,
+    { expand: ["invoice.payments", "subscription"] },
+    PAYMENT_READ_OPTIONS,
+  );
+  // Une première facture à 0 € n'a aucun paiement à rembourser.
+  if (!invoice) return { subscription, paymentIntentIds: [] };
+  if (typeof invoice === "string" || !invoice.payments) {
+    throw new Error("Stripe checkout session: invoice payments not expanded.");
+  }
+  const paymentIntentIds = invoice.payments.data
+    .filter(invoicePaymentSettled)
+    .flatMap(({ payment }) => stripeObjectId(payment.payment_intent) ?? []);
+  return { subscription, paymentIntentIds };
+}
+
+/**
+ * La relance renonce à l'email : un paiement de la première facture est remboursé en totalité ou perdu en litige,
+ * même règle que l'achat à l'unité (`REVOKED_PAYMENT_STATES`).
+ */
+export async function subscriptionOrderRevoked(checkoutSessionId: string): Promise<boolean> {
+  const { paymentIntentIds } = await readSubscriptionOrder(checkoutSessionId);
+  for (const id of paymentIntentIds) {
+    if (REVOKED_PAYMENT_STATES.includes(await readStripePaymentState(id))) return true;
+  }
+  return false;
+}
+
+/**
+ * L'alerte renonce à la confirmation : tous les paiements de la première facture sont retirés. Un remboursement
+ * peut laisser l'abonnement en place (`billing-revocation.ts`) : il ne compte qu'une fois l'abonnement terminé.
+ */
+async function subscriptionOrderClosed(checkoutSessionId: string): Promise<boolean> {
+  const { subscription, paymentIntentIds } = await readSubscriptionOrder(checkoutSessionId);
+  const terminated =
+    typeof subscription === "object" &&
+    subscription !== null &&
+    stripeSubscriptionTerminated(subscription.status);
+  for (const id of paymentIntentIds) {
+    const state = await readStripePaymentState(id);
+    if (!REVOKED_PAYMENT_STATES.includes(state)) return false;
+    if (state === "refunded" && !terminated) return false;
+  }
+  return paymentIntentIds.length > 0;
+}
+
+/** Abonnements relus chez Stripe par passage, en nombre et en temps ; au-delà, leur confirmation reste attendue. */
+const MAX_SUBSCRIPTION_READS = 25;
+const SUBSCRIPTION_READS_BUDGET_MS = 10_000;
+
+/** Parmi ces sessions d'abonnement, celles dont la commande est close ; une session illisible n'y est pas. */
+async function closedSubscriptionSessions(
+  checkoutSessionIds: string[],
+): Promise<ReadonlySet<string>> {
+  const closed = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budgetSpent = new Promise<"budget_spent">((resolve) => {
+    timer = setTimeout(resolve, SUBSCRIPTION_READS_BUDGET_MS, "budget_spent");
+  });
+  try {
+    for (const id of checkoutSessionIds.slice(0, MAX_SUBSCRIPTION_READS)) {
+      try {
+        const answer = await Promise.race([subscriptionOrderClosed(id), budgetSpent]);
+        if (answer === "budget_spent") break;
+        if (answer) closed.add(id);
+      } catch (error) {
+        logNotSent("read", error);
+      }
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return closed;
+}
+
 /**
  * Confirmations encore attendues : pas envoyées, ou d'issue inconnue. Compte supprimé : plus de destinataire. Une
- * commande dont l'accès a été retiré n'attend plus la sienne : la relance l'a constaté, ou, pour un achat à l'unité,
- * la base le dit ; si cet état ne se lit pas, aucune n'est écartée pour lui.
+ * commande dont l'accès a été retiré n'attend plus la sienne : la relance l'a constaté, ou la base le dit pour un
+ * achat à l'unité, Stripe pour un abonnement ; un état illisible n'écarte rien.
  */
 async function awaitedConfirmations(createdBefore?: Date) {
   let query = supabaseAdmin
     .from("commercial_confirmation_deliveries")
-    .select("checkout_session_id,error_message,commercial_acceptances!inner(user_id)")
+    .select("checkout_session_id,error_message,commercial_acceptances!inner(user_id,offer_code)")
     .not("commercial_acceptances.user_id", "is", null)
-    .neq("status", "sent");
+    .neq("status", "sent")
+    .order("created_at");
   if (createdBefore) query = query.lt("created_at", createdBefore.toISOString());
   const { data, error } = await query;
   if (error) throw error;
@@ -256,7 +343,13 @@ async function awaitedConfirmations(createdBefore?: Date) {
     logNotSent("read", revokedError);
     return new Set();
   });
-  return unsent.filter((row) => !revoked.has(row.checkout_session_id));
+  const awaited = unsent.filter((row) => !revoked.has(row.checkout_session_id));
+  const closedSubscriptions = await closedSubscriptionSessions(
+    awaited
+      .filter((row) => row.commercial_acceptances.offer_code !== SALE_UNLOCK_OFFER_CODE)
+      .map((row) => row.checkout_session_id),
+  );
+  return awaited.filter((row) => !closedSubscriptions.has(row.checkout_session_id));
 }
 
 /**

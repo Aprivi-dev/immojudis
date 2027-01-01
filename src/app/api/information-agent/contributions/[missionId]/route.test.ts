@@ -82,6 +82,18 @@ describe("information agent contribution session", () => {
     expect(JSON.stringify(body)).not.toContain(TOKEN);
   });
 
+  it.each([
+    [
+      "la vente citée dans l'email, jamais son objet",
+      { title: "Maison", city: "Valmont-sur-Exemple", tribunal: "Tribunal judiciaire de Valmont" },
+      "Maison — Valmont-sur-Exemple — Tribunal judiciaire de Valmont",
+    ],
+    ["l'objet, faute de vente enregistrée", null, "Informations"],
+  ])("vente concernée : %s", async (_label, snapshot, expected) => {
+    (await mocks.load()).mission.sale_snapshot = snapshot;
+    expect(await (await call()).json()).toMatchObject({ saleReference: expected });
+  });
+
   it("ouvre une demande « question en tête » sur ses choix fermés, en lecture seule", async () => {
     const session = await mocks.load();
     session.mission.metadata = QUESTION_FIRST_METADATA;

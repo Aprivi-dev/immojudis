@@ -26,6 +26,7 @@ import {
   type StripePaymentState,
 } from "@/lib/billing-stripe";
 import { recordSaleUnlockAcceptance, type SaleUnlockConsent } from "@/lib/commercial-acceptance";
+import { errorCode } from "@/lib/log-error-code";
 import { saleDetailPath } from "@/lib/navigation";
 import { SALE_UNLOCK_CHECKOUT_RETURN_PARAM } from "@/lib/sale-unlock-checkout-contract";
 import {
@@ -316,7 +317,8 @@ export async function handleSaleUnlockCheckoutCompleted(
     // rien. L'événement reste « ignoré » et le rapprochement signale le paiement sans achat payé.
     if (!(error instanceof SaleUnlockGrantRefusedError)) throw error;
     console.error("[billing] sale unlock payment refused by the database", {
-      session: session.id,
+      event: event.id,
+      code: errorCode(error),
       // Motif fixe, écrit dans nos fonctions SQL.
       reason: error.message,
     });

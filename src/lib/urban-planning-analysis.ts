@@ -254,7 +254,9 @@ function itemsForDefinition(
     .filter((candidate) => matches(definition, candidate.text))
     .slice(0, 3)
     .map((candidate, index) => {
-      const { excerpt: detail, source } = shownCandidate(candidate);
+      const { excerpt: detail, source } = shownCandidate(candidate, (sentence) =>
+        matches(definition, sentence),
+      );
       return {
         key: `${definition.kind}_${index}_${candidate.source}`,
         kind: definition.kind,

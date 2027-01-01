@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { readAdministratorUserIds } from "@/lib/administrators.server";
 import { ConfigurationError } from "@/lib/api-errors";
 import { errorCode } from "@/lib/log-error-code";
 import {
@@ -96,17 +97,13 @@ async function loadRecipients(
   now: Date,
 ): Promise<{ recipients: Recipient[]; needsReview: number }> {
   if (mode === "internal") {
-    const { data, error } = await supabaseAdmin
-      .from("user_profiles")
-      .select("user_id")
-      .eq("user_role", "admin");
-    if (error) throw error;
+    const userIds = await readAdministratorUserIds();
     // Fin d'essai fictive dans deux jours ; la clé du journal est le jour du test, donc un seul
     // message d'exemple par administrateur et par jour.
     const endsAt = new Date(now.getTime() + 2 * 86_400_000).toISOString();
     const today = parisDateKey(now);
     return {
-      recipients: (data ?? []).map((row) => ({ userId: row.user_id, endsAt, endsOn: today })),
+      recipients: userIds.map((userId) => ({ userId, endsAt, endsOn: today })),
       needsReview: 0,
     };
   }

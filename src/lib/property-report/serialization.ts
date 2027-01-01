@@ -16,7 +16,6 @@ import type {
   SaleRisk,
   SaleScoreFactor,
 } from "@/lib/types";
-import type { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { AppSaleRow, SavedPropertyReport } from "../property-reports";
 import type { SavedReportRow } from "./saved-report";
 import type { PlanEntitlements } from "@/lib/plans";
@@ -90,41 +89,6 @@ export function normalizeScoreFactors(factors: AuctionSale["score_factors"]) {
       evidence: factor.evidence ?? null,
     }))
     .filter((factor) => factor.label || factor.reason || factor.delta != null);
-}
-
-export function deriveOpportunityScore({
-  apparentDiscountPct,
-  grossYieldPct,
-  ceilingSnapshot,
-}: {
-  apparentDiscountPct: number | null;
-  grossYieldPct: number | null;
-  ceilingSnapshot: ReturnType<typeof buildCeilingSnapshot>;
-}): number | null {
-  if (apparentDiscountPct == null && grossYieldPct == null && !ceilingSnapshot.available) {
-    return null;
-  }
-
-  let score = 50;
-  if (apparentDiscountPct != null) {
-    if (apparentDiscountPct >= 35) score += 24;
-    else if (apparentDiscountPct >= 25) score += 18;
-    else if (apparentDiscountPct >= 15) score += 11;
-    else if (apparentDiscountPct < 0) score -= 12;
-  }
-  if (grossYieldPct != null) {
-    if (grossYieldPct >= 9) score += 12;
-    else if (grossYieldPct >= 6.5) score += 8;
-    else if (grossYieldPct < 3) score -= 8;
-  }
-  if (ceilingSnapshot.available) {
-    if ((ceilingSnapshot.marginTotal ?? 0) > 0) score += 7;
-    if ((ceilingSnapshot.marginTotal ?? 0) < 0) score -= 10;
-  } else {
-    score -= 6;
-  }
-
-  return clampScore(Math.round(score));
 }
 
 /** Libellé du score d'opportunité : les mêmes paliers et les mêmes mots que le score de rentabilité. */
@@ -304,10 +268,6 @@ export function roundedNumber(value: unknown): number | null {
 
 export function roundPercent(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
-}
-
-export function clampScore(value: number): number {
-  return Math.max(0, Math.min(100, value));
 }
 
 /**

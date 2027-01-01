@@ -27,7 +27,7 @@ function jsonResponse(payload: unknown, status = 200): Response {
 
 const SESSION = {
   caseReference: "CASE-1234",
-  subject: "Informations sur le bien",
+  saleReference: "Maison — 99100 Valmont-sur-Exemple",
   questions: ["Quelles sont les prochaines dates de visite ?"],
   maxFiles: 10,
   maxFileBytes: 20 * 1024 * 1024,
@@ -822,10 +822,10 @@ describe("InformationAgentContributionForm", () => {
       ).toBeTruthy();
       expect(legend.textContent).toContain("Les champs marqués");
 
-      const subject = screen.getByText("Informations sur le bien");
+      const sale = screen.getByText("Maison — 99100 Valmont-sur-Exemple");
       const reference = screen.getByText("CASE-1234");
       expect(
-        subject.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING,
+        sale.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(reference.parentElement?.textContent).toContain("Référence de suivi");
     });
