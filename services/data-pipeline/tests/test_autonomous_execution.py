@@ -108,7 +108,8 @@ def test_exhausted_enrichment_job_keeps_run_partial_when_worker_completed_jobs(
     assert subprocess_calls[0][1]["env"][ENRICHMENT_BUDGET_SECONDS_ENV] == str(ENRICHMENT_BUDGET_SECONDS)
     assert subprocess_calls[0][1]["env"][ENRICHMENT_MAX_JOBS_ENV] == str(ENRICHMENT_MAX_JOBS)
     # After the queue: the attachment catch-up, the document reading, the reading of the pieces by Claude, the batch
-    # positions, the photos of the attachments, the energy certificates, then one tick of the Licitor history collector.
+    # positions, the photos of the attachments, the energy certificates, the cadastral references of the documents, then one tick
+    # of the Licitor history collector.
     assert [call[0][2] for call in subprocess_calls[1:]] == [
         "src.document_backlog",
         "src.document_reading",
@@ -116,6 +117,7 @@ def test_exhausted_enrichment_job_keeps_run_partial_when_worker_completed_jobs(
         "src.address_positions",
         "src.pdf_photos",
         "src.dpe",
+        "src.document_parcels_pass",
         "src.sources.licitor_history_refresh",
     ]
     assert subprocess_calls[1][0][3:] == ["--max-sales", "6", "--budget-minutes", "8"]
@@ -130,12 +132,14 @@ def test_exhausted_enrichment_job_keeps_run_partial_when_worker_completed_jobs(
     assert subprocess_calls[5][0][3:] == ["--max-sales", "25", "--budget-seconds", "180"]
     assert subprocess_calls[5][1]["timeout"] == autonomous_runner.PDF_PHOTOS_BUDGET_SECONDS
     assert subprocess_calls[6][1]["timeout"] == autonomous_runner.DPE_SEARCH_BUDGET_SECONDS
-    assert subprocess_calls[7][1]["timeout"] == autonomous_runner.LICITOR_HISTORY_BUDGET_SECONDS
+    assert subprocess_calls[7][1]["timeout"] == autonomous_runner.DOCUMENT_PARCELS_BUDGET_SECONDS
+    assert subprocess_calls[8][1]["timeout"] == autonomous_runner.LICITOR_HISTORY_BUDGET_SECONDS
     assert updates[0][2].obj["document_backlog_exit_code"] == 0
     assert updates[0][2].obj["document_vision_exit_code"] == 0
     assert updates[0][2].obj["address_positions_exit_code"] == 0
     assert updates[0][2].obj["pdf_photos_exit_code"] == 0
     assert updates[0][2].obj["dpe_search_exit_code"] == 0
+    assert updates[0][2].obj["document_parcels_exit_code"] == 0
     assert updates[0][2].obj["licitor_history_exit_code"] == 0
     if exhausted:
         assert updates[0][1].obj["enrichment_jobs"] == [
@@ -777,12 +781,13 @@ def test_optional_passes_that_contact_a_site_run_inside_the_source_traffic_turn(
     monkeypatch.setattr(autonomous_runner.subprocess, "run", run_and_note)
     assert autonomous_runner.execute(LANE_RUN_ID, enrichment_lane=True, connect=_lane_db(updates, statements)) == 0
 
-    assert len(calls) == 8
+    assert len(calls) == 9
     for module in ("src.document_backlog", "src.document_vision_pass", "src.address_positions", "src.pdf_photos", "src.dpe",
                    "src.sources.licitor_history_refresh"):
         assert during[module] == 1, module
     # The worker takes the turn itself, batch by batch (src.collection_priority.yield_to_sources).
     assert during["src.queued_runner"] == 0 and during["src.document_reading"] == 0
+    assert during["src.document_parcels_pass"] == 0
 
 
 def test_an_external_pass_is_skipped_when_the_source_turn_does_not_come(monkeypatch) -> None:

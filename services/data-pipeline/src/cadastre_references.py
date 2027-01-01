@@ -95,30 +95,41 @@ def parse_cadastral_references(value: object | None) -> list[ParcelRef]:
     text = re.sub(r"\s+(?:à|a|au)\s+(?=\d)", " TO ", text)
     text = re.sub(r"n\s*[°º]|\bno\b|\bn\.", " ", text, flags=re.I)
     text = re.sub(r"\b(?:sections?|parcelles?|cadastr[ée]e?s?|cadastre|commune|feuille)\b", " ", text, flags=re.I)
-    tokens = [token for token in re.split(r"[\s,;/+&.:\-–]+", text.upper()) if token and token not in _STOPWORDS]
+    found = [match for match in re.finditer(r"[^\s,;/+&.:\-–]+", text.upper()) if match.group() not in _STOPWORDS]
+    tokens = [match.group() for match in found]
     refs: list[ParcelRef] = []
     section: str | None = None
     prefix = "000"
     last_number: int | None = None
+    # Un préfixe écrit vaut pour la section qui le suit ; dès qu'une référence en porte un, les suivantes l'écrivent aussi.
+    prefix_written = announced = False
     for index, token in enumerate(tokens):
         following = tokens[index + 1] if index + 1 < len(tokens) else ""
         if token == "TO":
             continue
         combined = _COMBINED.match(token)
         if combined and not token.isdigit():
-            prefix = combined.group("prefix") or (prefix if combined.group("section") == section else "000")
+            keeps_prefix = announced or combined.group("section") == section
+            prefix = combined.group("prefix") or (prefix if keeps_prefix else "000")
+            prefix_written = prefix_written or combined.group("prefix") is not None
+            announced = False
             section = combined.group("section")
             last_number = int(combined.group("number"))
             _append(refs, ParcelRef(section, str(last_number), prefix))
             continue
-        if re.fullmatch(r"\d{3}", token) and _SECTION_ONLY.match(following) and (
-            section is None or token == prefix or token == "000"
+        if re.fullmatch(r"\d{3}", token) and _starts_with_a_section(following) and (
+            section is None
+            or token in (prefix, "000")
+            # « 123 AB 45 et 124 AC 12 » : un préfixe ; « 123 AB 45, 124, AC 12 » : un numéro de la section AB.
+            or (prefix_written and text[found[index].end() : found[index + 1].start()].isspace())
         ):
             prefix = token
+            prefix_written = announced = True
             continue
         if _SECTION_ONLY.match(token):
-            if token != section:
-                prefix = prefix if section is None else "000"
+            if token != section and not announced:
+                prefix = "000"
+            announced = False
             section = token
             last_number = None
             continue
@@ -132,6 +143,11 @@ def parse_cadastral_references(value: object | None) -> list[ParcelRef]:
             last_number = number
             continue
     return refs[:MAX_PARCELS]
+
+
+def _starts_with_a_section(token: str) -> bool:
+    combined = _COMBINED.match(token)
+    return bool(_SECTION_ONLY.match(token) or (combined and not combined.group("prefix") and not token.isdigit()))
 
 
 def _append(refs: list[ParcelRef], ref: ParcelRef) -> None:

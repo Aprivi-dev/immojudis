@@ -1022,6 +1022,59 @@ CADASTRE_MAX_PARCELS=4
 CADASTRE_TIMEOUT_SECONDS=10
 ```
 
+## Référence cadastrale lue dans les pièces
+
+`python -m src.document_parcels_pass` cherche la parcelle du bien vendu dans le texte déjà enregistré des pièces
+(`auction_extractions`, `provider = 'pdf_text'`) : ni IA, ni téléchargement, ni réseau. La règle est dans
+`src/document_parcels.py`. Elle retient une désignation (« cadastrée section AB n° 12 pour 06 a 40 ca »), ou rien.
+
+La référence doit être celle du bien vendu, ce que `src/sold_property_designation.py` vérifie : la phrase a un bien pour sujet
+(« une maison sise à…, cadastrée ») et, en plus, elle est dans une rubrique de désignation ou de description, ou nomme la
+vente (« vente aux enchères publiques d'une maison »), ou se retrouve dans deux pièces de types différents. Une rubrique dure
+jusqu'au titre suivant, pages comprises. Pour une copropriété, la référence est celle de l'immeuble, pas du lot : un
+affichage doit le dire. Au moindre doute, la vente n'a aucune référence et la ligne dit pourquoi :
+
+| Motif                   | Sens                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `no_document`           | aucune pièce lisible qui décrit le bien (cahier, conditions, procès-verbal, annonce)         |
+| `no_reference`          | aucune désignation cadastrale                                                                |
+| `refused_context`       | seulement des origines de propriété, anciennes références, voisins, lotissements, servitudes |
+| `unproven_reference`    | rien ne dit que la référence citée est celle du bien vendu, ou liste coupée en bas de page   |
+| `several_lots`          | plusieurs lots de vente (les lots de copropriété ne comptent pas)                            |
+| `partial_parcel`        | une partie de parcelle (« pour partie », « 12p »)                                            |
+| `unreadable_reference`  | un numéro mal reconnu (« n° l2 »), ou une liste qui ne se lit pas jusqu'au bout              |
+| `parcel_count_mismatch` | nombre de parcelles annoncé différent du nombre lu                                           |
+| `too_many_parcels`      | plus de douze parcelles                                                                      |
+| `other_commune`         | une autre commune est nommée à côté                                                          |
+| `commune_unknown`       | la vente n'a pas de commune                                                                  |
+| `references_disagree`   | deux désignations différentes, ou une autre parcelle citée ailleurs                          |
+| `areas_disagree`        | deux contenances totales différentes, ou un total qui n'est pas la somme                     |
+
+`auction_sale_document_parcels` garde une ligne par vente : ce motif (`found` quand une désignation est retenue), et alors
+seulement les parcelles, la contenance, le type de la pièce, son adresse et la page. Jamais la phrase, qui peut contenir un
+nom. L'application lira la vue `auction_sale_document_parcel_refs`, qui ne rend que la version de règle en cours et une vente
+non exclue. Rien n'est écrit dans `auction_cadastre_parcels` ni sur la fiche.
+
+Une vente en erreur n'arrête pas le passage : elle est comptée dans `failed` par type d'erreur, revient au passage suivant, et
+la commande rend le code 1.
+
+Ouvrir, puis refermer :
+
+1. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous. Toutes les ventes à venir sont relues, rien n'est
+   écrit, et seuls des comptes par motif s'affichent.
+2. Après accord du propriétaire, remplir la table une fois à la main (`DOCUMENT_PARCELS_ENABLED=true` devant la même
+   commande, sans `--dry-run`), puis comparer 50 références à leur pièce et à leur page, ou toutes s'il y en a moins. Une
+   seule parcelle fausse : ne pas ouvrir, corriger la règle et changer sa version.
+3. Ouvrir : variable de dépôt GitHub `DOCUMENT_PARCELS_ENABLED=true`. Le lanceur planifié exécute le passage après la file
+   d'enrichissement (`docs/operations/planification.md`).
+4. Refermer : remettre la variable à `false`. Les références déjà retenues restent servies par la vue. Pour les masquer
+   aussi, l'interrupteur étant éteint, le propriétaire fait exécuter
+   `update public.auction_sale_document_parcels set rule_version = 'masque';`. À la réouverture, chaque vente est relue.
+
+```bash
+python -m src.document_parcels_pass --dry-run --max-sales 5000 --budget-seconds 600
+```
+
 ## Enrichissement DPE ADEME
 
 `python -m src.dpe` cherche le diagnostic d'une vente dans la base publique « DPE Logements existants (depuis juillet 2021) » de l'ADEME, à part de la collecte. Il est éteint par défaut en local et **allumé** dans la collecte planifiée (`DPE_ENRICH_ENABLED`). Le lanceur planifié

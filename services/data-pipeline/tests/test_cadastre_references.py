@@ -63,6 +63,25 @@ def test_parse_cadastral_references(raw: str, expected: list[str]) -> None:
     assert _labels(raw) == expected
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("123 AB 45 et 123 AC 12", ["123 AB 45", "123 AC 12"]),
+        ("123 AB 45 et 124 AC 12", ["123 AB 45", "124 AC 12"]),
+        ("123 AB 45 et 124 AB 46", ["123 AB 45", "124 AB 46"]),
+        ("123 AB n° 45, 46 et 124 AC n° 12", ["123 AB 45", "123 AB 46", "124 AC 12"]),
+        ("123 AB45 et 124 AC12", ["123 AB 45", "124 AC 12"]),
+        ("123AB45 et 124AC12", ["123 AB 45", "124 AC 12"]),
+        ("000 AB 45 et 123 AC 12", ["000 AB 45", "123 AC 12"]),
+        # Séparé de la section suivante, ou sans préfixe écrit avant : un numéro de la section en cours.
+        ("123 AB 45, 124, AC 12", ["123 AB 45", "123 AB 124", "000 AC 12"]),
+        ("AB 45 et 124 AC 12", ["000 AB 45", "000 AB 124", "000 AC 12"]),
+    ],
+)
+def test_the_prefix_of_each_section_is_read(raw: str, expected: list[str]) -> None:
+    assert [f"{ref.prefix} {ref.label()}" for ref in parse_cadastral_references(raw)] == expected
+
+
 def test_designation_and_api_format() -> None:
     parsed = parse_cadastral_references("AM 346 349 352 359 361")
     assert designation(parsed, "Pessines") == "Parcelles AM 346, 349, 352, 359… à Pessines"

@@ -2661,6 +2661,47 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
+// Référence cadastrale lue dans les pièces (20270106000100) : la table et sa vue sont réservées au rôle de service. Dans
+// l'application, seuls les types générés les nomment (le futur module serveur de lecture s'ajoute ici, après relecture, et
+// ne lit que la vue) ; dans le pipeline, seul le passage qui écrit la table la nomme.
+{
+  const names = /\bauction_sale_document_parcel(?:s|_refs)\b/;
+  const allowed = new Set([
+    "src/integrations/supabase/types.ts",
+    "services/data-pipeline/src/document_parcels_pass.py",
+  ]);
+  const pipelineRoot = "services/data-pipeline/src/";
+  const pipelineFiles = (await readSourceTree(new URL(`../${pipelineRoot}`, import.meta.url)))
+    .map((entry) => `${pipelineRoot}${entry}`)
+    .filter((path) => path.endsWith(".py"));
+  const files = [
+    ...(await srcCodeFiles()),
+    ...(await Promise.all(
+      pipelineFiles.map(async (path) => ({
+        path,
+        code: await readSourceText(new URL(`../${path}`, import.meta.url)),
+      })),
+    )),
+  ];
+  for (const { path: relativePath, code } of files) {
+    if (allowed.has(relativePath) || !names.test(code)) continue;
+    failures.push(
+      `${relativePath} names the private document parcels table or view: only document_parcels_pass.py and the generated types may`,
+    );
+  }
+  for (const [name, source] of migrationSources) {
+    for (const statement of stripSqlComments(source).split(";")) {
+      const grant = /^\s*grant\s[\s\S]*?\son\s([\s\S]*)\sto\s([\s\S]*)$/.exec(statement);
+      if (!grant || !names.test(grant[1])) continue;
+      if (/\b(?:anon|authenticated|public)\b/.test(grant[2])) {
+        failures.push(
+          `${name} grants a right on the document parcels to anon, authenticated or public`,
+        );
+      }
+    }
+  }
+}
+
 // Pas de changement de données dans une migration (règle 2 de `supabase/README.md`, audit du 07/12/2026,
 // T-D20) : une réparation s'écrit dans `supabase/repairs/`. Une migration ne fait donc, à son premier
 // niveau, ni `insert`, ni `update`, ni `delete`, ni `merge`, ni `truncate`, ni `copy … from`, ni `call`, y
@@ -5043,6 +5084,7 @@ console.log(
       "launch-offer-switch-and-access-functions",
       "invoker-functions-callees-granted-to-service-role",
       "private-reference-tables-only-in-server-module",
+      "document-parcels-service-role-only",
       "new-public-tables-rls-and-no-client-grants",
       "new-public-views-security-options-and-browser-grants",
       "migrations-no-top-level-data-changes",

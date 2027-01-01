@@ -170,6 +170,10 @@ jobs:
       # Recherche du DPE dans la base publique de l'ADEME (src/dpe.py, étape bornée du lanceur automatique). Allumée
       # par défaut ; la variable de dépôt DPE_ENRICH_ENABLED=false l'arrête sans commit.
       DPE_ENRICH_ENABLED: ${{ vars.DPE_ENRICH_ENABLED || 'true' }}
+      # Référence cadastrale lue dans le texte enregistré des pièces (src/document_parcels_pass.py, étape bornée du
+      # lanceur automatique, sans IA ni réseau). Éteinte par défaut ; la variable de dépôt
+      # DOCUMENT_PARCELS_ENABLED=true l'allume sans commit.
+      DOCUMENT_PARCELS_ENABLED: ${{ vars.DOCUMENT_PARCELS_ENABLED || 'false' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

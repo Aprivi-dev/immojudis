@@ -34,7 +34,7 @@ _TOTAL_BEFORE_RE = re.compile(
     re.I,
 )
 _PARCEL_REF_RE = re.compile(r"(?<!lot\s)(?<!lots\s)\b(?:n\s*[°ºo]|num[ée]ro)\s*\d+", re.I)
-_COPROPERTY_RE = re.compile(
+COPROPERTY_RE = re.compile(
     r"parties\s+communes|tanti[èe]mes|milli[èe]mes|\b\d+\s*/\s*1[ .]?000(?:[ .]?000)?\s*(?:[èe]mes)?\b"
     r"|en\s+copropri[ée]t[ée]",
     re.I,
@@ -74,7 +74,7 @@ def read_parcel_land_surface(text: str | None) -> ParcelReading | None:
     if not amounts:
         return None
     evidence = _evidence(text, amounts[0].start, amounts[-1].end)
-    if _COPROPERTY_RE.search(text[max(0, amounts[0].start - 600) : amounts[-1].end + 600]):
+    if COPROPERTY_RE.search(text[max(0, amounts[0].start - 600) : amounts[-1].end + 600]):
         return ParcelReading(None, evidence, "coproperty_lot_land_is_the_building_plot")
     if _ESTATE_RE.search(text[max(0, amounts[0].start - 600) : amounts[-1].end + 600]):
         return ParcelReading(None, evidence, EXCLUSIVE_USE_BASIS)
@@ -161,7 +161,7 @@ _SEVERAL_PLOTS_RE = re.compile(
 _DESIGNATION_WINDOW = 400
 _DESIGNATION_RE = re.compile(r"(?i:cadastr|\bsections?\b|\bn\s*[°ºo]\s*\d|\bnum[ée]ros?\s*\d)|\b[A-Z]{1,2}\s*[-.]?\s*\d|\d\s*[A-Z]{1,2}\b")
 # « 727 p », « 13-A », « 727 pour partie » : une partie de la parcelle, pas la parcelle « 727 » ou « 13 ».
-_PARTIAL_REFERENCE_RE = re.compile(r"^\s*(?:[-./(]\s*)?(?:[a-z]\b(?!\s*['’])|(?:pour\s+|en\s+)?partie\b)", re.I)
+PARTIAL_REFERENCE_RE = re.compile(r"^\s*(?:[-./(]\s*)?(?:[a-z]\b(?!\s*['’])|(?:pour\s+|en\s+)?partie\b)", re.I)
 
 
 def _same_parcel_repeated(text: str, run: list[CadastralAmount], tail: str) -> bool:
@@ -179,7 +179,7 @@ def _same_parcel_repeated(text: str, run: list[CadastralAmount], tail: str) -> b
             if match is not None
         }
         rests = [match["rest"] for match in references if match is not None]
-        if any(_PARTIAL_REFERENCE_RE.match(rest) for rest in rests):
+        if any(PARTIAL_REFERENCE_RE.match(rest) for rest in rests):
             return False
         return len(keys) == 1 and not _SEVERAL_PLOTS_RE.search(" ".join([*rests, *leads[1:]]))
     recap = _CADASTRAL_RECAP_RE.match(leads[-1])
@@ -188,7 +188,7 @@ def _same_parcel_repeated(text: str, run: list[CadastralAmount], tail: str) -> b
         and recap
         and not _DESIGNATION_RE.search(text[max(0, run[0].start - _DESIGNATION_WINDOW) : run[0].start])
         and references[1] is not None
-        and not _PARTIAL_REFERENCE_RE.match(references[1]["rest"])
+        and not PARTIAL_REFERENCE_RE.match(references[1]["rest"])
         and len(re.findall(r"\d+", recap["rest"])) == 1
         and not re.search(r"\d", tail)
         and not _SEVERAL_PLOTS_RE.search(recap["rest"])
