@@ -31,8 +31,9 @@ const defaultDependencies: LandReportDependencies = {
 export async function buildLandReport(
   input: LandLocationInput,
   options: LandProviderOptions = {},
-  dependencies: LandReportDependencies = defaultDependencies,
+  replaced: Partial<LandReportDependencies> = {},
 ): Promise<LandReport> {
+  const dependencies = { ...defaultDependencies, ...replaced };
   const generatedAt = (options.now?.() ?? new Date()).toISOString();
   let planning: LandPlanningResult;
   try {

@@ -60,6 +60,7 @@ docs/design/annonce-detail/rendered-*.png
 !.claude/hooks/
 .env*.local
 .flood-risk-runner
+.land-report-runner
 .dossier-ai-evaluation-runner
 
 # Public repository: team reports (pricing, competition, roadmap) live in the private repository

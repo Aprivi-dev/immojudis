@@ -135,6 +135,7 @@ const SERVER_KEYS = [
   "PEPITE_RULE_V2_ENABLED",
   "SALE_FLOOD_RISK_BATCH_LIMIT",
   "SALE_FLOOD_RISK_RUNNER",
+  "SALE_LAND_REPORTS_ENABLED",
   "SALE_PEPITES_BATCH_LIMIT",
   "LISTING_COMPLETENESS_BATCH_LIMIT",
   "VALUATION_PRECOMPUTE_BATCH_LIMIT",
@@ -408,6 +409,10 @@ export function serverEnv(source?: EnvSource) {
        * (défaut) déclenche le workflow GitHub `sale-flood-risk.yml`, Géorisques refusant les appels de Vercel.
        */
       runner: env.SALE_FLOOD_RISK_RUNNER,
+    },
+    saleLandReports: {
+      /** `SALE_LAND_REPORTS_ENABLED` : `false`, `0` ou `off` coupe la préparation des dossiers du terrain. */
+      enabled: !/^(?:false|0|off)$/i.test(env.SALE_LAND_REPORTS_ENABLED ?? ""),
     },
     ceilingFeeRegimes: {
       /**

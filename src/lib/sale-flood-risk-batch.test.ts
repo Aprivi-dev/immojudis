@@ -189,9 +189,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
 
 import { FLOOD_DERIVE_VERSION } from "./flood-risk";
 import { floodPositionKey } from "./flood-risk-position.server";
+import { FLOOD_CONTROL_POINT } from "./flood-control-point";
 import {
   FLOOD_CALL_TIMEOUT_MS,
-  FLOOD_CONTROL_POINT,
   FLOOD_DEFAULT_TIME_BUDGET_MS,
   FLOOD_MAX_DURATION_MS,
   FLOOD_MIN_INTERVAL_MS,
