@@ -12,8 +12,11 @@ name: Run a data repair
 #   * 20270105100000_approve_account_erasure: marks the only account erasure request that is ready as approved by the
 #     owner. Refused when several are ready. Deletes nothing itself: the operational-health job then runs the erasure,
 #     which is final. Prints only "none", "one" or "several", and whether the request was approved.
+#   * 20270105100100_open_next_information_agent_step: opens the next setting of the information agent autopilot, one per run, in a
+#     fixed order. Refused when the autopilot is not live, is stopped or paused, or has closed a setting itself. Prints only
+#     the state of each step, the autopilot mode, why it refuses and the date of the last opening.
 #
-# To add a file: check first that it prints only counts, then add its name to the options of `repair` and to the
+# To add a file: check first what it prints (the log is public), then add its name to the options of `repair` and to the
 # `case` of the last step (tests/test_workflow_security.py compares the two lists).
 #
 # Guards:
@@ -23,7 +26,7 @@ name: Run a data repair
 #   * no catalogue writer lock (src/catalogue_lock.py): each file writes in one transaction, under a table
 #     lock that it waits for at most 5 s. If a collection holds the table, the run fails without any
 #     effect and can be started again;
-#   * this repository and its logs are public. The files print only counts. psql errors may quote a row,
+#   * this repository and its logs are public. The files print only counts and states. psql errors may quote a row,
 #     or the user and the host of the database: only their line number and SQLSTATE are printed.
 on:
   workflow_dispatch:
@@ -39,6 +42,7 @@ on:
           - 20270104160100_count_undated_sales_no_longer_shown
           - 20270104235500_reread_city_alerts
           - 20270105100000_approve_account_erasure
+          - 20270105100100_open_next_information_agent_step
       apply:
         description: "Write (default: count only, nothing is written)"
         type: boolean
@@ -98,6 +102,7 @@ jobs:
             20270104160100_count_undated_sales_no_longer_shown) ;;
             20270104235500_reread_city_alerts) ;;
             20270105100000_approve_account_erasure) ;;
+            20270105100100_open_next_information_agent_step) ;;
             *) echo "::error title=Data repair::unknown repair; nothing was run."; exit 1 ;;
           esac
           psql --version

@@ -217,6 +217,41 @@ Le bouton « Arrêt d’urgence » passe par l’application : si le site ne ré
    Vérifier qu’il n’y a qu’une ligne : `select jobid, schedule, active from cron.job where jobname = 'immojudis-information-agent-autopilot';`
 2. Réactiver **depuis l’écran** (onglet Pilote), jamais par SQL : motif saisi, puis « Simulation », comme dans « Réarmer après un arrêt automatique ». L’horloge des 7 jours de simulation repart de cet instant ; le passage en mode réel (« Passer le pilote en mode réel ») repasse par la porte SQL et le contrôle de préparation.
 
+### Ouvrir les destinataires l’un après l’autre
+
+Le workflow « Run a data repair » ouvre un réglage du pilote par lancement, dans cet ordre (fichier
+`supabase/repairs/20270105100100_open_next_information_agent_step.sql`) :
+
+1. ventes débloquées ou suivies d’abord (`prioritise_buyer_sales`) ;
+2. services de l’État ;
+3. organisateurs de vente ;
+4. notaires ;
+5. commissaires de justice ;
+6. adresses retrouvées par recherche (`allow_searched_addresses` ; étape passée tant que la colonne n’existe pas) ;
+7. greffes des tribunaux.
+
+```bash
+# Contrôle : état des étapes, prochaine étape, refus éventuel. Rien n’est écrit.
+gh api -X POST repos/{owner}/{repo}/actions/workflows/run-data-repair.yml/dispatches \
+  -f ref=main -f 'inputs[repair]=20270105100100_open_next_information_agent_step'
+
+# Ouverture de la prochaine étape, et d’elle seule.
+gh api -X POST repos/{owner}/{repo}/actions/workflows/run-data-repair.yml/dispatches \
+  -f ref=main -f 'inputs[repair]=20270105100100_open_next_information_agent_step' \
+  -f 'inputs[apply]=true' -f 'inputs[confirm_target]=production'
+```
+
+**Avant l’étape suivante**, dans l’onglet Pilote : le pilote est en mode réel, sans arrêt ni pause ; aucune alerte du pilote
+n’est ouverte ; un passage a eu lieu depuis l’ouverture, et ses motifs d’écart ne montrent pas le type ouvert comme bloqué par
+une condition manquante. Plusieurs étapes peuvent s’ouvrir le même jour : aucun délai n’est imposé.
+
+Ouvrir un type ne suffit pas à envoyer : ses conditions (« Types de destinataires ») sont recontrôlées à chaque passage. Le
+fichier refuse (P0001) si le pilote n’est pas en mode réel, est arrêté ou en pause, ou s’il a fermé lui-même un réglage : un
+administrateur le rouvre alors à l’écran, motif à l’appui. Tant qu’il reste fermé, les étapes suivantes s’ouvrent à l’écran.
+
+**Retour arrière** : décocher le réglage dans « Réglages du pilote », motif à l’appui. L’étape 1 n’a pas de case : la requête
+est à la fin du fichier. Une étape refermée redevient la prochaine : ne pas relancer l’ouverture si elle doit rester fermée.
+
 ### Pause technique
 
 Une cause technique met le pilote en pause sans changer son mode ni l’horloge de simulation (migration `20270105003000`, **à appliquer avant le code**). La liste fermée des causes est dans `halt_information_agent_autopilot` : `api_errors`, `email_failed`, `unverified_send`. Toute autre cause est un arrêt complet.
@@ -481,9 +516,9 @@ le résolveur TypeScript garde le dernier mot.
 aucune pièce, puis l’audience la plus proche (celles à moins de dix jours, ou sans date, en dernier : le pilote ne leur écrit pas).
 Une fiche déjà complète par ailleurs reste dans la file tant que la surface ou l’occupation manque. Le réglage
 `information_agent_autopilot_settings.prioritise_buyer_sales`, éteint, fait passer d’abord les ventes débloquées puis
-suivies : ne l’allumer qu’une fois cet usage annoncé par la politique de confidentialité publiée. Éteint, aucune donnée
-de compte n’est lue. Allumé, seul un rang sert au tri, et seulement pour le pilote : l’écran d’administration garde
-l’ordre habituel, car une vente placée hors ordre laisserait deviner qu’elle est débloquée ou suivie. L’ordre des envois
+suivies : ne l’allumer qu’une fois cet usage annoncé par la politique de confidentialité publiée ; c’est la première étape
+de « Ouvrir les destinataires l’un après l’autre ». Éteint, aucune donnée de compte n’est lue.
+Allumé, seul un rang sert au tri, et seulement pour le pilote : l’écran d’administration garde l’ordre habituel, car une vente placée hors ordre laisserait deviner qu’elle est débloquée ou suivie. L’ordre des envois
 du pilote peut encore le laisser deviner. Les administrateurs, les comptes internes et ceux qui ont demandé une
 opposition, une limitation ou un retrait de consentement (« Mes droits ») ne comptent pas.
 
