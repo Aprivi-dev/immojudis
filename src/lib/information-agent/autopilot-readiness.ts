@@ -32,10 +32,9 @@ export const AUTOPILOT_LEGAL_MIN_PRIVACY_VERSION = "2026-11-23.2";
 
 /**
  * Version minimale de la politique de confidentialité pour écrire automatiquement à un autre destinataire qu'un
- * avocat : la première qui décrit ces envois et l'exclusion d'une adresse de service. Nulle tant qu'aucune version
- * publiée ne les décrit : aucun de ces types ne peut alors être ouvert.
+ * avocat : la première qui décrit ces envois.
  */
-const AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION: string | null = null;
+const AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION = "2027-01-02.1";
 
 /**
  * Décision du propriétaire du 23/11/2026 : 15 envois manuels, compensés par le plafond de 5 envois par jour en
@@ -128,7 +127,7 @@ export function autopilotRecipientTypeGaps(
   {
     privacyVersion = currentPrivacyVersion(),
     minPrivacyVersion = AUTOPILOT_RECIPIENT_TYPES_MIN_PRIVACY_VERSION,
-  }: { privacyVersion?: string; minPrivacyVersion?: string | null } = {},
+  }: { privacyVersion?: string; minPrivacyVersion?: string } = {},
 ): AutopilotRecipientTypeGap[] {
   if (type === "lawyer") return [];
   const gaps: AutopilotRecipientTypeGap[] = [];
@@ -137,7 +136,7 @@ export function autopilotRecipientTypeGaps(
   else if (!autopilotTemplateApproved(fingerprint, env)) {
     gaps.push("recipient_template_not_approved");
   }
-  if (!minPrivacyVersion || !privacyVersionAtLeast(privacyVersion, minPrivacyVersion)) {
+  if (!privacyVersionAtLeast(privacyVersion, minPrivacyVersion)) {
     gaps.push("recipient_privacy_version");
   }
   if (type === "notary" && env.INFORMATION_AGENT_NOTARY_SEND_ENABLED !== "true") {

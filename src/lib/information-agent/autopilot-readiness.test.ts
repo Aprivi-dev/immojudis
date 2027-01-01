@@ -36,13 +36,16 @@ describe("conditions d'ouverture d'un type", () => {
     expect(autopilotRecipientTypeGaps("lawyer", {})).toEqual([]);
   });
 
-  it("aucun autre type ne peut s'ouvrir avec la politique de confidentialité en vigueur", () => {
+  it("les autres types attendent la première politique de confidentialité qui les décrit", () => {
     const env = {
       ...approving(`${STATE},${NOTARY}`),
       INFORMATION_AGENT_NOTARY_SEND_ENABLED: "true",
     };
-    for (const type of INFORMATION_AGENT_QUESTION_AUDIENCES.filter((item) => item !== "lawyer")) {
-      expect(autopilotRecipientTypeGaps(type, env), type).toContain("recipient_privacy_version");
+    for (const type of ["state_service", "notary"] as const) {
+      expect(autopilotRecipientTypeGaps(type, env), type).toEqual([]);
+      expect(autopilotRecipientTypeGaps(type, env, { privacyVersion: "2027-01-01.1" })).toEqual([
+        "recipient_privacy_version",
+      ]);
     }
   });
 
