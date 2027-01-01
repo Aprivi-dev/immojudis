@@ -153,6 +153,27 @@ describe("contenu", () => {
     expect(container.textContent).not.toContain("Rien de particulier dans les cartes lues");
   });
 
+  it.each([
+    ["over_limit", "Nous ne cherchons que les quatre premières références : AB 16 non lue."],
+    ["several", "AB 16 désigne plusieurs parcelles de la commune : préfixe à vérifier auprès de"],
+    [
+      "address_unavailable",
+      "Non vérifié : commune de la parcelle (recherche d’adresse indisponible)",
+    ],
+  ] as const)(
+    "référence sans parcelle (%s) : la raison est affichée",
+    async (outcome, sentence) => {
+      const notFound = [{ section: "AB", number: "0016", source: "listing" as const, outcome }];
+      for (const parcels of [[], [parcel()]]) {
+        const { container, unmount } = await renderReady(
+          built({ parcels, cited: parcels.length + 1, notFound }),
+        );
+        expect(container.textContent).toContain(sentence);
+        unmount();
+      }
+    },
+  );
+
   it("parcelle probable : dite en mots, contour pointillé", async () => {
     const { container } = await renderReady(
       built({ parcels: [parcel(0, { match: "address_point" })] }),

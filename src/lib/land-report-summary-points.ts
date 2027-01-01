@@ -9,7 +9,7 @@ import {
 } from "@/lib/land-report-coherence";
 import {
   isBuildable,
-  coversAllGround,
+  groundExtent,
   isLaterZone,
   isRestrictedZone,
   listed,
@@ -96,19 +96,21 @@ function zonePoint({ ground, zoning, context }: PointInput): LandSummaryPoint | 
     title:
       partial === null
         ? `Classée en ${names} : construire y est en principe très limité${placeSuffix(ground, touched)}`
-        : `En partie en ${names}, environ ${formatNumber(partial * 100)} % du terrain : construire y est en principe très limité`,
+        : `En partie en ${names}, environ ${formatNumber(Math.min(99, Math.max(1, partial * 100)))} % du terrain : construire y est en principe très limité`,
     check,
   };
 }
 
-/** Le premier des constats de ce genre qui couvre vraiment une parcelle retenue. */
+/** Les constats de ce genre qui couvrent vraiment une parcelle retenue, ceux d'un même code réunis ; le premier code. */
 function constraintOn(
   ground: LandGround,
   matches: (constraint: LandConstraint) => boolean,
-): { suffix: string; constraint: LandConstraint } | null {
-  for (const constraint of ground.report.planning.constraints.filter(matches)) {
-    const touched = parcelsUnder(ground, constraint);
-    if (touched.length) return { suffix: placeSuffix(ground, touched), constraint };
+): { suffix: string; constraints: LandConstraint[] } | null {
+  const found = ground.report.planning.constraints.filter(matches);
+  for (const code of new Set(found.map(({ typeCode }) => typeCode))) {
+    const constraints = found.filter(({ typeCode }) => typeCode === code);
+    const touched = parcelsUnder(ground, constraints);
+    if (touched.length) return { suffix: placeSuffix(ground, touched), constraints };
   }
   return null;
 }
@@ -128,11 +130,18 @@ function reservedPoint({ ground, context }: PointInput): LandSummaryPoint | null
       (constraint.kind === "prescription" && /emplacements? réservés?/i.test(constraint.label)),
   );
   if (!found) return null;
-  const all = coversAllGround(ground, found.constraint);
+  const extent = groundExtent(ground, found.constraints);
   // « 05-07 » : secteur où l'on ne construit pas avant un projet d'aménagement d'ensemble.
-  const title = /^05-07/.test(found.constraint.typeCode ?? "")
-    ? `Le plan d’urbanisme gèle les constructions sur ${all ? "le terrain" : "au moins une partie du terrain"}, en attendant un projet`
-    : `Le plan d’urbanisme réserve ${all ? "le terrain" : "au moins une partie du terrain"} à un projet public, ou y gèle les constructions`;
+  const frozen = /^05-07/.test(found.constraints[0]!.typeCode ?? "");
+  const where = extent === "all" ? "le terrain" : "au moins une partie du terrain";
+  const title =
+    extent === "sliver"
+      ? frozen
+        ? "Un secteur où le plan d’urbanisme gèle les constructions, en attendant un projet, touche la limite ou une partie du terrain"
+        : "Un secteur que le plan d’urbanisme réserve à un projet public, ou gèle, touche la limite ou une partie du terrain"
+      : frozen
+        ? `Le plan d’urbanisme gèle les constructions sur ${where}, en attendant un projet`
+        : `Le plan d’urbanisme réserve ${where} à un projet public, ou y gèle les constructions`;
   return {
     key: "reserved",
     title: `${title}${found.suffix}`,
@@ -190,7 +199,7 @@ function waterPoint(input: PointInput): LandSummaryPoint | null {
   const opening = inBuilding ? "L’immeuble est dans" : "Dans";
   const plan = constraintOn(ground, isNaturalRiskPlan);
   const planCheck =
-    "Cherchez l’état des risques dans les pièces de la vente ; s’il manque, demandez-le. Le règlement du plan, en mairie, précise les interdictions et les travaux imposés.";
+    "Lisez l’état des risques, à demander s’il manque, et le règlement du plan en mairie : interdictions et travaux imposés.";
   const [flood] = isFloodAlreadyRaised(input) ? [] : floodFindings(ground);
   if (flood) {
     return {

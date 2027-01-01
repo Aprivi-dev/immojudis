@@ -1,6 +1,5 @@
 import {
   communalRisksText,
-  compareListingZone,
   isLotOnly,
   landConstraintsOverview,
   landZoneVerdict,
@@ -9,8 +8,19 @@ import {
   parcelSurfaceGap,
   rulesUnavailableReason,
 } from "./land-report-coherence";
+import {
+  ambiguousSentences,
+  missingReferences,
+  missingSentences,
+  unreadReferences,
+} from "./land-report-missing-references";
 import type { LandSummaryContext } from "./land-report-summary";
-import { landGround, landZoning, zonesToList } from "./land-report-summary-ground";
+import {
+  checkListingZone,
+  landGround,
+  landZoning,
+  zonesOnGround,
+} from "./land-report-summary-ground";
 import type { LandReport, LandScope, LandSourceStatus } from "./land-report-types";
 import { formatNumericDateTime } from "@/lib/format/dates";
 
@@ -64,12 +74,14 @@ export function landReportToLines(
 ): string[] {
   const ground = landGround(report, listing);
   const zoning = landZoning(ground);
-  const zones = zonesToList(ground);
+  const zones = zonesOnGround(ground);
   const surfaceGap =
     ground.level === "unknown" || isLotOnly(listing.propertyFamily)
       ? null
       : parcelSurfaceGap(report.planning.parcels, listing.landSurfaceM2);
-  const zoneCheck = compareListingZone(listing.listingZone, zones);
+  const zoneCheck = checkListingZone(ground, listing.listingZone);
+  const unknown = ground.level === "unknown";
+  const missing = missingReferences(report.planning);
   const constraints = landConstraintsOverview(report.planning);
   const lines = [
     address,
@@ -78,12 +90,16 @@ export function landReportToLines(
     (ground.level !== "unknown" && landZoneVerdict(zoning.zones)) || "",
     LAND_REPORT_HEADINGS[0],
     parcelCertaintyText(ground.level, report.planning.parcels),
+    ...missingSentences(missing),
+    ...ambiguousSentences(missing, "dans le cahier des conditions de vente"),
+    ...unreadReferences(missing).map((unread) => `Non vérifié : ${unread}.`),
     surfaceGap ?? "",
     ...report.planning.parcels.map(
       (parcel) =>
-        `${parcel.id} - ${parcel.city ?? parcel.codeInsee} - ${parcel.surfaceM2 != null ? `${parcel.surfaceM2} m²` : "surface non fournie"} - ${parcel.match === "address_point" ? "candidat issu du point" : "référence à recouper avec le CCV"}`,
+        `${parcel.id} - ${parcel.city ?? parcel.codeInsee} - ${parcel.surfaceM2 != null ? `${parcel.surfaceM2} m²` : "surface non fournie"} - ${parcel.match === "address_point" ? (unknown ? "parcelle sous l’adresse, sans lien établi avec le bien" : "candidat issu du point") : "référence à recouper avec le CCV"}`,
     ),
     LAND_REPORT_HEADINGS[1],
+    unknown && zones.length ? "Zonage relevé à cet endroit, sans lien établi avec le bien :" : "",
     ...(zones.length
       ? zones.map((zone) => `${zone.label} - ${zone.description} - ${zone.documentName}`)
       : [noZoneText(report.planning)]),
