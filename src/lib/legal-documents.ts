@@ -781,6 +781,16 @@ export const TERMS_PRICES_EFFECTIVE_DATE = "30 décembre 2026";
 export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
 
 /**
+ * Politique de confidentialité 2027-01-01.1 : les réponses à nos premiers messages qui nommaient un autre prestataire
+ * d'IA peuvent aussi être lues par le modèle d'Anthropic. Aucun autre mot ne change.
+ *
+ * La version 2026-12-31.1 est archivée. Aucun consentement n'est redemandé. En vigueur à la mise en ligne, sans
+ * préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans
+ * l'empreinte du texte).
+ */
+export const PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE = "1er janvier 2027";
+
+/**
  * CGV 2026-12-31.1 : une vente annulée est traitée comme une vente retirée. À publier avec le code de cette règle.
  *
  * - Articles 2 et 2 bis : déblocage rendu, ou achat devenu crédit, si la vente est retirée ou annulée avant d'avoir lieu.
@@ -820,9 +830,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-31.1",
-    sha256: "12ac9c39523e7b64c115c3c36048b3127f538966c18585947ae8acdc2ef51864",
-    effectiveDate: PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
+    version: "2027-01-01.1",
+    sha256: "b23b20912b4adf6ae3bdbf00ccda673ca47c32e18f8400c1ea52c7fd2cfef5d6",
+    effectiveDate: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

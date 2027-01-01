@@ -394,11 +394,11 @@ export function PrivacyPage({
               les noms, les signatures, les numéros de téléphone et les adresses e-mail sont retirés
               automatiquement des textes ; ce filtre peut laisser passer un nom. Les photos jointes
               sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs
-              métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré. Les réponses
-              aux messages qui nommaient un autre prestataire d’IA sont lues par une personne, sans
-              IA. Le lieu de stockage des données, les conditions dans lesquelles Anthropic fait
-              appel à des sous-traitants et la durée de conservation sont indiqués dans «
-              Destinataires et sous-traitants ».
+              métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré. Certains de
+              nos premiers messages nommaient un autre prestataire d’IA : les réponses à ces
+              messages peuvent aussi être lues par ce modèle d’Anthropic. Le lieu de stockage des
+              données, les conditions dans lesquelles Anthropic fait appel à des sous-traitants et
+              la durée de conservation sont indiqués dans « Destinataires et sous-traitants ».
             </p>
             <p className="mt-3">
               Les informations qu’un professionnel nous transmet (par exemple la surface, le nombre
