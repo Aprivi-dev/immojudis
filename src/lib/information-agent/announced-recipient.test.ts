@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { announcedRecipientType } from "@/lib/information-agent/announced-recipient";
-import { AUTOPILOT_RECIPIENT_TYPES } from "@/lib/information-agent/autopilot-rules";
 import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
+import { REPLY_SENDERS } from "@/lib/lawyer-fact-sources";
 
 const revision = (type: "notary" | "other") => ({
   recipient_template_revision: informationAgentAudienceTemplateFingerprint(type),
@@ -67,6 +67,6 @@ describe("type établi annoncé à l'envoi", () => {
     expect(body).toMatch(/recipient_kind = 'source_lawyer'[\s\S]*?then 'lawyer'/);
     const list = /established_type in \(([^)]*)\)/.exec(body!)?.[1];
     const types = [...list!.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-    expect(["lawyer", ...types]).toEqual([...AUTOPILOT_RECIPIENT_TYPES]);
+    expect(["lawyer", ...types]).toEqual(Object.keys(REPLY_SENDERS));
   });
 });

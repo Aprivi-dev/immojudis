@@ -20,7 +20,7 @@ set local statement_timeout = '60s';
 -- Type établi du destinataire, ou nul : adresse saisie par l'équipe ou retrouvée par recherche, greffe, rôle non établi.
 -- Un autre professionnel que l'avocat n'a de type que si son message portait established_recipient_type, écrit par l'envoi
 -- avec le texte qui annonce la publication sans relecture (announced) : un message plus ancien promettait une relecture.
--- RÈGLE LIÉE : types de AUTOPILOT_RECIPIENT_TYPES (src/lib/information-agent/autopilot-rules.ts), test de concordance.
+-- RÈGLE LIÉE : types de REPLY_SENDERS (src/lib/lawyer-fact-sources.ts), test de concordance.
 create function public.information_agent_case_recipients(p_case_ids uuid[])
 returns table (case_id uuid, recipient_type text, announced boolean)
 language sql

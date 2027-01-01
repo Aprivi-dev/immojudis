@@ -598,17 +598,16 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
   });
 
   it("la personne qui suit la vente n'est pas une adresse Licitor décodée", async () => {
-    const named = licitorOnly(1);
-    queue([
-      {
-        ...named,
-        registry_contacts: (named.registry_contacts ?? []).map((contact) => ({
-          ...contact,
-          email: "jeanne.exemple@cabinet-exemple.example.test",
-          namedPerson: true,
-        })),
-      },
-    ]);
+    const named = {
+      email: "jeanne.exemple@cabinet-exemple.example.test",
+      displayName: "Maître Jeanne Exemple",
+      role: "lawyer",
+      sourceName: "licitor",
+      sourceUrl: "https://annonces.example.test/licitor/1",
+      observedAt: "2026-11-01T10:00:00Z",
+      namedPerson: true,
+    };
+    queue([licitorOnly(1, undefined, { registry_contacts: [named] })]);
     const result = await search();
     expect(result.skipped).toEqual({});
     expect(result.candidates.map((candidate) => candidate.saleId)).toEqual([id(1)]);

@@ -17,7 +17,9 @@ export function courtRegistryListingRefusal(sale: CourtRegistrySale): string | n
   if (!isCourtRegistryFallbackSale(sale)) return "court_registry_sale";
   const named =
     Boolean(sale.lawyer_name?.trim()) ||
-    (sale.listing_contact_blocks ?? []).some(({ lawyer, notary }) => lawyer.length + notary.length);
+    (sale.listing_contact_blocks ?? []).some(
+      ({ lawyer, notary }) => lawyer.length || notary?.length,
+    );
   return named || discoverInformationAgentContacts(sale).length
     ? "court_registry_professional_known"
     : null;

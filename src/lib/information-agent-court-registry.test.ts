@@ -374,7 +374,12 @@ describe("brouillon pour une vente au tribunal sans aucun avocat : le greffe de 
   it("n'écrit pas au greffe d'un tribunal absent du référentiel ou sans adresse", async () => {
     db.court = null;
     await expect(draft()).rejects.toThrow("Aucune adresse email de contact");
-    db.court = { court_code: "agen", name: "Tribunal judiciaire d'Agen", emails: [] };
+    db.court = {
+      court_code: "agen",
+      name: "Tribunal judiciaire d'Agen",
+      emails: [],
+      imported_at: "2026-10-01T08:00:00Z",
+    };
     await expect(draft()).rejects.toThrow("Aucune adresse email de contact");
     expect(db.inserted).toBeNull();
   });
@@ -737,6 +742,7 @@ describe("aperçu et envoi d'une demande au greffe", () => {
       court_code: "agen",
       name: "Tribunal judiciaire d'Agen",
       emails: ["autre@justice.fr"],
+      imported_at: "2026-10-01T08:00:00Z",
     };
     const { blockers } = await previewAdminInformationAgentMission({ auth: admin, input: content });
     expect(blockers).toEqual(

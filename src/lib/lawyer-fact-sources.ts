@@ -26,8 +26,8 @@ export const LAWYER_FACT_KEYS = [
 ] as const satisfies readonly LawyerFactKey[];
 
 /**
- * Qualité du professionnel : seule dans une mention, et après « transmis ». RÈGLE LIÉE : les types de
- * `AUTOPILOT_RECIPIENT_TYPES` (test de concordance).
+ * Qualité du professionnel : seule dans une mention, et après « transmis ». RÈGLE LIÉE : les types que publie
+ * `information_agent_case_recipients` en base (test de concordance).
  */
 export const REPLY_SENDERS: Readonly<Record<ReplySenderType, { label: string; by: string }>> = {
   lawyer: { label: "avocat poursuivant", by: "par l’avocat poursuivant" },

@@ -2,7 +2,7 @@
 -- lit le résolveur : blocs structurés de l'annonce, annonces d'autres sources, blocs de visite, de vendeur ou de notaire.
 begin;
 
-select plan(15);
+select plan(17);
 
 create function pg_temp.sale(p_mark text, p_raw jsonb, p_observations jsonb default '[]', p_contact text default null)
 returns void language sql as $$
@@ -50,6 +50,16 @@ select is(pg_temp.class_of('caracteristique'), 'D', 'an address outside the cont
 select isnt(pg_temp.class_of('juridiction'), 'A', 'a court address is never a contact');
 select is(pg_temp.class_of('forme-inattendue'), 'D', 'an unexpected shape is read without error');
 
+-- Registre interne : chaque canal de collecte que lit le résolveur fait entrer la vente dans la file, aucun autre.
+select pg_temp.sale('personne-nommee', '{}');
+select pg_temp.sale('autre-canal', '{}');
+insert into public.information_agent_contacts (email, observed_at, observed_by, scope_sale_id, sale_id, source_kind, metadata)
+select mark || '@etude.example', now(), 'agent', sale.id, sale.id, 'sale_listing', jsonb_build_object('observation_channel', channel)
+  from (values ('personne-nommee', 'listing_named_person'), ('autre-canal', 'inconnu')) as contact(mark, channel)
+  join public.auction_sales sale on sale.source_url = 'https://example.test/pgtap-9998/' || mark;
+select is(pg_temp.class_of('personne-nommee'), 'A', 'the person named for the sale, kept in the internal register');
+select is(pg_temp.class_of('autre-canal'), 'D', 'another collection channel is ignored');
+
 select ok(
   has_function_privilege('service_role', 'public.admin_information_agent_queue(integer,integer,text)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.admin_information_agent_queue(integer,integer,text)', 'EXECUTE')
@@ -57,7 +67,7 @@ select ok(
   'only service_role reads the queue'
 );
 select is(
-  (select count(*)::integer from public.auction_sales where source_url like 'https://example.test/pgtap-9998/%'), 13,
+  (select count(*)::integer from public.auction_sales where source_url like 'https://example.test/pgtap-9998/%'), 15,
   'every sale of the test is stored'
 );
 

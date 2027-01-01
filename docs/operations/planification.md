@@ -645,8 +645,8 @@ de sortie est noté dans `auction_runs.summary` (`address_positions_exit_code`) 
 le suspend.
 
 La recherche du DPE des ventes à venir dans la base publique de l'ADEME (`src.dpe`) suit le même chemin, sans
-planification nouvelle. Elle est **éteinte par défaut** : la variable de dépôt `DPE_ENRICH_ENABLED=true` l'allume, toute
-autre valeur l'arrête sans commit. Un passage lit au plus 10 ventes à l'adresse précise (l'audience la plus proche
+planification nouvelle. Elle est **allumée par défaut** sur GitHub : la variable de dépôt `DPE_ENRICH_ENABLED=false` l'arrête
+sans commit. Un passage lit au plus 10 ventes à l'adresse précise (l'audience la plus proche
 d'abord), avec 2 secondes entre deux appels, en une minute environ ; au plus 17 passages par jour, donc 187 appels au plus (170 ventes, et
 un contrôle du jeu de données par passage). Une vente est relue quand son adresse, sa surface ou son type change, sinon après 90 jours (diagnostic retenu) ou 14 jours (rien de sûr). Une panne est retentée
 après 6 heures ; un 429 suspend tous les appels pendant le délai demandé (entre une heure et un jour, dans

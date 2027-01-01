@@ -1024,7 +1024,7 @@ CADASTRE_TIMEOUT_SECONDS=10
 
 ## Enrichissement DPE ADEME
 
-`python -m src.dpe` cherche le diagnostic d'une vente dans la base publique « DPE Logements existants (depuis juillet 2021) » de l'ADEME, à part de la collecte. Il est **éteint par défaut** (`DPE_ENRICH_ENABLED`). Le lanceur planifié
+`python -m src.dpe` cherche le diagnostic d'une vente dans la base publique « DPE Logements existants (depuis juillet 2021) » de l'ADEME, à part de la collecte. Il est éteint par défaut en local et **allumé** dans la collecte planifiée (`DPE_ENRICH_ENABLED`). Le lanceur planifié
 l'exécute après la file d'enrichissement (`docs/operations/planification.md`).
 
 La règle de correspondance est dans `src/dpe_match.py`. Elle retient un diagnostic, ou rien :

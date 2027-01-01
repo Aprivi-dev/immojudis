@@ -1929,6 +1929,7 @@ const okFacts: AutopilotCandidateFacts = {
   identityComplete: true,
   addressHygieneIssue: null,
   consumerDomain: false,
+  namedProfessional: false,
   licitorDecoded: false,
   addressObservedAt: "2026-10-20T10:00:00Z",
   mailDomain: "ok",

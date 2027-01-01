@@ -159,10 +159,12 @@ describe("aucune mention commerciale dans le message de l'agent (cadrage juridiq
       ).toEqual([]);
     }
     for (const audience of INFORMATION_AGENT_QUESTION_AUDIENCES) {
-      const template = informationAgentAudienceTemplate(audience);
-      if (!template) continue;
-      const rendered = renderInformationAgentEmailContent({ template, values });
-      expect(findInformationAgentCommercialMentions(rendered.bodyText), template.name).toEqual([]);
+      for (const established of [false, true]) {
+        const template = informationAgentAudienceTemplate(audience, established);
+        if (!template) continue;
+        const { bodyText } = renderInformationAgentEmailContent({ template, values });
+        expect(findInformationAgentCommercialMentions(bodyText), template.name).toEqual([]);
+      }
     }
   });
 
