@@ -78,13 +78,15 @@ describe("landReportToLines", () => {
   const text = lines.join("\n");
 
   it("carries the reservations the screen shows", () => {
-    // 1. zone listed but not stated as the land's, 2. parcel to confirm, 3. surface gap, 4. listing zone differs,
+    // 1. zone listed but not stated as the land's, 2. parcel to confirm, 3. surface gap, 4. listing zone not compared (doubtful parcel),
     // 5. rules not read and partial, 6. risks empty and sources down.
     expect(text).toContain("AU - Zone à urbaniser");
     expect(text).not.toContain("Terrain en zone");
     expect(text).toContain("Parcelle trouvée d’après l’adresse, mais sa surface ne correspond pas");
     expect(text).toMatch(/alors que l’annonce indique 4\s000 m²/);
-    expect(text).toContain("Zone citée dans l’annonce : A - diffère du zonage officiel");
+    expect(text).toContain(
+      "Zone citée dans l’annonce : A - non comparée, faute de zonage officiel établi pour le bien.",
+    );
     expect(text).toContain("Aucun article de la zone n’a pu être extrait");
     expect(text).toContain("Lecture partielle du règlement");
     expect(text).toContain("ne permet pas de conclure à l’absence de risque");
@@ -180,7 +182,9 @@ describe("landReportToLines", () => {
       { ...NO_CONTEXT, listingZone: "N" },
     ).join("\n");
     expect(pdf).toContain("N - Bois");
-    expect(pdf).toContain("Zone citée dans l’annonce : N - concorde avec le zonage officiel");
+    expect(pdf).toContain(
+      "Zone citée dans l’annonce : N - repérée, mais sur une petite partie du terrain ou sans contour connu : à vérifier en mairie.",
+    );
   });
 
   const missing = (outcome: LandReferenceNotFound["outcome"]) => ({
@@ -199,7 +203,9 @@ describe("landReportToLines", () => {
     expect(pdf).toContain(
       "Zonage relevé à cet endroit, sans lien établi avec le bien :\nAU - Zone à urbaniser",
     );
-    expect(pdf).toContain("Zone citée dans l’annonce : N - aucun zonage officiel à comparer.");
+    expect(pdf).toContain(
+      "Zone citée dans l’annonce : N - non comparée, faute de zonage officiel établi pour le bien.",
+    );
   });
 
   it.each([

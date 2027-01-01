@@ -508,6 +508,22 @@ describe("à regarder de près", () => {
     ]);
   });
 
+  it("deux codes réservés : le plus étendu, puis le gel, quel que soit l'ordre de la source", () => {
+    const reserved = (typeCode: string, share: number) =>
+      constraint("prescription", typeCode, {
+        geometry: rectangle(2, 48, 2 + 0.001 * share, 48.001),
+      });
+    const bothOrders = (...constraints: ReturnType<typeof reserved>[]) =>
+      [constraints, [...constraints].reverse()].map((list) => titles({ constraints: list })[0]);
+    const frozen = "Le plan d’urbanisme gèle les constructions sur";
+    const whole = `${frozen} le terrain, en attendant un projet`;
+    expect(bothOrders(reserved("05-01", 0.02), reserved("05-07", 1))).toEqual([whole, whole]);
+    expect(bothOrders(reserved("05-01", 1), reserved("05-07", 1))).toEqual([whole, whole]);
+    for (const title of bothOrders(reserved("05-07", 0.02), reserved("05-02", 0.6))) {
+      expect(title).toContain("réserve au moins une partie du terrain");
+    }
+  });
+
   it("petite part d'un grand terrain : compte dès 100 m², pas en dessous", () => {
     const large = [parcel(0, { surfaceM2: 50_000 })];
     const strip = (share: number) =>
@@ -654,10 +670,27 @@ describe("terrain à cheval sur une zone agricole ou naturelle", () => {
     );
   });
 
-  it("9 % en zone naturelle, citée par l'annonce : pas d'écart avec le zonage officiel", () => {
+  it("9 % en zone naturelle, citée par l'annonce : tue dans le résumé, donc à vérifier", () => {
     const zones = straddling(2.00009);
-    expect(summary({ zones }, { listingZone: "N" }).planning).not.toContain("L’annonce cite");
+    expect(summary({ zones }, { listingZone: "N" }).planning).toContain(
+      "L’annonce cite la zone N : à vérifier en mairie.",
+    );
+    expect(summary({ zones }, { listingZone: "UB" }).planning).not.toContain("L’annonce cite");
     expect(summary({ zones }, { listingZone: "UC" }).planning).toContain("L’annonce cite");
+  });
+
+  it("une seconde zone agricole ou naturelle de 3 % : pas ajoutée au titre", () => {
+    const split = (share: number) => {
+      const edge = 2.001 - 0.001 * share;
+      return titles({
+        zones: [
+          zone("A", "A", { geometry: rectangle(2, 48, edge, 48.001) }),
+          zone("N", "N", { geometry: rectangle(edge, 48, 2.001, 48.001) }),
+        ],
+      })[0];
+    };
+    expect(split(0.03)).toMatch(/^Classée en zone agricole \(A\) :/);
+    expect(split(0.06)).toMatch(/^Classée en zone agricole \(A\) et zone naturelle \(N\) :/);
   });
 
   const WHOLE = rectangle(1.999, 47.999, 2.002, 48.002);

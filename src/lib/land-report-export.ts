@@ -19,6 +19,7 @@ import {
   checkListingZone,
   landGround,
   landZoning,
+  LISTING_ZONE_TEXT,
   zonesOnGround,
 } from "./land-report-summary-ground";
 import type { LandReport, LandScope, LandSourceStatus } from "./land-report-types";
@@ -107,13 +108,7 @@ export function landReportToLines(
       ? "Une zone agricole ou naturelle est aussi repérée : sa part du terrain n’a pas pu être calculée."
       : "",
     zoneCheck
-      ? `Zone citée dans l’annonce : ${zoneCheck.zone}${
-          zoneCheck.matches === true
-            ? " - concorde avec le zonage officiel."
-            : zoneCheck.matches === false
-              ? " - diffère du zonage officiel : à vérifier auprès de la mairie (certificat d’urbanisme)."
-              : " - aucun zonage officiel à comparer."
-        }`
+      ? `Zone citée dans l’annonce : ${zoneCheck.zone} - ${LISTING_ZONE_TEXT[zoneCheck.outcome]}`
       : "",
     ...report.planning.documents.flatMap((doc) => [
       `${doc.title} (${doc.name}) - statut au Géoportail de l’urbanisme (GPU) ${doc.legalStatus ?? "non renseigné"} / ${doc.effectiveStatus ?? "non renseigné"}`,

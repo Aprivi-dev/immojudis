@@ -5,6 +5,7 @@
  */
 import { formatSurface } from "@/lib/format/numbers";
 import {
+  compareListingZone,
   LAND_ZONE_FAMILY_TEXT,
   landZoneFamily,
   totalSurface,
@@ -18,7 +19,6 @@ import {
   unreadReferences,
 } from "@/lib/land-report-missing-references";
 import {
-  checkListingZone,
   landGround,
   landSourceGaps,
   landZoning,
@@ -40,7 +40,7 @@ import type {
 import type { PropertyFamily } from "@/lib/property-type-family";
 
 /** À augmenter quand une règle ou une phrase change : les résumés gardés sont alors refaits, sans appel extérieur. */
-export const LAND_SUMMARY_VERSION = "land-summary-3";
+export const LAND_SUMMARY_VERSION = "land-summary-4";
 
 /** Ce que l'annonce apporte au résumé, en plus du dossier du terrain. */
 export type LandSummaryContext = {
@@ -456,7 +456,8 @@ function planningLine(
   } else {
     parts.push(text ? `Zone ${label}, ${text.adjective} : ${text.hint}.` : `Zone ${label}.`);
   }
-  if (checkListingZone(ground, listingZone)?.matches === false) {
+  // Seules les zones affichées comptent : une zone à peine présente, et tue ici, reste à vérifier.
+  if (compareListingZone(listingZone, zones)?.matches === false) {
     parts.push(`L’annonce cite la zone ${listingZone} : à vérifier en mairie.`);
   }
   // « 04 » : droit de préemption urbain dans la couche d'information (le stationnement, dans les prescriptions).

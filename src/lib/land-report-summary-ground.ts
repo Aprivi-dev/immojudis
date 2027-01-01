@@ -10,7 +10,6 @@ import {
   landParcelCertainty,
   landZoneFamily,
   type LandParcelCertainty,
-  type ListingZoneCheck,
 } from "@/lib/land-report-coherence";
 import type {
   LandConstraint,
@@ -170,7 +169,7 @@ function byLabel(zones: LandZone[]): LandZone[][] {
 
 /**
  * Toutes les zones trouvées, sauf celles qui touchent seulement la limite : ce que le dossier complet et le PDF
- * énumèrent, et ce à quoi se compare la zone de l'annonce.
+ * énumèrent.
  */
 export function zonesOnGround({ report, parcels }: LandGround): LandZone[] {
   return byLabel(report.planning.zones)
@@ -178,18 +177,34 @@ export function zonesOnGround({ report, parcels }: LandGround): LandZone[] {
     .flat();
 }
 
-/** La zone citée par l'annonce ; une parcelle qui n'est pas celle du bien ne la confirme ni ne la contredit. */
+/** La zone citée par l'annonce, face au zonage officiel : les mêmes mots dans le dossier complet et le PDF. */
+export const LISTING_ZONE_TEXT = {
+  same: "concorde avec le zonage officiel.",
+  minor:
+    "repérée, mais sur une petite partie du terrain ou sans contour connu : à vérifier en mairie.",
+  different:
+    "diffère du zonage officiel : à vérifier auprès de la mairie (certificat d’urbanisme).",
+  unverified: "non comparée, faute de zonage officiel établi pour le bien.",
+} as const;
+
+/** Une parcelle qui n'est peut-être pas celle du bien ne confirme ni ne contredit la zone de l'annonce. */
 export function checkListingZone(
   ground: LandGround,
   listingZone: string | null,
-): ListingZoneCheck | null {
-  return compareListingZone(listingZone, ground.level === "unknown" ? [] : zonesOnGround(ground));
+): { zone: string; outcome: keyof typeof LISTING_ZONE_TEXT } | null {
+  if (!listingZone) return null;
+  const isIn = (zones: LandZone[]) => compareListingZone(listingZone, zones)?.matches ?? null;
+  const found = ground.identified ? isIn(zonesOnGround(ground)) : null;
+  if (found === null) return { zone: listingZone, outcome: "unverified" };
+  if (!found) return { zone: listingZone, outcome: "different" };
+  return { zone: listingZone, outcome: isIn(landZoning(ground).zones) ? "same" : "minor" };
 }
 
 /**
  * Les zones que le résumé rattache au terrain : celles qui prennent plus de 10 % d'une parcelle vendue, les zones
  * agricoles et naturelles étant jugées ensemble. Sans contour, une zone n'est gardée que si les autres laissent autant
- * de place ; agricole ou naturelle, à côté d'une zone constructible, elle n'est pas affichée.
+ * de place ; agricole ou naturelle, à côté d'une zone constructible, elle n'est pas affichée. Sur un terrain tout en
+ * zone agricole ou naturelle, une seconde zone de 3 % ou moins n'est pas retenue : un tracé décalé suffit.
  */
 export function landZoning(ground: LandGround): LandZoning {
   const { zones } = ground.report.planning;
@@ -220,7 +235,13 @@ export function landZoning(ground: LandGround): LandZoning {
     ...(hasRoomLeft ? present.filter((zone) => !isDrawn(zone)) : []),
   ];
   const mixed = kept.some((zone) => !isRestrictedZone(zone));
-  const shown = kept.filter((zone) => !mixed || isDrawn(zone) || !isRestrictedZone(zone));
+  const isSlight = (part: LandZone[]) =>
+    ground.parcels.every((parcel) => Math.round((shareUnder(parcel, part) ?? 1) * 100) <= 3);
+  const shown = mixed
+    ? kept.filter((zone) => isDrawn(zone) || !isRestrictedZone(zone))
+    : byLabel(kept)
+        .filter((part) => !isSlight(part))
+        .flat();
   const shownRestricted = shown.filter(isRestrictedZone);
   return {
     zones: shown,
@@ -231,7 +252,7 @@ export function landZoning(ground: LandGround): LandZoning {
             shownRestricted.flatMap(({ geometry }) => geometry ?? []),
           )
         : null,
-    undetermined: shown.length < kept.length,
+    undetermined: mixed && shown.length < kept.length,
   };
 }
 

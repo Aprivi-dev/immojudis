@@ -75,7 +75,7 @@ export function ParcelSummary({
         <p>La parcelle n’est pas affichée pour cette vente.</p>
       ) : data ? (
         <>
-          <p>Vente passée ou annulée : la parcelle n’a pas été recherchée.</p>
+          <p>Vente passée ou annulée&nbsp;: la parcelle n’a pas été recherchée.</p>
           <DossierLink />
         </>
       ) : waiting ? (
@@ -122,6 +122,11 @@ function useLongWait(waiting: boolean): boolean {
   return late;
 }
 
+/** Une ligne ne commence ni par « : » ni par « % » : les phrases du résumé arrivent avec des espaces ordinaires. */
+function unbroken(text: string | null): string | null {
+  return text && text.replace(/ (?=[:;?!%€»]|m²)/g, "\u00a0").replaceAll("« ", "«\u00a0");
+}
+
 function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
   const documentUrl = safeExternalHttpUrl(summary.proof.documentUrl);
   const diagram = summary.parcels.length ? (
@@ -138,8 +143,8 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
     >
       <div className="grid min-w-0 content-start gap-5">
         <div className="grid max-w-[78ch] gap-1.5">
-          <p className="text-lg font-semibold">{summary.identity}</p>
-          <p className="text-ink-soft">{summary.proof.text}</p>
+          <p className="text-lg font-semibold">{unbroken(summary.identity)}</p>
+          <p className="text-ink-soft">{unbroken(summary.proof.text)}</p>
           {documentUrl ? (
             <a
               href={documentUrl}
@@ -151,7 +156,7 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
             </a>
           ) : null}
           {summary.notes.map((note) => (
-            <p key={note}>{note}</p>
+            <p key={note}>{unbroken(note)}</p>
           ))}
           {summary.level === "unknown" ? (
             <a href={SALE_DETAIL_COMMUNE_RISKS_HREF} className="text-action justify-self-start">
@@ -164,22 +169,22 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
           <dl className={landStyles.summaryList}>
             <div className={landStyles.summaryRow}>
               <dt>Urbanisme</dt>
-              <dd>{summary.planning}</dd>
+              <dd>{unbroken(summary.planning)}</dd>
             </div>
           </dl>
         ) : null}
 
         {summary.points.length ? (
           <div>
-            <h3 className="title-row mb-3">{summary.pointsHeading}</h3>
+            <h3 className="title-row mb-3">{unbroken(summary.pointsHeading)}</h3>
             <ul className={checkStyles.checkList}>
               {summary.points.map((point) => (
                 <li key={point.key}>
                   <div>
-                    <strong>{point.title}</strong>
+                    <strong>{unbroken(point.title)}</strong>
                     <span className={checkStyles.todo}>
-                      <span>À vérifier : </span>
-                      {point.check.charAt(0).toLowerCase() + point.check.slice(1)}
+                      <span>À vérifier&nbsp;: </span>
+                      {unbroken(point.check.charAt(0).toLowerCase() + point.check.slice(1))}
                     </span>
                   </div>
                 </li>
@@ -194,14 +199,14 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
             ) : null}
           </div>
         ) : null}
-        {summary.alreadyRaised ? <p>{summary.alreadyRaised}</p> : null}
+        {summary.alreadyRaised ? <p>{unbroken(summary.alreadyRaised)}</p> : null}
         {summary.nothingFound ? (
           <div>
-            <p className="font-semibold">{summary.nothingFound.title}</p>
-            <p className={checkStyles.checksEmpty}>{summary.nothingFound.text}</p>
+            <p className="font-semibold">{unbroken(summary.nothingFound.title)}</p>
+            <p className={checkStyles.checksEmpty}>{unbroken(summary.nothingFound.text)}</p>
           </div>
         ) : null}
-        {summary.unverified ? <p>{summary.unverified}</p> : null}
+        {summary.unverified ? <p>{unbroken(summary.unverified)}</p> : null}
       </div>
 
       {diagram ? (
@@ -218,7 +223,7 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
         <p className={layoutStyles.fineprint}>
           {summary.sources.length ? (
             <>
-              Sources lues le {formatNumericDate(summary.readAt)} :{" "}
+              Sources lues le {formatNumericDate(summary.readAt)}&nbsp;:{" "}
               {summary.sources.map(({ label, url }, index) => (
                 <Fragment key={url}>
                   {index ? ", " : null}
