@@ -73,6 +73,11 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
     "Pilote de l’Agent IA arrêté automatiquement",
     "agentPilot",
   ],
+  // Procédure : `docs/runbooks/information-agent.md`, « Pause technique ».
+  "information_agent.autopilot.warning.technical_pause": [
+    "Pilote de l’Agent IA en pause après une panne technique, reprise automatique prévue",
+    "agentPilot",
+  ],
   // Procédure : `docs/runbooks/information-agent.md`, section « Si aucun passage n’a lieu » (rappelée dans le
   // détail de l'alerte, donc dans son e-mail).
   "information_agent.autopilot.silent": [

@@ -87,6 +87,7 @@ const settings = {
   aipdVersion: null,
   simulationStartedAt: null,
   pausedUntil: null,
+  technicalPauseReason: null,
   autoStoppedAt: null,
   autoStopReason: null,
 };
@@ -654,6 +655,7 @@ describe("passage de simulation lancé à la main", () => {
         state.journal.push({ at: state.now, kind, details });
       },
       autoStop: async () => undefined,
+      reviewTechnicalPause: async () => "none",
       warning: async () => undefined,
     });
     return state;

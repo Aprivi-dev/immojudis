@@ -141,6 +141,8 @@ const EVENT_LABELS: Record<string, string> = {
   settings_changed: "Réglages modifiés",
   emergency_stop: "Arrêt d’urgence",
   auto_stop: "Arrêt automatique",
+  auto_pause: "Pause technique",
+  auto_resume: "Reprise automatique",
   aipd_attested: "AIPD attestée",
   run: "Passage",
   skip: "Candidat écarté",
@@ -161,6 +163,7 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   disabled: "pilote éteint",
   auto_stopped: "arrêt automatique, réactivation manuelle",
   paused: "pilote en pause",
+  technical_resumed: "reprise automatique après une pause technique",
   outside_window: "hors de la plage d’envoi",
   not_production: "hors de la production",
   busy: "un autre passage est en cours",
@@ -339,7 +342,7 @@ function eventDetail(kind: string, reason: string | null, details: unknown): str
     details && typeof details === "object" && !Array.isArray(details)
       ? (details as Record<string, unknown>)
       : {};
-  if (kind === "auto_stop" && reason) return codeText(reason);
+  if (["auto_stop", "auto_pause", "auto_resume"].includes(kind) && reason) return codeText(reason);
   // Type retiré par le pilote lui-même : le motif est un code, pas une phrase d'administrateur.
   if (kind === "settings_changed" && typeof record.recipient_type === "string") {
     const label = own(AUTOPILOT_RECIPIENT_TYPE_LABELS, record.recipient_type);
@@ -459,6 +462,11 @@ export function buildAutopilotView({
     notice = {
       tone: "alert",
       text: `Arrêt automatique le ${formatNumericDateTime(settings.autoStoppedAt)} : ${codeText(settings.autoStopReason)}. La réactivation est manuelle et journalisée.`,
+    };
+  } else if (settings.technicalPauseReason && settings.pausedUntil) {
+    notice = {
+      tone: "warn",
+      text: `En pause jusqu’au ${formatNumericDateTime(settings.pausedUntil)}, reprise automatique si la panne est résolue. Cause : ${codeText(settings.technicalPauseReason)}.`,
     };
   } else if (settings.pausedUntil && Date.parse(settings.pausedUntil) > now.getTime()) {
     notice = {

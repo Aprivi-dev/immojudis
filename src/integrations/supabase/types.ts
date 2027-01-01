@@ -7200,6 +7200,8 @@ export type Database = {
           prioritise_buyer_sales: boolean;
           simulation_started_at: string | null;
           singleton: boolean;
+          technical_pause_at: string | null;
+          technical_pause_reason: string | null;
           updated_at: string;
           updated_by: string | null;
         };
@@ -7220,6 +7222,8 @@ export type Database = {
           prioritise_buyer_sales?: boolean;
           simulation_started_at?: string | null;
           singleton?: boolean;
+          technical_pause_at?: string | null;
+          technical_pause_reason?: string | null;
           updated_at?: string;
           updated_by?: string | null;
         };
@@ -7240,6 +7244,8 @@ export type Database = {
           prioritise_buyer_sales?: boolean;
           simulation_started_at?: string | null;
           singleton?: boolean;
+          technical_pause_at?: string | null;
+          technical_pause_reason?: string | null;
           updated_at?: string;
           updated_by?: string | null;
         };
@@ -16139,6 +16145,8 @@ export type Database = {
           paused_until: string | null;
           simulation_started_at: string | null;
           singleton: boolean;
+          technical_pause_at: string | null;
+          technical_pause_reason: string | null;
           updated_at: string;
           updated_by: string | null;
         };
@@ -17182,6 +17190,10 @@ export type Database = {
           outcome: string;
         }[];
       };
+      halt_information_agent_autopilot: {
+        Args: { p_details: Json; p_reason: string; p_resume_at: string };
+        Returns: undefined;
+      };
       has_analysis_access: { Args: never; Returns: boolean };
       increment_property_report_share_view: {
         Args: { p_report_id: string };
@@ -17802,6 +17814,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      review_information_agent_autopilot_technical_pause: {
+        Args: never;
+        Returns: string;
+      };
       review_information_agent_fact_candidate: {
         Args: {
           p_decision: string;
@@ -18168,6 +18184,8 @@ export type Database = {
           paused_until: string | null;
           simulation_started_at: string | null;
           singleton: boolean;
+          technical_pause_at: string | null;
+          technical_pause_reason: string | null;
           updated_at: string;
           updated_by: string | null;
         };
@@ -18809,6 +18827,8 @@ export type Database = {
           paused_until: string | null;
           simulation_started_at: string | null;
           singleton: boolean;
+          technical_pause_at: string | null;
+          technical_pause_reason: string | null;
           updated_at: string;
           updated_by: string | null;
         };
@@ -18905,6 +18925,8 @@ export type Database = {
           paused_until: string | null;
           simulation_started_at: string | null;
           singleton: boolean;
+          technical_pause_at: string | null;
+          technical_pause_reason: string | null;
           updated_at: string;
           updated_by: string | null;
         };

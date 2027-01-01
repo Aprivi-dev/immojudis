@@ -76,6 +76,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   aipdVersion: null,
   simulationStartedAt: null,
   pausedUntil: null,
+  technicalPauseReason: null,
   autoStoppedAt: null,
   autoStopReason: null,
   ...overrides,

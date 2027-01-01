@@ -58,6 +58,7 @@ import {
   recordAutopilotEvent,
   syncAutopilotWarning,
 } from "@/lib/information-agent/autopilot-settings";
+import { reviewAutopilotTechnicalPause } from "@/lib/information-agent/autopilot-technical-pause";
 import {
   assertInformationAgentSaleCurrent,
   hasOutdatedQuestions,
@@ -209,6 +210,7 @@ export type AutopilotDeps = {
   ) => Promise<void>;
   record: typeof recordAutopilotEvent;
   autoStop: typeof recordAutopilotAutoStop;
+  reviewTechnicalPause: typeof reviewAutopilotTechnicalPause;
   warning: typeof syncAutopilotWarning;
 };
 
@@ -428,6 +430,7 @@ export function defaultAutopilotDeps(
     },
     record: recordAutopilotEvent,
     autoStop: recordAutopilotAutoStop,
+    reviewTechnicalPause: reviewAutopilotTechnicalPause,
     warning: syncAutopilotWarning,
     ...overrides,
   };
@@ -703,6 +706,34 @@ async function cancelSimulatedDrafts(
   }
 }
 
+/** Sonde d'aller-retour. Son échec n'arrête pas le passage : la base en garde la raison. */
+async function sendProbe(deps: AutopilotDeps, runId: string, now: Date): Promise<void> {
+  try {
+    const outcome = await deps.sendRoundtripProbe(now);
+    // Une seule sonde par 24 heures : « déjà partie » est l'état ordinaire de chaque passage, sans trace.
+    if (outcome !== "already_claimed") {
+      console.info(
+        JSON.stringify({
+          scope: "information_agent.autopilot",
+          level: "info",
+          runId,
+          code: `roundtrip_probe_${outcome}`,
+        }),
+      );
+    }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: "information_agent.autopilot",
+        level: "error",
+        runId,
+        code: "roundtrip_probe_error",
+        error: errorKind(error),
+      }),
+    );
+  }
+}
+
 /** Passage de la tâche planifiée (`pg_cron`), dans la plage horaire seulement. */
 export async function runInformationAgentAutopilot(
   overrides: Partial<AutopilotDeps> = {},
@@ -740,8 +771,10 @@ export async function runAutopilotPass(
   };
 
   // 1. Mode, arrêt, pause, plage horaire : aucune lecture de candidat tant qu'une de ces portes est fermée.
+  //    Une pause technique se vérifie à toute heure : le passage ne fait alors rien d'autre.
+  const technicalPause = onDemand ? null : settings.technicalPauseReason;
   const gate = autopilotRunGate(settings, now, { onDemand: onDemand !== null });
-  if (!gate.ok) return finish("skipped", gate.code);
+  if (!gate.ok && !technicalPause) return finish("skipped", gate.code);
   // Production seulement : un environnement de prévisualisation ne travaille jamais sur les vraies fiches.
   if (deps.env.VERCEL_ENV !== "production") return finish("skipped", "not_production");
 
@@ -773,6 +806,18 @@ export async function runAutopilotPass(
       });
     }
     let stats = await deps.loadStats(now);
+
+    if (technicalPause) {
+      // Une cause qui demande un humain arrête le pilote ; la base ignore ici une cause technique, déjà en pause.
+      const { stop } = evaluateAutopilotSafety(stats);
+      if (stop) await deps.autoStop(stop.code, {});
+      const outcome = await deps.reviewTechnicalPause();
+      if (outcome === "resumed") return finish("ran", "technical_resumed");
+      if (outcome !== "paused") return finish("stopped", stop?.code ?? technicalPause);
+      // Sa réception prouvera que l'envoi marche de nouveau : condition de la reprise en mode réel.
+      if (settings.mode === "live") await sendProbe(deps, runId, now);
+      return finish("skipped", "paused");
+    }
 
     // 2. Arrêts automatiques et alertes à la moitié des seuils.
     const safety = evaluateAutopilotSafety(stats);
@@ -837,34 +882,10 @@ export async function runAutopilotPass(
     }
 
     // Sonde d'aller-retour, avant le contrôle de préparation : elle repart même quand son absence bloque le mode
-    // réel. Elle n'est une preuve qu'une fois reçue par le webhook, donc au plus tôt pour le passage suivant. Son
-    // échec n'arrête pas le passage : la base en garde la raison, et l'alerte `information_agent.roundtrip.missing`
-    // s'ouvre à l'échéance.
+    // réel. Elle n'est une preuve qu'une fois reçue par le webhook, donc au plus tôt pour le passage suivant. Non
+    // reçue, l'alerte `information_agent.roundtrip.missing` s'ouvre à l'échéance.
     if (!onDemand && proofRead.ok && autopilotRoundtripProbeDue(proofRead.proof, now)) {
-      try {
-        const outcome = await deps.sendRoundtripProbe(now);
-        // Une seule sonde par 24 heures : « déjà partie » est l'état ordinaire de chaque passage, sans trace.
-        if (outcome !== "already_claimed") {
-          console.info(
-            JSON.stringify({
-              scope: "information_agent.autopilot",
-              level: "info",
-              runId,
-              code: `roundtrip_probe_${outcome}`,
-            }),
-          );
-        }
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            scope: "information_agent.autopilot",
-            level: "error",
-            runId,
-            code: "roundtrip_probe_error",
-            error: errorKind(error),
-          }),
-        );
-      }
+      await sendProbe(deps, runId, now);
     }
 
     // 4. Mode réel : contrôle de préparation à CHAQUE passage. La simulation s'en passe.

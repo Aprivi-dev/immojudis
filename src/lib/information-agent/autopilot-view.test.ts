@@ -82,6 +82,7 @@ const settings = (overrides: Partial<AutopilotSettings> = {}): AutopilotSettings
   aipdVersion: null,
   simulationStartedAt: "2026-11-14T10:47:00Z",
   pausedUntil: null,
+  technicalPauseReason: null,
   autoStoppedAt: null,
   autoStopReason: null,
   ...overrides,
@@ -248,6 +249,32 @@ describe("derniers événements : des libellés, jamais un code brut", () => {
     expect(result.runs).toBe(
       "Dernier passage planifié : aucun · prochain passage : aucun (arrêt automatique, réactivation manuelle)",
     );
+  });
+});
+
+describe("pause technique", () => {
+  const paused = {
+    technicalPauseReason: "unverified_send",
+    pausedUntil: "2026-11-17T08:30:00Z",
+  };
+
+  it("dit la date, la reprise automatique et la cause en clair", () => {
+    const result = view([{ kind: "auto_pause", reason: "unverified_send" }], paused);
+    expect(result.notice).toEqual({
+      tone: "warn",
+      text: expect.stringMatching(
+        /^En pause jusqu’au 17\/11\/2026.*, reprise automatique si la panne est résolue\. Cause : un envoi dont le résultat est inconnu\.$/,
+      ),
+    });
+    expect(result.events[0]).toMatchObject({
+      label: "Pause technique",
+      detail: "un envoi dont le résultat est inconnu",
+    });
+  });
+
+  it("une pause simple garde son texte", () => {
+    const result = view([], { pausedUntil: paused.pausedUntil });
+    expect(result.notice?.text).toMatch(/^En pause jusqu’au [^,]*\.$/);
   });
 });
 

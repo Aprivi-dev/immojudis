@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { nextWorkingDayOpening } from "@/lib/information-agent/paris-time";
 import { startOfParisDay } from "@/lib/paris-time";
 
 describe("startOfParisDay", () => {
@@ -17,5 +18,22 @@ describe("startOfParisDay", () => {
     ["2026-10-25T23:00:00Z", "2026-10-25T23:00:00.000Z"],
   ])("%s → %s", (now, start) => {
     expect(startOfParisDay(new Date(now)).toISOString()).toBe(start);
+  });
+});
+
+describe("nextWorkingDayOpening", () => {
+  it.each([
+    ["un mardi", "2026-11-03T10:00:00Z", "2026-11-04T08:30:00.000Z"],
+    ["un vendredi", "2026-11-06T15:00:00Z", "2026-11-09T08:30:00.000Z"],
+    [
+      "le 31 décembre, veille d'un vendredi férié",
+      "2026-12-31T10:00:00Z",
+      "2027-01-04T08:30:00.000Z",
+    ],
+    ["avant le passage à l'heure d'hiver", "2026-10-23T10:00:00Z", "2026-10-26T08:30:00.000Z"],
+    ["avant le passage à l'heure d'été", "2027-03-26T10:00:00Z", "2027-03-30T07:30:00.000Z"],
+    ["juste après minuit à Paris", "2026-11-03T23:30:00Z", "2026-11-05T08:30:00.000Z"],
+  ])("%s : ouverture du prochain jour ouvré", (_name, now, opening) => {
+    expect(nextWorkingDayOpening(new Date(now)).toISOString()).toBe(opening);
   });
 });
