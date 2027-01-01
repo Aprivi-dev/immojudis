@@ -197,7 +197,7 @@ describe("recherche autonome de l'adresse (niveau 1)", () => {
     expect(firm.search.mock.calls[0]![0]).toMatchObject({
       startUrl: "https://www.cabinet-dupont.test/",
       lawyerName: "Maître Jean Dupont",
-      userAgent: "ImmojudisAdresses/1.0 (+https://immojudis.com/contact)",
+      userAgent: "ImmojudisAdresses/1.0 (+https://immojudis.com/privacy)",
     });
     expect(outcome.status).toBe("found");
     if (outcome.status !== "found") return;

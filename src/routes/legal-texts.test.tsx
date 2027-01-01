@@ -1467,7 +1467,7 @@ describe("politique de confidentialité", () => {
     // Article 22 : une analyse, comme pour la publication automatique (correction du 29/11/2026).
     expect(text).not.toContain("importante : il ne s’agit pas d’une décision automatisée");
     expect(text).toContain(
-      "Si vous répondez « mauvais destinataire », l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique, au moins pour votre type de contact, est suspendu jusqu’à vérification par l’équipe.",
+      "Si vous répondez « mauvais destinataire », l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique, au moins pour votre type de contact ou, si votre adresse a été retrouvée par notre recherche, pour les adresses trouvées ainsi, est suspendu jusqu’à vérification par l’équipe.",
     );
     expect(text).toContain(
       "pour un envoi automatique, trace de l’envoi (date, contrôles passés, empreinte du texte), sans adresse",

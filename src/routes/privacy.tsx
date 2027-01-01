@@ -521,9 +521,10 @@ export function PrivacyPage({
               votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne
               s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste
               facultatif. Si vous répondez « mauvais destinataire », l’outil ne vous écrit plus
-              pendant 24 mois et l’envoi automatique, au moins pour votre type de contact, est
-              suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs pièces jointes sont
-              lues avec l’aide d’un outil d’IA ; certaines informations transmises par le
+              pendant 24 mois et l’envoi automatique, au moins pour votre type de contact ou, si
+              votre adresse a été retrouvée par notre recherche, pour les adresses trouvées ainsi,
+              est suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs pièces jointes
+              sont lues avec l’aide d’un outil d’IA ; certaines informations transmises par le
               professionnel qui suit la vente, y compris dans une pièce jointe, peuvent être
               publiées sans vérification préalable par un membre de l’équipe (voir ci-dessous).
               L’opposition, les durées de conservation et les droits décrits ci-dessus s’appliquent

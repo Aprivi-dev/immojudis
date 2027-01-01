@@ -127,8 +127,8 @@ export function buildInformationRequestParts(props: InformationRequestEmailProps
 /**
  * Mentions de transparence du pied (IA, rôle d'Immojudis, pièces). La réponse par email d'un professionnel au type
  * établi, pièces jointes comprises, peut être publiée sans relecture (`auto-publication-policy.ts`) ; un contact au
- * rôle non établi lit que la sienne est relue, le greffe garde la mention commune. La ligne sur les pièces reste
- * telle quelle, pour ne pas inviter à en joindre.
+ * rôle non établi et un greffe lisent que la leur est relue. La ligne sur les pièces reste telle quelle, pour ne pas
+ * inviter à en joindre.
  */
 const AI_READING_NOTICE =
   "Immojudis n’agit pas au nom d’un tribunal. Une IA aide à lire et classer les réponses et leurs pièces jointes.";
@@ -140,9 +140,9 @@ const NO_DOCUMENTS_NOTICE =
   "Inutile de nous transmettre des pièces : nous indiquer où les consulter suffit.";
 
 function publicationNotice(display: InformationAgentReplyDisplay | null | undefined): string {
-  if (display === "professional") return REVIEWED_REPLY_NOTICE;
+  if (display === "professional" || display === "court_registry") return REVIEWED_REPLY_NOTICE;
   return unreviewedNotice(
-    !display || display === "source_lawyer" || display === "court_registry"
+    !display || display === "source_lawyer"
       ? "une réponse par email de l’avocat poursuivant"
       : "une réponse par email",
   );

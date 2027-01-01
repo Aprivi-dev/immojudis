@@ -51,7 +51,7 @@ const lookupImpl = async () => [{ address: "93.184.216.34" }];
 function run(maxBytes = 1_048_576, signal: AbortSignal = AbortSignal.timeout(5_000)) {
   return createHttpsTransport({ lookupImpl })({
     url: new URL("https://www.cabinet-dupont.fr/contact?x=1"),
-    headers: { "user-agent": "ImmojudisAdresses/1.0 (+https://immojudis.com/contact)" },
+    headers: { "user-agent": "ImmojudisAdresses/1.0 (+https://immojudis.com/privacy)" },
     signal,
     maxBytes,
     dnsTimeoutMs: 1_000,
@@ -87,7 +87,7 @@ describe("transport HTTPS de la recherche d'adresse", () => {
     });
     expect(fake.options?.lookup).toBeTypeOf("function");
     expect(fake.options?.headers).toMatchObject({
-      "user-agent": "ImmojudisAdresses/1.0 (+https://immojudis.com/contact)",
+      "user-agent": "ImmojudisAdresses/1.0 (+https://immojudis.com/privacy)",
     });
   });
 

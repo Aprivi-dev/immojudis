@@ -849,7 +849,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2027-01-02.1",
-    sha256: "6ee36e183dc9525d1ff289c28671c3b8bf7a93cf6f8bb9b5401714562cefe40b",
+    sha256: "2e3899663e9eaa3c0aa1e4a86fdcd50179946353d3024a0e250a567fddfdcb44",
     effectiveDate: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },

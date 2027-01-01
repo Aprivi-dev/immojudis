@@ -270,7 +270,7 @@ describe("brouillon sans adresse dans l'annonce : recherche autonome", () => {
     expect(mocks.firm.mock.calls[0]![0]).toMatchObject({
       startUrl: "https://www.cabinet-dupont.test/",
       lawyerName: "Maître Jean Dupont",
-      userAgent: "ImmojudisAdresses/1.0 (+https://immojudis.com/contact)",
+      userAgent: "ImmojudisAdresses/1.0 (+https://immojudis.com/privacy)",
     });
     expect(result.mission.recipientEmail).toBe("contact@cabinet-dupont.test");
     expect(db.observed[0]).toMatchObject({

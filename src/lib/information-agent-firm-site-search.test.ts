@@ -107,7 +107,7 @@ describe("recherche de l'adresse sur le site du cabinet", () => {
       "https://www.cabinet-dupont.fr/robots.txt",
       HOME,
     ]);
-    expect(USER_AGENT).toBe("ImmojudisAdresses/1.0 (+https://immojudis.com/contact)");
+    expect(USER_AGENT).toBe("ImmojudisAdresses/1.0 (+https://immojudis.com/privacy)");
     for (const call of calls) expect(call.userAgent).toBe(USER_AGENT);
   });
 
