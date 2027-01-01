@@ -13,6 +13,7 @@ from src.base_reads import PAGE_DESCRIBED_KEY
 from src.catalogue_proof import CatalogueEvidence
 from src.config import FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
+from src.models import INTERNAL_CONTACTS_KEY
 from src.normalize import (
     clean_text,
     extract_department,
@@ -605,15 +606,17 @@ def parse_licitor_detail_html(
     published = _published_block_index(trusts, sale["lawyer_name"])
     rival = published is not None and _has_rival(blocks, published)
     internal_contacts = contacts_per_trust[published] if published is not None and contacts_per_trust and not rival else []
+    decoded = bool(contacts_per_trust) and decode_protected_emails_enabled()
     if contact_counts is not None:
-        decoded = bool(contacts_per_trust) and decode_protected_emails_enabled()
         website = published is not None and any(map(_WEBSITE_RE.match, _text_lines(trusts[published])))
         contact_counts["read"] += 1
         contact_counts[_contact_outcome(trusts, masked, decoded, published, rival, internal_contacts)] += 1
         contact_counts["website_only"] += bool(website and not masked[published])
-    if internal_contacts:
-        # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne.
-        sale["internal_contacts"] = internal_contacts
+    # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne. Une liste vide dit que la
+    # page, lue et décodée, ne donne pas d'adresse (``internal_contact_readings``) ; une adresse masquée illisible ou
+    # refusée ne le prouve pas.
+    if internal_contacts or (decoded and (published is None or rival or not masked[published])):
+        sale[INTERNAL_CONTACTS_KEY] = internal_contacts
     return sale
 
 

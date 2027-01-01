@@ -207,7 +207,7 @@ def test_court_address_is_dropped_but_the_lawyer_address_kept_on_the_same_page()
 def test_page_without_email_is_unchanged() -> None:
     raw = parse_licitor_detail_html(_html(""), URL)
 
-    assert "internal_contacts" not in raw
+    assert raw["internal_contacts"] == []
     assert raw["lawyer_contact"] == CONTACT_WITHOUT_EMAIL
     lawyer = raw["source_property_features"]["lawyers"][0]
     assert "email" not in lawyer and "email_published" not in lawyer
@@ -425,7 +425,7 @@ def test_an_address_readable_only_in_another_trust_block_is_never_the_prosecutin
     raw = parse_licitor_detail_html(_with_second_trust_email(_html(""), CONFRERE_EMAIL), URL)
 
     assert raw["lawyer_name"] == LAWYER_NAME
-    assert "internal_contacts" not in raw
+    assert raw["internal_contacts"] == []
     assert CONFRERE_EMAIL not in _published_text(raw)
     assert "protected" not in _published_text(raw)
     assert normalize_sale(raw).internal_contacts == []
@@ -551,6 +551,25 @@ def test_each_page_has_one_contact_outcome(trusts: tuple[str, ...], outcome: set
     raw = parse_licitor_detail_html(_page(*trusts), URL, contact_counts=counts)
     assert +counts == Counter({"read", *outcome})
     assert "website_only" not in json.dumps(raw, default=str)
+
+
+@pytest.mark.parametrize(
+    ("trusts", "proven"),
+    [
+        ((_trust(LAWYER_NAME, POSTAL),), True),
+        ((_trust("Régie Exemple", POSTAL, email=LAWYER_EMAIL),), True),
+        ((_trust(LAWYER_NAME, email=LAWYER_EMAIL), _trust("SELARL Fictive", POSTAL)), True),
+        ((_trust(LAWYER_NAME, email="greffe@tj-exemple.justice.fr"),), False),
+        ((), False),
+    ],
+)
+def test_a_page_read_without_an_address_says_so(
+    monkeypatch: pytest.MonkeyPatch, trusts: tuple[str, ...], proven: bool
+) -> None:
+    """Liste vide : la page ne donne pas d'adresse, celle d'une lecture plus ancienne ne sert plus. Absente : rien n'est prouvé."""
+    assert parse_licitor_detail_html(_page(*trusts), URL).get("internal_contacts") == ([] if proven else None)
+    monkeypatch.setenv("LICITOR_DECODE_PROTECTED_EMAILS", "false")
+    assert "internal_contacts" not in parse_licitor_detail_html(_page(*trusts), URL)
 
 
 def test_an_address_left_masked_by_the_switch_is_counted_apart(monkeypatch: pytest.MonkeyPatch) -> None:
