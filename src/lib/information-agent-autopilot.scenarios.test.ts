@@ -316,11 +316,10 @@ describe("matrice du pilote : S01 à S32", () => {
     expect(verdict(facts)).toEqual({ ok: false, code: "contact_ambiguous" });
   });
 
-  it("S03 greffe de secours : jamais traitée par le pilote", () => {
-    expect(verdict({ sourceKind: "court_registry_fallback" })).toEqual({
-      ok: false,
-      code: "court_registry_refused",
-    });
+  it("S03 greffe de secours : type fermé par défaut", () => {
+    expect(
+      verdict({ sourceKind: "court_registry_fallback", recipientType: "court_registry" }),
+    ).toEqual({ ok: false, code: "recipient_type_closed_court_registry" });
   });
 
   it("S04 aucune adresse : jamais candidat, aucun brouillon", async () => {
@@ -1689,7 +1688,7 @@ describe("passage de simulation lancé à la main (demande du 14/11/2026)", () =
 });
 
 describe("cas juridiques du cahier des charges", () => {
-  it("J-greffe : le pilote refuse court_registry_fallback", () => {
+  it("J-greffe : l'adresse du référentiel n'est jamais celle d'un professionnel", () => {
     expect(verdict({ sourceKind: "court_registry_fallback" }).ok).toBe(false);
   });
 
@@ -1715,13 +1714,16 @@ describe("cas juridiques du cahier des charges", () => {
     "hey.com",
     "numericable.fr",
     "club-internet.fr",
-  ])("J-grand public : %s est une messagerie grand public, refusée par le pilote", (domain) => {
-    expect(isConsumerMailAddress(`me@${domain}`)).toBe(true);
-    expect(verdict({ consumerDomain: isConsumerMailAddress(`me@${domain}`) })).toEqual({
-      ok: false,
-      code: "consumer_domain",
-    });
-  });
+  ])(
+    "J-grand public : %s est une messagerie grand public, refusée sans professionnel nommé",
+    (domain) => {
+      expect(isConsumerMailAddress(`me@${domain}`)).toBe(true);
+      expect(verdict({ consumerDomain: isConsumerMailAddress(`me@${domain}`) })).toEqual({
+        ok: false,
+        code: "consumer_domain",
+      });
+    },
+  );
 
   it("J-grand public : un cabinet n'est pas une messagerie grand public", () => {
     for (const domain of [

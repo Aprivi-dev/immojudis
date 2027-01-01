@@ -7,8 +7,9 @@ set local statement_timeout = '60s';
 -- Pilote automatique de l'agent d'information : types de destinataires auxquels il peut écrire.
 --
 --   1. public.information_agent_autopilot_settings.autopilot_recipient_types : types ouverts. Par défaut, l'avocat
---      poursuivant seul : rien ne change à l'application de cette migration. La contrainte n'admet que les cinq types
+--      poursuivant seul : rien ne change à l'application de cette migration. La contrainte n'admet que les six types
 --      ouvrables, sans doublon ni valeur nulle, et l'avocat toujours présent (pour tout arrêter : l'arrêt du pilote).
+--      court_registry : le greffe du référentiel des tribunaux, seulement si aucun professionnel n'est connu.
 --      Un contact au rôle non établi n'est pas un type ouvrable : il se contacte à la main, après relecture.
 --      RÈGLE LIÉE : mêmes valeurs que AUTOPILOT_RECIPIENT_TYPES (src/lib/information-agent/autopilot-rules.ts), ici et
 --      dans les deux fonctions ci-dessous ; elles changent ensemble.
@@ -40,14 +41,15 @@ alter table public.information_agent_autopilot_settings
   add constraint information_agent_autopilot_settings_recipient_types_check check (
     autopilot_recipient_types @> array['lawyer']
     -- Une valeur nulle n'est contenue dans aucune liste.
-    and autopilot_recipient_types <@ array['lawyer', 'notary', 'state_service', 'judicial_officer', 'sale_organizer']
+    and autopilot_recipient_types <@ array['lawyer', 'notary', 'state_service', 'judicial_officer', 'sale_organizer', 'court_registry']
     -- Autant d'éléments que de types présents : aucun doublon.
     and pg_catalog.cardinality(autopilot_recipient_types) =
       (autopilot_recipient_types @> array['lawyer'])::integer +
       (autopilot_recipient_types @> array['notary'])::integer +
       (autopilot_recipient_types @> array['state_service'])::integer +
       (autopilot_recipient_types @> array['judicial_officer'])::integer +
-      (autopilot_recipient_types @> array['sale_organizer'])::integer
+      (autopilot_recipient_types @> array['sale_organizer'])::integer +
+      (autopilot_recipient_types @> array['court_registry'])::integer
   );
 
 comment on column public.information_agent_autopilot_settings.autopilot_recipient_types is
@@ -100,7 +102,7 @@ begin
     -- L'avocat ne se ferme pas : il n'est pas dans la liste.
     if exists (
       select 1 from pg_catalog.jsonb_each(v_types) as change(recipient_type, is_open)
-      where change.recipient_type not in ('notary', 'state_service', 'judicial_officer', 'sale_organizer')
+      where change.recipient_type not in ('notary', 'state_service', 'judicial_officer', 'sale_organizer', 'court_registry')
         or pg_catalog.jsonb_typeof(change.is_open) <> 'boolean'
     ) then
       raise exception using errcode = '22023', message = 'Type de destinataire inconnu ou non réglable, ou valeur autre que vrai ou faux.';
@@ -122,7 +124,7 @@ begin
         then nullif(p_changes ->> 'acting_admin_id', '')::uuid else s.acting_admin_id end,
       autopilot_recipient_types = array(
         select known.recipient_type
-        from pg_catalog.unnest(array['lawyer', 'notary', 'state_service', 'judicial_officer', 'sale_organizer'])
+        from pg_catalog.unnest(array['lawyer', 'notary', 'state_service', 'judicial_officer', 'sale_organizer', 'court_registry'])
           with ordinality as known(recipient_type, rank)
         where coalesce(
           (v_types ->> known.recipient_type)::boolean,
@@ -186,7 +188,7 @@ begin
   -- L'avocat ne se suspend pas : pour lui, le pilote s'arrête (record_information_agent_autopilot_auto_stop).
   if p_recipient_types is null
      or pg_catalog.cardinality(p_recipient_types) = 0
-     or not (p_recipient_types <@ array['notary', 'state_service', 'judicial_officer', 'sale_organizer']) then
+     or not (p_recipient_types <@ array['notary', 'state_service', 'judicial_officer', 'sale_organizer', 'court_registry']) then
     raise exception using errcode = '22023', message = 'Type de destinataire inconnu ou non suspensif.';
   end if;
   if p_reason is null or p_reason !~ '^[a-z0-9_]{8,80}$' then

@@ -240,11 +240,14 @@ export async function createAdminInformationAgentDraft({
   auth,
   input,
   trigger,
+  autopilotCourtRegistry = false,
 }: {
   auth: SupabaseAuthContext;
   input: z.output<typeof informationAgentCreateSchema>;
-  /** Pilote automatique : jamais de recherche réseau ni de greffe, mission marquée `trigger = autopilot`. */
+  /** Pilote automatique : jamais de recherche réseau, mission marquée `trigger = autopilot`. */
   trigger?: InformationAgentSendTrigger;
+  /** Le pilote a retenu le greffe pour cette vente ; sinon il ne doit jamais s'y retrouver faute de professionnel. */
+  autopilotCourtRegistry?: boolean;
 }): Promise<InformationAgentAdminResponse> {
   assertAdmin(auth);
   assertIssuedAutopilotTrigger(trigger);
@@ -308,9 +311,9 @@ export async function createAdminInformationAgentDraft({
     contactCandidates,
     candidatesSkippedForOpposition,
   });
-  if (trigger && (courtFallback || foundContact)) {
+  if (trigger && (foundContact || Boolean(courtFallback) !== autopilotCourtRegistry)) {
     throw new PublicApiError(
-      "Le pilote automatique n'écrit ni à un greffe ni à une adresse retrouvée par recherche.",
+      "Le destinataire du brouillon n'est pas celui que le pilote automatique a retenu.",
       409,
     );
   }
@@ -399,6 +402,7 @@ export async function createAdminInformationAgentDraft({
     : (requestedQuestionKeys ??
       selectDefaultInformationAgentQuestionKeys(gaps.filter((gap) => isAllowed(gap.key))));
   const audienceTemplate = informationAgentAudienceTemplate(questionAudience);
+  const ownTemplate = courtFallback ? COURT_REGISTRY_DRAFT_OPTIONS.template : audienceTemplate;
   if (!questionKeys.length) {
     throw new PublicApiError(
       audienceTemplate
@@ -502,8 +506,8 @@ export async function createAdminInformationAgentDraft({
         email_content_template_id: emailTemplate.id,
         email_content_template_revision: emailTemplate.revision,
         // Modèle propre au destinataire : sa révision, pour que le pilote régénère le brouillon si ce texte change.
-        ...(!courtFallback && audienceTemplate
-          ? { recipient_template_revision: informationAgentTemplateFingerprint(audienceTemplate) }
+        ...(ownTemplate
+          ? { recipient_template_revision: informationAgentTemplateFingerprint(ownTemplate) }
           : {}),
         ...(emailTemplate.questionFirst && !courtFallback && !audienceTemplate
           ? QUESTION_FIRST_METADATA

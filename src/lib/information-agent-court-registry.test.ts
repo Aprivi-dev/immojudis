@@ -9,6 +9,8 @@ import {
   assertCourtRegistryFallbackLimits,
   courtRegistryFallbackOfMission,
 } from "@/lib/information-agent/court-registry";
+import { issueAutopilotTrigger } from "@/lib/information-agent/schemas";
+import { informationAgentAudienceTemplateFingerprint } from "@/lib/information-agent/template-fingerprint";
 import { startOfParisDay } from "@/lib/paris-time";
 import {
   courtRegistryDailyCap,
@@ -45,7 +47,12 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
 }));
 const db = vi.hoisted(() => ({
-  court: null as { court_code: string; name: string; emails: string[] } | null,
+  court: null as {
+    court_code: string;
+    name: string;
+    emails: string[];
+    imported_at: string;
+  } | null,
   contacts: [] as Array<Record<string, unknown>>,
   identityOppositions: [] as Array<Record<string, unknown>>,
   courtMissionsForSale: [] as Array<Record<string, unknown>>,
@@ -231,7 +238,12 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-14T12:00:00Z"));
   vi.resetAllMocks();
   vi.stubEnv("SITE_URL", "https://immojudis.example");
-  db.court = { court_code: "agen", name: "Tribunal judiciaire d'Agen", emails: [COURT_EMAIL] };
+  db.court = {
+    court_code: "agen",
+    name: "Tribunal judiciaire d'Agen",
+    emails: [COURT_EMAIL],
+    imported_at: "2026-10-01T08:00:00Z",
+  };
   db.contacts = [];
   db.identityOppositions = [];
   db.courtMissionsForSale = [];
@@ -293,10 +305,33 @@ describe("brouillon pour une vente au tribunal sans aucun avocat : le greffe de 
       source_name: "Tribunal judiciaire d'Agen",
       source_url: null,
       observed_by: "agent",
+      // Date de l'import du référentiel, jamais celle du brouillon.
+      observed_at: "2026-10-01T08:00:00Z",
       identity_keys: [],
     });
     // Un brouillon ne part jamais seul.
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("pilote : le greffe seulement s'il l'a retenu, avec l'empreinte du texte ; jamais par défaut", async () => {
+    const automatic = (autopilotCourtRegistry?: boolean) =>
+      createAdminInformationAgentDraft({
+        auth: admin,
+        input: { saleId: SALE_ID } as never,
+        trigger: issueAutopilotTrigger("run-1"),
+        autopilotCourtRegistry,
+      });
+    await expect(automatic()).rejects.toMatchObject({ status: 409 });
+    expect(db.inserted).toBeNull();
+    await automatic(true);
+    expect(db.inserted!.metadata).toMatchObject({
+      trigger: "autopilot",
+      recipient_template_revision: informationAgentAudienceTemplateFingerprint("court_registry"),
+    });
+    mocks.sale.mockResolvedValue(
+      courtSale({ lawyer_name: "Me Jean Dupont", lawyer_contact: "contact@cabinet.example.test" }),
+    );
+    await expect(automatic(true)).rejects.toMatchObject({ status: 409 });
   });
 
   it("sa question ne dépend pas des questions choisies ni des listes par destinataire", async () => {

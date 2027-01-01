@@ -4,7 +4,7 @@
 -- types, ni au mode du pilote, rend les types retirés et journalise aussi un dossier dont le type est déjà fermé.
 begin;
 
-select plan(40);
+select plan(42);
 
 select is(
   (select autopilot_recipient_types from public.information_agent_autopilot_settings where singleton),
@@ -27,8 +27,8 @@ from (values
 ) as refused(value, label);
 select lives_ok(
   $$update public.information_agent_autopilot_settings
-    set autopilot_recipient_types = '{lawyer,notary,state_service,judicial_officer,sale_organizer}' where singleton$$,
-  'the five known types are accepted'
+    set autopilot_recipient_types = '{lawyer,notary,state_service,judicial_officer,sale_organizer,court_registry}' where singleton$$,
+  'the six known types are accepted'
 );
 update public.information_agent_autopilot_settings set autopilot_recipient_types = '{lawyer}', mode = 'simulation' where singleton;
 
@@ -80,7 +80,7 @@ from (values
 ) as refused(value, label);
 
 -- Suspension de types : deux en un appel.
-select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"sale_organizer": true}}', 'Ouverture des organisateurs');
+select public.update_information_agent_autopilot_settings('{"autopilot_recipient_types": {"sale_organizer": true, "court_registry": true}}', 'Ouverture de deux autres types');
 select is(
   public.suspend_information_agent_autopilot_recipient_type(array['notary', 'sale_organizer'], 'wrong_recipient', '{"caseId": "case-9997", "source": "reply"}'),
   array['notary', 'sale_organizer'],
@@ -88,14 +88,14 @@ select is(
 );
 select is(
   (select autopilot_recipient_types || mode from public.information_agent_autopilot_settings where singleton),
-  array['lawyer', 'state_service', 'simulation'],
+  array['lawyer', 'state_service', 'court_registry', 'simulation'],
   'only these types are removed: the others and the mode are unchanged'
 );
 select results_eq(
   $$select kind, action, details ->> 'recipient_type', details ->> 'caseId', after_values -> 'autopilot_recipient_types'
     from public.information_agent_autopilot_events where reason = 'wrong_recipient' order by details ->> 'recipient_type'$$,
-  $$values ('settings_changed', 'suspend_recipient_type', 'notary', 'case-9997', '["lawyer", "state_service"]'::jsonb),
-           ('settings_changed', 'suspend_recipient_type', 'sale_organizer', 'case-9997', '["lawyer", "state_service"]'::jsonb)$$,
+  $$values ('settings_changed', 'suspend_recipient_type', 'notary', 'case-9997', '["lawyer", "state_service", "court_registry"]'::jsonb),
+           ('settings_changed', 'suspend_recipient_type', 'sale_organizer', 'case-9997', '["lawyer", "state_service", "court_registry"]'::jsonb)$$,
   'each suspension is logged with its type and its case'
 );
 select results_eq(
@@ -137,6 +137,17 @@ from (values
   ('{}', 'wrong_recipient', 'no type'),
   ('{state_service}', 'Motif libre', 'the reason is a code')
 ) as refused(types, reason, label);
+
+-- « Mauvais destinataire » d'un greffe : ce type seul se ferme.
+select is(
+  public.suspend_information_agent_autopilot_recipient_type(array['court_registry'], 'wrong_recipient_greffe', '{"caseId": "case-9997-c", "source": "reply"}'),
+  array['court_registry'], 'the court registry type is suspended on its own'
+);
+select is(
+  (select autopilot_recipient_types || mode from public.information_agent_autopilot_settings where singleton),
+  array['lawyer', 'state_service', 'simulation'], 'the other types and the mode are unchanged'
+);
+delete from public.operational_alerts where alert_key = 'information_agent.autopilot.recipient_type_suspended.court_registry';
 
 -- Une décision ne porte que sur les types cités : ni les autres types retirés, ni leurs alertes ne bougent.
 select public.update_information_agent_autopilot_settings('{"cap_total_override": 8}', 'Autre réglage sans effet');

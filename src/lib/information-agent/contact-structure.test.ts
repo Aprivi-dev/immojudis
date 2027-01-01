@@ -317,6 +317,18 @@ describe("unité de plafond", () => {
       sharedDomain: "gouv.fr",
     });
   });
+
+  it("messagerie grand public : la boîte ; greffe : le tribunal, quelle que soit l'adresse", () => {
+    expect(informationAgentCapStructure({ email: "Me.Dupont@gmail.test" })).toEqual({
+      key: "mailbox|me.dupont@gmail.test",
+      sharedDomain: null,
+    });
+    for (const email of ["greffe-a@example.test", "greffe-b@example.test"]) {
+      expect(informationAgentCapStructure({ email, courtRegistryCode: "agen" }).key).toBe(
+        "court|agen",
+      );
+    }
+  });
 });
 
 describe("plafonds du pilote par structure et par domaine partagé", () => {
@@ -338,6 +350,45 @@ describe("plafonds du pilote par structure et par domaine partagé", () => {
       now: NOW,
       random: 0.5,
     });
+
+  it("messagerie grand public : comptée par boîte, jamais par domaine ni espacée par lui", () => {
+    const gmail = {
+      todayByDomain: { "gmail.test": 5 },
+      weekByDomain: { "gmail.test": 9 },
+      recentDomains: ["gmail.test"],
+    };
+    const email = "me.dupont@gmail.test";
+    expect(decide(gmail, email)).toEqual({ ok: true });
+    expect(
+      decide({ ...gmail, todayBySharedStructure: { [`mailbox|${email}`]: 1 } }, email),
+    ).toEqual({ ok: false, scope: "candidate", code: "structure_cap" });
+    expect(decide({ sharedStructureCountsComplete: false }, email)).toMatchObject({
+      code: "structure_count_incomplete",
+    });
+  });
+
+  it("greffe : un message par tribunal et par semaine, trois par jour, sans plafond du domaine commun", () => {
+    const court = (overrides: Partial<AutopilotStats>, courtRegistryCode = "agen") =>
+      autopilotBudgetDecision({
+        stats: { ...counted, todayByDomain: { "justice.fr": 2 }, ...overrides },
+        caps,
+        recipientType: "court_registry",
+        domain: "justice.fr",
+        structure: informationAgentCapStructure({ email: "a@justice.fr", courtRegistryCode }),
+        court: courtRegistryCode,
+        now: NOW,
+        random: 0.5,
+      });
+    const week = { weekBySharedStructure: { "court|agen": 1 }, recentDomains: ["justice.fr"] };
+    expect(court(week)).toMatchObject({ code: "court_registry_week_cap" });
+    expect(court(week, "pau")).toEqual({ ok: true });
+    expect(court({ todayByRecipientType: { court_registry: 3 } })).toMatchObject({
+      code: "recipient_type_cap",
+    });
+    expect(court({ sharedStructureCountsComplete: false })).toMatchObject({
+      code: "recipient_type_count_incomplete",
+    });
+  });
 
   it("valeurs des plafonds", () => {
     expect(AUTOPILOT_STRUCTURE_DAY_CAP).toBe(1);

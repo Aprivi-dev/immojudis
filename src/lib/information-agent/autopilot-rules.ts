@@ -3,11 +3,13 @@
  * (l'heure et le hasard sont des arguments). Sa table de cas est la matrice de tests
  * (`autopilot-rules.test.ts`, `information-agent-autopilot.scenarios.test.ts`).
  *
- * Périmètre : le pilote n'écrit qu'à un professionnel dont l'adresse figure dans l'annonce de la vente
- * (`source_kind = sale_listing`) et dont le type est ouvert (`AutopilotSettings.recipientTypes` ; par défaut,
- * l'avocat poursuivant seul). Greffes, adresses retrouvées par recherche, saisies d'administrateur et messageries
- * grand public : validation manuelle uniquement. Aucune relance.
+ * Périmètre : le pilote n'écrit qu'à un destinataire d'un type ouvert (`AutopilotSettings.recipientTypes` ; par
+ * défaut, l'avocat poursuivant seul) : un professionnel dont l'adresse figure dans l'annonce de la vente
+ * (`source_kind = sale_listing`) ou, si aucun n'est connu, le greffe du référentiel (`court_registry`). Messagerie
+ * grand public : seulement un professionnel nommé (`autopilotNamedProfessional`). Adresses retrouvées par recherche et
+ * saisies d'administrateur : validation manuelle uniquement. Aucune relance.
  */
+import { isConsumerMailAddress } from "@/lib/information-agent/address-hygiene";
 import {
   informationAgentCapStructure,
   sharedMailDomainOf,
@@ -24,6 +26,12 @@ import {
 import { startOfParisDay } from "@/lib/paris-time";
 
 /**
+ * Type d'un destinataire vu par le pilote : son audience, ou le greffe du référentiel, que son origine désigne
+ * (l'audience d'un greffe est `other`).
+ */
+export type AutopilotContactType = InformationAgentQuestionAudience | "court_registry";
+
+/**
  * Types de destinataires que l'administrateur peut ouvrir au pilote, dans l'ordre de l'écran. Un contact au rôle non
  * établi (`other`) n'en est pas un : rien ne dit qu'il est un professionnel, il se contacte à la main, après relecture.
  * RÈGLE LIÉE : mêmes valeurs dans la migration 20270105002500 (contrainte et deux fonctions).
@@ -34,7 +42,8 @@ export const AUTOPILOT_RECIPIENT_TYPES = [
   "state_service",
   "judicial_officer",
   "sale_organizer",
-] as const satisfies readonly InformationAgentQuestionAudience[];
+  "court_registry",
+] as const satisfies readonly AutopilotContactType[];
 export type AutopilotRecipientType = (typeof AUTOPILOT_RECIPIENT_TYPES)[number];
 
 export type AutopilotMode = "off" | "simulation" | "live";
@@ -78,9 +87,9 @@ export type AutopilotStats = {
   weekByDomain: Record<string, number>;
   todayByCourt: Record<string, number>;
   /**
-   * Envois du jour et des 7 derniers jours par structure, pour les seuls domaines PARTAGÉS (`notaires.fr`,
-   * `gouv.fr`) : office (`office|<code>`) ou, sans code, boîte (`mailbox|<adresse>`). Comptés par
-   * l'application (`sharedStructureCounts`), pas par la fonction SQL. Jamais journalisés.
+   * Envois du jour et des 7 derniers jours par structure, quand ce n'est pas le domaine
+   * (`informationAgentCapStructure`) : office, boîte ou tribunal. Comptés par l'application
+   * (`sharedStructureCounts`), pas par la fonction SQL. Jamais journalisés.
    */
   todayBySharedStructure: Record<string, number>;
   weekBySharedStructure: Record<string, number>;
@@ -88,8 +97,8 @@ export type AutopilotStats = {
   todayByRecipientType: Record<string, number>;
   /**
    * Faux tant que ces comptes n'ont pas été lus en entier (compteurs SQL seuls, ou trop de missions à lire) : le
-   * pilote n'écrit alors à aucune adresse d'un domaine partagé ni à aucun autre destinataire qu'un avocat, et
-   * l'écran d'administration le signale.
+   * pilote n'écrit alors à aucune adresse d'un domaine partagé ou grand public ni à aucun autre destinataire qu'un
+   * avocat, et l'écran d'administration le signale.
    */
   sharedStructureCountsComplete: boolean;
   recentDomains: string[];
@@ -210,6 +219,8 @@ export const AUTOPILOT_STRUCTURE_WEEK_CAP = 2;
 export const AUTOPILOT_SHARED_DOMAIN_DAY_CAP = 3;
 /** Plafond du jour de chaque type de destinataire autre que l'avocat, pris dans le plafond global. */
 export const AUTOPILOT_RECIPIENT_TYPE_DAY_CAP = 3;
+/** Messages à un même greffe sur 7 jours glissants, manuels compris. RÈGLE LIÉE : migration 20270105002800. */
+const AUTOPILOT_COURT_REGISTRY_WEEK_CAP = 1;
 const AUTOPILOT_COURT_DAY_CAP = 3;
 const AUTOPILOT_MIN_GAP_MS = 2 * 60_000;
 const AUTOPILOT_MAX_GAP_MS = 12 * 60_000;
@@ -305,9 +316,9 @@ export type AutopilotBudgetDecision =
 
 /** Destinataire d'un envoi, tel que les plafonds le comptent. */
 export type AutopilotBudgetRecipient = {
-  recipientType: InformationAgentQuestionAudience;
+  recipientType: AutopilotContactType;
   domain: string | null;
-  /** Unité de plafond du destinataire (`informationAgentCapStructure`) ; obligatoire sur un domaine partagé. */
+  /** Unité de plafond du destinataire (`informationAgentCapStructure`) ; obligatoire si ce n'est pas le domaine. */
   structure?: InformationAgentCapStructure | null;
   court: string | null;
 };
@@ -350,20 +361,34 @@ export function autopilotRecipientBudgetRefusal(
       return "recipient_type_cap";
     }
   }
-  if (domain) {
+  if (recipientType === "court_registry") {
+    // Tous les greffes partagent un domaine : seul leur tribunal les distingue.
+    if (!structure?.key.startsWith("court|")) return "structure_unknown";
+    if ((stats.weekBySharedStructure[structure.key] ?? 0) >= AUTOPILOT_COURT_REGISTRY_WEEK_CAP) {
+      return "court_registry_week_cap";
+    }
+  } else if (domain) {
     const sharedDomain = sharedMailDomainOf(domain);
+    // Une messagerie grand public n'est pas une structure : ni plafond ni espacement par domaine.
+    const consumer = isConsumerMailAddress(domain);
     if (sharedDomain) {
-      // Domaine partagé : plafond bas du domaine, puis plafond de la structure (office ou boîte).
       const sharedToday = Object.entries(stats.todayByDomain).reduce(
         (total, [sent, count]) =>
           sharedMailDomainOf(sent) === sharedDomain ? total + count : total,
         0,
       );
       if (sharedToday >= AUTOPILOT_SHARED_DOMAIN_DAY_CAP) return "shared_domain_cap";
-      // Compte par structure incomplet : rien ne part vers un domaine partagé.
+    }
+    if (sharedDomain || consumer) {
       if (!stats.sharedStructureCountsComplete) return "structure_count_incomplete";
       // Sans unité de plafond, la structure ne peut pas être comptée : le candidat est écarté.
-      if (!structure || structure.sharedDomain !== sharedDomain) return "structure_unknown";
+      if (
+        !structure ||
+        structure.sharedDomain !== sharedDomain ||
+        structure.key.startsWith("domain|")
+      ) {
+        return "structure_unknown";
+      }
       if (
         (stats.todayBySharedStructure[structure.key] ?? 0) >= AUTOPILOT_STRUCTURE_DAY_CAP ||
         (stats.weekBySharedStructure[structure.key] ?? 0) >= AUTOPILOT_STRUCTURE_WEEK_CAP
@@ -377,7 +402,7 @@ export function autopilotRecipientBudgetRefusal(
     ) {
       return "domain_cap";
     }
-    if (stats.recentDomains.includes(domain)) return "domain_spacing";
+    if (!consumer && stats.recentDomains.includes(domain)) return "domain_spacing";
   }
   return court && (stats.todayByCourt[court] ?? 0) >= AUTOPILOT_COURT_DAY_CAP ? "court_cap" : null;
 }
@@ -394,13 +419,15 @@ export type SharedStructureCounts = Pick<
 export type AutopilotSharedSend = {
   recipientEmail: string;
   officeCode: string | null;
+  /** Tribunal d'une demande au greffe ; nul pour tout autre destinataire. */
+  courtRegistryCode?: string | null;
   approvedAt: string;
   /** Type du destinataire (`autopilotRecipientType`) ; nul : inconnu, compté pour aucun type. */
-  recipientType: InformationAgentQuestionAudience | null;
+  recipientType: AutopilotContactType | null;
 };
 
 /**
- * Envois du jour (heure de Paris) et des 7 derniers jours par structure, pour les domaines partagés seulement.
+ * Envois du jour (heure de Paris) et des 7 derniers jours par structure, quand ce n'est pas le domaine.
  * Les envois vers un domaine propre sont déjà comptés par domaine (fonction SQL) : ils n'entrent ici que dans le
  * compte du jour par type de destinataire.
  */
@@ -423,8 +450,9 @@ export function sharedStructureCounts(
     const structure = informationAgentCapStructure({
       email: send.recipientEmail,
       officeCode: send.officeCode,
+      courtRegistryCode: send.courtRegistryCode,
     });
-    if (!structure.sharedDomain) continue;
+    if (structure.key.startsWith("domain|")) continue;
     if (at >= weekStart) add(weekBySharedStructure, structure.key);
     if (at >= dayStart) add(todayBySharedStructure, structure.key);
   }
@@ -619,15 +647,17 @@ function daysSince(iso: string | null, now: Date): number {
 
 /** Ce que le pilote sait d'un candidat avant de préparer son brouillon. */
 export type AutopilotCandidateFacts = {
-  /** `sale_listing` seulement ; `court_registry_fallback`, autre origine ou origine absente (null) : refusé. */
+  /** `sale_listing`, ou `court_registry_fallback` pour un greffe ; autre origine ou absente (null) : refusé. */
   sourceKind: string | null;
   /** Type du destinataire (`autopilotRecipientType`) ; nul : inconnu, refusé. */
-  recipientType: InformationAgentQuestionAudience | null;
+  recipientType: AutopilotContactType | null;
   /** Le contact est choisi seul par le résolveur (confiance au moins moyenne, écart de 12 points). */
   selectedUnambiguously: boolean;
   identityComplete: boolean;
   addressHygieneIssue: string | null;
   consumerDomain: boolean;
+  /** Nommé dans la rubrique de contact (`autopilotNamedProfessional`) ; lu pour une messagerie grand public. */
+  namedProfessional: boolean;
   /** Adresse Licitor décodée par le pipeline. */
   licitorDecoded: boolean;
   addressObservedAt: string | null;
@@ -649,13 +679,18 @@ export type AutopilotCandidateFacts = {
 export type AutopilotCandidateVerdict = { ok: true } | { ok: false; code: string };
 
 /**
- * Type du destinataire d'un message : l'audience enregistrée avec la mission (`metadata.question_audience`), et
- * l'avocat seulement si la mission l'a retenu comme tel (`source_lawyer`). Nul pour toute autre combinaison.
+ * Type du destinataire d'un message : le greffe s'il vient du référentiel (`metadata.address_origin`), sinon l'audience
+ * enregistrée avec la mission (`metadata.question_audience`), et l'avocat seulement si la mission l'a retenu comme tel
+ * (`source_lawyer`). Nul pour toute autre combinaison.
  */
 export function autopilotRecipientType(recipient: {
   recipientKind: string;
   questionAudience?: unknown;
-}): InformationAgentQuestionAudience | null {
+  recipientOrigin?: unknown;
+}): AutopilotContactType | null {
+  if (recipient.recipientOrigin === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK) {
+    return "court_registry";
+  }
   if (recipient.recipientKind === "source_lawyer") return "lawyer";
   const type = recipient.questionAudience;
   return recipient.recipientKind === "source_contact" &&
@@ -675,9 +710,11 @@ export function autopilotEstablishedRecipientType({
   ...recipient
 }: Parameters<typeof autopilotRecipientType>[0] & {
   roleAudience?: InformationAgentQuestionAudience | null;
-}): InformationAgentQuestionAudience | null {
+}): AutopilotContactType | null {
   const type = autopilotRecipientType(recipient);
-  return type === "lawyer" || type === "other" || type === roleAudience ? type : null;
+  return type === "lawyer" || type === "other" || type === "court_registry" || type === roleAudience
+    ? type
+    : null;
 }
 
 const RECIPIENT_TYPE_CLOSED = "recipient_type_closed_";
@@ -687,11 +724,11 @@ const RECIPIENT_TYPE_CLOSED = "recipient_type_closed_";
  * l'envoi. Nul : oui ; sinon le code du type fermé (`recipient_type_closed_<type>`, toujours pour `other`) ou inconnu.
  */
 export function autopilotRecipientTypeRefusal(
-  recipientType: InformationAgentQuestionAudience | null,
+  recipientType: AutopilotContactType | null,
   settings: Pick<AutopilotSettings, "recipientTypes">,
 ): string | null {
   if (!recipientType) return "recipient_type_unknown";
-  const opened: readonly InformationAgentQuestionAudience[] = settings.recipientTypes;
+  const opened: readonly AutopilotContactType[] = settings.recipientTypes;
   return opened.includes(recipientType) ? null : `${RECIPIENT_TYPE_CLOSED}${recipientType}`;
 }
 
@@ -727,23 +764,49 @@ export function isAutopilotServiceContact(contact: AutopilotListedContact): bool
   );
 }
 
+/** Professions dont un membre nommé peut recevoir un message sur une messagerie grand public. */
+const NAMED_PROFESSIONS: ReadonlySet<AutopilotContactType | null> = new Set([
+  "lawyer",
+  "notary",
+  "judicial_officer",
+]);
+
+/**
+ * Professionnel à qui le pilote peut écrire sur une messagerie grand public (gmail.com, orange.fr…) : avocat, notaire ou
+ * commissaire de justice, reconnu à son nom (un SIREN ne nomme personne), quand la rubrique de contact de la vente donne
+ * ce nom ET cette profession (`namedInContactField`, `contact-resolution.ts`).
+ */
+export function autopilotNamedProfessional(recipient: {
+  recipientType: AutopilotContactType | null;
+  identityKeys: readonly string[];
+  namedInContactField: boolean;
+}): boolean {
+  return (
+    recipient.namedInContactField &&
+    NAMED_PROFESSIONS.has(recipient.recipientType) &&
+    personIdentityKeys(recipient.identityKeys).some((key) => !key.startsWith("siren|"))
+  );
+}
+
 /**
  * Identité suffisante pour écrire : une personne nommée (une clé de structure n'identifie pas un professionnel) ou,
- * pour un autre destinataire qu'un avocat, une structure ou une boîte de service (`isAutopilotServiceContact`).
+ * pour un autre destinataire qu'un avocat, une structure ou une boîte de service (`isAutopilotServiceContact`). Un
+ * greffe est identifié par le référentiel.
  */
 export function autopilotIdentityComplete(recipient: {
-  recipientType: InformationAgentQuestionAudience | null;
+  recipientType: AutopilotContactType | null;
   identityKeys: readonly string[];
   serviceContact: boolean;
 }): boolean {
   return (
+    recipient.recipientType === "court_registry" ||
     personIdentityKeys(recipient.identityKeys).length > 0 ||
     (recipient.recipientType !== "lawyer" && recipient.serviceContact)
   );
 }
 
 /** Sans date, le catalogue ne montre en général pas la vente, or les messages parlent de la fiche que le site publie. */
-function saleDateRefusal(
+export function saleDateRefusal(
   saleDate: string | null,
   now: Date,
 ): "sale_undated" | "sale_too_soon" | null {
@@ -772,25 +835,24 @@ export function autopilotArt14Refusal(
 
 /**
  * Identité, adresse et réglage Licitor : contrôles communs au tri de la file (`autopilotQueueRefusal`) et à la
- * règle du destinataire (`autopilotRecipientRefusal`). Une adresse Licitor décodée n'est admise que pour un avocat, et
- * si le réglage l'ouvre. RÈGLE LIÉE : la politique de confidentialité l'annonce (« Envoi automatique »).
+ * règle du destinataire (`autopilotRecipientRefusal`). Une adresse Licitor décodée n'est admise que si le réglage
+ * l'ouvre, quel que soit le type. RÈGLE LIÉE : la politique de confidentialité annonce ces cas (« Envoi automatique »).
  */
 function contactRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    | "recipientType"
     | "identityComplete"
     | "addressHygieneIssue"
     | "consumerDomain"
+    | "namedProfessional"
     | "licitorDecoded"
   >,
   settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
 ): string | null {
   if (!facts.identityComplete) return "identity_incomplete";
   if (facts.addressHygieneIssue) return "address_invalid";
-  if (facts.consumerDomain) return "consumer_domain";
-  const decodedAllowed = settings.allowLicitorDecoded && facts.recipientType === "lawyer";
-  return facts.licitorDecoded && !decodedAllowed ? "licitor_decoded_refused" : null;
+  if (facts.consumerDomain && !facts.namedProfessional) return "consumer_domain";
+  return facts.licitorDecoded && !settings.allowLicitorDecoded ? "licitor_decoded_refused" : null;
 }
 
 /**
@@ -808,7 +870,7 @@ function contactRefusal(
 export function autopilotQueueRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    "recipientType" | "identityComplete" | "consumerDomain" | "licitorDecoded" | "saleDate"
+    "identityComplete" | "consumerDomain" | "namedProfessional" | "licitorDecoded" | "saleDate"
   > &
     Partial<
       Pick<
@@ -849,6 +911,7 @@ export function autopilotRecipientRefusal(
     | "identityComplete"
     | "addressHygieneIssue"
     | "consumerDomain"
+    | "namedProfessional"
     | "licitorDecoded"
     | "addressObservedAt"
     | "identityExcluded"
@@ -856,10 +919,9 @@ export function autopilotRecipientRefusal(
   settings: Pick<AutopilotSettings, "allowLicitorDecoded" | "recipientTypes">,
   now: Date,
 ): string | null {
-  if (facts.sourceKind === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK) {
-    return "court_registry_refused";
-  }
-  if (facts.sourceKind !== "sale_listing") return "source_not_sale_listing";
+  const courtRegistry = facts.sourceKind === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK;
+  if (courtRegistry !== (facts.recipientType === "court_registry")) return "court_registry_refused";
+  if (!courtRegistry && facts.sourceKind !== "sale_listing") return "source_not_sale_listing";
   const contact = contactRefusal(facts, settings);
   if (contact) return contact;
   if (!(daysSince(facts.addressObservedAt, now) <= AUTOPILOT_ADDRESS_MAX_AGE_DAYS)) {
@@ -883,7 +945,9 @@ export function evaluateAutopilotCandidate(
   if (date) return no(date);
   if (!facts.hasUnpublishedGap) return no("no_unpublished_gap");
   if (facts.humanDraftExists) return no("admin_draft_exists");
-  const art14 = autopilotArt14Refusal(facts, settings, now);
+  // L'adresse de service d'un greffe n'est pas celle d'une personne : l'article 14 ne la vise pas.
+  const art14 =
+    facts.recipientType === "court_registry" ? null : autopilotArt14Refusal(facts, settings, now);
   if (art14) return no(art14);
   if (facts.lastReplyAt && daysSince(facts.lastReplyAt, now) < AUTOPILOT_REPLY_PAUSE_DAYS) {
     return no("reply_pause");

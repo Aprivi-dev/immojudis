@@ -218,6 +218,7 @@ describe("supervised information agent", () => {
     "already_sent",
     "approval_cap",
     "autopilot_not_live",
+    "court_week_cap",
     "timeout",
     "resend_409",
     "resend_502",
@@ -459,6 +460,12 @@ describe("supervised information agent", () => {
             },
           };
         }
+        if (name === "approve_information_agent_mission_admin" && scenario === "court_week_cap") {
+          return {
+            data: null,
+            error: { code: "23514", message: "Court registry send refused: daily limit reached." },
+          };
+        }
         if (name === "approve_information_agent_mission_admin") {
           return {
             data: [
@@ -561,6 +568,12 @@ describe("supervised information agent", () => {
           // Un arrêt, pas une erreur d'API : l'exécuteur du pilote le journalise à part (M3).
           await expect(operation).rejects.toBeInstanceOf(AutopilotSendRefusedError);
           await expect(operation).rejects.toMatchObject({ refusal: "not_live", status: 409 });
+          expect(emailMocks.sendResendEmail).not.toHaveBeenCalled();
+          return;
+        } else if (scenario === "court_week_cap") {
+          // Plafond des greffes tenu par la base : un refus clair pour l'administrateur, jamais une erreur interne.
+          await expect(operation).rejects.toMatchObject({ status: 409 });
+          await expect(operation).rejects.toThrow("moins de 7 jours");
           expect(emailMocks.sendResendEmail).not.toHaveBeenCalled();
           return;
         } else if (scenario === "resend_422") {

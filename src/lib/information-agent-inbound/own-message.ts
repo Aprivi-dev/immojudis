@@ -276,11 +276,14 @@ function templateVariants(): InformationAgentLegalFooter[] {
     { ...base, replyDisplay: "professional" },
     { ...base, automatedSearch: true, automatedSearchSource: "firm_website" },
     { ...base, automatedSearch: true, automatedSearchSource: "other_listing" },
-    ...[1, ANY_DAILY_CAP].map((courtRegistryDailyCap) => ({
-      ...base,
-      courtRegistryDailyCap,
-      replyDisplay: "court_registry" as const,
-    })),
+    ...[1, ANY_DAILY_CAP].flatMap((courtRegistryDailyCap) =>
+      [false, true].map((automaticSend) => ({
+        ...base,
+        courtRegistryDailyCap,
+        automaticSend,
+        replyDisplay: "court_registry" as const,
+      })),
+    ),
     ...INFORMATION_AGENT_FOOTER_STRUCTURES.flatMap((structureAddress) => [
       { ...base, structureAddress },
       { ...base, structureAddress, structureOpposition: structureAddress },

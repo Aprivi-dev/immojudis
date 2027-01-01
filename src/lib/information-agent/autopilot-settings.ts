@@ -68,7 +68,7 @@ const SHARED_SENDS_LIMIT = 1000;
 
 /**
  * Envois des 8 derniers jours, que `sharedStructureCounts` compte par structure sur un domaine partagé
- * (`notaires.fr`, `gouv.fr`) et par type de destinataire. LECTURE SEULE.
+ * (`notaires.fr`, `gouv.fr`) ou grand public, par tribunal (greffes) et par type de destinataire. LECTURE SEULE.
  *
  * RÈGLE COPIÉE : la définition d'un envoi compté est celle de la table `sent` de la fonction SQL
  * `public.information_agent_autopilot_stats` (migration
@@ -85,7 +85,7 @@ async function loadSharedStructureCounts(now: Date): Promise<SharedStructureCoun
   const { data, error } = await supabaseAdmin
     .from("information_agent_missions")
     .select(
-      "recipient_email,recipient_kind,approved_at,status,question_audience:metadata->>question_audience,send_outcome:metadata->>send_outcome,office_code:metadata->contact_identity->>office_code,selected_email:metadata->contact_discovery->>selected_email",
+      "recipient_email,recipient_kind,approved_at,status,question_audience:metadata->>question_audience,send_outcome:metadata->>send_outcome,address_origin:metadata->>address_origin,court_code:metadata->court_registry_fallback->>court_code,office_code:metadata->contact_identity->>office_code,selected_email:metadata->contact_discovery->>selected_email",
     )
     .gte("approved_at", new Date(now.getTime() - 8 * 86_400_000).toISOString())
     .in("status", ["sending", "sent", "replied", "review", "completed", "failed"])
@@ -111,10 +111,12 @@ async function loadSharedStructureCounts(now: Date): Promise<SharedStructureCoun
     sends.push({
       recipientEmail: row.recipient_email,
       officeCode: sameAddress && typeof row.office_code === "string" ? row.office_code : null,
+      courtRegistryCode: row.court_code,
       approvedAt: row.approved_at,
       recipientType: autopilotRecipientType({
         recipientKind: row.recipient_kind,
         questionAudience: row.question_audience,
+        recipientOrigin: row.address_origin,
       }),
     });
   }
@@ -125,6 +127,8 @@ type SharedSendRow = {
   recipient_email: string;
   recipient_kind: string;
   question_audience: string | null;
+  address_origin: string | null;
+  court_code: string | null;
   approved_at: string | null;
   status: string;
   send_outcome: string | null;

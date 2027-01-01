@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   gaps: vi.fn(),
   /** Missions en base (brouillons) et lectures faites, par table. */
   missions: [] as Array<Record<string, unknown>>,
+  /** Professionnels que le registre connaît pour la vente. */
+  contacts: [] as Array<Record<string, unknown>>,
+  courtFallback: vi.fn(),
   reads: [] as Array<{ table: string; filters: Array<[string, unknown]> }>,
 }));
 
@@ -38,8 +41,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
         filters.push([column, values]);
         return query;
       },
+      or: () => query,
       limit: async () => {
         mocks.reads.push({ table, filters });
+        if (table === "information_agent_contacts") return { data: mocks.contacts, error: null };
         const rows = table === "information_agent_missions" ? mocks.missions : [];
         return {
           data: rows.filter((row) =>
@@ -85,6 +90,10 @@ vi.mock("@/lib/information-agent/contacts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/information-agent/contacts")>()),
   assertInformationAgentContactAllowed: mocks.allowed,
   persistInformationAgentContactObservations: mocks.persist,
+}));
+
+vi.mock("@/lib/information-agent/court-registry", () => ({
+  findCourtRegistryFallback: mocks.courtFallback,
 }));
 
 import { findAutopilotCandidates } from "@/lib/information-agent/autopilot-candidates";
@@ -160,6 +169,7 @@ beforeEach(() => {
   mocks.informed.mockImplementation(async (recipients: unknown[]) => recipients.map(() => false));
   mocks.gaps.mockReturnValue([]);
   mocks.missions = [];
+  mocks.contacts = [];
   mocks.reads = [];
 });
 
@@ -327,6 +337,172 @@ describe("types de destinataires", () => {
   });
 });
 
+describe("messagerie grand public : professionnel nommé dans la rubrique de contact", () => {
+  const block = (name: string | null, kind: "contact" | "lawyer" = "lawyer") => ({
+    lawyer_name: null,
+    lawyer_contact: null,
+    listing_contact_blocks: [
+      {
+        sourceName: "avoventes",
+        sourceUrl: null,
+        officeCode: null,
+        contact: [],
+        lawyer: [],
+        manager: [],
+        [kind]: [
+          {
+            email: "me.dupont@gmail.com",
+            name,
+            field: `source_property_features.${kind}.email`,
+            principal: true,
+            addressKind: "nominative",
+          },
+        ],
+      },
+    ],
+  });
+  const registry = (displayName: string) => ({
+    lawyer_name: null,
+    lawyer_contact: null,
+    registry_contacts: [
+      {
+        email: "me.dupont@orange.fr",
+        displayName,
+        role: "lawyer",
+        sourceName: "avoventes",
+        sourceUrl: null,
+        observedAt: "2026-11-01T10:00:00Z",
+      },
+    ],
+  });
+  const field = (lawyer_name: string) => ({ lawyer_name, lawyer_contact: "me.dupont@gmail.com" });
+
+  it.each([
+    ["champ avocat", field("Maître Jean Dupont")],
+    ["champ avocat, cabinet cité avec la personne", field("Me Jean Dupont, SELARL Dupont Martin")],
+    ["bloc avocat", block("Jean Dupont")],
+    ["registre interne", registry("Maître Jean Dupont, avocat")],
+  ])("retenue : %s", async (_label, overrides) => {
+    mocks.sale.mockResolvedValue(sale(overrides));
+    const result = await search({ allowLicitorDecoded: true });
+    expect(result.skipped).toEqual({});
+    expect(result.candidates).toHaveLength(1);
+  });
+
+  it.each([
+    ["nom de cabinet", field("SCP Dupont Martin")],
+    ["plusieurs associés", field("Mes Jean Dupont et Paul Martin")],
+    ["bloc avocat au nom d'un cabinet", block("Cabinet Jean Dupont")],
+  ])("écartée : %s", async (_label, overrides) => {
+    mocks.sale.mockResolvedValue(sale(overrides));
+    expect((await search()).skipped).toEqual({ consumer_domain: 1 });
+  });
+
+  it("écartée : nom et profession donnés par la description seulement", async () => {
+    mocks.sale.mockResolvedValue(
+      sale({
+        lawyer_name: "Maître Jean Dupont",
+        lawyer_contact: null,
+        description: "Avocat poursuivant : Maître Jean Dupont, me.dupont@gmail.com",
+      }),
+    );
+    expect((await search()).candidates).toEqual([]);
+  });
+});
+
+describe("greffe du référentiel", () => {
+  const COURT_EMAIL = "greffe@exemple-fictif.test";
+  const courtSale = (overrides: Record<string, unknown> = {}) =>
+    sale({
+      lawyer_name: null,
+      lawyer_contact: null,
+      sale_venue_type: "tribunal",
+      sale_verification_status: "verified",
+      quality_flags: [],
+      ...overrides,
+    });
+  const open = { recipientTypes: ["lawyer", "court_registry"] } as const;
+  const classes = () => mocks.rpc.mock.calls.map(([, args]) => args.p_class);
+
+  beforeEach(() => {
+    mocks.rpc.mockImplementation(async (_name: string, args: { p_class: string }) => ({
+      data: { items: args.p_class === "C" ? [{ id: SALE_ID }] : [] },
+      error: null,
+    }));
+    mocks.sale.mockResolvedValue(courtSale());
+    mocks.courtFallback.mockResolvedValue({
+      court: { code: "bordeaux", name: "Tribunal judiciaire" },
+      candidate: {
+        email: COURT_EMAIL,
+        source: { kind: "court_registry_fallback", observedAt: "2026-11-01T10:00:00Z" },
+      },
+    });
+  });
+
+  it("type fermé, ou condition d'ouverture absente : la file des greffes n'est pas lue", async () => {
+    await search();
+    mocks.gaps.mockReturnValue(["recipient_privacy_version"]);
+    await search(open);
+    expect(classes()).toEqual(["A", "A"]);
+  });
+
+  it("type ouvert, aucun professionnel connu : retenu sous son tribunal, sans clé d'identité", async () => {
+    const result = await search(open);
+    expect(result.skipped).toEqual({});
+    expect(result.candidates).toEqual([
+      {
+        saleId: SALE_ID,
+        tribunalCode: "bordeaux",
+        recipientType: "court_registry",
+        email: COURT_EMAIL,
+        domain: "exemple-fictif.test",
+        courtRegistryCode: "bordeaux",
+        identityKeys: [],
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "avocat nommé sans adresse",
+      { lawyer_name: "Maître Jean Dupont" },
+      "court_registry_professional_known",
+    ],
+    ["vente non confirmée", { sale_verification_status: "pending" }, "court_registry_sale"],
+    ["vente trop proche", { sale_date: "2026-11-05T10:00:00Z" }, "sale_too_soon"],
+  ])("écarté par la file : %s", async (_label, overrides, code) => {
+    mocks.sale.mockResolvedValue(courtSale(overrides));
+    expect(await search(open)).toMatchObject({ skipped: { [code]: 1 }, examined: 0 });
+  });
+
+  it("professionnel connu du registre seulement, même opposé : écarté à l'examen", async () => {
+    mocks.contacts = [{ id: "contact-1" }];
+    expect((await search(open)).skipped).toEqual({ court_registry_professional_known: 1 });
+  });
+
+  it("adresse exclue, ou aucune adresse utilisable : écarté", async () => {
+    mocks.excluded.mockResolvedValue(new Set([`address|${COURT_EMAIL}`]));
+    expect((await search(open)).skipped).toEqual({ identity_excluded: 1 });
+    mocks.courtFallback.mockResolvedValue(null);
+    expect((await search(open)).skipped).toEqual({ court_registry_no_address: 1 });
+  });
+
+  it("deux ventes du même tribunal : une seule demande par passage", async () => {
+    const second = "22222222-2222-4222-8222-222222222222";
+    mocks.rpc.mockImplementation(async (_name: string, args: { p_class: string }) => ({
+      data: { items: args.p_class === "C" ? [{ id: SALE_ID }, { id: second }] : [] },
+      error: null,
+    }));
+    mocks.sale.mockImplementation(async ({ saleId }: { saleId: string }) => ({
+      ...courtSale(),
+      id: saleId,
+    }));
+    const result = await search(open);
+    expect(result.candidates).toHaveLength(1);
+    expect(result.skipped).toEqual({ court_registry_week_cap: 1 });
+  });
+});
+
 describe("file du pilote : les ventes refusées d'avance ne consomment pas les 25 examens", () => {
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   /** Vente dont la seule adresse est une adresse Licitor décodée (registre interne). */
@@ -398,7 +574,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     expect(mocks.registry).toHaveBeenCalledTimes(3);
   });
 
-  it("adresses Licitor décodées, réglage activé : l'avocat est retenu, un commissaire de justice ou un notaire écarté par la file", async () => {
+  it("adresses Licitor décodées : le réglage décide pour l'avocat, le notaire et le commissaire de justice", async () => {
     queue([
       licitorOnly(1, "Maître Paul Licitor, commissaire de justice"),
       licitorOnly(2, "Maître Paul Licitor, notaire", {
@@ -406,15 +582,19 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       }),
       licitorOnly(3),
     ]);
-    const result = await search({
-      allowLicitorDecoded: true,
-      recipientTypes: ["lawyer", "notary", "judicial_officer"],
-    });
-    expect(result.candidates.map(({ saleId, recipientType }) => [saleId, recipientType])).toEqual([
-      [id(3), "lawyer"],
-    ]);
-    expect(result.skipped).toEqual({ licitor_decoded_refused: 2 });
-    expect(result.examined).toBe(1);
+    const opened = { recipientTypes: ["lawyer", "notary", "judicial_officer"] } as const;
+    const types = async (allowLicitorDecoded: boolean) =>
+      (
+        await findAutopilotCandidates({
+          settings: { ...settings, ...opened, allowLicitorDecoded },
+          stats,
+          now: NOW,
+          limit: 3,
+          env: { INFORMATION_AGENT_NOTARY_SEND_ENABLED: "true" },
+        })
+      ).candidates.map(({ recipientType }) => recipientType);
+    expect(await types(true)).toEqual(["judicial_officer", "notary", "lawyer"]);
+    expect(await types(false)).toEqual([]);
   });
 
   it("toute une page de ventes refusées d'avance : la suivante est triée, sans relire la file", async () => {

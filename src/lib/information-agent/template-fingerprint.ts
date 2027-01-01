@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { InformationAgentEmailTemplateContent } from "@/lib/information-agent-email-template";
-import type { InformationAgentQuestionAudience } from "@/lib/information-agent/recipient-questions";
+import type { AutopilotContactType } from "@/lib/information-agent/autopilot-rules";
+import { COURT_REGISTRY_EMAIL_TEMPLATE } from "@/lib/information-agent/court-registry-template";
 import { informationAgentAudienceTemplate } from "@/lib/information-agent/recipient-templates";
 
 /**
@@ -22,8 +23,11 @@ export function informationAgentTemplateFingerprint(
  * le modèle publié. C'est aussi la révision que son brouillon enregistre (`metadata.recipient_template_revision`).
  */
 export function informationAgentAudienceTemplateFingerprint(
-  audience: InformationAgentQuestionAudience,
+  audience: AutopilotContactType,
 ): string | null {
-  const template = informationAgentAudienceTemplate(audience);
+  const template =
+    audience === "court_registry"
+      ? COURT_REGISTRY_EMAIL_TEMPLATE
+      : informationAgentAudienceTemplate(audience);
   return template ? informationAgentTemplateFingerprint(template) : null;
 }
