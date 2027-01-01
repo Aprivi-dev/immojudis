@@ -9,7 +9,8 @@ set local statement_timeout = '60s';
 --      (app_private.information_agent_contacted_sender) : seules définitions en base de ces deux règles.
 --   2. à 4. Champs, conditions et journaux : la visite devient un champ éligible, à ses propres conditions.
 --   5. à 7. Publication : un destinataire établi remplace « l'avocat poursuivant » ; les autres contrôles ne changent pas.
---   8. et 9. Affichage : qualité du professionnel, jamais son nom ; visite réduite à ses créneaux, retirée une fois passée.
+--   8. et 9. Affichage : qualité du professionnel, jamais son nom ; visite réduite à ses créneaux, retirée une fois passée
+--      ou contredite (app_private.information_agent_visit_outdated).
 --
 -- Ordre : À APPLIQUER AVANT LE CODE, qui lit les fonctions de 1, 8 et 9. Le code précédent fonctionne sur cette base.
 -- Verrous : remplacement de fonctions et de contraintes (ACCESS EXCLUSIVE bref). Aucune ligne écrite.
@@ -239,7 +240,8 @@ $$;
 -- Motifs : attachment_source (lue dans une pièce), statement_review_reason, publication_not_announced (le message envoyé
 -- n'annonçait pas la reprise des dates de visite), visit_out_of_window (créneau passé, le jour de l'audience ou après, ou
 -- date d'audience inconnue), et au regard des visites déjà acceptées : visit_conflict (texte libre, ou autre heure le même
--- jour) ou field_not_empty (tous les créneaux sont déjà affichés). Les visites de l'annonce sont comparées par le moteur.
+-- jour, même si la fiche ne l'affiche plus) ou field_not_empty (la fiche affiche déjà tous les créneaux). Les visites de
+-- l'annonce sont comparées par le moteur.
 create function app_private.information_agent_auto_publication_visit_blocks(p_fact_id uuid)
 returns text[]
 language plpgsql
@@ -298,10 +300,14 @@ begin
     select 1 from app_private.information_agent_visit_slots(v_fact.proposed_value) slot
     where not exists (
       select 1
-      from public.information_agent_fact_candidates shown
+      from app_private.information_agent_reply_facts_display(array(
+        select accepted.id from public.information_agent_fact_candidates accepted
+        where accepted.sale_id = v_fact.sale_id and accepted.fact_key = 'visit_information'
+          and accepted.status = 'accepted'
+      )) displayed
+      join public.information_agent_fact_candidates shown on shown.id = displayed.fact_id
       cross join lateral app_private.information_agent_visit_slots(shown.proposed_value) old_slot
-      where shown.sale_id = v_fact.sale_id and shown.fact_key = 'visit_information' and shown.status = 'accepted'
-        and old_slot.label = slot.label
+      where old_slot.label = slot.label
     )
   ) then
     v_reasons := v_reasons || 'field_not_empty'::text;
@@ -1525,7 +1531,12 @@ begin
   -- d. Publication : fait accepté sans relecteur, noyau, observation, décision du registre, journal du moteur.
   update public.information_agent_fact_candidates fact
   set status = 'accepted', reviewed_by = null, reviewed_at = pg_catalog.statement_timestamp(),
-      review_notes = null, updated_at = pg_catalog.statement_timestamp()
+      review_notes = null, updated_at = pg_catalog.statement_timestamp(),
+      -- Visites de l'annonce à la publication, lues par app_private.information_agent_visit_outdated.
+      metadata = case when fact.fact_key = 'visit_information' then
+        coalesce(fact.metadata, '{}'::jsonb) || pg_catalog.jsonb_build_object('listed_visits_md5', (
+          select app_private.information_agent_listed_visits_md5(sale.visit_dates) from public.auction_sales sale where sale.id = fact.sale_id))
+        else fact.metadata end
   where fact.id = v_fact.id;
 
   perform app_private.apply_information_agent_fact(v_fact.id, 'auto', null, p_policy_version);
@@ -1747,6 +1758,75 @@ comment on function public.get_public_sale_reply_fact_sources(uuid) is
 -- 9. Visites et DPE affichés aux abonnés --------------------------------------------------------------------------------
 -- Définitions de 20270104230000 et 20270102100000, avec la qualité de l'expéditeur et les visites publiées sans
 -- relecture : elles s'ajoutent à la dernière acceptée par une personne. Accès inchangé.
+
+-- Le corps d'un message peut-il toucher à une visite ? Mot de visite ou de report, jour, date ou heure, accents ôtés. Large
+-- exprès : retirer une visite à tort se corrige, une visite annulée encore affichée non. Un numéro pointé n'est pas une date.
+create function app_private.information_agent_may_affect_visit(p_body text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select pg_catalog.regexp_replace(pg_catalog.normalize(coalesce(p_body, ''), 'NFKD'), '[\u0300-\u036f]', '', 'g') ~* (
+    'visit|rendez[[:space:]-]*vous|\mrdv|creneau|annul|report|deplac|decal'
+    || '|\m(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)'
+    || '|\d[[:space:]]*(h|heures?)([[:space:]]*\d{2})?\M|\m\d{1,2}:\d{2}\M'
+    || '|\m\d{1,2}(er)?[[:space:]]+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre'
+    || '|janv|fevr?|avr|juil|sept|oct|nov|dec)\M'
+    || '|(?<![\d./])(0?[1-9]|[12]\d|3[01])[./](0?[1-9]|1[0-2])([./](\d{4}|\d{2}))?(?!\d|[./]\d)'
+  );
+$$;
+
+revoke all on function app_private.information_agent_may_affect_visit(text)
+  from public, anon, authenticated, service_role;
+
+-- Empreinte des visites de l'annonce, gardée à la publication d'une visite et comparée à l'affichage.
+create function app_private.information_agent_listed_visits_md5(p_visit_dates jsonb)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select pg_catalog.md5(coalesce(p_visit_dates, '[]'::jsonb)::text);
+$$;
+
+revoke all on function app_private.information_agent_listed_visits_md5(jsonb)
+  from public, anon, authenticated, service_role;
+
+-- Une visite publiée sans relecture quitte la fiche quand un message reçu depuis, dans tout dossier de la vente, peut y
+-- toucher (une personne tranche, ou la visite que ce message donne est publiée à sa place), ou quand les visites de
+-- l'annonce ont changé : l'annonce, plus récente, l'emporte.
+create function app_private.information_agent_visit_outdated(p_fact_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.information_agent_fact_candidates fact
+    join public.information_agent_messages message on message.id = fact.message_id
+    join public.auction_sales sale on sale.id = fact.sale_id
+    where fact.id = p_fact_id
+      and (
+        fact.metadata ->> 'listed_visits_md5' is distinct from app_private.information_agent_listed_visits_md5(sale.visit_dates)
+        or exists (
+          select 1
+          from public.information_agent_cases any_case
+          join public.information_agent_messages later on later.case_id = any_case.id
+          where any_case.sale_id = fact.sale_id
+            and later.direction = 'inbound'
+            and (coalesce(later.received_at, later.created_at), later.created_at, later.id)
+              > (coalesce(message.received_at, message.created_at), message.created_at, message.id)
+            and app_private.information_agent_may_affect_visit(later.body_text)
+        )
+      )
+  );
+$$;
+
+revoke all on function app_private.information_agent_visit_outdated(uuid)
+  from public, anon, authenticated, service_role;
+
 drop function app_private.information_agent_reply_facts_display(uuid[]);
 create or replace function app_private.information_agent_reply_facts_display(p_fact_ids uuid[])
 returns table (
@@ -1825,15 +1905,7 @@ as $function$
   where fact.id = any (p_fact_ids)
     and fact.fact_key in ('visit_information', 'energy_diagnostics')
     and message.direction = 'inbound'
-    -- Un message reçu depuis, qui parle de visite, peut l'annuler ou la déplacer : une personne tranche, ou la visite
-    -- que ce message donne est publiée à sa place.
-    and not (published.automatic and exists (
-      select 1 from public.information_agent_messages later
-      where later.case_id = case_row.id
-        and later.direction = 'inbound'
-        and coalesce(later.received_at, later.created_at) > coalesce(message.received_at, message.created_at)
-        and pg_catalog.concat_ws(' ', later.subject, later.body_text) ~* '\mvisit'
-    ))
+    and not (published.automatic and app_private.information_agent_visit_outdated(fact.id))
     and coalesce(case_row.metadata ->> 'last_inbound_contact_opposed', 'false') = 'false'
     and not exists (
       select 1 from public.information_agent_contacts contact

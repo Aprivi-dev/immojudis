@@ -27,6 +27,13 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     ],
     ["Visite le 12/03 14h-15h", ["2027-03-12 14:00-15:00"]],
     ["Visite le 12/03 14h à 15h", ["2027-03-12 14:00-15:00"]],
+    ["La visite est fixée au vendredi 12 mars 2027 à 14h.", ["2027-03-12 14:00"]],
+    ...[", ", " et le ", ", puis le ", " ainsi que le ", " et du "].map(
+      (link): [string, string[]] => [
+        `Visites le 12 mars 2027 à 14h${link}15 mars 2027 à 10h.`,
+        ["2027-03-12 14:00", "2027-03-15 10:00"],
+      ],
+    ),
   ])("« %s »", (text, expected) => {
     expect(slots(text)).toEqual(expected);
   });
@@ -38,6 +45,11 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     "Visite le 12 mars 2027 à 14h. Pour rappel, la vente est fixée au 20/04/2027 à 14h30.",
     "Le bien est occupé. La surface est de 45 m². La mise à prix est de 50 000 euros.\nVisite le 12 mars 2027 à 14h.",
     "Veuillez trouver ci-joint le cahier des conditions de vente.\nVisite le 12 mars 2027 à 14h.\nVeuillez agréer, Madame, l’expression de mes salutations distinguées.",
+    "Vous trouverez ci-dessous les informations demandées.\nVisite le 12 mars 2027 à 14h.\nLe bien est libre.",
+    "Nous vous informons que le bien est libre de toute occupation. Il s’agit d’un appartement de 3 pièces, d’une surface Carrez d’environ 45,5 m2.\nVisite le 12 mars 2027 à 14h.",
+    "Le DPE a été réalisé en 2025, classe F. Visite le 12 mars 2027 à 14h.",
+    "Visite le 12 mars 2027 à 14h. Pour rappel, la mise à prix est de 50 000 €. La maison est louée.",
+    "Visite le 12 mars 2027 à 14h.\nCordialement,\nCABINET EXEMPLE\nJeanne EXEMPLE, avocate associée\n12 avenue des Exemples\n33000 BORDEAUX\nTéléphone : 05 56 00 00 00\nStandard : 05 56 00 00 01",
   ])("réponse ordinaire : « %s »", (text) => {
     expect(slots(text)).toEqual(["2027-03-12 14:00"]);
   });
@@ -106,6 +118,21 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     "L’audience est le 20 avril à 9h et le bien se voit le 15 mars à 10h.",
     "Le bien est occupé, ouverture le 15 mars à 10h.",
     "Deux visites sont prévues.",
+    // Un mot d'un autre sujet ne met pas de côté une phrase qui dit autre chose.
+    "L’occupant refuse l’entrée, le bien est occupé.",
+    "Frais de 20 euros par personne.",
+    "Pièce d’identité.",
+    "La vente est compromise.",
+    "La vente reste incertaine.",
+    "La vente a eu lieu.",
+    "La vente a été réalisée.",
+    "Le bien est vendu, la vente est terminée.",
+    "Le bail et l’occupation : voir huissier.",
+    "Pour le locataire du bien loué.",
+    "Le bien est occupé, 15 mars à 10h.",
+    "Mise à prix de 50 000 euros, 15 mars à 10h.",
+    "Le cahier des conditions de vente est joint, 15 mars à 10h.",
+    "Me EXEMPLE ABSENT",
   ])("« Visite le 12 mars 2027 à 14h. » suivi de « %s » reste à relire", (sentence) => {
     for (const text of [
       `Visite le 12 mars 2027 à 14h.\n${sentence}`,
@@ -127,6 +154,56 @@ describe("dates de visite annoncées sans ambiguïté", () => {
     "Deux visites sont prévues le 12 mars 2027 à 14h",
     "La visite aura lieu le 12 mars 2027 à 14h ?",
   ])("« %s » reste à relire", (text) => {
+    expect(slots(text) ?? null).toBeNull();
+  });
+
+  it.each([
+    ...[
+      "aura lieu le",
+      "se tiendra le",
+      "sera le",
+      "est fixée au",
+      "au",
+      "le",
+      ":",
+      "->",
+      "-",
+      "/",
+    ],
+    "et de l’appartement le",
+  ])("entre deux dates, « %s » reste à relire", (link) => {
+    for (const opening of [
+      "La visite du",
+      "La visite fixée le",
+      "La visite prévue le",
+      "La visite de la maison le",
+    ]) {
+      const text = `${opening} 12 mars 2027 à 14h ${link} 15 mars 2027 à 10h.`;
+      expect(slots(text) ?? null, text).toBeNull();
+    }
+  });
+
+  it.each([
+    "COMPLET",
+    "LISTE COMPLETE",
+    "DATE SUPPRIMEE",
+    "HORAIRE INEXACT",
+    "ERREUR DE DATE",
+    "TELEPHONER AU CABINET LA VEILLE",
+    "CABINET FERME DU 10 AU 15",
+    "Cabinet Du 10 Au 15",
+    "Absente",
+    "Me EXEMPLE ABSENT",
+    "Important",
+    "NOUVEL HORAIRE",
+    "REMISE",
+    "BIEN VENDU",
+    "REFUS DU LOCATAIRE",
+    "OCCUPANT HOSTILE",
+    "PRENDRE ATTACHE AVEC LE CABINET",
+    "TOUT EST CHANGE",
+  ])("sous la signature, « %s » reste à relire", (line) => {
+    const text = `Visite le 12 mars 2027 à 14h.\nCordialement,\nJeanne Exemple\n${line}`;
     expect(slots(text) ?? null).toBeNull();
   });
 

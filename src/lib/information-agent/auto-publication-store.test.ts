@@ -8,9 +8,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     rpc: (name: string, args: Record<string, unknown>) =>
       name === "information_agent_case_recipients"
         ? readRecipients(args)
-        : name in retainedIds
-          ? readRetainedIds(name, args)
-          : mocks.rpc(name, args),
+        : name === "preview_information_agent_reply_facts"
+          ? readDisplayedFacts(args)
+          : name in retainedIds
+            ? readRetainedIds(name, args)
+            : mocks.rpc(name, args),
   },
 }));
 
@@ -51,6 +53,19 @@ function readRecipients(args: Row) {
       recipient_type: row.recipient_type,
       announced: row.announced,
     }));
+  return Promise.resolve({ data, error: null });
+}
+
+/** Faits que la fiche affiche encore : ceux que le test ne dit pas retirés (`hidden`). */
+function readDisplayedFacts(args: Row) {
+  const name = "preview_information_agent_reply_facts";
+  queries.push({ table: name, filters: [] });
+  if (failures[name]) return Promise.resolve({ data: null, error: failures[name] });
+  const data = db
+    .information_agent_fact_candidates!.filter(
+      (row) => (args.p_fact_ids as unknown[]).includes(row.id) && !row.hidden,
+    )
+    .map((row) => ({ fact_id: row.id }));
   return Promise.resolve({ data, error: null });
 }
 
@@ -1480,6 +1495,35 @@ describe("passe du moteur : dates de visite", () => {
       reviewed_by: "admin",
     });
     expect(await reasonsFor()).toEqual(["visit_conflict"]);
+    expect(published()).toEqual([]);
+  });
+
+  it("confirmation d'une visite : publiée quand la fiche n'affiche plus la première", async () => {
+    const { factId, fact } = seedVisit();
+    const first: Row = {
+      ...fact,
+      id: "fact-first",
+      message_id: "message-older",
+      status: "accepted",
+      reviewed_by: null,
+    };
+    db.information_agent_fact_candidates!.push(first);
+    expect(await reasonsFor()).toEqual(["field_not_empty"]);
+    first.hidden = true;
+    await runAutoPublicationPass({ now: NOW });
+    expect(published().map((args) => args.p_fact_id)).toEqual([factId]);
+  });
+
+  it("lecture des visites affichées en échec : rien n'est publié", async () => {
+    const { fact } = seedVisit();
+    db.information_agent_fact_candidates!.push({
+      ...fact,
+      id: "fact-first",
+      message_id: "message-older",
+      status: "accepted",
+    });
+    failures.preview_information_agent_reply_facts = { code: "PGRST301" };
+    expect(await reasonsFor()).toEqual(expect.arrayContaining(["input_unreadable"]));
     expect(published()).toEqual([]);
   });
 
