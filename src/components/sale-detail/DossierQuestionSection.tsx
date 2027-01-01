@@ -125,6 +125,7 @@ export function DossierQuestionSection({
           ) : null}
         </div>
       </form>
+      {ask.isPending ? <div aria-hidden="true" className={styles.reading} /> : null}
       {exchanges.length === 0 && !ask.isPending ? (
         <div className={styles.suggestions} role="group" aria-label="Exemples de questions">
           {DOSSIER_QUESTION_EXAMPLES.map((example) => (
