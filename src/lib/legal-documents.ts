@@ -791,15 +791,15 @@ export const PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE = "31 décembre 2026";
 export const PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE = "1er janvier 2027";
 
 /**
- * Politique de confidentialité 2027-01-02.1 : l'envoi automatique n'est plus réservé à l'avocat poursuivant.
+ * Politique de confidentialité 2027-01-02.1 : l'agent d'information écrit à tous les professionnels d'une vente.
  *
- * - Section « Professionnels contactés », paragraphe « Envoi automatique » : notaire, service de l'État, commissaire de
- *   justice, gestionnaire et organisateur de la vente ajoutés, ouverts par type ; adresse masquée sur Licitor pour
- *   l'avocat seulement (`contactRefusal`, `autopilot-rules.ts`) ; destinataires qui n'en reçoivent jamais ; erreur de
- *   destinataire : suspension au moins pour le type de contact ; publication sans relecture : avocat poursuivant seul.
- * - Même section, et sa ligne du tableau : services de l'État et organisateurs de ventes nommés ; l'adresse est gardée
- *   24 mois avec l'identité après une erreur de destinataire.
- * - « Décisions automatisées et enrichissements » : l'exception vise tous les envois automatiques.
+ * - Section « Professionnels contactés » : envoi automatique au notaire, au service de l'État, au commissaire de justice,
+ *   à l'organisateur, à la personne nommée par l'annonce en dernier recours et au greffe (`autopilot-rules.ts`) ;
+ *   messagerie grand public d'un professionnel nommé ; adresses masquées de Licitor et d'Avoventes ; recherche d'une
+ *   adresse manquante (`address-search.ts`) ; personne qui répond à la place du destinataire ; adresse jamais utilisée.
+ * - Publication automatique : réponse de tout professionnel au rôle établi, d'un collègue du même domaine, et dates de
+ *   visite (`auto-publication-policy.ts`) ; la réponse à un message qui annonçait une relecture reste relue.
+ * - Lignes du tableau, « Décisions automatisées » et paragraphe de l'occupant (états affichés) : mis en accord.
  * - Aucun autre mot ne change.
  *
  * La version 2027-01-01.1 est archivée. Aucun consentement n'est redemandé. En vigueur à la mise en ligne, sans
@@ -849,7 +849,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2027-01-02.1",
-    sha256: "f243d98f3244963bf3414d4d8efa8df508ea131d76ac7aa871c82ca19dadb895",
+    sha256: "6ee36e183dc9525d1ff289c28671c3b8bf7a93cf6f8bb9b5401714562cefe40b",
     effectiveDate: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
     path: "/privacy",
   },
