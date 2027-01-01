@@ -213,6 +213,11 @@ _ORG_RE = re.compile(
     rf"|residence|hotel|hôtel|restaurant|pharmacie|garage|france)(?![{_L}])",
     re.IGNORECASE,
 )
+# Une enseigne au nom d'une personne : « Jean Jaurès Automobiles ». Après une civilité, c'est bien une personne ; au
+# singulier, « Résidence » commence souvent son adresse.
+_SHOP = rf"(?:Automobiles?|AUTOMOBILES?|Pressing|PRESSING|R[ée]sidences|R[ÉE]SIDENCES)(?![{_L}])"
+_SHOP_RE = re.compile(_SHOP)
+_SHOP_NEXT = re.compile(rf"{_SP}+{_SHOP}")
 _TITLE_RE = re.compile(
     rf"^(?:(?:le|la|les|du|des){_SP}+|l{_APOS})(?:maire|préfet|préfète|prefet|procureur|directeur|directrice"
     r"|président|présidente|president|ministre|juge|syndic|receveur|trésorier|tresorier|comptable|notaire"
@@ -387,7 +392,7 @@ _FIRM_NEXT = re.compile(
     rf"(?:{_SP}*[,(]{_SP}*|{_SP}+)(?:(?:et|ET|&){_SP}+(?:Fils|FILS|Cie|CIE|[Aa]ssociés|ASSOCI[ÉE]S)"
     r"|SARL|SAS|SASU|EURL|SCI|SNC|SA|SCP|SELARL|[Ii]mmobilier|IMMOBILIER|[Aa]vocate?s?|[Nn]otaires?|[Hh]uissiers?"
     r"|[Cc]ommissaires?|[Mm]andataires?|[Ll]iquidat(?:eur|rice)s?|[Aa]dministrat(?:eur|rice)s?|[Ss]yndic)"
-    rf"(?![{_L}])"
+    rf"(?![{_L}])|{_SP}+{_SHOP}"
 )
 # Un mot en casse mixte suivi d'une minuscule commence une phrase (« Paie son loyer »), sauf devant ces mots.
 _SENTENCE_NEXT = re.compile(
@@ -455,6 +460,8 @@ def _acceptable(span: str, kind: str) -> bool:
         return False
     if kind == "civ":
         return not _TITLE_RE.match(_CIV_PREFIX.sub("", span, count=1))
+    if _SHOP_RE.search(span):
+        return False
     if _CIV_PREFIX.match(span):
         return False  # « Madame Le MAIRE » : la civilité écartée ne doit pas devenir un prénom
     first = re.split(r"[\s'’-]", span.strip(), maxsplit=1)[0]
@@ -473,7 +480,7 @@ def _one_person(
     if match and _acceptable(match.group(0), "civ"):
         return match.end()
     match = _PERSON_BARE.match(text, pos)
-    if match and _acceptable(match.group(0), "bare"):
+    if match and _acceptable(match.group(0), "bare") and not _SHOP_NEXT.match(text, match.end()):
         return match.end()
     if single:
         match = _PERSON_SINGLE.match(text, pos)
@@ -647,7 +654,7 @@ def _holder(field: re.Match[str] | None) -> str | None:
 
 def _is_firm(word: str) -> bool:
     plain = word.replace(".", "")
-    return bool(_ORG_RE.search(plain)) or _folded(plain) in _FIELD_FIRMS
+    return bool(_ORG_RE.search(plain) or _SHOP_RE.search(plain)) or _folded(plain) in _FIELD_FIRMS
 
 
 def _folded(word: str) -> str:

@@ -224,6 +224,11 @@ const ORG_RE = new RegExp(
     `|residence|hotel|hôtel|restaurant|pharmacie|garage|france)(?![${L}])`,
   "i",
 );
+// Une enseigne au nom d'une personne : « Jean Jaurès Automobiles ». Après une civilité, c'est bien une personne ; au
+// singulier, « Résidence » commence souvent son adresse.
+const SHOP = `(?:Automobiles?|AUTOMOBILES?|Pressing|PRESSING|R[ée]sidences|R[ÉE]SIDENCES)(?![${L}])`;
+const SHOP_RE = new RegExp(SHOP);
+const SHOP_NEXT = sticky(`${SP}+${SHOP}`);
 const TITLE_RE = new RegExp(
   `^(?:(?:le|la|les|du|des)${SP}+|l${APOS})(?:maire|préfet|préfète|prefet|procureur|directeur|directrice` +
     "|président|présidente|president|ministre|juge|syndic|receveur|trésorier|tresorier|comptable|notaire" +
@@ -417,7 +422,7 @@ const FIRM_NEXT = sticky(
   `(?:${SP}*[,(]${SP}*|${SP}+)(?:(?:et|ET|&)${SP}+(?:Fils|FILS|Cie|CIE|[Aa]ssociés|ASSOCI[ÉE]S)` +
     "|SARL|SAS|SASU|EURL|SCI|SNC|SA|SCP|SELARL|[Ii]mmobilier|IMMOBILIER|[Aa]vocate?s?|[Nn]otaires?|[Hh]uissiers?" +
     "|[Cc]ommissaires?|[Mm]andataires?|[Ll]iquidat(?:eur|rice)s?|[Aa]dministrat(?:eur|rice)s?|[Ss]yndic)" +
-    `(?![${L}])`,
+    `(?![${L}])|${SP}+${SHOP}`,
 );
 // Un mot en casse mixte suivi d'une minuscule commence une phrase (« Paie son loyer »), sauf devant ces mots.
 const SENTENCE_NEXT = sticky(
@@ -488,6 +493,7 @@ function acceptable(span: string, kind: PersonKind): boolean {
   // « S.A.R.L. LES ORMEAUX » : sans ses points, le sigle est celui d'une société.
   if (ORG_RE.test(span) || ORG_RE.test(span.replace(/\./g, ""))) return false;
   if (kind === "civ") return !TITLE_RE.test(span.replace(CIV_PREFIX, ""));
+  if (SHOP_RE.test(span)) return false;
   if (CIV_PREFIX.test(span)) return false; // « Madame Le MAIRE » : la civilité écartée n'est pas un prénom
   const first = span.trim().split(/[\s'’-]/)[0];
   return !(kind === "single" ? STOP_FIRST_SINGLE : STOP_FIRST).has(first);
@@ -511,7 +517,9 @@ function onePerson(
   let match = matchAt(PERSON_CIV, text, pos);
   if (match && acceptable(match[0], "civ")) return matchEnd(match);
   match = matchAt(PERSON_BARE, text, pos);
-  if (match && acceptable(match[0], "bare")) return matchEnd(match);
+  if (match && acceptable(match[0], "bare") && !matchAt(SHOP_NEXT, text, matchEnd(match))) {
+    return matchEnd(match);
+  }
   if (single) {
     match = matchAt(PERSON_SINGLE, text, pos);
     if (match && acceptable(match[0], "single")) return matchEnd(match);
@@ -699,7 +707,7 @@ function folded(word: string): string {
 
 function isFirm(word: string): boolean {
   const plain = word.replace(/\./g, "");
-  return ORG_RE.test(plain) || FIELD_FIRMS.has(folded(plain));
+  return ORG_RE.test(plain) || SHOP_RE.test(plain) || FIELD_FIRMS.has(folded(plain));
 }
 
 /** Le mot en `start` ouvre la rubrique suivante ; `name` : le nom lu avant lui, `known` : reconnu sans le champ. */

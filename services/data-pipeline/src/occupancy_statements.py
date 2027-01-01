@@ -25,9 +25,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
-from datetime import date
 
-from src.french_dates import MONTH_NUMBERS
 from src.text_folding import to_ascii
 
 VACANT = "vacant"
@@ -151,18 +149,19 @@ _AT_SALE_PATTERNS = (
 _RENTED_PATTERNS = (
     r"\b(?:est|sont|actuellement|integralement|entierement|egalement)\s+(?:[^.]{0,25}?\s)?loue(?:e|s|es)?\b",
     r"\bloue(?:e|s|es)?\s+et\s+occupe",
-    rf"\b{_PROPERTY}\s+(?:\w+\s+)?(?::\s*)?loue(?:e|s|es)?\b",
+    rf"\b(?:{_PROPERTY}|commerces?)\s+(?:\w+\s+)?(?::\s*)?loue(?:e|s|es)?\b",
     r"^(?:bien\s+)?loue(?:e|s|es)?$|(?:occupation|situation\s+locative)\s*:?\s*loue",
     r"\bloue(?:e|s|es)?\s+(?:a|au|aux|par|selon|suivant|moyennant|en\s+vertu|depuis|meuble)\b",
     # « 1er étage loué 450 € » ; pas « pouvant être loué 650 € » ni « était loué 650 € ».
-    r"(?:^|[(:]\s*|\b(?:etage|chaussee|pieces?|\d+)\s+)loue(?:e|s|es)?\s+\d",
+    r"(?:^|[(:]\s*|\b(?:etage|chaussee|pieces?|\d+)\s+)loue(?:e|s|es)?\s+\d|\b(?:etage|chaussee)\s+loue(?:e|s|es)?,",
     r"\bconcede(?:e|s|es)?\s+(?:a\s+la|en)\s+location|\bdonne(?:e|s|es)?\s+(?:a\s+bail|en\s+location)"
     r"|\bmis(?:e|es)?\s+en\s+location",
     r"\b(?:occupe|habite|exploite)\w*\s+(?:\w+\s+){0,2}?par\s+(?:un|une|des|le|la|les|son|sa|ses)\s+(?:\w+\s+)?locataires?\b",
     r"\boccupe(?:e|s|es)?\s+(?:suivant|selon|en\s+vertu\s+d'|aux\s+termes\s+d')\s*(?:un\s+)?(?:contrat\s+de\s+location|bail)",
     r"\b(?:fait|faisant|faisait)\s+l'objet\s+d'un\s+(?:bail|contrat\s+de\s+location)",
     r"\bmoyennant\s+(?:un\s+)?loyer|\bloyer\s+(?:mensuel|annuel|trimestriel|de\s+\d|d'un\s+montant|hors\s+charges)",
-    r"\bbail\s+(?:d'habitation|commercial|professionnel|rural|meuble|mixte|en\s+cours|verbal)\b",
+    r"\bbail\s+(?:d'habitation|commercial|professionnel|rural|meuble|mixte|en\s+cours|verbal)\b"
+    r"|\bnouveau\s+bail\s+a\s+ete\s+(?:consenti|conclu|signe)\b",
     r"(?:occupation|situation)[^:]{0,40}:\s*par\s+(?:un|une|des)\s+locataires?|,\s*locataires?\s+d(?:u|e\s+la|es)\s",
     r"\blocataires?\s+(?:en\s+place|actuels?|dans\s+les\s+lieux)",
     r"\b(?:rented|leased|tenanted|tenant[- ]occupied)\b",
@@ -225,11 +224,13 @@ NOT_AN_OCCUPANT = re.compile(
 )
 
 
-# « n'est pas libre de location » : le contraire de « libre ». La valeur rendue est lue par les tournures ordinaires.
+# « n'est pas libre de location », « n'est pas vacant » : le contraire de « libre ». La valeur rendue est lue par les
+# tournures ordinaires.
 _FREE_OF = r"(?:de\s+|d')?(?:toute?s?\s+)?(?:locations?|locataires?|bail|baux|occupations?|occupants?)\b"
 _NOT_FREE_OF = re.compile(
     r"\b(?:n'|ne\s+)(?P<verb>est|sont|etait|etaient|sera|seront|serait|seraient|soit|soient)\s+(?:pas|plus)\s+"
-    rf"(?:(?:encore|actuellement)\s+)?libres?\s+(?P<of>{_FREE_OF}(?:\s*(?:,|et|ou|ni)\s*{_FREE_OF})*)"
+    rf"(?:(?:encore|actuellement)\s+)?(?:libres?\s+(?P<of>{_FREE_OF}(?:\s*(?:,|et|ou|ni)\s*{_FREE_OF})*)"
+    r"|(?:inoccupe|inhabite|vacant)(?:e|s|es)?\b)"
 )
 _ANNEX = r"(?:parkings?|garages?|caves?|box|emplacements?|stationnements?)"
 _OTHER_PREMISES_BEFORE = re.compile(rf"\b(?:voisine?s?|mitoyen(?:ne)?s?|{_ANNEX})\b[^,;:]*$")
@@ -240,7 +241,7 @@ def _denied_freedom(match: re.Match[str]) -> str:
         match.string[max(0, match.start() - 100) : match.start()]
     ):
         return " "
-    return " est occupe " if "occup" in match["of"] else " est loue "
+    return " est loue " if match["of"] and "occup" not in match["of"] else " est occupe "
 
 
 # « devrait être libre », « pas certain que le bien soit libre » : un doute. « Sera libre » promet sans rien constater,
@@ -273,18 +274,23 @@ _NEIGHBOUR_RENTAL = re.compile(
     rf"\bvoisine?s?(?:\s+(?!(?:d[eu]s?|et)\b|d')[\w']+){{0,4}}?\s+(?:(?:fait|font)\s+l'objet\s+d'un\s+)?{_LET}|"
     + _lease_on(r"(?:\w+\s+)?voisine?s?")
 )
-_ANNEX_RENTAL = re.compile(
-    # « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement.
+# « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement.
+_ANNEX_IS = (
     rf"(?<!\bet\s)(?<!\bavec\s)(?<!\bque\s)\b(?:le|la|les)\s+{_ANNEX}(?:\s+(?!(?:et|ou)\b)\w+){{0,2}}?"
-    rf"\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?(?:l'objet\s+d'un\s+)?{_LET}|" + _lease_on(_ANNEX)
+    r"\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?"
 )
+_ANNEX_RENTAL = re.compile(rf"{_ANNEX_IS}(?:l'objet\s+d'un\s+)?{_LET}|" + _lease_on(_ANNEX))
+_ANNEX_FREE = re.compile(_ANNEX_IS + _FREE_WORD)
 _DWELLING = r"(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)"
 # Ce qu'une annexe accompagne. « Garage dans un immeuble », « au sous-sol de l'immeuble » ne font que situer.
 _MAIN_PREMISES = (
     rf"(?:{_DWELLING}|local|locaux|terrains?|parcelles?|bureaux|boutiques?|magasins?|hangars?|entrepots?"
     r"|(?<!\bdans\sun\s)(?<!\bdans\sle\s)(?<!\bdans\sl')(?<!\bde\sl')(?:immeubles?|batiments?))"
 )
-_MAIN_PREMISES_NAMED = re.compile(rf"\b{_MAIN_PREMISES}\b")
+_MAIN_PREMISES_NAMED = re.compile(
+    rf"\b(?:{_MAIN_PREMISES}"
+    r"|(?<!\b(?:immeuble|batiment)\sa\s)(?<!\bcopropriete\sa\s)(?<!\bbail\sa\s)usage\s+d'habitation)\b"
+)
 _SEPARATE_PREMISES = re.compile(rf"\b(?:{_MAIN_PREMISES}|{_ANNEX}|lots?|etages?|rez[- ]de[- ]chaussee|dependances?)\b")
 _DWELLING_NAMED = re.compile(rf"\b{_DWELLING}\b")
 
@@ -295,10 +301,11 @@ _LEASE_TO_ITS_END = (
     r"(?:(?!\b(?:pas|non|ni|ne|jamais|sans|si|etre|ser(?:a|ont|ait|aient)|loyers?|terme|loue\w*|bail|baux|contrats?"
     rf"|precedent|en\s+cours)\b|\bn'){_IN_SENTENCE}){{0,100}}?"
 )
-# Un bail dont le terme est passé mais qui est reconduit, renouvelé, prolongé ou se poursuit court encore.
+# Un bail dont le terme est passé court encore s'il est reconduit, renouvelé, prolongé, se poursuit, ou si le preneur
+# est toujours en place. La date seule ne prouve pas la fin.
 _NOT_CONTINUED = (
     rf"(?!(?:(?!\b(?:pas|non|ni|jamais|sans)\b|\bn'){_IN_SENTENCE}){{0,80}}?"
-    r"\b(?:tacite|reconduit|renouvele|proroge|prolonge|poursui))"
+    r"\b(?:tacite|reconduit|renouvele|proroge|prolonge|poursui|(?:toujours|encore|se\s+mainti\w+)\s+(?:en\s+place|dans\s+les\s+lieux)))"
 )
 
 
@@ -317,12 +324,6 @@ _ENDED_LEASE = re.compile(
     _ended_lease(r"(?:bail|contrat\s+de\s+(?:location|bail))", "")
     + "|"
     + _ended_lease(r"(?:baux|contrats\s+de\s+(?:location|bail))", "s")
-)
-_MONTHS = {to_ascii(name).lower(): number for name, number in MONTH_NUMBERS.items()}
-_LEASE_UNTIL = re.compile(
-    rf"\b{_LEASE}\b{_LEASE_TO_ITS_END}\b(?:jusqu'\w+|expirant\s+(?:le|en|au))\s+(?:\S+\s+){{0,3}}?"
-    rf"(?:(?P<month>{'|'.join(_MONTHS)})\s+|\d{{1,2}}[/.](?P<month_number>\d{{1,2}})[/.])?(?P<year>(?:19|20)\d\d)\b"
-    rf"{_NOT_CONTINUED}"
 )
 # « ancien bail …, moyennant un loyer de … » : le loyer est celui de l'ancien bail.
 _NO_LEASE_YET_OR_ANY_MORE = re.compile(
@@ -362,28 +363,18 @@ def _fold_statement(sentence: str) -> str:
     return fold(re.sub(r"\b(?:expir|termin)és?\b", r"a \g<0>", sentence, flags=re.IGNORECASE))
 
 
-def _is_past(until: re.Match[str]) -> bool:
-    today = date.today()
-    month = _MONTHS[until["month"]] if until["month"] else int(until["month_number"] or 12)
-    return (int(until["year"]), month) < (today.year, today.month)
-
-
 def _without_ended_leases(text: str) -> tuple[str, _EndedLease | None]:
     """Le texte sans les baux finis, et le premier d'entre eux."""
-    matches = [*_ENDED_LEASE.finditer(text), *filter(_is_past, _LEASE_UNTIL.finditer(text))]
-    if not matches:
+    first = _ENDED_LEASE.search(text)
+    if not first:
         return text, None
-    matches.sort(key=re.Match.start)
-    first = matches[0]
     named = _LEASE_NAME.match(first.group())
     ended = _EndedLease(
         text[: first.start()],
         bool(named and named["business"]),
         named["name"].strip() if named else "",
     )
-    for match in reversed(matches):
-        text = f"{text[:match.start()]} {text[match.end():]}"
-    return text, ended
+    return _ENDED_LEASE.sub(" ", text), ended
 
 
 def _compiled(patterns: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
@@ -463,7 +454,7 @@ def _read_statement(sentence: str, *, annex_is_the_property: bool) -> tuple[Occu
     aside = False
     if not annex_is_the_property:
         aside = any(not _says_its_end(text, match) for match in _ANNEX_RENTAL.finditer(text))
-        text = _ANNEX_RENTAL.sub(" ", text)
+        text = _ANNEX_FREE.sub(" ", _ANNEX_RENTAL.sub(" ", text))
     # Après un bail fini, la phrase parle encore de lui ; avant, seulement si c'est le même bail.
     before_end = text
     text, ended = _without_ended_leases(text)
@@ -538,8 +529,9 @@ def split_sentences(text: str) -> list[str]:
     return [part.strip() for part in _SENTENCE_SPLIT.split(str(text or "")) if part and part.strip()]
 
 
-def read_occupancy_statements(*texts: object) -> list[OccupancyReading]:
-    annex_is_the_property = not any(_MAIN_PREMISES_NAMED.search(fold(text)) for text in texts)
+def read_occupancy_statements(*texts: object, about: object = None) -> list[OccupancyReading]:
+    """``about`` : la description du bien, quand ``texts`` n'en est qu'un extrait."""
+    annex_is_the_property = not any(_MAIN_PREMISES_NAMED.search(fold(text)) for text in (*texts, about))
     readings: list[OccupancyReading] = []
     for text in texts:
         statements = [

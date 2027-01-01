@@ -648,6 +648,24 @@
       ]
     },
     {
+      "name": "bail au profit d'une personne et sa résidence",
+      "input": "Bail au profit de Pierre MARTIN Résidence Les Lilas.",
+      "expected": "Bail au profit d'un locataire Résidence Les Lilas.",
+      "absent": [
+        "Pierre",
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "civilité devant un mot d'enseigne",
+      "input": "Occupé par M. Pierre Martin Pressing.",
+      "expected": "Occupé par un occupant.",
+      "absent": [
+        "Pierre",
+        "Martin"
+      ]
+    },
+    {
       "name": "loué à deux personnes en casse mixte",
       "input": "Lot 3 loué à Jean-Pierre Martin et Paul Durand.",
       "expected": "Lot 3 loué à un locataire.",
@@ -1937,6 +1955,22 @@
     {
       "name": "bail au profit d'une enseigne",
       "input": "Bail au profit de Chez Pierre."
+    },
+    {
+      "name": "contrat de location au profit d'un garage au nom d'une personne",
+      "input": "Contrat de location au profit de Jean Jaurès Automobiles."
+    },
+    {
+      "name": "bail au profit d'un pressing au nom d'une personne",
+      "input": "Bail au profit de Victor Hugo Pressing."
+    },
+    {
+      "name": "bail au profit de résidences au nom d'une personne",
+      "input": "Bail au profit de Marie Curie Résidences."
+    },
+    {
+      "name": "loué à une enseigne dont le nom est en capitales",
+      "input": "Local loué à Pierre MARTIN Automobiles."
     },
     {
       "name": "bail commercial au profit d'un nom qui peut être une enseigne",
