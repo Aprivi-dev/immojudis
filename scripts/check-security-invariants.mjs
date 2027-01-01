@@ -2164,11 +2164,12 @@ if (
       const code = sourceFiles.find((file) => file.path === route)?.code ?? "";
       const body = code.slice(code.indexOf("export const GET"));
       const steps = [
-        "requireSupabaseAuthContext(",
-        "assertLandReportAccess(",
-        "getSaleForDoor(",
-        route.includes("land-summary") ? "readLandSummary(" : "openLandReport(",
-      ].map((call) => body.indexOf(call));
+        /\bawait requireSupabaseAuthContext\(/,
+        // Seul, ou en tête d'un groupe attendu ; `void` ou un appel non attendu laisserait passer un refus.
+        /\bawait (?:Promise\.all\(\[\s*)?assertLandReportAccess\(/,
+        /\bawait getSaleForDoor\(/,
+        route.includes("land-summary") ? /\breadLandSummary\(/ : /\bopenLandReport\(/,
+      ].map((call) => body.search(call));
       if (steps.some((at, index) => at < 0 || (index > 0 && at < steps[index - 1]))) {
         failures.push(
           `${route} must check the session, the rights, then the visibility of the sale before it reads the land report`,
@@ -2176,15 +2177,23 @@ if (
       }
     }
     for (const [name, source] of migrationSources) {
-      const exposed = stripSqlComments(source)
+      const sql = stripSqlComments(source);
+      if (!sql.includes("auction_sale_land_reports")) continue;
+      const { definitions, unreadable } = functionDefinitions(sql);
+      const readByView = sql
         .split(/(?=\bcreate\b)/i)
         .some(
           (statement) =>
-            /^create\s+(?:or\s+replace\s+)?(?:(?:materialized\s+|recursive\s+)*view|function|procedure)\b/i.test(
+            /^create\s+(?:or\s+replace\s+)?(?:(?:temp|temporary|materialized|recursive)\s+)*view\b/i.test(
               statement,
             ) && statement.includes("auction_sale_land_reports"),
         );
-      if (exposed) {
+      // Une fonction illisible dans un fichier qui nomme la table est refusée : rien ne prouve qu'elle ne la lit pas.
+      if (
+        readByView ||
+        unreadable.length ||
+        definitions.some(({ body }) => body.includes("auction_sale_land_reports"))
+      ) {
         failures.push(
           `${name} reads public.auction_sale_land_reports in a view or a function: the land report is served by its two routes only`,
         );

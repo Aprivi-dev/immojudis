@@ -1,5 +1,5 @@
 import { asRecord } from "@/lib/guards";
-import { cadastreCommune } from "@/lib/land-planning-provider";
+import { cadastreCommune } from "@/lib/land-planning/parcels";
 
 const CADASTRE_API = "https://apicarto.ign.fr/api/cadastre/parcelle";
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;

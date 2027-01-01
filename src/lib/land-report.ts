@@ -71,7 +71,7 @@ export async function buildLandReport(
       ? results[0].value
       : {
           findings: [],
-          checks: [failedCheck("risks", "Géorisques", generatedAt)],
+          checks: [{ ...failedCheck("risks", "Géorisques", generatedAt), retriable: true }],
           warnings: ["La source de risques est temporairement indisponible."],
         };
   const rules: LandRulesResult =

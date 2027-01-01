@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import type { StoredLandReport } from "@/lib/land-report-compact";
+import { excludedSaleIds } from "@/lib/document-reading-exclusions.server";
 import { listingPluZone } from "@/lib/land-report-coherence";
 import { landLocationInputFromSale } from "@/lib/land-report-input";
 import {
@@ -12,11 +13,13 @@ import {
 } from "@/lib/land-report-summary";
 import type { LandLocationInput } from "@/lib/land-report-types";
 import { readCadastralParcels } from "@/lib/property-report/repository";
+import type { AppSaleRow } from "@/lib/property-reports";
 import { appSaleRowToAuctionSale } from "@/lib/property-report/serialization";
 import { propertyFamily } from "@/lib/property-type-family";
 import { saleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { asJson } from "@/lib/supabase-json";
+import { chunks } from "@/lib/chunks";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
 /**
@@ -43,6 +46,10 @@ export class LandReportStoreError extends Error {
 
 /** Ce que la vente apporte au dossier (`input`) et à son résumé (`summary`), chacun avec son empreinte. */
 export type LandReportContext = {
+  /** Opposition ou correction (`document_reading_exclusions`) : la vente n'a ni dossier ni résumé. */
+  withheld: boolean;
+  /** `updated_at` de la vente lue ici ; 1970 si la base ne le dit pas. */
+  saleUpdatedAt: string;
   input: LandLocationInput;
   inputKey: string;
   summary: LandSummaryContext;
@@ -68,6 +75,10 @@ function landSummaryContext(sale: AuctionSale, now: Date): LandSummaryContext {
   };
 }
 
+/** Ce que lisent `landLocationInputFromSale`, `landSummaryContext` et la recherche des exclusions. */
+const SALE_COLUMNS =
+  "id, updated_at, source_url, source_urls, source_name, primary_source, title, description, source_description, surface_evidence, source_blocks, source_blocks_by_source, address, postal_code, city, starting_price_eur, latitude, longitude, location_precision, quality_flags, property_type, land_surface_m2, risks, status, sale_date, postponed_new_date, sale_venue_type, sale_legal_framework, sale_verification_status, sale_procedure, tribunal, tribunal_code, tribunal_name, tribunal_city, adjudication_price_eur";
+
 /** 32 caractères d'un SHA-256 : reconnaît une entrée inchangée sans la recopier dans la table. */
 function fingerprint(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
@@ -83,18 +94,22 @@ export async function readLandReportContext(
 ): Promise<LandReportContext | null> {
   const { data, error } = await supabaseAdmin
     .from("v_auction_sales_app")
-    .select("*")
+    .select(SALE_COLUMNS)
     .eq("id", saleId)
     .maybeSingle();
   if (error) throw new LandReportStoreError("sale read", error);
   if (!data) return null;
-  const sale = appSaleRowToAuctionSale(data);
+  const withheld = await withheldIds([{ ...data, id: saleId }]);
+  // Les colonnes absentes (photos, pièces, avocat…) ne servent ni au dossier ni à son résumé.
+  const sale = appSaleRowToAuctionSale(data as AppSaleRow);
   const parcels = await readCadastralParcels(sale.source_url).catch((cause: unknown) => {
     throw new LandReportStoreError("parcels read", cause);
   });
   const input = landLocationInputFromSale(sale, parcels);
   const summary = landSummaryContext(sale, now);
   return {
+    withheld: withheld.has(saleId),
+    saleUpdatedAt: data.updated_at ?? new Date(0).toISOString(),
     input,
     // L'ordre des références enregistrées suit leur date de mise à jour : il ne dit rien de la vente.
     inputKey: fingerprint({
@@ -106,8 +121,19 @@ export async function readLandReportContext(
   };
 }
 
+type SaleUrls = Parameters<typeof excludedSaleIds>[0][number];
+
+function withheldIds(sales: SaleUrls[]): Promise<Set<string>> {
+  return excludedSaleIds(sales).catch((cause: unknown) => {
+    throw new LandReportStoreError("exclusions read", cause);
+  });
+}
+
 const STATE_COLUMNS =
-  "input_key, report_version, summary_key, planning_ok, attempted_at, failure_count, last_failure";
+  "input_key, report_version, summary_key, planning_ok, computed_at, attempted_at, failure_count, last_failure";
+/** Empreintes qu'aucune vente ne porte : ligne vidée, et vente dont la préparation a échoué avant toute ligne. */
+const WITHHELD_KEY = "0".repeat(32);
+const UNKNOWN_KEY = "f".repeat(32);
 const PAGE_SIZE = 1_000;
 
 export type StoredLandReportState = {
@@ -116,6 +142,8 @@ export type StoredLandReportState = {
   /** `null` : aucun dossier n'a pu être gardé (trop lourd). */
   summaryKey: string | null;
   planningOk: boolean;
+  /** Date de la partie la plus ancienne du dossier gardé. */
+  computedAt: string | null;
   attemptedAt: string;
   failureCount: number;
   lastFailure: string | null;
@@ -127,6 +155,7 @@ type StateRow = Pick<
   | "report_version"
   | "summary_key"
   | "planning_ok"
+  | "computed_at"
   | "attempted_at"
   | "failure_count"
   | "last_failure"
@@ -138,10 +167,22 @@ function stateFrom(row: StateRow): StoredLandReportState {
     reportVersion: row.report_version,
     summaryKey: row.summary_key,
     planningOk: row.planning_ok,
+    computedAt: row.computed_at,
     attemptedAt: row.attempted_at,
     failureCount: row.failure_count,
     lastFailure: row.last_failure,
   };
+}
+
+/** Ni dossier ni résumé : assez pour savoir s'il faut les charger. */
+export async function readStoredLandState(saleId: string): Promise<StoredLandReportState | null> {
+  const { data, error } = await supabaseAdmin
+    .from("auction_sale_land_reports")
+    .select(STATE_COLUMNS)
+    .eq("sale_id", saleId)
+    .maybeSingle();
+  if (error) throw new LandReportStoreError("read", error);
+  return data && stateFrom(data);
 }
 
 // Les deux colonnes `jsonb` ne sont écrites que par ce module, dans ces deux formes ; `reportVersion` dit laquelle.
@@ -173,8 +214,38 @@ export async function readStoredLandSummary(
 export async function upsertLandReport(row: LandReportInsert): Promise<void> {
   const { error } = await supabaseAdmin
     .from("auction_sale_land_reports")
-    .upsert(row, { onConflict: "sale_id" });
+    .upsert(storable(row), { onConflict: "sale_id" });
   if (error) throw new LandReportStoreError("write", error);
+}
+
+/** Un `jsonb` refuse le caractère nul et les demi-caractères que peut rendre le texte d'un PDF. */
+function storable<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (_key, item: unknown) =>
+      typeof item === "string" ? item.replace(/\0|\p{Cs}/gu, "") : item,
+    ),
+  ) as T;
+}
+
+/** Vide la ligne d'une vente exclue ; sans effet si elle l'est déjà. Exclusion levée : le dossier se refait. */
+export async function emptyLandReport(saleId: string, now: Date): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("auction_sale_land_reports")
+    .update({
+      input_key: WITHHELD_KEY,
+      report: null,
+      computed_at: null,
+      summary: null,
+      summary_key: null,
+      planning_ok: false,
+      risks_ok: false,
+      failure_count: 0,
+      last_failure: "withheld",
+      next_check_at: now.toISOString(),
+    })
+    .eq("sale_id", saleId)
+    .neq("input_key", WITHHELD_KEY);
+  if (error) throw new LandReportStoreError("emptying", error);
 }
 
 /** Remplace le résumé, seulement si le dossier dont il vient est toujours celui de la même entrée. */
@@ -182,18 +253,53 @@ export async function updateLandSummary(
   saleId: string,
   { inputKey, summaryKey }: Pick<LandReportContext, "inputKey" | "summaryKey">,
   summary: LandSummary,
+  /** Lecture du dossier dont vient ce résumé : un dossier relu entre-temps garde le sien. */
+  { attemptedAt }: Pick<StoredLandReportState, "attemptedAt">,
 ): Promise<void> {
   const { error } = await supabaseAdmin
     .from("auction_sale_land_reports")
-    .update({ summary: asJson(summary), summary_key: summaryKey })
+    .update({ summary: storable(asJson(summary)), summary_key: summaryKey })
     .eq("sale_id", saleId)
     .eq("input_key", inputKey)
+    .eq("attempted_at", attemptedAt)
     .not("report", "is", null);
   if (error) throw new LandReportStoreError("summary write", error);
 }
 
+/**
+ * La préparation a échoué sur cette vente : elle attend `nextCheckAt` au lieu de repasser en tête. Un dossier déjà gardé
+ * le reste.
+ */
+export async function postponeLandReport(
+  saleId: string,
+  attempt: { now: Date; nextCheckAt: Date; failureCount: number },
+): Promise<void> {
+  const row = {
+    attempted_at: attempt.now.toISOString(),
+    next_check_at: attempt.nextCheckAt.toISOString(),
+    failure_count: attempt.failureCount,
+    last_failure: "not_prepared",
+  };
+  const { error: insertError } = await supabaseAdmin
+    .from("auction_sale_land_reports")
+    .upsert(
+      { ...row, sale_id: saleId, input_key: UNKNOWN_KEY, report_version: "none" },
+      { onConflict: "sale_id", ignoreDuplicates: true },
+    );
+  if (insertError) throw new LandReportStoreError("postponing", insertError);
+  const { error } = await supabaseAdmin
+    .from("auction_sale_land_reports")
+    .update(row)
+    .eq("sale_id", saleId);
+  if (error) throw new LandReportStoreError("postponing", error);
+}
+
 /** Ce que la préparation compare pour choisir ses ventes, sans charger ni dossier ni résumé. */
 export type LandReportSchedule = {
+  /** Vidée par une exclusion (`emptyLandReport`). */
+  emptied: boolean;
+  /** Dernière préparation en échec (`postponeLandReport`). */
+  postponed: boolean;
   reportVersion: string;
   attemptedAt: string;
   saleReadAt: string;
@@ -205,7 +311,9 @@ export async function readLandReportSchedules(): Promise<Map<string, LandReportS
   const rows = await readAllPages("schedules read", (from, to) =>
     supabaseAdmin
       .from("auction_sale_land_reports")
-      .select("sale_id, report_version, attempted_at, sale_read_at, next_check_at, failure_count")
+      .select(
+        "sale_id, input_key, report_version, attempted_at, sale_read_at, next_check_at, failure_count, last_failure",
+      )
       .order("sale_id")
       .range(from, to),
   );
@@ -213,6 +321,8 @@ export async function readLandReportSchedules(): Promise<Map<string, LandReportS
     rows.map((row) => [
       row.sale_id,
       {
+        emptied: row.input_key === WITHHELD_KEY,
+        postponed: row.last_failure === "not_prepared",
         reportVersion: row.report_version,
         attemptedAt: row.attempted_at,
         saleReadAt: row.sale_read_at,
@@ -221,6 +331,20 @@ export async function readLandReportSchedules(): Promise<Map<string, LandReportS
       },
     ]),
   );
+}
+
+/** Parmi ces ventes, passées comprises, celles dont le dossier ne doit être ni gardé ni montré. */
+export async function readWithheldSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
+  const sales: SaleUrls[] = [];
+  for (const ids of chunks(saleIds)) {
+    const { data, error } = await supabaseAdmin
+      .from("auction_sales")
+      .select("id, source_url, source_urls")
+      .in("id", ids);
+    if (error) throw new LandReportStoreError("sale urls read", error);
+    sales.push(...(data ?? []));
+  }
+  return withheldIds(sales);
 }
 
 export type UpcomingLandSale = { id: string; updatedAt: string | null; saleDate: string };
@@ -259,10 +383,13 @@ export async function readAwaitedSaleIds(): Promise<Set<string>> {
 }
 
 /** La vente a été relue et n'a pas changé d'entrée : elle ne sera comparée de nouveau qu'à sa prochaine modification. */
-export async function markLandSaleRead(saleId: string, readAt: Date): Promise<void> {
+export async function markLandSaleRead(
+  saleId: string,
+  { saleUpdatedAt }: Pick<LandReportContext, "saleUpdatedAt">,
+): Promise<void> {
   const { error } = await supabaseAdmin
     .from("auction_sale_land_reports")
-    .update({ sale_read_at: readAt.toISOString() })
+    .update({ sale_read_at: saleUpdatedAt })
     .eq("sale_id", saleId);
   if (error) throw new LandReportStoreError("sale read mark", error);
 }

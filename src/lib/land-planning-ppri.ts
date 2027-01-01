@@ -3,7 +3,7 @@ import {
   fetchJson,
   GPU_BASE_URL,
   queryUrl,
-} from "@/lib/land-planning-provider";
+} from "@/lib/land-planning/official-api";
 import { propertiesOf } from "@/lib/land-planning/helpers";
 
 export type PpriPerimeterResult =

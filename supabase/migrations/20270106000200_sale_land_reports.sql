@@ -12,7 +12,8 @@ set local lock_timeout = '2s';
 --
 -- La ligne part avec la vente (on delete cascade). Écritures : src/lib/land-report-store.server.ts seulement.
 --
--- Verrous : création d'une table, clé étrangère sans donnée à vérifier (verrou bref sur auction_sales).
+-- Verrous : création d'une table ; sa clé étrangère bloque un instant les écritures sur auction_sales, pas les lectures.
+-- Si une transaction longue du pipeline fait dépasser lock_timeout, rien n'est appliqué : relancer.
 -- ORDRE : avant le code, qui tolère une table absente (le dossier est alors calculé à chaque ouverture).
 -- RETOUR ARRIÈRE : remettre le code précédent, puis drop table if exists public.auction_sale_land_reports;
 --   delete from public.cron_lease where name = 'sale-land-reports';
@@ -53,9 +54,9 @@ comment on column public.auction_sale_land_reports.computed_at is
 comment on column public.auction_sale_land_reports.attempted_at is
   'Dernière interrogation des sources, réussie ou non : compte dans le plafond quotidien de la préparation.';
 comment on column public.auction_sale_land_reports.sale_read_at is
-  'Dernière comparaison de la vente à input_key, sans appel extérieur.';
+  'updated_at de la vente quand elle a été comparée à input_key : plus récent dans auction_sales, elle est à relire.';
 comment on column public.auction_sale_land_reports.last_failure is
-  'Code de ce qui manquait à la dernière lecture (planning_unavailable, rules_unavailable, risks_unavailable, too_large).';
+  'Code de ce qui manquait à la dernière lecture (planning_unavailable, rules_unavailable, risks_unavailable, too_large), not_prepared : préparation en échec, reportée, ou withheld : vente exclue, dossier vidé.';
 
 alter table public.auction_sale_land_reports enable row level security;
 -- Ni suppression ni vidage pour le serveur : la ligne part avec la vente.

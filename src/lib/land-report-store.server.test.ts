@@ -2,12 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ from: vi.fn() }));
 const readParcels = vi.hoisted(() => vi.fn());
+const excluded = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
+vi.mock("@/lib/document-reading-exclusions.server", () => ({ excludedSaleIds: excluded }));
 vi.mock("@/lib/property-report/repository", () => ({ readCadastralParcels: readParcels }));
+import type { LandReportContext } from "./land-report-store.server";
 import {
+  emptyLandReport,
   LandReportStoreError,
+  markLandSaleRead,
+  postponeLandReport,
   readAwaitedSaleIds,
   readLandReportContext,
+  readWithheldSaleIds,
+  updateLandSummary,
+  upsertLandReport,
 } from "./land-report-store.server";
 
 const SALE = "11111111-1111-4111-8111-111111111111";
@@ -15,7 +24,9 @@ const NOW = new Date("2027-01-10T12:00:00.000Z");
 const row = {
   id: SALE,
   title: "Maison",
+  updated_at: "2027-01-09T08:00:00Z",
   source_url: "https://annonce.example/1",
+  source_urls: ["https://doublon.example/1"],
   source_name: "licitor",
   tribunal: "Tribunal Judiciaire de Laon",
   address: "1 place de la Mairie",
@@ -27,11 +38,20 @@ const row = {
   risks: [{ risk_type: "flood" }, { risk_type: "asbestos" }, { risk_type: "flood" }],
 };
 
-function saleRow(data: unknown, error: unknown = null) {
+/** Ne rend que les colonnes demandées, comme la base. */
+function saleRow(data: Record<string, unknown> | null, error: unknown = null) {
+  let columns: string[] = [];
   const query = {
-    select: () => query,
+    select: (names: string) => {
+      columns = names.split(",").map((name) => name.trim());
+      return query;
+    },
     eq: () => query,
-    maybeSingle: async () => ({ data, error }),
+    maybeSingle: async () => ({
+      data:
+        data && Object.fromEntries(Object.entries(data).filter(([key]) => columns.includes(key))),
+      error,
+    }),
   };
   db.from.mockReturnValue(query);
 }
@@ -50,6 +70,7 @@ const read = async (overrides = {}) => {
 beforeEach(() => {
   vi.resetAllMocks();
   readParcels.mockResolvedValue([]);
+  excluded.mockResolvedValue(new Set());
 });
 
 describe("contexte du dossier du terrain", () => {
@@ -61,6 +82,29 @@ describe("contexte du dossier du terrain", () => {
       knownRiskTypes: ["asbestos", "flood"],
       closed: false,
     });
+  });
+
+  it("porte la date de la vente lue, et ne demande ni photo ni avocat", async () => {
+    saleRow(row);
+    const select = vi.spyOn(db.from(""), "select");
+    expect((await readLandReportContext(SALE, NOW))!.saleUpdatedAt).toBe(row.updated_at);
+    expect(select.mock.calls[0][0]).not.toMatch(/\*|media|lawyer|documents/);
+  });
+
+  it("dit la vente exclue par une de ses URL", async () => {
+    excluded.mockResolvedValue(new Set([SALE]));
+    expect((await read()).withheld).toBe(true);
+    expect(excluded.mock.calls[0][0][0]).toMatchObject({
+      source_url: row.source_url,
+      source_urls: row.source_urls,
+    });
+  });
+
+  it("exclusions illisibles : aucune vente, et seulement le code de l'erreur", async () => {
+    excluded.mockRejectedValue({ code: "57014", message: "https://annonce.example/1" });
+    const failure = await read().catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(LandReportStoreError);
+    expect((failure as Error).message).toBe("Land report exclusions read refused (code 57014)");
   });
 
   it("une vente passée ou annulée est close", async () => {
@@ -119,4 +163,86 @@ it("lit toutes les pages des ventes attendues, sans demander aucun compte", asyn
   });
   expect(await readAwaitedSaleIds()).toEqual(new Set(["1", "2", "3"]));
   expect(new Set(selected)).toEqual(new Set(["sale_id"]));
+});
+
+describe("écritures", () => {
+  /** Chaque appel de la requête, dans l'ordre. */
+  function recorder() {
+    const calls: [string, ...unknown[]][] = [];
+    const query = new Proxy(
+      {},
+      {
+        get: (_target, name: string) =>
+          name === "then"
+            ? (done: (value: unknown) => void) => done({ data: [], error: null })
+            : (...args: unknown[]) => {
+                calls.push([name, ...args]);
+                return query;
+              },
+      },
+    );
+    db.from.mockReturnValue(query);
+    return calls;
+  }
+  const argument = (calls: [string, ...unknown[]][], name: string) =>
+    calls.find(([called]) => called === name)?.[1];
+
+  it("retire ce qu'un `jsonb` refuse, dans le dossier comme dans le résumé", async () => {
+    const calls = recorder();
+    const text = "R\u0000èg\ud800le 😀";
+    await upsertLandReport({ sale_id: SALE, report: { rules: [{ text }] } } as never);
+    expect(argument(calls, "upsert")).toMatchObject({ report: { rules: [{ text: "Règle 😀" }] } });
+    await updateLandSummary(SALE, {} as LandReportContext, { points: [text] } as never, {
+      attemptedAt: NOW.toISOString(),
+    });
+    expect(argument(calls, "update")).toMatchObject({ summary: { points: ["Règle 😀"] } });
+  });
+
+  it("n'écrit un résumé que sur la lecture dont il vient : un dossier relu entre-temps garde le sien", async () => {
+    const calls = recorder();
+    await updateLandSummary(SALE, { inputKey: "a", summaryKey: "b" }, {} as never, {
+      attemptedAt: NOW.toISOString(),
+    });
+    expect(calls).toContainEqual(["eq", "attempted_at", NOW.toISOString()]);
+  });
+
+  it("note la date de la vente lue, pas l'heure", async () => {
+    const calls = recorder();
+    await markLandSaleRead(SALE, { saleUpdatedAt: row.updated_at });
+    expect(argument(calls, "update")).toEqual({ sale_read_at: row.updated_at });
+  });
+
+  it("vide la ligne d'une vente exclue : ni dossier, ni résumé, ni empreinte, avec son motif", async () => {
+    const calls = recorder();
+    await emptyLandReport(SALE, NOW);
+    expect(argument(calls, "update")).toMatchObject({
+      input_key: "0".repeat(32),
+      report: null,
+      computed_at: null,
+      summary: null,
+      summary_key: null,
+      last_failure: "withheld",
+    });
+    expect(calls).toContainEqual(["eq", "sale_id", SALE]);
+  });
+
+  it("reporte une vente en échec sans toucher au dossier gardé", async () => {
+    const calls = recorder();
+    await postponeLandReport(SALE, { now: NOW, nextCheckAt: NOW, failureCount: 1 });
+    expect(calls[0]).toMatchObject(["upsert", {}, { ignoreDuplicates: true }]);
+    expect(Object.keys(argument(calls, "update") as object)).toEqual([
+      "attempted_at",
+      "next_check_at",
+      "failure_count",
+      "last_failure",
+    ]);
+  });
+
+  it("cherche les exclusions par paquets", async () => {
+    const calls = recorder();
+    excluded.mockResolvedValue(new Set(["7"]));
+    const ids = Array.from({ length: 250 }, (_, index) => String(index));
+    expect(await readWithheldSaleIds(ids)).toEqual(new Set(["7"]));
+    expect(calls.filter(([name]) => name === "in").length).toBeGreaterThan(1);
+  });
 });

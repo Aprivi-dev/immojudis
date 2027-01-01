@@ -626,6 +626,8 @@ async function extractPdfPageTexts(
   const loadingTask = pdfjs.getDocument({
     data: bytes,
     useWorkerFetch: false,
+    // Aucun avertissement : ils iraient au journal public de la préparation (GitHub Actions).
+    verbosity: 0,
   });
   const document = await loadingTask.promise;
   try {

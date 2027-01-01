@@ -91,10 +91,10 @@ export type LandSummaryResponse =
   /** Rien de prêt : `GET …/land-report` calcule le dossier et rend `{ report, summary }`. */
   | { status: "pending" }
   /**
-   * Aucune recherche n'est lancée. `closed` (par défaut) : vente passée ou annulée, sans dossier gardé. `withheld` :
+   * Aucune recherche n'est lancée. `closed` : vente passée ou annulée, sans dossier gardé. `withheld` :
    * vente exclue à la demande d'une personne.
    */
-  | { status: "absent"; reason?: "closed" | "withheld" };
+  | { status: "absent"; reason: "closed" | "withheld" };
 
 /** À qui demander, après « demandez » et après « auprès ». */
 const SELLERS: Record<LandSummaryContext["venue"], { to: string; from: string }> = {
@@ -296,11 +296,11 @@ function wasSearched({ checks }: LandReport["planning"]): boolean {
   );
 }
 
-/** Les références citées sans parcelle, par raison ; sans raison connue, rien ne dit qu'elles ont été cherchées. */
+/** Les références citées sans parcelle, par raison. */
 function missingReferences({ references }: LandReport["planning"]) {
   const names = (outcome: string) =>
     (references.notFound ?? [])
-      .filter((reference) => (reference.outcome ?? "not_searched") === outcome)
+      .filter((reference) => reference.outcome === outcome)
       .map(parcelName);
   return {
     absent: names("absent"),

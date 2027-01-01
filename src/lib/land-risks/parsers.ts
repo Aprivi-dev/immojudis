@@ -82,7 +82,7 @@ export function parseMvt(payload: unknown): RawFinding[] {
 
 export function parseCavities(payload: unknown): RawFinding[] {
   return records(payload, ["identifiant", "type", "nom", "code_insee"]).map((record) => {
-    const kind = text(record, ["type", "nom", "libelle"]) ?? "cavité recensée";
+    const kind = text(record, ["type", "libelle"]) ?? "cavité recensée";
     return {
       category: /minier|mine/i.test(kind) ? "cavity_mining" : "cavity_mining",
       label: `Cavité souterraine : ${kind}`,
@@ -395,17 +395,22 @@ export function summarizeCappedFindings(spec: SourceSpec, findings: RawFinding[]
   ];
 }
 
+/**
+ * L'identifiant d'un site, seul champ repris d'un site pollué ou d'une installation classée : un nom, une raison sociale
+ * ou une adresse peut désigner une personne, et le dossier est gardé. Un texte libre n'est pas un identifiant.
+ */
+function siteIdentifier(record: Record<string, unknown>, keys: string[]): string | null {
+  const identifier = text(record, keys);
+  return identifier && /^(?=.*\d)[\w./-]{1,40}$/.test(identifier) ? identifier : null;
+}
+
 function sspSummary(recordsForKind: Record<string, unknown>[], kind: string): RawFinding {
-  const names = uniqueStrings(
-    recordsForKind
-      .map((record) =>
-        text(record, ["nom", "libelle", "raisonSociale", "adresse", "identifiant", "id"]),
-      )
-      .filter(Boolean),
+  const identifiers = uniqueStrings(
+    recordsForKind.map((record) => siteIdentifier(record, ["identifiant", "id"])),
   ).slice(0, 3);
   const count = recordsForKind.length;
   const countLabel = `${count} enregistrement${count > 1 ? "s" : ""}`;
-  const sample = names.length ? ` Exemples : ${names.join(", ")}.` : "";
+  const sample = identifiers.length ? ` Identifiants : ${identifiers.join(", ")}.` : "";
   return {
     category: "pollution",
     label: `Sites et sols pollués : ${kind} (${countLabel})`,
@@ -424,13 +429,11 @@ function sspSummary(recordsForKind: Record<string, unknown>[], kind: string): Ra
 export function parseIcpe(payload: unknown): RawFinding[] {
   return records(payload, ["codeAIOT", "code_aiot", "raisonSociale", "siret", "codeInsee"]).map(
     (record) => {
-      const name =
-        text(record, ["raisonSociale", "raison_sociale", "nom", "codeAIOT"]) ??
-        "installation classée";
+      const identifier = siteIdentifier(record, ["codeAIOT", "code_aiot"]);
       const seveso = text(record, ["statutSeveso", "statut_seveso"]);
       return {
         category: "technological",
-        label: `Installation classée : ${name}`,
+        label: `Installation classée${identifier ? ` n° ${identifier}` : ""}`,
         level: seveso,
         description: `Une installation classée est recensée dans la recherche Géorisques${seveso ? ` (statut Seveso : ${seveso})` : ""}. La distance et les servitudes doivent être vérifiées séparément.`,
         consequences: [
@@ -454,12 +457,8 @@ export function parseNuclear(payload: unknown): RawFinding[] {
     "codeInsee",
   ]).map((record) => {
     const name =
-      text(record, [
-        "nomInstallationNucleaire",
-        "nom_installation_nucleaire",
-        "site",
-        "exploitant",
-      ]) ?? "installation nucléaire";
+      text(record, ["nomInstallationNucleaire", "nom_installation_nucleaire", "site"]) ??
+      "installation nucléaire";
     const radius = text(record, ["rayonPpi", "rayon_ppi"]);
     return {
       category: "technological",
