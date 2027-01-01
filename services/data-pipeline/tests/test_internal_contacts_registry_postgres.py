@@ -158,6 +158,25 @@ def test_two_writes_of_one_address_leave_one_refreshed_row_that_keeps_its_first_
     assert second["id"] == first["id"]
 
 
+def test_an_address_read_again_on_another_site_takes_that_whole_origin(registry_db: Any) -> None:
+    _sale_id(registry_db)
+    email = "maitre@exemple.test"
+    page = "https://avoventes.fr/enchere/un-bien-exemple"
+    registry.write_internal_contacts_connection(registry_db, [_sale(email)], FIRST)
+    first = _row(registry_db, email)
+    sale = _sale(email)
+    sale.internal_contacts = [{**sale.internal_contacts[0], "source_name": "avoventes", "source_url": page}]
+
+    registry.write_internal_contacts_connection(registry_db, [sale], SECOND)
+
+    second = _row(registry_db, email)
+    assert first is not None and second is not None and _count(registry_db) == 1
+    assert (second["source_name"], second["source_url"]) == ("avoventes", page)
+    assert second["metadata"]["observation_channel"] == registry.AVOVENTES_CHANNEL
+    assert second["provenance"][0]["source_url"] == page
+    assert second["created_at"] == first["created_at"]
+
+
 def test_an_opposed_address_is_neither_written_nor_refreshed(registry_db: Any) -> None:
     sale_id = _sale_id(registry_db)
     # Opposition globale (sans portée) et opposition portée par la vente : toutes deux bloquent l'adresse.

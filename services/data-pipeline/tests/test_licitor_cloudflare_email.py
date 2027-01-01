@@ -585,9 +585,9 @@ def test_extract_without_decoding_still_removes_every_element() -> None:
 def test_an_unrecognised_switch_value_stays_off_and_warns_once_without_the_value(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from src.sources import licitor
+    from src.sources import licitor, protected_emails
 
-    monkeypatch.setattr(licitor, "_warned_values", set())
+    monkeypatch.setattr(protected_emails, "_warned_values", set())
     monkeypatch.setenv("LICITOR_DECODE_PROTECTED_EMAILS", "peut-etre")
 
     with caplog.at_level("WARNING"):
@@ -599,9 +599,9 @@ def test_an_unrecognised_switch_value_stays_off_and_warns_once_without_the_value
 
 
 def test_recognised_switch_values_never_warn(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    from src.sources import licitor
+    from src.sources import licitor, protected_emails
 
-    monkeypatch.setattr(licitor, "_warned_values", set())
+    monkeypatch.setattr(protected_emails, "_warned_values", set())
     with caplog.at_level("WARNING"):
         for value in ("", "true", "false", "0", "off", "no", "non", "disabled", "oui", "enabled"):
             monkeypatch.setenv("LICITOR_DECODE_PROTECTED_EMAILS", value)

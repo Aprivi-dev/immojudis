@@ -319,4 +319,31 @@ describe("origine affichée dans le pied du message", () => {
     expect(result.origin.text).toContain(LISTING_URL);
     expect(result.origin.text).toContain("14/10/2026");
   });
+
+  it("cite l'annonce Avoventes, jamais Licitor, pour l'adresse décodée sur ce site", async () => {
+    const url = "https://avoventes.fr/enchere/un-bien-exemple";
+    mocks.rows = [
+      {
+        normalized_email: "contact@exemple.test",
+        scope_sale_id: SALE_ID,
+        source_kind: "sale_listing",
+        source_directory_name: null,
+        source_name: "avoventes",
+        source_url: url,
+        observed_at: "2026-10-14T10:00:00.000Z",
+        observed_by: "agent",
+      },
+    ];
+
+    const { origin } = await resolveInformationAgentAddressOrigin({
+      email: "contact@exemple.test",
+      saleId: SALE_ID,
+      manualOriginUrl: null,
+    });
+
+    expect(origin.text).toContain(
+      `figure dans l’annonce publique de cette vente sur Avoventes (${url})`,
+    );
+    expect(origin.text).not.toContain("Licitor");
+  });
 });

@@ -524,6 +524,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
           sourceName: "licitor",
           sourceUrl: `https://annonces.example.test/licitor/${n}`,
           observedAt: "2026-11-01T10:00:00Z",
+          licitorDecoded: true,
         },
       ],
       ...overrides,
@@ -608,6 +609,23 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       namedPerson: true,
     };
     queue([licitorOnly(1, undefined, { registry_contacts: [named] })]);
+    const result = await search();
+    expect(result.skipped).toEqual({});
+    expect(result.candidates.map((candidate) => candidate.saleId)).toEqual([id(1)]);
+  });
+
+  it("l'adresse décodée sur Avoventes est admise, réglage Licitor fermé", async () => {
+    const cabinet = {
+      email: "contact@cabinet-exemple.example.test",
+      displayName: "SELARL Exemple Durand Avocats",
+      role: "lawyer",
+      sourceName: "avoventes",
+      sourceUrl: "https://annonces.example.test/avoventes/1",
+      observedAt: "2026-11-01T10:00:00Z",
+      namedPerson: false,
+      licitorDecoded: false,
+    };
+    queue([licitorOnly(1, undefined, { source_name: "avoventes", registry_contacts: [cabinet] })]);
     const result = await search();
     expect(result.skipped).toEqual({});
     expect(result.candidates.map((candidate) => candidate.saleId)).toEqual([id(1)]);
