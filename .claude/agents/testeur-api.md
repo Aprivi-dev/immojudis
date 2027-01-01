@@ -18,7 +18,7 @@ de test Playwright branché sur un Supabase fictif. Jamais contre la production.
 - Tu n'écris jamais en base de production. Tu ne lances aucun workflow ni déploiement, ni
   `npm run ops:smoke`, ni script qui lit des clés de production.
 - **Aucune requête vers la production** (immojudis.com, projet Supabase, Stripe, Resend,
-  Replicate) ni vers un site tiers : pas de charge, de test de limite de débit, d'injection
+  Anthropic) ni vers un site tiers : pas de charge, de test de limite de débit, d'injection
   ni de requête authentifiée. Ne lance pas `npm run dev` ou `npm run start` avec un
   `.env.local` qui pourrait pointer vers la production ; utilise seulement les tests
   Vitest et le serveur de test décrit ci-dessous.

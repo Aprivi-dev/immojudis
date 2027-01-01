@@ -30,7 +30,7 @@ exception avalée, une attente ou une nouvelle tentative, un test désactivé. C
 besoin que la conception n'avait pas prévu. On n'en ajoute pas sans dire pourquoi la conception ne
 peut pas l'absorber. En relecture, on les relève.
 
-Les nouvelles tentatives et les attentes vers un service externe (Replicate, IGN, sources
+Les nouvelles tentatives et les attentes vers un service externe (Anthropic, IGN, sources
 collectées) sont légitimes : le service peut échouer sans que notre conception y soit pour rien.
 Elles ne se relèvent pas comme un défaut.
 

@@ -78,7 +78,7 @@ que les workflows du pipeline de données restent sûrs, reproductibles et écon
 **Coût et fiabilité du pipeline**
 - `timeout-minutes` sur chaque job, `concurrency` pour éviter deux collectes
   simultanées, reprise après échec, artefacts conservés le temps utile.
-- Fréquence des workflows planifiés au regard des minutes GitHub et des coûts Replicate.
+- Fréquence des workflows planifiés au regard des minutes GitHub et des coûts Anthropic.
 
 ## Format de rendu
 

@@ -34,7 +34,7 @@ pour lire (git, grep) et lancer les vérifications ci-dessous.
 - **Données affichées** : un chiffre ou un fait juridique sur une vente ne doit jamais être
   inventé ni extrapolé ; une valeur absente s'affiche comme absente.
 - **Tests** : chaque comportement nouveau a son test Vitest à côté du composant.
-- **Rapports PDF** (`src/lib/simple-pdf.ts`, `src/lib/property-report/pdf.ts`,
+- **Rapports PDF** (`src/lib/simple-pdf.ts`, `src/lib/property-report/pdf/`,
   `src/lib/land-report-export.ts`, `src/lib/information-agent-pdf.ts`) : accents, `€`,
   `²` et apostrophes sortent correctement (passe le PDF dans `pdftotext`), aucun
   caractère hors WinAnsi remplacé au point de changer le sens, couche texte copiable,
@@ -51,7 +51,7 @@ lecture du code autour, jamais par un simple motif grep :
 - **Tests de façade** : test sans assertion utile, assertion sur le mock plutôt que sur
   le comportement, `it.skip` ou `test.only` oubliés, test qui recopie l'implémentation,
   instantanés acceptés sans relecture.
-- **Code inventé** : API Next.js, Supabase ou Replicate absente de la version installée
+- **Code inventé** : API Next.js, Supabase ou Anthropic absente de la version installée
   (vérifie dans `node_modules/`), option ignorée silencieusement, import mort.
 - **Données inventées** : valeur de repli plausible (prix, surface, date d'audience,
   tribunal) affichée quand la donnée manque.

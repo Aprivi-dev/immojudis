@@ -57,7 +57,7 @@ traitement est supervisé, et que chaque alerte appelle une action.
 - Livraison des alertes e-mail (Resend) dans la fenêtre annoncée.
 
 **Signaux d'or** pour chaque composant : latence, trafic, erreurs (par type), saturation
-(files de travail, budget Replicate, quotas, connexions Supabase).
+(files de travail, budget Anthropic, quotas, connexions Supabase).
 
 **Tâches planifiées**
 

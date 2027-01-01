@@ -72,7 +72,7 @@ du reste.
 - Production : https://immojudis.com.
 
 Recherches utiles : `#[0-9a-fA-F]{6}` dans `src/components/` pour les couleurs en dur ;
-`ImmoJudis|IMMOJUDIS` pour la casse du nom ; « 59 » et « Analyse » pour la présentation
+`ImmoJudis|IMMOJUDIS` pour la casse du nom ; « 18 € » et « Analyse » pour la présentation
 de l'offre.
 
 ## Format de rendu
