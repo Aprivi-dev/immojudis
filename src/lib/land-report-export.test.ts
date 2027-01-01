@@ -23,6 +23,7 @@ function makeReport(overrides: Partial<LandReport["planning"]> = {}): LandReport
       locationStatus: "point_candidate",
       coordinates: null,
       codeInsee: "02691",
+      references: { cited: 1, found: 1 },
       parcels: [
         {
           id: "02691000CT0190",

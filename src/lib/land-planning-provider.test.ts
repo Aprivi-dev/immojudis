@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  cadastreCommune,
-  fetchLandPlanning,
-  geocodeQuery,
-  isCommuneOnlyAddress,
-} from "./land-planning-provider";
+import { cadastreCommune, fetchLandPlanning, geocodeQuery } from "./land-planning-provider";
 
 const NOW = () => new Date("2026-10-02T10:00:00.000Z");
 
@@ -123,7 +118,8 @@ function completeOfficialFixture(url: URL): Response {
           properties: {
             gpu_doc_id: "doc-1",
             libelle: "Alignement à vérifier",
-            typepres: "16",
+            typepsc: "16",
+            stypepsc: "01",
             fichier: "reglement.pdf",
           },
         },
@@ -182,6 +178,7 @@ describe("official land planning provider", () => {
     expect(result.constraints[0]).toMatchObject({
       kind: "prescription",
       layer: "prescription-lin",
+      typeCode: "16-01",
       documentUrl:
         "https://www.geoportail-urbanisme.gouv.fr/api/document/doc-1/files/reglement.pdf",
     });
@@ -215,6 +212,9 @@ describe("official land planning provider", () => {
               properties: {
                 label: "10 rue Exemple, 02100 Saint-Quentin",
                 score: 0.95,
+                type: "housenumber",
+                housenumber: "10",
+                street: "Rue Exemple",
                 city: "Saint-Quentin",
                 postcode: "02100",
                 citycode: "02691",
@@ -465,6 +465,9 @@ describe("official land planning provider", () => {
               properties: {
                 label: "10 rue Exemple, 02100 Saint-Quentin",
                 score: 0.95,
+                type: "housenumber",
+                housenumber: "10",
+                street: "Rue Exemple",
                 city: "Saint-Quentin",
                 postcode: "02100",
                 citycode: "02691",
@@ -602,6 +605,215 @@ describe("official land planning provider", () => {
   });
 });
 
+describe("point d'où une parcelle peut être déduite", () => {
+  const SALE_POINT = { latitude: 49.845, longitude: 3.285 };
+  const ADDRESS = { postalCode: "02100", city: "Saint-Quentin" };
+  const banResult = (properties: Record<string, unknown>) =>
+    collection([
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [3.287, 49.85] },
+        properties: {
+          score: 0.95,
+          city: "Saint-Quentin",
+          postcode: "02100",
+          citycode: "02691",
+          ...properties,
+        },
+      },
+    ]);
+  const street = { type: "street", label: "Rue Exemple", street: "Rue Exemple" };
+  const houseNumber = (housenumber: string) => ({ ...street, type: "housenumber", housenumber });
+
+  async function plan(
+    input: Parameters<typeof fetchLandPlanning>[0],
+    geocoded: Record<string, unknown> | "down",
+    cadastre: unknown[] = [parcel("02691000CT0190", "0190")],
+  ) {
+    const { fetcher, calls } = fetcherFor((url) => {
+      if (url.hostname === "data.geopf.fr") {
+        return geocoded === "down" ? response({}, 503) : response(banResult(geocoded));
+      }
+      if (url.pathname === "/api/cadastre/parcelle") return response(collection(cadastre));
+      return completeOfficialFixture(url);
+    });
+    const result = await fetchLandPlanning({ ...ADDRESS, ...input }, { fetcher, now: NOW });
+    const points = calls
+      .map((url) => new URL(url).searchParams.get("geom"))
+      .filter((geom) => geom?.includes('"Point"'))
+      .map((geom) => JSON.parse(geom!).coordinates);
+    return { result, points };
+  }
+
+  it.each([
+    ["une rue", "rue Exemple", street],
+    ["un lieu-dit", "Lieu-dit Exemple", { ...street, type: "locality" }],
+    ["un autre numéro", "10 bis rue Exemple", houseNumber("10")],
+  ])("%s : ni parcelle, ni zone, ni position", async (_, address, geocoded) => {
+    const { result, points } = await plan(
+      { address, coordinates: SALE_POINT, locationPrecision: "street" },
+      geocoded,
+    );
+    expect(result).toMatchObject({
+      locationStatus: "unresolved",
+      coordinates: null,
+      codeInsee: "02691",
+      parcels: [],
+      zones: [],
+      constraints: [],
+      references: { cited: 0, found: 0 },
+    });
+    expect(result.warnings.join(" ")).toContain("milieu d’une rue");
+    expect(points).toEqual([]);
+  });
+
+  it("le numéro demandé : la parcelle du point, zone lue sur son contour", async () => {
+    const { result, points } = await plan(
+      { address: "10 bis rue Exemple", coordinates: null },
+      houseNumber("10B"),
+    );
+    expect(result.locationStatus).toBe("point_candidate");
+    expect(result.parcels.map((item) => item.match)).toEqual(["address_point"]);
+    expect(result.zones).toHaveLength(1);
+    expect(points).toEqual([[3.287, 49.85]]);
+  });
+
+  it.each(["address", "parcel"])(
+    "rue seule ou géocodage en panne : la position enregistrée « %s » sert",
+    async (locationPrecision) => {
+      const input = { address: "rue Exemple", coordinates: SALE_POINT, locationPrecision };
+      for (const geocoded of [street, "down"] as const) {
+        const { result, points } = await plan(input, geocoded);
+        expect(result.locationStatus).toBe("point_candidate");
+        expect(points).toEqual([[3.285, 49.845]]);
+      }
+    },
+  );
+
+  it.each([null, "street", "municipality"])(
+    "géocodage en panne, position enregistrée « %s » : aucune parcelle",
+    async (locationPrecision) => {
+      const { result, points } = await plan(
+        { address: "10 rue Exemple", coordinates: SALE_POINT, locationPrecision },
+        "down",
+      );
+      expect(result.locationStatus).toBe("unresolved");
+      expect(result.coordinates).toBeNull();
+      expect(points).toEqual([]);
+    },
+  );
+
+  it("un point d'adresse sur la voie publique ne donne ni parcelle ni zone", async () => {
+    const { result } = await plan({ address: "10 rue Exemple" }, houseNumber("10"), []);
+    expect(result).toMatchObject({ locationStatus: "unresolved", parcels: [], zones: [] });
+    expect(result.coordinates).toEqual({ longitude: 3.287, latitude: 49.85 });
+    expect(result.warnings.join(" ")).toContain("aucune parcelle voisine");
+  });
+
+  it("écarte la parcelle d'une autre commune que celle de l'adresse", async () => {
+    const { result } = await plan(
+      { address: "rue Exemple", coordinates: SALE_POINT, locationPrecision: "address" },
+      { ...street, citycode: "02999" },
+    );
+    expect(result.parcels).toEqual([]);
+    expect(result.warnings.join(" ")).toContain("autre commune");
+  });
+});
+
+it("lit le code d'une contrainte dans les champs du Géoportail de l'urbanisme", async () => {
+  const geometry = { type: "Point", coordinates: [3.287, 49.847] };
+  const layers: Record<string, Record<string, unknown>> = {
+    "/api/gpu/info-surf": { libelle: "Assainissement collectif", typeinf: "19", stypeinf: "01" },
+    "/api/gpu/assiette-sup-s": { suptype: "ac1", typeass: "Périmètre des abords" },
+  };
+  const { fetcher } = fetcherFor((url) =>
+    layers[url.pathname]
+      ? response(
+          collection([
+            { type: "Feature", id: url.pathname, geometry, properties: layers[url.pathname] },
+          ]),
+        )
+      : completeOfficialFixture(url),
+  );
+  const result = await fetchLandPlanning(
+    { references: [{ codeInsee: "02691", section: "CT", number: "190", source: "document" }] },
+    { fetcher, now: NOW },
+  );
+  expect(result.constraints.map(({ label, typeCode }) => [label, typeCode])).toEqual(
+    expect.arrayContaining([
+      ["Alignement à vérifier", "16-01"],
+      ["Assainissement collectif", "19-01"],
+      ["Périmètre des abords", "AC1"],
+    ]),
+  );
+});
+
+describe("références cadastrales citées", () => {
+  const cited = (section: string, number: string, prefix: string | null = null) => ({
+    codeInsee: "31555",
+    section,
+    number,
+    prefix,
+    source: "listing" as const,
+  });
+  const cadastre = (prefix: string, section: string, number: string) => ({
+    ...parcel(`31555${prefix}${section}${number}`, number),
+    properties: {
+      idu: `31555${prefix}${section}${number}`,
+      code_insee: "31555",
+      com_abs: prefix,
+      section,
+      numero: number,
+    },
+  });
+  async function plan(references: ReturnType<typeof cited>[], rows: ReturnType<typeof cadastre>[]) {
+    const { fetcher, calls } = fetcherFor((url) => {
+      if (url.pathname !== "/api/cadastre/parcelle") return completeOfficialFixture(url);
+      const asked = url.searchParams;
+      return response(
+        collection(
+          rows.filter(
+            ({ properties }) =>
+              properties.section === asked.get("section") &&
+              properties.numero === asked.get("numero") &&
+              (!asked.has("com_abs") || properties.com_abs === asked.get("com_abs")),
+          ),
+        ),
+      );
+    });
+    const result = await fetchLandPlanning({ references }, { fetcher, now: NOW });
+    return { result, calls: calls.filter((url) => url.includes("/cadastre/parcelle")) };
+  }
+
+  it("cherche une section d'une lettre sur deux caractères", async () => {
+    const { result } = await plan([cited("A", "12")], [cadastre("000", "0A", "0012")]);
+    expect(result.parcels.map((item) => item.id)).toEqual(["315550000A0012"]);
+  });
+
+  it("le préfixe choisit la parcelle ; sans lui, aucune de plusieurs n'est retenue", async () => {
+    const rows = [cadastre("829", "AN", "0112"), cadastre("844", "AN", "0112")];
+    const prefixed = await plan([cited("AN", "112", "844")], rows);
+    expect(prefixed.result.parcels.map((item) => item.id)).toEqual(["31555844AN0112"]);
+
+    const bare = await plan([cited("AN", "112")], rows);
+    expect(bare.result).toMatchObject({
+      locationStatus: "unresolved",
+      parcels: [],
+      references: { cited: 1, found: 0 },
+    });
+    expect(bare.result.warnings.join(" ")).toContain("sans son préfixe");
+  });
+
+  it("dit combien de références sont citées et retrouvées, même au-delà du plafond", async () => {
+    const references = ["1", "2", "3", "4", "5", "6"].map((number) => cited("AB", number));
+    const rows = ["0001", "0002", "0005"].map((number) => cadastre("000", "AB", number));
+    const { result, calls } = await plan(references, rows);
+    expect(result.references).toEqual({ cited: 6, found: 2 });
+    expect(calls).toHaveLength(4);
+    expect(result.warnings.join(" ")).toContain("Seules les 4 premières");
+  });
+});
+
 describe("land planning query helpers", () => {
   it("does not repeat the postcode and the city already in the address", () => {
     expect(
@@ -614,24 +826,6 @@ describe("land planning query helpers", () => {
     expect(
       geocodeQuery({ address: "10 rue Exemple", postalCode: "02100", city: "Saint-Quentin" }),
     ).toBe("10 rue Exemple, 02100, Saint-Quentin");
-  });
-
-  it("recognises an address reduced to its commune", () => {
-    expect(
-      isCommuneOnlyAddress({
-        address: "21540 Échannay, France",
-        postalCode: "21540",
-        city: "Échannay",
-      }),
-    ).toBe(true);
-    expect(isCommuneOnlyAddress({ address: "Saint-Quentin", city: "Saint-Quentin" })).toBe(true);
-    expect(
-      isCommuneOnlyAddress({
-        address: "La Grenière, 33570 Lussac",
-        postalCode: "33570",
-        city: "Lussac",
-      }),
-    ).toBe(false);
   });
 
   it("files Paris, Lyon and Marseille parcels under the city and its arrondissement", () => {

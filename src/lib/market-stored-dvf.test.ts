@@ -91,6 +91,72 @@ describe("market estimate normalized DVF corpus", () => {
     expect(requestedUrls.every((url) => !url.includes("cerema.fr"))).toBe(true);
   });
 
+  it("ne montre que les ventes passées de la parcelle prouvée, sans changer l'estimation", async () => {
+    const rows = Array.from({ length: 9 }, (_, index) => ({
+      id: `row-${index}`,
+      source_mutation_id: `mutation-${index}`,
+      sale_date: `2025-0${index + 1}-15`,
+      mutation_nature: "Vente",
+      total_price_eur: (70 + index) * 3_500,
+      built_surface_m2: 70 + index,
+      land_surface_m2: null,
+      price_per_m2: 3_500,
+      property_type: "Appartement",
+      dvf_property_type_code: "121",
+      parcel_id: `33063000AB000${index}`,
+      latitude: 44.9 + index * 0.00008,
+      longitude: -0.58,
+    }));
+    adminMock.from.mockImplementation((table: string) => {
+      if (table === "dvf_import_batches") {
+        return queryBuilder({
+          data: { status: "completed", imported_rows: rows.length, period_end: "2026-06-30" },
+          error: null,
+        });
+      }
+      if (table === "dvf_transactions") return queryBuilder({ data: rows, error: null });
+      return queryBuilder({ data: null, error: null });
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json([
+          { code: "33063", nom: "Bordeaux", codeDepartement: "33", population: 260_000 },
+        ]),
+      ),
+    );
+    const { getMarketEstimate } = await import("@/lib/market.server");
+    const estimateFor = async (city: string, cadastralReferences?: object[]) =>
+      (
+        await getMarketEstimate({
+          lat: 44.9,
+          lng: -0.58,
+          city,
+          postalCode: "33000",
+          propertyType: "apartment",
+          surfaceM2: 75,
+          cadastralReferences,
+        })
+      ).estimate!;
+    const reference = { section: "AB", number: "3" };
+
+    // La parcelle la plus proche du point (AB 0) n'est pas celle du bien.
+    const unproven = await estimateFor("Bordeaux");
+    expect(unproven).toMatchObject({ addressHistory: [], addressHistoryProven: false });
+
+    const proven = await estimateFor("Bordeaux", [reference]);
+    expect(proven.addressHistory.map((sale) => sale.date)).toEqual(["2025-04-15"]);
+    expect(proven.addressHistoryProven).toBe(true);
+    expect(proven.estimatedValueEur).toBe(unproven.estimatedValueEur);
+    expect(proven.sampleSize).toBe(unproven.sampleSize);
+
+    // Le point est dans une autre commune que celle de l'annonce : la référence ne prouve rien.
+    expect(await estimateFor("Mérignac", [reference])).toMatchObject({
+      addressHistory: [],
+      addressHistoryProven: false,
+    });
+  });
+
   it("keeps a capped dense-zone corpus instead of discarding all local comparables", async () => {
     const rows = Array.from({ length: 2_500 }, (_, index) => {
       const surface = 45 + (index % 35);

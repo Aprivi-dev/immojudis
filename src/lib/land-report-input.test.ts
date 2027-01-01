@@ -121,6 +121,37 @@ describe("land report input", () => {
     expect(input.coordinates).toEqual({ latitude: 49.84, longitude: 3.28 });
   });
 
+  it("garde la commune et le préfixe d'une parcelle enregistrée par sa référence", () => {
+    const input = landLocationInputFromSale(sale(), [
+      {
+        parcelKey: null,
+        parcelId: "31555844AN0112",
+        codeInsee: "31555",
+        department: "31",
+        city: "Toulouse",
+        section: "AN",
+        parcelNumber: "0112",
+        surfaceM2: null,
+        centroidLat: null,
+        centroidLng: null,
+        matchKind: "reference",
+        confidence: 0.9,
+        sourceApi: null,
+      },
+    ]);
+    expect(input.codeInsee).toBe("31555");
+    expect(input.references).toEqual([
+      { codeInsee: "31555", section: "AN", number: "0112", prefix: "844", source: "stored" },
+    ]);
+  });
+
+  it("ne lit aucune référence dans le titre ni dans la description de la fiche", () => {
+    const text = "Maison cadastrée section ZZ n° 999";
+    expect(landLocationInputFromSale(sale({ title: text, description: text })).references).toEqual(
+      [],
+    );
+  });
+
   describe("précision de la position (location_precision)", () => {
     it.each(["address", "parcel", "street"])(
       "transmet la précision %s avec les coordonnées",
@@ -141,6 +172,13 @@ describe("land report input", () => {
       const input = landLocationInputFromSale(sale({ location_precision: " Municipality " }));
       expect(input.locationPrecision).toBe("municipality");
       expect(input.coordinates).toBeNull();
+    });
+
+    it("une position signalée douteuse compte comme une précision inconnue", () => {
+      const input = landLocationInputFromSale(
+        sale({ location_precision: "address", quality_flags: ["implausible_coordinates"] }),
+      );
+      expect(input.locationPrecision).toBeNull();
     });
 
     it("précision inconnue (point fourni par la source) : les coordonnées restent transmises", () => {

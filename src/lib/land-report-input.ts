@@ -1,57 +1,72 @@
-import { buildCadastralAnalysis, type StructuredCadastralParcel } from "./cadastre-analysis";
+import { propertyPointPrecision } from "./building-position";
+import {
+  listingCadastralReferences,
+  type ListingCadastralText,
+  type StructuredCadastralParcel,
+} from "./cadastre-analysis";
 import { sanitizeAuctionSaleForDisplay } from "./listing-data-cleanup";
 import type { AuctionSale } from "./types";
 import type { LandLocationInput, LandParcelReference } from "./land-report-types";
 
-/** Do not derive cadastral references from an AI summary or a geocoded candidate. */
+/**
+ * Les références cadastrales qui prouvent la parcelle vendue : écrites dans l'annonce, ou enregistrées
+ * avec leur commune. Jamais celles d'un résumé automatique, ni la parcelle trouvée sous un point.
+ */
+export function soldParcelReferences(
+  sale: ListingCadastralText,
+  storedParcels: StructuredCadastralParcel[],
+): LandParcelReference[] {
+  const proven = storedParcels.filter(
+    (parcel) =>
+      validInsee(parcel.codeInsee) && !/point|geocod|centroid/i.test(parcel.matchKind ?? ""),
+  );
+  const references: LandParcelReference[] = listingCadastralReferences(sale).flatMap(
+    ({ section, number, prefix }) =>
+      section && number
+        ? [
+            {
+              codeInsee: proven[0]?.codeInsee ?? null,
+              section,
+              number,
+              prefix: prefix ?? null,
+              source: "listing" as const,
+            },
+          ]
+        : [],
+  );
+  for (const { codeInsee, parcelId, section, parcelNumber } of proven) {
+    if (!section || !parcelNumber) continue;
+    const alreadyPresent = references.some(
+      (reference) =>
+        reference.section.padStart(2, "0") === section.padStart(2, "0") &&
+        Number(reference.number) === Number(parcelNumber),
+    );
+    if (alreadyPresent) continue;
+    references.push({
+      codeInsee,
+      section,
+      number: parcelNumber,
+      // Identifiant cadastral : commune (5), préfixe (3), section (2), numéro (4).
+      ...(parcelId?.length === 14 ? { prefix: parcelId.slice(5, 8) } : {}),
+      source: "stored",
+    });
+  }
+  return references;
+}
+
 export function landLocationInputFromSale(
   originalSale: AuctionSale,
   storedParcels: StructuredCadastralParcel[] = [],
 ): LandLocationInput {
   const sale = sanitizeAuctionSaleForDisplay(originalSale);
-  const textual = buildCadastralAnalysis(
-    { ...sale, title: null, description: null, risks: [], documents_rich: [] },
-    [],
-  ).references;
-  const codeInsee =
-    storedParcels.find(
-      (parcel) =>
-        validInsee(parcel.codeInsee) && !/point|geocod|centroid/i.test(parcel.matchKind ?? ""),
-    )?.codeInsee ?? null;
-  const references: LandParcelReference[] = textual
-    .filter((reference) => reference.section && reference.number)
-    .map((reference) => ({
-      codeInsee,
-      section: reference.section!,
-      number: reference.number!,
-      prefix: reference.prefix ?? null,
-      source: "listing",
-    }));
-
-  // The pipeline labels point-only matches explicitly. Such matches remain candidates.
-  for (const parcel of storedParcels) {
-    if (/point|geocod|centroid/i.test(parcel.matchKind ?? "")) continue;
-    if (!parcel.section || !parcel.parcelNumber || !validInsee(parcel.codeInsee)) continue;
-    const alreadyPresent = references.some(
-      (reference) =>
-        reference.section === parcel.section &&
-        Number(reference.number) === Number(parcel.parcelNumber),
-    );
-    if (!alreadyPresent) {
-      references.push({
-        codeInsee: parcel.codeInsee,
-        section: parcel.section,
-        number: parcel.parcelNumber,
-        source: "stored",
-      });
-    }
-  }
+  const references = soldParcelReferences(sale, storedParcels);
   // Précision de la position (`location_precision`) : un centre de commune n'est pas la position du bien, il
   // compte comme une position absente (aucune coordonnée n'est transmise aux sources de risques).
-  const locationPrecision =
-    typeof sale.location_precision === "string" && sale.location_precision.trim()
-      ? sale.location_precision.trim().toLowerCase()
-      : null;
+  const writtenPrecision =
+    typeof sale.location_precision === "string" ? sale.location_precision.trim().toLowerCase() : "";
+  const locationPrecision = /^(?:address|parcel)$/.test(writtenPrecision)
+    ? propertyPointPrecision(sale)
+    : writtenPrecision || null;
   const hasCoordinates =
     locationPrecision !== "municipality" &&
     typeof sale.latitude === "number" &&
@@ -64,7 +79,7 @@ export function landLocationInputFromSale(
     address: sale.address,
     postalCode: sale.postal_code,
     city: sale.city,
-    codeInsee,
+    codeInsee: references.find((reference) => reference.codeInsee)?.codeInsee ?? null,
     coordinates: hasCoordinates ? { latitude: sale.latitude!, longitude: sale.longitude! } : null,
     locationPrecision,
     references,

@@ -12,6 +12,7 @@ const planning: LandPlanningResult = {
   locationStatus: "references_matched",
   coordinates: null,
   codeInsee: "02191",
+  references: { cited: 1, found: 1 },
   parcels: [],
   zones: [
     {

@@ -172,6 +172,22 @@ describe("MarketPriceDistribution (n° 24)", () => {
     expect(text).toContain("Historique de l'adresse");
   });
 
+  it("ne dit « aucune vente connue » que si la parcelle du bien est prouvée", () => {
+    const text = (addressHistoryProven: boolean) => {
+      const view = render(
+        <MarketPriceDistribution
+          estimate={estimate({ addressHistory: [], addressHistoryProven })}
+        />,
+      );
+      const content = plain(view.container.textContent);
+      view.unmount();
+      return content;
+    };
+    expect(text(true)).toContain("Aucune vente connue à cette adresse");
+    expect(text(false)).not.toContain("Aucune vente connue");
+    expect(text(false)).toContain("Ventes passées non établies");
+  });
+
   it("garde entiers les montants de l'historique de l'adresse", () => {
     const { container } = render(
       <MarketPriceDistribution

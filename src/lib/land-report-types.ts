@@ -42,7 +42,7 @@ export type LandLocationInput = {
   city?: string | null;
   codeInsee?: string | null;
   coordinates?: LandCoordinates | null;
-  /** `location_precision` de la vente (address, parcel, street, municipality) ; `null` : inconnue. */
+  /** `location_precision` de la vente (address, parcel, street, municipality) ; `null` : inconnue ou douteuse. */
   locationPrecision?: string | null;
   references?: LandParcelReference[];
 };
@@ -114,6 +114,8 @@ export type LandPlanningResult = {
   locationStatus: "references_matched" | "point_candidate" | "ambiguous" | "unresolved";
   coordinates: LandCoordinates | null;
   codeInsee: string | null;
+  /** Références cadastrales citées par la vente, et combien sont retrouvées au cadastre. */
+  references: { cited: number; found: number };
   parcels: LandParcel[];
   zones: LandZone[];
   documents: LandPlanningDocument[];

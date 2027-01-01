@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLandReport } from "./land-report";
 import type {
+  LandParcel,
   LandPlanningResult,
   LandRiskFinding,
   LandRisksResult,
@@ -14,6 +15,7 @@ const planning: LandPlanningResult = {
   locationStatus: "references_matched",
   coordinates: { longitude: 3.28, latitude: 49.84 },
   codeInsee: "02691",
+  references: { cited: 0, found: 0 },
   parcels: [],
   zones: [],
   documents: [],
@@ -141,5 +143,57 @@ describe("land report orchestration", () => {
     expect(report.risks.checks[0]).toMatchObject({ key: "risks", status: "unavailable" });
     expect(report.risks.warnings.join(" ")).toMatch(/temporairement indisponible/iu);
     expect(report.risks.checks[0]?.message).toMatch(/Aucune absence de risque/iu);
+  });
+
+  describe("point où les risques sont lus", () => {
+    const square = (west: number, side: number): LandParcel["geometry"] => ({
+      type: "Polygon",
+      coordinates: [
+        [
+          [west, 0],
+          [west + side, 0],
+          [west + side, side],
+          [west, side],
+          [west, 0],
+        ],
+      ],
+    });
+    const parcel = (
+      match: LandParcel["match"],
+      surfaceM2: number,
+      geometry: LandParcel["geometry"],
+    ) => ({ id: `p-${surfaceM2}`, match, surfaceM2, geometry }) as LandParcel;
+
+    async function riskPoint(parcels: LandParcel[]) {
+      let asked: unknown;
+      await buildLandReport(
+        input,
+        { now: NOW },
+        {
+          planning: async () => ({ ...planning, parcels }),
+          risks: async (context) => {
+            asked = context.coordinates;
+            return validRisks;
+          },
+          rules: async () => validRules,
+        },
+      );
+      return asked;
+    }
+
+    it("dans la plus grande des parcelles citées", async () => {
+      expect(
+        await riskPoint([
+          parcel("listing_reference", 10, square(0, 1)),
+          parcel("stored_reference", 40, square(10, 2)),
+        ]),
+      ).toEqual({ longitude: 11, latitude: 1 });
+    });
+
+    it("au point de l'adresse quand la parcelle en est déduite", async () => {
+      expect(await riskPoint([parcel("address_point", 10, square(0, 1))])).toEqual(
+        planning.coordinates,
+      );
+    });
   });
 });

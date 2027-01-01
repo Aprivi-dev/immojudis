@@ -2,6 +2,7 @@ import type {
   LandCoordinates,
   LandGeometry,
   LandLocationInput,
+  LandParcel,
   LandParcelReference,
 } from "../land-report-types";
 import { asRecord, decimalCommaNumberValue } from "@/lib/guards";
@@ -151,11 +152,23 @@ export function normaliseReference(
   const codeInsee =
     codeInseeValue(reference.codeInsee) ??
     (allowInputCodeInsee ? codeInseeValue(input.codeInsee) : null);
-  const section = text(reference.section)?.toUpperCase() ?? "";
+  // Le cadastre écrit les sections sur deux caractères (« 0A ») et les numéros sur quatre.
+  const section = text(reference.section)?.toUpperCase().padStart(2, "0") ?? "";
   const rawNumber = text(reference.number) ?? "";
   const number = /^\d+$/.test(rawNumber) ? rawNumber.padStart(4, "0") : rawNumber;
   if (!codeInsee || !section || !number) return null;
   return { ...reference, codeInsee, section, number };
+}
+
+/**
+ * À Paris, Lyon et Marseille, le cadastre classe la parcelle sous le code de la ville ; son identifiant
+ * commence, lui, par le code de l'arrondissement.
+ */
+export function parcelInCommune(
+  parcel: Pick<LandParcel, "id" | "codeInsee">,
+  codeInsee: string,
+): boolean {
+  return parcel.codeInsee === codeInsee || parcel.id.startsWith(codeInsee);
 }
 
 export function normaliseComparable(value: unknown): string {

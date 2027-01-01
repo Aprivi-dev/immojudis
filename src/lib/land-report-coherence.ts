@@ -3,6 +3,7 @@
  * the PLU zone quoted by the seller's lawyer and the land surface announced.
  * Neither proves anything on its own; a disagreement is a point to verify.
  */
+import { parcelInCommune } from "./land-planning/helpers";
 import type {
   LandParcel,
   LandPlanningResult,
@@ -108,33 +109,72 @@ export type LandReportReliability = {
   text: string;
 };
 
+/**
+ * Ce que l'on sait de la parcelle du bien :
+ * - `confirmed` : référence écrite ou enregistrée, retrouvée dans la commune du bien (une ou plusieurs) ;
+ * - `probable` : une seule parcelle à l'adresse, sans surface qui la contredise ;
+ * - `doubtful` : une seule parcelle à l'adresse, mais sa surface contredit celle de l'annonce ;
+ * - `several` : plusieurs parcelles à l'adresse, aucune ne se distingue ;
+ * - `unknown` : aucune parcelle, ou une parcelle d'une autre commune.
+ */
+export type LandParcelCertainty = "confirmed" | "probable" | "doubtful" | "several" | "unknown";
+
+type ParcelPlanning = {
+  parcels: Pick<LandParcel, "id" | "codeInsee" | "match" | "surfaceM2">[];
+  codeInsee: string | null;
+};
+
+export function landParcelCertainty(
+  { parcels, codeInsee }: ParcelPlanning,
+  landSurfaceM2: number | null | undefined,
+): LandParcelCertainty {
+  if (!parcels.length) return "unknown";
+  if (codeInsee && parcels.some((parcel) => !parcelInCommune(parcel, codeInsee))) return "unknown";
+  if (parcels.every((parcel) => parcel.match !== "address_point")) return "confirmed";
+  if (parcels.length > 1) return "several";
+  return parcelSurfaceGap(parcels, landSurfaceM2) ? "doubtful" : "probable";
+}
+
+const PROBABLE_PARCEL: LandReportReliability = {
+  tone: "watch",
+  text: "Parcelle probable d’après l’adresse : à confirmer dans le cahier des conditions de vente.",
+};
+
 /** One line saying how far the parcel, hence the zone and the rules, belong to the property. */
 export function landReportReliability(
-  planning: Pick<LandPlanningResult, "parcels" | "locationStatus">,
+  planning: ParcelPlanning,
+  landSurfaceM2: number | null | undefined,
 ): LandReportReliability {
-  const matches = new Set(planning.parcels.map((parcel) => parcel.match));
-  if (matches.has("listing_reference")) {
-    return { tone: "good", text: "Parcelle identifiée par la référence cadastrale de l’annonce." };
+  switch (landParcelCertainty(planning, landSurfaceM2)) {
+    case "confirmed":
+      return {
+        tone: "good",
+        text: planning.parcels.some((parcel) => parcel.match === "listing_reference")
+          ? "Parcelle identifiée par la référence cadastrale de l’annonce."
+          : "Parcelle identifiée par une référence cadastrale du dossier.",
+      };
+    // `doubtful` : l'écart de surface est affiché juste à côté (`parcelSurfaceGap`).
+    case "probable":
+    case "doubtful":
+      return PROBABLE_PARCEL;
+    case "several":
+      return {
+        tone: "watch",
+        text: "Plusieurs parcelles possibles autour de l’adresse : à confirmer dans le cahier des conditions de vente.",
+      };
+    case "unknown":
+      return {
+        tone: "weak",
+        text: "Parcelle non identifiée : le zonage et les règles ne peuvent pas être rattachés au bien.",
+      };
   }
-  if (matches.has("document_reference") || matches.has("stored_reference")) {
-    return { tone: "good", text: "Parcelle identifiée par une référence cadastrale du dossier." };
-  }
-  if (planning.parcels.length === 1) {
-    return {
-      tone: "watch",
-      text: "Parcelle probable d’après l’adresse : à confirmer dans le cahier des conditions de vente.",
-    };
-  }
-  if (planning.parcels.length > 1) {
-    return {
-      tone: "watch",
-      text: "Plusieurs parcelles possibles autour de l’adresse : à confirmer dans le cahier des conditions de vente.",
-    };
-  }
-  return {
-    tone: "weak",
-    text: "Parcelle non identifiée : le zonage et les règles ne peuvent pas être rattachés au bien.",
-  };
+}
+
+/** Ce qui remplace la liste des zones quand elle est vide. */
+export function noZoneText(planning: Pick<LandPlanningResult, "parcels">): string {
+  return planning.parcels.length
+    ? "Aucun zonage n’a été identifié pour cette parcelle."
+    : "Zonage non recherché : la parcelle n’est pas identifiée.";
 }
 
 /** Why no article could be read, in words a buyer understands. */

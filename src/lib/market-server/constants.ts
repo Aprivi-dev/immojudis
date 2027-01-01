@@ -18,7 +18,8 @@ import { partialRightKinds } from "@/lib/partial-rights";
 //      ou de la campagne (`comparableRadiiM`).
 //   2. On collecte les mutations DVF des dernières années dans une bbox couvrant
 //      ce rayon (filtrage fin par distance ensuite).
-//   3. Historique de l'adresse : les 5 dernières ventes de la parcelle du bien.
+//   3. Historique de l'adresse : les 5 dernières ventes de la parcelle du bien, si une référence
+//      cadastrale de la vente la prouve (`provenParcelIds`).
 //   4. Base parcellaire : la dernière vente bâtie de CHAQUE parcelle du rayon
 //      (une seule par parcelle) → fourchette de prix au m² (p25 / médiane / p75).
 
@@ -76,6 +77,17 @@ export const inputSchema = z.object({
   surfaceEstimated: z.boolean().optional(),
   surfaceAssumption: z.string().max(300).nullable().optional(),
   surfaceUncertaintyPct: z.number().min(0).max(90).nullable().optional(),
+  // Références cadastrales de la vente (`soldParcelReferences`) : elles ouvrent l'historique de la parcelle.
+  cadastralReferences: z
+    .array(
+      z.object({
+        codeInsee: z.string().nullable().optional(),
+        prefix: z.string().nullable().optional(),
+        section: z.string(),
+        number: z.string(),
+      }),
+    )
+    .optional(),
   // Droits partiels mentionnés par l'annonce : refusés par `getMarketEstimate`, jamais estimés.
   partialRights: z.unknown().transform(partialRightKinds).optional(),
 });

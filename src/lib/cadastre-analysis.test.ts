@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildCadastralAnalysis, formatCadastralReference } from "@/lib/cadastre-analysis";
+import {
+  buildCadastralAnalysis,
+  formatCadastralReference,
+  listingCadastralReferences,
+} from "@/lib/cadastre-analysis";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 
 describe("cadastral analysis", () => {
@@ -309,12 +313,20 @@ describe("référence de parcelle ou simple mesure", () => {
     ["MAISON CADASTREE AB 12", "AB 12"],
     ["Terrain, section B numéro 1 250 pour 3 a 20 ca.", "B 1250"],
     ["Terrain cadastré section AB n° 12 450 m².", "AB 12"],
-    ["Parcelles cadastrées section AB n° 12 et 13.", "AB 12"],
+    ["Terrain cadastré section AB n° 12, 3 pièces.", "AB 12"],
+    ["Maison cadastrée section AB n° 12, 45, rue Foch.", "AB 12"],
+    ["Maison cadastrée section AB n° 12, 45 bis rue Foch.", "AB 12"],
+    ["Cadastré section AB n° 12, T5, 2 chambres.", "AB 12"],
+    ["Cadastré section AB n° 12 et 13 lots de copropriété.", "AB 12"],
+    ["Cadastré section AB n° 12, RD 25.", "AB 12"],
+    ["Cadastré section AB n° 12, 05 61 52 36 83.", "AB 12"],
+    ["Cadastré section AB n° 12, 10/09/2026.", "AB 12"],
+    ["Cadastré section AB n° 12, 450 m².", "AB 12"],
+    ["Cadastré section AB n° 12 - 33000 Bordeaux.", "AB 12"],
     ["Terrain cadastré section DE n° 45.", "DE 45"],
     ["TERRAIN CADASTRE SECTION DE N° 45", "DE 45"],
     ["CADASTREE SECTION A 125", "A 125"],
     ["CADASTRÉ SECTION D 451 POUR 3 A", "D 451"],
-    ["PARCELLES A 125 ET A 126", "A 125"],
     ["cadastré section a 125", "A 125"],
     ["CADASTREE SECTION EN 12", "EN 12"],
     ["CADASTREE SECTION AU 12", "AU 12"],
@@ -322,5 +334,66 @@ describe("référence de parcelle ou simple mesure", () => {
     ["CADASTREE SECTION DE 12", "DE 12"],
   ])("« %s » : %s", (text, reference) => {
     expect(references(text)).toEqual([reference]);
+  });
+
+  it.each([
+    ["Parcelles cadastrées section AB n° 12 et 13.", ["AB 12", "AB 13"]],
+    ["Maison cadastrée section ZD n° 323 et 328", ["ZD 323", "ZD 328"]],
+    ["Parcelles cadastrées AB 12, 13 et 14.", ["AB 12", "AB 13", "AB 14"]],
+    ["Cadastré section AB nos 12, 13, pour 3 a 20 ca.", ["AB 12", "AB 13"]],
+    ["Cadastré sections AM n°346 et AN n°12", ["AM 346", "AN 12"]],
+    ["PARCELLES A 125 ET A 126", ["A 125", "A 126"]],
+    ["Cadastré AM 346 349 352", ["AM 346", "AM 349", "AM 352"]],
+    ["Cadastré section AB n° 12 à 15.", ["AB 12", "AB 13", "AB 14", "AB 15"]],
+    ["Terrain cadastré section AB n° 5 125 et 126.", ["AB 5"]],
+  ])("liste « %s »", (text, expected) => {
+    expect(references(text)).toEqual(expected);
+  });
+
+  it.each([
+    ["Terrain cadastré 826 AE 188.", "826"],
+    ["Référence cadastrale : 826 AE 188", "826"],
+    ["Terrain cadastré section 826 AE n° 188", "826"],
+    ["Terrain cadastré AE 188", null],
+  ])("préfixe de « %s »", (source_description, prefix) => {
+    expect(listingCadastralReferences({ ...NO_TEXT, source_description })).toEqual([
+      expect.objectContaining({ prefix, section: "AE", number: "188" }),
+    ]);
+  });
+
+  it("« parcelle 120 A 130 » n'est pas le préfixe d'une section A", () => {
+    expect(references("PARCELLE 120 A 130")).toEqual([]);
+  });
+});
+
+const NO_TEXT = {
+  title: null,
+  source_description: null,
+  surface_evidence: null,
+  source_blocks: null,
+  source_blocks_by_source: null,
+};
+
+describe("annonce en plusieurs lots", () => {
+  const source_description =
+    "Commune : parcelle cadastrée section AA n° 1. Lot n° 1 : maison cadastrée section AB n° 12. " +
+    "2ème lot : terrain cadastré section AC n° 5.";
+  const references = (title: string | null, text = source_description) =>
+    listingCadastralReferences({ ...NO_TEXT, title, source_description: text }).map(
+      ({ section, number }) => `${section} ${number}`,
+    );
+
+  it("ne prend pas la parcelle rattachée à un autre lot que celui du titre", () => {
+    expect(references("Lot 2 - Terrain")).toEqual(["AA 1", "AC 5"]);
+    expect(references("1er lot : maison")).toEqual(["AA 1", "AB 12"]);
+  });
+
+  it("garde toutes les références quand le lot de l'annonce n'est pas connu", () => {
+    expect(references("Maison et terrain")).toEqual(["AA 1", "AB 12", "AC 5"]);
+  });
+
+  it("ne confond pas avec les lots d'une copropriété", () => {
+    const text = "Immeuble cadastré section AB n° 12. Lot n° 5 : appartement. Lot n° 7 : cave.";
+    expect(references("Appartement, lot 5", text)).toEqual(["AB 12"]);
   });
 });
