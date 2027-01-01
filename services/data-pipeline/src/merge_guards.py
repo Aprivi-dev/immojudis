@@ -21,9 +21,6 @@ MAX_MERGES_PER_PASS = 100
 # (fiche conservée, fiche supprimée), par leurs identifiants.
 Pair = tuple[str, str]
 
-# Statuts des fiches que le balayage lit et que la fusion accepte.
-MERGEABLE_STATUSES = ("active", "upcoming", "unknown")
-
 MERGE_TRIGGERS = (
     "auction_sales_carry_sale_user_data",
     "auction_sales_carry_sale_unlocks",

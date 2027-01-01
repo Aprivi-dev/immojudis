@@ -49,13 +49,12 @@ from src.court_competence import tribunal_reference_rows
 from src.fact_claims import build_fact_claim_candidates, materialize_fact_claim_rows
 from src.freshness import document_fingerprint, documents_are_current, timestamp_is_fresh
 from src.merge_guards import (
-    MERGEABLE_STATUSES,
     MergeGuardRefused,
     Pair,
     require_merge_triggers,
     require_under_cap,
 )
-from src.models import AuctionSale
+from src.models import OPEN_STATUSES, AuctionSale
 from src.normalize import clean_text, make_sale_signature
 from src.pdf_document_text_cache import write_document_text_cache
 from src.pdf_document_types import classify_document_type, document_type_with_content, with_content_document_types
@@ -2592,7 +2591,7 @@ def plan_duplicate_reconciliation(
     reviewed_aliases = _fetch_reviewed_alias_registry(str(url), str(key))
     scan = DedupeScan()
     sales = _fetch_dedupe_candidate_sales(
-        str(url), str(key), statuses=MERGEABLE_STATUSES, limit=max_rows, reviewed_aliases=reviewed_aliases, scan=scan
+        str(url), str(key), statuses=OPEN_STATUSES, limit=max_rows, reviewed_aliases=reviewed_aliases, scan=scan
     )
     return build_plan(
         sales,

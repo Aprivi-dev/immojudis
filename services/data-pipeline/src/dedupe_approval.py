@@ -23,8 +23,8 @@ from src.dedupe import (
 )
 from src.dedupe_streetless import absorb_streetless
 from src.hearing_twin import is_set_aside
-from src.merge_guards import MERGEABLE_STATUSES, MergeGuardRefused, Pair
-from src.models import AuctionSale
+from src.merge_guards import MergeGuardRefused, Pair
+from src.models import OPEN_STATUSES, AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
 from src.property_rights import record_property_rights
 from src.publication_identity import LOCKED_SALE_SELECT, has_excluded_page, sale_from_row
@@ -95,7 +95,7 @@ def refusals(connection: Any, approved: Sequence[Pair], sales: dict[str, Auction
             found[pair] = "une des deux fiches n'existe plus"
         elif protected.intersection(pair):
             found[pair] = "une des deux fiches est protégée par une relecture"
-        elif any(sale.status not in MERGEABLE_STATUSES or is_set_aside(sale) for sale in rows):
+        elif any(sale.status not in OPEN_STATUSES or is_set_aside(sale) for sale in rows):
             found[pair] = "une des deux fiches est masquée, interrompue ou close"
         elif any(sale_source_names(sale.source_name, sale.observations) <= withdrawn for sale in rows):
             found[pair] = "une des deux fiches vient d'un site retiré"

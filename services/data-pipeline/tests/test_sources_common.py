@@ -602,6 +602,34 @@ def test_polite_client_rejects_unconfigured_robots_redirect(monkeypatch) -> None
     assert client._robots == common.RobotsRules()
 
 
+def test_polite_client_reports_the_host_a_redirect_ends_on(monkeypatch) -> None:
+    class Client:
+        def __init__(self, **kwargs: object) -> None:
+            del kwargs
+
+        def get(self, url: str) -> _Response:
+            return _Response(200, text="User-agent: *\n")
+
+        def request(self, method: str, url: str) -> _Response:
+            if url == "https://source.example/ancienne":
+                return _Response(301, headers={"location": "https://www.source.example/annonce?cle=valeur"})
+            return _Response(200, text="page")
+
+    monkeypatch.setattr(common.httpx, "Client", Client)
+    client = common.PoliteHttpClient(
+        base_url="https://source.example",
+        allowed_redirect_origins=("https://www.source.example",),
+        user_agent="immojudis-test",
+        delay_seconds=0,
+        timeout_seconds=1,
+    )
+
+    client.get("https://source.example/directe")
+    assert client.coverage_metrics()["redirected_to_hosts"] == []
+    client.get("https://source.example/ancienne")
+    assert client.coverage_metrics()["redirected_to_hosts"] == ["www.source.example"]
+
+
 def test_polite_client_verifies_redirect_origin_robots_before_fetch(monkeypatch) -> None:
     requested: list[str] = []
 

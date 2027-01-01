@@ -608,6 +608,29 @@ describe("occupation analysis", () => {
     ],
     ["Appartement libre de toute occupation après le départ du locataire en 2023.", "free", "free"],
     ["Appartement libre de toute occupation après le décès de la propriétaire.", "free", "free"],
+    // prévu, même une année passée, n'est pas accompli
+    ["Appartement libre après expulsion prévue en 2023.", "to_confirm", "free"],
+    // un nouveau bail contredit « libre », sauf si son preneur est parti ensuite
+    [
+      "Le locataire a quitté les lieux et un nouveau bail a été consenti à un tiers. Appartement libre.",
+      "conflicting",
+      "conflicting",
+    ],
+    [
+      "Un nouveau bail a été consenti. L'ancien locataire a quitté les lieux. Appartement libre.",
+      "conflicting",
+      "conflicting",
+    ],
+    [
+      "Un nouveau bail a été consenti. On ignore si le locataire a quitté les lieux. Appartement libre.",
+      "conflicting",
+      "conflicting",
+    ],
+    [
+      "Un nouveau bail a été consenti. Le locataire a quitté l'appartement voisin. Appartement libre.",
+      "conflicting",
+      "conflicting",
+    ],
     [
       "Appartement libre de toute occupation après libération par le débiteur.",
       "to_confirm",

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from datetime import date
 
 from src.text_folding import to_ascii
 
@@ -253,6 +254,23 @@ _DOUBTED_FREEDOM = re.compile(
     rf"(?:(?:vendu|cede|livre|rendu|remis)\w*\s+|\w+ment\s+)?{_FREE_WORD}"
 )
 _PROMISED_FREEDOM = re.compile(rf"\b(?:sera|seront)\s+(?:\w+\s+)?{_FREE_WORD}")
+# « libre après expulsion » : à venir, sauf si l'événement est accompli ou daté d'une année passée. Même règle que
+# ``isAfterEventToCome`` de ``src/lib/occupancy-reading.ts``.
+_FREE_AFTER = re.compile(r"[^,;.]{0,100}?(?<!\bd')\bapres\b(?P<event>[^,;.]{0,100})")
+_EVENT_DONE = re.compile(r"\b(?:realise|effectue|intervenu)e?s?\b|\bdeces\b")
+_EVENT_PLANNED = re.compile(r"(?:(?!\b(?:comme|avec|(?:19|20)\d\d)\b).)*\b(?:prevu|programme|envisage)e?s?\b")
+_EVENT_YEAR = re.compile(r"\ben\s+((?:19|20)\d\d)\b")
+
+
+def _is_free_after_event_to_come(free: re.Match[str]) -> bool:
+    after = _FREE_AFTER.match(free.string, free.end())
+    if not after or _EVENT_DONE.search(after["event"]):
+        return False
+    if _EVENT_PLANNED.match(after["event"]):
+        return True
+    year = _EVENT_YEAR.search(after["event"])
+    return not year or int(year[1]) >= date.today().year
+
 
 # --- Quel bien est loué, et par un bail en cours ? ---
 # Mêmes règles que « Quel bien est loué » de ``src/lib/occupancy-reading.ts`` ; phrases communes dans
@@ -274,14 +292,19 @@ _NEIGHBOUR_RENTAL = re.compile(
     rf"\bvoisine?s?(?:\s+(?!(?:d[eu]s?|et)\b|d')[\w']+){{0,4}}?\s+(?:(?:fait|font)\s+l'objet\s+d'un\s+)?{_LET}|"
     + _lease_on(r"(?:\w+\s+)?voisine?s?")
 )
-# « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement.
+_DWELLING = r"(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)"
+# « le garage est loué » ; « l'appartement et le garage sont loués » parle aussi du logement, comme « loué avec
+# l'appartement » (pas celui du voisin, du dessus ou d'un tiers).
+_LET_WITH_DWELLING = (
+    rf"(?!loue(?:e|s|es)?\s+avec\s+(?:(?:le|la|les|son)\s+|l')?{_DWELLING}\b"
+    r"(?!\s+(?:voisin|mitoyen|du\s+(?:voisin|gardien|dessus|dessous)|d'(?:un\s+tiers|a\s+cote))))"
+)
 _ANNEX_IS = (
     rf"(?<!\bet\s)(?<!\bavec\s)(?<!\bque\s)\b(?:le|la|les)\s+{_ANNEX}(?:\s+(?!(?:et|ou)\b)\w+){{0,2}}?"
     r"\s+(?:est|sont|fait|font)\s+(?:\w+\s+)?"
 )
-_ANNEX_RENTAL = re.compile(rf"{_ANNEX_IS}(?:l'objet\s+d'un\s+)?{_LET}|" + _lease_on(_ANNEX))
+_ANNEX_RENTAL = re.compile(rf"{_ANNEX_IS}{_LET_WITH_DWELLING}(?:l'objet\s+d'un\s+)?{_LET}|" + _lease_on(_ANNEX))
 _ANNEX_FREE = re.compile(_ANNEX_IS + _FREE_WORD)
-_DWELLING = r"(?:logements?|appartements?|maisons?|studios?|pavillons?|villas?|chalets?|duplex|[tf]\d)"
 # Ce qu'une annexe accompagne. « Garage dans un immeuble », « au sous-sol de l'immeuble » ne font que situer.
 _MAIN_PREMISES = (
     rf"(?:{_DWELLING}|local|locaux|terrains?|parcelles?|bureaux|boutiques?|magasins?|hangars?|entrepots?"
@@ -364,6 +387,12 @@ _NO_LEASE_YET_OR_ANY_MORE = re.compile(
     rf"(?:(?:(?!\b(?:loue|bail|baux)){_IN_SENTENCE}){{0,100}}?\bloyers?\b(?:\s+(?!\d)\w+){{0,2}})?"
     r"|\b(?:anciennement|precedemment|auparavant|autrefois|jadis)\s+loue(?:e|s|es)?\b"
 )
+# Loué malgré la fin d'un bail : « toujours loué malgré un bail résilié », « … et un nouveau bail a été consenti ».
+_LET_AFTER_THE_END = re.compile(
+    r"(?<!\betait\s)(?<!\betaient\s)\b(?:toujours|encore)\s+loue|\bloue(?:e|s|es)?\s[^.,;:]{0,100}?\bmalgre\b"
+    r"|(?<!\bsi\sun\s)(?<!\btout\s)\bnouveau\s+bail\s+a\s+ete\s+(?:consenti|conclu|signe)\b"
+)
+_OTHER_PREMISES = re.compile(rf"\b(?:voisin\w*|mitoyen\w*|{_ANNEX})\b")
 # Ce qui désigne le bail fini, entre « bail » et son verbe : rien (« ce bail »), « commercial », « du 3 mai 2019 ».
 _LEASE_NAME = re.compile(
     rf"{_LEASE}(?:\s+(?:d'habitation|verbal|ecrit|meuble))?"
@@ -491,7 +520,9 @@ def _read_statement(sentence: str, *, annex_is_the_property: bool) -> tuple[Occu
     # Après un bail fini, la phrase parle encore de lui ; avant, seulement si c'est le même bail.
     before_end = text
     text, ended = _without_ended_leases(text)
-    if ended:
+    if ended and _LET_AFTER_THE_END.search(text) and not _OTHER_PREMISES.search(ended.name):
+        before_end = text
+    elif ended:
         before_end = before_end[: ended.clause_start]
         if ended.is_the_one_of(before_end, ended.before[ended.clause_start :]):
             before_end = ""
@@ -521,7 +552,11 @@ def _read_statement(sentence: str, *, annex_is_the_property: bool) -> tuple[Occu
     if RENTED not in found and OCCUPIED in found and re.search(r"occupe\w*\b[^.]{0,150}\bresidence\s+principale", text):
         # « occupée par son compagnon et ses enfants, à titre de résidence principale » : pas un bail.
         found[OWNER_OCCUPIED] = found.pop(OCCUPIED)
-    hedged = bool(_HEDGE.search(text))
+    hedged = bool(_HEDGE.search(text)) or (
+        set(found) == {VACANT}
+        and not (departure or at_sale)
+        and all(_is_free_after_event_to_come(free) for free in found[VACANT])
+    )
     evidence = clean_evidence(sentence, near=first_match / max(len(text), 1))
     status = None if aside and not departure and VACANT in found else _merge_family(set(found))
     if status is None or _PARTIAL.search(text):

@@ -25,10 +25,41 @@ def test_sold_lot_is_known_only_when_the_listing_designates_it() -> None:
     assert sold_lot_from_sale(None, None, {"status": "selected", "lot_number": 3, "lot_count": 2}) is None
 
 
+@pytest.mark.parametrize(
+    ("text", "numbers"),
+    [
+        ("Lots 1 et 2 à 20 000 €", {1, 2, 20}),
+        ("Lots 1 et 2 à 150 €", {1, 2, 150}),
+        ("Lots 1 et 2 à 15 €", {1, 2, 15}),
+        ("Lots 1 et 2 à 12.500 €", {1, 2, 12}),
+        ("Lots 1 et 2 à 20 m²", {1, 2, 20}),
+        ("Lots 1 et 2 à 20,50 m²", {1, 2, 20, 50}),
+        ("Lots 1 et 2 à 14 heures", {1, 2, 14}),
+        ("Lots 1 et 2 à 10 h 30", {1, 2, 10}),
+        ("Lots 1 et 2 à 5 km de la gare", {1, 2, 5}),
+        ("Lots 1 et 2 à 15 minutes de la gare", {1, 2, 15}),
+        ("Lots 1 et 2 à 20 %", {1, 2, 20}),
+        ("Lots 3 à 8", {3, 4, 5, 6, 7, 8}),
+        ("Lots 1, 3 à 5 et 9", {1, 3, 4, 5, 9}),
+        ("Lots 3 à 5, 9", {3, 4, 5, 9}),
+    ],
+)
+def test_an_hour_a_price_or_a_measure_after_lots_is_not_a_range(text: str, numbers: set[int]) -> None:
+    assert lot_numbers_named(text) == numbers
+
+
+def test_an_hour_does_not_make_a_quote_about_other_lots_speak_of_the_sold_lot() -> None:
+    quote = "Vente des lots 1 et 2 à 14 heures, libres de toute occupation"
+    assert names_another_lot(quote, SoldLot(5, 12)) is True
+
+
 def test_lot_numbers_named_by_a_quote() -> None:
     assert lot_numbers_named("Le lot n° 2 est loué") == {2}
     assert lot_numbers_named("Lots 1 et 2 : libres") == {1, 2}
     assert lot_numbers_named("Le 2ème lot de vente et le premier lot") == {1, 2}
+    assert lot_numbers_named("Lots 3 à 8 : loués") == {3, 4, 5, 6, 7, 8}
+    assert lot_numbers_named("Lots numéros 1, 3 à 5 et 9") == {1, 3, 4, 5, 9}
+    assert sale_lot_numbers_named("Lots 3 à 5 loués") == {3, 4, 5}
     assert lot_numbers_named("Vente en 2019, 3 pièces") == set()
     lot_1 = SoldLot(1, 2)
     assert names_another_lot("Le lot 2 est loué", lot_1) is True
