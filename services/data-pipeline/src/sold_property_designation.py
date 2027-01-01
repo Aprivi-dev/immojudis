@@ -39,7 +39,7 @@ _TITLE = re.compile(
     r"|(?P<division>etat descriptif de division|reglement de copropriete)"
     r"|(?P<sold>designations?(?: cadastrales?| generale| sommaire)?(?: et (?:description|situation))?"
     r"(?: (?:du |des |de la |de l')(?:biens?|immeubles?|lots?|propriete|parcelles?|terrains?|locaux|maison|appartement"
-    r"|ensemble immobilier)(?: (?:immobiliers?|vendus?|saisis?|(?:mis )?en vente|mis en vente|a vendre))*)?"
+    r"|ensemble immobilier)(?: (?:immobiliers?|vendus?|saisis?|(?:mis )?en vente|a vendre))*)?"
     r"|(?P<description>(?:proces[- ]verbal (?:de )?)?descripti(?:on|f)(?: (?:du |des |de l')(?:biens?|immeubles?|lieux))?)"
     r")(?![a-z])(?! (?:de|du|des|d'|loue|donne|voisin|hypothequ|ancien))"
     r"|(?P<neutral>mise a prix|conditions?|clauses|charges|procedure|poursuites?|publicite|enonciations?|diagnostics?"
