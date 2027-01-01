@@ -1,6 +1,6 @@
 -- Dossier du terrain gardé par vente (20270106000200) : une ligne par vente, réservée au serveur, emportée avec la vente.
 begin;
-select plan(14);
+select plan(17);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.auction_sale_land_reports'::regclass),
@@ -60,6 +60,26 @@ select lives_ok(
   $$insert into public.auction_sale_land_reports (sale_id, input_key, report_version, next_check_at, last_failure)
     values ('c9993000-1000-4000-8000-000000000002', repeat('a', 32), 'v', now(), 'too_large')$$,
   'et une tentative sans dossier'
+);
+-- Même écriture que `landReportToKeep` quand le nouveau dossier est trop lourd : les colonnes du dossier n'y sont pas.
+select lives_ok(
+  $$insert into public.auction_sale_land_reports (sale_id, input_key, report_version, next_check_at, last_failure)
+    values ('c9993000-1000-4000-8000-000000000001', repeat('a', 32), 'v', now(), 'too_large')
+    on conflict (sale_id) do update set input_key = excluded.input_key, report_version = excluded.report_version,
+      next_check_at = excluded.next_check_at, last_failure = excluded.last_failure$$,
+  'une tentative trop lourde s''écrit sur une ligne déjà remplie'
+);
+select is(
+  (select array[last_failure, report::text, summary::text] from public.auction_sale_land_reports
+    where sale_id = 'c9993000-1000-4000-8000-000000000001'),
+  array['too_large', '{}', '{}'], 'et le dossier gardé reste'
+);
+select lives_ok(
+  $$update public.auction_sale_land_reports
+      set input_key = repeat('0', 32), report = null, computed_at = null, summary = null, summary_key = null,
+          planning_ok = false, risks_ok = false, failure_count = 0, last_failure = 'withheld', next_check_at = now()
+    where sale_id = 'c9993000-1000-4000-8000-000000000002'$$,
+  'la ligne d''une vente exclue se vide'
 );
 reset role;
 

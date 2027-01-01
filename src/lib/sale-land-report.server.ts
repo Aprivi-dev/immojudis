@@ -14,6 +14,7 @@ import {
   type LandReportCoverage,
 } from "@/lib/land-report-freshness";
 import {
+  emptyLandReport,
   LandReportStoreError,
   readLandReportContext,
   readStoredLandReport,
@@ -64,6 +65,8 @@ function isReady(
   );
 }
 
+type StoredLandReportRow = StoredLandReportState & { report: StoredLandReport | null };
+
 type KeptLandReport = {
   report: LandReport;
   summary: LandSummary;
@@ -80,7 +83,7 @@ export function landReportToKeep({
   now,
 }: {
   context: LandReportContext;
-  stored: (StoredLandReportState & { report: StoredLandReport | null }) | null;
+  stored: StoredLandReportRow | null;
   built: LandReport;
   now: Date;
 }): KeptLandReport {
@@ -90,7 +93,7 @@ export function landReportToKeep({
     input_key: context.inputKey,
     report_version: LAND_REPORT_VERSION,
     attempted_at: now.toISOString(),
-    sale_read_at: now.toISOString(),
+    sale_read_at: context.saleUpdatedAt,
   };
 
   const compact = compactLandReport(built);
@@ -141,7 +144,8 @@ export function landReportToKeep({
       failure_count: failureCount,
       last_failure: failure,
       next_check_at: nextLandReportCheck(
-        failure ? now : new Date(kept.generatedAt),
+        // Pas `kept.generatedAt` : ce qu'une erreur définitive a fait garder serait relu à chaque passe.
+        failure ? now : new Date(built.generatedAt),
         failureCount,
       ).toISOString(),
     },
@@ -162,15 +166,27 @@ export async function openLandReport(
 ): Promise<{ report: LandReport; summary: LandSummary }> {
   const now = new Date();
   const context = await requireContext(saleId, now);
-  const stored = await orNothing(readStoredLandReport(saleId));
-  if (!refresh && stored?.report && isReady(stored, context, now)) {
+  if (context.withheld) {
+    await withoutTable(emptyLandReport(saleId, now));
+    throw new NotFoundError("Le dossier du terrain n’est pas affiché pour cette vente.");
+  }
+  const stored = refresh ? null : await withoutTable(readStoredLandReport(saleId));
+  if (stored?.report && isReady(stored, context, now)) {
     const report = restoreLandReport(stored.report);
     return { report, summary: buildLandSummary(report, context.summary) };
   }
   await spendQuota();
   const built = await buildLandReportOnce(context.input);
-  const { report, summary, row } = landReportToKeep({ context, stored, built, now: new Date() });
-  await orNothing(upsertLandReport({ sale_id: saleId, ...row }));
+  // Relu après le calcul : la préparation ou un autre compte a pu garder mieux entre-temps.
+  const latest = await withoutTable(readStoredLandReport(saleId));
+  const { report, summary, row } = landReportToKeep({
+    context,
+    stored: latest ?? stored ?? null,
+    built,
+    now: new Date(),
+  });
+  // Sans cette lecture, écrire pourrait effacer un dossier meilleur.
+  if (latest !== undefined) await withoutTable(upsertLandReport({ sale_id: saleId, ...row }));
   return { report, summary };
 }
 
@@ -178,16 +194,22 @@ export async function openLandReport(
 export async function readLandSummary(saleId: string): Promise<LandSummaryResponse> {
   const now = new Date();
   const context = await requireContext(saleId, now);
-  const notReady = { status: context.summary.closed ? "absent" : "pending" } as const;
-  const stored = await orNothing(readStoredLandSummary(saleId));
+  if (context.withheld) {
+    await withoutTable(emptyLandReport(saleId, now));
+    return { status: "absent", reason: "withheld" };
+  }
+  const notReady: LandSummaryResponse = context.summary.closed
+    ? { status: "absent", reason: "closed" }
+    : { status: "pending" };
+  const stored = await withoutTable(readStoredLandSummary(saleId));
   if (!stored?.summary || !isReady(stored, context, now)) return notReady;
   if (stored.summaryKey === context.summaryKey) return { status: "ready", summary: stored.summary };
 
   // L'annonce ou les textes ont changé, pas la parcelle : le résumé est refait depuis le dossier gardé.
-  const full = await orNothing(readStoredLandReport(saleId));
+  const full = await withoutTable(readStoredLandReport(saleId));
   if (!full?.report || !isReady(full, context, now)) return notReady;
   const summary = buildLandSummary(restoreLandReport(full.report), context.summary);
-  await orNothing(updateLandSummary(saleId, context, summary));
+  await withoutTable(updateLandSummary(saleId, context, summary, full));
   return { status: "ready", summary };
 }
 
@@ -197,13 +219,13 @@ async function requireContext(saleId: string, now: Date): Promise<LandReportCont
   return context;
 }
 
-/** La table ne répond pas (absente, base chargée) : le dossier se passe d'elle, le code de l'erreur est journalisé. */
-async function orNothing<T>(access: Promise<T>): Promise<T | null> {
+/** `undefined` : la table ne répond pas (absente, base chargée) ; le dossier se passe d'elle, le code est journalisé. */
+async function withoutTable<T>(access: Promise<T>): Promise<T | undefined> {
   try {
     return await access;
   } catch (error) {
     if (!(error instanceof LandReportStoreError)) throw error;
     console.warn("Land report store unavailable", { message: error.message });
-    return null;
+    return undefined;
   }
 }

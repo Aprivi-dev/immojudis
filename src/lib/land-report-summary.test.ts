@@ -152,7 +152,7 @@ describe("niveau, identité et preuve", () => {
     ).toContain("une source n’a pas répondu");
   });
 
-  const missing = (outcome?: "absent" | "not_searched" | "unavailable", number = "12") => ({
+  const missing = (outcome: "absent" | "not_searched" | "unavailable", number = "12") => ({
     section: "AB",
     number,
     source: "listing" as const,
@@ -177,17 +177,15 @@ describe("niveau, identité et preuve", () => {
   });
 
   it("citée mais jamais cherchée (commune contredite) : ne dit pas « non retrouvée »", () => {
-    for (const outcome of ["not_searched", undefined] as const) {
-      expect(
-        summary({ parcels: [atAddress], cited: 1, notFound: [missing(outcome)] }),
-      ).toMatchObject({
-        level: "unknown",
-        identity: "Parcelle AB 12",
-        proof: {
-          text: "Citée dans l’annonce, mais la commune ou la référence reste à préciser : nous n’avons pas pu la chercher au cadastre. Commune, section et numéro à vérifier auprès de l’avocat poursuivant.",
-        },
-      });
-    }
+    expect(
+      summary({ parcels: [atAddress], cited: 1, notFound: [missing("not_searched")] }),
+    ).toMatchObject({
+      level: "unknown",
+      identity: "Parcelle AB 12",
+      proof: {
+        text: "Citée dans l’annonce, mais la commune ou la référence reste à préciser : nous n’avons pas pu la chercher au cadastre. Commune, section et numéro à vérifier auprès de l’avocat poursuivant.",
+      },
+    });
     // Dossier sans le détail des références : dit sans nommer, ni conclure.
     expect(summary({ parcels: [], cited: 1 })).toMatchObject({
       identity: "Parcelle citée",

@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { landReportCoverage, mergeLandReport, nextLandReportCheck } from "./land-report-freshness";
 import { landCheck, landReport, PARCEL } from "@/test/land-report-fixtures";
-import type { LandParcel, LandRuleEvidence, LandZone } from "./land-report-types";
+import type {
+  LandConstraint,
+  LandParcel,
+  LandRiskFinding,
+  LandRuleEvidence,
+  LandZone,
+} from "./land-report-types";
+import { NO_RISK_FINDING_WARNING } from "./land-risks/helpers";
 
-const OUTAGE = { status: "unavailable" } as const;
+const OUTAGE = { status: "unavailable", retriable: true } as const;
+const NOT_FOUND = { status: "unavailable", httpStatus: 404 } as const;
 const OLD = "2026-12-01T00:00:00.000Z";
 const zone = { id: "z", label: "UB", documentId: "doc" } as LandZone;
 const rule = { id: "r", text: "9 mètres" } as LandRuleEvidence;
 const risksOutage = { checks: [landCheck("risks", OUTAGE)] };
-const rulesOutage = { checks: [landCheck("rules", { ...OUTAGE, retriable: true })] };
+const rulesOutage = { checks: [landCheck("rules", OUTAGE)] };
 const planningOutage = {
   parcels: [],
   checks: [landCheck("cadastre.parcels", OUTAGE)],
@@ -32,9 +40,22 @@ describe("ce qu'un dossier a pu lire", () => {
     ).toEqual({ planning: false, risks: false, rules: false });
   });
 
-  it("un règlement illisible le restera : ce n'est pas une panne", () => {
-    const report = landReport({ rules: { checks: [landCheck("rules", OUTAGE)] } });
-    expect(landReportCoverage(report).rules).toBe(true);
+  it("une erreur définitive le restera : ce n'est pas une panne", () => {
+    const report = landReport({
+      planning: { checks: [landCheck("gpu.zone-urba", NOT_FOUND)] },
+      risks: { checks: [landCheck("tri", NOT_FOUND)] },
+      rules: { checks: [landCheck("rules", NOT_FOUND)] },
+    });
+    expect(landReportCoverage(report)).toEqual({ planning: true, risks: true, rules: true });
+  });
+
+  it("les fiches et pièces des documents d'urbanisme ne comptent pas, même en panne passagère", () => {
+    const checks = [
+      landCheck("gpu.document-details", OUTAGE),
+      landCheck("gpu.procedure", { status: "unavailable" }),
+      landCheck("gpu.oap", { status: "unavailable" }),
+    ];
+    expect(landReportCoverage(landReport({ planning: { checks } })).planning).toBe(true);
   });
 
   it("le géocodage en panne ne compte pas quand la référence a donné la parcelle", () => {
@@ -92,6 +113,118 @@ describe("nouvelle lecture d'un dossier gardé", () => {
       rules: rulesOutage,
     });
     expect(mergeLandReport(previous, rezoned).rules.rules).toEqual([]);
+  });
+});
+
+describe("fusion source par source", () => {
+  const finding = (source: string, label = source) =>
+    ({ id: `${source}-1`, label, sourceLabel: source }) as LandRiskFinding;
+  const constraint = (id: string, layer = "assiette-sup-s") =>
+    ({ id, label: id, layer }) as LandConstraint;
+
+  it("une panne sur une autre source n'efface pas l'inondation déjà lue", () => {
+    const before = landReport({
+      generatedAt: OLD,
+      risks: {
+        findings: [finding("tri")],
+        checks: [landCheck("tri"), landCheck("old", OUTAGE), landCheck("rga", { status: "empty" })],
+        warnings: ["old est indisponible pour ce contrôle."],
+      },
+    });
+    const next = landReport({
+      risks: {
+        findings: [finding("rga")],
+        checks: [landCheck("tri", OUTAGE), landCheck("old", { status: "empty" }), landCheck("rga")],
+        warnings: ["tri est indisponible pour ce contrôle."],
+      },
+    });
+    const merged = mergeLandReport(before, next);
+    expect(merged.risks.findings.map(({ label }) => label)).toEqual(["tri", "rga"]);
+    expect(merged.risks.checks.map(({ key, status }) => [key, status])).toEqual([
+      ["tri", "available"],
+      ["old", "empty"],
+      ["rga", "available"],
+    ]);
+    expect(merged.risks.warnings).toEqual([]);
+    expect(landReportCoverage(merged).risks).toBe(true);
+    expect(merged.generatedAt).toBe(OLD);
+  });
+
+  it("une erreur définitive ou une réponse illisible n'effacent rien non plus", () => {
+    const before = landReport({
+      risks: { findings: [finding("tri")], checks: [landCheck("tri")] },
+    });
+    for (const check of [landCheck("tri", NOT_FOUND), landCheck("tri", { status: "partial" })]) {
+      const next = landReport({
+        risks: { checks: [check, landCheck("rga")], warnings: [NO_RISK_FINDING_WARNING] },
+      });
+      const { risks } = mergeLandReport(before, next);
+      expect(risks.findings).toEqual(before.risks.findings);
+      expect(risks.warnings).toEqual([]);
+    }
+  });
+
+  it("une source relue remplace l'ancienne, même vide", () => {
+    const before = landReport({
+      risks: { findings: [finding("tri")], checks: [landCheck("tri")] },
+    });
+    const next = landReport({ risks: { checks: [landCheck("tri", { status: "empty" })] } });
+    expect(mergeLandReport(before, next).risks).toBe(next.risks);
+  });
+
+  it("une panne n'efface pas un plan de prévention, même si une autre couche manquait déjà", () => {
+    const pm1 = constraint("PM1");
+    const before = landReport({
+      generatedAt: OLD,
+      planning: {
+        constraints: [pm1],
+        checks: [landCheck("gpu.assiette-sup-s"), landCheck("gpu.info-surf", OUTAGE)],
+      },
+    });
+    const info = constraint("info", "info-surf");
+    const next = landReport({
+      planning: {
+        zones: [zone],
+        constraints: [info],
+        checks: [landCheck("gpu.assiette-sup-s", OUTAGE), landCheck("gpu.info-surf")],
+      },
+    });
+    const merged = mergeLandReport(before, next);
+    expect(merged.planning.constraints).toEqual([pm1, info]);
+    expect(merged.planning.zones).toEqual([zone]);
+    expect(landReportCoverage(merged).planning).toBe(true);
+  });
+
+  it("une parcelle sur deux lue : les constats des deux lectures restent", () => {
+    const layer = (id: string) => ({
+      constraints: [constraint(id)],
+      checks: [landCheck("gpu.assiette-sup-s", { status: "partial", retriable: true })],
+    });
+    const merged = mergeLandReport(
+      landReport({ planning: layer("premiere") }),
+      landReport({ planning: layer("seconde") }),
+    );
+    expect(merged.planning.constraints.map(({ id }) => id)).toEqual(["premiere", "seconde"]);
+  });
+
+  it("une référence en panne ne fait pas perdre sa parcelle", () => {
+    const other = { ...PARCEL, id: "02691000AB0013", number: "0013" };
+    const before = landReport({ planning: { parcels: [PARCEL, other] } });
+    const next = landReport({
+      planning: { checks: [landCheck("cadastre.parcels", { status: "partial", retriable: true })] },
+    });
+    expect(mergeLandReport(before, next).planning.parcels).toHaveLength(2);
+  });
+
+  it("le géocodage en panne ne change pas l'endroit d'une parcelle trouvée par sa référence", () => {
+    const before = landReport({
+      risks: { findings: [finding("tri")], checks: [landCheck("tri")] },
+    });
+    const next = landReport({
+      planning: { coordinates: null, checks: [landCheck("geocode.address", OUTAGE)] },
+      risks: { checks: [landCheck("tri", OUTAGE), landCheck("rga")] },
+    });
+    expect(mergeLandReport(before, next).risks.findings).toEqual(before.risks.findings);
   });
 });
 

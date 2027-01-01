@@ -140,7 +140,11 @@ describe("land report orchestration", () => {
     expect(report.planning).toEqual(planning);
     expect(report.rules).toEqual(validRules);
     expect(report.risks.findings).toHaveLength(0);
-    expect(report.risks.checks[0]).toMatchObject({ key: "risks", status: "unavailable" });
+    expect(report.risks.checks[0]).toMatchObject({
+      key: "risks",
+      status: "unavailable",
+      retriable: true,
+    });
     expect(report.risks.warnings.join(" ")).toMatch(/temporairement indisponible/iu);
     expect(report.risks.checks[0]?.message).toMatch(/Aucune absence de risque/iu);
   });

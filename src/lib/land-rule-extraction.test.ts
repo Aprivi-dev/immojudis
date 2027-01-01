@@ -440,6 +440,8 @@ describe("land rule extraction", () => {
       finalUrl,
     ]);
     expect(result.checks[0]).toMatchObject({ status: "available", sourceUrl: finalUrl });
+    // Muet : la préparation tourne dans un journal public.
+    expect(pdfMocks.getDocument).toHaveBeenCalledWith(expect.objectContaining({ verbosity: 0 }));
   });
 
   it("refuses a redirect to a host outside the official allowlist", async () => {

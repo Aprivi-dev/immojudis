@@ -7,6 +7,7 @@ import { buildLandSummary } from "@/lib/land-report-summary";
 import { landCheck, landReport, PARCEL } from "@/test/land-report-fixtures";
 
 const store = vi.hoisted(() => ({
+  emptyLandReport: vi.fn(),
   readLandReportContext: vi.fn(),
   readStoredLandReport: vi.fn(),
   readStoredLandSummary: vi.fn(),
@@ -27,9 +28,11 @@ import { landReportToKeep, openLandReport, readLandSummary } from "./sale-land-r
 
 const NOW = new Date("2027-01-10T12:00:00.000Z");
 const SALE = "11111111-1111-4111-8111-111111111111";
-const OUTAGE = { status: "unavailable" } as const;
+const OUTAGE = { status: "unavailable", retriable: true } as const;
 
 const context: LandReportContext = {
+  withheld: false,
+  saleUpdatedAt: "2027-01-09T08:00:00Z",
   input: { address: "1 place de la Mairie" },
   inputKey: "a".repeat(32),
   summary: {
@@ -50,6 +53,7 @@ const stored = {
   reportVersion: LAND_REPORT_VERSION as string,
   summaryKey: context.summaryKey as string | null,
   planningOk: true,
+  computedAt: "2027-01-01T00:00:00.000Z",
   attemptedAt: "2027-01-01T00:00:00.000Z",
   failureCount: 0,
   lastFailure: null,
@@ -128,8 +132,16 @@ describe("ouverture du dossier", () => {
 
   it("rend le dossier calculé même si la table ne répond pas", async () => {
     store.readStoredLandReport.mockRejectedValue(new LandReportStoreError("read", null));
-    store.upsertLandReport.mockRejectedValue(new LandReportStoreError("write", null));
     expect((await open()).summary).toEqual(summary);
+    // Écrire sans avoir relu la ligne pourrait effacer un dossier meilleur.
+    expect(store.upsertLandReport).not.toHaveBeenCalled();
+  });
+
+  it("fusionne avec la ligne relue après le calcul", async () => {
+    store.readStoredLandReport.mockResolvedValueOnce(null).mockResolvedValueOnce(kept);
+    build.mockResolvedValue(landReport({ risks: { checks: [landCheck("risks", OUTAGE)] } }));
+    expect((await open()).report.risks).toEqual(report.risks);
+    expect(store.upsertLandReport.mock.calls[0][0]).toMatchObject({ risks_ok: true });
   });
 
   it("vente introuvable", async () => {
@@ -148,7 +160,12 @@ describe("résumé", () => {
     const changed = { ...context, summaryKey: "d".repeat(32) };
     store.readLandReportContext.mockResolvedValue(changed);
     expect(await readLandSummary(SALE)).toEqual({ status: "ready", summary });
-    expect(store.updateLandSummary).toHaveBeenCalledWith(SALE, changed, summary);
+    expect(store.updateLandSummary).toHaveBeenCalledWith(
+      SALE,
+      changed,
+      summary,
+      expect.objectContaining({ attemptedAt: expect.any(String) }),
+    );
     expect(build).not.toHaveBeenCalled();
   });
 
@@ -156,8 +173,41 @@ describe("résumé", () => {
     store.readStoredLandSummary.mockResolvedValue(null);
     expect(await readLandSummary(SALE)).toEqual({ status: "pending" });
     store.readLandReportContext.mockResolvedValue(closed);
-    expect(await readLandSummary(SALE)).toEqual({ status: "absent" });
+    expect(await readLandSummary(SALE)).toEqual({ status: "absent", reason: "closed" });
     expect(build).not.toHaveBeenCalled();
+  });
+});
+
+describe("vente exclue", () => {
+  const withheld = { ...context, withheld: true };
+
+  it("dossier refusé avant tout appel et tout quota, et vidé", async () => {
+    store.readLandReportContext.mockResolvedValue(withheld);
+    const failure = await open(true).catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(NotFoundError);
+    expect((failure as Error).message).toBe(
+      "Le dossier du terrain n’est pas affiché pour cette vente.",
+    );
+    expect(store.emptyLandReport).toHaveBeenCalledWith(SALE, NOW);
+    expect(spendQuota).not.toHaveBeenCalled();
+    expect(build).not.toHaveBeenCalled();
+    expect(store.upsertLandReport).not.toHaveBeenCalled();
+  });
+
+  it("résumé absent, même prêt, avec son motif", async () => {
+    store.readLandReportContext.mockResolvedValue(withheld);
+    expect(await readLandSummary(SALE)).toEqual({ status: "absent", reason: "withheld" });
+    expect(store.emptyLandReport).toHaveBeenCalledWith(SALE, NOW);
+  });
+
+  it("exclusions illisibles : rien n'est montré ni écrit", async () => {
+    store.readLandReportContext.mockRejectedValue(
+      new LandReportStoreError("exclusions read", null),
+    );
+    await expect(open()).rejects.toThrow(LandReportStoreError);
+    await expect(readLandSummary(SALE)).rejects.toThrow(LandReportStoreError);
+    expect(store.emptyLandReport).not.toHaveBeenCalled();
+    expect(store.upsertLandReport).not.toHaveBeenCalled();
   });
 });
 
@@ -180,6 +230,28 @@ describe("ce qui est gardé après une lecture", () => {
       failure_count: 2,
       next_check_at: "2027-01-12T12:00:00.000Z",
     });
+  });
+
+  it("la date de la vente est celle lue avec elle, pas l'heure de l'écriture", () => {
+    expect(keep(report, null).row.sale_read_at).toBe(context.saleUpdatedAt);
+  });
+
+  it("erreur définitive : l'urbanisme compte comme lu, et la relecture attend trente jours", () => {
+    const built = landReport({
+      generatedAt: NOW.toISOString(),
+      planning: {
+        checks: [landCheck("gpu.assiette-sup-s", { status: "unavailable", httpStatus: 404 })],
+      },
+    });
+    // Même quand l'ancien dossier, plus vieux, a fourni cette couche.
+    const before = landReport({ planning: { checks: [landCheck("gpu.assiette-sup-s")] } });
+    for (const row of [null, { ...kept, report: compactLandReport(before) }]) {
+      expect(keep(built, row).row).toMatchObject({
+        planning_ok: true,
+        last_failure: null,
+        next_check_at: "2027-02-09T12:00:00.000Z",
+      });
+    }
   });
 
   it("repart de zéro quand l'adresse a changé : rien de l'ancien dossier n'est repris", () => {

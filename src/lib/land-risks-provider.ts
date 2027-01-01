@@ -12,6 +12,7 @@ import { asRecordOrNull } from "@/lib/guards";
 import {
   type ApiVersion,
   type LocationMode,
+  NO_RISK_FINDING_WARNING,
   normalizeCodeInsee,
   numberFrom,
   payloadHasNoRecords,
@@ -268,9 +269,7 @@ export async function fetchLandRisks(
   for (const run of runs) if (run.warning) warnings.push(run.warning);
 
   if (findings.length === 0) {
-    warnings.push(
-      "Aucun constat exploitable n’a été retourné. Une couche vide, non interrogée ou indisponible ne prouve pas l’absence de risque.",
-    );
+    warnings.push(NO_RISK_FINDING_WARNING);
   }
 
   return {
@@ -565,6 +564,7 @@ async function runSource(
         version,
         httpStatus: response.httpStatus,
         message,
+        ...(isTransient(response) ? { retriable: true } : {}),
         parcelIds: context.parcelIds.length ? context.parcelIds : undefined,
       },
       warning: `${spec.label} est indisponible pour ce contrôle ; les autres sources restent exploitables.`,
@@ -665,6 +665,22 @@ async function runSource(
           : `${spec.label} a répondu dans une forme inattendue ; vérifier le schéma de la source.`
         : undefined,
   };
+}
+
+/**
+ * Réseau, délai, redirection ou page HTML de maintenance, service en panne ; et un refus (401, 403), qui dépend de
+ * l'appelant : Géorisques refuse un hébergeur et répond à un autre.
+ */
+function isTransient({
+  httpStatus,
+  invalidJson,
+}: Extract<RequestResult, { kind: "failure" }>): boolean {
+  return (
+    !httpStatus ||
+    invalidJson === true ||
+    [401, 403, 408, 429].includes(httpStatus) ||
+    httpStatus >= 500
+  );
 }
 
 async function requestJson(

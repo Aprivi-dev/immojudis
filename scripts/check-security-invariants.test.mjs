@@ -2811,8 +2811,25 @@ describe("invariants de sécurité : dossier du terrain gardé", () => {
     }
   });
 
+  it("refuse un contrôle appelé sans être attendu", () => {
+    const source = readFileSync(join(repo, route), "utf8");
+    for (const [awaited, ignored] of [
+      ["await requireSupabaseAuthContext(", "requireSupabaseAuthContext("],
+      ["await assertLandReportAccess(", "assertLandReportAccess("],
+      ["await getSaleForDoor(", "void getSaleForDoor("],
+    ]) {
+      expect(source).toContain(awaited);
+      const result = runInvariants({}, [], { [route]: source.replace(awaited, ignored) });
+      expect(result.status, ignored).toBe(1);
+      expect(result.stderr).toContain(
+        `${route} must check the session, the rights, then the visibility of the sale`,
+      );
+    }
+  });
+
   it("refuse une vue ou une fonction qui lit la table", () => {
     for (const statement of [
+      "create function public.zz_land() returns bigint language plpgsql security definer set search_path = '' as $f$ begin create temp table t (n int); return (select count(*) from public.auction_sale_land_reports); end $f$;",
       "create view public.zz_land with (security_invoker = true) as select * from public.auction_sale_land_reports;",
       "create or replace function public.zz_land() returns bigint language sql set search_path = '' as $f$ select count(*) from public.auction_sale_land_reports $f$;",
     ]) {

@@ -5,19 +5,25 @@ import { checkFloodControlPoint } from "@/lib/flood-control-point";
 import { buildLandReport, LAND_REPORT_VERSION } from "@/lib/land-report";
 import { restoreLandReport } from "@/lib/land-report-compact";
 import {
+  emptyLandReport,
   LandReportStoreError,
   markLandSaleRead,
+  postponeLandReport,
   readAwaitedSaleIds,
   readLandReportContext,
   readLandReportSchedules,
   readStoredLandReport,
+  readStoredLandState,
   readUpcomingLandSales,
+  readWithheldSaleIds,
   updateLandSummary,
   upsertLandReport,
   type LandReportContext,
   type LandReportSchedule,
+  type StoredLandReportState,
   type UpcomingLandSale,
 } from "@/lib/land-report-store.server";
+import { nextLandReportCheck } from "@/lib/land-report-freshness";
 import { buildLandSummary } from "@/lib/land-report-summary";
 import type { LandReport } from "@/lib/land-report-types";
 import { createStartPacer } from "@/lib/land-risks-provider";
@@ -37,6 +43,8 @@ import {
  *    n'est pas gardé ;
  *  - Géorisques ne répond pas comme prévu au point de contrôle, ou plus aucun risque n'est lisible : il n'est plus
  *    appelé, l'urbanisme continue, les risques restent « non vérifiés », et la passe réussit ;
+ *  - une vente en échec est comptée et reportée, la passe continue ; trois de suite l'arrêtent ;
+ *  - une vente exclue (`document_reading_exclusions`) est sautée, et son dossier déjà gardé est vidé ;
  *  - ni le résultat ni les erreurs ne portent d'adresse, de parcelle ou d'URL : des codes et des comptes.
  */
 
@@ -49,7 +57,7 @@ const CALL_TIMEOUT_MS = 20_000;
 const START_UNTIL_MS = 25 * 60_000;
 const CALLS_UNTIL_MS = 28 * 60_000;
 const LEASE_SECONDS = 1_800;
-/** Au bout de ce nombre de dossiers de suite sans rien d'une source, ou de refus de la base, ce n'est plus un cas isolé. */
+/** Au bout de ce nombre de dossiers de suite sans rien d'une source, ou d'échecs, ce n'est plus un cas isolé. */
 const MISSES_IN_A_ROW = 3;
 /** Un urbanisme plus ancien est relu, même si Géorisques ne répond toujours pas. */
 const PLANNING_MAX_AGE_MS = 30 * DAY_MS;
@@ -65,9 +73,13 @@ type SaleLandReportBatchResult = {
   unchanged: number;
   /** Ventes laissées telles quelles : retirées, ou à qui ne manquent que des risques illisibles. */
   left: number;
+  /** Ventes exclues : dossiers vidés au début de la passe, et ventes à venir sautées. */
+  emptied: number;
+  withheld: number;
   /** Ce qui manquait aux dossiers gardés, par code. */
   failures: Record<string, number>;
-  storeErrors: Record<string, number>;
+  /** Ventes en échec, reportées : code de la base, ou nom de l'erreur imprévue. Jamais son message. */
+  errors: Record<string, number>;
   calls: number;
   /** Géorisques a été coupé pour cette passe. */
   risksSkipped: boolean;
@@ -101,8 +113,10 @@ function emptyResult(skipped: SaleLandReportBatchResult["skipped"]): SaleLandRep
     complete: 0,
     unchanged: 0,
     left: 0,
+    emptied: 0,
+    withheld: 0,
     failures: {},
-    storeErrors: {},
+    errors: {},
     calls: 0,
     risksSkipped: false,
     stoppedBy: null,
@@ -112,6 +126,7 @@ function emptyResult(skipped: SaleLandReportBatchResult["skipped"]): SaleLandRep
 /**
  * Les ventes à préparer ou à comparer. Débloquées ou suivies d'abord ; puis jamais préparées, d'une autre version ou
  * modifiées ; puis les pannes à reprendre ; puis les dossiers de plus de trente jours ; l'audience la plus proche avant.
+ * Une vente dont la préparation a échoué attend sa date, même modifiée : elle ne bloque pas les suivantes à chaque passe.
  */
 export function pickLandReportSales(
   sales: readonly UpcomingLandSale[],
@@ -121,7 +136,8 @@ export function pickLandReportSales(
 ): UpcomingLandSale[] {
   const rank = (sale: UpcomingLandSale): number | null => {
     const schedule = schedules.get(sale.id);
-    if (!schedule || schedule.reportVersion !== LAND_REPORT_VERSION) return 0;
+    if (schedule?.postponed && Date.parse(schedule.nextCheckAt) > now.getTime()) return null;
+    if (!schedule || schedule.emptied || schedule.reportVersion !== LAND_REPORT_VERSION) return 0;
     if (sale.updatedAt && Date.parse(sale.updatedAt) > Date.parse(schedule.saleReadAt)) return 0;
     if (Date.parse(schedule.nextCheckAt) > now.getTime()) return null;
     return schedule.failureCount > 0 ? 1 : 2;
@@ -164,6 +180,12 @@ async function runPass({
     readLandReportSchedules(),
     readAwaitedSaleIds(),
   ]);
+  const gone = await readWithheldSaleIds(
+    [...schedules].flatMap(([saleId, { emptied }]) => (emptied ? [] : [saleId])),
+  );
+  for (const saleId of gone) await emptyLandReport(saleId, startedAt);
+  result.emptied = gone.size;
+
   const pending = pickLandReportSales(sales, schedules, awaited, startedAt);
   result.pending = pending.length;
   const dayAgo = startedAt.getTime() - DAY_MS;
@@ -171,25 +193,29 @@ async function runPass({
     ({ attemptedAt }) => Date.parse(attemptedAt) > dayAgo,
   ).length;
 
+  /** Dossiers commencés pendant la passe, gardés ou non : tous comptent dans le plafond quotidien. */
+  let attempts = 0;
   let controlled = false;
-  const inARow = { planning: 0, risks: 0, store: 0 };
+  const inARow = { planning: 0, risks: 0, errors: 0 };
   /** Lit les sources pour cette vente ; `null` : laissée telle quelle. */
   const build = async (
+    saleId: string,
     context: LandReportContext,
-    stored: Awaited<ReturnType<typeof readStoredLandReport>>,
+    state: StoredLandReportState | null,
   ): Promise<LandReport | null> => {
     if (!controlled) {
       result.risksSkipped = (await checkFloodControlPoint(api)) !== null;
       controlled = true;
     }
-    const report = stored?.report;
     const onlyRisksMissing =
-      report &&
-      isSameLandReport(stored, context) &&
-      stored.lastFailure === "risks_unavailable" &&
-      now().getTime() - Date.parse(report.generatedAt) < PLANNING_MAX_AGE_MS;
-    if (onlyRisksMissing) {
-      if (result.risksSkipped) return null;
+      state?.computedAt &&
+      isSameLandReport(state, context) &&
+      state.lastFailure === "risks_unavailable" &&
+      now().getTime() - Date.parse(state.computedAt) < PLANNING_MAX_AGE_MS;
+    if (onlyRisksMissing && result.risksSkipped) return null;
+    attempts += 1;
+    const report = onlyRisksMissing ? (await readStoredLandReport(saleId))?.report : null;
+    if (report) {
       const built = await buildLandReport(context.input, api, {
         planning: async () => report.planning,
         rules: async () => report.rules,
@@ -205,32 +231,40 @@ async function runPass({
   };
 
   const prepare = async (sale: UpcomingLandSale): Promise<void> => {
-    const readAt = now();
-    const context = await readLandReportContext(sale.id, readAt);
+    const context = await readLandReportContext(sale.id, now());
     if (!context) {
       result.left += 1;
       return;
     }
-    const stored = await readStoredLandReport(sale.id);
+    if (context.withheld) {
+      result.withheld += 1;
+      return;
+    }
+    const state = await readStoredLandState(sale.id);
     const schedule = schedules.get(sale.id);
     const due = !schedule || Date.parse(schedule.nextCheckAt) <= startedAt.getTime();
-    if (!due && isSameLandReport(stored, context)) {
-      if (stored?.report && stored.summaryKey !== context.summaryKey) {
-        const summary = buildLandSummary(restoreLandReport(stored.report), context.summary);
-        await updateLandSummary(sale.id, context, summary);
+    if (!due && isSameLandReport(state, context)) {
+      if (state?.summaryKey && state.summaryKey !== context.summaryKey) {
+        const stored = await readStoredLandReport(sale.id);
+        if (stored?.report) {
+          const summary = buildLandSummary(restoreLandReport(stored.report), context.summary);
+          await updateLandSummary(sale.id, context, summary, stored);
+        }
       }
-      await markLandSaleRead(sale.id, readAt);
+      await markLandSaleRead(sale.id, context);
       result.unchanged += 1;
       return;
     }
-    await assertSalePublicationVisible(sale.id);
-    const built = await build(context, stored);
+    await assertVisible(sale.id);
+    const built = await build(sale.id, context, state);
     // Un appel refusé par la passe elle-même n'est pas une panne de la source : ce dossier n'est pas gardé.
     if (result.stoppedBy) return;
     if (!built) {
       result.left += 1;
       return;
     }
+    // Relu après le calcul : un compte a pu garder mieux entre-temps.
+    const stored = await readStoredLandReport(sale.id);
     const { coverage, row } = landReportToKeep({ context, stored, built, now: now() });
     await upsertLandReport({ sale_id: sale.id, ...row });
     result.prepared += 1;
@@ -247,23 +281,42 @@ async function runPass({
     if (inARow.risks >= MISSES_IN_A_ROW) result.risksSkipped = true;
   };
 
+  const postpone = async (saleId: string): Promise<void> => {
+    const failureCount = Math.min((schedules.get(saleId)?.failureCount ?? 0) + 1, 100);
+    try {
+      await postponeLandReport(saleId, {
+        now: now(),
+        nextCheckAt: nextLandReportCheck(now(), failureCount),
+        failureCount,
+      });
+    } catch (error) {
+      // La base refuse aussi cette écriture : l'échec de la vente est déjà compté.
+      if (!(error instanceof LandReportStoreError)) throw error;
+    }
+  };
+
   for (const sale of pending) {
     if (elapsed() >= START_UNTIL_MS) result.stoppedBy = "deadline";
-    else if (alreadyRead + result.prepared >= DAILY_REPORTS) result.stoppedBy = "daily_limit";
+    else if (alreadyRead + attempts >= DAILY_REPORTS) result.stoppedBy = "daily_limit";
     if (result.stoppedBy) break;
     try {
       await prepare(sale);
-      inARow.store = 0;
+      inARow.errors = 0;
     } catch (error) {
       if (error instanceof SalePublicationUnavailableError) {
         result.left += 1;
         continue;
       }
-      if (!(error instanceof LandReportStoreError)) throw error;
-      // Une vente refusée par la base ne bloque pas les suivantes.
-      result.storeErrors[error.code] = (result.storeErrors[error.code] ?? 0) + 1;
-      inARow.store += 1;
-      if (inARow.store >= MISSES_IN_A_ROW) throw error;
+      // Une vente en échec ne bloque ni les suivantes ni la passe de demain.
+      const code = errorCode(error);
+      result.errors[code] = (result.errors[code] ?? 0) + 1;
+      inARow.errors += 1;
+      await postpone(sale.id);
+    }
+    // Hors du `catch` : l'erreur d'origine, dont le message peut citer la vente, n'est pas transmise.
+    if (inARow.errors >= MISSES_IN_A_ROW) {
+      const codes = Object.keys(result.errors).join(", ");
+      throw new Error(`Land reports stopped: errors in a row (${codes}) ${summaryOf(result)}`);
     }
     if (inARow.planning >= MISSES_IN_A_ROW) {
       throw new Error(`Land reports stopped: planning sources unavailable ${summaryOf(result)}`);
@@ -273,6 +326,22 @@ async function runPass({
     throw new Error(`Land reports stopped: rate limited before any report ${summaryOf(result)}`);
   }
   return result;
+}
+
+/** Le message de la base n'atteint pas le journal, et une lecture manquée n'arrête pas la passe. */
+async function assertVisible(saleId: string): Promise<void> {
+  try {
+    await assertSalePublicationVisible(saleId);
+  } catch (cause) {
+    if (cause instanceof SalePublicationUnavailableError) throw cause;
+    throw new LandReportStoreError("visibility read", cause);
+  }
+}
+
+/** Le journal est public : un code ou un nom de classe, jamais un message, qui peut citer la vente. */
+function errorCode(error: unknown): string {
+  if (error instanceof LandReportStoreError) return error.code;
+  return error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "unknown";
 }
 
 function summaryOf({ prepared, calls }: SaleLandReportBatchResult): string {

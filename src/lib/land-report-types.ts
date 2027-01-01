@@ -38,6 +38,14 @@ export type LandParcelReference = {
   source: "document" | "listing" | "stored";
 };
 
+export type LandReferenceNotFound = Pick<LandParcelReference, "section" | "number" | "source"> & {
+  /**
+   * `absent` : cherchée, le cadastre n'en a aucune. `not_searched` : commune contredite ou inconnue, référence
+   * incomplète (préfixe manquant compris) ou au-delà de la limite. `unavailable` : le cadastre n'a pas répondu.
+   */
+  outcome: "absent" | "not_searched" | "unavailable";
+};
+
 export type LandLocationInput = {
   address?: string | null;
   postalCode?: string | null;
@@ -122,13 +130,8 @@ export type LandPlanningResult = {
   references: {
     cited: number;
     found: number;
-    /**
-     * Références citées dont aucune parcelle n'est retenue, et pourquoi : absente du cadastre, non cherchée (commune ou
-     * référence à préciser), ou cadastre en panne.
-     */
-    notFound?: (Pick<LandParcelReference, "section" | "number" | "source"> & {
-      outcome?: "absent" | "not_searched" | "unavailable";
-    })[];
+    /** Toute référence citée qui n'a pas donné de parcelle. */
+    notFound?: LandReferenceNotFound[];
   };
   parcels: LandParcel[];
   zones: LandZone[];

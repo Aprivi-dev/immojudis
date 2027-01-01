@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { LandParcel, LandRisksInput } from "./land-report-types";
+import { compactLandReport } from "./land-report-compact";
+import { landReportToLines } from "./land-report-export";
+import { buildLandSummary } from "./land-report-summary";
 import { fetchLandRisks } from "./land-risks-provider";
+import { landReport } from "@/test/land-report-fixtures";
 import { categoryFromText } from "./land-risks/helpers";
 
 const parcel: LandParcel = {
@@ -407,4 +411,76 @@ describe("catégorie d'un risque d'après son libellé", () => {
   ])("%s : %s", (label, category) => {
     expect(categoryFromText(label)).toBe(category);
   });
+});
+
+it("ne reprend ni nom, ni raison sociale, ni adresse d'un site : son type, leur nombre, son identifiant", async () => {
+  const person = "DUPONT Jean";
+  const site = { nom: person, raisonSociale: person, adresse: `chez ${person}`, libelle: person };
+  const risks = await fetchLandRisks(location, {
+    token: "test-token",
+    fetcher: async (input) => {
+      const url = String(input);
+      if (url.includes("/ssp")) {
+        return jsonResponse({
+          casias: {
+            content: [
+              { ...site, identifiant: "SSP4012345" },
+              { ...site, identifiant: person },
+            ],
+          },
+        });
+      }
+      if (url.includes("installations_classees")) {
+        return jsonResponse({ content: [{ ...site, codeAIOT: "0005804321" }, site] });
+      }
+      if (url.includes("installations_nucleaires")) {
+        return jsonResponse({ content: [{ exploitant: person, rayonPpi: "20" }] });
+      }
+      if (url.includes("cavites")) return jsonResponse({ content: [{ nom: person }] });
+      return jsonResponse({ content: [] });
+    },
+  });
+  const labels = risks.findings.map(({ label }) => label);
+  expect(labels).toEqual(
+    expect.arrayContaining([
+      "Sites et sols pollués : CASIAS (2 enregistrements)",
+      "Installation classée n° 0005804321",
+      "Installation classée",
+      "Cavité souterraine : cavité recensée",
+    ]),
+  );
+  expect(risks.findings.every(({ sourceUrl }) => sourceUrl.startsWith("https://"))).toBe(true);
+  const report = landReport({ risks });
+  const summary = buildLandSummary(report, {
+    propertyFamily: "house",
+    landSurfaceM2: null,
+    listingZone: null,
+    venue: "court",
+    knownRiskTypes: [],
+    closed: false,
+  });
+  const lines = landReportToLines(report, "1 place de la Mairie", {
+    landSurfaceM2: null,
+    propertyFamily: "house",
+    listingZone: null,
+  }).join("\n");
+  expect(lines).toContain("SSP4012345");
+  expect(lines).toContain("Installation classée n° 0005804321");
+  expect(JSON.stringify([compactLandReport(report), summary, lines])).not.toMatch(/dupont|jean/i);
+});
+
+it.each([
+  [503, true],
+  [403, true],
+  [429, true],
+  [400, undefined],
+  [404, undefined],
+])("HTTP %i : à refaire ? %s", async (status, retriable) => {
+  const { checks } = await fetchLandRisks(location, {
+    token: "test-token",
+    fetcher: async () => jsonResponse({ message: "erreur" }, status),
+  });
+  const check = checks.find(({ key }) => key === "rga");
+  expect(check?.status).toBe("unavailable");
+  expect(check?.retriable).toBe(retriable);
 });

@@ -1,54 +1,48 @@
+import { asRecord, decimalCommaNumberValue } from "@/lib/guards";
+import {
+  codeInseeValue,
+  featureIdentity,
+  finiteCoordinate,
+  geocodeCandidateCoordinates,
+  geometryOf,
+  isRecordArray,
+  normaliseComparable,
+  propertiesOf,
+  safeOfficialUrl,
+  text,
+  type GeoJsonFeature,
+  type JsonRecord,
+} from "@/lib/land-planning/helpers";
+import {
+  collectionFeatures,
+  fetchCollection,
+  fetchJson,
+  queryUrl,
+  type CollectionResult,
+  type FetchIssue,
+  type ProviderOptions,
+  GPU_BASE_URL,
+} from "@/lib/land-planning/official-api";
+import { resolveParcels } from "@/lib/land-planning/parcels";
 import type {
   LandConstraint,
   LandCoordinates,
   LandGeometry,
   LandLocationInput,
   LandParcel,
-  LandParcelReference,
   LandPlanningDocument,
   LandPlanningResult,
-  LandProviderOptions,
   LandSourceCheck,
   LandSourceStatus,
   LandZone,
-} from "./land-report-types";
-import { asRecord, decimalCommaNumberValue } from "@/lib/guards";
-import { counted } from "@/lib/format/counted";
-import {
-  boundedInteger,
-  codeInseeValue,
-  featureIdentity,
-  finiteCoordinate,
-  geocodeCandidateCoordinates,
-  type GeoJsonFeature,
-  geometryOf,
-  isRecordArray,
-  type JsonRecord,
-  normaliseComparable,
-  cadastreSpelling,
-  normaliseReference,
-  parcelInCommune,
-  propertiesOf,
-  safeOfficialUrl,
-  text,
-} from "@/lib/land-planning/helpers";
+} from "@/lib/land-report-types";
 import { propertyPointPrecision } from "@/lib/building-position";
 import { constraintTexts } from "@/lib/land-planning/constraint-text";
 import { isRequestedAddress } from "@/lib/land-planning/address-point";
 
-const API_CARTO_BASE_URL = "https://apicarto.ign.fr/api";
-const CADASTRE_URL = `${API_CARTO_BASE_URL}/cadastre/parcelle`;
 const GEOCODING_URL = "https://data.geopf.fr/geocodage/search";
-export const GPU_BASE_URL = `${API_CARTO_BASE_URL}/gpu`;
 const GPU_DOCUMENT_API_BASE_URL = "https://www.geoportail-urbanisme.gouv.fr/api";
-const DEFAULT_TIMEOUT_MS = 7_500;
-const DEFAULT_MAX_PARCELS = 4;
-const DEFAULT_MAX_FEATURES_PER_LAYER = 100;
-const DEFAULT_MAX_PAGES = 3;
 const MAX_LINKS_PER_DOCUMENT = 64;
-const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
-const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
-const MAX_TIMEOUT_MS = 30_000;
 const MIN_GEOCODE_SCORE = 0.65;
 
 const GPU_LAYER_DEFINITIONS = [
@@ -76,44 +70,6 @@ const GPU_LAYER_DEFINITIONS = [
   { key: "assiette-sup-l", endpoint: "assiette-sup-l", label: "Assiettes SUP linéaires" },
   { key: "assiette-sup-p", endpoint: "assiette-sup-p", label: "Assiettes SUP ponctuelles" },
 ] as const;
-
-type ProviderOptions = LandProviderOptions & {
-  maxFeaturesPerLayer?: number;
-  maxParcels?: number;
-  maxPages?: number;
-  maxResponseBytes?: number;
-};
-
-type FetchIssue = {
-  kind: "timeout" | "http" | "network" | "invalid_payload";
-  message: string;
-  retriable: boolean;
-  httpStatus?: number;
-};
-
-type FetchJsonResult =
-  | { ok: true; data: unknown; httpStatus: number }
-  | { ok: false; issue: FetchIssue };
-
-type CollectionResult = {
-  features: GeoJsonFeature[];
-  status: "available" | "empty" | "partial" | "unavailable";
-  issue?: FetchIssue;
-  httpStatus?: number;
-  sourceUpdatedAt?: string;
-};
-
-type ParcelResolution = {
-  parcels: LandParcel[];
-  status: LandSourceStatus;
-  scope: "parcel" | "point";
-  /** Références citées retrouvées au cadastre. */
-  referencesFound: number;
-  warnings: string[];
-  checkUrl: string;
-  issue?: FetchIssue;
-  httpStatus?: number;
-};
 
 type FeatureWithParcels = {
   feature: GeoJsonFeature;
@@ -203,6 +159,7 @@ function geocodeCheck(
   sourceUrl: string,
   message?: string,
   httpStatus?: number,
+  issue?: FetchIssue,
 ): LandSourceCheck {
   return {
     key: "geocode.address",
@@ -213,6 +170,7 @@ function geocodeCheck(
     checkedAt: nowIso(now),
     ...(message ? { message } : {}),
     ...(httpStatus ? { httpStatus } : {}),
+    ...retriable([issue]),
   };
 }
 
@@ -285,6 +243,7 @@ async function resolveLocation(
         ...geocodeCheck,
         status: "unavailable",
         message: `La commune des références cadastrales n’a pas pu être établie. ${commune.issue.message}`,
+        ...retriable([commune.issue]),
       };
     }
     if (codeInsee) {
@@ -336,6 +295,7 @@ async function geocodeLocation(
         url,
         response.issue.message,
         response.issue.httpStatus,
+        response.issue,
       ),
       warnings: [
         "Le géocodage de l’adresse est indisponible ; aucun code commune stocké n’est repris comme preuve.",
@@ -416,582 +376,13 @@ async function geocodeLocation(
   };
 }
 
-/**
- * Paris, Lyon and Marseille: the cadastre files a parcel under the city code and
- * its arrondissement (75118 → code_insee 75056, code_arr 118).
- */
-export function cadastreCommune(codeInsee: string): { code_insee: string; code_arr?: string } {
-  const city = /^751(?:0[1-9]|1\d|20)$/.test(codeInsee)
-    ? "75056"
-    : /^6938[1-9]$/.test(codeInsee)
-      ? "69123"
-      : /^132(?:0[1-9]|1[0-6])$/.test(codeInsee)
-        ? "13055"
-        : null;
-  return city ? { code_insee: city, code_arr: codeInsee.slice(2) } : { code_insee: codeInsee };
-}
-
-function referenceKey(codeInsee: string, section: string, number: string): string {
-  return `${codeInsee}-${section.toUpperCase()}-${number.padStart(4, "0")}`;
-}
-
-function sourceMatch(reference: LandParcelReference): LandParcel["match"] {
-  if (reference.source === "document") return "document_reference";
-  if (reference.source === "stored") return "stored_reference";
-  return "listing_reference";
-}
-
-export function queryUrl(
-  base: string,
-  parameters: Record<string, string | number | undefined>,
-): string {
-  const url = new URL(base);
-  for (const [key, value] of Object.entries(parameters)) {
-    if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
-  }
-  return url.toString();
-}
-
 function nowIso(now: () => Date): string {
   return now().toISOString();
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Erreur réseau inconnue";
-}
-
-type ResponseBytesResult = { ok: true; bytes: Uint8Array } | { ok: false; message: string };
-
-async function readResponseBytes(
-  response: Response,
-  maxResponseBytes: number,
-  timeoutPromise: Promise<never>,
-): Promise<ResponseBytesResult> {
-  if (!response.body) {
-    const bytes = await Promise.race([response.arrayBuffer(), timeoutPromise]);
-    if (bytes.byteLength > maxResponseBytes) {
-      return {
-        ok: false,
-        message: `Réponse officielle trop volumineuse (${bytes.byteLength} octets, limite ${maxResponseBytes}).`,
-      };
-    }
-    return { ok: true, bytes: new Uint8Array(bytes) };
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const chunk = await Promise.race([reader.read(), timeoutPromise]);
-      if (chunk.done) break;
-      total += chunk.value.byteLength;
-      if (total > maxResponseBytes) {
-        await reader.cancel().catch(() => undefined);
-        return {
-          ok: false,
-          message: `Réponse officielle trop volumineuse (${total} octets, limite ${maxResponseBytes}).`,
-        };
-      }
-      chunks.push(chunk.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { ok: true, bytes };
-}
-
-/**
- * Une redirection est une panne, jamais suivie : les coordonnées envoyées ne partent pas vers une autre adresse.
- * `options.pace` est attendu avant le chronomètre : un appel en file n'use pas son délai.
- */
-export async function fetchJson(url: string, options: ProviderOptions): Promise<FetchJsonResult> {
-  await options.pace?.();
-  const fetcher = options.fetcher ?? fetch;
-  const timeoutMs = boundedInteger(options.timeoutMs, DEFAULT_TIMEOUT_MS, 250, MAX_TIMEOUT_MS);
-  const maxResponseBytes = boundedInteger(
-    options.maxResponseBytes,
-    DEFAULT_MAX_RESPONSE_BYTES,
-    1_024,
-    MAX_RESPONSE_BYTES,
-  );
-  const controller = new AbortController();
-  let timedOut = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const headers: Record<string, string> = {
-    Accept: "application/geo+json, application/json",
-  };
-  const token = text(options.token);
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-      reject(new Error("LAND_PROVIDER_TIMEOUT"));
-    }, timeoutMs);
-  });
-
-  try {
-    const response = await Promise.race([
-      fetcher(url, {
-        method: "GET",
-        headers,
-        cache: "no-store",
-        signal: controller.signal,
-        redirect: "error",
-      }),
-      timeoutPromise,
-    ]);
-    if (!response.ok) {
-      return {
-        ok: false,
-        issue: {
-          kind: "http",
-          message: `Réponse HTTP ${response.status} depuis ${new URL(url).hostname}`,
-          retriable: response.status >= 500 || response.status === 429,
-          httpStatus: response.status,
-        },
-      };
-    }
-    const declaredLength = decimalCommaNumberValue(response.headers.get("content-length"));
-    if (declaredLength != null && declaredLength > maxResponseBytes) {
-      return {
-        ok: false,
-        issue: {
-          kind: "invalid_payload",
-          message: `Réponse officielle trop volumineuse (${declaredLength} octets, limite ${maxResponseBytes}).`,
-          retriable: false,
-          httpStatus: response.status,
-        },
-      };
-    }
-    let data: unknown;
-    try {
-      const body = await readResponseBytes(response, maxResponseBytes, timeoutPromise);
-      if (!body.ok) {
-        return {
-          ok: false,
-          issue: {
-            kind: "invalid_payload",
-            message: body.message,
-            retriable: false,
-            httpStatus: response.status,
-          },
-        };
-      }
-      data = JSON.parse(new TextDecoder().decode(body.bytes)) as unknown;
-    } catch (error) {
-      if (timedOut || (error instanceof Error && error.message === "LAND_PROVIDER_TIMEOUT")) {
-        throw error;
-      }
-      return {
-        ok: false,
-        issue: {
-          kind: "invalid_payload",
-          message: "La réponse officielle n’est pas un JSON exploitable.",
-          retriable: false,
-          httpStatus: response.status,
-        },
-      };
-    }
-    return { ok: true, data, httpStatus: response.status };
-  } catch (error) {
-    if (timedOut || (error instanceof Error && error.message === "LAND_PROVIDER_TIMEOUT")) {
-      return {
-        ok: false,
-        issue: {
-          kind: "timeout",
-          message: `Délai dépassé après ${timeoutMs} ms.`,
-          retriable: true,
-        },
-      };
-    }
-    return {
-      ok: false,
-      issue: {
-        kind: "network",
-        message: errorMessage(error),
-        retriable: true,
-      },
-    };
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-export function collectionFeatures(data: unknown): GeoJsonFeature[] | null {
-  const record = asRecord(data);
-  if (!isRecordArray(record.features)) return null;
-  return record.features.filter((feature): feature is GeoJsonFeature =>
-    Boolean(feature && typeof feature === "object"),
-  );
-}
-
-async function fetchCollection(
-  base: string,
-  parameters: Record<string, string>,
-  options: ProviderOptions,
-): Promise<CollectionResult> {
-  const limit = Math.min(
-    1_000,
-    boundedInteger(options.maxFeaturesPerLayer, DEFAULT_MAX_FEATURES_PER_LAYER, 1, 1_000),
-  );
-  const maxPages = boundedInteger(options.maxPages, DEFAULT_MAX_PAGES, 1, 20);
-  const features: GeoJsonFeature[] = [];
-  let start = 0;
-  let lastStatus: number | undefined;
-  let sourceUpdatedAt: string | undefined;
-  let issue: FetchIssue | undefined;
-  let truncated = false;
-
-  for (let page = 0; page < maxPages; page += 1) {
-    const url = queryUrl(base, { ...parameters, _limit: limit, _start: start });
-    const response = await fetchJson(url, options);
-    if (!response.ok) {
-      issue = response.issue;
-      if (features.length) {
-        return {
-          features,
-          status: "partial",
-          issue,
-          httpStatus: lastStatus,
-          sourceUpdatedAt,
-        };
-      }
-      return { features: [], status: "unavailable", issue };
-    }
-
-    lastStatus = response.httpStatus;
-    const pageFeatures = collectionFeatures(response.data);
-    if (!pageFeatures) {
-      issue = {
-        kind: "invalid_payload",
-        message: "La réponse officielle ne contient pas de FeatureCollection GeoJSON.",
-        retriable: false,
-        httpStatus: response.httpStatus,
-      };
-      return features.length
-        ? { features, status: "partial", issue, httpStatus: lastStatus, sourceUpdatedAt }
-        : { features: [], status: "unavailable", issue };
-    }
-
-    const oversizedPage = pageFeatures.length > limit;
-    const boundedPageFeatures = pageFeatures.slice(0, limit);
-    const firstUpdated = boundedPageFeatures
-      .map((feature) => text(propertiesOf(feature).gpu_timestamp))
-      .find(Boolean);
-    sourceUpdatedAt ??= firstUpdated ?? undefined;
-    features.push(...boundedPageFeatures);
-
-    if (oversizedPage) {
-      truncated = true;
-      break;
-    }
-
-    const metadata = asRecord(response.data);
-    const matched = decimalCommaNumberValue(metadata.numberMatched ?? metadata.totalFeatures);
-    const returned = decimalCommaNumberValue(metadata.numberReturned) ?? boundedPageFeatures.length;
-    const hasMoreByTotal = matched != null && start + returned < matched;
-    const hasMoreByPage = matched == null && boundedPageFeatures.length >= limit;
-    if (!hasMoreByTotal && !hasMoreByPage) break;
-    if (page === maxPages - 1) {
-      truncated = true;
-      break;
-    }
-    start += Math.max(1, returned);
-  }
-
-  const deduped = dedupeFeatures(features);
-  return {
-    features: deduped,
-    status: truncated ? "partial" : deduped.length ? "available" : "empty",
-    httpStatus: lastStatus,
-    sourceUpdatedAt,
-    ...(truncated
-      ? {
-          issue: {
-            kind: "invalid_payload" as const,
-            message: `Limite de ${counted(maxPages, "page")} atteinte.`,
-            retriable: false,
-          },
-        }
-      : {}),
-  };
-}
-
-function dedupeFeatures(features: GeoJsonFeature[]): GeoJsonFeature[] {
-  const seen = new Set<string>();
-  return features.filter((feature) => {
-    const key = featureIdentity(feature);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function buildParcel(
-  feature: GeoJsonFeature,
-  sourceUrl: string,
-  match: LandParcel["match"],
-): LandParcel | null {
-  const properties = propertiesOf(feature);
-  const geometry = geometryOf(feature);
-  if (!geometry) return null;
-  const codeInsee = codeInseeValue(properties.code_insee ?? properties.insee) ?? "";
-  const section = text(properties.section ?? properties.section_cadastrale)?.toUpperCase() ?? "";
-  const number =
-    text(properties.numero ?? properties.num_parcelle ?? properties.numero_parcelle) ?? "";
-  if (!codeInsee || !section || !number) return null;
-  const id =
-    text(properties.idu ?? properties.parcel_id ?? properties.id) ??
-    featureIdentity(feature) ??
-    referenceKey(codeInsee, section, number);
-  return {
-    id,
-    codeInsee,
-    section,
-    number,
-    prefix: text(properties.prefix ?? properties.com_abs ?? properties.prefixe) ?? "000",
-    city: text(properties.nom_com ?? properties.commune ?? properties.city) ?? undefined,
-    surfaceM2: decimalCommaNumberValue(
-      properties.contenance ?? properties.surface ?? properties.surface_m2,
-    ),
-    geometry,
-    match,
-    sourceUrl,
-  };
-}
-
-async function resolveParcels(
-  input: LandLocationInput,
-  /** Références citées, écartées parce que leur commune contredit l'adresse. */
-  skippedReferences: LandParcelReference[],
-  options: ProviderOptions,
-): Promise<ParcelResolution> {
-  const maxParcels = boundedInteger(options.maxParcels, DEFAULT_MAX_PARCELS, 1, 20);
-  const allowInputCodeInsee =
-    Boolean(text(input.address)) ||
-    (input.references ?? []).some((reference) => reference.source !== "stored");
-  const completeReferences: NonNullable<ReturnType<typeof normaliseReference>>[] = [];
-  const incompleteReferences: LandParcelReference[] = [];
-  for (const reference of input.references ?? []) {
-    const complete = normaliseReference(reference, input, allowInputCodeInsee);
-    if (complete) completeReferences.push(complete);
-    else incompleteReferences.push(reference);
-  }
-  const references = completeReferences.slice(0, maxParcels);
-  const warnings: string[] = [];
-  if (completeReferences.length > references.length) {
-    warnings.push(
-      `Seules les ${maxParcels} premières références cadastrales sont recherchées, sur ${completeReferences.length} citées.`,
-    );
-  }
-  if (incompleteReferences.length) {
-    warnings.push(
-      "Une ou plusieurs références cadastrales sont incomplètes : un code commune explicite est requis lorsque l’adresse n’est pas validée.",
-    );
-  }
-
-  // L'annonce cite une parcelle qui n'a pas pu être cherchée : celle du point de l'adresse ne la remplace pas.
-  const unsearched = [...incompleteReferences, ...skippedReferences].some(
-    (reference) => reference.source !== "stored",
-  );
-  if (!references.length && unsearched) {
-    return {
-      parcels: [],
-      status: "not_checked",
-      scope: "parcel",
-      referencesFound: 0,
-      warnings,
-      checkUrl: CADASTRE_URL,
-    };
-  }
-
-  if (references.length) {
-    const results = await Promise.all(
-      references.map(async (reference) => {
-        const prefix = text(reference.prefix);
-        const commune = cadastreCommune(reference.codeInsee);
-        const url = queryUrl(CADASTRE_URL, {
-          ...commune,
-          section: reference.section,
-          numero: reference.number,
-          com_abs: prefix ?? undefined,
-          source_ign: "PCI",
-          _limit: 2,
-          _start: 0,
-        });
-        const response = await fetchCollection(
-          CADASTRE_URL,
-          {
-            ...commune,
-            section: reference.section,
-            numero: reference.number,
-            ...(prefix ? { com_abs: prefix } : {}),
-            source_ign: "PCI",
-          },
-          // A parcel reference is unique; asking for two rows lets the
-          // collection helper distinguish one returned row from truncation.
-          { ...options, maxFeaturesPerLayer: 2, maxPages: 1 },
-        );
-        const parcels = dedupeParcels(
-          response.features
-            .map((feature) => buildParcel(feature, url, sourceMatch(reference)))
-            .filter((parcel): parcel is LandParcel => Boolean(parcel))
-            .filter(
-              (parcel) =>
-                parcelInCommune(parcel, reference.codeInsee) &&
-                parcel.section === reference.section &&
-                parcel.number === reference.number,
-            ),
-        );
-        return { response, parcels };
-      }),
-    );
-    // Sans son préfixe, une référence peut exister dans plusieurs quartiers ou anciennes communes.
-    const matched = results.filter(({ parcels }) => parcels.length === 1);
-    const unique = dedupeParcels(matched.flatMap(({ parcels }) => parcels));
-    const issue = (
-      results.find(({ response }) => response.status === "unavailable") ??
-      results.find(({ response }) => response.issue)
-    )?.response.issue;
-    if (results.some(({ response }) => response.status === "unavailable") && !unique.length) {
-      return {
-        parcels: [],
-        status: "unavailable",
-        scope: "parcel",
-        referencesFound: 0,
-        warnings: [
-          ...warnings,
-          "La résolution des références cadastrales officielles est indisponible.",
-        ],
-        checkUrl: CADASTRE_URL,
-        issue,
-      };
-    }
-    const missing = matched.length < references.length;
-    if (results.some(({ parcels }) => parcels.length > 1))
-      warnings.push(
-        "Une référence cadastrale écrite sans son préfixe désigne plusieurs parcelles de la commune : aucune n’est retenue.",
-      );
-    if (results.some(({ parcels }) => !parcels.length))
-      warnings.push(
-        "Une ou plusieurs références explicites n’ont pas été retrouvées dans le cadastre officiel.",
-      );
-    if (unique.length > 1)
-      warnings.push(
-        "Plusieurs parcelles explicites sont rattachées : l’analyse reste multi-parcellaire.",
-      );
-    const hasUnavailable = results.some(({ response }) => response.status === "unavailable");
-    const hasPartial = results.some(({ response }) => response.status === "partial");
-    const status: LandSourceStatus = hasUnavailable
-      ? unique.length
-        ? "partial"
-        : "unavailable"
-      : hasPartial || (missing && unique.length)
-        ? "partial"
-        : unique.length
-          ? "available"
-          : "empty";
-    return {
-      parcels: unique.slice(0, maxParcels),
-      referencesFound: matched.length,
-      status,
-      scope: "parcel",
-      warnings,
-      checkUrl: CADASTRE_URL,
-      issue,
-      httpStatus: results.find(({ response }) => response.httpStatus)?.response.httpStatus,
-    };
-  }
-
-  const longitude = finiteCoordinate(input.coordinates?.longitude, -180, 180);
-  const latitude = finiteCoordinate(input.coordinates?.latitude, -90, 90);
-  if (longitude == null || latitude == null) {
-    return {
-      parcels: [],
-      status: "empty",
-      scope: "point",
-      referencesFound: 0,
-      warnings: [
-        ...warnings,
-        "Ni référence cadastrale ni position à l’adresse exacte du bien : aucune parcelle n’est déduite du milieu d’une rue, d’un lieu-dit ou d’une commune.",
-      ],
-      checkUrl: CADASTRE_URL,
-    };
-  }
-
-  const point = { type: "Point", coordinates: [longitude, latitude] } as const;
-  const url = queryUrl(CADASTRE_URL, {
-    geom: JSON.stringify(point),
-    source_ign: "PCI",
-    _limit: maxParcels,
-    _start: 0,
-  });
-  const response = await fetchCollection(
-    CADASTRE_URL,
-    { geom: JSON.stringify(point), source_ign: "PCI" },
-    { ...options, maxFeaturesPerLayer: maxParcels },
-  );
-  const atPoint = dedupeParcels(
-    response.features
-      .map((feature) => buildParcel(feature, url, "address_point"))
-      .filter((parcel): parcel is LandParcel => Boolean(parcel)),
-  );
-  const expectedCommune = input.codeInsee;
-  const parcels = atPoint
-    .filter((parcel) => !expectedCommune || parcelInCommune(parcel, expectedCommune))
-    .slice(0, maxParcels);
-  if (parcels.length) {
-    warnings.push(
-      "Le point fourni ou géocodé produit des parcelles candidates ; il ne prouve pas le rattachement juridique du bien.",
-    );
-  } else if (atPoint.length) {
-    warnings.push(
-      "La parcelle trouvée à la position du bien est dans une autre commune que son adresse : elle n’est pas retenue.",
-    );
-  } else if (response.status === "empty") {
-    warnings.push(
-      "Le point de l’adresse ne tombe dans aucune parcelle (voie publique, par exemple) : aucune parcelle voisine n’est retenue.",
-    );
-  }
-  if (parcels.length > 1)
-    warnings.push(
-      "Plusieurs parcelles intersectent le point : aucune n’est sélectionnée automatiquement.",
-    );
-  return {
-    parcels,
-    status: response.status,
-    scope: "point",
-    referencesFound: 0,
-    warnings,
-    checkUrl: url,
-    issue: response.issue,
-    httpStatus: response.httpStatus,
-  };
 }
 
 /** La lecture a échoué pour une raison passagère : la refaire peut aboutir. */
 function retriable(issues: (FetchIssue | undefined)[]): Pick<LandSourceCheck, "retriable"> {
   return issues.some((issue) => issue?.retriable) ? { retriable: true } : {};
-}
-
-function dedupeParcels(parcels: LandParcel[]): LandParcel[] {
-  const seen = new Set<string>();
-  return parcels.filter((parcel) => {
-    const key = parcel.id || referenceKey(parcel.codeInsee, parcel.section, parcel.number);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 function isConstraintLayer(layer: string): boolean {
@@ -1428,17 +819,11 @@ export async function fetchLandPlanning(
       "Une référence cadastrale fournie contredisait la commune géocodée et n’a pas été utilisée comme preuve.",
     );
   }
-  const notFound = (input.references ?? [])
-    .map((reference) => ({ ...cadastreSpelling(reference), source: reference.source }))
-    .filter(
-      ({ section, number }) =>
-        !resolution.parcels.some(
-          (parcel) => parcel.section === section && parcel.number === number,
-        ),
-    );
+  const { notFound } = resolution;
+  const cited = input.references?.length ?? 0;
   const citedReferences = {
-    cited: input.references?.length ?? 0,
-    found: resolution.referencesFound,
+    cited,
+    found: cited - notFound.length,
     ...(notFound.length ? { notFound } : {}),
   };
   const resolvedCodeInsee = location.codeInsee ?? resolution.parcels[0]?.codeInsee ?? null;
