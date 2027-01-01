@@ -153,10 +153,20 @@ def _concerns_a_former_hearing(interruption: Statement, other: Statement) -> boo
 
 def _leaves_a_later_hearing(interruption: Statement, held: Statement, history: History) -> bool:
     """La source interrompt la date qu'elle donnait déjà ; une autre annonce toujours, bien plus tard, celle de la vente."""
-    previous = history.previous
-    if not history.still_announced or previous is None or interruption.day is None or previous.day != interruption.day:
+    before = history.last_dated
+    if not history.still_announced or before is None or before.day is None:
         return False
-    return interruption.day < held.day and not _is_same_hearing(interruption, held)
+    dated = interruption.dated_like(before)
+    # Sans date, une nouvelle interruption ne vise pas une audience déjà passée : c'est celle à venir.
+    about_it = interruption.day is not None or history.repeated or not_passed(dated)
+    return about_it and dated.day == before.day and is_well_before(dated, held)
+
+
+def is_well_before(first: Statement, second: Statement) -> bool:
+    """Deux audiences distinctes, la première avant la seconde."""
+    if first.day is None or second.day is None:
+        return False
+    return first.day < second.day and not _is_same_hearing(first, second)
 
 
 def interruption_back(
@@ -183,6 +193,8 @@ class History:
     """Ce que l'on sait de la source entendue et des autres. Par défaut : première lecture, rien de plus."""
 
     previous: Statement | None = None
+    # Le même, avec la dernière date que la source donnait si elle n'en donne plus.
+    last_dated: Statement | None = None
     # La source n'a fait que répéter ce qu'elle disait.
     repeated: bool = False
     # La fiche a été lue à ce passage : une vignette sans mention ne rétablit rien.

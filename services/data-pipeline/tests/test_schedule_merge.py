@@ -153,6 +153,51 @@ def test_an_interruption_leaves_the_much_later_hearing_another_source_still_anno
         assert schedule == ("upcoming", NEW_DAY)
 
 
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+@pytest.mark.parametrize("new_date_first", [True, False])
+def test_an_interruption_whose_page_drops_its_date_is_still_about_the_hearing_it_gave(status, new_date_first):
+    catalogue = Catalogue()
+    for url in (ALPHA, BETA):
+        catalogue.read(page(url))
+    readings = [page(BETA, sale_date=NEW), page(ALPHA, status=status, sale_date=None)]
+    for _ in range(3):
+        for reading in readings if new_date_first else readings[::-1]:
+            schedule = _schedule(catalogue.read(reading))
+        assert schedule == ("upcoming", NEW_DAY)
+
+
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+def test_an_undated_interruption_by_a_source_that_never_gave_a_date_interrupts_the_sale(status):
+    catalogue = Catalogue()
+    catalogue.read(page(BETA, sale_date=NEW))
+    catalogue.read(page(ALPHA, sale_date=None))
+    assert catalogue.read(page(ALPHA, status=status, sale_date=None)).status == status
+
+
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+@pytest.mark.parametrize("interrupted_date", [OLD, None])
+@pytest.mark.parametrize("new_date_first", [True, False])
+def test_a_reading_without_a_date_does_not_abandon_the_later_hearing(status, interrupted_date, new_date_first):
+    catalogue = Catalogue()
+    interruption, new_date = page(ALPHA, status=status, sale_date=interrupted_date), page(BETA, sale_date=NEW)
+    changes = [new_date, interruption] if new_date_first else [interruption, new_date]
+    for reading in (page(ALPHA), page(BETA), *changes):
+        catalogue.read(reading)
+    for reading in (page(BETA, sale_date=None), interruption, page(BETA, sale_date=None), *[new_date, interruption] * 2):
+        assert _schedule(catalogue.read(reading)) == ("upcoming", NEW_DAY)
+
+
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+def test_the_later_hearing_returns_when_its_source_announces_it_again(status):
+    catalogue = Catalogue()
+    interruption, new_date = page(ALPHA, status=status), page(BETA, sale_date=NEW)
+    for reading in (page(ALPHA), page(BETA), new_date, interruption):
+        catalogue.read(reading)
+    assert _schedule(catalogue.read(page(BETA))) == (status, OLD_DAY)
+    for reading in [new_date, interruption] * 2:
+        assert _schedule(catalogue.read(reading)) == ("upcoming", NEW_DAY)
+
+
 @pytest.mark.parametrize("status", ["cancelled", "withdrawn"])
 @pytest.mark.parametrize("days", [31, 39])
 def test_an_interruption_stands_when_the_dates_only_disagree(status, days):
@@ -421,6 +466,19 @@ def test_a_former_interruption_never_comes_back_as_time_passes(outbid, status, b
                 seen.append(_schedule(read()))
     changes = [seen[0], *(after for before, after in pairwise(seen) if after != before)]
     assert changes == [("upcoming", NEW_DAY), ("past", NEW_DAY)]
+
+
+@pytest.mark.parametrize("status", ["cancelled", "withdrawn", "postponed"])
+@pytest.mark.parametrize("interrupted_date", [OLD, None])
+def test_an_interruption_left_aside_does_not_come_back_once_its_hearing_has_passed(status, interrupted_date):
+    catalogue = Catalogue()
+    interruption, new_date = page(ALPHA, status=status, sale_date=interrupted_date), page(BETA, sale_date=NEW)
+    for reading in (page(ALPHA), page(BETA), new_date):
+        catalogue.read(reading)
+    for days in (0, 29, 31, 57):
+        with time_machine.travel(TODAY + timedelta(days=days), tick=False):
+            for reading in (interruption, new_date):
+                assert _schedule(catalogue.read(reading)) == ("upcoming", NEW_DAY)
 
 
 def test_a_former_postponement_keeps_its_behaviour_as_time_passes(outbid):
