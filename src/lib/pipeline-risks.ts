@@ -17,7 +17,7 @@ export const PIPELINE_RISK_LABELS = {
   works: "travaux",
 } as const;
 
-/** Le sujet de « Relevé dans les pièces » qui juge chaque risque. */
+/** Le sujet de « Relevé dans l’annonce et les pièces » qui juge chaque risque. */
 const JUDGED_BY: Record<keyof typeof PIPELINE_RISK_LABELS, FindingSubject> = {
   occupation: "occupation",
   easement: "servitude",

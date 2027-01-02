@@ -1,4 +1,5 @@
 import {
+  proofSource,
   WITHHELD_QUOTE,
   type DocumentFinding,
   type DocumentFindingProof,
@@ -11,16 +12,16 @@ const GROUPS: ReadonlyArray<{ state: FindingState; title: string; intro?: string
   { state: "to_check", title: "À vérifier" },
   {
     state: "absent",
-    title: "Rien relevé dans les pièces lues",
+    title: "Rien relevé dans les textes lus",
     intro: "Cela ne dit rien des parties non visitées, ni de ce qui a changé depuis.",
   },
 ];
 
-/** « Relevé dans les pièces » : chaque sujet une fois, avec la phrase de la pièce qui le prouve. */
+/** « Relevé dans l’annonce et les pièces » : chaque sujet une fois, avec la phrase qui le prouve. */
 export function DocumentFindings({ findings }: { findings: readonly DocumentFinding[] }) {
   return (
     <div className={styles.findings}>
-      <h4>Relevé dans les pièces</h4>
+      <h4>Relevé dans l’annonce et les pièces</h4>
       {GROUPS.map(({ state, title, intro }) => {
         const found = findings.filter((finding) => finding.state === state);
         if (!found.length) return null;
@@ -44,16 +45,18 @@ export function DocumentFindings({ findings }: { findings: readonly DocumentFind
         );
       })}
       <p className={styles.note}>
-        Liste établie par une IA à partir des pièces. Elle peut se tromper ou manquer un passage :
-        relisez la phrase citée dans la pièce avant d’enchérir. Un sujet qui n’apparaît pas ici n’a
-        pas été trouvé dans les pièces lues ; cela ne veut pas dire que le bien n’est pas concerné.
+        Liste établie par une IA à partir de l’annonce et des pièces. Elle peut se tromper ou
+        manquer un passage&nbsp;: relisez la phrase citée avant d’enchérir. Un sujet qui n’apparaît
+        pas ici n’a pas été trouvé dans les textes lus&nbsp;; cela ne veut pas dire que le bien
+        n’est pas concerné.
       </p>
     </div>
   );
 }
 
-function Proof({ proof: { quote, label, page, href } }: { proof: DocumentFindingProof }) {
-  const source = `${label}, page ${page}`;
+function Proof({ proof }: { proof: DocumentFindingProof }) {
+  const { quote, href } = proof;
+  const source = proofSource(proof);
   return (
     <>
       {quote ? (

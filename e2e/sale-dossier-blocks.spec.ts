@@ -311,7 +311,7 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
 });
 
 for (const width of [320, 768, 1440]) {
-  test(`offre Analyse : « Relevé dans les pièces » cite chaque constat, sans débord (${width} px)`, async ({
+  test(`offre Analyse : « Relevé dans l’annonce et les pièces » cite chaque constat, sans débord (${width} px)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -325,7 +325,7 @@ for (const width of [320, 768, 1440]) {
     await openFold(page, "pieces");
     const reading = section(page, "lecture-pieces");
     await reading.scrollIntoViewIfNeeded();
-    for (const title of ["Constaté", "À vérifier", "Rien relevé dans les pièces lues"])
+    for (const title of ["Constaté", "À vérifier", "Rien relevé dans les textes lus"])
       await expect(reading.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(
       reading.getByText("Phrase non reprise : elle parle d’une personne."),

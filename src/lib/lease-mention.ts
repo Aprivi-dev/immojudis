@@ -132,7 +132,7 @@ export function leaseMentionSources(
   const found = findings
     .filter(({ subject }) => subject === "occupation")
     .flatMap(({ proofs }) => proofs)
-    .find(({ quote }) => affirmsLease(quote));
+    .find(({ quote, page }) => page !== null && affirmsLease(quote));
   const proof = (sale.risks ?? [])
     .filter((risk) => isRiskAbout(risk, "occupation"))
     .flatMap((risk) => riskEvidence(risk).proofs)

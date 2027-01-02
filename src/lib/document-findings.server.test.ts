@@ -75,6 +75,14 @@ describe("withDocumentFindings", () => {
     expect(findings?.[0].state).toBe("absent");
   });
 
+  it("montre les constats d'une vente sans pièce, lue sur sa seule annonce", async () => {
+    const { findings } = await read({
+      auction_sale_document_findings: [stored({ texts_updated_at: null })],
+      auction_extractions: [],
+    });
+    expect(findings).toHaveLength(1);
+  });
+
   const missingTable = {
     data: null,
     count: null,
@@ -90,6 +98,11 @@ describe("withDocumentFindings", () => {
       "texte des pièces changé depuis",
       { auction_sale_document_findings: [stored({ texts_updated_at: "2026-11-01T08:00:00Z" })] },
     ],
+    [
+      "pièces arrivées après la lecture de la seule annonce",
+      { auction_sale_document_findings: [stored({ texts_updated_at: null })] },
+    ],
+    ["texte des pièces disparu", { auction_extractions: [] }],
     ["vente exclue", { document_reading_exclusions: [{ source_url: SALE_URL }] }],
     ["vente introuvable", { auction_sales: [] }],
     ["table absente", {}, { results: { auction_sale_document_findings: missingTable } }],

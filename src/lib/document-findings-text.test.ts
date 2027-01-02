@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FINDING_DAYS, storedFindingRow, storedProof } from "@/test/document-findings-cases";
+import {
+  FINDING_DAYS,
+  LISTING,
+  storedFindingRow,
+  storedProof,
+} from "@/test/document-findings-cases";
 import { storedFindings } from "./document-findings-stored";
 import { shownFinding, type FindingDays } from "./document-findings-text";
 
@@ -143,6 +148,76 @@ describe("phrase de chaque sujet", () => {
   it("n'écrit « libre » qu'avec la date à laquelle la pièce le dit", () => {
     const proofs = [storedProof("Le logement est libre.", { document_date: null })];
     expect(title("occupation", "absent", { detail: "free", proofs })).not.toContain("libre");
+  });
+});
+
+describe("ce que dit l'annonce", () => {
+  const said = storedProof("Extrait de l’annonce.", LISTING);
+  const piece = storedProof("Extrait de la pièce.");
+
+  it.each([
+    ["dpe", "F", "DPE : classe F écrite dans l’annonce"],
+    ["occupation", "rented", "Occupation : selon l’annonce, le bien est loué"],
+    ["copropriete", "procedure", "Copropriété : l’annonce signale une procédure"],
+  ])("constaté : %s", (subject, detail, expected) => {
+    expect(title(subject, "present", { detail, proofs: [said, piece] })).toBe(expected);
+  });
+
+  it.each([
+    "amiante",
+    "plomb",
+    "termites",
+    "electricite",
+    "gaz",
+    "assainissement",
+    "dpe",
+    "desordres",
+    "servitude",
+    "occupation",
+    "copropriete",
+    "peril",
+    "inondation",
+  ])("rien relevé : %s, sans citer de document, de visite ni de date", (subject) => {
+    const detail = subject === "dpe" ? "C" : null;
+    const text = title(subject, "absent", { detail, proofs: [said] });
+    expect(text).toContain("l’annonce");
+    expect(text).not.toMatch(/document|visitées|contrôlé|à sa date/);
+  });
+
+  it.each([[[said]], [[said, piece]]])("n'écrit jamais « libre » sur sa seule parole", (proofs) => {
+    expect(title("occupation", "absent", { detail: "free", proofs })).toBe(
+      "Occupation : l’annonce ne relève pas d’occupant",
+    );
+  });
+
+  it.each([
+    ["no_conclusion", "l’annonce ne conclut pas"],
+    ["doubt", "l’annonce laisse un doute"],
+    ["lot_unclear", "l’annonce ne dit pas clairement quel lot est concerné"],
+    ["other_building", "l’annonce parle d’un autre bâtiment de la copropriété"],
+  ])("à vérifier : %s", (reason, expected) => {
+    expect(title("peril", "to_check", { reason, proofs: [said] })).toBe(
+      `Péril ou insalubrité : ${expected}`,
+    );
+  });
+
+  it.each([
+    [[piece, said], "l’annonce et un document ne disent pas la même chose"],
+    [[said, said], "deux passages de l’annonce ne disent pas la même chose"],
+  ])("contradiction", (proofs, expected) => {
+    expect(title("gaz", "to_check", { reason: "contradiction", proofs })).toBe(`Gaz : ${expected}`);
+  });
+
+  it("a pour source « Annonce de la vente », sans page, date ni lien", () => {
+    expect(shown(storedFindingRow("gaz", "present", { proofs: [said] })).proofs).toEqual([
+      {
+        quote: "Extrait de l’annonce.",
+        label: "Annonce de la vente",
+        documentType: "annonce_vente",
+        page: null,
+        href: null,
+      },
+    ]);
   });
 });
 

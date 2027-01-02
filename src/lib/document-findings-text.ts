@@ -5,10 +5,11 @@ import type {
   DocumentFindingProof,
   FindingSubject,
 } from "@/lib/document-findings";
-import type {
-  FindingReason,
-  StoredFinding,
-  StoredFindingProof,
+import {
+  isFromListing,
+  type FindingReason,
+  type StoredFinding,
+  type StoredFindingProof,
 } from "@/lib/document-findings-stored";
 import { documentPageHref } from "@/lib/document-reading";
 import { safeExternalHttpUrl } from "@/lib/external-url";
@@ -16,16 +17,18 @@ import { formatDate } from "@/lib/format/dates";
 import { upperFirst } from "@/lib/format/text";
 
 /**
- * Les phrases de « Relevé dans les pièces » et l'ancienneté d'une pièce. Calculées par le serveur : elles dépendent
- * du jour, et un texte daté dans une page préparée d'avance ne se réhydrate pas.
+ * Les phrases de « Relevé dans l’annonce et les pièces » et l'ancienneté d'une pièce. Calculées par le serveur :
+ * elles dépendent du jour, et un texte daté dans une page préparée d'avance ne se réhydrate pas.
  */
 
 type Wording = {
   label: string;
-  /** La phrase d'un constat ; `cited` : « (plaques, garage) », ou vide. */
-  present: (finding: StoredFinding, cited: string) => string;
+  /** La phrase d'un constat ; `cited` : « (plaques, garage) » ou vide ; `source` : « le document », « l’annonce ». */
+  present: (finding: StoredFinding, cited: string, source: string) => string;
   /** Ce que dit la pièce quand elle n'a rien trouvé, sans le nom du sujet. */
   absent: (finding: StoredFinding, date: string | null) => string;
+  /** La même chose dite par l'annonce, qui n'a ni visite ni date. */
+  absentInListing: (finding: StoredFinding) => string;
 };
 
 const OCCUPATION: Record<string, string> = {
@@ -47,41 +50,49 @@ const WORDINGS: Record<FindingSubject, Wording> = {
     label: "Amiante",
     present: (_, cited) => `Amiante relevé${cited}`,
     absent: () => "le document n’en a pas repéré dans les parties visitées",
+    absentInListing: () => "l’annonce dit qu’il n’en a pas été repéré",
   },
   plomb: {
     label: "Plomb",
     present: (_, cited) => `Plomb relevé${cited}`,
     absent: () => "le document n’en a pas mesuré au-dessus du seuil dans les parties visitées",
+    absentInListing: () => "l’annonce dit qu’il n’en a pas été mesuré au-dessus du seuil",
   },
   termites: {
     label: "Termites",
     present: (_, cited) => `Traces de termites ou de mérule relevées${cited}`,
     absent: () => "le document n’en a pas repéré dans les parties visitées, à sa date",
+    absentInListing: () => "l’annonce dit qu’il n’en a pas été repéré",
   },
   electricite: {
     label: "Électricité",
     present: (_, cited) => `Électricité : anomalies relevées${cited}`,
     absent: () => "le document ne relève pas d’anomalie sur ce qui a été contrôlé",
+    absentInListing: () => "l’annonce ne relève pas d’anomalie",
   },
   gaz: {
     label: "Gaz",
     present: (_, cited) => `Gaz : anomalies relevées${cited}`,
     absent: () => "le document ne relève pas d’anomalie sur ce qui a été contrôlé",
+    absentInListing: () => "l’annonce ne relève pas d’anomalie",
   },
   assainissement: {
     label: "Assainissement",
     present: (_, cited) => `Assainissement : non-conformité ou défaut relevé${cited}`,
     absent: () => "le document ne relève pas de non-conformité, à sa date",
+    absentInListing: () => "l’annonce ne relève pas de non-conformité",
   },
   dpe: {
     label: "DPE",
-    present: ({ detail }) => `DPE : classe ${detail} écrite dans le document`,
+    present: ({ detail }, _, source) => `DPE : classe ${detail} écrite dans ${source}`,
     absent: ({ detail }) => `classe ${detail} écrite dans le document, ni F ni G`,
+    absentInListing: ({ detail }) => `classe ${detail} écrite dans l’annonce, ni F ni G`,
   },
   desordres: {
     label: "Désordres",
     present: (_, cited) => `Désordres décrits${cited}`,
     absent: () => "le document dit ne pas en avoir constaté",
+    absentInListing: () => "l’annonce dit ne pas en avoir constaté",
   },
   servitude: {
     label: "Servitude",
@@ -90,47 +101,60 @@ const WORDINGS: Record<FindingSubject, Wording> = {
         ? `Droit cité au profit du bien${cited}`
         : `Servitude citée pour ce bien${cited}`,
     absent: () => "le document dit ne pas en connaître",
+    absentInListing: () => "l’annonce dit ne pas en connaître",
   },
   occupation: {
     label: "Occupation",
-    present: ({ detail }) =>
-      `Occupation : selon le document, le bien est ${OCCUPATION[detail ?? ""] ?? "occupé"}`,
+    present: ({ detail }, _, source) =>
+      `Occupation : selon ${source}, le bien est ${OCCUPATION[detail ?? ""] ?? "occupé"}`,
     // « Libre » n'est écrit qu'avec la date à laquelle la pièce le dit.
     absent: ({ detail }, date) =>
       detail === "free" && date
         ? `selon le document, le bien est libre à la date du ${date}`
         : "le document ne relève pas d’occupant",
+    absentInListing: () => "l’annonce ne relève pas d’occupant",
   },
   copropriete: {
     label: "Copropriété",
-    present: ({ detail }) =>
-      `Copropriété : le document signale ${CONDOMINIUM[detail ?? ""] ?? "un impayé, une procédure ou des travaux votés"}`,
+    present: ({ detail }, _, source) =>
+      `Copropriété : ${source} signale ${CONDOMINIUM[detail ?? ""] ?? "un impayé, une procédure ou des travaux votés"}`,
     absent: () => "le document écarte un impayé, une procédure ou des travaux votés, à sa date",
+    absentInListing: () => "l’annonce écarte un impayé, une procédure ou des travaux votés",
   },
   peril: {
     label: "Péril ou insalubrité",
     present: (_, cited) => `Péril ou insalubrité : arrêté cité${cited}`,
     absent: () => "le document ne relève pas d’arrêté en vigueur",
+    absentInListing: () => "l’annonce ne relève pas d’arrêté en vigueur",
   },
   inondation: {
     label: "Inondation",
-    present: (_, cited) =>
-      `Inondation : le document situe le bien en zone à risque ou décrit une inondation${cited}`,
+    present: (_, cited, source) =>
+      `Inondation : ${source} situe le bien en zone à risque ou décrit une inondation${cited}`,
     absent: () => "le document ne situe pas le bien en zone inondable, à sa date",
+    absentInListing: () => "l’annonce ne situe pas le bien en zone inondable",
   },
 };
 
-const REASONS: Record<FindingReason, string> = {
-  not_visited: "des parties n’ont pas été visitées ou contrôlées",
-  pending: "une analyse ou une réponse est attendue",
-  no_conclusion: "le document ne conclut pas",
-  doubt: "le document laisse un doute",
-  contradiction: "deux documents ne disent pas la même chose",
-  partial_reading: "une partie des documents n’a pas pu être lue",
-  announced: "un document est annoncé, son résultat n’est pas dans les pièces lues",
-  lot_unclear: "le document ne dit pas clairement quel lot est concerné",
-  old_document: "le document est ancien",
-  other_building: "la pièce parle d’un autre bâtiment de la copropriété",
+const REASONS: Record<FindingReason, (finding: StoredFinding, source: string) => string> = {
+  not_visited: () => "des parties n’ont pas été visitées ou contrôlées",
+  pending: () => "une analyse ou une réponse est attendue",
+  no_conclusion: (_, source) => `${source} ne conclut pas`,
+  doubt: (_, source) => `${source} laisse un doute`,
+  contradiction: ({ proofs }) => {
+    const listed = proofs.filter(isFromListing).length;
+    if (!listed) return "deux documents ne disent pas la même chose";
+    return listed === proofs.length
+      ? "deux passages de l’annonce ne disent pas la même chose"
+      : "l’annonce et un document ne disent pas la même chose";
+  },
+  partial_reading: () => "une partie des documents n’a pas pu être lue",
+  announced: () => "un document est annoncé, son résultat n’est pas dans les pièces lues",
+  lot_unclear: (_, source) => `${source} ne dit pas clairement quel lot est concerné`,
+  // L'annonce n'a pas de date : c'est toujours une pièce qui est ancienne.
+  old_document: () => "le document est ancien",
+  other_building: ({ proofs: [proof] }) =>
+    `${isFromListing(proof) ? "l’annonce" : "la pièce"} parle d’un autre bâtiment de la copropriété`,
 };
 
 /** Sujets dont la phrase dit déjà tout : l'élément et l'endroit cités n'y sont pas repris. */
@@ -220,7 +244,10 @@ const ENERGY_NOTE =
 
 export function shownFinding(finding: StoredFinding, days: FindingDays): DocumentFinding {
   const { subject, state, reason, proofs } = finding;
-  const { label, present, absent } = WORDINGS[subject];
+  const { label, present, absent, absentInListing } = WORDINGS[subject];
+  // La première preuve porte l'état et le détail.
+  const fromListing = proofs.length > 0 && isFromListing(proofs[0]);
+  const source = fromListing ? "l’annonce" : "le document";
   const shown = { subject, proofs: proofs.map(shownProof) };
   // Une pièce plus récente, quand il y en a deux, dit l'âge du résultat.
   const day = proofs.reduce<string | null>(
@@ -234,15 +261,16 @@ export function shownFinding(finding: StoredFinding, days: FindingDays): Documen
     return {
       ...shown,
       state,
-      title: `${label} : ${REASONS[reason]}${details}`,
+      title: `${label} : ${REASONS[reason](finding, source)}${details}`,
       note: reason === "old_document" ? ASK_FOR_NEWER : null,
     };
   }
   const note = subject === "dpe" && day && day < ENERGY_RULE_CHANGE ? ENERGY_NOTE : null;
   if (state === "present")
-    return { ...shown, state, title: present(finding, citedDetails(finding)), note };
+    return { ...shown, state, title: present(finding, citedDetails(finding), source), note };
 
-  const result = `${absent(finding, date)}${inBrackets([commonAreas(finding.scope)])}`;
+  const said = fromListing ? absentInListing(finding) : absent(finding, date);
+  const result = `${said}${inBrackets([commonAreas(finding.scope)])}`;
   const age = ageText(subject, day, days);
   if (!age) return { ...shown, state, title: `${label} : ${result}`, note };
   return {
@@ -255,6 +283,8 @@ export function shownFinding(finding: StoredFinding, days: FindingDays): Documen
 
 function shownProof(proof: StoredFindingProof): DocumentFindingProof {
   const { document_type: documentType, document_date: date, page } = proof;
+  if (page === null)
+    return { quote: proof.quote, label: "Annonce de la vente", documentType, page, href: null };
   const url = safeExternalHttpUrl(proof.document_url);
   const name = readableDocumentLabel(proof.document_label ?? "", url, documentType);
   return {

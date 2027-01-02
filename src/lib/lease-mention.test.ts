@@ -178,17 +178,19 @@ describe("leaseMentionSources", () => {
   });
 
   it("lit aussi la citation d'un constat sur l'occupation", () => {
-    const finding = (quote: string | null) => ({
+    const finding = (quote: string | null, page: number | null = 3) => ({
       subject: "occupation" as const,
       state: "to_check" as const,
       title: "",
       note: null,
-      proofs: [{ quote, label: "", documentType: "pv_huissier", page: 3, href: null }],
+      proofs: [{ quote, label: "", documentType: "pv_huissier", page, href: null }],
     });
     expect(leaseMentionSources(vacant(), [], [finding("Le logement est loué.")])).toEqual([
       "la pièce «\u00a0PV de commissaire de justice\u00a0», page 3",
     ]);
     expect(leaseMentionSources(vacant(), [], [finding(null)])).toEqual([]);
+    // Sans page : l'annonce, déjà lue à part.
+    expect(leaseMentionSources(vacant(), [], [finding("Le logement est loué.", null)])).toEqual([]);
   });
 
   it("dit le type de la pièce, jamais son libellé, qui peut nommer une personne", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LISTING,
   RICH_STORED_FINDINGS,
   storedFindingRow,
   storedProof,
@@ -45,10 +46,25 @@ describe("storedFindings", () => {
       "page impossible",
       storedFindingRow("amiante", "present", { proofs: [storedProof("Extrait.", { page: 0 })] }),
     ],
+    ...(
+      [
+        ["pièce sans page", { page: null }],
+        ["annonce avec un lien", { ...LISTING, document_url: "https://pieces.example.test/a.pdf" }],
+        ["annonce avec une date", { ...LISTING, document_date: "2026-11-12" }],
+      ] as const
+    ).map(([name, overrides]): [string, unknown] => [
+      name,
+      storedFindingRow("amiante", "present", { proofs: [storedProof("Extrait.", overrides)] }),
+    ]),
     ["pas un objet", "amiante"],
   ])("ignore un constat invalide (%s) et garde les autres", (_, invalid) => {
     const findings = storedFindings([invalid, storedFindingRow("plomb", "absent")]);
     expect(findings.map(({ subject }) => subject)).toEqual(["plomb"]);
+  });
+
+  it("garde « à vérifier » quand la phrase n'a pas pu être relue", () => {
+    const row = storedFindingRow("termites", "to_check", { reason: "partial_reading", proofs: [] });
+    expect(storedFindings([row])).toHaveLength(1);
   });
 
   it.each([null, {}, "[]", 3])("une colonne d'une autre forme n'a aucun constat (%s)", (value) => {

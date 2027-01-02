@@ -25,11 +25,11 @@ async function loadedSection() {
   return screen.getByRole("region");
 }
 
-function renderSection() {
+function renderSection({ noPieces = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DocumentReadingSection saleId="sale-1" enabled />
+      <DocumentReadingSection saleId="sale-1" enabled noPieces={noPieces} />
     </QueryClientProvider>,
   );
 }
@@ -74,7 +74,7 @@ describe("DocumentReadingSection", () => {
     await loadedSection();
 
     const groups = screen.getAllByRole("heading", { level: 5 }).map((title) => title.textContent);
-    expect(groups).toEqual(["Constaté", "À vérifier", "Rien relevé dans les pièces lues"]);
+    expect(groups).toEqual(["Constaté", "À vérifier", "Rien relevé dans les textes lus"]);
     const group = (name: string) => within(screen.getByRole("list", { name }));
     const present = group("Constaté");
     expect(present.getAllByRole("listitem")).toHaveLength(7);
@@ -92,11 +92,12 @@ describe("DocumentReadingSection", () => {
 
     const toCheck = group("À vérifier");
     const contradiction = toCheck
-      .getByText("Assainissement : deux documents ne disent pas la même chose")
+      .getByText("Assainissement : l’annonce et un document ne disent pas la même chose")
       .closest("li");
     expect(contradiction?.querySelectorAll("blockquote")).toHaveLength(2);
+    expect(contradiction?.textContent).toMatch(/conforme. »Annonce de la vente$/);
     expect(toCheck.getByText(/^Termites : ce document date du 3 février 2026/)).toBeTruthy();
-    expect(group("Rien relevé dans les pièces lues").getAllByRole("listitem")).toHaveLength(1);
+    expect(group("Rien relevé dans les textes lus").getAllByRole("listitem")).toHaveLength(1);
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -104,7 +105,9 @@ describe("DocumentReadingSection", () => {
     mocks.fetchDocumentReading.mockResolvedValue(richDocumentReading());
     renderSection();
     const text = (await loadedSection()).textContent ?? "";
-    expect(text.indexOf("Relevé dans les pièces")).toBeLessThan(text.indexOf("Lecture par thème"));
+    expect(text.indexOf("Relevé dans l’annonce et les pièces")).toBeLessThan(
+      text.indexOf("Lecture par thème"),
+    );
     expect(text).toContain("Lecture par thème : 1 point relevé dans les pièces.");
     expect(text).toContain("Frais de procédure à la charge de l’acheteur");
     expect(text).not.toContain("Aucun amiante repéré dans le logement");
@@ -133,10 +136,26 @@ describe("DocumentReadingSection", () => {
       });
       renderSection();
       const text = (await loadedSection()).textContent;
-      expect(text).toContain("Relevé dans les pièces");
+      expect(text).toContain("Relevé dans l’annonce et les pièces");
       expect(text).not.toMatch(/en préparation|n’ont pas pu être lues automatiquement|Aucun point/);
     },
   );
+
+  it("sans aucune pièce, montre ce que l'annonce établit", async () => {
+    const reading = richDocumentReading();
+    mocks.fetchDocumentReading.mockResolvedValue({
+      ...reading,
+      status: "pending",
+      points: [],
+      findings: reading.findings?.filter(({ subject }) => subject === "inondation"),
+    });
+    renderSection({ noPieces: true });
+    const text = (await loadedSection()).textContent;
+    expect(text).toContain("Inondation : l’annonce situe le bien en zone à risque");
+    expect(text).toContain("Annonce de la vente");
+    expect(text).not.toMatch(/en préparation|date non lue|, page/);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
 
   it("tells a free account the block is closed, without the count nor the themes", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({

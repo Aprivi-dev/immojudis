@@ -36,7 +36,10 @@ export async function withDocumentFindings(
   }
 }
 
-/** Les constats tirés du texte en cours des pièces ; `null` : aucun, texte changé depuis, ou vente exclue. */
+/**
+ * Les constats tirés du texte en cours, sans date quand la vente n'a que son annonce ; `null` : aucun, texte changé
+ * depuis, ou vente exclue.
+ */
 async function readFindings(saleId: string, now: Date) {
   const { data: row, error } = await supabaseAdmin
     .from("auction_sale_document_findings")
@@ -67,7 +70,7 @@ async function readFindings(saleId: string, now: Date) {
       .maybeSingle(),
   ]);
   if (text.error) throw text.error;
-  if (excluded.size || text.data?.updated_at !== row.texts_updated_at) return null;
+  if (excluded.size || (text.data?.updated_at ?? null) !== row.texts_updated_at) return null;
 
   const today = parisDateKey(now);
   const saleDay = parisDateKeyOrNull(sale.sale_date);

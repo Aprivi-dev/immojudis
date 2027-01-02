@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchDocumentReading } from "@/lib/client-api";
-import { openFindings } from "@/lib/document-findings";
+import { openFindings, proofSource } from "@/lib/document-findings";
 import { counted } from "@/lib/format/counted";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -80,10 +80,10 @@ export function DocumentReadingHighlights({
     ...findings
       .filter(({ state }) => state === "present")
       .map(({ title, proofs: [proof] }) => ({
-        badge: "Constaté dans les pièces",
+        badge: "Constaté",
         tone: "",
         title,
-        source: `${proof.label}, page ${proof.page}`,
+        source: proofSource(proof),
       })),
     ...readingHighlights(points.filter(({ judged }) => !judged)).map((point) => ({
       badge: DOCUMENT_READING_IMPORTANCE[point.importance],
@@ -96,7 +96,9 @@ export function DocumentReadingHighlights({
   const total = findings.length + points.length;
   return (
     <aside className={styles.block} aria-labelledby="reading-highlights-title">
-      <h4 id="reading-highlights-title">Ce que disent les pièces</h4>
+      <h4 id="reading-highlights-title">
+        {findings.length ? "Ce que disent l’annonce et les pièces" : "Ce que disent les pièces"}
+      </h4>
       <ul>
         {rows.map(({ badge, tone, title, source }, index) => (
           <li key={index} className={`${styles.item} ${styles.itemHeader}`}>
@@ -109,7 +111,9 @@ export function DocumentReadingHighlights({
       <a href="#pieces" className={styles.stateAction}>
         {total > 3
           ? `Voir les ${total} points et leurs citations`
-          : "Voir les citations dans les pièces"}
+          : findings.length
+            ? "Voir les citations"
+            : "Voir les citations dans les pièces"}
       </a>
     </aside>
   );
@@ -199,7 +203,7 @@ export function DocumentReadingSection({
     );
   }
 
-  // Des constats prouvent que les pièces ont été lues, même quand la lecture par thème n'a pas abouti.
+  // Des constats se montrent même quand la lecture des pièces par thème n'a pas abouti ou n'existe pas.
   const unreadable = findings.length ? null : unreadablePiecesSentence(data.status);
   if (unreadable) {
     return (

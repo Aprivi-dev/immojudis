@@ -40,7 +40,7 @@ export type DocumentReadingResponse =
       generatedAt: string | null;
       /** The dossier was longer than one reading: the most useful pages were read. */
       partial: boolean;
-      /** « Relevé dans les pièces », sujet par sujet ; absent quand la vente n'en a pas. */
+      /** « Relevé dans l’annonce et les pièces », sujet par sujet ; absent quand la vente n'en a pas. */
       findings?: DocumentFinding[];
     }
   /** Free accounts: how much was found, never what. */

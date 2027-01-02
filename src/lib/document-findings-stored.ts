@@ -16,6 +16,9 @@ const redacted = (max: number) =>
     .max(max)
     .transform((text) => redactPersonalText(text));
 
+/** L'annonce de la vente, lue comme une pièce : sa preuve est la seule sans page, et n'a ni date ni lien. */
+const LISTING_TYPE = "annonce_vente";
+
 const proofSchema = z
   .object({
     element: redacted(60).nullable(),
@@ -25,10 +28,15 @@ const proofSchema = z
     document_type: z.string().regex(/^[a-z0-9_]{1,40}$/),
     document_label: redacted(120).nullable(),
     document_url: z.string().nullable(),
-    page: z.number().int().min(1),
+    page: z.number().int().min(1).nullable(),
     document_date: z.string().refine(isCalendarDay).nullable(),
   })
-  .refine(({ quote, quote_withheld }) => quote_withheld === (quote === null));
+  .refine(({ quote, quote_withheld }) => quote_withheld === (quote === null))
+  .refine(
+    ({ page, document_type, document_url, document_date }) =>
+      page !== null ||
+      (document_type === LISTING_TYPE && document_url === null && document_date === null),
+  );
 
 const REASONS = [
   "not_visited",
@@ -62,10 +70,11 @@ const DETAILS: Partial<
   servitude: { present: ["burden", "benefit", null], absent: [null] },
 };
 
-/** Les preuves que demande un constat : aucune pour une pièce annoncée, les deux d'une contradiction. */
+/** Une preuve ou deux ; aucune pour une pièce annoncée, les deux pour une contradiction, zéro à deux pour un texte mal lu. */
 function proofCountIsValid(reason: string | null, count: number): boolean {
   if (reason === "announced") return count === 0;
-  return count <= 2 && count >= (reason === "contradiction" ? 2 : 1);
+  const least = { contradiction: 2, partial_reading: 0 }[reason ?? ""] ?? 1;
+  return count >= least && count <= 2;
 }
 
 const findingSchema = z
@@ -87,6 +96,9 @@ const findingSchema = z
 export type StoredFinding = z.infer<typeof findingSchema>;
 export type StoredFindingProof = StoredFinding["proofs"][number];
 export type FindingReason = (typeof REASONS)[number];
+
+/** La preuve vient de l'annonce de la vente, pas d'une pièce. */
+export const isFromListing = ({ page }: StoredFindingProof): boolean => page === null;
 
 /** Les constats valides, un par sujet, dans l'ordre de la fiche ; un constat d'une autre forme est ignoré. */
 export function storedFindings(value: unknown): StoredFinding[] {

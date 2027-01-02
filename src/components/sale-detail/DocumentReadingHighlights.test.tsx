@@ -58,14 +58,27 @@ describe("DocumentReadingHighlights", () => {
         finding("Plomb : le document ne conclut pas", "to_check"),
         finding("Termites : rien", "absent"),
         finding("Amiante relevé"),
-        finding("Désordres décrits"),
+        {
+          ...finding("Désordres décrits"),
+          proofs: [
+            {
+              quote: null,
+              label: "Annonce de la vente",
+              documentType: "annonce_vente",
+              page: null,
+              href: null,
+            },
+          ],
+        },
       ],
     });
     renderHighlights();
-    const aside = await screen.findByRole("complementary", { name: "Ce que disent les pièces" });
+    const aside = await screen.findByRole("complementary", {
+      name: "Ce que disent l’annonce et les pièces",
+    });
     expect([...aside.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
-      "Constaté dans les piècesAmiante relevéRapport, page 5",
-      "Constaté dans les piècesDésordres décritsRapport, page 5",
+      "ConstatéAmiante relevéRapport, page 5",
+      "ConstatéDésordres décritsAnnonce de la vente",
       expect.stringContaining("Frais à la charge de l’acheteur"),
     ]);
     expect(screen.getByRole("link", { name: "Voir les 6 points et leurs citations" })).toBeTruthy();

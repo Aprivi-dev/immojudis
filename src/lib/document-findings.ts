@@ -1,7 +1,7 @@
 /**
- * « Relevé dans les pièces » : pour treize sujets, ce que les pièces d'une vente établissent, tel que la fiche le
- * montre. Les phrases et l'ancienneté sont écrites par le serveur (`document-findings-text.ts`) : ce module, chargé
- * par le navigateur, n'en a que la forme.
+ * « Relevé dans l’annonce et les pièces » : pour treize sujets, ce que les textes d'une vente établissent, tel que
+ * la fiche le montre. Les phrases et l'ancienneté sont écrites par le serveur (`document-findings-text.ts`) : ce
+ * module, chargé par le navigateur, n'en a que la forme.
  */
 
 /** Les sujets, dans l'ordre où la fiche les montre. */
@@ -29,10 +29,11 @@ export type FindingState = "present" | "to_check" | "absent";
 export type DocumentFindingProof = {
   /** `null` : la phrase parle d'une personne, elle n'est pas reprise. */
   quote: string | null;
-  /** Le nom de la pièce et sa date. */
+  /** Le nom de la pièce et sa date, ou « Annonce de la vente ». */
   label: string;
   documentType: string;
-  page: number;
+  /** `null` : l'annonce de la vente. */
+  page: number | null;
   /** La page citée. */
   href: string | null;
 };
@@ -44,6 +45,10 @@ export type DocumentFinding = {
   note: string | null;
   proofs: DocumentFindingProof[];
 };
+
+/** « Procès-verbal descriptif du 5 octobre 2026, page 3 » ; l'annonce n'a pas de page. */
+export const proofSource = ({ label, page }: Pick<DocumentFindingProof, "label" | "page">) =>
+  page === null ? label : `${label}, page ${page}`;
 
 export const WITHHELD_QUOTE = "Phrase non reprise : elle parle d’une personne.";
 

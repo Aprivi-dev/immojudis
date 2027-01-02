@@ -3,7 +3,7 @@ import { storedFindings } from "@/lib/document-findings-stored";
 import { shownFinding, type FindingDays } from "@/lib/document-findings-text";
 import { mapDocumentReading, type DocumentReadingResponse } from "@/lib/document-reading";
 
-/** Un dossier inventé qui montre chaque cas de « Relevé dans les pièces », partagé par les tests et les captures. */
+/** Un dossier inventé : chaque cas de « Relevé dans l’annonce et les pièces », pour les tests et les captures. */
 
 const DIAGNOSTICS = {
   document_index: 1,
@@ -25,6 +25,16 @@ const CONDITIONS = {
   document_label: "Cahier des conditions de vente",
   document_url: "https://pieces.example.test/cahier.pdf",
   document_date: null,
+};
+
+/** L'annonce de la vente, telle que la collecte l'enregistre. */
+export const LISTING = {
+  document_index: null,
+  document_type: "annonce_vente",
+  document_label: null,
+  document_url: null,
+  document_date: null,
+  page: null,
 };
 
 export function storedProof(quote: string | null, overrides: Record<string, unknown> = {}) {
@@ -96,7 +106,7 @@ export const RICH_STORED_FINDINGS = [
       storedProof("L’installation est déclarée non conforme par le service de contrôle.", {
         page: 27,
       }),
-      storedProof("Le vendeur déclare l’assainissement conforme.", { ...CONDITIONS, page: 9 }),
+      storedProof("Le vendeur déclare l’assainissement conforme.", LISTING),
     ],
   }),
   storedFindingRow("dpe", "present", {
@@ -154,10 +164,8 @@ export const RICH_STORED_FINDINGS = [
     detail: "blue_zone",
     proofs: [
       storedProof("Le bien est situé en zone bleue du plan de prévention des inondations.", {
-        document_label: "État des risques",
-        document_url: "https://pieces.example.test/etat-des-risques.pdf",
+        ...LISTING,
         element: "zone bleue",
-        page: 1,
       }),
     ],
   }),
