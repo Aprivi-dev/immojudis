@@ -2737,7 +2737,8 @@ function functionSignature(schema, name, argumentText) {
 
 // Ce qu'un passage lit dans les pièces d'une vente : référence cadastrale (20270106000100, table et vue) et constats
 // (20270108000100). Tables et vue sont réservées au rôle de service. Dans le pipeline, seul le passage qui écrit une table la
-// nomme ; dans l'application, seuls les types générés, et le magasin du dossier du terrain pour la seule vue.
+// nomme ; dans l'application, seuls les types générés, le magasin du dossier du terrain pour la seule vue, et le module
+// serveur de la fiche pour les constats.
 {
   const readings = [
     {
@@ -2755,8 +2756,9 @@ function functionSignature(schema, name, argumentText) {
       subject: "document findings",
       names: /\bauction_sale_document_findings\b/,
       writer: "document_findings_pass.py",
+      reader: "src/lib/document-findings.server.ts",
       refusal:
-        "names the private document findings table: only document_findings_pass.py and the generated types may",
+        "names the private document findings table: only document_findings_pass.py, document-findings.server.ts and the generated types may",
     },
   ];
   const pipelineRoot = "services/data-pipeline/src/";
@@ -2772,8 +2774,12 @@ function functionSignature(schema, name, argumentText) {
       })),
     )),
   ];
-  for (const { subject, names, writer, refusal, viewReader } of readings) {
-    const allowed = new Set(["src/integrations/supabase/types.ts", `${pipelineRoot}${writer}`]);
+  for (const { subject, names, writer, reader, refusal, viewReader } of readings) {
+    const allowed = new Set([
+      "src/integrations/supabase/types.ts",
+      `${pipelineRoot}${writer}`,
+      reader,
+    ]);
     for (const { path: relativePath, code } of files) {
       if (allowed.has(relativePath) || !names.test(code)) continue;
       if (relativePath === viewReader?.path && !viewReader.table.test(code)) continue;

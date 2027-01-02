@@ -11,7 +11,7 @@ import { parisDateKey, parisDateKeyOrNull } from "@/lib/paris-time";
 type FullReading = Extract<DocumentReadingResponse, { access: "full" }>;
 
 /** `READING_VERSION` (`document_findings_ai.py`) : un constat d'une autre version n'est pas montré. */
-const FINDINGS_RULE_VERSION = "document-findings-1";
+export const FINDINGS_RULE_VERSION = "document-findings-1";
 
 /**
  * La lecture des pièces avec les constats de la vente (rôle de service : l'appelant a vérifié le droit du compte).

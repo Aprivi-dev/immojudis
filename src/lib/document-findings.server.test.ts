@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, type FakeRow } from "@/test/fake-supabase";
 import { storedFindingRow, storedProof } from "@/test/document-findings-cases";
@@ -9,7 +11,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-import { withDocumentFindings } from "./document-findings.server";
+import { FINDINGS_RULE_VERSION, withDocumentFindings } from "./document-findings.server";
 
 const SALE_URL = "https://annonces.example.test/vente-1";
 const TEXT_DATE = "2026-12-20T08:00:00.123456+00:00";
@@ -110,4 +112,12 @@ describe("withDocumentFindings", () => {
   ])("%s : la lecture est rendue telle quelle", async (_, tables, options) => {
     expect(await read(tables, options)).toBe(reading);
   });
+});
+
+it("la version montrée est celle que le pipeline écrit", () => {
+  const python = readFileSync(
+    join(process.cwd(), "services/data-pipeline/src/document_findings_ai.py"),
+    "utf8",
+  );
+  expect(python).toContain(`\nREADING_VERSION = "${FINDINGS_RULE_VERSION}"\n`);
 });
