@@ -1097,9 +1097,10 @@ Ouvrir, puis refermer :
 2. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous. Toutes les ventes à venir sont relues, rien n'est
    écrit ni envoyé : motifs, références par origine, puis, sous `ai`, ventes que l'IA lirait encore, taille des passages, coût attendu
    et coût maximal.
-3. Ouvrir : variable de dépôt GitHub `DOCUMENT_PARCELS_ENABLED=true`. Le lanceur planifié exécute le passage après la file
+3. Ouvrir : la collecte planifiée est allumée par défaut ; enlever la variable de dépôt GitHub `DOCUMENT_PARCELS_ENABLED`, ou
+   la mettre à `true`. Le lanceur planifié exécute le passage après la file
    d'enrichissement (`docs/operations/planification.md`).
-4. Refermer : remettre la variable à `false`. Les références déjà retenues restent servies par la vue. Pour les masquer
+4. Refermer : mettre la variable à `false`. Les références déjà retenues restent servies par la vue. Pour les masquer
    aussi, l'interrupteur étant éteint, le propriétaire fait exécuter
    `update public.auction_sale_document_parcels set rule_version = 'masque';`. À la réouverture, chaque vente est relue.
 

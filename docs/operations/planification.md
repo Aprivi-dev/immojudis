@@ -661,8 +661,8 @@ vente retrouve une ligne de la version en cours à sa prochaine recherche.
 
 La référence cadastrale des ventes à venir, lue dans le texte déjà enregistré de leurs pièces
 (`src.document_parcels_pass`), suit le même chemin : au plus 200 ventes et sept minutes par passage, dont 150 ventes lues
-par Claude Haiku par jour, dans le budget quotidien des appels, sans téléchargement et sans le verrou des écritures du catalogue. Elle est **éteinte par défaut** : la variable
-de dépôt `DOCUMENT_PARCELS_ENABLED=true` l'allume sans commit. Une vente est relue quand le texte de ses pièces, sa commune,
+par Claude Haiku par jour, dans le budget quotidien des appels, sans téléchargement et sans le verrou des écritures du catalogue. Elle est **allumée par défaut** : la variable
+de dépôt `DOCUMENT_PARCELS_ENABLED=false` l'arrête sans commit. Une vente est relue quand le texte de ses pièces, sa commune,
 ses lots ou la version de lecture changent. Son code de sortie est noté dans `auction_runs.summary`
 (`document_parcels_exit_code`). Essai à blanc, ouverture et fermeture : `services/data-pipeline/README.md`, « Référence
 cadastrale lue dans les pièces ».
