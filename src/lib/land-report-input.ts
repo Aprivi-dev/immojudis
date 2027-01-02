@@ -96,13 +96,11 @@ export function isSameReference(left: Reference, right: Reference): boolean {
 }
 
 function isSameParcelNumber(
-  parcel: StructuredCadastralParcel,
+  { section, parcelNumber }: StructuredCadastralParcel,
   reference: Pick<LandParcelReference, "section" | "number">,
 ): boolean {
-  return (
-    parcel.section?.padStart(2, "0") === reference.section.padStart(2, "0") &&
-    Number(parcel.parcelNumber) === Number(reference.number)
-  );
+  if (!section || !parcelNumber) return false;
+  return isSameReference({ section, number: parcelNumber }, { ...reference, prefix: null });
 }
 
 /** Identifiant cadastral : commune (5), préfixe (3), section (2), numéro (4). */
