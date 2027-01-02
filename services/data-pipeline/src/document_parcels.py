@@ -191,7 +191,7 @@ def read_document_parcels(sale: SaleContext, documents: Sequence[ReadingDocument
                 replaced = bool(_REPLACED_AFTER.match(fold(after)))
                 # Illisible, même à côté d'un voisin : la référence du bien est peut-être celle-là.
                 unreadable = found.problem == "unreadable_reference"
-                if replaced or (not unreadable and _is_refused(page, found, before, sentence)):
+                if replaced or (not unreadable and _is_refused(page, found, before, after)):
                     refused.append(read)
                     continue
                 problem = found.problem or _problem_around(sale, page, found, before, sentence)
@@ -289,6 +289,19 @@ class _Page:
             return before, ""
         sentence_end = _SENTENCE_END.search(after)
         return before, after[: sentence_end.start() + 1] if sentence_end else after
+
+    def said_next(self, found: _Designation) -> str:
+        """Les phrases suivantes qui parlent encore de la désignation (« Cette parcelle… »), page suivante comprise."""
+        text = f"{_PAGE_FOOT.sub('', self.text[found.end :])} {_PAGE_HEAD.sub('', self.following)}"
+        _, *sentences = _SENTENCE_END.split(text[:_LONGEST_SENTENCE_CHARS])
+        said, another_opened = [], False
+        for sentence in sentences:
+            speaks = _SPEAKS_OF_THE_SAME.match(fold(sentence))
+            # Après une autre désignation, « cette parcelle » est l'autre ; « ces parcelles » les reprend toutes.
+            if speaks and (speaks["several"] or not another_opened):
+                said.append(sentence)
+            another_opened = another_opened or bool(_ANCHOR.search(sentence) or _SECTION.search(sentence))
+        return ". ".join(said)
 
 
 def _pages(document_type: str, document: ReadingDocument) -> Iterator[_Page]:
@@ -439,6 +452,17 @@ _UNREAD_DESIGNATION = re.compile(
     rf"\W*(?:(?i:sous\s+les?\s+)?{_NUMBER_WORD}\d|{_SECTION_WORD}\s*(?:{_NUMBER_WORD})?(?!\d{{3}}\s*[A-Z]|0[A-Z])\d"
     rf"|{_SECTION_WORD}\s+[A-Z]{{1,2}}\s*(?:,|(?i:et)\b)\s*[A-Z]{{1,2}}\b)"
 )
+# « même section, numéro 13 », « section AB numéro treize ».
+_NUMBER_LEFT_OUT = re.compile(
+    rf"(?i:\bm[êe]mes?\s+sections?)\W{{0,3}}(?:(?i:sous\s+les?)\s+)?(?:{_NUMBER_WORD}|\d)"
+    rf"|{_SECTION_WORD}\s*:?\s*[A-Z]{{1,2}}\W{{0,3}}(?:(?i:sous\s+les?)\s+)?{_NUMBER_WORD}"
+    r"(?i:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante"
+    r"|cinquante|soixante|cent|mille)\b"
+)
+# « Section AB : 12. Section AC : 7. » : la liste continue après le point.
+_NEXT_LISTED_SECTION = re.compile(
+    rf"\s*\.\s*(?=(?P<word>{_SECTION_WORD}\s*)?[A-Z]{{1,2}}\s*:\s*\d{{1,4}}\s*(?:[.,;]|$|et\b|pour\b))"
+)
 _SECTION_WITHOUT_NUMBER = re.compile(rf"{_SECTION_WORD}\s+{_NOT_A_BARE_SECTION}[A-Z]{{1,2}}\b(?!\s*[°º])")
 
 
@@ -474,8 +498,10 @@ def _designation_starts(text: str) -> dict[int, Literal["designation", "mention"
             starts[match.start()] = "designation"
         elif _CADASTERED.search(match.group()) and match["code"].isupper():
             starts[match.start()] = "designation"
-        elif _PARCEL_WORD.match(match.group()):
+        elif _PARCEL_WORD.match(match.group()) or (match["word"] and match["code"].isupper()):
             starts[match.start()] = "mention"
+    for match in _NUMBER_LEFT_OUT.finditer(text):
+        starts[match.start()] = "unreadable"
     for match in _GARBLED_DESIGNATION.finditer(text):
         starts[match.start()] = "unreadable"
     for anchor in _ANCHOR.finditer(text):
@@ -509,6 +535,7 @@ _FORMER_REFERENCE_AFTER = re.compile(
 )
 _CADASTERED = re.compile(r"cadastr", re.I)
 _PARCEL_WORD = re.compile(r"parcelles?\b", re.I)
+_SECTION = re.compile(_SECTION_WORD)
 _LOT_OR_DEED = re.compile(r"\b(?:lots?|volume)\b", re.I)
 _SENTENCE_END = re.compile(r"(?<!\b[Ss]ect)[.!?;]\s+(?=[A-ZÀ-Ý«])")
 
@@ -577,6 +604,11 @@ def _read_designation(text: str, start: int, amounts: Sequence[CadastralAmount])
         if mark and _GROUP_HERE.match(text, mark.end()):
             separated = separated or bool(mark["mark"])
             position = mark.end()
+        elif (listed := _NEXT_LISTED_SECTION.match(text, position)) and ":" in group.group():
+            if not listed["word"]:
+                found.problem = "unreadable_reference"
+                break
+            position = listed.end()
     if found.problem is None:
         found.problem = _problem_at_the_end(text, found, prefixes, amounts)
     return found
@@ -786,14 +818,53 @@ _PART_SOLD = re.compile(
     rf"(?:{_PART_OF_THE_PROPERTY})[^.;]{{0,60}}\b(?:vend|vente|saisi|adjug|cede)"
     rf"|\b(?:vend|vente|saisi|adjug|cede)[^.;]{{0,40}}(?:{_PART_OF_THE_PROPERTY})"
 )
+# Une « section » de syndicat, de tribunal, de copropriété, de plan d'urbanisme ou de publication n'est pas au cadastre.
+_OTHER_SECTION = (
+    r"(?:syndica\w*|tribuna(?:l|ux)|\d ?(?:e|re|ere|eme) chambre|chambre (?:\d|civile|commerciale|correctionnelle|des |du |de l')"
+    r"|role\b|copropriete\b|plu\b|plan local d'urbanisme|zones?\b|zonage|reglement\b|publicite fonciere|hypotheques\b"
+    r"|publiee?s?\b|volume\b)"
+)
+_ANOTHER_SECTION_NAMED = re.compile(rf"\b{_OTHER_SECTION}")
+_ANOTHER_SECTION_AFTER = re.compile(
+    rf"\s*(?:du |de la |de l'|au |aux |des )(?:service (?:de la |des ))?{_OTHER_SECTION}"
+)
+_SPEAKS_OF_THE_SAME = re.compile(
+    r"\W*(?:(?P<several>(?:ces|lesdites|lesdits|les) (?:parcelles|references|sections|biens|terrains)|elles\b|ils\b|celles-ci)"
+    r"|(?:cette|ladite|la) (?:parcelle|reference|section|maison|propriete)|(?:ce|cet|ledit|le) (?:bien|terrain|immeuble|fonds)"
+    r"|celle-ci|celui-ci|cette derniere|ce dernier|elle\b|il\b|le cadastre|la numerotation)"
+    r"(?! (?:voisin|contigu|limitrophe|mitoyen|attenant|cadastre))"  # « la parcelle voisine » est une autre
+)
+_REFUSED_NEXT = re.compile(
+    r"\bvoisin|(?:^|[.;,])(?:(?!\boccup|\blou|\bbail)[^.;,])*\b(?:tiers|autrui)\b"
+    r"|\b(?:appartien\w*|propriete|est) (?:a|de) (?:la commune|la ville|l'etat|une autre)"
+    r"|\bretiree?s?\b|\bexclue?s?\b|\bhors (?:de la )?vente|\b(?:pas|non) (?:comprise?|vendue?|saisie?|mise? en vente|partie)"
+    r"|renumerot|remani|remembr|n'existe plus|\bdevenue?s? (?:la |les )?(?:section|parcelle|cadastr|[a-z]{1,2} ?\d)"
+    r"|\b(?:est|sont|ete) (?:remplace|supprime|reuni)|\bdivisee?s? en (?:\w+ )?parcelles"
+    r"|\b(?:desormais|aujourd'hui|actuellement|anciennement|nouvellement|maintenant)\b[^.;]{0,30}\b(?:cadastr|section|numero)"
+    r"|\b(?:a|ont) ete (?:vendu|cede|donne|partage|expropri)"
+)
+_SITUATED = re.compile(r"\b(?:situee?s?|sise?s?|se trouven?t?|depend|territoire|commune)\b")
 
 
-def _is_refused(page: _Page, found: _Designation, before: str, sentence: str) -> bool:
-    own_sentence = sentence[_sentence_start(before) :]
+def _is_refused(page: _Page, found: _Designation, before: str, after: str) -> bool:
+    lead = before[_sentence_start(before) :]
+    designation = page.text[found.start : found.end]
+    own_sentence = lead + designation + after
     return bool(
-        _REFUSED_CONTEXT.search(fold(sentence))
+        _REFUSED_CONTEXT.search(fold(before + designation + after))
         or _REFUSED_IN_SENTENCE.search(fold(own_sentence))
         or _REFUSED_IN_RUBRIC.search(page.scope(found.start) + own_sentence)
+        or _is_another_section(fold(lead), fold(after))
+        or _REFUSED_NEXT.search(fold(page.said_next(found)))
+    )
+
+
+def _is_another_section(lead: str, after: str) -> bool:
+    """« copropriété cadastrée section AB n° 12 » est au cadastre ; « section A n° 12 de la copropriété » ne l'est pas."""
+    named = [match.end() for match in _ANOTHER_SECTION_NAMED.finditer(lead)]
+    carried = _CADASTERED.search(lead, named[-1] if named else 0)
+    return bool(
+        _ANOTHER_SECTION_AFTER.match(after) or (not carried and (named or _ANOTHER_SECTION_NAMED.search(after)))
     )
 
 
@@ -809,19 +880,27 @@ def _problem_around(sale: SaleContext, page: _Page, found: _Designation, before:
     # Le dernier « commune de … » de la rubrique vaut pour les phrases qui suivent.
     communes = [match.start() for match in _COMMUNE_NAMED.finditer(scope)]
     last_commune = scope[communes[-1] :][:80] if communes else ""
-    return (
-        "other_commune"
-        if _names_another_commune(sale, last_commune) or _names_another_commune(sale, sentence)
-        else None
-    )
+    said_next = page.said_next(found)
+    situated_next = said_next if _SITUATED.search(fold(said_next)) else ""
+    named = any(_names_another_commune(sale, text) for text in (last_commune, sentence, situated_next))
+    return "other_commune" if named else None
+
+
+# La parcelle où passe ou se trouve autre chose que le bien, ce qui l'entoure, ou un autre bien de la même personne.
+_SOMETHING_ELSE_STANDS_THERE = re.compile(
+    r"\b(?:implante|pose|installe)e?s? sur|\bse trouven?t? sur|\bacces par|(?<!\d )(?<!\d, )\bchemin\b|\bclotures?\b|\bcompteurs?\b"
+    r"|\bfosses?\b|\b(?:au (?:nord|sud)|a l'(?:est|ouest)|nord|sud|ouest) ?:|(?:^|[.;,] )est ?:|\bpossede (?:aussi|egalement)"
+)
 
 
 def _rubric_speaks_of_another_matter(sale: SaleContext, scope: str, sentence: str) -> bool:
     """Un voisin, une servitude, une ancienne référence, une partie vendue ou une autre commune, dans toute la rubrique."""
     folded = fold(f"{scope} {sentence}")
-    return bool(_REFUSED_CONTEXT.search(folded) or re.search(_PART_OF_THE_PROPERTY, folded)) or _names_another_commune(
-        sale, scope[-_LONGEST_SENTENCE_CHARS:]
-    )
+    return bool(
+        _REFUSED_CONTEXT.search(folded)
+        or re.search(_PART_OF_THE_PROPERTY, folded)
+        or _SOMETHING_ELSE_STANDS_THERE.search(fold(sentence))
+    ) or _names_another_commune(sale, scope[-_LONGEST_SENTENCE_CHARS:])
 
 
 def _announced_counts(sentence: str) -> set[int]:
@@ -833,6 +912,7 @@ _COMMUNE_AFTER = re.compile(
     rf"(?:{_COMMUNE_NAMED.pattern}|(?i:\bterritoire\s+d(?:e\s+|u\s+|['’]\s*))"
     r"|(?<![\w'’])(?<!ection )[àÀA]\s+(?!(?i:l['’]|(?:la|usage|b[âa]tir|vendre|r[ée]nover|restaurer|r[ée]habiliter|titre|proximit[ée]|c[ôo]t[ée]"
     r"|environ|destination|article|un|une|deux|trois|savoir|prendre|construire|ossature|toiture|droite|gauche)\b))(?=[A-ZÀ-Ý]{3}|[A-ZÀ-Ý][a-zà-ÿ])"
+    r"|(?i:\bsise?s?)\s+(?!(?i:rue|avenue|boulevard|place|chemin|route|impasse|all[ée]e|quai|cours|r[ée]sidence|immeuble|lieu(?:-?dit)?|hameau|zone|sur|dans|commune)\b)(?=[A-ZÀ-Ý]{3})"
     r"|\b(?P<postal>\d{5})\s+)(?=[A-ZÀ-Ý])"
 )
 # « lieudit La Lande, AUTREVILLE, » : un nom seul en capitales dans une phrase qui n'en est pas.

@@ -1033,7 +1033,8 @@ retenue, ou rien.
 - L'IA n'est appelée que si la règle a retenu une référence, qu'elle doit confirmer, ou si la règle a lu une désignation sans
   pouvoir la rattacher au bien vendu (`unproven_reference`). Tout autre refus de la règle est définitif.
 - Quand l'IA décide seule, rien dans la rubrique ne doit parler d'un voisin, d'une servitude, d'une ancienne référence, d'une
-  partie vendue ou d'une autre commune.
+  partie vendue ou d'une autre commune, ni les phrases qui entourent la référence d'un accès, d'un chemin, d'une clôture, d'un
+  compteur ou d'une fosse. Un autre bien désigné comme tel (« un garage cadastré… ») contredit, même si elle le dit non vendu.
 - Chaque désignation lue porte un repère dans les passages envoyés. L'IA répond « oui » ou « non » pour tous les repères ; elle
   n'écrit aucun numéro. Un repère sans réponse claire, ou une parcelle qu'elle voit sans repère, et rien n'est retenu.
 - Elle reçoit les passages qui parlent du cadastre, 30 000 caractères au plus par vente. S'ils ne tiennent pas, si une page
@@ -1053,7 +1054,7 @@ affichage doit le dire. Au moindre doute, la vente n'a aucune référence et la 
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | `no_document`           | aucune pièce lisible qui décrit le bien (cahier, conditions, procès-verbal, annonce)         |
 | `no_reference`          | aucune désignation cadastrale                                                                |
-| `refused_context`       | seulement des origines de propriété, anciennes références, voisins, lotissements, servitudes |
+| `refused_context`       | seulement d'autres parcelles (voisin, ancienne, exclue…) ou une « section » hors du cadastre |
 | `unproven_reference`    | rien ne dit que la référence citée est celle du bien vendu, ou liste coupée en bas de page   |
 | `several_lots`          | plusieurs lots de vente (les lots de copropriété ne comptent pas)                            |
 | `partial_parcel`        | une partie de parcelle (« pour partie », « 12p »)                                            |
