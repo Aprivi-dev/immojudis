@@ -6,6 +6,26 @@ import type { LandGeometry, LandParcel, LandZone } from "@/lib/land-report-types
 
 const COLORS = ["#b8d7c0", "#d4c4a2", "#c1d1e7", "#dcc5d8"];
 
+/** Le tracé SVG d'un contour, trous compris ; `project` place un point du cadastre dans l'image. */
+export function outlinePath(
+  geometry: LandGeometry,
+  project: (position: number[]) => number[],
+): string {
+  return polygonsOf(geometry)
+    .flat()
+    .map(
+      (ring) =>
+        `M${ring
+          .map((point) =>
+            project(point)
+              .map((value) => value.toFixed(2))
+              .join(","),
+          )
+          .join(" L")}Z`,
+    )
+    .join(" ");
+}
+
 export function LandParcelDiagram({
   parcels,
   zones,
@@ -37,22 +57,7 @@ export function LandParcelDiagram({
     xOffset + (x - minX) * xCorrection * scale,
     yOffset + (maxY - y) * scale,
   ];
-  const path = (geometry: LandGeometry) =>
-    polygonsOf(geometry)
-      .flatMap((polygon) =>
-        polygon.map(
-          (ring) =>
-            ring
-              .map(
-                (point, index) =>
-                  `${index ? "L" : "M"}${transform(point)
-                    .map((value) => value.toFixed(2))
-                    .join(",")}`,
-              )
-              .join(" ") + "Z",
-        ),
-      )
-      .join(" ");
+  const path = (geometry: LandGeometry) => outlinePath(geometry, transform);
   const names = parcels.map((parcel) => `${parcel.section} ${parcel.number}`).join(", ");
   const outline = `Contour ${dashed ? "probable " : ""}${parcels.length > 1 ? "des parcelles" : "de la parcelle"} ${names}`;
   return (

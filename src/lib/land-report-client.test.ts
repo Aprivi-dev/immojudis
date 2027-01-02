@@ -35,14 +35,24 @@ it("une actualisation ne se confond pas avec une lecture, et un échec n'est pas
   expect(mocks.request).toHaveBeenCalledTimes(3);
 });
 
-it("photo : l'image et son année, `null` sans photo, sinon l'erreur", async () => {
-  mocks.fetch.mockResolvedValueOnce(new Response("x", { headers: { "x-photo-year": "1953" } }));
-  expect(await fetchSaleLandPhoto("vente", "1950")).toMatchObject({ year: 1953 });
+it("photo absente à cette date : rien, sans erreur ; une panne reste une erreur", async () => {
+  const headers = { "x-photo-year": "1953" };
+  mocks.fetch.mockResolvedValueOnce(new Response("image", { headers }));
+  const photo = await fetchSaleLandPhoto("vente", "1950");
+  expect(photo!.year).toBe(1953);
+  expect(await photo!.blob.text()).toBe("image");
   expect(mocks.fetch).toHaveBeenCalledWith("/api/v1/sales/vente/land-photo?period=1950");
-  mocks.fetch.mockResolvedValueOnce(new Response("x"));
-  expect(await fetchSaleLandPhoto("vente", "1950")).toMatchObject({ year: null });
-  mocks.fetch.mockResolvedValueOnce(new Response("", { status: 404 }));
+  mocks.fetch.mockResolvedValueOnce(Response.json({ error: "Aucune photo." }, { status: 404 }));
   expect(await fetchSaleLandPhoto("vente", "1950")).toBeNull();
-  mocks.fetch.mockResolvedValueOnce(Response.json({ error: "panne" }, { status: 503 }));
-  await expect(fetchSaleLandPhoto("vente", "1950")).rejects.toThrow("panne");
+  mocks.fetch.mockResolvedValueOnce(Response.json({ error: "Panne." }, { status: 503 }));
+  await expect(fetchSaleLandPhoto("vente", "1950")).rejects.toThrow("Panne.");
 });
+
+it.each([undefined, "", "0", "inconnue", "1953-07"])(
+  "année illisible (%s) : aucune",
+  async (year) => {
+    const headers: HeadersInit = year === undefined ? {} : { "x-photo-year": year };
+    mocks.fetch.mockResolvedValueOnce(new Response("image", { headers }));
+    expect((await fetchSaleLandPhoto("vente", "1950"))!.year).toBeNull();
+  },
+);

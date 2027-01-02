@@ -144,6 +144,15 @@ export function LegalPage() {
                 Ouverte 2.0 ;
               </li>
               <li>
+                BD TOPO (IGN) : bâtiments, avec année de construction, niveaux, logements et
+                matériaux issus des fichiers fonciers de la direction générale des Finances
+                publiques, Licence Ouverte 2.0 ;
+              </li>
+              <li>
+                Photographies aériennes (IGN) : vues récentes et anciennes des parcelles, Licence
+                Ouverte 2.0 ;
+              </li>
+              <li>
                 Demandes de valeurs foncières (DVF), direction générale des Finances publiques :
                 ventes immobilières passées servant aux estimations, Licence Ouverte 2.0 ;
               </li>
