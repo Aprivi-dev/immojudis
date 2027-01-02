@@ -857,11 +857,38 @@ export const PRIVACY_LAND_REPORT_EFFECTIVE_DATE = "2 janvier 2027";
  */
 export const LEGAL_LAND_SOURCES_EFFECTIVE_DATE = "2 janvier 2027";
 
+/**
+ * Politique de confidentialité 2027-01-02.2 : bâtiment et photographies aériennes dans le dossier du terrain, références
+ * cadastrales lues dans les pièces, délais entre deux demandes à un professionnel. À publier avec les migrations
+ * 20270107000100 et 20270107000200.
+ *
+ * - « Dossier du terrain d'une vente » : caractéristiques du bâtiment, et ce qui est gardé d'une pièce qui cite la parcelle.
+ * - Professionnels contactés : nouvelle demande possible 7 jours après une réponse, trois par période de 30 jours au plus ;
+ *   pause de 6 mois comptée depuis le second message sans réponse ; trace gardée après la suppression d'une vente.
+ * - Journal des emails : il sert aussi à respecter le délai entre deux demandes.
+ * - Opposition à la lecture automatique des pièces : toutes les ventes, et non les seules ventes judiciaires.
+ * - Services interrogés auprès de l'IGN : BD TOPO et photographies aériennes.
+ *
+ * La version 2027-01-02.1 est archivée. Aucun consentement n'est redemandé. En vigueur à la mise en ligne, sans
+ * préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans
+ * l'empreinte du texte).
+ */
+export const PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE = "2 janvier 2027";
+
+/**
+ * Mentions légales 2027-01-02.2 : BD TOPO et photographies aériennes de l'IGN ajoutées aux données publiques réutilisées.
+ * Aucun autre mot ne change.
+ *
+ * La version 2027-01-02.1 est archivée. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la
+ * date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const LEGAL_BUILDING_SOURCES_EFFECTIVE_DATE = "2 janvier 2027";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
-    version: "2027-01-02.1",
-    sha256: "648e32cde5021610e9573bba567482acf101a2578510237f1d677eb8681dc754",
-    effectiveDate: LEGAL_LAND_SOURCES_EFFECTIVE_DATE,
+    version: "2027-01-02.2",
+    sha256: "3b518cf60f3c96211b52f9766f5f54584f63402abd738ab9321c2485cd50ce81",
+    effectiveDate: LEGAL_BUILDING_SOURCES_EFFECTIVE_DATE,
     path: "/legal",
   },
   terms: {
@@ -871,9 +898,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2027-01-02.1",
-    sha256: "47c52c26aa7e557d16bf39d6d69365b8d49915300be445172f97a3a331054177",
-    effectiveDate: PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
+    version: "2027-01-02.2",
+    sha256: "0201a3f749b96744d747876a7c5b69f75950d7e8c62bf1ab0f806699fc57694e",
+    effectiveDate: PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

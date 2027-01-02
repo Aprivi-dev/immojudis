@@ -24,6 +24,7 @@ import {
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
   PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
   PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
+  PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
   TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
   TERMS_PRICES_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
@@ -248,12 +249,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2027-01-02.1 (dossier du terrain d'une vente) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-02.1");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_LAND_REPORT_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2027-01-02.2 (bâtiment, références lues dans les pièces, délais entre deux demandes) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-02.2");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2027-01-02.1",
       "2027-01-01.2",
       "2027-01-01.1",
       "2026-12-31.1",
@@ -283,20 +285,19 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
-    );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
-    expect(earlier[4].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
-    expect(earlier[5].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
-    expect(earlier[6].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
-    expect(earlier[7].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[8].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[9].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[10].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_LAND_REPORT_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
+    expect(earlier[5].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
+    expect(earlier[6].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+    expect(earlier[7].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[8].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[9].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[10].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[11].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -605,9 +606,9 @@ describe("mentions légales : données publiques réutilisées", () => {
 });
 
 describe("mentions légales : rétractation depuis « Renoncer au contrat ici »", () => {
-  it("portent la version 2027-01-02.1, en vigueur le 2 janvier 2027 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+  it("portent la version 2027-01-02.2, en vigueur le 2 janvier 2027 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
     const text = pageText(<LegalPage />);
-    expect(LEGAL_DOCUMENTS.legal.version).toBe("2027-01-02.1");
+    expect(LEGAL_DOCUMENTS.legal.version).toBe("2027-01-02.2");
     expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("2 janvier 2027");
     expect(text).toContain(
       `Version ${LEGAL_DOCUMENTS.legal.version}, en vigueur le ${LEGAL_DOCUMENTS.legal.effectiveDate}.`,
@@ -615,6 +616,7 @@ describe("mentions légales : rétractation depuis « Renoncer au contrat ici »
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.legal;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2027-01-02.1",
       "2026-12-31.1",
       "2026-12-21.1",
       "2026-12-13.1",
@@ -716,7 +718,7 @@ describe("politique de confidentialité", () => {
     expect(text).toContain("Journal des emails envoyés par Immojudis");
     expect(text).toContain("Le contenu du message n’est pas conservé dans ce journal.");
     expect(text).toContain(
-      "Intérêt légitime : contrôler la bonne remise des messages, répondre à vos questions sur un email reçu ou non reçu, détecter les abus et prouver l’envoi.",
+      "Intérêt légitime : contrôler la bonne remise des messages, répondre à vos questions sur un email reçu ou non reçu, détecter les abus, prouver l’envoi et, pour un professionnel, respecter le délai entre deux demandes.",
     );
     expect(text).toContain(
       "90 jours après l’envoi (suppression à la purge hebdomadaire, soit 97 jours au plus)",
@@ -730,7 +732,9 @@ describe("politique de confidentialité", () => {
     expect(text).toContain(
       "Ces consultations sont tracées pendant 6 mois, sans le contenu ni l’adresse.",
     );
-    expect(text).toContain("figurent aussi dans le journal des emails (90 jours).");
+    expect(text).toContain(
+      "figurent aussi dans le journal des emails (90 jours), qui sert aussi à respecter le délai entre deux demandes.",
+    );
     expect(text).toContain("journal des emails liés à votre compte");
   });
 
@@ -1001,6 +1005,29 @@ describe("politique de confidentialité", () => {
     expect(text).toContain("le contour des parcelles d’une vente (jamais ceux d’un visiteur)");
   });
 
+  it("décrit le bâtiment, les photographies aériennes et ce qui est gardé d'une pièce qui cite la parcelle (2027-01-02.2)", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain(
+      "caractéristiques du bâtiment (année de construction, usage, niveaux, logements, matériaux, emprise au sol, hauteur) tirées de données publiques",
+    );
+    expect(text).toContain(
+      "Si une pièce de la vente cite la parcelle, nous gardons aussi les numéros de parcelle, la surface écrite, le type et l’adresse de la pièce et la page, sans nom ni phrase",
+    );
+    expect(text).toContain(
+      "(géocodage ; API Carto, qui donne accès au Géoportail de l’urbanisme ; BD TOPO ; photographies aériennes)",
+    );
+  });
+
+  it("dit ce qui reste d'une demande après la suppression de sa vente, pourquoi et combien de temps (2027-01-02.2)", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain(
+      "90 jours après la réponse ou, sans réponse, 6 mois après la demande (purge hebdomadaire : une semaine de plus au plus), pour respecter les délais annoncés ; cette trace n’est pas gardée pour un greffe ; exception : une réponse qui pouvait être une opposition ou une demande sur ses données, et que nous n’avions pas encore relue, est enregistrée comme une opposition",
+    );
+    expect(text).toContain(
+      "La trace gardée après la suppression d’une vente est effacée dès l’enregistrement de votre opposition, ou lorsque nous traitons votre demande d’effacement, au plus tard un mois après sa réception.",
+    );
+  });
+
   it("annonce sa version et écrit Immojudis", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(`Version ${LEGAL_DOCUMENTS.privacy.version}`);
@@ -1206,7 +1233,7 @@ describe("politique de confidentialité", () => {
     );
     expect(text).not.toContain("elle vaut pour toutes les adresses de cette structure");
     expect(text).toContain(
-      "Les échanges déjà intervenus sont conservés jusqu’au terme indiqué plus haut (12 ou 24 mois), seulement pour pouvoir répondre d’une réclamation, puis supprimés. Seules votre adresse, votre identité professionnelle et la date de votre opposition sont gardées au-delà, pour ne plus vous solliciter.",
+      "Les échanges déjà intervenus sont conservés jusqu’au terme indiqué plus haut (12 ou 24 mois) ou, si elle vient avant, jusqu’à la suppression de la vente, seulement pour pouvoir répondre d’une réclamation, puis supprimés. Seules votre adresse, votre identité professionnelle et la date de votre opposition sont gardées au-delà, pour ne plus vous solliciter.",
     );
     expect(text).toContain(
       "votre adresse et, si nous la connaissons, votre identité professionnelle (fonction, nom, barreau ou ville) sont gardées 24 mois, pour qu’aucun message ne vous soit plus préparé automatiquement, et un membre de l’équipe vérifiera avant toute nouvelle prise de contact. Pour ne plus du tout être contacté, utilisez le lien « Ne plus être contacté ».",
@@ -1313,7 +1340,7 @@ describe("politique de confidentialité", () => {
   it("déclare Anthropic pour tous les usages d'IA : textes filtrés des noms, photos et pages des pièces telles quelles", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Anthropic nous donne accès à ses modèles d’IA. À la date de cette version, Claude Haiku 5.5 lit le texte des annonces et le texte tiré de leurs pièces, pour relever les caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse. Il lit aussi les réponses et les pièces jointes des professionnels contactés par Immojudis.",
+      "Anthropic nous donne accès à ses modèles d’IA. À la date de cette version, Claude Haiku 5.5 lit le texte des annonces et le texte tiré de leurs pièces, pour relever les caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse. Il y relève aussi la référence cadastrale du bien, dans des extraits des pièces ; nous la vérifions ensuite auprès du cadastre diffusé par l’IGN. Il lit aussi les réponses et les pièces jointes des professionnels contactés par Immojudis.",
     );
     expect(text).toContain(
       "Avant l’envoi, les noms de particuliers sont remplacés automatiquement par leur rôle dans ces textes ; dans les réponses des professionnels, les noms, signatures, numéros de téléphone et adresses e-mail sont aussi retirés. Ce filtre automatique peut laisser passer un nom : ces textes peuvent donc encore contenir des données personnelles. Les photos jointes à une réponse sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré.",
@@ -1442,7 +1469,7 @@ describe("politique de confidentialité", () => {
       "Votre droit de vous opposer à la lecture automatique des pièces",
     );
     expect(sectionText).toContain(
-      "vous pouvez vous opposer à tout moment, pour des raisons tenant à votre situation particulière, à la lecture automatique de cette pièce et à l’envoi de ses pages à Anthropic (article 21 du RGPD). Les pièces de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de l’annonce aux pièces. Pour exercer ce droit, écrivez à contact@immojudis.example en indiquant le lien de la vente ; aucun compte n’est nécessaire.",
+      "Si votre nom figure dans une pièce d’une vente, par exemple comme partie à la procédure, vendeur ou occupant, vous pouvez vous opposer à tout moment, pour des raisons tenant à votre situation particulière, à la lecture automatique de cette pièce et à l’envoi de ses pages ou d’extraits à Anthropic (article 21 du RGPD). Les pièces de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de l’annonce aux pièces. Pour exercer ce droit, écrivez à contact@immojudis.example en indiquant le lien de la vente ; aucun compte n’est nécessaire.",
     );
   });
 
@@ -1480,7 +1507,7 @@ describe("politique de confidentialité", () => {
     );
     expect(text).not.toContain("ni une adresse masquée sur Licitor");
     expect(text).toContain(
-      "Sauf pour un greffe, l’outil n’envoie une demande que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une demande par période de 30 jours. Si vous répondez et que notre demande l’annonçait, la suivante, au sujet d’une autre vente, peut partir au plus tôt 7 jours après votre réponse, dans la limite de trois demandes par période de 30 jours. Si notre demande ne l’annonçait pas, ou si votre réponse exprime un refus ou une réserve, l’outil n’envoie plus de demande pendant 90 jours après votre réponse. Un greffe reçoit au plus un message automatique par période de 7 jours. Il n’y a jamais de relance. Après deux messages restés sans réponse, l’outil n’envoie plus de demande pendant 6 mois.",
+      "Sauf pour un greffe, l’outil n’envoie une demande que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une demande par période de 30 jours. Si vous répondez et que notre demande l’annonçait, la suivante, au sujet d’une autre vente, peut partir au plus tôt 7 jours après votre réponse, dans la limite de trois demandes par période de 30 jours. Si notre demande ne l’annonçait pas, ou si votre réponse exprime un refus ou une réserve, l’outil n’envoie plus de demande pendant 90 jours après votre réponse. Un greffe reçoit au plus un message automatique par période de 7 jours. Il n’y a jamais de relance. Après deux messages restés sans réponse en 6 mois, l’outil n’envoie plus de demande pendant les 6 mois qui suivent le second.",
     );
     expect(text).toContain(
       "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif.",

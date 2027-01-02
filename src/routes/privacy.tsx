@@ -121,7 +121,7 @@ const processingRows = [
     purpose: "Journal des emails envoyés par Immojudis",
     data: "Pour chaque email envoyé par Immojudis (alertes, rappels, messages liés au compte, au paiement, à une demande de droits ou à une mise en relation, échanges avec des professionnels) : date d’envoi, adresse du destinataire, objet, type de message, lien avec votre compte le cas échéant et état de la remise indiqué par notre prestataire d’envoi (envoyé, remis, différé, rebond, plainte, échec). Le contenu du message n’est pas conservé dans ce journal.",
     basis:
-      "Intérêt légitime : contrôler la bonne remise des messages, répondre à vos questions sur un email reçu ou non reçu, détecter les abus et prouver l’envoi. Vous pouvez vous opposer pour des raisons tenant à votre situation en écrivant à",
+      "Intérêt légitime : contrôler la bonne remise des messages, répondre à vos questions sur un email reçu ou non reçu, détecter les abus, prouver l’envoi et, pour un professionnel, respecter le délai entre deux demandes. Vous pouvez vous opposer pour des raisons tenant à votre situation en écrivant à",
     basisEndsWithContact: true,
     retention:
       "90 jours après l’envoi (suppression à la purge hebdomadaire, soit 97 jours au plus) ; suppression avec le compte. Notre prestataire d’envoi conserve de son côté le contenu des messages et ses propres journaux 30 jours.",
@@ -212,7 +212,7 @@ const processingRows = [
     basis:
       "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement à un professionnel ou à un service qui intervient dans la vente (voir plus bas). Certaines informations d’une réponse par email du professionnel qui suit la vente (avocat poursuivant, notaire, service de l’État, commissaire de justice ou organisateur), pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
-      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; adresse et identité signalées comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; si la vente est supprimée du site avant, le contenu de la demande et de la réponse est effacé, et seuls restent l’adresse, l’identité professionnelle (fonction, nom, barreau ou ville), l’état de la demande, ses dates, celle de la réponse et son effet sur le délai avant une nouvelle demande : 90 jours après la réponse ou, sans réponse, 6 mois après la demande (purge hebdomadaire : une semaine de plus au plus), pour respecter les délais annoncés ; cette trace n’est pas gardée pour un greffe ; exception : une réponse qui pouvait être une opposition ou une demande sur ses données, et que nous n’avions pas encore relue, est enregistrée comme une opposition, et son texte est gardé avec les demandes de droits (voir la ligne « Exercice des droits et rétractation ») ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; adresse et identité signalées comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Formulaire de contact",
@@ -269,7 +269,7 @@ const processingRows = [
   },
   {
     purpose: "Dossier du terrain d’une vente",
-    data: "Références cadastrales, surface et contour des parcelles, urbanisme et risques publics. Nous n’y enregistrons pas le nom du propriétaire, mais une parcelle peut permettre de le retrouver",
+    data: "Références cadastrales, surface et contour des parcelles, urbanisme et risques publics, caractéristiques du bâtiment (année de construction, usage, niveaux, logements, matériaux, emprise au sol, hauteur) tirées de données publiques. Nous n’y enregistrons pas le nom du propriétaire, mais une parcelle peut permettre de le retrouver. Si une pièce de la vente cite la parcelle, nous gardons aussi les numéros de parcelle, la surface écrite, le type et l’adresse de la pièce et la page, sans nom ni phrase",
     basis: "Intérêt légitime à informer les acheteurs ; opposition par email, sans compte",
     retention: "Supprimé avec la fiche de la vente",
   },
@@ -402,7 +402,16 @@ export function PrivacyPage({
               nous ne vous avons jamais écrit, vous pouvez demander si nous avons votre adresse, la
               faire effacer ou vous opposer, en écrivant à {legalValue(publisher.contactEmail)}. Les
               données d’un échange sont conservées 12 mois si vous ne répondez pas, 24 mois après le
-              dernier échange si vous répondez.
+              dernier échange si vous répondez. Si la vente est supprimée du site avant, nous
+              effaçons le contenu de l’échange. Outre le journal des emails (voir plus bas), nous ne
+              gardons que votre adresse, votre identité professionnelle, l’état et les dates de la
+              demande et de votre réponse, et l’effet de celle-ci sur le délai avant une nouvelle
+              demande, pour respecter ces délais : 90 jours après votre réponse ou, sans réponse, 6
+              mois après la demande (une semaine de plus au plus, le temps de la purge
+              hebdomadaire). Exception : si votre réponse pouvait être une opposition ou une demande
+              sur vos données et que nous ne l’avions pas encore relue, nous l’enregistrons comme
+              une opposition et gardons son texte avec les demandes de droits, pour la traiter (voir
+              la ligne « Exercice des droits et rétractation » du tableau).
             </p>
             <p className="mt-3">
               Recherche d’une adresse manquante. Si l’annonce ne donne aucune adresse utilisable, un
@@ -486,17 +495,20 @@ export function PrivacyPage({
               s’opposer de la même façon. Elle vaut aussi demande de retrait des informations que
               vous nous avez transmises : nous les retirons de la fiche dans le même délai. Les
               échanges déjà intervenus sont conservés jusqu’au terme indiqué plus haut (12 ou 24
-              mois), seulement pour pouvoir répondre d’une réclamation, puis supprimés. Seules votre
-              adresse, votre identité professionnelle et la date de votre opposition sont gardées
-              au-delà, pour ne plus vous solliciter. Si vous nous répondez que notre message ne vous
-              concernait pas, votre adresse et, si nous la connaissons, votre identité
-              professionnelle (fonction, nom, barreau ou ville) sont gardées 24 mois, pour qu’aucun
-              message ne vous soit plus préparé automatiquement, et un membre de l’équipe vérifiera
-              avant toute nouvelle prise de contact. Pour ne plus du tout être contacté, utilisez le
-              lien « Ne plus être contacté ». Vous pouvez aussi demander l’accès, la rectification,
-              l’effacement ou la limitation du traitement, et saisir la CNIL. Pour exercer ces
-              droits, écrivez à {legalValue(publisher.contactEmail)} ; aucun compte n’est
-              nécessaire.
+              mois) ou, si elle vient avant, jusqu’à la suppression de la vente, seulement pour
+              pouvoir répondre d’une réclamation, puis supprimés. Seules votre adresse, votre
+              identité professionnelle et la date de votre opposition sont gardées au-delà, pour ne
+              plus vous solliciter. La trace gardée après la suppression d’une vente est effacée dès
+              l’enregistrement de votre opposition, ou lorsque nous traitons votre demande
+              d’effacement, au plus tard un mois après sa réception. Si vous nous répondez que notre
+              message ne vous concernait pas, votre adresse et, si nous la connaissons, votre
+              identité professionnelle (fonction, nom, barreau ou ville) sont gardées 24 mois, pour
+              qu’aucun message ne vous soit plus préparé automatiquement, et un membre de l’équipe
+              vérifiera avant toute nouvelle prise de contact. Pour ne plus du tout être contacté,
+              utilisez le lien « Ne plus être contacté ». Vous pouvez aussi demander l’accès, la
+              rectification, l’effacement ou la limitation du traitement, et saisir la CNIL. Pour
+              exercer ces droits, écrivez à {legalValue(publisher.contactEmail)} ; aucun compte
+              n’est nécessaire.
             </p>
             <p className="mt-3">
               Envoi automatique. Depuis le {PRIVACY_AUTOPILOT_EFFECTIVE_DATE}, une partie de nos
@@ -524,22 +536,22 @@ export function PrivacyPage({
               par période de 30 jours. Si notre demande ne l’annonçait pas, ou si votre réponse
               exprime un refus ou une réserve, l’outil n’envoie plus de demande pendant 90 jours
               après votre réponse. Un greffe reçoit au plus un message automatique par période de 7
-              jours. Il n’y a jamais de relance. Après deux messages restés sans réponse, l’outil
-              n’envoie plus de demande pendant 6 mois. Il respecte des plafonds quotidiens, n’écrit
-              qu’en semaine aux heures de bureau, et s’arrête de lui-même en cas de plainte, de
-              rebonds ou d’oppositions en nombre anormal ; après une simple panne technique, il se
-              met en pause et peut reprendre seul. Cet envoi ne produit aucun effet juridique à
-              votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne
-              s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste
-              facultatif. Si vous répondez « mauvais destinataire », l’outil ne vous écrit plus
-              pendant 24 mois et l’envoi automatique, au moins pour votre type de contact ou, si
-              votre adresse a été retrouvée par notre recherche, pour les adresses trouvées ainsi,
-              est suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs pièces jointes
-              sont lues avec l’aide d’un outil d’IA ; certaines informations transmises par le
-              professionnel qui suit la vente, y compris dans une pièce jointe, peuvent être
-              publiées sans vérification préalable par un membre de l’équipe (voir ci-dessous).
-              L’opposition, les durées de conservation et les droits décrits ci-dessus s’appliquent
-              de la même façon.
+              jours. Il n’y a jamais de relance. Après deux messages restés sans réponse en 6 mois,
+              l’outil n’envoie plus de demande pendant les 6 mois qui suivent le second. Il respecte
+              des plafonds quotidiens, n’écrit qu’en semaine aux heures de bureau, et s’arrête de
+              lui-même en cas de plainte, de rebonds ou d’oppositions en nombre anormal ; après une
+              simple panne technique, il se met en pause et peut reprendre seul. Cet envoi ne
+              produit aucun effet juridique à votre égard et ne vous affecte pas de manière
+              importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens
+              de l’article 22 du RGPD. Répondre reste facultatif. Si vous répondez « mauvais
+              destinataire », l’outil ne vous écrit plus pendant 24 mois et l’envoi automatique, au
+              moins pour votre type de contact ou, si votre adresse a été retrouvée par notre
+              recherche, pour les adresses trouvées ainsi, est suspendu jusqu’à vérification par
+              l’équipe. Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ;
+              certaines informations transmises par le professionnel qui suit la vente, y compris
+              dans une pièce jointe, peuvent être publiées sans vérification préalable par un membre
+              de l’équipe (voir ci-dessous). L’opposition, les durées de conservation et les droits
+              décrits ci-dessus s’appliquent de la même façon.
             </p>
             <p className="mt-3">
               Message de remerciement. Si l’avocat poursuivant répond par email à une demande qui
@@ -615,8 +627,8 @@ export function PrivacyPage({
               {courtRegistryDailyCap > 1 ? "s" : ""} par jour, sans relance. Un message automatique
               n’est envoyé que si aucun message n’est parti vers ce tribunal dans les 7 jours
               précédents. Base légale : intérêt légitime. Conservation : 12 mois sans réponse, 24
-              mois après le dernier échange. Opposition : lien dans chaque message ou{" "}
-              {legalValue(publisher.contactEmail)}.
+              mois après le dernier échange, ou jusqu’à la suppression de la vente si elle vient
+              avant. Opposition : lien dans chaque message ou {legalValue(publisher.contactEmail)}.
             </p>
             <p className="mt-3">
               Si vous écrivez à l’adresse de réponse d’Immojudis sans qu’un dossier soit ouvert,
@@ -627,7 +639,8 @@ export function PrivacyPage({
             </p>
             <p className="mt-3">
               L’adresse à laquelle nous écrivons et l’objet du message figurent aussi dans le
-              journal des emails (90 jours).
+              journal des emails (90 jours), qui sert aussi à respecter le délai entre deux
+              demandes.
             </p>
           </PrivacySection>
 
@@ -673,12 +686,12 @@ export function PrivacyPage({
             title="Votre droit de vous opposer à la lecture automatique des pièces"
           >
             <p>
-              Si votre nom figure dans une pièce d’une vente judiciaire, par exemple comme partie à
-              la procédure ou comme occupant, vous pouvez vous opposer à tout moment, pour des
+              Si votre nom figure dans une pièce d’une vente, par exemple comme partie à la
+              procédure, vendeur ou occupant, vous pouvez vous opposer à tout moment, pour des
               raisons tenant à votre situation particulière, à la lecture automatique de cette pièce
-              et à l’envoi de ses pages à Anthropic (article 21 du RGPD). Les pièces de la vente ne
-              servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de
-              l’annonce aux pièces. Pour exercer ce droit, écrivez à{" "}
+              et à l’envoi de ses pages ou d’extraits à Anthropic (article 21 du RGPD). Les pièces
+              de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la
+              comparaison de l’annonce aux pièces. Pour exercer ce droit, écrivez à{" "}
               {legalValue(publisher.contactEmail)} en indiquant le lien de la vente ; aucun compte
               n’est nécessaire. Nous cessons alors cette lecture, sauf motifs légitimes et impérieux
               que nous vous indiquerions, et nous vous répondons dans un délai d’un mois.
@@ -734,14 +747,15 @@ export function PrivacyPage({
               Anthropic nous donne accès à ses modèles d’IA. À la date de cette version, Claude
               Haiku 5.5 lit le texte des annonces et le texte tiré de leurs pièces, pour relever les
               caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse.
-              Il lit aussi les réponses et les pièces jointes des professionnels contactés par
-              Immojudis. Avant l’envoi, les noms de particuliers sont remplacés automatiquement par
-              leur rôle dans ces textes ; dans les réponses des professionnels, les noms,
-              signatures, numéros de téléphone et adresses e-mail sont aussi retirés. Ce filtre
-              automatique peut laisser passer un nom : ces textes peuvent donc encore contenir des
-              données personnelles. Les photos jointes à une réponse sont réduites à 1 600 pixels au
-              plus, réenregistrées en JPEG et privées de leurs métadonnées (EXIF, dont la position
-              GPS) ; leur contenu n’est pas filtré.
+              Il y relève aussi la référence cadastrale du bien, dans des extraits des pièces ; nous
+              la vérifions ensuite auprès du cadastre diffusé par l’IGN. Il lit aussi les réponses
+              et les pièces jointes des professionnels contactés par Immojudis. Avant l’envoi, les
+              noms de particuliers sont remplacés automatiquement par leur rôle dans ces textes ;
+              dans les réponses des professionnels, les noms, signatures, numéros de téléphone et
+              adresses e-mail sont aussi retirés. Ce filtre automatique peut laisser passer un nom :
+              ces textes peuvent donc encore contenir des données personnelles. Les photos jointes à
+              une réponse sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de
+              leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré.
             </p>
             <p className="mt-3">
               Claude Haiku 5.5 et Claude Sonnet 5.5 lisent aussi les pièces publiques des ventes
@@ -796,12 +810,12 @@ export function PrivacyPage({
             <p className="mt-3">
               L’adresse, la position, les références cadastrales et le contour des parcelles d’une
               vente (jamais ceux d’un visiteur) sont transmis à l’Institut national de l’information
-              géographique et forestière (géocodage, API Carto, qui donne accès au Géoportail de
-              l’urbanisme). La position, la commune ou la référence cadastrale d’une vente sont
-              transmises au Bureau de recherches géologiques et minières (Géorisques). Ces services
-              permettent de retrouver la parcelle et de lire l’urbanisme, les servitudes et les
-              risques du bien. La position d’une vente est aussi transmise à l’ADEME pour rechercher
-              un diagnostic de performance énergétique publié.
+              géographique et forestière (géocodage ; API Carto, qui donne accès au Géoportail de
+              l’urbanisme ; BD TOPO ; photographies aériennes). La position, la commune ou la
+              référence cadastrale d’une vente sont transmises au Bureau de recherches géologiques
+              et minières (Géorisques). Ces services permettent de retrouver la parcelle et de lire
+              l’urbanisme, les servitudes et les risques du bien. La position d’une vente est aussi
+              transmise à l’ADEME pour rechercher un diagnostic de performance énergétique publié.
             </p>
             <p className="mt-3">
               Mise en relation avec un avocat. Si vous ne choisissez pas d’avocat, votre demande est
