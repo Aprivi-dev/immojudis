@@ -75,7 +75,7 @@ beforeEach(() => {
   store.readStoredLandReport.mockResolvedValue(kept);
   store.readStoredLandSummary.mockResolvedValue({ ...stored, summary });
   build.mockResolvedValue(report);
-  readBuildings.mockResolvedValue(null);
+  readBuildings.mockResolvedValue({ buildings: null, isOutage: true });
 });
 
 describe("ouverture du dossier", () => {
@@ -290,7 +290,7 @@ describe("bâtiments d'un dossier calculé", () => {
       total: 0,
       items: [],
     };
-    readBuildings.mockResolvedValue(buildings);
+    readBuildings.mockResolvedValue({ buildings, isOutage: false });
     expect((await open(true)).report.buildings).toEqual(buildings);
     expect(store.upsertLandReport.mock.calls[0][0].report.buildings).toEqual(buildings);
   });

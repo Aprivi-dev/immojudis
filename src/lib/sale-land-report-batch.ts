@@ -214,6 +214,8 @@ async function runPass({
   /** Dossiers commencés pendant la passe, gardés ou non : tous comptent dans le plafond quotidien. */
   let attempts = 0;
   let controlled = false;
+  /** La passe s'est arrêtée au milieu d'un dossier. */
+  let isReportDropped = false;
   const inARow = { planning: 0, risks: 0, errors: 0 };
   /** Lit les sources pour cette vente ; `null` : laissée telle quelle. */
   const build = async (
@@ -275,13 +277,17 @@ async function runPass({
     }
     await assertVisible(sale.id);
     const read = await build(sale.id, context, state);
-    const built = read && (await withBuildings(read, context, api));
     // Un appel refusé par la passe elle-même n'est pas une panne de la source : ce dossier n'est pas gardé.
-    if (result.stoppedBy) return;
-    if (!built) {
+    if (result.stoppedBy) {
+      isReportDropped = true;
+      return;
+    }
+    if (!read) {
       result.left += 1;
       return;
     }
+    // Ici, un arrêt ne coûte que les bâtiments : le dossier est gardé, et la passe s'arrête à la vente suivante.
+    const built = await withBuildings(read, context, api);
     // Relu après le calcul : un compte a pu garder mieux entre-temps.
     const stored = await readStoredLandReport(sale.id);
     const { coverage, row } = landReportToKeep({ context, stored, built, now: now() });
@@ -320,16 +326,18 @@ async function runPass({
     }
   };
 
-  /** Complète ce dossier gardé ; `null` : rien à lire. */
-  const addBuildings = async (saleId: string): Promise<"read" | "empty" | "failed" | null> => {
+  /** Complète ce dossier gardé. `outage` : le service ne répond pas ; `refused` : rien de lisible pour cette vente. */
+  const addBuildings = async (
+    saleId: string,
+  ): Promise<"read" | "empty" | "outage" | "refused" | null> => {
     const context = await readLandReportContext(saleId, now());
     if (!context || context.withheld) return null;
     const stored = await readStoredLandReport(saleId);
     if (!stored?.report || !isSameLandReport(stored, context)) return null;
     if (!needsBuildings(stored.report, context)) return null;
     await assertVisible(saleId);
-    const buildings = await fetchLandBuildings(stored.report.planning.parcels, api);
-    if (!buildings) return "failed";
+    const { buildings, isOutage } = await fetchLandBuildings(stored.report.planning.parcels, api);
+    if (!buildings) return isOutage ? "outage" : "refused";
     const report = { ...stored.report, buildings };
     const summary = buildLandSummary(restoreLandReport(report), context.summary);
     await updateLandSummary(saleId, context, summary, stored, report);
@@ -342,7 +350,7 @@ async function runPass({
       .filter(({ id }) => missing.has(id))
       .sort((left, right) => Date.parse(left.saleDate) - Date.parse(right.saleDate));
     result.buildings.left = waiting.length;
-    let failures = 0;
+    let outages = 0;
     for (const { id } of waiting) {
       if (elapsed() >= START_UNTIL_MS) return;
       let outcome: Awaited<ReturnType<typeof addBuildings>>;
@@ -352,14 +360,17 @@ async function runPass({
         if (error instanceof SalePublicationUnavailableError) outcome = null;
         else {
           countError(error);
-          outcome = "failed";
+          // Classes 22 et 23 : la base refuse la ligne de cette vente, elle n'est pas en panne.
+          outcome = /^2[23]/.test(errorCode(error)) ? "refused" : "outage";
         }
       }
       if (isHalted()) return;
       result.buildings.left -= 1;
-      if (outcome) result.buildings[outcome] += 1;
-      failures = outcome === "failed" ? failures + 1 : 0;
-      if (failures >= MISSES_IN_A_ROW) return;
+      if (outcome === "read" || outcome === "empty") result.buildings[outcome] += 1;
+      else if (outcome) result.buildings.failed += 1;
+      // Une vente toujours illisible, relue à chaque passe, ne prive pas les suivantes.
+      if (outcome !== "refused") outages = outcome === "outage" ? outages + 1 : 0;
+      if (outages >= MISSES_IN_A_ROW) return;
     }
   };
 
@@ -389,7 +400,7 @@ async function runPass({
       throw new Error(`Land reports stopped: planning sources unavailable ${summaryOf(result)}`);
     }
   }
-  if (result.stoppedBy === "rate_limited" && result.prepared === 0) {
+  if (isReportDropped && result.stoppedBy === "rate_limited" && result.prepared === 0) {
     throw new Error(`Land reports stopped: rate limited before any report ${summaryOf(result)}`);
   }
   if (!isHalted()) await readMissingBuildings();
@@ -415,8 +426,9 @@ function countDocumentParcels(
     (parcel) => cited.find((candidate) => isSameReference(parcel, candidate)) ?? [],
   );
   counts.found += found.length;
+  const { notFound = [], dismissed = [] } = planning.references;
   counts.absent += document.parcels.filter((parcel) =>
-    planning.references.notFound?.some(
+    [...notFound, ...dismissed].some(
       (missed) => missed.outcome === "absent" && isSameReference(parcel, missed),
     ),
   ).length;

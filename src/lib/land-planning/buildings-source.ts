@@ -21,17 +21,20 @@ const PROPERTIES = [
   "appariement_fichiers_fonciers",
 ];
 
-/** `null` : service en panne ou réponse incomplète. */
+/** `buildings` absent : service en panne (`isOutage`), ou réponse refusée, illisible ou coupée pour ces parcelles. */
 export async function fetchLandBuildings(
   parcels: LandParcel[],
   options: LandProviderOptions = {},
-): Promise<LandBuildings | null> {
-  const features = await fetchGeoplateformeFeatures(
+): Promise<{ buildings: LandBuildings | null; isOutage: boolean }> {
+  const { features, isOutage } = await fetchGeoplateformeFeatures(
     "BDTOPO_V3:batiment",
     { properties: PROPERTIES, filter: parcels.map(boxFilter).join(" OR "), count: MAX_FEATURES },
     options,
   );
-  return features && buildingsOnParcels(features, parcels, options.now?.() ?? new Date());
+  return {
+    buildings: features && buildingsOnParcels(features, parcels, options.now?.() ?? new Date()),
+    isOutage,
+  };
 }
 
 function boxFilter({ geometry }: LandParcel): string {

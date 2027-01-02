@@ -37,6 +37,8 @@ type ParcelResolution = {
   scope: "parcel" | "point";
   /** Références citées qui n'ont pas donné de parcelle. */
   notFound: LandReferenceNotFound[];
+  /** Celles d'une pièce, écartées parce que l'annonce suffit (`isMisread`). */
+  dismissed?: LandReferenceNotFound[];
   warnings: string[];
   checkUrl: string;
   issue?: FetchIssue;
@@ -209,7 +211,7 @@ export async function resolveParcels(
         return { reference, response, parcels };
       }),
     );
-    const notFound = [
+    const sourceless = [
       ...results.flatMap(({ reference, response, parcels }) => {
         if (parcels.length === 1) return [];
         if (parcels.length > 1) return [missed(reference, "several")];
@@ -220,6 +222,17 @@ export async function resolveParcels(
     ];
     // Sans son préfixe, une référence peut exister dans plusieurs quartiers ou anciennes communes.
     const matched = results.filter(({ parcels }) => parcels.length === 1);
+    /**
+     * Une référence lue dans une pièce et sans parcelle ne met pas en doute celle de l'annonce, retrouvée : une faute de
+     * lecture ne retire pas une information juste. Dès qu'une référence de la pièce est retrouvée, toutes comptent.
+     */
+    const isListingEnough =
+      matched.length > 0 && matched.every(({ reference }) => reference.source !== "document");
+    const isMisread = ({ source }: Pick<LandParcelReference, "source">) =>
+      isListingEnough && source === "document";
+    const notFound = sourceless.filter((reference) => !isMisread(reference));
+    const dismissed = sourceless.filter(isMisread);
+    const counted = results.filter(({ reference }) => !isMisread(reference));
     const unique = dedupeParcels(matched.flatMap(({ parcels }) => parcels));
     const issue = (
       results.find(({ response }) => response.issue?.retriable) ??
@@ -240,12 +253,12 @@ export async function resolveParcels(
         issue,
       };
     }
-    const missing = matched.length < references.length;
-    if (results.some(({ parcels }) => parcels.length > 1))
+    const missing = matched.length < counted.length;
+    if (counted.some(({ parcels }) => parcels.length > 1))
       warnings.push(
         "Une référence cadastrale écrite sans son préfixe désigne plusieurs parcelles de la commune : aucune n’est retenue.",
       );
-    if (results.some(({ parcels }) => !parcels.length))
+    if (counted.some(({ parcels }) => !parcels.length))
       warnings.push(
         "Une ou plusieurs références explicites n’ont pas été retrouvées dans le cadastre officiel.",
       );
@@ -267,6 +280,7 @@ export async function resolveParcels(
     return {
       parcels: unique.slice(0, maxParcels),
       notFound,
+      dismissed,
       status,
       scope: "parcel",
       warnings,

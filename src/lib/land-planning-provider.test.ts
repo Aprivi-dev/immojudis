@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LandReferenceNotFound } from "./land-report-types";
+import type { LandParcelReference, LandReferenceNotFound } from "./land-report-types";
 import { cadastreCommune } from "./land-planning/parcels";
 import { fetchLandPlanning, geocodeQuery } from "./land-planning-provider";
 
@@ -751,7 +751,11 @@ it("lit le code d'une contrainte dans les champs du Géoportail de l'urbanisme",
 });
 
 describe("références cadastrales citées", () => {
-  const cited = (section: string, number: string, prefix: string | null = null) => ({
+  const cited = (
+    section: string,
+    number: string,
+    prefix: string | null = null,
+  ): LandParcelReference => ({
     codeInsee: "31555",
     section,
     number,
@@ -804,6 +808,31 @@ describe("références cadastrales citées", () => {
       references: { cited: 1, found: 0, notFound: [{ outcome: "several" }] },
     });
     expect(bare.result.warnings.join(" ")).toContain("sans son préfixe");
+  });
+
+  describe("référence lue dans une pièce, absente du cadastre", () => {
+    const fromDocument = { ...cited("AB", "14"), source: "document" as const };
+
+    it("ne met pas en doute celle de l'annonce, retrouvée : écartée, et seulement comptée", async () => {
+      const { result } = await plan(
+        [fromDocument, cited("AB", "12")],
+        [cadastre("000", "AB", "0012")],
+      );
+      expect(result.parcels).toHaveLength(1);
+      expect(result.references).toEqual({
+        cited: 1,
+        found: 1,
+        dismissed: [{ section: "AB", number: "0014", source: "document", outcome: "absent" }],
+      });
+      expect(result.warnings.join(" ")).not.toContain("pas été retrouvées");
+    });
+
+    it("seule : aucune parcelle", async () => {
+      const { result } = await plan([fromDocument], [cadastre("000", "AB", "0012")]);
+      expect(result.parcels).toEqual([]);
+      expect(result.references).toMatchObject({ cited: 1, found: 0 });
+      expect(result.references.notFound).toHaveLength(1);
+    });
   });
 
   it("dit combien de références sont citées et retrouvées, même au-delà du plafond", async () => {

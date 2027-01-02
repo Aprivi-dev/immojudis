@@ -58,7 +58,7 @@ export function exampleLandSummary({
       ...common,
       identity: `Parcelle XX 999 · ${formatSurface(640)} pour tout l’immeuble`,
       building: {
-        text: "Immeuble construit vers 1900 selon le fisc · 5 niveaux · 8 logements · murs en pierre, toit en tuiles",
+        text: "Immeuble construit vers\u00a01900 selon le fisc · 5\u00a0niveaux · 8\u00a0logements · murs en pierre, toit en tuiles",
         notes: [],
       },
       notes: [FICTION_NOTE, "Cette parcelle est celle de l’immeuble, pas celle du lot vendu."],
@@ -78,7 +78,7 @@ export function exampleLandSummary({
         ? common.identity
         : `Parcelle XX 999 · ${formatSurface(land_surface_m2)} au cadastre`,
     building: {
-      text: "Construit vers 1900 selon le fisc · 2 niveaux · murs en pierre, toit en tuiles",
+      text: "Construit vers\u00a01900 selon le fisc · 2\u00a0niveaux · murs en pierre, toit en tuiles",
       notes: [],
     },
     planning: "Zone UX9, urbaine : secteur déjà bâti ou équipé.",

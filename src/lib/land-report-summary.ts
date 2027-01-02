@@ -6,10 +6,10 @@
 import { formatSurface } from "@/lib/format/numbers";
 import {
   compareListingZone,
-  documentDoubt,
   LAND_ZONE_FAMILY_TEXT,
   landZoneFamily,
   totalSurface,
+  type DocumentDoubt,
   type LandParcelCertainty,
 } from "@/lib/land-report-coherence";
 import {
@@ -30,7 +30,7 @@ import {
   withoutPadding,
   type LandGround,
 } from "@/lib/land-report-summary-ground";
-import { BUILDING_SOURCE, buildingLine } from "@/lib/land-report-summary-building";
+import { buildingLine, buildingSource } from "@/lib/land-report-summary-building";
 import { isFloodAlreadyRaised, landSummaryPoints } from "@/lib/land-report-summary-points";
 import type {
   LandParcel,
@@ -42,7 +42,7 @@ import type {
 import type { PropertyFamily } from "@/lib/property-type-family";
 
 /** À augmenter quand une règle ou une phrase change : les résumés gardés sont alors refaits, sans appel extérieur. */
-export const LAND_SUMMARY_VERSION = "land-summary-5";
+export const LAND_SUMMARY_VERSION = "land-summary-6";
 
 /** Ce que l'annonce apporte au résumé, en plus du dossier du terrain. */
 export type LandSummaryContext = {
@@ -125,8 +125,8 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
   const conditions =
     context.venue === "court" ? "cahier des conditions de vente" : "cahier des charges";
   const ground = landGround(report, context);
-  const { level, identified } = ground;
-  const identity = describeParcel(report, context, level, { seller, conditions });
+  const { level, identified, doubt } = ground;
+  const identity = describeParcel(report, context, ground, { seller, conditions });
   const summary: LandSummary = {
     version: LAND_SUMMARY_VERSION,
     level,
@@ -152,7 +152,7 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
   if (context.closed) return summary;
   const unread = unreadReferences(missingReferences(report.planning));
   // Des références qui se contredisent : rien de ce qui a été lu sur ces parcelles ne vaut pour le bien.
-  if (level === "unknown" || (level === "doubtful" && documentDoubt(report.planning))) {
+  if (level === "unknown" || doubt) {
     return { ...summary, unverified: unverifiedLine([], unread) };
   }
 
@@ -207,7 +207,7 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
           ? (["risks"] as const)
           : []),
       ]),
-      ...(building ? [BUILDING_SOURCE] : []),
+      ...(building ? [buildingSource(report)] : []),
     ],
   };
 }
@@ -257,7 +257,7 @@ type ParcelDescription = {
 function describeParcel(
   { planning }: LandReport,
   context: LandSummaryContext,
-  level: LandParcelCertainty,
+  { level, doubt }: Pick<LandGround, "level" | "doubt">,
   words: Words,
 ): ParcelDescription {
   const { parcels } = planning;
@@ -282,9 +282,7 @@ function describeParcel(
         ask: `À confirmer dans le ${words.conditions} avant d’enchérir.`,
       };
     case "doubtful": {
-      const doubt = documentDoubt(planning);
-      if (doubt)
-        return describeDocumentDoubt(planning, context.citingDocument, doubt, askReference);
+      if (doubt) return describeDocumentDoubt(planning, context, doubt, askReference);
       return {
         title: "Parcelle à confirmer",
         fact: `L’adresse mène à la parcelle ${parcelName(parcels[0]!)} (${formatSurface(parcels[0]!.surfaceM2)}), mais l’annonce indique ${formatSurface(context.landSurfaceM2)} de terrain.`,
@@ -312,8 +310,8 @@ function describeParcel(
 
 function describeDocumentDoubt(
   { parcels, references }: LandReport["planning"],
-  document: LandSummaryContext["citingDocument"],
-  doubt: NonNullable<ReturnType<typeof documentDoubt>>,
+  { citingDocument, landSurfaceM2 }: LandSummaryContext,
+  doubt: DocumentDoubt,
   ask: string,
 ): ParcelDescription {
   const cited = [
@@ -322,18 +320,22 @@ function describeDocumentDoubt(
   ];
   const fromDocument = cited.filter(({ source }) => source === "document");
   const others = cited.filter(({ source }) => source !== "document");
-  const citation = citationOf(["document"], fromDocument.length, document);
+  const citation = citationOf(["document"], fromDocument.length, citingDocument);
   const name = (found: typeof cited) =>
     `${found.length > 1 ? "les parcelles" : "la parcelle"} ${shortList(found.map(parcelName))}`;
   const origin = others.some(({ source }) => source === "listing")
     ? "l’annonce"
     : "la référence enregistrée avec la vente";
+  const written =
+    doubt === "written_area"
+      ? `La pièce indique ${formatSurface(references.documentAreaM2)}`
+      : `L’annonce indique ${formatSurface(landSurfaceM2)} de terrain`;
   return {
     title: fromDocument.length > 1 ? "Parcelles à confirmer" : "Parcelle à confirmer",
     fact:
-      doubt === "listing"
+      doubt === "parcel"
         ? `Une pièce de la vente désigne ${name(fromDocument)}, mais ${origin} désigne ${name(others)}.`
-        : `${citation.text} : ${shortList(fromDocument.map(parcelName))}. La pièce indique ${formatSurface(references.documentAreaM2)}, le cadastre ${formatSurface(totalSurface(parcels))}.`,
+        : `${citation.text} : ${shortList(fromDocument.map(parcelName))}. ${written}, le cadastre ${formatSurface(totalSurface(parcels))}.`,
     ask,
     documentUrl: citation.url,
   };

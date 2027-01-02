@@ -245,9 +245,7 @@ export function LandPotentialPanel({
             <div>
               <div>
                 {ground && !ground.identified ? (
-                  <p className={styles.attention}>
-                    {parcelCertaintyText(ground.level, ground.parcels)}
-                  </p>
+                  <p className={styles.attention}>{parcelCertaintyText(ground)}</p>
                 ) : null}
                 <dl className={styles.summaryList}>
                   <div className={styles.summaryRow}>

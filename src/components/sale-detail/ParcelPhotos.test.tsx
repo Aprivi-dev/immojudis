@@ -3,9 +3,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LandPhotoPeriod } from "@/lib/land-photo";
+import { landPhotoFrame, type LandPhotoPeriod } from "@/lib/land-photo";
 import type { SaleLandPhoto } from "@/lib/land-report-client";
 import type { LandSummary } from "@/lib/land-report-summary";
+import * as queryKeys from "@/lib/query-keys";
 import { rectangle } from "@/test/land-report-fixtures";
 import { ParcelPhotos } from "./ParcelPhotos";
 
@@ -14,10 +15,11 @@ const fetchPhoto = vi.hoisted(() =>
 );
 vi.mock("@/lib/land-report-client", () => ({ fetchSaleLandPhoto: fetchPhoto }));
 
-const PHOTO = { blob: new Blob(["photo"], { type: "image/webp" }), year: null };
 const MENTION =
   "Photos aériennes : IGN, Licence Ouverte 2.0. Contour indicatif du cadastre (DGFiP, IGN) : il ne vaut pas bornage.";
 const geometry = rectangle(2, 48, 2.0004, 48.0003);
+const { bbox } = landPhotoFrame([geometry])!;
+const PHOTO = { blob: new Blob(["photo"], { type: "image/webp" }), year: null, bbox };
 
 function renderPhotos(
   level: LandSummary["level"] = "confirmed",
@@ -124,6 +126,25 @@ describe("ParcelPhotos", () => {
     await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(3));
     expect(fetchPhoto.mock.calls.map(([, period]) => period)).toEqual(["1950", "2000"]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("parcelle corrigée depuis l'ouverture : aucune photo sous l'ancien contour, et le résumé est relu", async () => {
+    const moved = landPhotoFrame([rectangle(2.001, 48, 2.0014, 48.0003)])!.bbox;
+    fetchPhoto.mockResolvedValue({ ...PHOTO, bbox: moved });
+    const client = new QueryClient();
+    const key = queryKeys.landSummary("vente", "analysis", "compte");
+    client.setQueryData(key, {});
+    renderPhotos("confirmed", geometry, { client });
+    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fetchPhoto).toHaveBeenCalledTimes(3);
+  });
+
+  it("un écart d'arrondi entre le serveur et le navigateur ne cache rien", async () => {
+    fetchPhoto.mockResolvedValue({ ...PHOTO, bbox: bbox.map((edge) => edge + 1e-6) });
+    renderPhotos();
+    expect(await screen.findAllByRole("img")).toHaveLength(3);
   });
 
   it("libère les adresses des photos en partant", async () => {

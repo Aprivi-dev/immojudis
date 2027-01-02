@@ -36,10 +36,10 @@ it("une actualisation ne se confond pas avec une lecture, et un échec n'est pas
 });
 
 it("photo absente à cette date : rien, sans erreur ; une panne reste une erreur", async () => {
-  const headers = { "x-photo-year": "1953" };
+  const headers = { "x-photo-year": "1953", "x-photo-frame": "1.5,2,3,4" };
   mocks.fetch.mockResolvedValueOnce(new Response("image", { headers }));
   const photo = await fetchSaleLandPhoto("vente", "1950");
-  expect(photo!.year).toBe(1953);
+  expect(photo).toMatchObject({ year: 1953, bbox: [1.5, 2, 3, 4] });
   expect(await photo!.blob.text()).toBe("image");
   expect(mocks.fetch).toHaveBeenCalledWith("/api/v1/sales/vente/land-photo?period=1950");
   mocks.fetch.mockResolvedValueOnce(Response.json({ error: "Aucune photo." }, { status: 404 }));

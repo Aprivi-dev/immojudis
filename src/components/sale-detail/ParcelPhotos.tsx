@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { outlinePath } from "@/components/sale-detail/LandParcelDiagram";
 import { WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import {
   LAND_PHOTO_PERIODS,
   LAND_PHOTO_SIZE,
+  isSamePhotoFrame,
   landPhotoFrame,
   type LandPhotoFrame,
   type LandPhotoPeriod,
@@ -71,9 +72,17 @@ function PhotoRow({
       retry: false,
     })),
   });
+  const isOutdated = photos.some(({ data }) => data && !isSamePhotoFrame(data.bbox, frame.bbox));
+  const queryClient = useQueryClient();
+  // La parcelle a été corrigée depuis l'ouverture de la page : le nouveau résumé apporte un contour et des photos neufs.
+  useEffect(() => {
+    if (!isOutdated) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.landSummaryForSale(saleId) });
+  }, [isOutdated, queryClient, saleId]);
   const failed = photos.filter(({ isError }) => isError);
   const shown = LAND_PHOTO_PERIODS.flatMap((period, index) => {
     const { data, isPending } = photos[index]!;
+    if (data && !isSamePhotoFrame(data.bbox, frame.bbox)) return [];
     return data || isPending ? [{ period, photo: data, ...photoText(period, data?.year) }] : [];
   });
   const probable = summary.level === "probable";

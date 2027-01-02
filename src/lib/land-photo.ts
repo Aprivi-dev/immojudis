@@ -18,6 +18,8 @@ const PARCEL_SHARE = 0.6;
 export type LandPhotoFrame = {
   /** Emprise en Web Mercator (EPSG:3857) : minX, minY, maxX, maxY. */
   bbox: [number, number, number, number];
+  /** Longitude et latitude du milieu. */
+  center: [number, number];
   /** Un point du cadastre (longitude, latitude) dans l'image, en pixels. */
   toImage: (position: readonly number[]) => [number, number];
 };
@@ -45,12 +47,23 @@ export function landPhotoFrame(geometries: readonly LandGeometry[]): LandPhotoFr
   const top = centerY + width / ratio / 2;
   return {
     bbox: [left, top - width / ratio, left + width, top],
+    center: fromMercator([left + width / 2, centerY]),
     toImage: (position) => {
       const [x, y] = toMercator(position);
       const scale = LAND_PHOTO_SIZE.width / width;
       return [(x - left) * scale, (top - y) * scale];
     },
   };
+}
+
+/** Une photo et un contour se superposent-ils ? Le navigateur et le serveur n'arrondissent pas tous deux pareil. */
+export function isSamePhotoFrame(left: readonly number[], right: readonly number[]): boolean {
+  return left.length === right.length && left.every((edge, i) => Math.abs(edge - right[i]!) < 0.5);
+}
+
+function fromMercator([x, y]: readonly [number, number]): [number, number] {
+  const degrees = 180 / Math.PI;
+  return [(x / EARTH_RADIUS_M) * degrees, Math.atan(Math.sinh(y / EARTH_RADIUS_M)) * degrees];
 }
 
 function toMercator([longitude, latitude]: readonly number[]): [number, number] {

@@ -33,8 +33,8 @@ export async function fetchSaleLandSummary(saleId: string): Promise<LandSummaryR
   return apiRequest(`/api/v1/sales/${encodeURIComponent(saleId)}/land-summary`);
 }
 
-/** L'année de la prise de vue est `null` quand elle n'est pas connue. */
-export type SaleLandPhoto = { blob: Blob; year: number | null };
+/** `year` : `null` quand elle n'est pas connue. `bbox` : ce que la photo montre, à comparer au cadre du contour. */
+export type SaleLandPhoto = { blob: Blob; year: number | null; bbox: number[] };
 
 /** Une photo aérienne de la parcelle ; `null` si l'IGN n'en a pas à cette date. */
 export async function fetchSaleLandPhoto(
@@ -47,7 +47,11 @@ export async function fetchSaleLandPhoto(
   if (response.status === 404) return null;
   if (!response.ok) await readJson(response);
   const year = response.headers.get("x-photo-year") ?? "";
-  return { blob: await response.blob(), year: /^(?:19|20)\d{2}$/.test(year) ? Number(year) : null };
+  return {
+    blob: await response.blob(),
+    year: /^(?:19|20)\d{2}$/.test(year) ? Number(year) : null,
+    bbox: (response.headers.get("x-photo-frame") ?? "").split(",").map(Number),
+  };
 }
 
 export async function downloadSaleLandReport(saleId: string): Promise<void> {

@@ -1,6 +1,7 @@
 import sharp, { type Color } from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rectangle } from "@/test/land-report-fixtures";
+import { landPhotoFrame } from "./land-photo";
 import { fetchLandPhoto } from "./land-photo.server";
 
 const PARCELS = [rectangle(3, 49, 3.001, 49.001)];
@@ -47,6 +48,7 @@ describe("photo aérienne", () => {
     const result = await read();
     expect(await sharp(result!.image).metadata()).toMatchObject({ format: "webp", ...SIZE });
     expect(result!.year).toBe(2024);
+    expect(result!.bbox).toEqual(landPhotoFrame(PARCELS)!.bbox);
   });
 
   it("demande le PNG pour 1950, et un style vide", async () => {

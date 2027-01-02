@@ -824,12 +824,13 @@ export async function fetchLandPlanning(
       "Une référence cadastrale fournie contredisait la commune géocodée et n’a pas été utilisée comme preuve.",
     );
   }
-  const { notFound } = resolution;
-  const cited = input.references?.length ?? 0;
+  const { notFound, dismissed = [] } = resolution;
+  const cited = (input.references?.length ?? 0) - dismissed.length;
   const citedReferences = {
     cited,
     found: cited - notFound.length,
     ...(notFound.length ? { notFound } : {}),
+    ...(dismissed.length ? { dismissed } : {}),
     ...(input.documentAreaM2 ? { documentAreaM2: input.documentAreaM2 } : {}),
   };
   const resolvedCodeInsee = location.codeInsee ?? resolution.parcels[0]?.codeInsee ?? null;

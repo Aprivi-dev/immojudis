@@ -71,7 +71,15 @@ describe("texte", () => {
     [{}, { total: 5 }, "5 bâtiments sur la parcelle"],
     [NOTHING, { total: 2 }, "2 bâtiments sur la parcelle"],
   ] as const)("%j %j", (building, listing, text) => {
-    expect(line(building as Partial<LandBuilding>, listing)?.text).toBe(text);
+    expect(line(building as Partial<LandBuilding>, listing)?.text.replaceAll("\u00a0", " ")).toBe(
+      text,
+    );
+  });
+
+  it("un nombre ne se sépare jamais de son unité, ni l'année de « en »", () => {
+    const shared = line({ dwellings: 18 }, { propertyFamily: "apartment" })!.text;
+    expect(shared).toMatch(/en\u00a01972 .*2\u00a0niveaux · 18\u00a0logements/);
+    expect(line({}, { total: 5 })!.text).toMatch(/^5\u00a0bâtiments/);
   });
 
   it("aucun bâtiment, ou rien de sûr : pas de ligne", () => {

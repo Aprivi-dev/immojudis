@@ -142,6 +142,11 @@ export type LandPlanningResult = {
     found: number;
     /** Toute référence citée qui n'a pas donné de parcelle. */
     notFound?: LandReferenceNotFound[];
+    /**
+     * Références d'une pièce sans parcelle, quand celle de l'annonce est retrouvée : sans doute une faute de lecture. Ni dans
+     * `cited` ni montrées, seulement comptées.
+     */
+    dismissed?: LandReferenceNotFound[];
     /** Contenance totale écrite dans la pièce qui cite ces parcelles, en m². */
     documentAreaM2?: number;
   };
