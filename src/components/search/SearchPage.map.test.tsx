@@ -399,7 +399,8 @@ describe("/sales : un lieu choisi dans le panneau des filtres quitte la recherch
     renderPage({ ...search, viewport: VIEWPORT, searchAsMove: true });
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
     fireEvent.click(screen.getByRole("button", { name: /^Tous les filtres/ }));
-    await screen.findByRole("button", { name: "Fermer" });
+    // Le panneau est chargé à la demande : son premier chargement peut dépasser l'attente par défaut d'une seconde.
+    await screen.findByRole("button", { name: "Fermer" }, { timeout: 5_000 });
   }
 
   const urlParams = () => new URLSearchParams(window.location.search);
