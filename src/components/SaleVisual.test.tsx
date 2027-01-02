@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
 import { SaleVisual } from "./SaleVisual";
-import points from "@/components/photo-points.module.css";
 
 describe("SaleVisual", () => {
   afterEach(() => {
@@ -336,10 +335,9 @@ describe("SaleVisual", () => {
       expect(image.className).toContain("opacity-100");
       expect(container.querySelector("[data-testid=sale-visual-waiting]")).toBeNull();
       // Le visuel se forme en points, puis son masque s'en va.
-      expect(image.classList).toContain(points.arriving);
-      // jsdom ne connaît pas `AnimationEvent` : React y écoute le nom préfixé.
-      fireEvent(image, new Event("webkitAnimationEnd", { bubbles: true }));
-      expect(image.classList).not.toContain(points.arriving);
+      expect(image.dataset.forming).toBe("");
+      fireEvent.animationEnd(image);
+      expect(image.dataset.forming).toBeUndefined();
     });
 
     it("un visuel eager est visible avant tout onLoad et ne dépend pas de l'hydratation", () => {

@@ -172,23 +172,25 @@ describe("la photo en points", () => {
     loaded(true);
     fireEvent.load(photo());
     expect(onLoad).toHaveBeenCalledOnce();
-    expect(Array.from(photo().classList)).toEqual([points.arriving]);
+    expect(Array.from(photo().classList)).toEqual([points.photo]);
+    expect(photo().dataset.forming).toBe("");
 
     // Le parent se redessine pendant que la photo se forme.
     view.rerender(
       <ListingPhoto inPoints src={source} alt="Maison" onOriginalError={() => undefined} />,
     );
-    expect(Array.from(photo().classList)).toEqual([points.arriving]);
-
-    // jsdom ne connaît pas `AnimationEvent` : React y écoute le nom préfixé.
-    fireEvent(photo(), new Event("webkitAnimationEnd", { bubbles: true }));
-    expect(photo().classList).toHaveLength(0);
+    fireEvent.animationEnd(photo());
+    fireEvent.load(photo());
+    expect(Array.from(photo().classList)).toEqual([points.photo]);
+    expect(photo().dataset.forming).toBeUndefined();
   });
 
   it("montre tout de suite une photo déjà chargée", () => {
     loaded(true);
     render(<ListingPhoto inPoints src={source} alt="Maison" />);
-    expect(photo().classList).toHaveLength(0);
+    fireEvent.load(photo());
+    expect(Array.from(photo().classList)).toEqual([points.photo]);
+    expect(photo().dataset.forming).toBeUndefined();
   });
 
   it("ne retire pas une photo déjà affichée par le HTML du serveur (optimiseur compris)", async () => {
@@ -207,7 +209,7 @@ describe("la photo en points", () => {
     const container = document.body.appendChild(document.createElement("div"));
     container.innerHTML = renderToString(page);
     const seen: string[] = [];
-    const observer = new MutationObserver(() => seen.push(photo().className));
+    const observer = new MutationObserver(() => seen.push(photo().outerHTML));
     observer.observe(container, { attributes: true, childList: true, subtree: true });
     render(page, { container, hydrate: true });
     await act(async () => {
@@ -215,7 +217,7 @@ describe("la photo en points", () => {
     });
     observer.disconnect();
     expect(seen.join(" ")).not.toContain(points.held);
-    expect(seen.join(" ")).not.toContain(points.arriving);
+    expect(seen.join(" ")).not.toContain("data-forming");
   });
 
   it("reste visible dans le HTML du serveur, sans JavaScript", () => {

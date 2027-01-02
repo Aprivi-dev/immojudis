@@ -13,6 +13,7 @@ import ImageOff from "lucide-react/dist/esm/icons/image-off.js";
 import { canOptimizeListingPhoto } from "@/lib/listing-photo-source";
 import type { PhotoMirrorDisplay } from "@/lib/photo-mirror";
 import { cn } from "@/lib/utils";
+import { formInPoints } from "./photo-points";
 import points from "./photo-points.module.css";
 
 // `loading` : sans lui, la première photo montée tard suspend la page entière (voir `WhenNear`).
@@ -58,7 +59,8 @@ function Photo({
   sizes,
   ...props
 }: Props) {
-  const [arrival, setArrival] = useState<"expected" | "held" | "arriving" | "shown">("expected");
+  /** Dans le HTML du serveur, rien ne dit encore si la photo est là : elle n'est pas retenue. */
+  const [arrival, setArrival] = useState<"unknown" | "awaited" | "arrived">("unknown");
   const [failed, setFailed] = useState(false);
   const [originalOnly, setOriginalOnly] = useState(false);
   const [mirrorFailed, setMirrorFailed] = useState(false);
@@ -81,8 +83,8 @@ function Photo({
     (image: HTMLImageElement | null) => {
       imageRef.current = image;
       if (!inPoints || !image) return;
-      const next = image.complete ? "shown" : "held";
-      setArrival((current) => (current === "expected" ? next : current));
+      const next = image.complete ? "arrived" : "awaited";
+      setArrival((current) => (current === "unknown" ? next : current));
     },
     [inPoints],
   );
@@ -107,15 +109,17 @@ function Photo({
     ref: attach,
     className: cn(
       className,
-      inPoints && (arrival === "expected" || arrival === "held") && points.expected,
-      inPoints && arrival === "held" && points.held,
-      inPoints && arrival === "arriving" && points.arriving,
+      inPoints && points.photo,
+      inPoints && arrival !== "arrived" && points.expected,
+      arrival === "awaited" && points.held,
     ),
     onLoad: (event: SyntheticEvent<HTMLImageElement>) => {
-      if (arrival === "held") setArrival("arriving");
+      if (arrival === "awaited") {
+        formInPoints(event.currentTarget);
+        setArrival("arrived");
+      }
       onLoad?.(event);
     },
-    onAnimationEnd: () => setArrival("shown"),
     onError: (event: SyntheticEvent<HTMLImageElement>) => {
       if (showMirror) {
         // Étage 1 perdu : on retombe sur la source, comme si la copie n'avait jamais existé.
