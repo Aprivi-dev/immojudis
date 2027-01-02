@@ -343,6 +343,22 @@ export function privacyRequestSubjectKind(row: {
 }
 
 /**
+ * `metadata.origin` d'une demande déposée par la base : réponse à l'agent d'information, peut-être une opposition ou
+ * une demande de droits, que personne n'avait relue quand sa vente a été supprimée. Même valeur que dans la migration
+ * 20270107000200 (comparée par `privacy-request-types.test.ts`).
+ */
+export const UNREVIEWED_REPLY_ORIGIN = "unreviewed_reply_at_sale_purge";
+
+/**
+ * Demande de cette origine. L'adresse est enregistrée comme opposée et la personne n'a rien déposé sur le site : aucun
+ * email automatique ne lui est envoyé, ni accusé de réception ni email de clôture. L'exploitation est prévenue comme
+ * pour toute demande, et répond elle-même si le texte demande quelque chose.
+ */
+export function isUnreviewedReplyRequest(metadata: unknown): boolean {
+  return asRecord(metadata).origin === UNREVIEWED_REPLY_ORIGIN;
+}
+
+/**
  * Codes de clôture d'une demande d'effacement. Une demande `erasure` ne passe à « Traitée » que par
  * l'exécution (codes `ERASURE_EXECUTED_CODES`, posés par `executePrivacyErasure`), ou avec un code
  * explicite de clôture sans exécution (effacement sans objet, ou refusé).

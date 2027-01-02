@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   inserts: [] as Array<{ table: string; rows: Row[]; options?: unknown }>,
   failTable: null as string | null,
   failCode: undefined as string | undefined,
+  /** Dernières colonnes lues, par table. */
+  columns: {} as Record<string, string>,
   notify: vi.fn(),
 }));
 
@@ -38,7 +40,8 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return { data: head ? null : page, count: matching.length, error: null };
     };
     const api: Record<string, unknown> = {
-      select: (_columns: string, options?: { head?: boolean }) => {
+      select: (columns: string, options?: { head?: boolean }) => {
+        state.columns[table] = columns;
         head = Boolean(options?.head);
         return api;
       },
@@ -311,6 +314,24 @@ describe("collectProfessionalData", () => {
       "address|maitre_dupont@cabinet.example",
       "lawyer|lyon|dupont",
     ]);
+  });
+});
+
+describe("demandes de droits dans l'export d'accès", () => {
+  it("celles sans compte à cette adresse, avec le texte reçu, sans note ni issue internes", async () => {
+    const own = { requester_email: "maitre_dupont@cabinet.example", user_id: null };
+    state.tables.data_subject_requests = [
+      { ...own, id: "r1", request_type: "objection", message: "Ne m'écrivez plus." },
+      { ...own, id: "r2", user_id: "compte" },
+      { ...own, id: "r3", requester_email: "autre@cabinet.example" },
+    ];
+    const data = await collectProfessionalData(EMAIL);
+    expect(data.privacyRequests).toEqual([
+      expect.objectContaining({ id: "r1", message: "Ne m'écrivez plus." }),
+    ]);
+    expect(state.columns.data_subject_requests).toBe(
+      "id,request_type,status,message,submitted_at,completed_at",
+    );
   });
 });
 

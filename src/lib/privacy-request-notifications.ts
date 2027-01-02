@@ -13,6 +13,7 @@ import {
   type PrivacyRequestFacts,
 } from "@/lib/privacy-request-emails";
 import {
+  isUnreviewedReplyRequest,
   OPEN_PRIVACY_REQUEST_STATUSES,
   privacyRequestSubjectKind,
   withdrawalDeclarantOf,
@@ -30,6 +31,8 @@ import { resolveSiteOrigin } from "@/lib/site-url";
  * - `operator` : l'exploitation est prévenue du dépôt (canal `OPERATIONS_ALERT_EMAIL_TO` des alertes) ;
  * - `acknowledgement` : accusé de réception au demandeur ; `acknowledged_at` prend la date de son envoi ;
  * - `closure` : email de clôture (demande traitée ou refusée), posé « en attente » par la clôture même.
+ *
+ * Seul `operator` part pour une réponse jamais relue (`isUnreviewedReplyRequest`) : rien n'est écrit à la personne.
  *
  * Aucun envoi ne fait échouer le dépôt ni la clôture : un échec est journalisé (sans identifiant) et repris par
  * `followUpPrivacyRequests`, appelé à chaque passage d'operational-health, jusqu'à `MAX_ATTEMPTS` essais.
@@ -103,12 +106,13 @@ function due(state: DeliveryState | undefined): boolean {
   return state.status === "pending" && (state.attempts ?? 0) < MAX_ATTEMPTS;
 }
 
-/** Métadonnées à écrire à la clôture : l'email de clôture y est posé en attente. */
+/** Métadonnées à écrire à la clôture : l'email de clôture y est posé en attente, si la personne doit en recevoir un. */
 export function withPendingClosure(
   metadata: Json | null | undefined,
   closure: PrivacyRequestClosure,
 ): Json {
   const current = record(metadata);
+  if (isUnreviewedReplyRequest(current)) return current as Json;
   const state: ClosureState = {
     status: "pending",
     attempts: 0,
@@ -201,6 +205,7 @@ async function deliver(
     acknowledgedAt?: string;
   } = () => ({}),
 ): Promise<Outcome> {
+  if (kind !== "operator" && isUnreviewedReplyRequest(row.metadata)) return "skipped";
   if (!due(previous)) return "skipped";
   if (gate.closed) return "deferred";
   const attempts = (previous?.attempts ?? 0) + 1;

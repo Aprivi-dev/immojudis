@@ -18,7 +18,12 @@ vi.mock("@/lib/privacy-request-notifications", async (importOriginal) => ({
   notifyPrivacyRequestClosed: mocks.notifyClosed,
 }));
 
-import { privacyRequestAdminUpdateSchema, updatePrivacyRequestForAdmin } from "./privacy-requests";
+import { PROFESSIONAL_PRIVACY_SOURCE, UNREVIEWED_REPLY_ORIGIN } from "./privacy-request-types";
+import {
+  listPrivacyRequestsForAdmin,
+  privacyRequestAdminUpdateSchema,
+  updatePrivacyRequestForAdmin,
+} from "./privacy-requests";
 
 const admin = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext;
 
@@ -164,4 +169,35 @@ describe("updatePrivacyRequestForAdmin", () => {
       }).success,
     ).toBe(true);
   });
+
+  it.each([
+    ["completed", "request_handled"],
+    ["rejected", "request_refused"],
+  ])(
+    "réponse jamais relue, sans compte : listée, puis close (%s) sans réponse ni email de clôture",
+    async (status, resolutionCode) => {
+      const metadata = { source: PROFESSIONAL_PRIVACY_SOURCE, origin: UNREVIEWED_REPLY_ORIGIN };
+      mocks.db = createFakeSupabase({
+        data_subject_requests: [
+          demand({
+            request_type: "objection",
+            status: "received",
+            user_id: null,
+            identity_status: "additional_verification_required",
+            metadata,
+          }),
+        ],
+      });
+      const { requests } = await listPrivacyRequestsForAdmin(admin);
+      expect(requests).toMatchObject([
+        { unreviewedReply: true, subjectKind: "information_agent_professional", userId: null },
+      ]);
+
+      await expect(update({ status, resolutionCode })).resolves.toMatchObject({
+        status,
+        notifications: { closure: null },
+      });
+      expect(mocks.db.rows("data_subject_requests")[0]?.metadata).toEqual(metadata);
+    },
+  );
 });

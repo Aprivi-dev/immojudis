@@ -19,6 +19,7 @@ import {
   updateAdminPrivacyRequest,
 } from "@/lib/client-api";
 import { downloadBlob } from "@/lib/download-blob";
+import { EMAIL_CONTACT_ADDRESS } from "@/lib/email-brand";
 import { privacyDeadlineLabel, privacyResponseDelayLabel } from "@/lib/privacy-deadline";
 import { privacyRequestTypeLabel } from "@/lib/privacy-request-types";
 import {
@@ -221,16 +222,44 @@ const PURCHASE_STATE_LABELS: Record<string, string> = {
 
 type IdentityStatus = "authenticated" | "additional_verification_required" | "verified";
 
+/** D'où vient la demande et, tant qu'elle est ouverte, quoi en faire. */
+function UnreviewedReplyNotice({ closed, textFound }: { closed: boolean; textFound: boolean }) {
+  return (
+    <div className="mt-3 space-y-1 rounded-lg border border-warning/25 bg-warning-tint px-3 py-2 text-sm text-warning">
+      <p className="font-semibold">
+        Réponse reçue par email, jamais relue avant la suppression de la vente. Nous n’écrivons plus
+        à cette adresse.
+      </p>
+      {closed ? null : (
+        <>
+          <p>
+            {textFound
+              ? "Lisez son texte"
+              : "Le texte de la réponse n’a pas été retrouvé : cherchez-le chez Resend, dans les emails reçus (ces réponses n’arrivent pas dans la boîte contact@)"}
+            . Si la personne demande quelque chose, répondez-lui depuis {EMAIL_CONTACT_ADDRESS}{" "}
+            avant l’échéance (aucun email ne part d’ici). Sinon, clôturez la demande.
+          </p>
+          <p>
+            Pour un accès ou un effacement, demandez-lui d’ouvrir le lien « Ne plus être contacté »
+            de notre message, de confirmer, puis de choisir la copie ou l’effacement de ses données.
+            Ce lien prouve que l’adresse est la sienne et crée une nouvelle demande ici.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Emails attendus qui ne sont pas partis ; un envoi réussi ne se signale pas. */
 function undeliveredNotifications(
-  notifications: PrivacyRequestAdminSummary["notifications"],
+  { notifications, unreviewedReply }: PrivacyRequestAdminSummary,
   closed: boolean,
 ): string[] {
   return (
     [
       ["Email à l’exploitation", notifications?.operator, true],
-      ["Accusé de réception", notifications?.acknowledgement, true],
-      ["Email de clôture", notifications?.closure, closed],
+      ["Accusé de réception", notifications?.acknowledgement, !unreviewedReply],
+      ["Email de clôture", notifications?.closure, closed && !unreviewedReply],
     ] as const
   ).flatMap(([label, status, expected]) =>
     status === "failed"
@@ -280,9 +309,10 @@ function PrivacyRequestEditor({
 
   const terminal = status === "completed" || status === "rejected";
   const closed = request.status === "completed" || request.status === "rejected";
-  const undelivered = undeliveredNotifications(request.notifications, closed);
+  const undelivered = undeliveredNotifications(request, closed);
   // Le refus est motivé dans l'email de clôture : exigé seulement au moment de clore.
-  const missingResponse = status === "rejected" && !closed && !response.trim();
+  const missingResponse =
+    status === "rejected" && !closed && !request.unreviewedReply && !response.trim();
 
   return (
     <article className="py-5">
@@ -297,8 +327,14 @@ function PrivacyRequestEditor({
           Prénom et nom déclarés : {request.withdrawalDeclarant}
         </p>
       ) : null}
+      {request.unreviewedReply ? (
+        <UnreviewedReplyNotice closed={closed} textFound={Boolean(request.message?.trim())} />
+      ) : null}
       <p className="mt-2 text-sm leading-relaxed text-brand-navy">
-        {request.message || "Aucune précision fournie."}
+        {request.message?.trim() ||
+          (request.unreviewedReply
+            ? "Texte de la réponse non retrouvé."
+            : "Aucune précision fournie.")}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         Reçue le {formatShortDate(request.submittedAt)} · échéance {formatShortDate(request.dueAt)}{" "}
@@ -387,19 +423,21 @@ function PrivacyRequestEditor({
             className="admin-template-input resize-y"
           />
         </label>
-        <label className="grid gap-2 text-sm font-medium text-brand-navy md:col-span-2">
-          Réponse au demandeur{" "}
-          {status === "rejected" && !closed ? "(obligatoire : motifs du refus)" : ""}
-          <textarea
-            value={response}
-            maxLength={2000}
-            rows={2}
-            disabled={busy || closed}
-            onChange={(event) => setResponse(event.target.value)}
-            placeholder="Reprise dans l’email de clôture envoyé au demandeur : suites données, motifs d’un refus."
-            className="admin-template-input resize-y"
-          />
-        </label>
+        {request.unreviewedReply ? null : (
+          <label className="grid gap-2 text-sm font-medium text-brand-navy md:col-span-2">
+            Réponse au demandeur{" "}
+            {status === "rejected" && !closed ? "(obligatoire : motifs du refus)" : ""}
+            <textarea
+              value={response}
+              maxLength={2000}
+              rows={2}
+              disabled={busy || closed}
+              onChange={(event) => setResponse(event.target.value)}
+              placeholder="Reprise dans l’email de clôture envoyé au demandeur : suites données, motifs d’un refus."
+              className="admin-template-input resize-y"
+            />
+          </label>
+        )}
       </div>
       {request.requestType === "contract_withdrawal" && !closed ? (
         <WithdrawalSection request={request} busy={busy} onWithdraw={onWithdraw} />

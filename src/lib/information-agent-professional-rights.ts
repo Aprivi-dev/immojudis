@@ -154,12 +154,14 @@ export type ProfessionalDataExport = {
   emailLog: Array<Record<string, unknown>>;
   /** Exclusions de l'envoi automatique après un « mauvais destinataire » (24 mois). */
   autopilotExclusions: Array<Record<string, unknown>>;
+  /** Demandes de droits enregistrées sans compte à cette adresse, avec le texte reçu ; ni note ni issue internes. */
+  privacyRequests: Array<Record<string, unknown>>;
 };
 
 /**
  * Copie des données détenues pour une adresse : dossiers, demandes, messages échangés, messages reçus
  * sans dossier ouvert, journal des emails envoyés à cette adresse, pièces déposées (métadonnées, pas le contenu),
- * informations extraites, fiche du registre et exclusions de l'envoi automatique. N'inclut ni l'identité ni l'adresse des personnes qui ont fait la demande à Immojudis.
+ * informations extraites, fiche du registre, exclusions de l'envoi automatique et demandes de droits sans compte. N'inclut ni l'identité ni l'adresse des personnes qui ont fait la demande à Immojudis.
  */
 export async function collectProfessionalData(rawEmail: string): Promise<ProfessionalDataExport> {
   const email = normalizeSignedLinkEmail(rawEmail);
@@ -277,6 +279,16 @@ export async function collectProfessionalData(rawEmail: string): Promise<Profess
     return data ?? [];
   });
 
+  const privacyRequests = await fetchAll((from, to) =>
+    supabaseAdmin
+      .from("data_subject_requests")
+      .select("id,request_type,status,message,submitted_at,completed_at")
+      .eq("requester_email", email)
+      .is("user_id", null)
+      .order("id")
+      .range(from, to),
+  );
+
   return {
     generatedAt: new Date().toISOString(),
     email,
@@ -291,6 +303,7 @@ export async function collectProfessionalData(rawEmail: string): Promise<Profess
     thankYous,
     emailLog,
     autopilotExclusions,
+    privacyRequests,
   };
 }
 

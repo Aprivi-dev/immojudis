@@ -37,6 +37,7 @@ import {
 import {
   ERASURE_CLOSED_WITHOUT_EXECUTION_CODES,
   ERASURE_EXECUTED_CODES,
+  isUnreviewedReplyRequest,
   OPEN_PRIVACY_REQUEST_STATUSES,
   PRIVACY_REQUEST_TYPES,
   privacyRequestSubjectKind,
@@ -120,6 +121,8 @@ export type PrivacyRequestAdminSummary = PrivacyRequestSummary & {
    * vérifié par le lien signé de l'email.
    */
   subjectKind: "account" | "information_agent_professional";
+  /** Réponse jamais relue avant la suppression de sa vente : aucun email automatique à la personne. */
+  unreviewedReply: boolean;
   operatorNotes: string | null;
   /** Version de la demande, à renvoyer avec toute mise à jour. */
   updatedAt: string;
@@ -353,8 +356,13 @@ export async function updatePrivacyRequestForAdmin({
   assertErasureClosure(current, input);
   const terminal = isClosed(input.status);
   const closing = terminal && !isClosed(current.status);
-  // Art. 12.4 RGPD : un refus est motivé auprès du demandeur, dans l'email de clôture.
-  if (closing && input.status === "rejected" && !input.response?.trim()) {
+  // Art. 12.4 RGPD : un refus est motivé auprès du demandeur, dans l'email de clôture (s'il en reçoit un).
+  if (
+    closing &&
+    input.status === "rejected" &&
+    !input.response?.trim() &&
+    !isUnreviewedReplyRequest(current.metadata)
+  ) {
     throw new PublicApiError("Indiquez au demandeur les motifs du refus.", 400);
   }
   const now = new Date().toISOString();
@@ -1100,6 +1108,7 @@ function toAdminSummary(row: Pick<PrivacyRequestRow, AdminColumn>): PrivacyReque
     requesterEmail: row.requester_email,
     userId: row.user_id,
     subjectKind: privacyRequestSubjectKind(row),
+    unreviewedReply: isUnreviewedReplyRequest(row.metadata),
     operatorNotes: row.operator_notes,
     updatedAt: row.updated_at,
     deadline: privacyDeadlineStatus(row.due_at, row.status),
