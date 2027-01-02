@@ -402,3 +402,47 @@ def test_other_documents_are_never_read(kind):
 )
 def test_documents_that_describe_the_property_are_read(kind):
     assert _outcome(TITLE + "Maison cadastrée section AB n° 12.", kind=kind) == "found"
+
+
+# --- ce qui entoure la désignation --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Le lot 12 de la copropriété cadastrée section AB n° 12.", "AB 12"),
+        ("Un appartement dans un immeuble en copropriété cadastré section AB n° 12.", "AB 12"),
+        ("Une maison située en zone UB du PLU, cadastrée section AB n° 12.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12, en zone UB du PLU.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12. Ce bien est occupé par un tiers.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12. Elle est louée à un tiers.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12. Elle comprend trois chambres et un séjour.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12. Ce bien appartient au débiteur.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12. La parcelle voisine est bâtie.", "AB 12"),
+        ("Une maison cadastrée section AB n° 12. Ce bien est situé à Exempleville.", "AB 12"),
+        ("Une maison sise 3 chemin des Pins, cadastrée section AB n° 12.", "AB 12"),
+        ("Une maison sise RUE DU BAC n° 3, cadastrée section AB n° 12.", "AB 12"),
+        ("Une maison. Cadastre. Section AB : 12. Section AC : 7.", "AB 12, AC 7"),
+        ("Une maison. Cadastre. Section AB : 12. Section AC : 7. Section B : 3.", "AB 12, AC 7, B 3"),
+    ],
+)
+def test_ordinary_words_around_a_designation_do_not_hide_it(text, expected):
+    outcome, parcels = _read(TITLE + text)
+    assert (outcome, ", ".join(_refs(parcels))) == ("found", expected)
+
+
+@pytest.mark.parametrize(
+    "text,outcome",
+    [
+        ("Une maison cadastrée section AB n° 12. Un jardin, même section, numéro 13.", "unreadable_reference"),
+        ("Une maison cadastrée section AB n° 12 et un jardin, même section numéro treize.", "unreadable_reference"),
+        ("Une maison. Cadastre. Section AB : 12. Section AC : l7.", "unreadable_reference"),
+        ("Une maison. Cadastre. Section AB : 12. AC : 7.", "unreadable_reference"),
+        ("Une maison, section A n° 12 du rôle.", "refused_context"),
+        ("Une maison cadastrée section AB n° 12. Cette parcelle a été retirée de la vente.", "refused_context"),
+        ("Une maison cadastrée section AB n° 12 et section AC n° 7. Cette dernière est exclue.", "refused_context"),
+        ("Une maison cadastrée section AB n° 12. Ce terrain est situé à Autreville.", "other_commune"),
+    ],
+)
+def test_what_the_rest_says_refuses_the_designation(text, outcome):
+    assert _outcome(TITLE + text) == outcome

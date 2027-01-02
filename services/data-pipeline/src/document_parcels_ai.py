@@ -10,7 +10,7 @@ La règle sans IA (``src.document_parcels``) lit les numéros ; le modèle n'en 
 2. :func:`decided` garde les parcelles que le modèle dit vendues quand il a répondu « oui » ou « non » pour tous les repères
    et qu'il ne voit aucune autre parcelle. Si la règle avait retenu une référence, il doit dire la même. Si elle n'avait pas
    su la prouver, au moins une désignation doit être ``provable`` : aucun voisin, aucune ancienne référence, aucune partie
-   vendue, aucune autre commune dans sa rubrique.
+   vendue, aucune autre commune dans sa rubrique ; un autre bien désigné comme tel contredit, même dit non vendu.
 
 Changer la règle sans IA, les extraits, la consigne ou la décision, c'est changer :data:`READING_VERSION` ici et dans la vue
 de la base (test ``tests/test_document_parcels_pass.py``). Toutes les ventes sont alors relues, donc payées.
@@ -244,5 +244,6 @@ def decided(rule: RuleReading, request: AiRequest, answer: Mapping[str, object])
         proofs = [designation for designation in sold if designation.provable]
         if not proofs:
             return rule.outcome, None
-        outcome, parcels = retained_parcels(proofs, sold)
+        # Un autre bien, désigné comme le sujet de sa phrase, peut être vendu aussi : le « non » du modèle ne suffit pas.
+        outcome, parcels = retained_parcels(proofs, [*sold, *(other for other in unsold if other.proves)])
     return (outcome, parcels) if all(designation.complete for designation in sold) else (INCOMPLETE, None)
