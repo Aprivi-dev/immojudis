@@ -365,7 +365,7 @@
   overflow-wrap: normal;
 }
 
-.mobileBarDossier span {
+.mobileBarDossier > span {
   color: var(--ink-soft);
   font-size: 13px;
 }

@@ -7,6 +7,7 @@ import {
   SALE_DETAIL_PARTS,
   type SaleDetailPart,
 } from "@/components/sale-detail/sale-detail-anchors";
+import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import type { SaleVenueType } from "@/lib/types";
 import styles from "./SaleDetailLayout.module.css";
 
@@ -22,12 +23,24 @@ export function SaleDetailToc({
   active: SaleDetailPart;
   venueType: SaleVenueType;
 }) {
-  // Sur un écran étroit, la partie lue reste visible dans la ligne qui défile.
   const list = useRef<HTMLOListElement>(null);
+  const still = usePrefersReducedMotion();
+  const left = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const link = list.current?.querySelector<HTMLElement>("[aria-current]");
-    if (link) list.current?.scrollTo?.({ left: link.offsetLeft - link.offsetWidth / 2 });
-  }, [active]);
+    if (!link) return;
+    // Sur un écran étroit, la partie lue reste visible dans la ligne qui défile.
+    list.current?.scrollTo?.({ left: link.offsetLeft - link.offsetWidth / 2 });
+    // Le point plein glisse depuis la partie quittée.
+    const from = left.current ?? link;
+    left.current = link;
+    if (still || from === link) return;
+    const slide = link.animate?.(
+      [{ transform: `translateX(${from.offsetLeft - link.offsetLeft}px)` }, { transform: "none" }],
+      { pseudoElement: "::before", duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    return () => slide?.cancel();
+  }, [active, still]);
   return (
     <nav aria-label="Sommaire de la fiche" className={styles.toc} data-sale-tabs="">
       <ol ref={list}>

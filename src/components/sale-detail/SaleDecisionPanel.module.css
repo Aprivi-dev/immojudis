@@ -12,6 +12,10 @@
 }
 
 .lead {
+  /* La vague de points du déblocage (`PointWave`) va jusqu'aux bords du panneau. */
+  --wave-bleed: -28px calc(var(--page-gutter) * -1) -10px;
+
+  position: relative;
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -179,6 +183,10 @@
 @media (min-width: 1024px) {
   .panel {
     padding: 28px 24px 0;
+  }
+
+  .lead {
+    --wave-bleed: -28px -24px -10px;
   }
 
   /* Dans une fenêtre basse, les lignes défilent entre le plafond et l'action, toujours visible. */

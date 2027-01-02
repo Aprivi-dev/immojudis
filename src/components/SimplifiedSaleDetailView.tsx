@@ -915,6 +915,7 @@ function SaleDetailWorkspace({
                     label={ceilingLabel}
                     ceiling={priceSummaryCeiling}
                     hypotheses={shownCeiling != null ? hypothesesSummary(ceilingHypotheses) : null}
+                    justUnlocked={justUnlocked}
                   />
                 ) : null
               }
