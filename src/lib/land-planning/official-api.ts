@@ -239,12 +239,15 @@ export function collectionFeatures(data: unknown): GeoJsonFeature[] | null {
 
 const GEOPLATEFORME_WFS_URL = "https://data.geopf.fr/wfs/ows";
 
-/** Une couche de la Géoplateforme de l'IGN, en un appel ; `null` : panne, ou réponse illisible ou coupée à `count`. */
+/**
+ * Une couche de la Géoplateforme de l'IGN, en un appel. `features` absent : le service ne répond pas (`isOutage` : réseau,
+ * délai, 5xx, 429), ou sa réponse est un refus, illisible ou coupée à `count`.
+ */
 export async function fetchGeoplateformeFeatures(
   layer: string,
   { properties, filter, count }: { properties: string[]; filter: string; count: number },
   options: ProviderOptions,
-): Promise<GeoJsonFeature[] | null> {
+): Promise<{ features: GeoJsonFeature[] | null; isOutage: boolean }> {
   const url = queryUrl(GEOPLATEFORME_WFS_URL, {
     SERVICE: "WFS",
     VERSION: "2.0.0",
@@ -258,7 +261,10 @@ export async function fetchGeoplateformeFeatures(
   });
   const response = await fetchJson(url, options);
   const features = response.ok ? collectionFeatures(response.data) : null;
-  return features && features.length < count ? features : null;
+  return {
+    features: features && features.length < count ? features : null,
+    isOutage: !response.ok && response.issue.retriable,
+  };
 }
 
 export async function fetchCollection(

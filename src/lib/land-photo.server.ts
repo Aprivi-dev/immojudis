@@ -41,19 +41,23 @@ const LAYERS: Record<
   },
 };
 
-/** La photo WebP autour de ces parcelles et son année ; `null` : pas de cadre, ou pas de photo à cette date. */
+/** La photo WebP autour de ces parcelles, son année et son emprise ; `null` : pas de cadre, ou pas de photo à cette date. */
 export async function fetchLandPhoto(
   geometries: LandGeometry[],
   period: LandPhotoPeriod,
   fetcher: typeof fetch = fetch,
-): Promise<{ image: Uint8Array<ArrayBuffer>; year: number | null } | null> {
+): Promise<{
+  image: Uint8Array<ArrayBuffer>;
+  year: number | null;
+  bbox: LandPhotoFrame["bbox"];
+} | null> {
   const frame = landPhotoFrame(geometries);
   if (!frame) return null;
   const [image, year] = await Promise.all([
     readPhoto(frame, period, fetcher),
     readYear(frame, period, fetcher),
   ]);
-  return image && { image, year };
+  return image && { image, year, bbox: frame.bbox };
 }
 
 async function readPhoto(
@@ -118,17 +122,17 @@ async function toWebp(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | "emp
 
 /** Année de prise de vue au centre du cadre ; `null` en panne, ou si deux clichés d'années différentes s'y recouvrent. */
 async function readYear(
-  { bbox }: LandPhotoFrame,
+  { center }: LandPhotoFrame,
   period: LandPhotoPeriod,
   fetcher: typeof fetch,
 ): Promise<number | null> {
   const { dates, dateField } = LAYERS[period];
-  const features = await fetchGeoplateformeFeatures(
+  const { features } = await fetchGeoplateformeFeatures(
     dates,
     {
       properties: [dateField],
       // `ordre_fin` : 9999 pour le cliché montré, moins pour un cliché remplacé depuis.
-      filter: `INTERSECTS(geom,SRID=4326;POINT(${centerOf(bbox).join(" ")})) AND ordre_fin=9999`,
+      filter: `INTERSECTS(geom,SRID=4326;POINT(${center.join(" ")})) AND ordre_fin=9999`,
       count: 10,
     },
     { fetcher, timeoutMs: TIMEOUT_MS },
@@ -140,14 +144,4 @@ async function readYear(
     }),
   );
   return years.size === 1 ? [...years][0]! : null;
-}
-
-/** Longitude et latitude du centre d'une emprise en Web Mercator. */
-function centerOf([minX, minY, maxX, maxY]: LandPhotoFrame["bbox"]): [number, number] {
-  const radius = 6_378_137;
-  const degrees = 180 / Math.PI;
-  return [
-    ((minX + maxX) / 2 / radius) * degrees,
-    Math.atan(Math.sinh((minY + maxY) / 2 / radius)) * degrees,
-  ];
 }

@@ -19,7 +19,7 @@ const paramsSchema = z.object({
 
 /**
  * Photo aérienne de la parcelle d'une vente (`?period=1950|2000|recent`), mêmes droits et mêmes refus que
- * `GET …/land-summary` ; l'année de prise de vue est dans `x-photo-year`. 404 sans parcelle retenue (le résumé n'en porte
+ * `GET …/land-summary` ; l'année de prise de vue est dans `x-photo-year`, l'emprise de la photo dans `x-photo-frame`. 404 sans parcelle retenue (le résumé n'en porte
  * alors aucune : vente exclue, passée, parcelle à confirmer) ou sans photo à cette date. Jamais gardée par le navigateur :
  * l'adresse ne change pas quand la parcelle est corrigée ou la vente exclue.
  */
@@ -62,6 +62,7 @@ export const GET = apiRoute<{ id: string }>(
     return new Response(photo.image, {
       headers: {
         "content-type": "image/webp",
+        "x-photo-frame": photo.bbox.join(","),
         ...(photo.year ? { "x-photo-year": String(photo.year) } : {}),
       },
     });

@@ -48,7 +48,7 @@ describe("photo aérienne de la parcelle", () => {
     mocks.entitlement.mockResolvedValue({ plan: { plan: "analyse" }, door: "plan" });
     mocks.sale.mockResolvedValue({ sale: {} });
     mocks.summary.mockResolvedValue({ status: "ready", summary: { parcels: [{ geometry }] } });
-    mocks.photo.mockResolvedValue({ image: new Uint8Array([7]), year: 1953 });
+    mocks.photo.mockResolvedValue({ image: new Uint8Array([7]), year: 1953, bbox: [1.5, 2, 3, 4] });
   });
 
   it("rend l'image et son année, jamais gardées", async () => {
@@ -57,6 +57,7 @@ describe("photo aérienne de la parcelle", () => {
     expect(response.headers.get("content-type")).toBe("image/webp");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("x-photo-year")).toBe("1953");
+    expect(response.headers.get("x-photo-frame")).toBe("1.5,2,3,4");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([7]));
     expect(mocks.photo).toHaveBeenCalledWith([geometry], "1950");
     expect(mocks.rate).toHaveBeenCalledWith(
@@ -68,7 +69,7 @@ describe("photo aérienne de la parcelle", () => {
   });
 
   it("année inconnue : pas d'en-tête", async () => {
-    mocks.photo.mockResolvedValue({ image: new Uint8Array([7]), year: null });
+    mocks.photo.mockResolvedValue({ image: new Uint8Array([7]), year: null, bbox: [1.5, 2, 3, 4] });
     expect((await request()).headers.has("x-photo-year")).toBe(false);
   });
 

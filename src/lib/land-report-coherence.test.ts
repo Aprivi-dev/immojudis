@@ -121,6 +121,9 @@ describe("certitude sur la parcelle", () => {
     match: LandParcel["match"],
     { codeInsee = "31555", surfaceM2 = 500 }: { codeInsee?: string; surfaceM2?: number } = {},
   ) => ({ id: `${codeInsee}000AB0001`, codeInsee, match, surfaceM2 });
+  const HOUSE = { propertyFamily: "house", landSurfaceM2: null } as const;
+  const certaintyText = (level: "confirmed", match: LandParcel["match"]) =>
+    parcelCertaintyText({ level, parcels: [parcel(match)], doubt: null });
   const planning = (...parcels: ReturnType<typeof parcel>[]) => ({
     parcels,
     codeInsee: "31555",
@@ -160,18 +163,18 @@ describe("certitude sur la parcelle", () => {
   it.each([
     ["pièce seule", ["document_reference"], undefined, null],
     ["contenance à 2 % près", ["document_reference"], 509, null],
-    ["contenance différente", ["document_reference"], 600, "area"],
+    ["contenance différente", ["document_reference"], 600, "written_area"],
     [
       "l'annonce cite une autre parcelle",
       ["document_reference", "listing_reference"],
       1_000,
-      "listing",
+      "parcel",
     ],
     [
       "la vente en a enregistré une autre",
       ["document_reference", "stored_reference"],
       undefined,
-      "listing",
+      "parcel",
     ],
     ["annonce seule", ["listing_reference"], 600, null],
   ] as const)("référence lue dans une pièce : %s", (_name, matches, documentAreaM2, doubt) => {
@@ -179,7 +182,7 @@ describe("certitude sur la parcelle", () => {
       ...planning(...matches.map((match) => parcel(match))),
       references: { cited: matches.length, documentAreaM2 },
     };
-    expect(documentDoubt(value)).toBe(doubt);
+    expect(documentDoubt(value, HOUSE)).toBe(doubt);
     expect(landParcelCertainty(value, { propertyFamily: "house", landSurfaceM2: null })).toBe(
       doubt ? "doubtful" : "confirmed",
     );
@@ -190,7 +193,7 @@ describe("certitude sur la parcelle", () => {
       { section: "AB", number: "14", source: "listing" as const, outcome: "absent" as const },
     ];
     const value = { ...planning(parcel("document_reference")), references: { cited: 2, notFound } };
-    expect(documentDoubt(value)).toBe("listing");
+    expect(documentDoubt(value, HOUSE)).toBe("parcel");
   });
 
   it("référence citée introuvable : la parcelle de l'adresse n'est pas celle de la vente", () => {
@@ -222,9 +225,44 @@ describe("certitude sur la parcelle", () => {
     ).toBe("confirmed");
   });
 
+  it.each([
+    [
+      "pièce qui élargit le terrain annoncé",
+      ["document_reference", "document_reference"],
+      640,
+      "house",
+      "listed_area",
+    ],
+    ["pièce seule, trop petite", ["document_reference"], 3_000, "house", "listed_area"],
+    ["terrain annoncé concordant", ["document_reference"], 520, "house", null],
+    ["lot de copropriété", ["document_reference"], 3_000, "apartment", null],
+  ] as const)(
+    "sans contenance dans la pièce : %s",
+    (_name, matches, landSurfaceM2, family, doubt) => {
+      const parcels = matches.map((match) => parcel(match));
+      const value = {
+        ...planning(...parcels),
+        references: { cited: parcels.length, notFound: [] },
+      };
+      const listing = { propertyFamily: family, landSurfaceM2 };
+      expect(documentDoubt(value, listing)).toBe(doubt);
+      expect(landParcelCertainty(value, listing)).toBe(doubt ? "doubtful" : "confirmed");
+    },
+  );
+
+  it("doute sur une pièce : ne dit jamais que la parcelle vient de l'adresse", () => {
+    const parcels = [parcel("document_reference")];
+    expect(parcelCertaintyText({ level: "doubtful", parcels, doubt: "parcel" })).toMatch(
+      /^Parcelle citée dans une pièce/,
+    );
+    expect(
+      parcelCertaintyText({ level: "doubtful", parcels: [parcel("address_point")], doubt: null }),
+    ).toMatch(/^Parcelle trouvée d’après l’adresse/);
+  });
+
   it("dit d'où vient la parcelle", () => {
-    expect(parcelCertaintyText("confirmed", [parcel("listing_reference")])).toContain("l’annonce");
-    expect(parcelCertaintyText("confirmed", [parcel("stored_reference")])).toContain("du dossier");
+    expect(certaintyText("confirmed", "listing_reference")).toContain("l’annonce");
+    expect(certaintyText("confirmed", "stored_reference")).toContain("du dossier");
   });
 
   it("ne parle d'un zonage absent que si une parcelle a été consultée", () => {

@@ -132,17 +132,18 @@ describe("lecture dans la BD TOPO", () => {
 
   it("un seul appel, autour de chaque parcelle", async () => {
     const source = answering(() => Response.json({ features: [building()] }));
-    expect((await source.read())?.total).toBe(1);
+    expect((await source.read()).buildings?.total).toBe(1);
     expect(source.urls).toHaveLength(1);
     const box = "BBOX(geometrie,3,49,3.001,49.001,'EPSG:4326')";
     expect(source.urls[0]!.searchParams.get("CQL_FILTER")).toBe(`${box} OR ${box}`);
   });
 
   it.each([
-    ["panne", () => new Response("", { status: 503 })],
-    ["réponse illisible", () => new Response("<xml/>")],
-    ["réponse coupée", () => Response.json({ features: Array(1_000).fill(building()) })],
-  ])("%s : aucune lecture, pas « aucun bâtiment »", async (_name, response) => {
-    expect(await answering(response).read()).toBeNull();
+    ["panne", () => new Response("", { status: 503 }), true],
+    ["refus", () => new Response("", { status: 400 }), false],
+    ["réponse illisible", () => new Response("<xml/>"), false],
+    ["réponse coupée", () => Response.json({ features: Array(1_000).fill(building()) }), false],
+  ])("%s : aucune lecture, pas « aucun bâtiment »", async (_name, response, isOutage) => {
+    expect(await answering(response).read()).toEqual({ buildings: null, isOutage });
   });
 });

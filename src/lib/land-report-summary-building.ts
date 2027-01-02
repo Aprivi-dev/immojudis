@@ -1,4 +1,5 @@
 /** Ligne « Bâtiment » du résumé « La parcelle », d'après la BD TOPO et les fichiers fonciers. MODULE PUR. */
+import { formatNumericDate } from "@/lib/format/dates";
 import { upperFirst } from "@/lib/format/text";
 import { currentBuildings, MAX_DESCRIBED_BUILDINGS } from "@/lib/land-planning/buildings";
 import type { LandParcelCertainty } from "@/lib/land-report-coherence";
@@ -12,12 +13,22 @@ const BEFORE_1949_NOTE =
 const BEFORE_JULY_1997_NOTE =
   "Bâtiment d’avant juillet 1997 selon le fisc : le dossier de la vente doit en principe comporter un état sur l’amiante. S’il manque, demandez-le.";
 
-export const BUILDING_SOURCE = {
-  label: "BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP",
-  url: "https://www.data.gouv.fr/datasets/bd-topo-r",
-};
+/** La source de la ligne, avec sa date quand elle n'a pas été lue le même jour que le dossier. */
+export function buildingSource({
+  buildings,
+  generatedAt,
+}: Pick<LandReport, "buildings" | "generatedAt">): { label: string; url: string } {
+  const readOn = formatNumericDate(buildings?.readAt ?? generatedAt);
+  const isSameDay = readOn === formatNumericDate(generatedAt);
+  return {
+    label: `BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP${isSameDay ? "" : ` (lue le ${readOn})`}`,
+    url: "https://www.data.gouv.fr/datasets/bd-topo-r",
+  };
+}
 
 const YEAR_GAP = 10;
+/** Un nombre ne se sépare pas de son unité en fin de ligne. */
+const NBSP = "\u00a0";
 
 export type ListedBuilding = {
   propertyFamily: PropertyFamily;
@@ -39,7 +50,7 @@ export function buildingLine(
   const place = `sur ${planning.parcels.length > 1 ? "les parcelles" : "la parcelle"}`;
   const description = describe(main, listing.propertyFamily);
   if (total > 1 && (total > MAX_DESCRIBED_BUILDINGS || !description)) {
-    return { text: `${total} bâtiments ${place}`, notes: [] };
+    return { text: `${total}${NBSP}bâtiments ${place}`, notes: [] };
   }
   if (!description) return null;
   const note =
@@ -63,9 +74,9 @@ function describe(building: LandBuilding, family: PropertyFamily): string | null
     roof.length ? `toit en ${listed(roof)}` : null,
   ].filter(Boolean);
   const [first, ...others] = [
-    yearBuilt ? `construit ${yearIsRounded ? "vers" : "en"} ${yearBuilt}` : null,
-    levels ? `${levels} niveau${levels > 1 ? "x" : ""}` : null,
-    isShared && dwellings ? `${dwellings} logement${dwellings > 1 ? "s" : ""}` : null,
+    yearBuilt ? `construit ${yearIsRounded ? "vers" : "en"}${NBSP}${yearBuilt}` : null,
+    levels ? `${levels}${NBSP}niveau${levels > 1 ? "x" : ""}` : null,
+    isShared && dwellings ? `${dwellings}${NBSP}logement${dwellings > 1 ? "s" : ""}` : null,
     materials.join(", "),
   ].filter(Boolean);
   if (!first) return null;

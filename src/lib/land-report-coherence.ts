@@ -117,6 +117,8 @@ export function parcelSurfaceGap(
     : `La parcelle retrouvée (${found}) est plus grande que le terrain annoncé (${announced}) : elle peut englober d’autres lots ou ne pas être la bonne.`;
 }
 
+/** Ce que l'annonce dit du terrain. */
+type ListedLand = { propertyFamily: PropertyFamily; landSurfaceM2: number | null };
 type WrittenReferences = Pick<LandPlanningResult["references"], "notFound" | "documentAreaM2">;
 
 /**
@@ -124,7 +126,7 @@ type WrittenReferences = Pick<LandPlanningResult["references"], "notFound" | "do
  * - `confirmed` : référence écrite ou enregistrée, retrouvée dans la commune du bien (une ou plusieurs) ;
  * - `probable` : une seule parcelle à l'adresse, sans surface qui la contredise ;
  * - `doubtful` : une seule parcelle à l'adresse, mais sa surface contredit celle de l'annonce ; ou une référence lue dans
- *   une pièce, que l'annonce ou la surface au cadastre contredit (`documentDoubt`) ;
+ *   une pièce et retrouvée, que l'annonce ou une surface contredit (`documentDoubt`) ;
  * - `several` : plusieurs parcelles à l'adresse, aucune ne se distingue ;
  * - `unknown` : aucune parcelle, une parcelle d'une autre commune, ou une référence citée et introuvable.
  */
@@ -141,10 +143,7 @@ export function landParcelCertainty(
     codeInsee: string | null;
     references: Pick<LandPlanningResult["references"], "cited"> & WrittenReferences;
   },
-  {
-    propertyFamily,
-    landSurfaceM2,
-  }: { propertyFamily: PropertyFamily; landSurfaceM2: number | null },
+  listing: ListedLand,
 ): LandParcelCertainty {
   if (!parcels.length) return "unknown";
   if (codeInsee && parcels.some((parcel) => !parcelInCommune(parcel, codeInsee))) return "unknown";
@@ -152,37 +151,45 @@ export function landParcelCertainty(
   if (references.cited > 0 && parcels.every((parcel) => parcel.match === "address_point"))
     return "unknown";
   if (parcels.every((parcel) => parcel.match !== "address_point")) {
-    return documentDoubt({ parcels, references }) ? "doubtful" : "confirmed";
+    return documentDoubt({ parcels, references }, listing) ? "doubtful" : "confirmed";
   }
   if (parcels.length > 1) return "several";
-  return !isLotOnly(propertyFamily) && parcelSurfaceGap(parcels, landSurfaceM2)
-    ? "doubtful"
-    : "probable";
+  return isListedAreaContradicted(parcels, listing) ? "doubtful" : "probable";
+}
+
+function isListedAreaContradicted(
+  parcels: Pick<LandParcel, "surfaceM2">[],
+  { propertyFamily, landSurfaceM2 }: ListedLand,
+): boolean {
+  return !isLotOnly(propertyFamily) && parcelSurfaceGap(parcels, landSurfaceM2) !== null;
 }
 
 /** Un acte recopie la contenance du cadastre : au-delà de 2 %, une référence ou un chiffre a été mal lu. */
 const WRITTEN_AREA_TOLERANCE = 0.02;
 
 /**
- * Ce qui contredit une référence lue dans une pièce : `listing`, l'annonce ou la vente enregistrée désigne une autre parcelle ;
- * `area`, la contenance écrite n'est pas celle du cadastre.
+ * Ce qui contredit une parcelle trouvée par une pièce : `parcel`, l'annonce ou la vente enregistrée en désigne une autre ;
+ * `written_area`, la contenance de la pièce n'est pas celle du cadastre ; `listed_area`, sans contenance dans la pièce, c'est
+ * le terrain annoncé qui ne correspond pas.
  */
-export function documentDoubt({
-  parcels,
-  references: { notFound = [], documentAreaM2 },
-}: {
-  parcels: Pick<LandParcel, "match" | "surfaceM2">[];
-  references: WrittenReferences;
-}): "listing" | "area" | null {
-  const fromDocument = [
-    ...parcels.map(({ match }) => match === "document_reference"),
-    ...notFound.map(({ source }) => source === "document"),
-  ];
-  if (!fromDocument.includes(true)) return null;
-  if (fromDocument.includes(false)) return "listing";
+export type DocumentDoubt = "parcel" | "written_area" | "listed_area";
+
+export function documentDoubt(
+  {
+    parcels,
+    references: { notFound = [], documentAreaM2 },
+  }: { parcels: Pick<LandParcel, "match" | "surfaceM2">[]; references: WrittenReferences },
+  listing: ListedLand,
+): DocumentDoubt | null {
+  const isCited = parcels.map(({ match }) => match === "document_reference");
+  if (!isCited.includes(true)) return null;
+  if (isCited.includes(false) || notFound.some(({ source }) => source !== "document")) {
+    return "parcel";
+  }
   const total = totalSurface(parcels);
-  if (notFound.length || !documentAreaM2 || total === null) return null;
-  return isWrittenArea(documentAreaM2, total) ? null : "area";
+  if (notFound.length || total === null) return null;
+  if (documentAreaM2) return isWrittenArea(documentAreaM2, total) ? null : "written_area";
+  return isListedAreaContradicted(parcels, listing) ? "listed_area" : null;
 }
 
 export function isWrittenArea(writtenM2: number, cadastreM2: number): boolean {
@@ -190,10 +197,15 @@ export function isWrittenArea(writtenM2: number, cadastreM2: number): boolean {
 }
 
 /** One line saying how far the parcel, hence the zone and the rules, belong to the property. */
-export function parcelCertaintyText(
-  level: LandParcelCertainty,
-  parcels: Pick<LandParcel, "match">[],
-): string {
+export function parcelCertaintyText({
+  level,
+  parcels,
+  doubt,
+}: {
+  level: LandParcelCertainty;
+  parcels: Pick<LandParcel, "match">[];
+  doubt: DocumentDoubt | null;
+}): string {
   switch (level) {
     case "confirmed":
       return parcels.some((parcel) => parcel.match === "listing_reference")
@@ -202,7 +214,7 @@ export function parcelCertaintyText(
     case "probable":
       return "Parcelle probable d’après l’adresse : à confirmer dans le cahier des conditions de vente.";
     case "doubtful":
-      if (parcels.some((parcel) => parcel.match === "document_reference"))
+      if (doubt)
         return "Parcelle citée dans une pièce de la vente, mais l’annonce ou la surface au cadastre ne concorde pas : à confirmer dans le cahier des conditions de vente.";
       return "Parcelle trouvée d’après l’adresse, mais sa surface ne correspond pas à celle de l’annonce : à confirmer dans le cahier des conditions de vente.";
     case "several":

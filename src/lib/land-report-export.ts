@@ -90,7 +90,7 @@ export function landReportToLines(
     // Le zonage d'une parcelle qui n'est peut-être pas celle du bien n'ouvre pas le dossier.
     (ground.level !== "unknown" && landZoneVerdict(zoning.zones)) || "",
     LAND_REPORT_HEADINGS[0],
-    parcelCertaintyText(ground.level, report.planning.parcels),
+    parcelCertaintyText(ground),
     ...missingSentences(missing),
     ...ambiguousSentences(missing, "dans le cahier des conditions de vente"),
     ...unreadReferences(missing).map((unread) => `Non vérifié : ${unread}.`),

@@ -7,8 +7,10 @@ import { containsPoint, coveredShare } from "@/lib/land-planning/coverage";
 import {
   compareListingZone,
   isLotOnly,
+  documentDoubt,
   landParcelCertainty,
   landZoneFamily,
+  type DocumentDoubt,
   type LandParcelCertainty,
 } from "@/lib/land-report-coherence";
 import type {
@@ -26,6 +28,8 @@ export type LandGround = {
   report: Pick<LandReport, "planning" | "risks">;
   parcels: LandParcel[];
   level: LandParcelCertainty;
+  /** Ce qui contredit la parcelle trouvée par une pièce. */
+  doubt: DocumentDoubt | null;
   /** La parcelle du bien est retenue (confirmée ou probable). Sinon, seul le point de l'adresse compte. */
   identified: boolean;
 };
@@ -40,6 +44,7 @@ export function landGround(
     report,
     parcels: report.planning.parcels,
     level,
+    doubt: level === "doubtful" ? documentDoubt(report.planning, listing) : null,
     identified: level === "confirmed" || level === "probable",
   };
 }

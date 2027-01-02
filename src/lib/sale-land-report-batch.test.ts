@@ -52,6 +52,7 @@ const NOW = new Date("2027-01-10T03:00:00.000Z");
 const MINUTE = 60_000;
 const ADDRESS = "1 place de la Mairie";
 const OUTAGE = { status: "unavailable", retriable: true } as const;
+const OUTAGE_ANSWER = { buildings: null, isOutage: true };
 const RISKS_OUT = { checks: [landCheck("risks", OUTAGE)] };
 
 const context: LandReportContext = {
@@ -129,7 +130,7 @@ beforeEach(() => {
   store.readLandReportContext.mockResolvedValue(context);
   store.readStoredLandReport.mockResolvedValue(null);
   store.readSaleIdsWithoutBuildings.mockResolvedValue(new Set());
-  readBuildings.mockResolvedValue(null);
+  readBuildings.mockResolvedValue(OUTAGE_ANSWER);
   store.readStoredLandState.mockImplementation((id: string) => store.readStoredLandReport(id));
   store.readUpcomingLandSales.mockResolvedValue([sale("1")]);
   store.readWithheldSaleIds.mockResolvedValue(new Set());
@@ -491,6 +492,7 @@ describe("bâtiments", () => {
     total,
     items: [],
   });
+  const answer = (total = 1) => ({ buildings: buildings(total), isOutage: false });
   const ready = (...ids: string[]) => {
     store.readUpcomingLandSales.mockResolvedValue(ids.map((id) => sale(id)));
     store.readLandReportSchedules.mockResolvedValue(new Map(ids.map((id) => [id, schedule()])));
@@ -499,9 +501,31 @@ describe("bâtiments", () => {
   };
 
   it("sont lus avec un nouveau dossier, et gardés avec lui", async () => {
-    readBuildings.mockResolvedValue(buildings());
+    readBuildings.mockResolvedValue(answer());
     await run();
     expect(store.upsertLandReport.mock.calls[0][0].report.buildings).toEqual(buildings());
+  });
+
+  it("429 de ce seul service : le dossier neuf est gardé, et la passe s'arrête sans échouer", async () => {
+    store.readUpcomingLandSales.mockResolvedValue([sale("1"), sale("2")]);
+    readBuildings.mockImplementation(async (_parcels, { fetcher }) => {
+      network.mockResolvedValueOnce(new Response("", { status: 429 }));
+      await fetcher("https://service.test");
+      return OUTAGE_ANSWER;
+    });
+    expect(await run()).toMatchObject({ prepared: 1, complete: 1, stoppedBy: "rate_limited" });
+    expect(store.upsertLandReport).toHaveBeenCalledOnce();
+  });
+
+  it("vente refusée par le service ou par la base : comptée, et les suivantes sont lues", async () => {
+    ready("1", "2", "3", "4", "5");
+    readBuildings.mockResolvedValue({ buildings: null, isOutage: false });
+    readBuildings.mockResolvedValueOnce(answer());
+    store.updateLandSummary.mockRejectedValueOnce(new LandReportStoreError("write", null));
+    expect(await run()).toMatchObject({
+      buildings: { failed: 5, left: 0 },
+      errors: { "23514": 1 },
+    });
   });
 
   it("en panne : le dossier est gardé quand même", async () => {
@@ -510,7 +534,7 @@ describe("bâtiments", () => {
 
   it("complètent un dossier gardé, sans refaire le reste ni changer ses dates", async () => {
     ready("1", "2");
-    readBuildings.mockResolvedValueOnce(buildings()).mockResolvedValueOnce(buildings(0));
+    readBuildings.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer(0));
     const result = await run();
     expect(result).toMatchObject({
       prepared: 0,
@@ -537,7 +561,7 @@ describe("bâtiments", () => {
     store.readLandReportSchedules.mockResolvedValue(new Map(recent as never));
     readBuildings.mockImplementation(async (_parcels, { fetcher }) => {
       await fetcher("https://service.test");
-      return buildings();
+      return answer();
     });
     expect(await run()).toMatchObject({
       stoppedBy: "daily_limit",
@@ -552,7 +576,7 @@ describe("bâtiments", () => {
     network.mockImplementation(async () => new Response("", { status: 429 }));
     readBuildings.mockImplementation(async (_parcels, { fetcher }) => {
       await fetcher("https://service.test");
-      return null;
+      return OUTAGE_ANSWER;
     });
     expect(await run()).toMatchObject({
       stoppedBy: "rate_limited",

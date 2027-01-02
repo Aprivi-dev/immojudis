@@ -849,13 +849,16 @@ it("vocabulaire : ni promesse, ni avis, ni montant, dans tous les cas", () => {
 });
 
 describe("bâtiment", () => {
-  const withBuilding = (context: Partial<LandSummaryContext> = {}) =>
+  const withBuilding = (
+    context: Partial<LandSummaryContext> = {},
+    readAt = "2027-01-02T00:00:00.000Z",
+  ) =>
     buildLandSummary(
       {
         ...landReport(),
         buildings: {
           version: LAND_BUILDINGS_VERSION,
-          readAt: "2027-01-02T00:00:00.000Z",
+          readAt,
           parcelIds: [parcel().id],
           total: 1,
           items: [
@@ -878,8 +881,19 @@ describe("bâtiment", () => {
 
   it("a sa ligne et sa source", () => {
     const built = withBuilding();
-    expect(built.building?.text).toBe("Construit en 1972 selon le fisc · 2 niveaux");
-    expect(built.sources.at(-1)?.label).toMatch(/^BD TOPO \(IGN\)/);
+    expect(built.building?.text.replaceAll("\u00a0", " ")).toBe(
+      "Construit en 1972 selon le fisc · 2 niveaux",
+    );
+    // Le dossier d'essai est du 30/12/2026, la lecture des bâtiments du 02/01/2027.
+    expect(built.sources.at(-1)?.label).toBe(
+      "BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP (lue le 02/01/2027)",
+    );
+  });
+
+  it("lu le même jour que le dossier : une seule date", () => {
+    expect(withBuilding({}, landReport().generatedAt).sources.at(-1)?.label).toBe(
+      "BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP",
+    );
   });
 
   it("ni ligne ni source sans lecture, ou pour une vente passée", () => {
@@ -922,4 +936,21 @@ describe("pièce contredite", () => {
       "Citée dans le procès-verbal, page 3 : AB 12. La pièce indique 900 m², le cadastre 640 m². Demandez la référence cadastrale à l’avocat poursuivant.",
     );
   });
+});
+
+it("pièce sans contenance, contredite par le terrain annoncé", () => {
+  const parcels = [0, 1].map((index) => parcel(index, { match: "document_reference" }));
+  const { level, proof, parcels: drawn } = summary({ parcels }, { landSurfaceM2: 640 });
+  expect(level).toBe("doubtful");
+  expect(drawn).toEqual([]);
+  expect(proof.text).toBe(
+    "Citées dans les pièces de la vente : AB 12, AB 13. L’annonce indique 640 m² de terrain, le cadastre 1 280 m². Demandez la référence cadastrale à l’avocat poursuivant.",
+  );
+});
+
+it("pièce seule, référence absente du cadastre : la référence à vérifier, et aucune parcelle", () => {
+  const missed = { section: "AB", number: "0014", source: "document", outcome: "absent" } as const;
+  const built = summary({ parcels: [], cited: 1, notFound: [missed] });
+  expect(built).toMatchObject({ level: "unknown", parcels: [], building: null, planning: null });
+  expect(built.identity).toBe("Parcelle AB 14, non retrouvée au cadastre");
 });

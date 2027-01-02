@@ -87,7 +87,7 @@ export async function withBuildings(
   options: LandProviderOptions,
 ): Promise<LandReport> {
   if (!needsBuildings(report, context)) return report;
-  const buildings = await fetchLandBuildings(report.planning.parcels, options);
+  const { buildings } = await fetchLandBuildings(report.planning.parcels, options);
   return buildings ? { ...report, buildings } : report;
 }
 

@@ -677,14 +677,15 @@ exécute `src/jobs/sale-land-report-runner.ts` et range un dossier par vente dan
 - **Limites** : 100 dossiers par 24 heures glissantes, ceux ouverts par un compte compris ; 4 appels par seconde, tous
   services confondus ; aucun dossier ne démarre après 25 minutes ; une seule passe à la fois (bail `sale-land-reports`).
 - **Un service répond 429** : la passe s'arrête, le dossier en cours n'est pas gardé. Elle n'échoue que si aucun dossier
-  n'a été préparé.
+  n'a été préparé. Si seule la BD TOPO répond 429, le dossier est gardé sans ses bâtiments et la passe n'échoue pas.
 - **Géorisques en panne** (point de contrôle muet, ou trois dossiers de suite sans risque lisible) : il n'est plus appelé,
   l'urbanisme continue, les risques restent « non vérifiés » et sont repris seuls aux passes suivantes. La passe réussit.
 - **Cadastre ou urbanisme en panne** sur trois dossiers de suite : la passe échoue. Une lecture incomplète est reprise
   après 1, 2, 4, puis 7 jours, et n'efface jamais ce qui avait été lu à la même adresse.
 - **Bâtiments** (BD TOPO de l'IGN) : lus avec chaque dossier, puis en fin de passe pour les dossiers gardés sans eux : un
   appel par vente, hors des 100 dossiers, même après le plafond quotidien. Une panne n'efface rien et ne fait pas échouer
-  la passe ; trois de suite arrêtent cette seule boucle.
+  la passe ; trois pannes du service de suite (réseau, 5xx, 429) arrêtent cette seule boucle. Une réponse refusée,
+  illisible ou coupée pour une vente est comptée (`failed`) sans arrêter les suivantes.
 - **Référence lue dans une pièce** (vue `auction_sale_document_parcel_refs`) : nouvelle ou changée, elle fait comparer la
   vente ; son dossier n'est refait que si l'annonce ne la citait pas déjà. Le texte d'une pièce change : l'ancienne
   référence reste servie jusqu'au prochain passage de `src.document_parcels_pass`, qui la corrige ou la retire.
