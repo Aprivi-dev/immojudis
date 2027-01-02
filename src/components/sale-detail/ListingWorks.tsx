@@ -9,6 +9,7 @@ import {
 } from "@/components/sale-detail/DocumentReadingSection";
 import { WorksBreakdownPanel } from "@/components/sale-detail/WorksBreakdownPanel";
 import type { CeilingWorksKey } from "@/lib/bid-ceiling-engine";
+import { openFindings } from "@/lib/document-findings";
 import { readingHighlights, unreadablePiecesSentence } from "@/lib/document-reading";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import { formatPrice } from "@/lib/format";
@@ -29,12 +30,29 @@ function workRisks(sale: AuctionSale): SaleRisk[] {
 
 /**
  * Ce que la lecture des pièces dit de l'état du bien, quand le dossier ne relève aucun point de
- * travaux. `count` : le nombre de points, `null` tant que les pièces ne sont pas lues.
+ * travaux : le constat sur les désordres s'il y en a un, sinon les points du thème. `count` : le nombre de points, `null` tant que les pièces ne sont pas lues.
  */
 function useWorksReading(sale: AuctionSale, args: ReadingQueryArgs) {
   const { data, isLoading, isError } = useDocumentReading(args);
   if (isLoading) return { count: null, note: "Lecture des pièces en cours…" };
   if (isError) return { count: null, note: "La lecture des pièces n’a pas pu être chargée." };
+  const citations = (
+    <a href="#pieces" className="underline underline-offset-2">
+      Voir les citations
+    </a>
+  );
+  const finding =
+    data?.access === "full" &&
+    openFindings(data.findings ?? []).find(({ subject }) => subject === "desordres");
+  if (finding)
+    return {
+      count: finding.state === "present" ? 1 : null,
+      note: (
+        <>
+          {finding.title}. {citations}.
+        </>
+      ),
+    };
   const textRecovered = sale.documents_rich?.some((document) => (document.text_chars ?? 0) > 0);
   if (data?.access !== "full" || (data.status !== "completed" && !textRecovered))
     return { count: null, note: "Aucune pièce lue." };
@@ -57,11 +75,7 @@ function useWorksReading(sale: AuctionSale, args: ReadingQueryArgs) {
         {others > 0
           ? `, et ${others} autre${others > 1 ? "s" : ""} point${others > 1 ? "s" : ""}`
           : ""}
-        .{" "}
-        <a href="#pieces" className="underline underline-offset-2">
-          Voir les citations
-        </a>
-        .
+        . {citations}.
       </>
     ),
   };

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
+import { richDocumentReading } from "@/test/document-findings-cases";
 import { ListingChecks, ListingPreparation } from "./ListingPreparation";
 
 afterEach(() => {
@@ -250,5 +251,71 @@ describe("preuves d'un point à vérifier", () => {
 
     expect(screen.getAllByTestId("risk-proof")).toHaveLength(1);
     expect(screen.queryByText(/autres? extraits?/)).toBeNull();
+  });
+});
+
+describe("constats de la lecture des pièces", () => {
+  const { findings } = richDocumentReading();
+  const risk = (risk_label: string) => ({
+    risk_type: "legal",
+    risk_label,
+    severity: 5,
+    evidence: `Extrait ${risk_label}`,
+  });
+  const rows = () =>
+    [...document.querySelectorAll("#risks > li")].map((row) => row.textContent ?? "");
+
+  it("un sujet jugé n'a que la ligne du jugement : constaté, puis à vérifier, jamais « rien relevé »", () => {
+    render(
+      <ListingChecks
+        sale={sale({
+          occupancy_status: null,
+          risks: ["amiante", "termites", "travaux", "occupation"].map(risk),
+        })}
+        points={[{ key: "occupancy", label: "Occupation du bien à vérifier" }]}
+        access="analysis"
+        findings={findings}
+      />,
+    );
+    const states = rows().map((row) => /(Constaté|À vérifier)$/.exec(row)?.[1]);
+    expect(states.filter(Boolean)).toEqual([
+      ...Array(7).fill("Constaté"),
+      ...Array(5).fill("À vérifier"),
+    ]);
+    const text = rows().join("\n");
+    expect(text).not.toContain("Extrait ");
+    expect(text).not.toContain("Électricité");
+    expect(text).not.toContain("Occupation du bien à vérifier");
+    expect(text.match(/Occupation/g)).toHaveLength(1);
+  });
+
+  it("dit qu'une phrase n'est pas reprise, sans guillemets", () => {
+    render(
+      <ListingChecks
+        sale={sale()}
+        points={[]}
+        access="unlocked"
+        findings={findings?.filter(({ subject }) => subject === "occupation")}
+      />,
+    );
+    const withheld = screen.getByText("Phrase non reprise : elle parle d’une personne.");
+    expect(withheld.closest("q")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /^Procès-verbal descriptif du 5 octobre 2026/ }),
+    ).toHaveProperty("hash", "#page=3");
+  });
+
+  it("un sujet non jugé garde son risque", () => {
+    render(
+      <ListingChecks
+        sale={sale({ risks: [risk("amiante"), risk("plomb")] })}
+        points={[]}
+        access="analysis"
+        findings={findings?.filter(({ subject }) => subject === "amiante")}
+      />,
+    );
+    const text = rows().join("\n");
+    expect(text).toContain("Extrait plomb");
+    expect(text).not.toContain("Extrait amiante");
   });
 });

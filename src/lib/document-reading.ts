@@ -4,6 +4,8 @@
  * Shared by the API route (server) and the sale page (browser).
  */
 
+import type { DocumentFinding } from "@/lib/document-findings";
+
 export type DocumentReadingTheme =
   | "occupation"
   | "etat_travaux"
@@ -24,6 +26,10 @@ export type DocumentReadingPoint = {
   quote: string;
   page: number;
   document: { label: string; url: string | null; documentType: string } | null;
+  /** Un constat (`findings`) juge déjà ce sujet. */
+  judged?: true;
+  /** Un constat cite déjà ce passage : le point ne se répète pas à l'écran. */
+  quotedAbove?: true;
 };
 
 export type DocumentReadingResponse =
@@ -34,6 +40,8 @@ export type DocumentReadingResponse =
       generatedAt: string | null;
       /** The dossier was longer than one reading: the most useful pages were read. */
       partial: boolean;
+      /** « Relevé dans les pièces », sujet par sujet ; absent quand la vente n'en a pas. */
+      findings?: DocumentFinding[];
     }
   /** Free accounts: how much was found, never what. */
   | {
@@ -161,6 +169,13 @@ export function documentReadingTeaser(
     occupationCount: reading.points.filter((point) => point.theme === "occupation").length,
     themes: [...new Set(reading.points.map((point) => point.theme))],
   };
+}
+
+/** Les points à montrer : sans ceux dont un constat cite déjà le passage. */
+export function shownReadingPoints(
+  points: readonly DocumentReadingPoint[],
+): DocumentReadingPoint[] {
+  return points.filter(({ quotedAbove }) => !quotedAbove);
 }
 
 /** Link straight to the cited page (PDF viewers honour #page=N). */

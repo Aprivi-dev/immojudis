@@ -406,14 +406,15 @@ function SaleDetailWorkspace({
   const nothingToPrepare = overNotice?.closed === true;
   // Bien annoncé libre, bail cité dans l'annonce ou une pièce : dit, sans toucher au calcul. La lecture
   // des pièces est la requête de la section « Pièces » (même clé).
-  const { data: reading } = useDocumentReading({
+  const { data: documentReading } = useDocumentReading({
     saleId: sale.id,
     enabled: fullData && accountReads,
     access,
     userKey: user?.id ?? null,
   });
+  const reading = documentReading?.access === "full" ? documentReading : null;
   const leaseSources = useMemo(
-    () => leaseMentionSources(displaySale, reading?.access === "full" ? reading.points : []),
+    () => leaseMentionSources(displaySale, reading?.points ?? [], reading?.findings),
     [displaySale, reading],
   );
   // Action principale de la synthèse et du bloc « À vérifier » : le calcul du plafond quand il est
@@ -670,7 +671,7 @@ function SaleDetailWorkspace({
       inputs: ceilingInputs,
       pieceCount: salePieceCount(displaySale, { locked: !fullData }),
       market: fullData ? ceilingMarketQuery.data : null,
-      reading: reading?.access === "full" ? sheetReading(reading) : null,
+      reading: reading && sheetReading(reading),
       surfaceEntered: fullData && surfaceEnteredByUser,
       checking: !fullData && sheet === "loading",
     });
@@ -975,6 +976,7 @@ function SaleDetailWorkspace({
             saleId={sale.id}
             displaySale={displaySale}
             access={access}
+            findings={reading?.findings}
             publicDemo={publicDemo}
             userId={user?.id}
             factReliabilities={factReliabilities}

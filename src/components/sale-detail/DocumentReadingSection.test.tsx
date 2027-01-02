@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { richDocumentReading } from "@/test/document-findings-cases";
 import { DocumentReadingSection } from "./DocumentReadingSection";
 import { ClosedForSaleProvider } from "./UnlockCallToAction";
 
@@ -65,6 +67,76 @@ describe("DocumentReadingSection", () => {
       screen.getByRole("link", { name: "PV de description, page 2" }).getAttribute("href"),
     ).toBe("https://example.test/pv.pdf#page=2");
   });
+
+  it("range les constats en trois groupes, chacun cité, daté et relié à sa page", async () => {
+    mocks.fetchDocumentReading.mockResolvedValue(richDocumentReading());
+    const { container } = renderSection();
+    await loadedSection();
+
+    const groups = screen.getAllByRole("heading", { level: 5 }).map((title) => title.textContent);
+    expect(groups).toEqual(["Constaté", "À vérifier", "Rien relevé dans les pièces lues"]);
+    const group = (name: string) => within(screen.getByRole("list", { name }));
+    const present = group("Constaté");
+    expect(present.getAllByRole("listitem")).toHaveLength(7);
+    expect(
+      present.getByText("Amiante relevé (plaques ondulées en fibres-ciment, garage)"),
+    ).toBeTruthy();
+    expect(present.getByText("Phrase non reprise : elle parle d’une personne.")).toBeTruthy();
+    expect(
+      present
+        .getByRole("link", {
+          name: /^Dossier de diagnostics techniques du 12 novembre 2026, page 7.*nouvel onglet/,
+        })
+        .getAttribute("href"),
+    ).toBe("https://pieces.example.test/diagnostics.pdf#page=7");
+
+    const toCheck = group("À vérifier");
+    const contradiction = toCheck
+      .getByText("Assainissement : deux documents ne disent pas la même chose")
+      .closest("li");
+    expect(contradiction?.querySelectorAll("blockquote")).toHaveLength(2);
+    expect(toCheck.getByText(/^Termites : ce document date du 3 février 2026/)).toBeTruthy();
+    expect(group("Rien relevé dans les pièces lues").getAllByRole("listitem")).toHaveLength(1);
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it("garde dessous les points de la lecture, sans celui que les constats contredisent", async () => {
+    mocks.fetchDocumentReading.mockResolvedValue(richDocumentReading());
+    renderSection();
+    const text = (await loadedSection()).textContent ?? "";
+    expect(text.indexOf("Relevé dans les pièces")).toBeLessThan(text.indexOf("Lecture par thème"));
+    expect(text).toContain("Lecture par thème : 1 point relevé dans les pièces.");
+    expect(text).toContain("Frais de procédure à la charge de l’acheteur");
+    expect(text).not.toContain("Aucun amiante repéré dans le logement");
+    expect(text).not.toContain("Fissures en façade");
+  });
+
+  it("sans autre point que ceux déjà cités, n'écrit ni la phrase ni les titres de thème", async () => {
+    const reading = richDocumentReading();
+    mocks.fetchDocumentReading.mockResolvedValue({
+      ...reading,
+      points: reading.points.filter(({ quotedAbove }) => quotedAbove),
+    });
+    renderSection();
+    const text = (await loadedSection()).textContent;
+    expect(reading.points.some(({ quotedAbove }) => quotedAbove)).toBe(true);
+    expect(text).not.toMatch(/Lecture par thème|État et travaux|Lecture faite par/);
+  });
+
+  it.each(["pending", "failed", "no_text"] as const)(
+    "montre les constats seuls quand la lecture par thème n'a pas abouti (%s)",
+    async (status) => {
+      mocks.fetchDocumentReading.mockResolvedValue({
+        ...richDocumentReading(),
+        status,
+        points: [],
+      });
+      renderSection();
+      const text = (await loadedSection()).textContent;
+      expect(text).toContain("Relevé dans les pièces");
+      expect(text).not.toMatch(/en préparation|n’ont pas pu être lues automatiquement|Aucun point/);
+    },
+  );
 
   it("tells a free account the block is closed, without the count nor the themes", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({

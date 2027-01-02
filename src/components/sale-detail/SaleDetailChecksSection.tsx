@@ -11,6 +11,7 @@ import {
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
 import { contactReportPath } from "@/lib/contact-message";
+import type { DocumentFinding } from "@/lib/document-findings";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { SALE_DATA_RELIABILITY_NOTE } from "@/lib/sale-data-reliability";
@@ -29,6 +30,7 @@ export function SaleDetailChecksSection({
   saleId,
   displaySale,
   access,
+  findings,
   publicDemo,
   userId,
   factReliabilities,
@@ -38,6 +40,8 @@ export function SaleDetailChecksSection({
   saleId: string;
   displaySale: AuctionSale;
   access: SaleAccessMode;
+  /** Les constats de la lecture des pièces. */
+  findings?: readonly DocumentFinding[];
   publicDemo: boolean;
   userId: string | undefined;
   factReliabilities: FactReliabilityMap | null;
@@ -52,6 +56,7 @@ export function SaleDetailChecksSection({
       sale={displaySale}
       points={pointsToVerify(displaySale, { occupancyVisible: true })}
       access={access}
+      findings={findings}
       saleId={saleId}
       ownerId={userId ?? "guest-demo"}
       factReliabilities={factReliabilities}

@@ -1,0 +1,55 @@
+/**
+ * « Relevé dans les pièces » : pour treize sujets, ce que les pièces d'une vente établissent, tel que la fiche le
+ * montre. Les phrases et l'ancienneté sont écrites par le serveur (`document-findings-text.ts`) : ce module, chargé
+ * par le navigateur, n'en a que la forme.
+ */
+
+/** Les sujets, dans l'ordre où la fiche les montre. */
+export const FINDING_SUBJECTS = [
+  "occupation",
+  "peril",
+  "desordres",
+  "amiante",
+  "plomb",
+  "termites",
+  "electricite",
+  "gaz",
+  "assainissement",
+  "dpe",
+  "copropriete",
+  "servitude",
+  "inondation",
+] as const;
+
+export type FindingSubject = (typeof FINDING_SUBJECTS)[number];
+
+/** L'état d'un sujet ; `absent` : cherché et non trouvé, jamais un silence des pièces. */
+export type FindingState = "present" | "to_check" | "absent";
+
+export type DocumentFindingProof = {
+  /** `null` : la phrase parle d'une personne, elle n'est pas reprise. */
+  quote: string | null;
+  /** Le nom de la pièce et sa date. */
+  label: string;
+  documentType: string;
+  page: number;
+  /** La page citée. */
+  href: string | null;
+};
+
+export type DocumentFinding = {
+  subject: FindingSubject;
+  state: FindingState;
+  title: string;
+  note: string | null;
+  proofs: DocumentFindingProof[];
+};
+
+export const WITHHELD_QUOTE = "Phrase non reprise : elle parle d’une personne.";
+
+/** Ce qui reste à regarder avant la vente : constaté, puis à vérifier. */
+export function openFindings(findings: readonly DocumentFinding[]): DocumentFinding[] {
+  return (["present", "to_check"] as const).flatMap((state) =>
+    findings.filter((finding) => finding.state === state),
+  );
+}

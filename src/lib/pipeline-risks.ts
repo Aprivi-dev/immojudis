@@ -1,3 +1,4 @@
+import type { DocumentFinding, FindingSubject } from "@/lib/document-findings";
 import type { SaleRisk } from "@/lib/types";
 
 /**
@@ -15,6 +16,30 @@ export const PIPELINE_RISK_LABELS = {
   energy: "DPE",
   works: "travaux",
 } as const;
+
+/** Le sujet de « Relevé dans les pièces » qui juge chaque risque. */
+const JUDGED_BY: Record<keyof typeof PIPELINE_RISK_LABELS, FindingSubject> = {
+  occupation: "occupation",
+  easement: "servitude",
+  condominium: "copropriete",
+  asbestos: "amiante",
+  lead: "plomb",
+  termites: "termites",
+  energy: "dpe",
+  works: "desordres",
+};
+
+/** Vrai quand un constat juge le sujet de ce risque : c'est alors lui qui se montre. */
+export function isRiskJudged(
+  risk: Pick<SaleRisk, "risk_label">,
+  findings: readonly Pick<DocumentFinding, "subject">[],
+): boolean {
+  return (Object.keys(JUDGED_BY) as (keyof typeof JUDGED_BY)[]).some(
+    (subject) =>
+      isRiskAbout(risk, subject) &&
+      findings.some((finding) => finding.subject === JUDGED_BY[subject]),
+  );
+}
 
 /**
  * Gravité la plus haute que le pipeline donne aux travaux (`_works_severity`) : gros travaux, ruine,

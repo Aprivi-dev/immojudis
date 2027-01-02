@@ -1,12 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isRiskAbout, MAJOR_WORKS_SEVERITY, PIPELINE_RISK_LABELS } from "./pipeline-risks";
+import {
+  isRiskAbout,
+  isRiskJudged,
+  MAJOR_WORKS_SEVERITY,
+  PIPELINE_RISK_LABELS,
+} from "./pipeline-risks";
 
 it("le sujet se lit au libellé, sans tenir compte de la casse", () => {
   expect(isRiskAbout({ risk_label: " Amiante " }, "asbestos")).toBe(true);
   expect(isRiskAbout({ risk_label: "DPE" }, "energy")).toBe(true);
   expect(isRiskAbout({ risk_label: "plomb" }, "asbestos")).toBe(false);
+});
+
+it("un risque est jugé quand un constat porte sur son sujet", () => {
+  expect(isRiskJudged({ risk_label: "travaux" }, [{ subject: "desordres" }])).toBe(true);
+  expect(isRiskJudged({ risk_label: "copropriété" }, [{ subject: "copropriete" }])).toBe(true);
+  expect(isRiskJudged({ risk_label: "amiante" }, [{ subject: "plomb" }])).toBe(false);
 });
 
 describe("contrat avec le pipeline (`asset_normalization.py`)", () => {

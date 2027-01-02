@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import {
   Dialog,
@@ -17,7 +17,13 @@ import {
 } from "@/lib/listing-public-information";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import { isRiskAbout } from "@/lib/pipeline-risks";
+import {
+  openFindings,
+  WITHHELD_QUOTE,
+  type DocumentFinding,
+  type FindingSubject,
+} from "@/lib/document-findings";
+import { isRiskAbout, isRiskJudged } from "@/lib/pipeline-risks";
 import { riskEvidence } from "@/lib/risk-evidence";
 import {
   POINTS_TO_VERIFY_ANCHOR,
@@ -119,6 +125,14 @@ const POINT_INFORMATION_IDS: Record<string, readonly string[]> = {
   date: ["sale_date"],
 };
 
+/** Sujet jugé dans les pièces → information du dossier qu'il donne déjà. */
+const FINDING_INFORMATION_IDS: Partial<Record<FindingSubject, string>> = {
+  occupation: "occupancy_status",
+  dpe: "dpe_class",
+};
+
+const NO_FINDINGS: readonly DocumentFinding[] = [];
+
 /**
  * « Ce que nous savons de ce bien » : le bilan des informations du dossier et leur grille, chacune
  * avec son origine. Ce qui reste ouvert est repris par `ListingChecks`.
@@ -196,10 +210,13 @@ export function ListingPreparation({
   );
 }
 
-type RiskProof = ReturnType<typeof riskEvidence>["proofs"][number];
+type SourceProof = Pick<
+  ReturnType<typeof riskEvidence>["proofs"][number],
+  "label" | "url" | "page" | "excerpt"
+>;
 
 /** Une preuve d'un point à vérifier : la pièce (en lien quand elle est servie), sa page, l'extrait. */
-function riskProof(proof: RiskProof, index: number) {
+function sourceProof(proof: SourceProof, index: number) {
   return (
     <span key={`${index}-${proof.label}`} className={styles.proof} data-testid="risk-proof">
       {proof.url ? (
@@ -218,12 +235,13 @@ function riskProof(proof: RiskProof, index: number) {
 /**
  * La partie « À vérifier avant d'enchérir », cible de l'ancre `#points-a-verifier` de la pastille de
  * la liste. Elle réunit, sans doublon, les points relevés dans le dossier (offre Analyse ou vente
- * débloquée), les points de la pastille et les informations prioritaires à confirmer ; celles qui
+ * débloquée ; un sujet jugé par `findings` n'y a que sa ligne, et aucune s'il est « rien relevé »), les points de la pastille et les informations prioritaires à confirmer ; celles qui
  * manquent tiennent en une ligne. La liste complète et une note personnelle sont dans une fenêtre.
  */
 export function ListingChecks({
   points,
   access = "discovery",
+  findings = NO_FINDINGS,
   saleId,
   ownerId = "guest-demo",
   children,
@@ -232,6 +250,8 @@ export function ListingChecks({
   points: readonly PointToVerify[];
   /** Points relevés dans les pièces (`sale.risks`) : offre Analyse ou vente débloquée ; sinon, le bloc le dit. */
   access?: SaleAccessMode;
+  /** Ce que les pièces établissent, sujet par sujet, quand le compte peut le lire. */
+  findings?: readonly DocumentFinding[];
   /** Avec un identifiant, un compte connecté peut dire si la liste lui est utile. */
   saleId?: string;
   ownerId?: string;
@@ -241,17 +261,23 @@ export function ListingChecks({
   const { sale } = props;
   const information = useListingInformation(props);
   const procedure = useMemo(() => getSaleProcedure(sale), [sale]);
-  const risks = access === "analysis" || access === "unlocked" ? (sale.risks ?? []) : [];
+  const risks = (access === "analysis" || access === "unlocked" ? (sale.risks ?? []) : []).filter(
+    (risk) => !isRiskJudged(risk, findings),
+  );
+  const shownFindings = openFindings(findings);
   // Le seul compte du bloc : celui de la liste que le bouton ouvre.
   const unresolvedCount = information.priorityItems.length;
   // Un point relevé dans les pièces sur l'occupation dit déjà ce que la pastille et la grille disent.
-  const risksCoverOccupancy = risks.some((risk) => isRiskAbout(risk, "occupation"));
-  const shownPoints = risksCoverOccupancy
+  const piecesCoverOccupancy =
+    risks.some((risk) => isRiskAbout(risk, "occupation")) ||
+    findings.some(({ subject }) => subject === "occupation");
+  const shownPoints = piecesCoverOccupancy
     ? points.filter((point) => point.key !== "occupancy")
     : points;
   const coveredIds = new Set([
     ...points.flatMap((point) => POINT_INFORMATION_IDS[point.key] ?? []),
-    ...(risksCoverOccupancy ? ["occupancy_status"] : []),
+    ...(piecesCoverOccupancy ? ["occupancy_status"] : []),
+    ...findings.map(({ subject }) => FINDING_INFORMATION_IDS[subject]),
   ]);
   const priorities = information.priorityItems
     .slice(0, 3)
@@ -265,7 +291,8 @@ export function ListingChecks({
   const [noteStatus, setNoteStatus] = useState<"idle" | "saved" | "error">("idle");
   const checklistTriggerRef = useRef<HTMLButtonElement>(null);
   const storageOwner = ownerId.trim() || "guest-demo";
-  const listed = risks.length + shownPoints.length + openPriorities.length > 0;
+  const listed =
+    shownFindings.length + risks.length + shownPoints.length + openPriorities.length > 0;
 
   useEffect(() => {
     setPersonalNote("");
@@ -317,6 +344,23 @@ export function ListingChecks({
       <div>
         {listed ? (
           <ul id="risks" className={styles.checkList}>
+            {shownFindings.map((finding) => (
+              <li key={`finding-${finding.subject}`}>
+                <div>
+                  <strong>{finding.title}</strong>
+                  {finding.note ? <span>{finding.note}</span> : null}
+                  {finding.proofs.map(({ quote, label, page, href }, index) => (
+                    <Fragment key={index}>
+                      {sourceProof({ label, page, url: href, excerpt: quote }, index)}
+                      {quote ? null : <span>{WITHHELD_QUOTE}</span>}
+                    </Fragment>
+                  ))}
+                </div>
+                <span className={styles.state}>
+                  {finding.state === "present" ? "Constaté" : "À vérifier"}
+                </span>
+              </li>
+            ))}
             {risks.map((risk) => {
               const evidence = riskEvidence(risk);
               return (
@@ -326,7 +370,7 @@ export function ListingChecks({
                     {/* Le constat et sa première preuve d'abord (pièce, page, extrait), puis ce qu'il reste
                       à faire. Un risque relevé dans des dizaines de pages (amiante d'un dossier de
                       diagnostics) garde ses autres extraits repliés : la liste reste lisible. */}
-                    {evidence.proofs.slice(0, 1).map(riskProof)}
+                    {evidence.proofs.slice(0, 1).map(sourceProof)}
                     {evidence.proofs.length > 1 ? (
                       <details className={styles.moreProofs}>
                         <summary>
@@ -334,7 +378,7 @@ export function ListingChecks({
                             ? "Voir l’autre extrait"
                             : `Voir les ${evidence.proofs.length - 1} autres extraits`}
                         </summary>
-                        {evidence.proofs.slice(1).map(riskProof)}
+                        {evidence.proofs.slice(1).map(sourceProof)}
                       </details>
                     ) : null}
                     <span className={styles.todo}>
