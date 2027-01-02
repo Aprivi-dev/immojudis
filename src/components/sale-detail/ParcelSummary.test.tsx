@@ -16,10 +16,11 @@ import {
 import { rectangle } from "@/test/land-report-fixtures";
 import { ExampleParcelSummary, ParcelSummary } from "./ParcelSummary";
 
-const mocks = vi.hoisted(() => ({ summary: vi.fn(), dossier: vi.fn() }));
+const mocks = vi.hoisted(() => ({ summary: vi.fn(), dossier: vi.fn(), photo: vi.fn() }));
 vi.mock("@/lib/land-report-client", () => ({
   fetchSaleLandSummary: mocks.summary,
   fetchSaleLandDossier: mocks.dossier,
+  fetchSaleLandPhoto: mocks.photo,
 }));
 
 const SALE_ID = "11111111-1111-4111-8111-111111111111";
@@ -53,7 +54,10 @@ async function renderReady(summary: LandSummary) {
 /** Le texte affiché, espaces insécables ramenés à des espaces. */
 const textOf = ({ textContent }: Element) => textContent!.replaceAll("\u00a0", " ");
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.photo.mockResolvedValue(null);
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -158,6 +162,18 @@ describe("contenu", () => {
     ).toBe("#urbanism");
   });
 
+  it("bâtiment : avant l'urbanisme, avec ses précisions ; rien s'il n'y a rien de sûr", async () => {
+    const note = "L’annonce indique 1985 : faites préciser l’année.";
+    const building = { text: "Construit en 1972 selon le fisc · 2 niveaux", notes: [note] };
+    const { container, unmount } = await renderReady({ ...built(), building });
+    const terms = [...container.querySelectorAll("dt")].map((term) => term.textContent);
+    expect(terms).toEqual(["Bâtiment", "Urbanisme"]);
+    expect(textOf(container.querySelector("dd")!)).toBe(building.text + note);
+    unmount();
+    await renderReady({ ...built(), building: null });
+    expect(screen.queryByText("Bâtiment")).toBeNull();
+  });
+
   it("source en panne : la vérification est dite incomplète", async () => {
     const { container } = await renderReady(built({ statuses: { tri: "unavailable" } }));
     expect(textOf(container)).toContain("Vérification incomplète.");
@@ -257,5 +273,8 @@ it.each(["house", "apartment"])("annonce exemple (%s) : fictive, sans requête",
   expect(textOf(container)).not.toMatch(
     /conseil|recommand|garanti|décote|bonne affaire|idéal|à éviter|sans risque|aucun risque|€/i,
   );
+  expect(textOf(container)).toContain("vers 1900 selon le fisc");
+  expect(container.querySelector("figure img")).toBeNull();
   expect(mocks.summary).not.toHaveBeenCalled();
+  expect(mocks.photo).not.toHaveBeenCalled();
 });

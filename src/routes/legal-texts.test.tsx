@@ -581,6 +581,8 @@ describe("mentions légales : données publiques réutilisées", () => {
     expect(text).toContain("Géoportail de l’urbanisme (IGN), via l’API Carto");
     expect(text).toContain("servitudes d’utilité publique PM1");
     expect(text).toContain("Cadastre (direction générale des Finances publiques)");
+    expect(text).toContain("BD TOPO (IGN) : bâtiments, avec année de construction");
+    expect(text).toContain("Photographies aériennes (IGN)");
     expect(text).toContain("argiles, cavités, mouvements de terrain, sites et sols pollués");
     expect(text).toContain("Demandes de valeurs foncières (DVF)");
     expect(text).toContain(

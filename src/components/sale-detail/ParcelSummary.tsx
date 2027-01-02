@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { LandParcelDiagram } from "@/components/sale-detail/LandParcelDiagram";
+import { ParcelPhotos } from "@/components/sale-detail/ParcelPhotos";
 import {
   SALE_DETAIL_COMMUNE_RISKS_HREF,
   SALE_DETAIL_LAND_HREF,
@@ -70,7 +71,9 @@ export function ParcelSummary({
             : ""}
       </p>
       {data?.status === "ready" ? (
-        <ParcelSummaryContent summary={data.summary} />
+        <ParcelSummaryContent summary={data.summary}>
+          <ParcelPhotos saleId={saleId} userId={userId} summary={data.summary} />
+        </ParcelSummaryContent>
       ) : data?.reason === "withheld" ? (
         <p>La parcelle n’est pas affichée pour cette vente.</p>
       ) : data ? (
@@ -127,7 +130,14 @@ function unbroken(text: string | null): string | null {
   return text && text.replace(/ (?=[:;?!%€»]|m²)/g, "\u00a0").replaceAll("« ", "«\u00a0");
 }
 
-function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
+function ParcelSummaryContent({
+  summary,
+  children,
+}: {
+  summary: LandSummary;
+  /** Sous le texte et le contour, avant les sources. */
+  children?: ReactNode;
+}) {
   const documentUrl = safeExternalHttpUrl(summary.proof.documentUrl);
   const diagram = summary.parcels.length ? (
     <LandParcelDiagram
@@ -165,12 +175,27 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
           ) : null}
         </div>
 
-        {summary.planning ? (
+        {summary.building || summary.planning ? (
           <dl className={landStyles.summaryList}>
-            <div className={landStyles.summaryRow}>
-              <dt>Urbanisme</dt>
-              <dd>{unbroken(summary.planning)}</dd>
-            </div>
+            {summary.building ? (
+              <div className={landStyles.summaryRow}>
+                <dt>Bâtiment</dt>
+                <dd>
+                  {unbroken(summary.building.text)}
+                  {summary.building.notes.map((note) => (
+                    <p key={note} className="mt-1 text-note font-normal text-ink-soft">
+                      {unbroken(note)}
+                    </p>
+                  ))}
+                </dd>
+              </div>
+            ) : null}
+            {summary.planning ? (
+              <div className={landStyles.summaryRow}>
+                <dt>Urbanisme</dt>
+                <dd>{unbroken(summary.planning)}</dd>
+              </div>
+            ) : null}
           </dl>
         ) : null}
 
@@ -218,6 +243,8 @@ function ParcelSummaryContent({ summary }: { summary: LandSummary }) {
           </details>
         </>
       ) : null}
+
+      {children}
 
       <div className="@3xl:col-span-full">
         <p className={layoutStyles.fineprint}>
