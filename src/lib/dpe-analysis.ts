@@ -30,7 +30,7 @@ export type DpeAnalysis = {
   class: DpeClass | null;
   gesClass: DpeClass | null;
   label: string;
-  source: DpeSource | "risk_evidence" | null;
+  source: DpeSource | null;
   status: "known" | "document_to_read" | "risk_evidence" | "missing";
   confidence: "high" | "medium" | "low";
   confidenceLabel: string;
@@ -62,14 +62,26 @@ export function buildDpeAnalysis(
   diagnostics: StructuredDpeDiagnostic[] = [],
   piecesClass: DpeClass | null = null,
 ): DpeAnalysis {
-  const candidates = collectTextCandidates(sale);
-  const riskClass = dpeClassFromText(candidates.map((candidate) => candidate.text).join("\n"));
+  const fields = diagnosticTexts(sale, {
+    sourceFields: ({ path, value }) =>
+      DPE_CONTEXT.test(path) || DPE_CONTEXT.test(cleanText(value) ?? ""),
+  });
+  const documents = diagnosticTexts(sale, { documents: sale.documents_rich });
+  // L'extrait d'un risque peut citer l'échelle, une règle ou un autre logement : jamais lu pour la classe.
+  const risks = diagnosticTexts(sale, { risks: sale.risks });
+  const fileClass = classOf([...fields, ...documents]);
   const withAdeme = extractDpe(sale, diagnostics, piecesClass);
   // Une classe écrite dans le dossier passe, elle aussi, devant celle rapprochée de la base ADEME.
-  const extracted = riskClass && withAdeme.source === "ademe" ? extractDpe(sale) : withAdeme;
-  const evidence = collectEvidence({ extracted, candidates });
-  const dpeClass = extracted.class ?? riskClass;
-  const source = extracted.source ?? (riskClass ? "risk_evidence" : null);
+  const extracted = fileClass && withAdeme.source === "ademe" ? extractDpe(sale) : withAdeme;
+  const evidence = collectEvidence({ extracted, stated: [...fields, ...documents], risks });
+  const dpeClass = extracted.class ?? fileClass;
+  const source =
+    extracted.class || !fileClass
+      ? extracted.source
+      : classOf(fields)
+        ? "source_blocks"
+        : "documents";
+  const isStructured = extracted.class != null && extracted.source === "source_blocks";
   const status = resolveStatus({ dpeClass, extractedSource: extracted.source, evidence });
   const impactLevel = impactLevelForClass(dpeClass);
   const renovationPriority = renovationPriorityForClass(dpeClass);
@@ -83,11 +95,11 @@ export function buildDpeAnalysis(
     status,
     diagnostic: extracted.diagnostic,
     notice:
-      riskClass && withAdeme.source === "ademe"
-        ? ademeGapNotice("text", riskClass, withAdeme.class)
+      fileClass && withAdeme.source === "ademe"
+        ? ademeGapNotice("text", fileClass, withAdeme.class)
         : extracted.notice,
-    confidence: confidenceForStatus({ status, source, dpeClass }),
-    confidenceLabel: confidenceLabel({ status, source, dpeClass }),
+    confidence: confidenceForStatus(status, isStructured),
+    confidenceLabel: confidenceLabel(status, isStructured),
     impactLevel,
     impactLabel: impactLabel({ dpeClass, impactLevel }),
     renovationPriority,
@@ -113,30 +125,17 @@ function resolveStatus({
   return "missing";
 }
 
-function confidenceForStatus({
-  status,
-  source,
-}: {
-  status: DpeAnalysis["status"];
-  source: DpeAnalysis["source"];
-  dpeClass: DpeClass | null;
-}): DpeAnalysis["confidence"] {
-  if (status === "known" && source === "source_blocks") return "high";
-  if (status === "known") return "medium";
-  if (status === "document_to_read" || status === "risk_evidence") return "low";
-  return "low";
+function confidenceForStatus(
+  status: DpeAnalysis["status"],
+  isStructured: boolean,
+): DpeAnalysis["confidence"] {
+  if (status !== "known") return "low";
+  return isStructured ? "high" : "medium";
 }
 
-function confidenceLabel({
-  status,
-  source,
-}: {
-  status: DpeAnalysis["status"];
-  source: DpeAnalysis["source"];
-  dpeClass: DpeClass | null;
-}): string {
-  if (status === "known" && source === "source_blocks") return "Classe DPE structurée";
-  if (status === "known") return "Classe DPE détectée à confirmer";
+function confidenceLabel(status: DpeAnalysis["status"], isStructured: boolean): string {
+  if (status === "known")
+    return isStructured ? "Classe DPE structurée" : "Classe DPE détectée à confirmer";
   if (status === "document_to_read") return "Diagnostic repéré, classe à lire";
   if (status === "risk_evidence") return "Indice diagnostic dans les preuves";
   return "DPE non identifié";
@@ -240,10 +239,12 @@ function limitations(status: DpeAnalysis["status"]): string[] {
 
 function collectEvidence({
   extracted,
-  candidates,
+  stated,
+  risks,
 }: {
   extracted: ReturnType<typeof extractDpe>;
-  candidates: SaleTextCandidate[];
+  stated: SaleTextCandidate[];
+  risks: SaleTextCandidate[];
 }): DpeEvidence[] {
   const evidence: FoundItem<DpeEvidence>[] = [];
   if (extracted.source) {
@@ -261,11 +262,13 @@ function collectEvidence({
           : (extracted.label ?? "Diagnostic énergétique à confirmer"),
     });
   }
-  for (const candidate of candidates) {
+  const clues = [
+    ...stated.map((candidate) => ({ candidate, dpeClass: dpeClassFromText(candidate.text) })),
+    ...risks.map((candidate) => ({ candidate, dpeClass: null })),
+  ];
+  for (const { candidate, dpeClass } of clues) {
     evidence.push({
-      label: dpeClassFromText(candidate.text)
-        ? `DPE ${dpeClassFromText(candidate.text)}`
-        : "Indice diagnostic",
+      label: dpeClass ? `DPE ${dpeClass}` : "Indice diagnostic",
       source: candidate.source,
       excerpt: excerpt(candidate.field ? (cleanText(candidate.field.value) ?? "") : candidate.text),
       shown: shownCandidate(candidate, (sentence) => DPE_CONTEXT.test(sentence)),
@@ -275,13 +278,15 @@ function collectEvidence({
   return dedupeEvidence(evidence).slice(0, 8).map(asShown);
 }
 
-function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
-  return collectSaleTextCandidates(sale, {
-    sourceFields: ({ path, value }) =>
-      DPE_CONTEXT.test(path) || DPE_CONTEXT.test(cleanText(value) ?? ""),
-    documents: sale.documents_rich,
-    risks: sale.risks,
-  }).filter((candidate) => DPE_CONTEXT.test(candidate.text));
+function diagnosticTexts(
+  sale: AuctionSale,
+  sources: Parameters<typeof collectSaleTextCandidates>[1],
+): SaleTextCandidate[] {
+  return collectSaleTextCandidates(sale, sources).filter(({ text }) => DPE_CONTEXT.test(text));
+}
+
+function classOf(texts: SaleTextCandidate[]): DpeClass | null {
+  return dpeClassFromText(texts.map(({ text }) => text).join("\n"));
 }
 
 function dedupeEvidence(evidence: FoundItem<DpeEvidence>[]): FoundItem<DpeEvidence>[] {

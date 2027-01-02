@@ -191,8 +191,8 @@ describe("leaseMentionSources", () => {
     ]);
     const risks = [
       {
-        risk_type: "occupation",
-        risk_label: "Occupation à confirmer",
+        risk_type: "legal",
+        risk_label: "occupation",
         severity: 4,
         evidence: null,
         occurrences: [

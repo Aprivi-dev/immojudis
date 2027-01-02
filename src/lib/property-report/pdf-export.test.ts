@@ -244,7 +244,7 @@ describe("export PDF d'un rapport enregistré", () => {
 
   it("dit que les travaux ne sont pas déduits du plafond, dans le PDF et sur la page partagée", async () => {
     const { text, page } = await guaranteeWording();
-    const note = "Travaux non déduits du plafond (budget indicatif : 23 800 € à 54 400 €)";
+    const note = "Travaux non déduits du plafond (budget indicatif : 10 200 € à 23 800 €)";
     for (const said of [text, page]) {
       expect(said.replace(/[\s\u202f]+/g, " ")).toContain(note);
     }

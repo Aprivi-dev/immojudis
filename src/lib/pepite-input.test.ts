@@ -585,6 +585,16 @@ describe("buildPepiteInput", () => {
       expect(evaluation.missed).not.toContain("no_degraded_condition");
     });
 
+    it.each([
+      [4, "Travaux de rénovation à prévoir.", false],
+      [5, "Recherche avant gros travaux.", false],
+      [5, "Gros travaux à prévoir, toiture à refaire.", true],
+    ])("risque travaux de gravité %s, « %s » : état dégradé %s", (severity, evidence, degraded) => {
+      const risks = [{ risk_type: "physical", risk_label: "travaux", severity, evidence }];
+      const { evaluation } = evaluateSaleForPepite(source({ sale: sale({ risks }) }));
+      expect(evaluation.missed.includes("no_degraded_condition")).toBe(degraded);
+    });
+
     it("un champ critique bloqué par la relecture IA est bloquant, et prive la règle du plafond", () => {
       const projections: AiReviewProjectionReadModel[] = [
         {

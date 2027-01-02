@@ -457,7 +457,7 @@ it("ne reprend ni nom, ni raison sociale, ni adresse d'un site : son type, leur 
     yearBuilt: null,
     listingZone: null,
     venue: "court",
-    knownRiskTypes: [],
+    asbestosRaised: false,
     closed: false,
   });
   const lines = landReportToLines(report, "1 place de la Mairie", {

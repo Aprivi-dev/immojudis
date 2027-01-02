@@ -67,10 +67,11 @@ const RENOVATION_PRIORITY_LABELS: Record<
   unknown: null,
 };
 
-const DPE_SOURCE_LABELS: Record<NonNullable<DpeAnalysis["source"]>, string> = {
+const DPE_SOURCE_LABELS: Record<NonNullable<DpeAnalysis["source"]> | "risk_evidence", string> = {
   ademe: "Base ADEME",
   source_blocks: "Annonce",
   documents: "Pièces du dossier",
+  /** Rapports enregistrés avant que la classe cesse d'être lue dans les risques. */
   risk_evidence: "Risques relevés pour la vente",
 };
 

@@ -151,8 +151,8 @@ describe("ListingPreparation", () => {
       occupancy_status: "unknown",
       risks: [
         {
-          risk_type: "occupation_to_confirm",
-          risk_label: "Occupation à confirmer",
+          risk_type: "legal",
+          risk_label: "occupation",
           severity: 3,
         } as NonNullable<AuctionSale["risks"]>[number],
       ],
@@ -168,7 +168,7 @@ describe("ListingPreparation", () => {
     const block = screen.getByRole("region", { name: "À vérifier avant d’enchérir" });
     expect(block.id).toBe("points-a-verifier");
     // Le point relevé dans les pièces dit déjà ce que dit la pastille : pas de doublon.
-    expect(screen.getAllByText("Occupation à confirmer").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("occupation")).toHaveLength(1);
     expect(screen.queryByText("Occupation du bien à vérifier")).toBeNull();
     expect(screen.getByText(/Ces points sont ceux que l’annonce laisse ouverts/)).toBeTruthy();
   });
@@ -194,8 +194,8 @@ describe("ListingPreparation", () => {
     const item = sale({
       risks: [
         {
-          risk_type: "works_to_price",
-          risk_label: "Travaux à chiffrer",
+          risk_type: "physical",
+          risk_label: "travaux",
           severity: 2,
         } as NonNullable<AuctionSale["risks"]>[number],
       ],
@@ -203,12 +203,12 @@ describe("ListingPreparation", () => {
     const withheld = /Les points relevés dans les pièces ne figurent pas dans cette liste\./;
     const { rerender } = render(<ListingChecks sale={item} points={[]} />);
 
-    expect(screen.queryByText("Travaux à chiffrer")).toBeNull();
+    expect(screen.queryByText("travaux")).toBeNull();
     expect(screen.getByText(withheld)).toBeTruthy();
 
     for (const access of ["analysis", "unlocked"] as const) {
       rerender(<ListingChecks sale={item} points={[]} access={access} />);
-      expect(screen.getByText("Travaux à chiffrer")).toBeTruthy();
+      expect(screen.getByText("travaux")).toBeTruthy();
       expect(screen.queryByText(withheld)).toBeNull();
       expect(screen.queryByRole("link", { name: "Les pièces" })).toBeNull();
     }
@@ -218,9 +218,9 @@ describe("ListingPreparation", () => {
 describe("preuves d'un point à vérifier", () => {
   function riskWith(count: number) {
     return {
-      risk_type: "amiante",
-      risk_label: "Amiante",
-      severity: 4,
+      risk_type: "physical",
+      risk_label: "amiante",
+      severity: 3,
       evidence: null,
       occurrences: Array.from({ length: count }, (_, index) => ({
         document_label: "Diagnostics techniques",

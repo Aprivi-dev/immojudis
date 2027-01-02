@@ -59,9 +59,9 @@ describe("renovation analysis", () => {
         source_blocks: null,
         risks: [
           {
-            risk_type: "heavy_works",
-            risk_label: "Gros travaux",
-            severity: 3,
+            risk_type: "physical",
+            risk_label: "travaux",
+            severity: 5,
             evidence:
               "Toiture à refaire, structure à reprendre et humidité importante relevées dans le PV.",
           },
@@ -403,17 +403,23 @@ describe("état lu dans une annonce", () => {
       reasoning: "La mention décrit une remise en état à prévoir.",
       next_action: "Vérifier le budget : rénovation à prévoir.",
     };
-    const risk = {
-      risk_type: "energy",
-      risk_label: "DPE",
-      severity: 2,
-      evidence_json,
-    };
-    expect(
-      described("Appartement T2.", { risks: [{ ...risk, evidence: "Classe énergie F." }] }).status,
-    ).toBe("unknown");
-    expect(
-      described("Appartement T2.", { risks: [{ ...risk, evidence: "Logement vétuste." }] }).status,
-    ).toBe("works_to_budget");
+    const risk = { risk_type: "physical", risk_label: "travaux", severity: 5, evidence_json };
+    const read = (evidence: string) =>
+      described("Appartement T2.", { risks: [{ ...risk, evidence }] }).status;
+    expect(read("Classe énergie F.")).toBe("unknown");
+    expect(read("Logement vétuste.")).toBe("works_to_budget");
+  });
+
+  it.each([
+    ["physical", "travaux", 4, "Travaux de rénovation à prévoir."],
+    ["physical", "travaux", null, "Gros travaux à prévoir."],
+    ["physical", "amiante", 5, "Gros travaux à prévoir."],
+    ["physical", "travaux", 5, "Recherche avant gros travaux."],
+  ])("risque %s, « %s », gravité %s, « %s » : ni état ni budget", (...risk) => {
+    const [risk_type, risk_label, severity, evidence] = risk;
+    const analysis = described("Appartement T2.", {
+      risks: [{ risk_type, risk_label, severity, evidence }],
+    });
+    expect(analysis).toMatchObject({ status: "unknown", budgetRange: null, evidence: [] });
   });
 });

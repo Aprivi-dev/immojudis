@@ -131,24 +131,36 @@ describe("DPE analysis", () => {
     };
     const sale = {
       ...EXAMPLE_SALE,
-      source_blocks: null,
+      source_blocks: { page_text: "Le DPE F est annexé au cahier." },
+      source_blocks_by_source: {},
       documents_rich: [],
-      risks: [
-        {
-          risk_type: "energy",
-          risk_label: "Diagnostic énergétique",
-          severity: 2,
-          evidence: "Le DPE F est annexé au cahier.",
-        },
-      ],
+      risks: [],
     };
     expect(buildDpeAnalysis(sale, [ademe])).toMatchObject({
       class: "F",
       gesClass: null,
-      source: "risk_evidence",
+      source: "source_blocks",
+      confidenceLabel: "Classe DPE détectée à confirmer",
       diagnostic: null,
       notice: "Le dossier indique DPE F ; la base ADEME indique DPE C pour cette adresse.",
     });
+  });
+
+  it.each([
+    "Logement de classe énergie G : interdit à la location en 2025.",
+    "Le DPE F est annexé au cahier.",
+  ])("ne lit jamais la classe dans l'extrait d'un risque : « %s »", (evidence) => {
+    const analysis = buildDpeAnalysis({
+      ...EXAMPLE_SALE,
+      source_blocks: null,
+      source_blocks_by_source: {},
+      documents_rich: [],
+      risks: [{ risk_type: "physical", risk_label: "DPE", severity: 1, evidence }],
+    });
+    expect(analysis).toMatchObject({ class: null, source: null, renovationPriority: "unknown" });
+    expect(new Set(analysis.evidence.map(({ label }) => label))).toEqual(
+      new Set(["Indice diagnostic"]),
+    );
   });
 
   it("builds a high-confidence analysis from structured DPE source data", () => {
@@ -207,9 +219,9 @@ describe("DPE analysis", () => {
       documents_rich: [],
       risks: [
         {
-          risk_type: "energy_works",
-          risk_label: "Isolation à vérifier",
-          severity: 2,
+          risk_type: "physical",
+          risk_label: "travaux",
+          severity: 4,
           evidence:
             "Le diagnostic mentionne une ventilation insuffisante et une isolation à reprendre.",
         },

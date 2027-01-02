@@ -17,6 +17,7 @@ import {
 } from "@/lib/listing-public-information";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { isRiskAbout } from "@/lib/pipeline-risks";
 import { riskEvidence } from "@/lib/risk-evidence";
 import {
   POINTS_TO_VERIFY_ANCHOR,
@@ -244,7 +245,7 @@ export function ListingChecks({
   // Le seul compte du bloc : celui de la liste que le bouton ouvre.
   const unresolvedCount = information.priorityItems.length;
   // Un point relevé dans les pièces sur l'occupation dit déjà ce que la pastille et la grille disent.
-  const risksCoverOccupancy = risks.some((risk) => /occup/i.test(risk.risk_type));
+  const risksCoverOccupancy = risks.some((risk) => isRiskAbout(risk, "occupation"));
   const shownPoints = risksCoverOccupancy
     ? points.filter((point) => point.key !== "occupancy")
     : points;

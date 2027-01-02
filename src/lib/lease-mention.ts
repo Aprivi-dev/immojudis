@@ -2,6 +2,7 @@ import { normalizeText, splitSentences } from "@/lib/analysis-text";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { knownDocumentTypeLabel } from "@/lib/format/documents";
 import { occupancyClass } from "@/lib/occupancy-status";
+import { isRiskAbout } from "@/lib/pipeline-risks";
 import { riskEvidence } from "@/lib/risk-evidence";
 import type { AuctionSale } from "@/lib/types";
 
@@ -127,7 +128,7 @@ export function leaseMentionSources(
     ({ theme, quote }) => theme === "occupation" && affirmsLease(quote),
   );
   const proof = (sale.risks ?? [])
-    .filter((risk) => /occup/i.test(risk.risk_type))
+    .filter((risk) => isRiskAbout(risk, "occupation"))
     .flatMap((risk) => riskEvidence(risk).proofs)
     .find(({ page, excerpt }) => page != null && affirmsLease(excerpt));
   const lease = (sale.documents_rich ?? []).find(isCurrentLeaseDocument);
