@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getPropertyCharacteristics, stateListingStatus } from "@/lib/property-characteristics";
+import {
+  getPropertyCharacteristics,
+  listingYearBuilt,
+  stateListingStatus,
+} from "@/lib/property-characteristics";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
 const GAP_NOTE = "écart avec le montant calculé, à vérifier dans le cahier des conditions de vente";
@@ -457,5 +461,27 @@ describe("state listing status", () => {
     expect(
       stateListingStatus(sale({ source_name: "licitor", sale_venue_type: "tribunal" })),
     ).toBeNull();
+  });
+});
+
+describe("année de construction de l'annonce", () => {
+  const item = (value: unknown) => ({
+    caracteristiques_bien: {
+      items: [{ key: "year_built", label: "Année de construction", value }],
+    },
+  });
+  const claim = (fact: object) => ({
+    listing_completeness: { source_property_features: { year_built: fact } },
+  });
+  it.each([
+    [item("1985"), 1985],
+    [item(1985), 1985],
+    [item("avant 1949"), null],
+    [claim({ state: "observed", value: 1972 }), 1972],
+    [claim({ value: 1972 }), 1972],
+    [claim({ state: "unknown", value: 1972 }), null],
+    [null, null],
+  ])("%j : %s", (source_blocks, year) => {
+    expect(listingYearBuilt({ source_blocks } as never)).toBe(year);
   });
 });

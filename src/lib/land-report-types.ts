@@ -60,6 +60,8 @@ export type LandLocationInput = {
   city?: string | null;
   codeInsee?: string | null;
   coordinates?: LandCoordinates | null;
+  /** Contenance totale écrite dans la pièce qui cite des `references`, en m². */
+  documentAreaM2?: number;
   /** `location_precision` de la vente (address, parcel, street, municipality) ; `null` : inconnue ou douteuse. */
   locationPrecision?: string | null;
   references?: LandParcelReference[];
@@ -140,6 +142,8 @@ export type LandPlanningResult = {
     found: number;
     /** Toute référence citée qui n'a pas donné de parcelle. */
     notFound?: LandReferenceNotFound[];
+    /** Contenance totale écrite dans la pièce qui cite ces parcelles, en m². */
+    documentAreaM2?: number;
   };
   parcels: LandParcel[];
   zones: LandZone[];

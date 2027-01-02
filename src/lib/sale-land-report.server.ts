@@ -1,6 +1,8 @@
 import "server-only";
 import { NotFoundError } from "@/lib/api-errors";
 import { buildLandReportOnce, LAND_REPORT_VERSION } from "@/lib/land-report";
+import { currentBuildings } from "@/lib/land-planning/buildings";
+import { fetchLandBuildings } from "@/lib/land-planning/buildings-source";
 import {
   compactLandReport,
   jsonBytes,
@@ -30,7 +32,8 @@ import {
   type LandSummary,
   type LandSummaryResponse,
 } from "@/lib/land-report-summary";
-import type { LandReport } from "@/lib/land-report-types";
+import { landGround } from "@/lib/land-report-summary-ground";
+import type { LandProviderOptions, LandReport } from "@/lib/land-report-types";
 import { asJson } from "@/lib/supabase-json";
 
 /**
@@ -63,6 +66,29 @@ function isReady(
     context.summary.closed ||
     now.getTime() - Date.parse(stored.attemptedAt) < PLANNING_RETRY_MS
   );
+}
+
+/** Faut-il lire les bâtiments ? Vente à venir, parcelle retenue, et pas de lecture encore valable. */
+export function needsBuildings(
+  report: StoredLandReport,
+  { summary }: Pick<LandReportContext, "summary">,
+): boolean {
+  return (
+    !summary.closed &&
+    landGround(report, summary).identified &&
+    !currentBuildings(report.buildings, report.planning)
+  );
+}
+
+/** Le dossier avec ses bâtiments ; en panne, il reste tel quel et la prochaine passe les lira. */
+export async function withBuildings(
+  report: LandReport,
+  context: Pick<LandReportContext, "summary">,
+  options: LandProviderOptions,
+): Promise<LandReport> {
+  if (!needsBuildings(report, context)) return report;
+  const buildings = await fetchLandBuildings(report.planning.parcels, options);
+  return buildings ? { ...report, buildings } : report;
 }
 
 type StoredLandReportRow = StoredLandReportState & { report: StoredLandReport | null };
@@ -176,7 +202,9 @@ export async function openLandReport(
     return { report, summary: buildLandSummary(report, context.summary) };
   }
   await spendQuota();
-  const built = await buildLandReportOnce(context.input);
+  const built = await withBuildings(await buildLandReportOnce(context.input), context, {
+    timeoutMs: 8_000,
+  });
   // Relu après le calcul : la préparation ou un autre compte a pu garder mieux entre-temps.
   const latest = await withoutTable(readStoredLandReport(saleId));
   const { report, summary, row } = landReportToKeep({

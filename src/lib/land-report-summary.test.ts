@@ -11,6 +11,7 @@ import {
   zone,
 } from "@/test/land-report-cases";
 import { rectangle } from "@/test/land-report-fixtures";
+import { LAND_BUILDINGS_VERSION } from "./land-planning/buildings";
 import type { LandReferenceNotFound } from "./land-report-types";
 import { buildLandSummary, type LandSummaryContext } from "./land-report-summary";
 
@@ -845,4 +846,80 @@ it("vocabulaire : ni promesse, ni avis, ni montant, dans tous les cas", () => {
             /conseil|recommand|garanti|décote|bonne affaire|idéal|à éviter|sans risque|aucun risque|€|undefined|null m²/i,
           );
         }
+});
+
+describe("bâtiment", () => {
+  const withBuilding = (context: Partial<LandSummaryContext> = {}) =>
+    buildLandSummary(
+      {
+        ...landReport(),
+        buildings: {
+          version: LAND_BUILDINGS_VERSION,
+          readAt: "2027-01-02T00:00:00.000Z",
+          parcelIds: [parcel().id],
+          total: 1,
+          items: [
+            {
+              usage: null,
+              footprintM2: 90,
+              heightM: 6,
+              levels: 2,
+              dwellings: 1,
+              yearBuilt: 1972,
+              yearIsRounded: false,
+              walls: [],
+              roof: [],
+            },
+          ],
+        },
+      },
+      landContext(context),
+    );
+
+  it("a sa ligne et sa source", () => {
+    const built = withBuilding();
+    expect(built.building?.text).toBe("Construit en 1972 selon le fisc · 2 niveaux");
+    expect(built.sources.at(-1)?.label).toMatch(/^BD TOPO \(IGN\)/);
+  });
+
+  it("ni ligne ni source sans lecture, ou pour une vente passée", () => {
+    for (const built of [
+      buildLandSummary(landReport(), landContext()),
+      withBuilding({ closed: true }),
+    ]) {
+      expect(built.building).toBeNull();
+      expect(JSON.stringify(built.sources)).not.toContain("BD TOPO");
+    }
+  });
+});
+
+describe("pièce contredite", () => {
+  const cited = parcel(0, { match: "document_reference" });
+  const citingDocument = { label: "le procès-verbal", page: 3, url: "https://exemple.test/pv.pdf" };
+
+  it("par l'annonce : à confirmer, et rien de ces parcelles n'est montré", () => {
+    expect(
+      summary({ parcels: [cited, parcel(1)], findings: [flood()] }, { citingDocument }),
+    ).toMatchObject({
+      level: "doubtful",
+      identity: "Parcelle à confirmer",
+      proof: {
+        text: "Une pièce de la vente désigne la parcelle AB 12, mais l’annonce désigne la parcelle AB 13. Demandez la référence cadastrale à l’avocat poursuivant.",
+        documentUrl: citingDocument.url,
+      },
+      planning: null,
+      points: [],
+      parcels: [],
+    });
+  });
+
+  it("par la contenance du cadastre", () => {
+    const report = landReport({ parcels: [cited] });
+    report.planning.references.documentAreaM2 = 900;
+    const { level, proof } = buildLandSummary(report, landContext({ citingDocument }));
+    expect(level).toBe("doubtful");
+    expect(proof.text.replace(/[\u00a0\u202f]/g, " ")).toBe(
+      "Citée dans le procès-verbal, page 3 : AB 12. La pièce indique 900 m², le cadastre 640 m². Demandez la référence cadastrale à l’avocat poursuivant.",
+    );
+  });
 });

@@ -213,3 +213,36 @@ describe("land report input", () => {
     });
   });
 });
+
+describe("références lues dans une pièce", () => {
+  const CITES_12 = { source_description: "Maison sur la parcelle cadastrée section AB n° 12." };
+  const document = (...numbers: string[]) => ({
+    parcels: numbers.map((number) => ({ section: "AB", number, prefix: null })),
+    areaM2: 640,
+  });
+  const read = (overrides: Partial<AuctionSale>, ...numbers: string[]) => {
+    const input = landLocationInputFromSale(sale(overrides), [], document(...numbers));
+    return {
+      references: input.references!.map(({ source, number }) => `${source} ${number}`),
+      areaM2: input.documentAreaM2,
+    };
+  };
+
+  it("servent quand l'annonce n'en cite aucune, avec leur contenance", () => {
+    expect(read({}, "12")).toEqual({ references: ["document 12"], areaM2: 640 });
+  });
+
+  it("ne changent rien quand l'annonce les cite déjà : le dossier n'est pas refait", () => {
+    expect(landLocationInputFromSale(sale(CITES_12), [], document("12"))).toEqual(
+      landLocationInputFromSale(sale(CITES_12)),
+    );
+  });
+
+  it("remplacent celles de l'annonce quand elles les contiennent toutes", () => {
+    expect(read(CITES_12, "12", "13").references).toEqual(["document 12", "document 13"]);
+  });
+
+  it("restent à côté de celles de l'annonce en cas de désaccord", () => {
+    expect(read(CITES_12, "14").references).toEqual(["document 14", "listing 12"]);
+  });
+});

@@ -63,10 +63,11 @@ function errorMessage(error: unknown): string {
 
 type ResponseBytesResult = { ok: true; bytes: Uint8Array } | { ok: false; message: string };
 
-async function readResponseBytes(
+/** `timeoutPromise` : inutile si le signal de la requête porte déjà le délai. */
+export async function readResponseBytes(
   response: Response,
   maxResponseBytes: number,
-  timeoutPromise: Promise<never>,
+  timeoutPromise: Promise<never> = new Promise(() => undefined),
 ): Promise<ResponseBytesResult> {
   if (!response.body) {
     const bytes = await Promise.race([response.arrayBuffer(), timeoutPromise]);

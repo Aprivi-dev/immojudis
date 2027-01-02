@@ -2129,12 +2129,12 @@ if (
 
   // (4 ter bis) Dossier du terrain gardé par vente : la parcelle d'un bien est un droit de l'offre ou du déblocage. Le
   // magasin est le seul à nommer la table, et seuls le service et la préparation planifiée l'importent ; le service, qui
-  // ne contrôle aucun droit, n'est importé que par la préparation et par les deux routes, après leurs droits et la
+  // ne contrôle aucun droit, n'est importé que par la préparation et par les trois routes, après leurs droits et la
   // visibilité de la vente. Aucune vue ni fonction de la base ne nomme la table.
   {
     const batch = "src/lib/sale-land-report-batch.ts";
     const service = "src/lib/sale-land-report.server.ts";
-    const routes = ["land-report", "land-summary"].map(
+    const routes = ["land-report", "land-summary", "land-photo"].map(
       (name) => `src/app/api/v1/sales/[id]/${name}/route.ts`,
     );
     for (const [pattern, allowed, what] of [
@@ -2151,7 +2151,7 @@ if (
       [
         "sale-land-report.server",
         [...routes, batch],
-        "imports the land report service, which checks no right: only its two routes and its batch may",
+        "imports the land report service, which checks no right: only its three routes and its batch may",
       ],
     ]) {
       for (const { path: relativePath, code } of sourceFiles) {
@@ -2168,7 +2168,7 @@ if (
         // Seul, ou en tête d'un groupe attendu ; `void` ou un appel non attendu laisserait passer un refus.
         /\bawait (?:Promise\.all\(\[\s*)?assertLandReportAccess\(/,
         /\bawait getSaleForDoor\(/,
-        route.includes("land-summary") ? /\breadLandSummary\(/ : /\bopenLandReport\(/,
+        route.includes("land-report") ? /\bopenLandReport\(/ : /\breadLandSummary\(/,
       ].map((call) => body.search(call));
       if (steps.some((at, index) => at < 0 || (index > 0 && at < steps[index - 1]))) {
         failures.push(
@@ -2736,10 +2736,11 @@ function functionSignature(schema, name, argumentText) {
 }
 
 // Référence cadastrale lue dans les pièces (20270106000100) : la table et sa vue sont réservées au rôle de service. Dans
-// l'application, seuls les types générés les nomment (le futur module serveur de lecture s'ajoute ici, après relecture, et
-// ne lit que la vue) ; dans le pipeline, seul le passage qui écrit la table la nomme.
+// l'application, seuls les types générés les nomment, et le magasin du dossier du terrain, qui ne lit que la vue ; dans le
+// pipeline, seul le passage qui écrit la table la nomme.
 {
   const names = /\bauction_sale_document_parcel(?:s|_refs)\b/;
+  const viewReader = "src/lib/land-report-store.server.ts";
   const allowed = new Set([
     "src/integrations/supabase/types.ts",
     "services/data-pipeline/src/document_parcels_pass.py",
@@ -2759,8 +2760,9 @@ function functionSignature(schema, name, argumentText) {
   ];
   for (const { path: relativePath, code } of files) {
     if (allowed.has(relativePath) || !names.test(code)) continue;
+    if (relativePath === viewReader && !/\bauction_sale_document_parcels\b/.test(code)) continue;
     failures.push(
-      `${relativePath} names the private document parcels table or view: only document_parcels_pass.py and the generated types may`,
+      `${relativePath} names the private document parcels table or view: only document_parcels_pass.py and the generated types may, and the land report store for the view`,
     );
   }
   for (const [name, source] of migrationSources) {

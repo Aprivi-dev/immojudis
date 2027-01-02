@@ -682,11 +682,18 @@ exécute `src/jobs/sale-land-report-runner.ts` et range un dossier par vente dan
   l'urbanisme continue, les risques restent « non vérifiés » et sont repris seuls aux passes suivantes. La passe réussit.
 - **Cadastre ou urbanisme en panne** sur trois dossiers de suite : la passe échoue. Une lecture incomplète est reprise
   après 1, 2, 4, puis 7 jours, et n'efface jamais ce qui avait été lu à la même adresse.
+- **Bâtiments** (BD TOPO de l'IGN) : lus avec chaque dossier, puis en fin de passe pour les dossiers gardés sans eux : un
+  appel par vente, hors des 100 dossiers, même après le plafond quotidien. Une panne n'efface rien et ne fait pas échouer
+  la passe ; trois de suite arrêtent cette seule boucle.
+- **Référence lue dans une pièce** (vue `auction_sale_document_parcel_refs`) : nouvelle ou changée, elle fait comparer la
+  vente ; son dossier n'est refait que si l'annonce ne la citait pas déjà.
 - **Couper sans livraison** : variable de dépôt GitHub `SALE_LAND_REPORTS_ENABLED=false` ; la passe suivante rend
   `skipped: "off"`. Les dossiers déjà gardés restent affichés.
 
 Le résumé d'une passe (`operational_job_runs.summary`, tâche `sale-land-reports`) ne porte que des codes et des comptes :
-`pending`, `prepared`, `complete`, `unchanged`, `left`, `failures`, `calls`, `risksSkipped`, `stoppedBy`.
+`pending`, `prepared`, `complete`, `unchanged`, `left`, `failures`, `buildings`, `documentParcels`, `calls`,
+`risksSkipped`, `stoppedBy`. `documentParcels` contrôle la lecture des pièces : parcelles au cadastre (`found`) ou non
+(`absent`), ventes dont la contenance écrite concorde (`areaMatches`) ou non (`areaDiffers`).
 Supervisé par `cron.stale` (27 h, migration `20270106000300`, appliquée après une première passe réussie).
 
 ## Workflows GitHub Actions

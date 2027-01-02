@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LAND_BUILDINGS_VERSION } from "./land-planning/buildings";
 import { landReportCoverage, mergeLandReport, nextLandReportCheck } from "./land-report-freshness";
 import { landCheck, landReport, PARCEL } from "@/test/land-report-fixtures";
 import type {
@@ -286,4 +287,31 @@ it("revient à trente jours, ou après 1, 2, 4 puis 7 jours de pannes", () => {
   expect(
     [0, 1, 2, 3, 4, 9].map((count) => nextLandReportCheck(now, count).toISOString().slice(0, 10)),
   ).toEqual(["2027-01-31", "2027-01-02", "2027-01-03", "2027-01-05", "2027-01-08", "2027-01-08"]);
+});
+
+describe("bâtiments d'un dossier gardé", () => {
+  const read = (readAt: string, parcelId = PARCEL.id) => ({
+    buildings: {
+      version: LAND_BUILDINGS_VERSION,
+      readAt,
+      parcelIds: [parcelId],
+      total: 0,
+      items: [],
+    },
+  });
+  const old = { ...landReport(), ...read(OLD) };
+
+  it("la nouvelle lecture remplace l'ancienne, qui reste si elle manque", () => {
+    const fresh = { ...landReport(), ...read("2027-01-01T00:00:00.000Z") };
+    expect(mergeLandReport(old, fresh).buildings).toBe(fresh.buildings);
+    expect(mergeLandReport(old, landReport()).buildings).toBe(old.buildings);
+    expect(mergeLandReport(old, landReport({ planning: planningOutage })).buildings).toBe(
+      old.buildings,
+    );
+  });
+
+  it("jamais celle d'une autre parcelle", () => {
+    const moved = landReport({ planning: { parcels: [{ ...PARCEL, id: "02691000AB0099" }] } });
+    expect(mergeLandReport(old, moved)).not.toHaveProperty("buildings");
+  });
 });

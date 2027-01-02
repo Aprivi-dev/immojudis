@@ -437,6 +437,22 @@ export function getPropertyCharacteristics(
   return genericCharacteristics(sale);
 }
 
+/** L'année de construction que l'annonce écrit ; `null` si elle n'en écrit pas une seule, exacte. */
+export function listingYearBuilt(sale: Pick<AuctionSale, "source_blocks">): number | null {
+  const blocks = asRecordOrNull(sale.source_blocks);
+  const items = asRecordOrNull(blocks?.caracteristiques_bien)?.items;
+  const item = (Array.isArray(items) ? items.map(asRecordOrNull) : []).find(
+    (entry) => entry?.key === "year_built",
+  );
+  const features = asRecordOrNull(
+    asRecordOrNull(blocks?.listing_completeness)?.source_property_features,
+  );
+  const claim = asRecordOrNull(features?.year_built);
+  const isObserved = !claim?.state || claim.state === "observed";
+  const written = text(item?.value) ?? (isObserved ? text(claim?.value) : null);
+  return written && /^(?:1\d|20)\d{2}$/.test(written) ? Number(written) : null;
+}
+
 export type StateListingStatus = { label: string; detail: string | null };
 
 const CLOSED_SALE_STATUSES = new Set([

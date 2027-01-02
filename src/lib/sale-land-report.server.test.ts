@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError, RateLimitError } from "@/lib/api-errors";
+import { LAND_BUILDINGS_VERSION } from "@/lib/land-planning/buildings";
 import { LAND_REPORT_VERSION } from "@/lib/land-report";
 import { compactLandReport } from "@/lib/land-report-compact";
 import type { LandReportContext } from "@/lib/land-report-store.server";
@@ -15,6 +16,8 @@ const store = vi.hoisted(() => ({
   upsertLandReport: vi.fn(),
 }));
 const build = vi.hoisted(() => vi.fn());
+const readBuildings = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/land-planning/buildings-source", () => ({ fetchLandBuildings: readBuildings }));
 vi.mock("@/lib/land-report-store.server", () => ({
   ...store,
   LandReportStoreError: class LandReportStoreError extends Error {},
@@ -38,12 +41,14 @@ const context: LandReportContext = {
   summary: {
     propertyFamily: "house",
     landSurfaceM2: 640,
+    yearBuilt: null,
     listingZone: null,
     venue: "court",
     knownRiskTypes: [],
     closed: false,
   },
   summaryKey: "b".repeat(32),
+  document: null,
 };
 const closed = { ...context, summary: { ...context.summary, closed: true } };
 const report = landReport();
@@ -70,6 +75,7 @@ beforeEach(() => {
   store.readStoredLandReport.mockResolvedValue(kept);
   store.readStoredLandSummary.mockResolvedValue({ ...stored, summary });
   build.mockResolvedValue(report);
+  readBuildings.mockResolvedValue(null);
 });
 
 describe("ouverture du dossier", () => {
@@ -273,5 +279,29 @@ describe("ce qui est gardé après une lecture", () => {
     expect(keep(heavy, null).report).toBe(heavy);
     expect(keep(heavy, null).row).toMatchObject({ report: null, last_failure: "too_large" });
     expect(keep(heavy, kept).row).not.toHaveProperty("report");
+  });
+});
+
+describe("bâtiments d'un dossier calculé", () => {
+  it("lus pour une parcelle retenue, et gardés avec le dossier", async () => {
+    const buildings = {
+      version: LAND_BUILDINGS_VERSION,
+      parcelIds: [PARCEL.id],
+      total: 0,
+      items: [],
+    };
+    readBuildings.mockResolvedValue(buildings);
+    expect((await open(true)).report.buildings).toEqual(buildings);
+    expect(store.upsertLandReport.mock.calls[0][0].report.buildings).toEqual(buildings);
+  });
+
+  it.each([
+    ["parcelle non retenue", landReport({ planning: { parcels: [] } }), context],
+    ["vente passée", report, closed],
+  ])("pas lus : %s", async (_name, built, value) => {
+    store.readLandReportContext.mockResolvedValue(value);
+    build.mockResolvedValue(built);
+    await open(true);
+    expect(readBuildings).not.toHaveBeenCalled();
   });
 });

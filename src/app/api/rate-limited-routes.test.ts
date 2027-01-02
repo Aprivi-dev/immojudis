@@ -437,12 +437,12 @@ describe("rate limit on every /api/v1 route", () => {
     },
   );
 
-  it("aucune route /api/v1 (land-report et land-summary comprises, avec leur propre plafond) ne peut être ajoutée sans limite de débit par compte", () => {
+  it("aucune route /api/v1 (land-report, land-summary et land-photo comprises, avec leur propre plafond) ne peut être ajoutée sans limite de débit par compte", () => {
     const root = fileURLToPath(new URL("./v1", import.meta.url));
     const files = readdirSync(root, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name === "route.ts")
       .map((entry) => join(entry.parentPath, entry.name));
-    expect(files.length).toBe(routes.length + 2);
+    expect(files.length).toBe(routes.length + 3);
     for (const file of files) {
       expect(readFileSync(file, "utf8"), file).toContain("enforceUserRateLimit(");
     }

@@ -3,6 +3,7 @@ import {
   communalRisksText,
   compareListingZone,
   landConstraintsOverview,
+  documentDoubt,
   landParcelCertainty,
   landZoneVerdict,
   listingPluZone,
@@ -11,6 +12,8 @@ import {
   parcelSurfaceGap,
   rulesUnavailableReason,
 } from "./land-report-coherence";
+
+import type { LandParcel } from "./land-report-types";
 
 describe("listingPluZone", () => {
   it("reads the zone quoted next to the PLU", () => {
@@ -115,7 +118,7 @@ describe("parcelSurfaceGap", () => {
 
 describe("certitude sur la parcelle", () => {
   const parcel = (
-    match: "listing_reference" | "stored_reference" | "address_point",
+    match: LandParcel["match"],
     { codeInsee = "31555", surfaceM2 = 500 }: { codeInsee?: string; surfaceM2?: number } = {},
   ) => ({ id: `${codeInsee}000AB0001`, codeInsee, match, surfaceM2 });
   const planning = (...parcels: ReturnType<typeof parcel>[]) => ({
@@ -152,6 +155,42 @@ describe("certitude sur la parcelle", () => {
     expect(landParcelCertainty(value, { propertyFamily: "house", landSurfaceM2: 500 })).toBe(
       expected,
     );
+  });
+
+  it.each([
+    ["pièce seule", ["document_reference"], undefined, null],
+    ["contenance à 2 % près", ["document_reference"], 509, null],
+    ["contenance différente", ["document_reference"], 600, "area"],
+    [
+      "l'annonce cite une autre parcelle",
+      ["document_reference", "listing_reference"],
+      1_000,
+      "listing",
+    ],
+    [
+      "la vente en a enregistré une autre",
+      ["document_reference", "stored_reference"],
+      undefined,
+      "listing",
+    ],
+    ["annonce seule", ["listing_reference"], 600, null],
+  ] as const)("référence lue dans une pièce : %s", (_name, matches, documentAreaM2, doubt) => {
+    const value = {
+      ...planning(...matches.map((match) => parcel(match))),
+      references: { cited: matches.length, documentAreaM2 },
+    };
+    expect(documentDoubt(value)).toBe(doubt);
+    expect(landParcelCertainty(value, { propertyFamily: "house", landSurfaceM2: null })).toBe(
+      doubt ? "doubtful" : "confirmed",
+    );
+  });
+
+  it("désaccord aussi quand le cadastre ne connaît pas la parcelle de l'annonce", () => {
+    const notFound = [
+      { section: "AB", number: "14", source: "listing" as const, outcome: "absent" as const },
+    ];
+    const value = { ...planning(parcel("document_reference")), references: { cited: 2, notFound } };
+    expect(documentDoubt(value)).toBe("listing");
   });
 
   it("référence citée introuvable : la parcelle de l'adresse n'est pas celle de la vente", () => {

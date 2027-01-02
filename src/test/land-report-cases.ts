@@ -158,6 +158,7 @@ export function landContext(overrides: Partial<LandSummaryContext> = {}): LandSu
   return {
     propertyFamily: "house",
     landSurfaceM2: null,
+    yearBuilt: null,
     listingZone: null,
     venue: "court",
     knownRiskTypes: [],

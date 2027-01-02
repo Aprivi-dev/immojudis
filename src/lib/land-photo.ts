@@ -10,7 +10,7 @@ export const LAND_PHOTO_SIZE = { width: 720, height: 540 };
 
 const EARTH_RADIUS_M = 6_378_137;
 /** Largeur montrée, en mètres au sol : assez pour situer un petit terrain, assez peu pour lire un grand. */
-const MIN_WIDTH_M = 120;
+const MIN_WIDTH_M = 220;
 const MAX_WIDTH_M = 1_200;
 /** Part de la largeur occupée au plus par les parcelles. */
 const PARCEL_SHARE = 0.6;

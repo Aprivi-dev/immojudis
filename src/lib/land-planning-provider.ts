@@ -830,6 +830,7 @@ export async function fetchLandPlanning(
     cited,
     found: cited - notFound.length,
     ...(notFound.length ? { notFound } : {}),
+    ...(input.documentAreaM2 ? { documentAreaM2: input.documentAreaM2 } : {}),
   };
   const resolvedCodeInsee = location.codeInsee ?? resolution.parcels[0]?.codeInsee ?? null;
 

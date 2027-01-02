@@ -6,6 +6,7 @@ const excluded = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
 vi.mock("@/lib/document-reading-exclusions.server", () => ({ excludedSaleIds: excluded }));
 vi.mock("@/lib/property-report/repository", () => ({ readCadastralParcels: readParcels }));
+import { LAND_BUILDINGS_VERSION } from "./land-planning/buildings";
 import type { LandReportContext } from "./land-report-store.server";
 import {
   emptyLandReport,
@@ -14,6 +15,8 @@ import {
   postponeLandReport,
   readAwaitedSaleIds,
   readLandReportContext,
+  readSaleIdsWithoutBuildings,
+  readUpcomingLandSales,
   readWithheldSaleIds,
   updateLandSummary,
   upsertLandReport,
@@ -129,6 +132,43 @@ describe("contexte du dossier du terrain", () => {
     expect(flat.summaryKey).not.toBe(house.summaryKey);
   });
 
+  describe("parcelles lues dans une pièce", () => {
+    const piece = {
+      parcel_refs: [{ prefix: "000", section: "AB", number: "12" }],
+      total_area_m2: 640,
+      document_type: "pv_huissier",
+      document_url: "https://piece.example/pv.pdf",
+      page_number: 4,
+      checked_at: "2027-01-10T08:00:00+00:00",
+    };
+
+    it("changent l'empreinte de leur vente, citent la pièce, et datent la lecture", async () => {
+      const without = await read();
+      const { input, inputKey, summary, document, saleUpdatedAt } = await read(piece);
+      expect(input).toMatchObject({
+        references: [{ section: "AB", number: "12", prefix: null, source: "document" }],
+        documentAreaM2: 640,
+      });
+      expect(inputKey).not.toBe(without.inputKey);
+      expect(summary.citingDocument).toEqual({
+        label: "le procès-verbal du commissaire de justice",
+        page: 4,
+        url: piece.document_url,
+      });
+      expect(document).toMatchObject({ areaM2: 640 });
+      expect(saleUpdatedAt).toBe(piece.checked_at);
+    });
+
+    it("déjà connues de la vente : même empreinte, aucune pièce citée, mais comptées", async () => {
+      readParcels.mockResolvedValue([parcel("AB", "12")]);
+      const without = await read();
+      const known = await read(piece);
+      expect(known.inputKey).toBe(without.inputKey);
+      expect(known.summaryKey).toBe(without.summaryKey);
+      expect(known.document).not.toBeNull();
+    });
+  });
+
   it("une vente absente n'est pas une panne ; une parcelle illisible en est une", async () => {
     saleRow(null);
     expect(await readLandReportContext(SALE, NOW)).toBeNull();
@@ -163,6 +203,61 @@ it("lit toutes les pages des ventes attendues, sans demander aucun compte", asyn
   });
   expect(await readAwaitedSaleIds()).toEqual(new Set(["1", "2", "3"]));
   expect(new Set(selected)).toEqual(new Set(["sale_id"]));
+});
+
+describe("ventes à relire", () => {
+  /** Une seule page par table, puis rien. */
+  const tables = (rows: Record<string, unknown[]>) => {
+    db.from.mockImplementation((table: string) => {
+      const query = new Proxy(
+        {},
+        {
+          get: (_target, name) =>
+            name === "then"
+              ? (done: (value: unknown) => void) =>
+                  done({ data: rows[table]?.splice(0) ?? [], error: null })
+              : () => query,
+        },
+      );
+      return query;
+    });
+  };
+
+  it("une pièce lue après la dernière modification compte comme une modification", async () => {
+    const upcoming = (id: string) => ({ id, updated_at: "2027-01-05T00:00:00Z", sale_date: "x" });
+    tables({
+      v_auction_sales_app: [upcoming("1"), upcoming("2"), upcoming("3")],
+      auction_sale_document_parcel_refs: [
+        { sale_id: "1", checked_at: "2027-01-09T00:00:00Z" },
+        { sale_id: "2", checked_at: "2027-01-01T00:00:00Z" },
+      ],
+    });
+    expect((await readUpcomingLandSales(NOW)).map(({ updatedAt }) => updatedAt)).toEqual([
+      "2027-01-09T00:00:00Z",
+      "2027-01-05T00:00:00Z",
+      "2027-01-05T00:00:00Z",
+    ]);
+  });
+
+  it("bâtiments à lire : parcelle retenue, jamais lus ou lus par une autre version", async () => {
+    const line = (sale_id: string, level: string | null, buildings_version: string | null) => ({
+      sale_id,
+      level,
+      buildings_version,
+    });
+    tables({
+      auction_sale_land_reports: [
+        line("1", "confirmed", null),
+        line("2", "probable", "ancienne"),
+        line("3", "confirmed", LAND_BUILDINGS_VERSION),
+        line("4", "doubtful", null),
+        line("5", null, null),
+      ],
+    });
+    expect(await readSaleIdsWithoutBuildings(["1", "2", "3", "4", "5"])).toEqual(
+      new Set(["1", "2"]),
+    );
+  });
 });
 
 describe("écritures", () => {
