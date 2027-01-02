@@ -311,6 +311,10 @@ const ALLOWED: Record<string, { patterns: string[]; reason: string }> = {
     patterns: ["au plus tôt"],
     reason: "Durée de conservation d'une fiche sans date de vente, pas une échéance de paiement.",
   },
+  "src/lib/information-agent-compliance.ts": {
+    patterns: ["au plus tôt"],
+    reason: "Délai entre deux demandes à un même professionnel, pas une échéance de paiement.",
+  },
   // Copies connues, hors du périmètre de ce lot : textes éditoriaux ou zone d'un autre lot. Elles
   // gardent leurs propres mots ; les reprendre du module est une décision à part.
   "src/app/ventes-immobilieres-judiciaires/resources-guide.tsx": {
