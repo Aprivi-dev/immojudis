@@ -167,7 +167,7 @@ const processingRows = [
   },
   {
     purpose: "Annonces de ventes et pièces publiques",
-    data: "Informations sur les biens, parfois sur les personnes citées (noms remplacés par leur rôle autant que possible ; en cas d’oubli, écrivez-nous pour demander le retrait). Le nom et les coordonnées professionnelles (adresse, téléphone, adresse e-mail) de l’organisateur de la vente (avocat, notaire, étude ou service), tels qu’ils sont publiés dans l’annonce d’origine (pour une vente notariale, celle d’immobilier.notaires.fr), sont visibles des personnes connectées à un compte, offre Découverte comprise. Une adresse e-mail masquée par le site d’origine n’est jamais affichée, ni le nom et l’adresse e-mail de la personne qui suit la vente au sein d’une étude ou d’un opérateur (négociateur, responsable). Le texte des annonces et le texte tiré de leurs pièces sont lus par un modèle d’IA d’Anthropic, après remplacement automatique des noms de particuliers par leur rôle (un nom peut échapper à ce filtre), pour relever les caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse",
+    data: "Informations sur les biens, parfois sur les personnes citées (noms remplacés par leur rôle autant que possible ; en cas d’oubli, écrivez-nous pour demander le retrait). Le nom et les coordonnées professionnelles (adresse, téléphone, adresse e-mail) de l’organisateur de la vente (avocat, notaire, étude ou service), tels qu’ils sont publiés dans l’annonce d’origine (pour une vente notariale, celle d’immobilier.notaires.fr), sont visibles des personnes connectées à un compte, offre Découverte comprise. Une adresse e-mail masquée par le site d’origine n’est jamais affichée, ni le nom et l’adresse e-mail de la personne qui suit la vente au sein d’une étude ou d’un opérateur (négociateur, responsable). Le texte des annonces et le texte tiré de leurs pièces sont lus par un modèle d’IA d’Anthropic, après remplacement automatique des noms de particuliers par leur rôle (un nom peut échapper à ce filtre), pour relever les caractéristiques de la vente, préparer les lectures détaillées des pièces (offre Analyse et ventes débloquées) et indiquer, pour une liste fermée de treize sujets, ce que l’annonce et les pièces signalent, écartent ou laissent en doute",
     basis: "Intérêt légitime à informer le public",
     retention:
       "Fiche consultable jusqu’à la date de la vente, puis supprimée, en principe dans les 24 heures. Par exception, elle est gardée hors du catalogue : 30 jours après la plus tardive des dates connues, si les sources se contredisent ; 30 jours après l’ouverture, pour une vente en ligne dont la fin n’est pas connue ; 180 jours après l’ancienne date, pour une vente reportée sans nouvelle date. Si aucune date de vente n’est connue, la fiche sortie du catalogue est supprimée au plus tôt 30 jours après la dernière fois où un site d’origine affichait la vente. Elle est gardée plus longtemps, sans être affichée, tant que nous n’avons pas pu vérifier que la vente a disparu de ces sites, ou si une date à venir est écrite dans une annonce, une pièce ou une réponse reçue. Sans date à venir, elle est supprimée au plus tard 180 jours après notre dernière lecture de l’annonce. Certaines données sont ensuite archivées ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
@@ -672,12 +672,13 @@ export function PrivacyPage({
             </p>
             <p className="mt-3">
               Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut
-              indiquer s’il est libre, occupé ou loué et, si l’annonce le dit, s’il est occupé par
-              son propriétaire ou sans droit ni titre. Elle ne donne pas le nom de l’occupant : si
-              vous en lisez un, écrivez-nous, nous le retirons. Cette information peut être reprise
-              automatiquement de la réponse du professionnel qui suit la vente ou d’une pièce qu’il
-              nous a transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à{" "}
-              {legalValue(publisher.contactEmail)} ; un membre de l’équipe réexamine la demande.
+              indiquer s’il est libre, occupé ou loué et, si l’annonce ou une pièce le dit, s’il est
+              occupé par son propriétaire ou sans droit ni titre. Elle ne donne pas le nom de
+              l’occupant : si vous en lisez un, écrivez-nous, nous le retirons. Cette information
+              peut être reprise automatiquement de la réponse du professionnel qui suit la vente ou
+              d’une pièce qu’il nous a transmise. Vous pouvez demander sa correction ou vous y
+              opposer en écrivant à {legalValue(publisher.contactEmail)} ; un membre de l’équipe
+              réexamine la demande.
             </p>
           </PrivacySection>
 
@@ -691,10 +692,13 @@ export function PrivacyPage({
               raisons tenant à votre situation particulière, à la lecture automatique de cette pièce
               et à l’envoi de ses pages ou d’extraits à Anthropic (article 21 du RGPD). Les pièces
               de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la
-              comparaison de l’annonce aux pièces. Pour exercer ce droit, écrivez à{" "}
-              {legalValue(publisher.contactEmail)} en indiquant le lien de la vente ; aucun compte
-              n’est nécessaire. Nous cessons alors cette lecture, sauf motifs légitimes et impérieux
-              que nous vous indiquerions, et nous vous répondons dans un délai d’un mois.
+              comparaison de l’annonce aux pièces. Les états par sujet, avec leurs phrases citées,
+              et la lecture détaillée déjà tirés de ces pièces sont effacés. Les autres informations
+              de la fiche tirées de ces pièces sont réexaminées, et retirées si votre demande le
+              justifie. Pour exercer ce droit, écrivez à {legalValue(publisher.contactEmail)} en
+              indiquant le lien de la vente ; aucun compte n’est nécessaire. Nous cessons alors
+              cette lecture, sauf motifs légitimes et impérieux que nous vous indiquerions, et nous
+              vous répondons dans un délai d’un mois.
             </p>
           </PrivacySection>
 
@@ -746,16 +750,30 @@ export function PrivacyPage({
             <p className="mt-3">
               Anthropic nous donne accès à ses modèles d’IA. À la date de cette version, Claude
               Haiku 5.5 lit le texte des annonces et le texte tiré de leurs pièces, pour relever les
-              caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse.
-              Il y relève aussi la référence cadastrale du bien, dans des extraits des pièces ; nous
-              la vérifions ensuite auprès du cadastre diffusé par l’IGN. Il lit aussi les réponses
-              et les pièces jointes des professionnels contactés par Immojudis. Avant l’envoi, les
-              noms de particuliers sont remplacés automatiquement par leur rôle dans ces textes ;
-              dans les réponses des professionnels, les noms, signatures, numéros de téléphone et
-              adresses e-mail sont aussi retirés. Ce filtre automatique peut laisser passer un nom :
-              ces textes peuvent donc encore contenir des données personnelles. Les photos jointes à
-              une réponse sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de
-              leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré.
+              caractéristiques de la vente, préparer les lectures détaillées des pièces (offre
+              Analyse et ventes débloquées) et indiquer, pour une liste fermée de treize sujets, ce
+              que l’annonce et les pièces signalent, écartent ou laissent en doute (voir
+              ci-dessous). Il y relève aussi la référence cadastrale du bien, dans des extraits des
+              pièces ; nous la vérifions ensuite auprès du cadastre diffusé par l’IGN. Il lit aussi
+              les réponses et les pièces jointes des professionnels contactés par Immojudis. Avant
+              l’envoi, les noms de particuliers sont remplacés automatiquement par leur rôle dans
+              ces textes ; dans les réponses des professionnels, les noms, signatures, numéros de
+              téléphone et adresses e-mail sont aussi retirés. Ce filtre automatique peut laisser
+              passer un nom : ces textes peuvent donc encore contenir des données personnelles. Les
+              photos jointes à une réponse sont réduites à 1 600 pixels au plus, réenregistrées en
+              JPEG et privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est
+              pas filtré.
+            </p>
+            <p className="mt-3">
+              Les treize sujets sont l’amiante, le plomb, les termites ou la mérule, l’électricité,
+              le gaz, l’assainissement, la performance énergétique, les désordres, les servitudes,
+              l’occupation, la copropriété, le péril ou l’insalubrité, et l’inondation. Le résultat
+              est affiché sans relecture humaine aux comptes de l’offre Analyse et pour les ventes
+              débloquées ; il sert aussi aux risques et à la note de la fiche. Nous gardons cet
+              état, la phrase citée, l’élément et l’endroit qu’elle nomme, la pièce, son adresse, sa
+              date et la page, au plus tard jusqu’à la suppression de la fiche ; ils sont remplacés
+              à chaque nouvelle lecture. Une phrase reconnue comme parlant d’une personne n’est pas
+              gardée ; ce tri est automatique et peut en laisser passer une.
             </p>
             <p className="mt-3">
               Claude Haiku 5.5 et Claude Sonnet 5.5 lisent aussi les pièces publiques des ventes
@@ -908,12 +926,12 @@ export function PrivacyPage({
               professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche,
               sauf certaines informations d’une réponse par email du professionnel qui suit la
               vente, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture
-              préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées
-              automatiquement dans les pièces publiques des ventes sont affichées sans relecture
-              préalable, avec leur source, et peuvent être signalées. Le message précise qu’une IA
-              aide à lire et classer les réponses, et si des informations peuvent être reprises sur
-              la fiche sans relecture préalable ; il reste purement informatif et ne contient aucune
-              sollicitation commerciale.
+              préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs et les états
+              par sujet relevés automatiquement dans l’annonce et les pièces publiques des ventes
+              sont affichés sans relecture préalable, avec leur source, et peuvent être signalés. Le
+              message précise qu’une IA aide à lire et classer les réponses, et si des informations
+              peuvent être reprises sur la fiche sans relecture préalable ; il reste purement
+              informatif et ne contient aucune sollicitation commerciale.
             </p>
           </PrivacySection>
 

@@ -24,6 +24,7 @@ import {
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
   PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
   PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
+  PRIVACY_DOCUMENT_FINDINGS_EFFECTIVE_DATE,
   PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
   TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
   TERMS_PRICES_EFFECTIVE_DATE,
@@ -249,12 +250,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2027-01-02.2 (bâtiment, références lues dans les pièces, délais entre deux demandes) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-02.2");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2027-01-02.3 (états par sujet lus dans l’annonce et les pièces) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-02.3");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_DOCUMENT_FINDINGS_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2027-01-02.2",
       "2027-01-02.1",
       "2027-01-01.2",
       "2027-01-01.1",
@@ -285,19 +287,20 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_LAND_REPORT_EFFECTIVE_DATE);
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
-    expect(earlier[4].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
-    expect(earlier[5].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
-    expect(earlier[6].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
-    expect(earlier[7].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
-    expect(earlier[8].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[9].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[10].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[11].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_LAND_REPORT_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
+    expect(earlier[5].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
+    expect(earlier[6].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
+    expect(earlier[7].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+    expect(earlier[8].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[9].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[10].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[11].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[12].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -1028,6 +1031,23 @@ describe("politique de confidentialité", () => {
     );
   });
 
+  it("décrit les états par sujet : sujets, ce qui est gardé, à qui c'est montré, effet d'une opposition (2027-01-02.3)", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain(
+      "indiquer, pour une liste fermée de treize sujets, ce que l’annonce et les pièces signalent, écartent ou laissent en doute",
+    );
+    expect(text).toContain(
+      "Le résultat est affiché sans relecture humaine aux comptes de l’offre Analyse",
+    );
+    expect(text).toContain("Une phrase reconnue comme parlant d’une personne n’est pas gardée");
+    expect(text).toContain(
+      "si l’annonce ou une pièce le dit, s’il est occupé par son propriétaire",
+    );
+    expect(text).toContain(
+      "Les états par sujet, avec leurs phrases citées, et la lecture détaillée déjà tirés de ces pièces sont effacés.",
+    );
+  });
+
   it("annonce sa version et écrit Immojudis", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(`Version ${LEGAL_DOCUMENTS.privacy.version}`);
@@ -1340,7 +1360,7 @@ describe("politique de confidentialité", () => {
   it("déclare Anthropic pour tous les usages d'IA : textes filtrés des noms, photos et pages des pièces telles quelles", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Anthropic nous donne accès à ses modèles d’IA. À la date de cette version, Claude Haiku 5.5 lit le texte des annonces et le texte tiré de leurs pièces, pour relever les caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse. Il y relève aussi la référence cadastrale du bien, dans des extraits des pièces ; nous la vérifions ensuite auprès du cadastre diffusé par l’IGN. Il lit aussi les réponses et les pièces jointes des professionnels contactés par Immojudis.",
+      "Anthropic nous donne accès à ses modèles d’IA. À la date de cette version, Claude Haiku 5.5 lit le texte des annonces et le texte tiré de leurs pièces, pour relever les caractéristiques de la vente, préparer les lectures détaillées des pièces (offre Analyse et ventes débloquées) et indiquer, pour une liste fermée de treize sujets, ce que l’annonce et les pièces signalent, écartent ou laissent en doute (voir ci-dessous). Il y relève aussi la référence cadastrale du bien, dans des extraits des pièces ; nous la vérifions ensuite auprès du cadastre diffusé par l’IGN. Il lit aussi les réponses et les pièces jointes des professionnels contactés par Immojudis.",
     );
     expect(text).toContain(
       "Avant l’envoi, les noms de particuliers sont remplacés automatiquement par leur rôle dans ces textes ; dans les réponses des professionnels, les noms, signatures, numéros de téléphone et adresses e-mail sont aussi retirés. Ce filtre automatique peut laisser passer un nom : ces textes peuvent donc encore contenir des données personnelles. Les photos jointes à une réponse sont réduites à 1 600 pixels au plus, réenregistrées en JPEG et privées de leurs métadonnées (EXIF, dont la position GPS) ; leur contenu n’est pas filtré.",
@@ -1381,7 +1401,7 @@ describe("politique de confidentialité", () => {
   it("déclare au tableau la lecture des annonces par Anthropic, textes filtrés des noms", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
-      "Le texte des annonces et le texte tiré de leurs pièces sont lus par un modèle d’IA d’Anthropic, après remplacement automatique des noms de particuliers par leur rôle (un nom peut échapper à ce filtre), pour relever les caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse",
+      "Le texte des annonces et le texte tiré de leurs pièces sont lus par un modèle d’IA d’Anthropic, après remplacement automatique des noms de particuliers par leur rôle (un nom peut échapper à ce filtre), pour relever les caractéristiques de la vente, préparer les lectures détaillées des pièces (offre Analyse et ventes débloquées) et indiquer, pour une liste fermée de treize sujets, ce que l’annonce et les pièces signalent, écartent ou laissent en doute",
     );
     expect(text).toContain(
       "opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours",
@@ -1469,7 +1489,7 @@ describe("politique de confidentialité", () => {
       "Votre droit de vous opposer à la lecture automatique des pièces",
     );
     expect(sectionText).toContain(
-      "Si votre nom figure dans une pièce d’une vente, par exemple comme partie à la procédure, vendeur ou occupant, vous pouvez vous opposer à tout moment, pour des raisons tenant à votre situation particulière, à la lecture automatique de cette pièce et à l’envoi de ses pages ou d’extraits à Anthropic (article 21 du RGPD). Les pièces de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de l’annonce aux pièces. Pour exercer ce droit, écrivez à contact@immojudis.example en indiquant le lien de la vente ; aucun compte n’est nécessaire.",
+      "Si votre nom figure dans une pièce d’une vente, par exemple comme partie à la procédure, vendeur ou occupant, vous pouvez vous opposer à tout moment, pour des raisons tenant à votre situation particulière, à la lecture automatique de cette pièce et à l’envoi de ses pages ou d’extraits à Anthropic (article 21 du RGPD). Les pièces de la vente ne servent alors plus non plus aux questions posées sur le dossier ni à la comparaison de l’annonce aux pièces. Les états par sujet, avec leurs phrases citées, et la lecture détaillée déjà tirés de ces pièces sont effacés. Les autres informations de la fiche tirées de ces pièces sont réexaminées, et retirées si votre demande le justifie. Pour exercer ce droit, écrivez à contact@immojudis.example en indiquant le lien de la vente ; aucun compte n’est nécessaire.",
     );
   });
 
@@ -1487,7 +1507,7 @@ describe("politique de confidentialité", () => {
     const sectionText = (section?.textContent ?? "").replace(/\s+/g, " ");
     // Mêmes états que `occupancyLabel`.
     expect(sectionText).toContain(
-      "Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut indiquer s’il est libre, occupé ou loué et, si l’annonce le dit, s’il est occupé par son propriétaire ou sans droit ni titre. Elle ne donne pas le nom de l’occupant : si vous en lisez un, écrivez-nous, nous le retirons. Cette information peut être reprise automatiquement de la réponse du professionnel qui suit la vente ou d’une pièce qu’il nous a transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à contact@immojudis.example ; un membre de l’équipe réexamine la demande.",
+      "Si vous occupez un bien mis en vente, ou si ce bien vous appartient : la fiche peut indiquer s’il est libre, occupé ou loué et, si l’annonce ou une pièce le dit, s’il est occupé par son propriétaire ou sans droit ni titre. Elle ne donne pas le nom de l’occupant : si vous en lisez un, écrivez-nous, nous le retirons. Cette information peut être reprise automatiquement de la réponse du professionnel qui suit la vente ou d’une pièce qu’il nous a transmise. Vous pouvez demander sa correction ou vous y opposer en écrivant à contact@immojudis.example ; un membre de l’équipe réexamine la demande.",
     );
   });
 
@@ -1572,7 +1592,7 @@ describe("politique de confidentialité", () => {
       "Tout envoi à un professionnel est validé par un membre de l’équipe",
     );
     expect(text).toContain(
-      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques décrits dans la section « Professionnels contactés par Immojudis » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email du professionnel qui suit la vente, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs relevées automatiquement dans les pièces publiques des ventes sont affichées sans relecture préalable, avec leur source, et peuvent être signalées.",
+      "Un outil détecte les informations manquantes et prépare la demande à partir d’un modèle fixe, qui n’est pas rédigé par une IA. Les demandes aux professionnels sont validées par un membre de l’équipe, sauf les envois automatiques décrits dans la section « Professionnels contactés par Immojudis » ; selon notre analyse, ces envois ne produisent aucun effet juridique à l’égard du destinataire et ne l’affectent pas de manière importante (article 22 du RGPD). Aucune demande n’est lancée directement par un utilisateur Analyse. Une information transmise par un professionnel est validée par un membre de l’équipe avant d’apparaître sur la fiche, sauf certaines informations d’une réponse par email du professionnel qui suit la vente, pièces jointes comprises, publiées sur décision d’un modèle d’IA sans relecture préalable (voir « Professionnels contactés par Immojudis ») ; les valeurs et les états par sujet relevés automatiquement dans l’annonce et les pièces publiques des ventes sont affichés sans relecture préalable, avec leur source, et peuvent être signalés.",
     );
   });
 
