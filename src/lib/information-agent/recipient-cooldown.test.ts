@@ -660,4 +660,71 @@ describe("deux demandes sans réponse : six mois à partir de la seconde", () =>
     db.tables.information_agent_missions = [silence(0)];
     await expect(guard(jean, at(100))).resolves.toBeUndefined();
   });
+
+  it("la première reçoit une réponse tardive : la marque de la seconde ne compte plus", async () => {
+    const late = {
+      ...silence(0, { reply_pause_days: 7 }),
+      replied_at: at(110).toISOString(),
+    };
+    const second = silence(100, { follows_silence: true });
+    db.tables.information_agent_missions = [late, second];
+    await expect(guard(jean, at(150))).resolves.toBeUndefined();
+    // Une autre demande encore muette avant la seconde : la pause tient.
+    db.tables.information_agent_missions = [late, silence(40), second];
+    await expect(guard(jean, at(250))).rejects.toMatchObject({ refusal: "silence_pause" });
+    // La première, muette, supprimée avec sa vente : elle reste un silence.
+    db.tables.information_agent_missions = [second];
+    await expect(guard(jean, at(250))).rejects.toMatchObject({ refusal: "silence_pause" });
+    // Réponse arrivée avant la seconde : ce n'est pas elle que la marque suivait.
+    const early = { ...late, replied_at: at(60).toISOString() };
+    db.tables.information_agent_missions = [early, second];
+    await expect(guard(jean, at(250))).rejects.toMatchObject({ refusal: "silence_pause" });
+  });
+
+  it("deux demandes muettes, puis une absence automatique en file : la pause tient", async () => {
+    db.tables.information_agent_missions = [
+      silence(0),
+      { ...silence(100, { follows_silence: true }), case_id: "case-100", updated_at: "1" },
+    ];
+    const message: Row = {
+      case_id: "case-100",
+      direction: "inbound",
+      message_kind: "reply",
+      subject: "Absence",
+      body_text: "Je suis absent.",
+      received_at: at(101).toISOString(),
+      metadata: { inbound_processing: { status: "queued" } },
+    };
+    db.tables.information_agent_messages = [message];
+    await recordReplyPause("case-100");
+    await expect(guard(jean, at(150))).rejects.toMatchObject({ refusal: "silence_pause" });
+    message.metadata = { inbound_processing: { status: "ignored", reason: "auto_reply" } };
+    await recordReplyPause("case-100");
+    await expect(guard(jean, at(150))).rejects.toMatchObject({ refusal: "silence_pause" });
+    const [, second] = db.tables.information_agent_missions;
+    expect(second).toMatchObject({ replied_at: null });
+    expect(second!.metadata).not.toHaveProperty("reply_pause_days");
+  });
+});
+
+describe("réponse arrivée après la suppression de la vente, sans dossier", () => {
+  const unrouted = (change: Row = {}) => ({
+    id: "unrouted-1",
+    status: "pending",
+    sender_email: jean.email,
+    ...change,
+  });
+
+  it("aucun envoi à cette adresse tant qu'elle attend, puis l'envoi reprend", async () => {
+    db.tables.information_agent_unrouted_messages = [unrouted()];
+    await expect(cooldown(jean)).rejects.toThrow("sans dossier, attend une relecture");
+    await expect(cooldown(paul)).resolves.toBeUndefined();
+    db.tables.information_agent_unrouted_messages = [unrouted({ status: "handled" })];
+    await expect(cooldown(jean)).resolves.toBeUndefined();
+  });
+
+  it("lecture impossible : aucun envoi", async () => {
+    db.failing = "information_agent_unrouted_messages";
+    await expect(cooldown(jean)).rejects.toThrow("lecture impossible");
+  });
 });

@@ -10,6 +10,7 @@ import {
 } from "@/lib/information-agent-compliance";
 import { INFORMATION_AGENT_SEARCHED_SOURCE_KINDS } from "@/lib/information-agent/contact-resolution";
 import { answerMarker } from "@/lib/information-agent-inbound/answer-marker";
+import { asksForDataRight } from "@/lib/information-agent-inbound/data-right";
 import { htmlToPlainText } from "@/lib/information-agent-inbound/html-text";
 import {
   isEmpty,
@@ -78,7 +79,7 @@ export const SIGNAL_WORD_RE = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:(?:${[
     "non|ne|n|pas|jamais|aucune?|sans|stop|cnil|rgpd|faux|fausse",
     // Droit sur ses données : notre message ne parle jamais au « je ».
-    "mon|mes|moi|comment|tenez|detenez|demandons|exerc\\p{L}*",
+    "mon|mes|moi|comment|tenez|detenez|demandons|exerc\\p{L}*|procur\\p{L}*|biais|concernant",
     "ia|remove|spam|paix|plus|reste|restent|autre|lieu|clos|close",
   ].join("|")})(?![\p{L}\p{N}])|${[
     // Ne plus être contacté, plainte.
@@ -87,6 +88,8 @@ export const SIGNAL_WORD_RE = new RegExp(
     // Retirer, ne pas publier.
     "refus|interdi|retrai|retir|supprim|effac|publi|diffus|divulg|communiqu|partag|accord|consen|confident",
     "secret|discre|embargo",
+    // Droit sur ses données : origine, articles, limitation, « procéder à ».
+    "obten|provenan|source|invoqu|fondement|limit|proced|rectif",
     // Mauvais destinataire.
     "erreur|destinataire|mauvais|confrere|debit|saisi",
     // Vente reportée, annulée ou conclue autrement.
@@ -449,12 +452,16 @@ function readPhrase(text: string, tokens: Token[], at: number, phrase: OwnPhrase
 /** Largeur à partir de laquelle une messagerie recoupe les lignes : le saut de ligne n'est pas de l'auteur. */
 const WRAPPED_LINE_MIN_CHARS = 50;
 
+const withoutQuoteMarks = (text: string) => text.replace(/\n[>\s]*/gu, "\n");
+
 /** Une partie variable tient sur une ligne (recoupée ou non par la messagerie) et ne porte aucun signal. */
 function isPlainVariable(text: string, tokens: Token[], from: number, to: number): boolean {
   if (to <= from) return true;
   if (tokens.slice(from, to).some(({ word }) => SIGNAL_WORD_RE.test(word))) return false;
   const start = tokens[from - 1]?.end ?? 0;
-  const lines = text.slice(start, tokens[to - 1]!.end).split("\n");
+  const end = tokens[to - 1]!.end;
+  if (asksForDataRight(withoutQuoteMarks(text.slice(start, end)))) return false;
+  const lines = text.slice(start, end).split("\n");
   if (lines.length === 1) return true;
   const firstLine = text.slice(text.lastIndexOf("\n", start - 1) + 1, start) + lines[0];
   return [firstLine, ...lines.slice(1, -1)].every((line) => line.length >= WRAPPED_LINE_MIN_CHARS);
@@ -588,7 +595,7 @@ function wordRuns(phrases: OwnPhrase[], size: number): Set<string> {
 function madeOfOwnRuns(line: string, runs: Set<string>): boolean {
   const words = tokenize(line).map((token) => token.word);
   if (words.length < DISTINCTIVE_WORDS) return false;
-  if (words.some((word) => SIGNAL_WORD_RE.test(word))) return false;
+  if (words.some((word) => SIGNAL_WORD_RE.test(word)) || asksForDataRight(line)) return false;
   for (let at = 0; at + DISTINCTIVE_WORDS <= words.length; at += 1) {
     if (!runs.has(words.slice(at, at + DISTINCTIVE_WORDS).join(" "))) return false;
   }

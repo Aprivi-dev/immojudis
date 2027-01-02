@@ -560,7 +560,11 @@ describe("information-agent offline inbound scenarios", () => {
           }),
           update: (values: Record<string, unknown>) => {
             updates.push({ table, values });
-            return { eq: async () => ({ error: null }) };
+            const written = {
+              eq: () => written,
+              select: async () => ({ data: [{}], error: null }),
+            };
+            return written;
           },
         };
         return query;
@@ -755,12 +759,41 @@ describe("information-agent offline inbound scenarios", () => {
       expect(state.missions[1]).not.toHaveProperty("metadata");
     });
 
-    it("message en file, pas encore lu : délai long", async () => {
+    it("message en file, pas encore lu : délai long, sans valoir réponse", async () => {
       const state = fixture();
       state.messages.push(announcedRequest());
       receivedEmail();
       await webhook(vi.fn(), undefined, {}, true);
       expect(state.missions[0]?.metadata).toEqual({ reply_pause_days: 90 });
+      expect(state.missions[0]).not.toHaveProperty("replied_at");
+      expect(state.missions[0]?.status).toBe("sent");
+      // Lue, elle vaut réponse et reprend son délai.
+      await webhook();
+      expect(state.missions[0]).toMatchObject({
+        metadata: { reply_pause_days: 7 },
+        replied_at: "2026-09-23T10:00:00.000Z",
+      });
+    });
+
+    it.each([
+      ["reçue par le webhook", true],
+      ["lue par le traitement", false],
+    ])("absence automatique, %s : aucune trace sur la demande", async (_label, deferProcessing) => {
+      const state = fixture();
+      state.messages.push(announcedRequest());
+      // Ce que la demande porte pendant que le message est en file, avant que l'absence soit reconnue.
+      const whileQueued: unknown[] = [];
+      mocks.rpc.mockImplementation(async () => ({ data: null, error: null }));
+      Object.defineProperty(state.missions[0]!, "metadata", {
+        configurable: true,
+        enumerable: true,
+        get: () => whileQueued.at(-1),
+        set: (value: unknown) => whileQueued.push(value),
+      });
+      receivedEmail({ text: "Je suis absent.", subject: "Automatic reply: Vente A" });
+      await webhook(vi.fn(), undefined, {}, deferProcessing);
+      expect(whileQueued).toEqual([{ reply_pause_days: 90 }, {}]);
+      expect(state.missions[0]).not.toHaveProperty("replied_at");
     });
   });
 
@@ -818,6 +851,11 @@ describe("information-agent offline inbound scenarios", () => {
     expect(state.bodyAssets[0]?.sha256).toBe("0".repeat(64));
     expect(state.messages[0]?.metadata).toMatchObject({
       inbound_processing: { status: "failed" },
+    });
+    // Triée, mais pas lue jusqu'au bout : c'est une réponse, au délai long.
+    expect(state.missions[0]).toMatchObject({
+      metadata: { reply_pause_days: 90 },
+      replied_at: "2026-09-23T10:00:00.000Z",
     });
   });
 

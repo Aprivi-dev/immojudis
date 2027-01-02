@@ -5,7 +5,8 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
  * Évènements de livraison Resend écrits au journal des envois (`email_send_log`) : remis, différé,
  * échec, rebond, plainte. Les ouvertures et les clics ne sont ni abonnés ni lus.
  *
- * Le journal est une mémoire, jamais une décision : le retrait des consentements, `bounce_status` et la
+ * Le journal est une mémoire. Il peut seulement refuser une nouvelle demande de l'agent trop proche de la précédente
+ * (`recipient-cooldown.ts`), jamais autoriser un envoi : le retrait des consentements, `bounce_status` et la
  * liste d'opposition se lisent dans l'évènement lui-même, jamais dans `email_send_log`
  * (`email-delivery-log.test.ts` le vérifie dans le code). Les journaux applicatifs ne portent aucune adresse.
  */

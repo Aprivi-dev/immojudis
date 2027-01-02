@@ -65,6 +65,24 @@ describe("notre message cité est retiré", () => {
     expect(clean(`Bonjour,\n\n${GMAIL_HEADER}\n${answered}`)).toContain("l'accès à mes données");
   });
 
+  // Aucun de ces mots n'est protégé (`SIGNAL_WORD_RE`) : c'est la demande entière qui est reconnue.
+  it.each([
+    "Où avez-vous déniché notre adresse ?",
+    "Restreignez l'exploitation de nos coordonnées.",
+    "Dites-nous l'origine de votre liste.",
+    "Gelez votre traitement le temps de me répondre.",
+    "Je m'appuie sur l'article 20 pour récupérer ce que vous gardez.",
+    "Ma fiche est à détruire.",
+  ])("même à la place d'une partie variable de notre message : « %s »", (request) => {
+    const message = quoted(DELIVERED, "> ", 400);
+    const line = message.split("\n").find((text) => text.includes("dans l’espace privé"))!;
+    for (const answer of [request, `> ${request}`]) {
+      const body = clean(`Bonjour,\n\n${GMAIL_HEADER}\n${answerAfter(message, line, answer)}`);
+      expect(body).toContain(request);
+      expect(detectPossibleInformationAgentContactOptOut(body)).toBe(true);
+    }
+  });
+
   it("chaque variante du pied légal est reconnue", () => {
     const origin = (sourceKind: "admin_entry" | "official_directory" | "firm_website") =>
       informationAgentAddressOrigin({ sourceKind, sourceUrl: "https://a.example/b" }).text;

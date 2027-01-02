@@ -212,14 +212,32 @@ export async function assertInformationAgentRecipientCooldown({
       return data ?? [];
     });
   };
-  const [sentRequests, unverifiedRequests, awaiting] = await Promise.all([
+  // Réponse arrivée après la suppression de sa vente, donc sans dossier : elle peut être une opposition.
+  const readUnrouted = async () => {
+    const { data, error } = await supabaseAdmin
+      .from("information_agent_unrouted_messages")
+      .select("id")
+      .eq("status", "pending")
+      .eq("sender_email", recipient.email)
+      .limit(1);
+    if (error) throw error;
+    return data ?? [];
+  };
+  const [sentRequests, unverifiedRequests, awaiting, unrouted] = await Promise.all([
     read(sent),
     read(unverified),
     read(awaitingReview),
+    readUnrouted(),
   ]);
   if (awaiting.some(({ reply_awaits_review }) => reply_awaits_review === "true")) {
     throw new PublicApiError(
       "Ce destinataire a déjà été sollicité et sa réponse attend une relecture (opposition ou demande sur ses données possible). Traitez-la dans Agent IA › Réponses avant tout nouvel envoi.",
+      409,
+    );
+  }
+  if (unrouted.length) {
+    throw new PublicApiError(
+      "Ce destinataire a déjà été sollicité et un message reçu de lui, sans dossier, attend une relecture. Traitez-le dans Agent IA › Réponses, « Messages non rattachés », avant tout nouvel envoi.",
       409,
     );
   }
