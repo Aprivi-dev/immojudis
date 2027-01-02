@@ -39,6 +39,7 @@ describe("mention légale en pied de message", () => {
   it.each([
     "Si vous avez reçu ce message par erreur, merci de nous en avertir.",
     "Conformément au RGPD, vous disposez d'un droit d'accès et d'opposition.",
+    "Vous disposez d'un droit d'accès à vos données, de rectification et d'effacement.",
   ])("sans effet d'opposition : %s", (notice) => {
     expect(review(`${ANSWER}\n\n${notice}`).unreadReason).toBeNull();
   });

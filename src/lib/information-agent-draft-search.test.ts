@@ -358,7 +358,13 @@ describe("brouillon sans adresse dans l'annonce : recherche autonome", () => {
 
   it("délai de 30 jours : l'adresse retrouvée n'est ni stockée ni proposée", async () => {
     db.otherSales = [otherListing];
-    db.recentMissions = [{ id: "m1", approved_at: "2026-10-05T10:00:00Z" }];
+    db.recentMissions = [
+      {
+        id: "m1",
+        recipient_email: "cabinet@cabinet-dupont.test",
+        approved_at: "2026-10-05T10:00:00Z",
+      },
+    ];
     await expect(draft()).rejects.toThrow("30 derniers jours");
     expect(db.observed).toEqual([]);
     expect(db.inserted).toBeNull();

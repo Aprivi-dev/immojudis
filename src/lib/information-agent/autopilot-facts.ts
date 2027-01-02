@@ -4,15 +4,18 @@ import {
   INFORMATION_AGENT_PIPELINE_CHANNEL,
   isSupersededInformationAgentContact,
 } from "@/lib/information-agent/contact-resolution";
+import { INFORMATION_AGENT_REPLY_PAUSE_DAYS } from "@/lib/information-agent-compliance";
 import {
   domainAddressPattern,
   firmMissions,
   firmRhythmDomain,
+  lastReplyByCase,
 } from "@/lib/information-agent/firm-history";
 import {
   personIdentityKeys,
   type InformationAgentRecipientOppositionKeys,
 } from "@/lib/information-agent/opposition-keys";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import type { AutopilotCandidateFacts } from "@/lib/information-agent/autopilot-rules";
 
 /**
@@ -102,8 +105,8 @@ export async function loadAutopilotRegistryFacts(
  * le dossier ou la mission porte l'état `delivered` (évènement `email.delivered`) ou `complained` (une plainte suppose
  * un message remis) dans `metadata.delivery` (`information-agent-inbound/case-delivery.ts`). Un rebond, un échec ou
  * l'absence d'état (envoi antérieur à cette marque, évènement jamais reçu) ne prouve rien : non informé. Le journal
- * des envois (`email_send_log`) n'est pas lu : il est purgé après 90 jours et ne sert à aucune décision
- * (`email-delivery-log.test.ts`).
+ * des envois (`email_send_log`) n'est pas lu ici : il est purgé après 90 jours et ne prouve pas une remise. Il ne sert
+ * qu'au délai entre deux demandes (`recipient-cooldown.ts`), pour refuser un envoi.
  */
 const INFORMED_STATES: ReadonlySet<string> = new Set(["delivered", "complained"]);
 
@@ -230,10 +233,10 @@ export async function loadAutopilotAlreadyInformed(
  * dossier et par sa mission : il compte une fois, et une réponse portée par l'une des deux suffit.
  */
 function silentCaseCount(
-  rows: ReadonlyArray<{ caseId: string; sent_at: string | null; replied_at: string | null }>,
+  rows: ReadonlyArray<{ caseId: string; sent_at: string | null }>,
+  answered: ReadonlyMap<string, number>,
   since: number,
 ): number {
-  const answered = new Set(rows.filter((row) => row.replied_at).map((row) => row.caseId));
   return new Set(
     rows
       .filter((row) => !answered.has(row.caseId) && Date.parse(row.sent_at ?? "") >= since)
@@ -259,7 +262,12 @@ export async function loadAutopilotHistoryFacts(
 ): Promise<
   Pick<
     AutopilotCandidateFacts,
-    "alreadyInformed" | "lastReplyAt" | "silentSendsInSixMonths" | "lastSendAt"
+    | "alreadyInformed"
+    | "lastReplyAt"
+    | "lastLongPauseReplyAt"
+    | "silentSendsInSixMonths"
+    | "lastSilenceAfterSilenceAt"
+    | "lastSendAt"
   >
 > {
   const recipient = { email, identityKeys, firmDomain };
@@ -267,29 +275,43 @@ export async function loadAutopilotHistoryFacts(
   const firm = firmMissions(
     supabaseAdmin
       .from("information_agent_missions")
-      .select("id,case_id,sent_at,replied_at")
+      .select(
+        "id,case_id,sent_at,replied_at,reply_pause_days:metadata->>reply_pause_days,follows_silence:metadata->>follows_silence",
+      )
       .not("sent_at", "is", null),
     recipient,
   );
   const none = { data: [], error: null };
-  const [nonProfessional, cases, missions, firmCases, firmSends] = await Promise.all([
+  const [nonProfessional, cases, missions, emailSends, firmCases, firmSends] = await Promise.all([
     identityKeys.length ? loadNonProfessionalDomains() : Promise.resolve(new Set<string>()),
     supabaseAdmin
       .from("information_agent_cases")
       .select("id,sent_at,replied_at,delivery_status:metadata->delivery->>status")
       .eq("normalized_recipient_email", email)
       .not("sent_at", "is", null)
+      .order("sent_at", { ascending: false })
       .limit(50),
     identityKeys.length
       ? supabaseAdmin
           .from("information_agent_missions")
           .select(
-            "id,case_id,sent_at,replied_at,recipient_email,recipient_identity_keys,delivery_status:metadata->delivery->>status",
+            "id,case_id,sent_at,replied_at,reply_pause_days:metadata->>reply_pause_days,follows_silence:metadata->>follows_silence,recipient_email,recipient_identity_keys,delivery_status:metadata->delivery->>status",
           )
           .overlaps("recipient_identity_keys", [...identityKeys])
           .not("sent_at", "is", null)
+          .order("sent_at", { ascending: false })
           .limit(50)
       : none,
+    // La demande survit à son dossier, supprimé avec la vente.
+    supabaseAdmin
+      .from("information_agent_missions")
+      .select(
+        "id,case_id,sent_at,replied_at,reply_pause_days:metadata->>reply_pause_days,follows_silence:metadata->>follows_silence",
+      )
+      .ilike("recipient_email", escapeLikePattern(email))
+      .not("sent_at", "is", null)
+      .order("sent_at", { ascending: false })
+      .limit(50),
     rhythmDomain
       ? supabaseAdmin
           .from("information_agent_cases")
@@ -301,22 +323,31 @@ export async function loadAutopilotHistoryFacts(
       : none,
     firm ? firm.order("sent_at", { ascending: false }).limit(50) : none,
   ]);
-  for (const { error } of [cases, missions, firmCases, firmSends]) if (error) throw error;
+  for (const { error } of [cases, missions, emailSends, firmCases, firmSends]) {
+    if (error) throw error;
+  }
   const personKeys = new Set(personIdentityKeys(identityKeys));
   const caseRows = cases.data ?? [];
   const missionRows = missions.data ?? [];
   // Une mission sans dossier est un envoi à elle seule.
+  const sends = [...missionRows, ...(emailSends.data ?? []), ...(firmSends.data ?? [])].map(
+    (row) => ({ ...row, caseId: row.case_id ?? row.id }),
+  );
   const rows = [
     ...[...caseRows, ...(firmCases.data ?? [])].map((row) => ({ ...row, caseId: row.id })),
-    ...[...missionRows, ...(firmSends.data ?? [])].map((row) => ({
-      ...row,
-      caseId: row.case_id ?? row.id,
-    })),
+    ...sends,
   ];
   const sixMonthsAgo = now.getTime() - 183 * DAY_MS;
   const sentAt = rows.map((row) => Date.parse(row.sent_at ?? "")).filter(Number.isFinite);
-  const replies = rows.map((row) => Date.parse(row.replied_at ?? "")).filter(Number.isFinite);
-  const iso = (time: number) => new Date(time).toISOString();
+  const replies = lastReplyByCase(rows);
+  const shortPause = new Set(
+    sends
+      .filter((row) => Number(row.reply_pause_days) === INFORMATION_AGENT_REPLY_PAUSE_DAYS)
+      .map((row) => row.caseId),
+  );
+  const longPause = [...replies].flatMap(([id, time]) => (shortPause.has(id) ? [] : [time]));
+  const latest = (times: number[]) =>
+    times.length ? new Date(Math.max(...times)).toISOString() : null;
   return {
     // Seuls les envois remis informent, à cette adresse ou à cette personne, jamais à un collègue de sa structure ; les
     // pauses (réponse, silence, dernier envoi) comptent tous les envois.
@@ -327,8 +358,15 @@ export async function loadAutopilotHistoryFacts(
           row.recipient_identity_keys.some((key) => personKeys.has(key)) &&
           missionInformedRecipient(row, nonProfessional),
       ),
-    lastReplyAt: replies.length ? iso(Math.max(...replies)) : null,
-    silentSendsInSixMonths: silentCaseCount(rows, sixMonthsAgo),
-    lastSendAt: sentAt.length ? iso(Math.max(...sentAt)) : null,
+    lastReplyAt: latest([...replies.values()]),
+    lastLongPauseReplyAt: latest(longPause),
+    silentSendsInSixMonths: silentCaseCount(rows, replies, sixMonthsAgo),
+    lastSilenceAfterSilenceAt: latest(
+      sends
+        .filter((row) => row.follows_silence === "true" && !replies.has(row.caseId))
+        .map((row) => Date.parse(row.sent_at ?? ""))
+        .filter(Number.isFinite),
+    ),
+    lastSendAt: latest(sentAt),
   };
 }

@@ -171,6 +171,7 @@ export async function previewAdminInformationAgentMission({
   await collect(() => assertInformationAgentSaleCurrent(mission));
   await collect(() =>
     assertInformationAgentRecipientCooldown({
+      saleId: mission.sale_id,
       email: recipient,
       missionId: mission.id,
       identityKeys: oppositionKeys.identityKeys,

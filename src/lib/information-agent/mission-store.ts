@@ -80,6 +80,10 @@ export async function loadOwnedMission(userId: string, missionId: string): Promi
   return data;
 }
 
+/**
+ * Résultat d'un envoi. Une demande vidée entre-temps par la purge de sa vente (sans dossier) n'est pas réécrite : aucune
+ * ligne modifiée n'est pas une erreur.
+ */
 export async function updateMissionOrThrow(
   missionId: string,
   userId: string,
@@ -89,7 +93,8 @@ export async function updateMissionOrThrow(
     .from("information_agent_missions")
     .update(values)
     .eq("id", missionId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .not("case_id", "is", null);
   if (error) throw error;
 }
 

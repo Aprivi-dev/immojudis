@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
   message: null as Record<string, unknown> | null,
   informationCase: null as Record<string, unknown> | null,
   updates: [] as Array<Record<string, unknown>>,
+  recordReplyPause: vi.fn(),
+}));
+
+vi.mock("@/lib/information-agent/reply-pause", () => ({
+  recordReplyPause: mocks.recordReplyPause,
 }));
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -84,6 +89,8 @@ describe("actions de l'administrateur sur une réponse reçue", () => {
     });
     expect(mocks.oppose).not.toHaveBeenCalled();
     expect(mocks.updates[0]?.metadata).toMatchObject({ admin_handled_action: "mark_handled" });
+    // La relecture faite, le dossier est reclassé : la demande n'attend plus.
+    expect(mocks.recordReplyPause).toHaveBeenCalledExactlyOnceWith(mocks.message?.case_id);
   });
 
   it("refuse un non-administrateur et une réponse introuvable", async () => {

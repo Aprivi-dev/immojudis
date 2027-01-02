@@ -93,6 +93,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.filters.push(["in", column, value]);
       return this;
     }
+    not() {
+      return this;
+    }
     neq(column: string, value: unknown) {
       this.filters.push(["neq", column, value]);
       return this;
@@ -119,6 +122,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return this;
     }
     ilike() {
+      return this;
+    }
+    like() {
       return this;
     }
     overlaps() {
@@ -886,7 +892,13 @@ describe("aperçu et envoi d'une demande au greffe", () => {
 });
 
 describe("délai de 30 jours : levé pour le greffe seulement", () => {
-  const recent = [{ id: "autre", approved_at: "2026-10-10T10:00:00.000Z" }];
+  const recent = [
+    {
+      id: "autre",
+      recipient_email: "cabinet@example.test",
+      approved_at: "2026-10-10T10:00:00.000Z",
+    },
+  ];
 
   it("un avocat déjà sollicité récemment reste bloqué", async () => {
     mocks.sale.mockResolvedValue(courtSale({ lawyer_contact: "cabinet@example.test" }));
@@ -904,11 +916,15 @@ describe("délai de 30 jours : levé pour le greffe seulement", () => {
   it("le paramètre n'est passé que pour l'origine greffe", async () => {
     db.cooldownMissions = recent;
     await expect(
-      assertInformationAgentRecipientCooldown({ email: COURT_EMAIL, courtRegistryFallback: true }),
+      assertInformationAgentRecipientCooldown({
+        saleId: null,
+        email: COURT_EMAIL,
+        courtRegistryFallback: true,
+      }),
     ).resolves.toBeUndefined();
-    await expect(assertInformationAgentRecipientCooldown({ email: COURT_EMAIL })).rejects.toThrow(
-      "déjà été sollicité",
-    );
+    await expect(
+      assertInformationAgentRecipientCooldown({ saleId: null, email: COURT_EMAIL }),
+    ).rejects.toThrow("déjà été sollicité");
   });
 
   it("le pied d'un avocat garde les 30 jours, celui d'un greffe annonce le plafond configuré", () => {

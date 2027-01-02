@@ -71,7 +71,9 @@ beforeEach(() => {
   mocks.history.mockResolvedValue({
     alreadyInformed: false,
     lastReplyAt: null,
+    lastLongPauseReplyAt: null,
     silentSendsInSixMonths: 0,
+    lastSilenceAfterSilenceAt: null,
     lastSendAt: null,
   });
 });
@@ -169,6 +171,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
           alreadyInformed: true,
           lastReplyAt: "2026-10-30T10:00:00Z",
           silentSendsInSixMonths: 0,
+          lastSilenceAfterSilenceAt: null,
           lastSendAt: "2026-10-01T10:00:00Z",
         }),
       {},
@@ -180,6 +183,7 @@ describe("revérification des règles du pilote juste avant l'envoi", () => {
         mocks.history.mockResolvedValue({
           alreadyInformed: true,
           lastReplyAt: null,
+          lastLongPauseReplyAt: null,
           silentSendsInSixMonths: 2,
           lastSendAt: "2026-09-01T10:00:00Z",
         }),

@@ -103,12 +103,62 @@ const EXPLICIT_OPT_OUT_PATTERNS: RegExp[] = [
 
 const STRICT_OPT_OUT_PATTERNS: RegExp[] = [...EXPLICIT_OPT_OUT_PATTERNS, OWN_LINK_LABEL_PATTERN];
 
+const MY = String.raw`(?:mon|ma|mes|notre|nos)`;
+const CONTACT_DATA = String.raw`(?:adresse|e-?mail|mail|courriel|coordonn[ée]es|contact|donn[ée]es|nom|num[ée]ro)\b`;
+const ABOUT_ME = String.raw`(?:(?:me|nous)\s+concernant|[àa]\s+(?:mon|notre)\s+sujet|sur\s+(?:moi|nous))\b`;
+/** Droits autres que l'opposition. */
+const DATA_RIGHTS = String.raw`(?:d['’]acc[èe]s|de\s+rectification|[àa]\s+(?:l['’](?:effacement|oubli)|la\s+(?:limitation|portabilit[ée]|suppression|rectification)))`;
+
+/**
+ * Demande d'un droit sur ses données (accès, effacement, rectification, origine de l'adresse). Toujours à la première
+ * personne : « vous disposez d'un droit d'accès » est une mention type, ou notre pied. Le « droit d'accès » d'un bien
+ * (à la cour, par le passage) n'en est pas un.
+ */
+const DATA_RIGHT_PATTERNS: RegExp[] = [
+  new RegExp(
+    String.raw`\b(?:effacement|suppression|retrait|rectification|limitation|portabilit[ée]|origine|provenance|source)\s+(?:du\s+traitement\s+)?(?:de\s+)?(?:(?:toutes|l['’]ensemble\s+de)\s+)?${MY}\s+${CONTACT_DATA}`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\b(?:acc[èe]s\s+[àa]|copie\s+de|communication\s+de|acc[ée]der\s+[àa])\s+(?:(?:toutes|l['’]ensemble\s+de)\s+)?${MY}\s+donn[ée]es\b`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\b(?:exer[cç]\p{L}*|invoqu\p{L}*|(?:faire|fais|faisons)\s+valoir|demand\p{L}*|au\s+titre\s+de|en\s+vertu\s+de)\s+(?:${MY}|le|un)\s+droits?\s+${DATA_RIGHTS}(?!\s+(?:[àa]|aux?|par|sur|depuis|de|du)\b(?!\s+(?:${MY}\s+|les\s+|l['’]ensemble\s+de\s+${MY}\s+)?donn[ée]es))`,
+    "iu",
+  ),
+  // « Merci de rectifier mes coordonnées », « veuillez me communiquer mes données ».
+  new RegExp(
+    String.raw`\b(?:rectifi|corrig)(?:er|ez)\s+${MY}\s+${CONTACT_DATA}|\b(?:me|nous|m['’]|moi)\s*(?:communiquer|transmettre|envoyer|fournir|adresser)\s+${MY}\s+donn[ée]es\b`,
+    "iu",
+  ),
+  // « Je souhaite exercer mes droits » : la phrase s'arrête là, ou parle de données.
+  /\bexer[cç]\p{L}*\s+(?:mes|nos)\s+droits(?=\s*(?:[.!…;,\n]|$)|[^.!?\n]{0,40}\bdonn[ée]es\b)/iu,
+  // « D'où tenez-vous mon adresse ? », « qui vous a communiqué nos coordonnées ? ».
+  new RegExp(
+    String.raw`(?:\bd['’]o[ùu]|\b(?:de|par)\s+qui|\bcomment|\bo[ùu])\s+(?:tenez|avez|d[ée]tenez|connaissez|vien|provien|sor)\p{L}*[^.!?\n]{0,30}?\b${MY}\s+${CONTACT_DATA}`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\bqui\s+vous\s+a\s+(?:donn|communiqu|transmi|fourni|indiqu)\p{L}*\s+${MY}\s+${CONTACT_DATA}`,
+    "iu",
+  ),
+  // « Quelles données détenez-vous à mon sujet ? », « les informations que vous avez sur moi ».
+  new RegExp(String.raw`\bdonn[ée]es\b[^.!?\n]{0,40}?\b${ABOUT_ME}`, "iu"),
+  new RegExp(
+    String.raw`\binformations\b[^.!?\n]{0,20}?\b(?:d[ée]tenez|poss[ée]dez|conservez|stockez|avez|disposez)\b[^.!?\n]{0,20}?\b${ABOUT_ME}`,
+    "iu",
+  ),
+  /\bquelles\s+donn[ée]es\s+(?:d[ée]tenez|poss[ée]dez|conservez|stockez|traitez)[-\s]vous\b(?!\s+(?:sur|pour)\s+(?:le|la|les|l['’]|ce|cet|cette)(?!\p{L}))/iu,
+];
+
 /**
  * Mots qui, sans former une demande explicite, laissent penser que le professionnel veut être
- * laissé tranquille (spam, plainte, CNIL, données personnelles, « arrêtez »…). Ils n'enregistrent
- * aucune opposition mais envoient la réponse en relecture avec le motif `possible_opposition`.
+ * laissé tranquille (spam, plainte, CNIL, données personnelles, « arrêtez »…) ou exerce un droit sur
+ * ses données. Ils n'enregistrent aucune opposition mais envoient la réponse en relecture avec le motif `possible_opposition`.
  */
 const LOOSE_OPT_OUT_PATTERNS: RegExp[] = [
+  ...DATA_RIGHT_PATTERNS,
   /\b(?:spam|pourriel|harc[èe]l\w*|importun\w*|intrusi\w*|ind[ée]sirable\w*|abusi\w*)\b/iu,
   /\b(?:plainte|cnil|rgpd|gdpr|donn[ée]es\s+personnelles|protection\s+des\s+donn[ée]es|base\s+l[ée]gale|licit[ée]\s+du\s+traitement)\b/iu,
   /\b(?:d[ée]sabonn\w*|d[ée]sinscri\w*|unsubscribe|opt[-\s]?out|opposition|m['’]oppose|nous\s+opposons)\b/iu,
@@ -235,11 +285,30 @@ export function hasSetAsideLegalNotice(bodyText: string): boolean {
 const REFUSAL_PATTERNS: RegExp[] = [
   /\bne\s+(?:peux|pouvons|souhaite|souhaitons|veux|voulons|saurais|saurions)\s+(?:pas\s+)?(?:vous\s+|y\s+)?(?:communiquer|transmettre|fournir|donner|r[ée]pondre|renseigner)\b/iu,
   /\bne\s+(?:vous\s+)?(?:communiqu|transmet|fourni|donn|r[ée]pond)\p{L}*\s+(?:pas|aucune?|rien)\b/iu,
+  /(?:^|[.!?\n])\s*non\s*,?\s+merci\b(?!\s+(?:de\s|d['’]))|\binutile\s+d['’]insister\b/iu,
   /\b(?:refus(?:e|ons)|tenue?s?\s+(?:au|par\s+le)\s+secret|secret\s+professionnel\s+(?:m['’]|nous\s+)interdi\p{L}*)\b/iu,
 ].map(unicodeWordBoundaries);
 
 export function detectRefusalToAnswer(text: string): boolean {
   return REFUSAL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+const REFERRAL_PATTERNS: RegExp[] = [
+  // « Je n'occupe pas pour cette vente » (l'avocat n'est pas constitué), pas « je n'occupe pas le bien ».
+  /\b(?:je|nous)\s+n['’]occup(?:e|ons)\s+(?:pas|plus)\b(?!\s+(?:les?|la|l['’]|ce|cet|cette)(?!\p{L}))/iu,
+  // « Voyez avec Me Martin », « merci de vous adresser à l'avocat poursuivant ».
+  /\b(?:[Vv]oyez|[Vv]oir|[Aa]dress(?:er|ez)|[Rr]approch(?:er|ez)|[Cc]ontact(?:er|ez)|[Ii]nterrog(?:er|ez))\b[^.!?\n]{0,40}?(?:\b(?:Me|Mes|Ma[îi]tre|MAÎTRE)\b\.?\s+\p{Lu}|\b(?:l['’]|un\s+autre\s+|un\s+|son\s+)avocate?\b)/u,
+].map(unicodeWordBoundaries);
+
+/** Renvoi vers un confrère. Ce n'est pas un « mauvais destinataire ». Pour une visite ou le cahier, c'est une réponse. */
+export function detectReferralToColleague(bodyText: string): boolean {
+  return replyTextForExtraction(bodyText)
+    .split(/(?<=[!?\n]|(?<!\bMe)\.)\s*/u)
+    .some(
+      (sentence) =>
+        !/visit|cahier|cl[ée]s|d[ée]p[ôo]t/iu.test(sentence) &&
+        REFERRAL_PATTERNS.some((pattern) => pattern.test(sentence)),
+    );
 }
 
 export type InformationAgentReplyIntent = "opposition" | "agreement" | "ambiguous";

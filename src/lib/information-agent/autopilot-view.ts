@@ -6,11 +6,13 @@ import {
   ROUNDTRIP_PROBE_OUTLOOK_TEXT,
   type RoundtripProbeOutlook,
 } from "@/lib/information-agent/roundtrip-probe-outlook";
+import { INFORMATION_AGENT_REPLY_PAUSE_DAYS } from "@/lib/information-agent-compliance";
 import { formatNumericDateTime } from "@/lib/format/dates";
 import {
   AUTOPILOT_ART14_LIVE_MAX_DAYS,
   AUTOPILOT_ART14_MAX_DAYS,
   AUTOPILOT_MAX_PENDING_SIMULATED_DRAFTS,
+  AUTOPILOT_LONG_REPLY_PAUSE_DAYS,
   AUTOPILOT_ON_DEMAND_COOLDOWN_MS,
   autopilotCaps,
   effectiveArt14MaxAgeDays,
@@ -234,8 +236,8 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   identity_excluded: "identité exclue du pilote",
   art14_unknown: "article 14 : date du premier relevé inconnue",
   art14_window_expired: "article 14 : adresse relevée depuis plus longtemps que le délai",
-  reply_pause: "réponse reçue il y a moins de 90 jours",
-  silence_pause: "deux envois sans réponse en 6 mois",
+  reply_pause: `réponse reçue il y a moins de ${INFORMATION_AGENT_REPLY_PAUSE_DAYS} jours, ou de ${AUTOPILOT_LONG_REPLY_PAUSE_DAYS} si la demande n’annonçait pas ce délai ou si la réponse exprime un refus ou une réserve`,
+  silence_pause: "deux envois sans réponse, le second il y a moins de 6 mois",
   recipient_cooldown: "destinataire déjà sollicité il y a moins de 30 jours",
   // Plafonds.
   simulated_backlog: "plafond des brouillons simulés en attente atteint",

@@ -1,6 +1,7 @@
 import { AdminRequiredError } from "@/lib/api-errors";
 import { describe, expect, it, vi } from "vitest";
 import { runAdminInformationAgentAction } from "@/lib/information-agent";
+import { EMPTIED_MISSION_BODY } from "@/lib/information-agent/schemas";
 import { ResendRejectedError } from "@/lib/resend-limits";
 import {
   assertInformationAgentCanaryRecipient,
@@ -213,6 +214,7 @@ describe("supervised information agent", () => {
     "structure_opposition_before_provider",
     "sale_hidden_before_provider",
     "sent",
+    "sent_after_silence",
     "notary_sent",
     "thank_you_announced",
     "thank_you_not_previewed",
@@ -224,6 +226,8 @@ describe("supervised information agent", () => {
     "court_week_cap",
     "timeout",
     "timeout_again",
+    "purged_while_sending",
+    "purged_while_sending_timeout",
     "confirmed_timeout",
     "resend_409",
     "resend_502",
@@ -311,6 +315,7 @@ describe("supervised information agent", () => {
       let saleReads = 0;
       const saleHiddenFromRead = scenario === "sale_hidden_before_provider" ? 1 : Infinity;
       const insertedMessages: Record<string, unknown>[] = [];
+      const previousSentAt = new Date(Date.now() - 100 * 86_400_000).toISOString();
       // La structure du destinataire s'oppose APRÈS le premier contrôle : seul le contrôle rejoué après
       // l'approbation, avec les clés de la structure, peut encore arrêter l'envoi.
       let oppositionReads = 0;
@@ -318,9 +323,11 @@ describe("supervised information agent", () => {
 
       class ApprovalQuery {
         private requested: unknown[] = [];
+        private columns = "";
         constructor(private readonly table: string) {}
 
-        select() {
+        select(columns = "") {
+          this.columns = columns;
           return this;
         }
 
@@ -371,8 +378,22 @@ describe("supervised information agent", () => {
           return this;
         }
 
+        private before: Record<string, unknown> = {};
+
         update(values: Record<string, unknown>) {
+          this.before = { ...mission };
+          // Le dossier, tenu ici sur la même ligne, n'existe plus après la purge.
+          if (this.table === "information_agent_cases" && mission.case_id === null) return this;
           Object.assign(mission, values);
+          return this;
+        }
+
+        /** `not(colonne, "is", null)` : une ligne sans cette valeur n'est pas modifiée. */
+        not(column: string) {
+          if (this.before[column] === null) {
+            for (const key of Object.keys(mission)) delete mission[key];
+            Object.assign(mission, this.before);
+          }
           return this;
         }
 
@@ -420,7 +441,7 @@ describe("supervised information agent", () => {
           const blocked =
             this.table === "information_agent_contacts" && contactReads++ >= 6 && opposition;
           if (
-            scenario === "record_fails" &&
+            (scenario === "record_fails" || mission.case_id === null) &&
             this.inserting &&
             this.table === "information_agent_messages"
           ) {
@@ -429,42 +450,49 @@ describe("supervised information agent", () => {
             );
           }
           const result =
-            this.table === "information_agent_contacts"
+            scenario === "sent_after_silence" &&
+            this.table === "information_agent_cases" &&
+            this.columns.includes("replied_at")
               ? {
-                  data: blocked
-                    ? [
-                        {
-                          scope_sale_id: saleId,
-                          opposition_status: "opposed",
-                          bounce_status: "none",
-                        },
-                      ]
-                    : thankYouOpen
+                  data: [{ id: "previous", sent_at: previousSentAt, replied_at: null }],
+                  error: null,
+                }
+              : this.table === "information_agent_contacts"
+                ? {
+                    data: blocked
                       ? [
                           {
                             scope_sale_id: saleId,
-                            opposition_status: "none",
+                            opposition_status: "opposed",
                             bounce_status: "none",
-                            source_kind: "sale_listing",
-                            source_name: "Exemple",
-                            observed_at: new Date().toISOString(),
-                            metadata: {},
                           },
                         ]
-                      : [],
-                  error: null,
-                }
-              : this.table === "information_agent_identity_oppositions"
-                ? {
-                    data:
-                      structureOppositionFromRead !== null &&
-                      oppositionReads++ >= structureOppositionFromRead &&
-                      this.requested.includes(structureKey)
-                        ? [{ identity_key: structureKey }]
+                      : thankYouOpen
+                        ? [
+                            {
+                              scope_sale_id: saleId,
+                              opposition_status: "none",
+                              bounce_status: "none",
+                              source_kind: "sale_listing",
+                              source_name: "Exemple",
+                              observed_at: new Date().toISOString(),
+                              metadata: {},
+                            },
+                          ]
                         : [],
                     error: null,
                   }
-                : { data: null, error: null };
+                : this.table === "information_agent_identity_oppositions"
+                  ? {
+                      data:
+                        structureOppositionFromRead !== null &&
+                        oppositionReads++ >= structureOppositionFromRead &&
+                        this.requested.includes(structureKey)
+                          ? [{ identity_key: structureKey }]
+                          : [],
+                      error: null,
+                    }
+                  : { data: null, error: null };
           return Promise.resolve(result).then(onFulfilled);
         }
       }
@@ -525,6 +553,21 @@ describe("supervised information agent", () => {
             name: "TimeoutError",
           }),
         );
+      }
+      // La vente est purgée pendant l'appel à Resend : la demande est vidée, son dossier supprimé.
+      const emptied = {
+        sale_id: null,
+        case_id: null,
+        status: "failed",
+        body_text: EMPTIED_MISSION_BODY,
+        metadata: { send_outcome: "unverified" },
+      };
+      if (scenario.startsWith("purged_while_sending")) {
+        emailMocks.sendResendEmail.mockImplementation(async () => {
+          Object.assign(mission, emptied);
+          if (scenario === "purged_while_sending") return { id: "provider-message-id" };
+          throw Object.assign(new Error("timeout"), { name: "TimeoutError" });
+        });
       }
       if (scenario.startsWith("resend_")) {
         emailMocks.sendResendEmail.mockRejectedValue(
@@ -646,6 +689,17 @@ describe("supervised information agent", () => {
           await operation;
           expect(emailMocks.sendResendEmail).toHaveBeenCalledOnce();
           expect(mission.reply_to_email).toContain("@reply.example.test");
+        } else if (scenario.startsWith("purged_while_sending")) {
+          // Ni réécriture de la demande vidée, ni second envoi ; l'erreur rendue reste celle de l'envoi.
+          await expect(operation).rejects.toBeInstanceOf(
+            scenario === "purged_while_sending"
+              ? InformationAgentSentButUnrecordedError
+              : InformationAgentUnverifiedSendError,
+          );
+          expect(emailMocks.sendResendEmail).toHaveBeenCalledOnce();
+          expect(mission).toMatchObject(emptied);
+          expect(mission.metadata).toEqual(emptied.metadata);
+          return;
         } else if (scenario === "record_fails") {
           // Resend accepted the email: the mission stays sent, so no retry and the cooldown holds.
           await expect(operation).rejects.toBeInstanceOf(InformationAgentSentButUnrecordedError);
@@ -657,11 +711,14 @@ describe("supervised information agent", () => {
           await operation;
           expect(emailMocks.sendResendEmail).toHaveBeenCalledOnce();
           expect(mission.status).toBe("sent");
+          expect((mission.metadata as Record<string, unknown>).follows_silence).toBe(
+            scenario === "sent_after_silence" ? true : undefined,
+          );
           // Le message sortant garde le prestataire d'IA nommé dans son pied (défaut : Anthropic).
           expect(insertedMessages).toHaveLength(1);
           expect(insertedMessages[0]).toMatchObject({
             direction: "outbound",
-            metadata: { ai_provider_id: "anthropic" },
+            metadata: { ai_provider_id: "anthropic", announced_reply_pause_days: 7 },
           });
           // Pied qui annonce le remerciement : sa version est inscrite avec le message, sinon rien ne l'est.
           const announced = scenario === "thank_you_announced";

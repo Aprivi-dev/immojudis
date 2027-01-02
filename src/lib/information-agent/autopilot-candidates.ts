@@ -259,6 +259,7 @@ async function salesWithPendingSimulatedDraft(saleIds: readonly string[]): Promi
  * (409) écarte le candidat ; une lecture impossible est propagée.
  */
 async function recipientCooldownActive(
+  saleId: string,
   email: string,
   {
     identityKeys,
@@ -267,7 +268,13 @@ async function recipientCooldownActive(
   now: Date,
 ): Promise<boolean> {
   try {
-    await assertInformationAgentRecipientCooldown({ email, identityKeys, firmDomain, now });
+    await assertInformationAgentRecipientCooldown({
+      saleId,
+      email,
+      identityKeys,
+      firmDomain,
+      now,
+    });
     return false;
   } catch (error) {
     if (error instanceof PublicApiError && error.status === 409) return true;
@@ -726,7 +733,7 @@ async function examineAutopilotSale(
   );
   if (!verdict.ok) return { skip: verdict.code };
   if (!recipientType) return { skip: "recipient_type_unknown" };
-  if (await recipientCooldownActive(email, oppositionKeys, now)) {
+  if (await recipientCooldownActive(saleId, email, oppositionKeys, now)) {
     return { skip: "recipient_cooldown" };
   }
   return {

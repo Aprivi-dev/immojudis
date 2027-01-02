@@ -8,9 +8,9 @@ import {
   messageEvidenceState,
   type MessageEvidenceAnalysis,
 } from "@/lib/information-agent/auto-publication-policy";
-import { mentionsDoNotPublish } from "@/lib/information-agent/auto-publication-text";
 import { isOrdinaryReply, type ReplyRecipient } from "@/lib/information-agent/ordinary-reply";
 import { nextWorkingDay } from "@/lib/information-agent/paris-time";
+import { replyObjection, replyOwnText } from "@/lib/information-agent/reply-objection";
 import type { ThankYouRefusal } from "@/lib/information-agent/thank-you-state";
 import {
   THANK_YOU_FOOTER_VERSION,
@@ -18,12 +18,7 @@ import {
 } from "@/lib/information-agent/thank-you-switch";
 import { hasTextInsideOwnMessage } from "@/lib/information-agent-inbound/answer-marker";
 import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
-import {
-  detectOptOutAnywhere,
-  detectPossibleInformationAgentContactOptOut,
-  detectRefusalToAnswer,
-  mentionsWrongRecipient,
-} from "@/lib/information-agent-inbound/reply-intent";
+import { detectRefusalToAnswer } from "@/lib/information-agent-inbound/reply-intent";
 import { detectSaleStatusChange } from "@/lib/information-agent-inbound/sale-status-change";
 import { parisDateKey, parisDateKeyOrNull } from "@/lib/paris-time";
 
@@ -120,17 +115,10 @@ function refusalOfReply(
   request: ThankYouMessageRow,
   recipient: ReplyRecipient,
 ) {
-  // « Re: » suivi de notre objet : ses mots sont les nôtres. Tout autre objet est lu avec le corps.
-  const subject = reply.subject.replace(/^(?:\s*(?:re|r[ée]p|tr|fwd?|aw)\s*:)+\s*/iu, "").trim();
-  const text = [subject === request.subject.trim() ? null : reply.subject, reply.body_text]
-    .filter(Boolean)
-    .join("\n");
+  const text = replyOwnText(reply, request.subject);
   if (text.length > AUTO_PUBLICATION_MAX_ANALYZED_TEXT_CHARS) return "data_missing";
-  if (detectOptOutAnywhere(text) || detectPossibleInformationAgentContactOptOut(text)) {
-    return "possible_opposition";
-  }
-  if (mentionsWrongRecipient(text)) return "wrong_recipient";
-  if (mentionsDoNotPublish(text)) return "do_not_publish";
+  const objection = replyObjection(text);
+  if (objection) return objection;
   if (detectSaleStatusChange(text)) return "sale_status_change";
   if (detectPossiblePromptInjection(text)) return "tool_instruction";
   if (detectRefusalToAnswer(text)) return "refusal_to_answer";

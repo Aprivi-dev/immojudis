@@ -701,7 +701,9 @@ describe("candidat du pilote", () => {
     contactFirstRecordedAt: "2026-10-20T10:00:00Z",
     alreadyInformed: false,
     lastReplyAt: null,
+    lastLongPauseReplyAt: null,
     silentSendsInSixMonths: 0,
+    lastSilenceAfterSilenceAt: null,
     lastSendAt: null,
   };
   const verdict = (facts: Partial<AutopilotCandidateFacts>, s: Partial<AutopilotSettings> = {}) =>
@@ -780,7 +782,11 @@ describe("candidat du pilote", () => {
     ],
     ["brouillon d'un administrateur existant", { humanDraftExists: true }, "admin_draft_exists"],
     ["identité exclue (mauvais destinataire)", { identityExcluded: true }, "identity_excluded"],
-    ["90 jours de pause après une réponse", { lastReplyAt: "2026-09-10T10:00:00Z" }, "reply_pause"],
+    [
+      "90 jours de pause après une réponse à une demande qui n'annonçait pas le délai court",
+      { lastReplyAt: "2026-09-10T10:00:00Z", lastLongPauseReplyAt: "2026-09-10T10:00:00Z" },
+      "reply_pause",
+    ],
     [
       "6 mois sans envoi après 2 silences",
       { silentSendsInSixMonths: 2, lastSendAt: "2026-08-01T10:00:00Z" },

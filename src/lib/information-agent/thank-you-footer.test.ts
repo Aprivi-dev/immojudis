@@ -26,6 +26,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 
 import { createFakeSupabase, type FakeSupabase } from "@/test/fake-supabase";
 import {
+  INFORMATION_AGENT_MAX_REQUESTS_PER_PERIOD,
+  INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS,
+  INFORMATION_AGENT_REPLY_PAUSE_DAYS,
   informationAgentAddressOrigin,
   informationAgentLegalFooterSections,
 } from "@/lib/information-agent-compliance";
@@ -54,9 +57,9 @@ const CLOSED = { ...ENV, INFORMATION_AGENT_THANK_YOU_ENABLED: undefined };
 /** Dernière version de la politique qui n'annonçait pas le remerciement. */
 const EARLIER_PRIVACY_VERSION = "2026-12-25.1";
 const CURRENT_SENTENCE =
-  "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.";
+  "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance. Si vous répondez, nous pouvons vous écrire au sujet d’une autre vente, au plus tôt 7 jours après votre réponse, dans la limite de trois demandes par période de 30 jours.";
 const ANNOUNCED_SENTENCE =
-  "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous y répondez, vous pouvez recevoir en plus, une seule fois, un message automatique de remerciement, sans nouvelle question.";
+  "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous répondez, nous pouvons vous en envoyer une au sujet d’une autre vente, au plus tôt 7 jours après votre réponse, dans la limite de trois demandes par période de 30 jours. Vous pouvez recevoir en plus, une seule fois par demande, un message automatique de remerciement, sans nouvelle question.";
 
 const SALE = "11111111-1111-4111-8111-111111111111";
 const EMAIL = "cabinet@fictel.example";
@@ -139,6 +142,15 @@ describe("interrupteur du remerciement", () => {
 });
 
 describe("pied de la demande", () => {
+  it("annonce les délais et le plafond que le code applique", () => {
+    const limits = [
+      INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS,
+      INFORMATION_AGENT_REPLY_PAUSE_DAYS,
+      INFORMATION_AGENT_MAX_REQUESTS_PER_PERIOD,
+    ];
+    expect(limits).toEqual([30, 7, 3]);
+  });
+
   it.each([
     ["variable absente", CLOSED, THANK_YOU_MIN_PRIVACY_VERSION],
     ["politique qui ne l'annonce pas", ENV, EARLIER_PRIVACY_VERSION],
@@ -175,7 +187,7 @@ describe("pied de la demande", () => {
 
     it("pied habituel : empreinte figée, elle ne change qu'avec la version du rendu", () => {
       expect(fingerprint(null)).toBe(
-        "b8ac5d5e760e8d6fc63936d1b8736bcd5cbab753a35a55dbb1f9eb3516149925",
+        "aa18545fd51527001fc45582f8e10c9af74df8d5cbed44135514ec4015168442",
       );
     });
 

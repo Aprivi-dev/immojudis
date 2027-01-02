@@ -7,6 +7,8 @@ import {
   detectInformationAgentContactOptOut,
   detectOptOutWithoutOwnMessage,
   detectPossibleInformationAgentContactOptOut,
+  detectReferralToColleague,
+  detectRefusalToAnswer,
   detectWrongRecipientSignal,
 } from "./reply-intent";
 import { detectSaleStatusChange } from "./sale-status-change";
@@ -62,6 +64,23 @@ const POSSIBLE_OPPOSITIONS = [
   "Les occupants nous disent : « nous ne souhaitons plus être dérangés ».",
   "Les occupants nous disent : « Nous ne souhaitons plus être dérangés. »",
 ];
+const DATA_RIGHTS = [
+  "Je demande l'effacement de mes données.",
+  "Je souhaite exercer mon droit d'accès.",
+  "D'où tenez-vous mon adresse ?",
+  "Quelles données détenez-vous à mon sujet ?",
+  "Je demande l'accès à mes données.",
+  "Nous demandons la rectification de nos coordonnées.",
+  "Nous exerçons notre droit d’accès à nos données.",
+  "J'invoque mon droit à la portabilité.",
+  "Je souhaite exercer mes droits.",
+  "Comment avez-vous eu notre adresse ?",
+  "Qui vous a communiqué mes coordonnées ?",
+  "Quelles informations avez-vous sur moi ?",
+  "Merci de m'indiquer l'origine de mon adresse.",
+  "Merci de rectifier mes coordonnées.",
+  "Veuillez me communiquer mes données.",
+];
 const DO_NOT_PUBLISH = [
   "Merci de ne pas le mettre sur votre site.",
   "Ne le mettez pas sur internet.",
@@ -85,6 +104,33 @@ const WRONG_RECIPIENTS = [
 ];
 
 describe("ce qu'une phrase du professionnel déclenche", () => {
+  it.each([
+    "Non merci.",
+    "Bonjour,\nNon, merci.",
+    "Inutile d'insister.",
+    "Nous ne communiquons aucune information par courriel.",
+  ])("refus de répondre : « %s »", (text) => {
+    expect(detectRefusalToAnswer(text)).toBe(true);
+  });
+
+  it.each([
+    "Je n'occupe pas pour cette vente, voyez avec Me Martin.",
+    "Merci de vous adresser à Me Martin, avocat poursuivant.",
+  ])("renvoi vers un confrère, pas un mauvais destinataire : « %s »", (text) => {
+    expect(detectReferralToColleague(text)).toBe(true);
+    expect(detectWrongRecipientSignal(text)).toBeNull();
+  });
+
+  it.each([
+    "Le bien est-il loué ? Non, merci de noter qu'il est libre.",
+    "Je n'occupe pas le bien.",
+    "Pour visiter, contactez Me Martin.",
+    "La surface est de 84 m².\n\nMaître Jean Dupont\nAvocat",
+  ])("ni refus, ni renvoi : « %s »", (text) => {
+    expect(detectRefusalToAnswer(text)).toBe(false);
+    expect(detectReferralToColleague(text)).toBe(false);
+  });
+
   it.each(OPPOSITIONS)("opposition : « %s »", (text) => {
     expect(detectInformationAgentContactOptOut(text)).toBe(true);
     expect(detectOptOutWithoutOwnMessage(text)).toBe(true);
@@ -92,6 +138,7 @@ describe("ce qu'une phrase du professionnel déclenche", () => {
 
   it.each([
     ...POSSIBLE_OPPOSITIONS,
+    ...DATA_RIGHTS,
     "Le débiteur ne souhaite plus être contacté par les visiteurs.",
   ])("opposition possible, jamais enregistrée, réponse non lue : « %s »", (text) => {
     expect(detectInformationAgentContactOptOut(text)).toBe(false);
@@ -125,6 +172,16 @@ describe("ce qu'une phrase du professionnel déclenche", () => {
     "Je suis l'avocat du créancier poursuivant.",
     "L'annonce de votre site indique 84 m².",
     "Je suis en charge de ce dossier.",
+    "Le lot bénéficie d'un droit d'accès à la cour.",
+    "Le voisin exerce son droit d'accès par le passage commun.",
+    "Nous exerçons notre droit d'accès à la cour par une servitude.",
+    "Servitude : droit d'accès et de passage sur la parcelle voisine.",
+    "L'accès à mon adresse se fait par la cour.",
+    "L'accès à notre étude est au premier étage.",
+    "La copie du cahier est à notre adresse.",
+    "Les informations que vous avez sur le bien sont exactes.",
+    "Le créancier entend exercer ses droits.",
+    "Conformément à la loi, vous disposez d'un droit d'accès et de rectification.",
   ])("sans effet : « %s »", (text) => {
     expect(review(text)).toEqual({ unreadReason: null, readingReason: null });
   });
@@ -163,6 +220,7 @@ describe("concordance entre les mots protégés et les détecteurs", () => {
   it.each([
     ...OPPOSITIONS,
     ...POSSIBLE_OPPOSITIONS,
+    ...DATA_RIGHTS,
     ...DO_NOT_PUBLISH,
     ...SALE_CHANGES,
     ...WRONG_RECIPIENTS,

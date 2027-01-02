@@ -209,6 +209,9 @@ import { EMAIL_TEMPLATES } from "./registry";
  * Empreintes de agent_request et agent_court_registry mises à jour : « ainsi que les dates de visite écrites dans le
  * message » dans le pied de l'avocat ; « Notre équipe relit chaque information avant toute mise à jour de la fiche. »
  * sous la signature du message à un greffe.
+ *
+ * Empreinte de agent_request mise à jour : délai après une réponse et plafond de demandes dans la phrase du pied sur le
+ * rythme des messages.
  */
 const BASELINE: Record<string, string> = {
   alert: "ab7f859408bda3f51ccf502f0a7f7b0b63fd51fd15fdb6a33ba227199ab80776",
@@ -225,7 +228,7 @@ const BASELINE: Record<string, string> = {
   lawyer_referral: "bdcbf5588acdedcc0a7970de1d48291997d5d4932e60690e5b1d43d79ef489d4",
   operations_incident: "717ca37de9082db030e83e279ef38cd4c0c50dc8ec6dc524837c9f60e9d70c53",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",
-  agent_request: "2923e585c89747f309fc255551759a2862dc91879d808d40ee48d4cfee6e30b4",
+  agent_request: "db7d5cdf7cf365a7cc478a99c791c13297ff39428b6e96b9b3b0959d8ed3329d",
   agent_court_registry: "bf145f607092255980047c6573265690d99bb3bd413c975dafb01066e447006f",
 };
 
