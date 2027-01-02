@@ -17,7 +17,8 @@ def _document(*pages: str, kind: str = "cahier_conditions_vente", index: int = 1
 
 
 def _read(*pages: str, sale: SaleContext = SALE, **options) -> tuple[str, DocumentParcels | None]:
-    return read_document_parcels(sale, [_document(*pages, **options)])
+    reading = read_document_parcels(sale, [_document(*pages, **options)])
+    return reading.outcome, reading.parcels
 
 
 def _refs(parcels: DocumentParcels | None) -> list[str]:
@@ -69,6 +70,46 @@ def test_a_plain_designation_is_read(text, refs, area):
 def test_a_table_of_parcels_is_read_with_its_areas(rows, refs, area):
     outcome, parcels = _read(TITLE + f"Figurant au cadastre de la manière suivante : Section N° Lieudit Surface {rows}")
     assert (outcome, _refs(parcels), parcels.total_area_m2) == ("found", refs, area)
+
+
+@pytest.mark.parametrize("text,refs", [
+    ("Une maison cadastrée sect. AB n° 12.", ["AB 12"]),
+    ("Une maison cadastrée sect AB n° 12.", ["AB 12"]),
+    ("Une maison, sect. AB n° 12.", ["AB 12"]),
+    ("Une maison cadastrée sect.AB n°12.", ["AB 12"]),
+    ("Une maison cadastrée Sect. : AB, n° 12.", ["AB 12"]),
+    ("Une maison cadastrée SECT. AB N° 12 et 13, sect. AC n° 5.", ["AB 12", "AB 13", "AC 5"]),
+    ("Parcelle cadastrée AB 12.", ["AB 12"]),
+    ("Parcelles cadastrées AB 12, 13 et 14.", ["AB 12", "AB 13", "AB 14"]),
+    ("Parcelle cadastrée AB n° 12 pour 06 a 40 ca.", ["AB 12"]),
+    ("Une maison cadastrée AB n° 12.", ["AB 12"]),
+    ("Une maison figurant au cadastre AB 12 et 13.", ["AB 12", "AB 13"]),
+])  # fmt: skip
+def test_usual_abbreviations_are_read(text, refs):
+    assert _refs(_read(TITLE + text)[1]) == refs
+
+
+@pytest.mark.parametrize("text,outcome", [
+    ("Une maison cadastrée sect. AB n° l2.", "unreadable_reference"),
+    ("Une maison cadastrée secton AB n° 12.", "unreadable_reference"),
+    ("Une maison cadastrée secteur AB n° 12.", "unreadable_reference"),
+    ("Une maison cadastrée sect. 12.", "unreadable_reference"),
+    ("Une maison cadastrée sect. AB n° 12 et sect. AC.", "unreadable_reference"),
+    ("Une maison cadastrée sect. AB n° 12 lieudit Le Bourg et sect. AC n° 5.", "unreadable_reference"),
+    ("Une maison cadastrée sect. AB n° 12 pour partie.", "partial_parcel"),
+    ("Une maison. La parcelle voisine cadastrée AC 45.", "refused_context"),
+    ("Une maison. Le fonds voisin est cadastré sect. AC n° 45.", "refused_context"),
+    ("Une maison à AUTREVILLE, parcelle cadastrée AB 12.", "other_commune"),
+    ("Une maison, parcelle AB 12.", "unproven_reference"),
+    ("Une maison cadastrée, bâtiment A 12.", "no_reference"),
+    ("Une maison cadastrée en zone UB 3.", "no_reference"),
+    ("Une maison. Parcelle cadastrée en zone UB 3.", "no_reference"),
+    ("Parcelle cadastrée lot A 12.", "no_reference"),
+    ("Seule une partie du terrain est vendue. Un terrain cadastré section AB n° 12.", "partial_parcel"),
+    ("Une partie du terrain est en pente. Un terrain cadastré section AB n° 12.", "found"),
+])  # fmt: skip
+def test_an_abbreviation_lifts_no_refusal(text, outcome):
+    assert _outcome(TITLE + text) == outcome
 
 
 @pytest.mark.parametrize(
@@ -269,16 +310,23 @@ def test_documents_must_agree():
     first = _document("Maison cadastrée section AB n° 12.")
     same = _document("Maison cadastrée section AB n° 12 pour 06 a 40 ca.", kind="pv_huissier", index=2)
     other = _document("Maison cadastrée section AB n° 21.", kind="pv_huissier", index=2)
-    outcome, parcels = read_document_parcels(SALE, [first, same])
+    reading = read_document_parcels(SALE, [first, same])
+    parcels = reading.parcels
     # La page qui écrit aussi la contenance sert de preuve.
-    assert (outcome, parcels.document_type, parcels.document_url, parcels.page_number, parcels.total_area_m2) == (
+    assert (
+        reading.outcome,
+        parcels.document_type,
+        parcels.document_url,
+        parcels.page_number,
+        parcels.total_area_m2,
+    ) == (
         "found",
         "pv_huissier",
         "https://pieces.example/2.pdf",
         1,
         640,
     )
-    assert read_document_parcels(SALE, [first, other]) == ("references_disagree", None)
+    assert read_document_parcels(SALE, [first, other]).outcome == "references_disagree"
 
 
 def test_a_parcel_named_without_the_cadastre_contradicts_but_never_proves():

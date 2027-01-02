@@ -156,9 +156,9 @@ def test_exhausted_enrichment_job_keeps_run_partial_when_worker_completed_jobs(
 
 
 def test_only_the_processes_that_call_claude_get_the_anthropic_key(monkeypatch) -> None:
-    # Le travailleur de la file (faits) et les deux lectures des pièces. Ni la collecte, ni le rattrapage des pièces,
+    # Le travailleur de la file (faits) et les trois lectures des pièces. Ni la collecte, ni le rattrapage des pièces,
     # ni les positions, ni les photos des pièces jointes.
-    expected = ["src.queued_runner", "src.document_reading", "src.document_vision_pass"]
+    expected = ["src.queued_runner", "src.document_reading", "src.document_vision_pass", "src.document_parcels_pass"]
     run_id = "00000000-0000-0000-0000-000000000010"
     subprocess_calls = []
 

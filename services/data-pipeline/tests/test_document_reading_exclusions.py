@@ -106,6 +106,34 @@ def test_command_needs_the_database(monkeypatch: pytest.MonkeyPatch) -> None:
     assert command.main(["--source-url", URL, "--reason", "opposition"]) == 2
 
 
+def test_an_erasure_that_fails_keeps_the_exclusion_and_reports_an_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from src.storage import supabase_client
+
+    transactions: list[tuple[str, bool]] = []
+
+    class Transaction(FakeConnection):
+        def execute(self, sql: str, parameters: tuple[Any, ...] = ()) -> Any:
+            if "update public.auction_sale_document_parcels" in sql:
+                raise RuntimeError(URL)
+            return super().execute(sql, parameters)
+
+        def __exit__(self, kind: object, *exc: object) -> None:
+            transactions.append((self.calls[0][0].split()[0], kind is None))
+
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://example.test/db")
+    monkeypatch.setattr(supabase_client, "_postgres_connect", lambda url, **options: Transaction((URL,), rowcount=1))
+    monkeypatch.setattr(command, "withdraw", lambda *_, **__: {"sales": 1, "pending": []})
+
+    assert command.main(["--source-url", URL, "--reason", "opposition"]) == 1
+    assert transactions == [("insert", True), ("delete", True), ("select", False)]
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert (report["excluded"], report["readings_removed"], report["parcel_references_removed"]) == (True, 1, None)
+    assert URL not in captured.out + captured.err
+
+
 def test_command_excludes_the_sale_and_prints_counts_only(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -127,14 +155,17 @@ def test_command_excludes_the_sale_and_prints_counts_only(
     assert command.main(["--source-url", URL, "--reason", "opposition", "--request-id", str(REQUEST)]) == 0
 
     assert connection.calls[0][1] == (URL, "opposition", str(REQUEST))
-    # Puis, dans la même transaction, la lecture servie aux abonnés est supprimée.
+    # Puis la lecture servie aux abonnés est supprimée.
     assert "delete from public.auction_document_readings" in connection.calls[1][0]
+    # La référence cadastrale lue dans ses pièces est effacée aussi.
+    assert "update public.auction_sale_document_parcels" in connection.calls[3][0]
     assert withdrawn == [("postgresql://example.test/db", URL)]
     output = capsys.readouterr().out
     assert json.loads(output) == {
         "excluded": True,
         "already_excluded": False,
         "readings_removed": 1,
+        "parcel_references_removed": 1,
         "withdrawn": {"sales": 1, "cleared": 2, "preserved": 0, "not_recorded": 0},
         "sales_not_withdrawn": 0,
     }

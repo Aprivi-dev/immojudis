@@ -2,7 +2,8 @@
 
 Une vente exclue n'est plus lue par aucun modèle : ni par l'extraction des faits
 (``src.enrichment.extract_structured``), ni par la lecture détaillée des pièces (``src.document_reading``), ni par la
-lecture de leurs pages (``src.document_vision_reading`` : passe d'écriture et banc), ni par les essais
+lecture de leurs pages (``src.document_vision_reading`` : passe d'écriture et banc), ni par celle de leur référence
+cadastrale (``src.document_parcels_pass``, qui efface aussi celle déjà gardée), ni par les essais
 (``scripts/fact_chunk_trial.py``, ``scripts/document_reading_trial.py``). Sa lecture déjà servie aux abonnés est
 supprimée (:func:`forget_readings_of_excluded_sales`) ; les faits déjà extraits restent sur la fiche. La règle « cette
 vente est-elle exclue ? » n'est écrite qu'ici : :data:`EXCLUDED_SALE_SQL` pour une requête qui parcourt les ventes

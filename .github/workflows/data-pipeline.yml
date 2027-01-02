@@ -171,7 +171,7 @@ jobs:
       # par défaut ; la variable de dépôt DPE_ENRICH_ENABLED=false l'arrête sans commit.
       DPE_ENRICH_ENABLED: ${{ vars.DPE_ENRICH_ENABLED || 'true' }}
       # Référence cadastrale lue dans le texte enregistré des pièces (src/document_parcels_pass.py, étape bornée du
-      # lanceur automatique, sans IA ni réseau). Éteinte par défaut ; la variable de dépôt
+      # lanceur automatique, appels payants à Claude Haiku). Éteinte par défaut ; la variable de dépôt
       # DOCUMENT_PARCELS_ENABLED=true l'allume sans commit.
       DOCUMENT_PARCELS_ENABLED: ${{ vars.DOCUMENT_PARCELS_ENABLED || 'false' }}
     steps:

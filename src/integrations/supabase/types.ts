@@ -3593,6 +3593,10 @@ export type Database = {
       };
       auction_sale_document_parcels: {
         Row: {
+          ai_attempts: number;
+          ai_called_at: string | null;
+          ai_input_key: string | null;
+          ai_next_attempt_at: string | null;
           checked_at: string;
           context_key: string;
           document_type: string | null;
@@ -3606,6 +3610,10 @@ export type Database = {
           total_area_m2: number | null;
         };
         Insert: {
+          ai_attempts?: number;
+          ai_called_at?: string | null;
+          ai_input_key?: string | null;
+          ai_next_attempt_at?: string | null;
           checked_at?: string;
           context_key: string;
           document_type?: string | null;
@@ -3619,6 +3627,10 @@ export type Database = {
           total_area_m2?: number | null;
         };
         Update: {
+          ai_attempts?: number;
+          ai_called_at?: string | null;
+          ai_input_key?: string | null;
+          ai_next_attempt_at?: string | null;
           checked_at?: string;
           context_key?: string;
           document_type?: string | null;

@@ -4,15 +4,19 @@
 
 Commande opérateur (lots V3b-0 et V3b-1). Elle inscrit l'URL source de la vente dans
 ``public.document_reading_exclusions`` par la connexion directe (``SUPABASE_DB_URL``) : dès lors, aucun
-modèle ne lit plus ses pièces (``src.document_reading_exclusions``). Dans la même transaction,
-la lecture des pièces déjà servie aux abonnés est supprimée (``auction_document_readings``). Une vente déjà exclue
-garde son inscription ; pour une opposition, le motif de l'inscription existante passe à « opposition », ce qui
-efface l'instantané d'estimation de la vente, et la sortie donne le nombre d'instantanés effacés
-(``snapshots_erased``). Elle retire ensuite de la fiche les valeurs que la lecture des pièces par Claude y avait
-écrites (``src.document_vision_pass.withdraw``, sous le verrou d'écriture du catalogue, attendu jusqu'à 10 minutes).
-Si une vente n'a pas pu être traitée ou si une écriture de retrait a été écartée, l'inscription reste, la sortie donne
-le nombre de ventes à reprendre et la commande sort en erreur (code 1) : il suffit de la relancer, une vente déjà
-exclue gardant son inscription. La sortie ne reprend que des comptes, jamais l'URL.
+modèle ne lit plus ses pièces (``src.document_reading_exclusions``). Une vente déjà exclue garde son inscription ; pour une
+opposition, le motif de l'inscription existante passe à « opposition », ce qui efface l'instantané d'estimation de la vente,
+et la sortie donne le nombre d'instantanés effacés (``snapshots_erased``).
+
+L'inscription est validée d'abord, seule : aucun effacement en échec ne l'annule. Viennent ensuite, chacun dans sa
+transaction, la suppression de la lecture des pièces servie aux abonnés (``auction_document_readings``), l'effacement de la
+référence cadastrale lue dans les pièces (``src.document_parcels_pass``), puis le retrait des valeurs que la lecture des
+pièces par Claude avait écrites sur la fiche (``src.document_vision_pass.withdraw``, sous le verrou d'écriture du catalogue,
+attendu jusqu'à 10 minutes).
+
+La commande sort en erreur (code 1) si un effacement a échoué (compte à ``null``), si une vente n'a pas pu être traitée ou si
+une écriture de retrait a été écartée (nombre de ventes à reprendre dans la sortie) : il suffit de la relancer. La sortie ne
+reprend que des comptes et un type d'erreur, jamais l'URL.
 """
 
 from __future__ import annotations
@@ -20,8 +24,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 PIPELINE_ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +34,7 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from src.config import load_settings  # noqa: E402
+from src.document_parcels_pass import forget_references_of_excluded_sales  # noqa: E402
 from src.document_reading_exclusions import (  # noqa: E402
     REASONS,
     exclude_sale_from_document_reading,
@@ -53,6 +59,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _erased(db_url: str, forget: Callable[[Any], int]) -> int | None:
+    """Ce que ``forget`` a effacé dans sa propre transaction ; ``None`` s'il a échoué."""
+    from src.storage.supabase_client import connect
+
+    try:
+        with connect(db_url) as connection:
+            return forget(connection)
+    except Exception as exc:
+        print(f"Erasure failed: {type(exc).__name__}", file=sys.stderr)
+        return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     db_url = load_settings().get("supabase_db_url")
@@ -71,7 +89,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not added and args.reason == "opposition"
             else None
         )
-        readings_removed = forget_readings_of_excluded_sales(connection)
+    readings_removed = _erased(str(db_url), forget_readings_of_excluded_sales)
+    references_removed = _erased(str(db_url), forget_references_of_excluded_sales)
     # Exclue d'abord : la passe ne peut plus réécrire ce que le retrait enlève.
     withdrawn = withdraw(str(db_url), source_url=args.source_url)
     pending = withdrawn.get("pending")
@@ -80,6 +99,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "excluded": True,
         "already_excluded": not added,
         "readings_removed": readings_removed,
+        "parcel_references_removed": references_removed,
         "withdrawn": counts,
         # Ventes dont les valeurs n'ont pas été retirées (verrou pas venu, échec, écriture écartée).
         "sales_not_withdrawn": len(pending) if isinstance(pending, list) else 0,
@@ -87,8 +107,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if snapshots_erased is not None:
         report["snapshots_erased"] = snapshots_erased
     print(json.dumps(report))
-    # Exclusion gardée ; retrait incomplet : en erreur, pour relancer la commande.
-    return 0 if withdrawal_complete(withdrawn) else 1
+    # Exclusion gardée ; effacement ou retrait incomplet : en erreur, pour relancer la commande.
+    return 0 if None not in (readings_removed, references_removed) and withdrawal_complete(withdrawn) else 1
 
 
 if __name__ == "__main__":

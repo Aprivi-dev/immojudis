@@ -4,7 +4,7 @@ Une parcelle fausse est pire qu'une parcelle absente : au moindre doute, :func:`
 référence, seulement le code du motif. Une désignation est retenue quand :
 
 1. elle est écrite dans une pièce qui décrit le bien vendu (:data:`READ_DOCUMENT_TYPES`) ;
-2. elle suit « cadastré », « au cadastre » ou « références cadastrales », ou s'écrit « section … n° … » ;
+2. elle suit « cadastré », « au cadastre » ou « références cadastrales », ou s'écrit « section … n° … » (« sect. » aussi) ;
 3. un signe positif dit qu'elle est celle du bien vendu (``src.sold_property_designation``) : la phrase a un bien pour sujet,
    et se trouve dans une rubrique de désignation, nomme la vente, ou se retrouve dans deux pièces de types différents ;
 4. ni la phrase ni les 250 caractères qui précèdent ne parlent d'une origine de propriété, d'une ancienne référence, d'une
@@ -19,15 +19,18 @@ différent du nombre lu, plus de douze parcelles, deux désignations ou deux con
 
 La grammaire des numéros (listes, suites « 12 à 15 », préfixe de commune fusionnée) est celle de
 ``src.cadastre_references`` et les contenances celles de ``src.land_parcels`` : ce module borne seulement le passage à leur
-donner. Changer une règle, c'est changer :data:`RULE_VERSION` ici et dans la vue de la base (test
-``tests/test_document_parcels_pass.py``).
+donner.
+
+Cette lecture est sans IA. ``src.document_parcels_ai`` demande ensuite à un modèle si chaque désignation lue ici est celle du
+bien vendu ; le seul motif qu'il peut lever est :data:`UNPROVEN`. Il porte la version commune : changer une règle ici, c'est
+changer ``READING_VERSION`` là-bas et dans la vue de la base (test ``tests/test_document_parcels_pass.py``).
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import TYPE_CHECKING, Literal
 
@@ -64,9 +67,10 @@ from src.sold_property_designation import (
 if TYPE_CHECKING:
     from src.document_reading import ReadingDocument
 
-RULE_VERSION = "document-parcels-1"
 MAX_PARCELS = 12
 FOUND = "found"
+# Des références sont lues, rien ne dit qu'elles sont celles du bien vendu.
+UNPROVEN = "unproven_reference"
 
 # Exclus : bail, diagnostics, titre de propriété, copropriété, procédure, et « cadastre » (un relevé de propriété liste
 # les autres biens d'une personne).
@@ -99,6 +103,38 @@ class DocumentParcels:
     page_number: int
 
 
+@dataclass(frozen=True)
+class ReadDesignation:
+    """Une désignation lue dans une pièce, et ce qu'elle peut prouver."""
+
+    parcels: DocumentParcels
+    document_index: int
+    # Position dans le texte de la page.
+    start: int
+    # Un bien est le sujet de la phrase, et (``sold``) la pièce dit à cet endroit qu'il s'agit du bien vendu.
+    proves: bool = False
+    sold: bool = False
+    # Il ne manque que ce lien : rien dans la rubrique ne parle d'un autre bien, d'une ancienne référence ou d'une partie.
+    provable: bool = False
+    # Elle ne touche pas le bord d'une page sans texte (blanche, photo, illisible), où elle pourrait se poursuivre.
+    complete: bool = True
+    areas_contradict: bool = False
+
+
+@dataclass(frozen=True)
+class RuleReading:
+    """Le résultat de la règle, et toutes les désignations lues, celles d'un voisin ou d'une ancienne référence comprises."""
+
+    outcome: str
+    parcels: DocumentParcels | None = None
+    designations: tuple[ReadDesignation, ...] = ()
+
+    @property
+    def is_open(self) -> bool:
+        """La règle a retenu une référence, ou n'a pas su la prouver ; tout autre motif est définitif."""
+        return self.outcome == FOUND or (self.outcome == UNPROVEN and any(read.provable for read in self.designations))
+
+
 @dataclass
 class _Designation:
     """Une désignation lue d'un trait : ses parcelles, leurs contenances, et le motif qui la rend douteuse."""
@@ -108,11 +144,9 @@ class _Designation:
     refs: list[ParcelRef] = field(default_factory=list)
     areas: list[int] = field(default_factory=list)
     written_total: int | None = None
-    # Faux : ne prouve rien, mais contredit les autres si elle cite une parcelle de plus. C'est « parcelle AC 5 », écrite sans
-    # « cadastré » ni « section », une liste coupée en bas de page, ou une phrase qui n'a pas un bien pour sujet.
+    # Faux : « parcelle AC 5 », écrite sans « cadastré » ni « section ». Elle ne prouve rien, mais contredit les autres si
+    # elle cite une parcelle de plus.
     proves: bool = True
-    # La pièce dit à cet endroit qu'il s'agit du bien vendu ; sinon il faut une seconde pièce.
-    sold: bool = False
     problem: str | None = None
 
     def total_area(self) -> int | None:
@@ -130,70 +164,81 @@ class _Designation:
         )
 
 
-def read_document_parcels(
-    sale: SaleContext, documents: Sequence[ReadingDocument]
-) -> tuple[str, DocumentParcels | None]:
-    """``("found", parcelles)``, ou le motif pour lequel aucune référence n'est retenue."""
-    read = [
-        (document_type, document)
-        for document in documents
-        if (document_type := _read_type(document)) and (document.url or "").startswith(("http://", "https://"))
-    ]
-    if not read:
-        return "no_document", None
-    if sale.multi_lot or _names_several_sale_lots(text for _, document in read for text in document.pages.values()):
-        return "several_lots", None
+def read_document_parcels(sale: SaleContext, documents: Sequence[ReadingDocument]) -> RuleReading:
+    """Les parcelles du bien vendu, ou le motif pour lequel aucune référence n'est retenue."""
+    described = described_documents(documents)
+    if not described:
+        return RuleReading("no_document")
+    if sale.multi_lot or _names_several_sale_lots(
+        text for _, document in described for text in document.pages.values()
+    ):
+        return RuleReading("several_lots")
 
-    kept: list[tuple[_Designation, DocumentParcels]] = []
-    refused_context = False
-    for document_type, document in read:
+    kept: list[ReadDesignation] = []
+    refused: list[ReadDesignation] = []
+    for document_type, document in described:
         for page in _pages(document_type, document):
             for found in (*_designations(page.text), *_parcels_without_section(page.text)):
                 before, after = page.around(found)
                 sentence = before + page.text[found.start : found.end] + after
+                read = ReadDesignation(
+                    DocumentParcels(
+                        tuple(sorted(found.refs)), found.total_area(), document_type, str(document.url), page.number
+                    ),
+                    document.index,
+                    found.start,
+                )
                 replaced = bool(_REPLACED_AFTER.match(fold(after)))
                 # Illisible, même à côté d'un voisin : la référence du bien est peut-être celle-là.
                 unreadable = found.problem == "unreadable_reference"
                 if replaced or (not unreadable and _is_refused(page, found, before, sentence)):
-                    refused_context = True
+                    refused.append(read)
                     continue
                 problem = found.problem or _problem_around(sale, page, found, before, sentence)
                 if problem:
-                    return problem, None
-                _look_for_the_sold_property(sale, page, found, before)
-                kept.append(
-                    (
-                        found,
-                        DocumentParcels(
-                            tuple(sorted(found.refs)), found.total_area(), document_type, str(document.url), page.number
-                        ),
-                    )
-                )
+                    return RuleReading(problem)
+                kept.append(_with_what_it_proves(sale, page, found, before, sentence, read))
+    designations = (*kept, *refused)
     proofs = _proofs(kept)
     if not proofs:
-        return ("unproven_reference" if kept else "refused_context" if refused_context else "no_reference"), None
-    retained = proofs[0][1].refs
-    if any(parcels.refs != retained for _, parcels in proofs) or any(
-        not _is_among(ref, retained) for _, parcels in kept for ref in parcels.refs
+        outcome = UNPROVEN if kept else "refused_context" if refused else "no_reference"
+        return RuleReading(outcome, designations=designations)
+    outcome, parcels = retained_parcels(proofs, kept)
+    return RuleReading(outcome, parcels, designations)
+
+
+def retained_parcels(
+    proofs: Sequence[ReadDesignation], others: Iterable[ReadDesignation]
+) -> tuple[str, DocumentParcels | None]:
+    """Les parcelles que toutes les preuves donnent et qu'aucune autre désignation ne complète, ou le motif du refus."""
+    retained = proofs[0].parcels.refs
+    if any(proof.parcels.refs != retained for proof in proofs) or any(
+        not is_among(ref, retained) for other in others for ref in other.parcels.refs
     ):
         return "references_disagree", None
-    totals = {parcels.total_area_m2 for _, parcels in proofs} - {None}
-    if len(totals) > 1 or any(found.areas_contradict() for found, _ in proofs):
+    totals = {proof.parcels.total_area_m2 for proof in proofs} - {None}
+    if len(totals) > 1 or any(proof.areas_contradict for proof in proofs):
         return "areas_disagree", None
     # La page qui écrit aussi la contenance prouve davantage ; à égalité, la première lue.
-    return FOUND, max((parcels for _, parcels in proofs), key=lambda parcels: parcels.total_area_m2 is not None)
+    return FOUND, max((proof.parcels for proof in proofs), key=lambda parcels: parcels.total_area_m2 is not None)
 
 
-def _proofs(kept: Sequence[tuple[_Designation, DocumentParcels]]) -> list[tuple[_Designation, DocumentParcels]]:
+def _proofs(kept: Sequence[ReadDesignation]) -> list[ReadDesignation]:
     """Les désignations du bien vendu ; à défaut, celles que deux pièces de types différents écrivent."""
-    candidates = [(found, parcels) for found, parcels in kept if found.proves]
-    sold = [(found, parcels) for found, parcels in candidates if found.sold]
-    return sold or (candidates if len({parcels.document_type for _, parcels in candidates}) > 1 else [])
+    candidates = [read for read in kept if read.proves]
+    sold = [read for read in candidates if read.sold]
+    return sold or (candidates if len({read.parcels.document_type for read in candidates}) > 1 else [])
 
 
-def _read_type(document: ReadingDocument) -> str | None:
-    document_type = canonical_document_type(document.document_type, label=document.label, url=document.url)
-    return document_type if document_type in READ_DOCUMENT_TYPES else None
+def described_documents(documents: Sequence[ReadingDocument]) -> list[tuple[str, ReadingDocument]]:
+    """Les pièces qui décrivent le bien vendu, avec leur type ; les autres ne sont jamais lues."""
+    return [
+        (document_type, document)
+        for document in documents
+        if (document_type := canonical_document_type(document.document_type, label=document.label, url=document.url))
+        in READ_DOCUMENT_TYPES
+        and (document.url or "").startswith(("http://", "https://"))
+    ]
 
 
 # --- pages et rubriques ----------------------------------------------------------------------------------------------
@@ -221,11 +266,27 @@ class _Page:
         opened = [title.end for title in self.titles if title.end <= position and title.rubric == SOLD_PROPERTY]
         return self.text[opened[-1] : position] if opened else f"{self.previous} {self.text[:position]}"
 
+    def is_whole(self, found: _Designation) -> bool:
+        """Faux quand la désignation touche un bord de la page et que la page de ce côté n'a pas de texte."""
+        before = _PAGE_HEAD.sub("", self.text[: found.start], count=1)
+        after = _PAGE_FOOT.sub("", self.text[found.end :])
+        starts_here = bool(_sentence_start(before)) or any(title.end <= found.start for title in self.titles)
+        ends_here = (
+            found.written_total is not None
+            or bool(_SENTENCE_FINISHED.search(after))
+            or any(title.start >= found.end for title in self.titles)
+        )
+        return (starts_here or self.number == 1 or bool(self.previous)) and (
+            ends_here or self.is_last or bool(self.following)
+        )
+
     def around(self, found: _Designation) -> tuple[str, str]:
         """La phrase avant (250 caractères au moins) et la phrase après."""
         before = self.scope(found.start)[-_LONGEST_SENTENCE_CHARS:]
         before = before[min(_sentence_start(before), max(0, len(before) - CONTEXT_CHARS)) :]
         after = self.text[found.end : found.end + CONTEXT_CHARS]
+        if _FORMER_REFERENCE_AFTER.match(after):
+            return before, ""
         sentence_end = _SENTENCE_END.search(after)
         return before, after[: sentence_end.start() + 1] if sentence_end else after
 
@@ -250,7 +311,12 @@ def _pages(document_type: str, document: ReadingDocument) -> Iterator[_Page]:
         rubric, previous_number = page.rubric(len(text)), number
 
 
-_ABBREVIATION = re.compile(r"\b(?:av|bd|bld|st|ste|m|mme|me|n|art|ch|rte|pl|imp|all|r)$", re.I)  # « 3 av. Foch »
+_PAGE_NUMBER = r"(?:page\s*)?\d{1,4}(?:\s*(?:/|sur)\s*\d{1,4})?"
+_PAGE_HEAD = re.compile(rf"^\W*{_PAGE_NUMBER}\W+", re.I)
+_PAGE_FOOT = re.compile(rf"(?:^|\s)[-–—\s]*{_PAGE_NUMBER}\W*$", re.I)
+# Après la désignation : des mots puis un point, ou un point puis une autre phrase. « n° 12. » seul peut se poursuivre.
+_SENTENCE_FINISHED = re.compile(r"[^\W\d_]{2}[^.;!?]*[.;!?]|[.;!?]\s+[A-ZÀ-Ý«]")
+_ABBREVIATION = re.compile(r"\b(?:av|bd|bld|st|ste|m|mme|me|n|art|ch|rte|pl|imp|all|r|sect)$", re.I)  # « 3 av. Foch »
 
 
 def _sentence_start(before: str) -> int:
@@ -260,17 +326,21 @@ def _sentence_start(before: str) -> int:
     return ends[-1] if ends else 0
 
 
-def _look_for_the_sold_property(sale: SaleContext, page: _Page, found: _Designation, before: str) -> None:
-    """Range dans ``found`` ce que la phrase et la rubrique disent du bien désigné."""
+def _with_what_it_proves(
+    sale: SaleContext, page: _Page, found: _Designation, before: str, sentence: str, read: ReadDesignation
+) -> ReadDesignation:
+    """``read``, avec ce que la phrase et la rubrique disent du bien désigné."""
     lead = before[_sentence_start(before) :]
     rubric = page.rubric(found.start)
-    found.proves = (
-        found.proves
-        and rubric != OTHER_MATTER
-        and not (not page.is_last and _reaches_the_bottom(page, found))
-        and describes_a_property(lead, commune_lookup_name(sale.city))
+    whole = found.proves and rubric != OTHER_MATTER and not (page.following and _reaches_the_bottom(page, found))
+    return replace(
+        read,
+        proves=whole and describes_a_property(lead, commune_lookup_name(sale.city)),
+        sold=rubric == SOLD_PROPERTY or names_the_sale(lead),
+        provable=whole and not _rubric_speaks_of_another_matter(sale, page.scope(found.start), sentence),
+        complete=page.is_whole(found),
+        areas_contradict=found.areas_contradict(),
     )
-    found.sold = rubric == SOLD_PROPERTY or names_the_sale(lead)
 
 
 # --- lots de la vente ------------------------------------------------------------------------------------------------
@@ -327,9 +397,11 @@ def _heads_a_lot_with_its_own_property(text: str) -> bool:
 _NUMBER_WORD = r"(?i:\bn\s*[°ºo*]\s*(?:s(?!\d))?(?![a-zà-ÿ])|\bnum[ée]ros?\b|\bnos\b)\s*[.:]?\s*"
 # Abréviations et mots de deux lettres qu'un numéro suit sans désigner une parcelle (« RD 12 », « ET 14 »).
 _NOT_A_BARE_SECTION = r"(?!(?:ET|DE|DU|LA|LE|EN|AU|OU|UN|IL|SA|SE|CE|N|M|NO|RN|RD|CD|CR|VC|RC|RG|PV|CC|BP|CS|TF|TJ|TGI|KM|EP|DP|PC)(?![A-Za-z]))"
+# « section », ou « sect. » ; « secton » et « secteur » n'en sont pas.
+_SECTION_WORD = r"(?i:\b(?:sections?|sect(?![a-zà-ÿ])\.?))"
 _GROUP = (
     r"(?:(?i:parcelles?|cadastr[ée]e?s?)\s+){0,3}(?:(?i:pr[ée]fixe)\s*:?\s*)?(?:(?P<prefix>\d{3})\s+)?"
-    r"(?P<word>(?i:\bsections?)\s*:?\s*)?(?:(?P<inner_prefix>\d{3})\s*)?"
+    rf"(?P<word>{_SECTION_WORD}\s*:?\s*)?(?:(?P<inner_prefix>\d{{3}})\s*)?"
     rf"(?P<code>(?(word)(?:0?[A-Za-z]|[A-Za-z]{{2}})|{_NOT_A_BARE_SECTION}(?:0?[A-Z]|[A-Z]{{2}})))(?![A-Za-zÀ-ÿ'’])"
     rf"\s*[,:.\-–]?\s*(?:(?i:parcelles?|sous\s+les?)\s*)?(?P<number_word>{_NUMBER_WORD})?(?=\d)"
 )
@@ -344,7 +416,7 @@ _OTHER_LETTER_BEFORE = re.compile(
 # Sans le mot « section », seuls ces mots séparent « cadastré » de la lettre : une liaison ou un en-tête de tableau.
 _CADASTRE_TO_LETTER = re.compile(
     r"[\s:,(–-]*(?:(?:de\s+la\s+(?:mani[èe]re|fa[çc]on)\s+suivante|(?:ainsi|comme)\s+(?:suit|qu'il\s+suit)|sous|les?|la|et"
-    r"|(?:de\s+)?ladite\s+commune|r[ée]f[ée]rences?|pr[ée]fixe|sections?|parcelles?|n\s*[°º]|nos?|num[ée]ros?"
+    r"|(?:de\s+)?ladite\s+commune|r[ée]f[ée]rences?|pr[ée]fixe|sections?|sect|parcelles?|n\s*[°º]|nos?|num[ée]ros?"
     r"|lieu[x]?-?\s?dits?|adresse|nature|surface|superficie|contenance|ha|a|ca|m²)(?![a-zà-ÿ])[\s:,;()/|.–-]*)*",
     re.I,
 )
@@ -355,19 +427,19 @@ _GARBLED_NUMBER = (
 )
 _CODE = r"(?:0?[A-Z]{1,2}|[A-Z]\s[A-Z]|[A-Z]\d)"
 _GARBLED_DESIGNATION = re.compile(
-    rf"(?i:\bsections?)\s*:?\s*(?:\d{{3}}\s*)?{_CODE}\s*[,:.–-]?\s*(?:(?i:parcelles?|sous\s+les?)\s*)?{_GARBLED_NUMBER}"
+    rf"{_SECTION_WORD}\s*:?\s*(?:\d{{3}}\s*)?{_CODE}\s*[,:.–-]?\s*(?:(?i:parcelles?|sous\s+les?)\s*)?{_GARBLED_NUMBER}"
 )
-# « cadastrée sect. AB » : le mot « section » mal écrit.
+# « cadastrée secton AB » : le mot « section » mal écrit.
 _GARBLED_AFTER_CADASTRE = re.compile(
-    rf"\W*(?!(?i:sections?\b))(?i:sec?[a-zé]{{0,6}})\W*{_CODE}\b|[\s:,]*(?:{_CODE}\s*)?{_GARBLED_NUMBER}"
+    rf"\W*(?!(?i:sections?\b|sect\b))(?i:sec?[a-zé]{{0,6}})\W*{_CODE}\b|[\s:,]*(?:{_CODE}\s*)?{_GARBLED_NUMBER}"
 )
 _GARBLED_IN_LIST = re.compile(rf"[\s,;.]*(?:\bet\b\s*)?(?:(?i:parcelles?)\s+)?(?:{_CODE}\s+)?{_GARBLED_NUMBER}")
 # Désignations que la grammaire ne lit pas : numéro avant la section, section en chiffres, « section AB et AC n° 12 ».
 _UNREAD_DESIGNATION = re.compile(
-    rf"\W*(?:(?i:sous\s+les?\s+)?{_NUMBER_WORD}\d|(?i:sections?)\s*(?:{_NUMBER_WORD})?(?!\d{{3}}\s*[A-Z]|0[A-Z])\d"
-    rf"|(?i:sections?)\s+[A-Z]{{1,2}}\s*(?:,|(?i:et)\b)\s*[A-Z]{{1,2}}\b)"
+    rf"\W*(?:(?i:sous\s+les?\s+)?{_NUMBER_WORD}\d|{_SECTION_WORD}\s*(?:{_NUMBER_WORD})?(?!\d{{3}}\s*[A-Z]|0[A-Z])\d"
+    rf"|{_SECTION_WORD}\s+[A-Z]{{1,2}}\s*(?:,|(?i:et)\b)\s*[A-Z]{{1,2}}\b)"
 )
-_SECTION_WITHOUT_NUMBER = re.compile(rf"(?i:\bsections?)\s+{_NOT_A_BARE_SECTION}[A-Z]{{1,2}}\b(?!\s*[°º])")
+_SECTION_WITHOUT_NUMBER = re.compile(rf"{_SECTION_WORD}\s+{_NOT_A_BARE_SECTION}[A-Z]{{1,2}}\b(?!\s*[°º])")
 
 
 def _designations(text: str) -> Iterator[_Designation]:
@@ -390,7 +462,7 @@ def _parcels_without_section(text: str) -> Iterator[_Designation]:
         yield _Designation(match.start(), match.end(), [ParcelRef("", str(int(match["number"])))], proves=False)
 
 
-def _is_among(ref: ParcelRef, retained: Sequence[ParcelRef]) -> bool:
+def is_among(ref: ParcelRef, retained: Sequence[ParcelRef]) -> bool:
     return ref in retained or (not ref.section and ref.number in {other.number for other in retained})
 
 
@@ -399,6 +471,8 @@ def _designation_starts(text: str) -> dict[int, Literal["designation", "mention"
     starts: dict[int, Literal["designation", "mention", "unreadable"]] = {}
     for match in _GROUP_ANYWHERE.finditer(text):
         if match["word"] and match["number_word"]:
+            starts[match.start()] = "designation"
+        elif _CADASTERED.search(match.group()) and match["code"].isupper():
             starts[match.start()] = "designation"
         elif _PARCEL_WORD.match(match.group()):
             starts[match.start()] = "mention"
@@ -429,9 +503,14 @@ def _first_group(text: str, start: int) -> int | None:
 
 
 _PARCEL_WITHOUT_SECTION = re.compile(rf"(?i:\bparcelles?)\s+{_NUMBER_WORD}(?P<number>\d{{1,4}})(?![\d/])")
+# « AA n° 12, anciennement section E n° 717 » : l'ancienne référence est lue à part, et refusée.
+_FORMER_REFERENCE_AFTER = re.compile(
+    rf"\s*[,(]?\s*(?:anciennement|ex)[\s-]+(?:cadastr[ée]e?s?\s+)?(?=(?:{_SECTION_WORD}\s+)?[A-Z]{{1,2}}\s*(?:{_NUMBER_WORD})?\d)"
+)
+_CADASTERED = re.compile(r"cadastr", re.I)
 _PARCEL_WORD = re.compile(r"parcelles?\b", re.I)
 _LOT_OR_DEED = re.compile(r"\b(?:lots?|volume)\b", re.I)
-_SENTENCE_END = re.compile(r"[.!?;]\s+(?=[A-ZÀ-Ý«])")
+_SENTENCE_END = re.compile(r"(?<!\b[Ss]ect)[.!?;]\s+(?=[A-ZÀ-Ý«])")
 
 
 # --- lecture d'une désignation ---------------------------------------------------------------------------------------
@@ -448,7 +527,7 @@ _DATE = re.compile(rf"\d{{1,2}}\s*(?:{_MONTH}\b|/\d{{1,2}}/\d{{2}}|\.\d{{1,2}}\.
 _YEAR = re.compile(r"(?:19|20)\d\d")  # « n° 12, 2026 » : une année plutôt qu'une parcelle
 # Ce qui peut suivre le dernier numéro d'une liste sans « n° » : sinon « 12 et 3 caves » donnerait la parcelle 3.
 _AFTER_LISTED_NUMBER = re.compile(
-    r"\s*(?:$|[,;:.()«»\"|•]|[-–—]\s*\D|(?:et|à|au|pour|d['’]une|de\s+la|du\s+plan|lieu|contenance|surface|superficie|sections?|total"
+    r"\s*(?:$|[,;:.()«»\"|•]|[-–—]\s*\D|(?:et|à|au|pour|d['’]une|de\s+la|du\s+plan|lieu|contenance|surface|superficie|sections?|sect|total"
     r"|soit|formant|sise?s?|situ[ée]e?s?|le\s+tout|ainsi|sur|dudit|ladite)(?![a-zà-ÿ]))",
     re.I,
 )
@@ -457,7 +536,7 @@ _M2 = r"(?P<area>\d[\d .]{0,8}?)\s*m(?:²|2\b)"
 _LAND_M2 = re.compile(rf"[^\d;]{{0,60}}\b(?:contenance|pour)(?:\s+(?:cadastrale|totale))*\s*(?:de|:)?\s*{_M2}", re.I)
 _SAME_IN_M2 = re.compile(rf"\s*,?\s*\(?\s*(?:soit\s+)?{_M2}\s*\)?", re.I)
 _SECTION_FOLLOWS = re.compile(
-    r"\s*(?:[,;]|\bet\b)?\s*(?:et\s+)?(?:(?:sous[- ]?)?total\s+)?(?:de\s+la\s+)?sections?\b", re.I
+    rf"\s*(?:[,;]|\bet\b)?\s*(?:et\s+)?(?:(?:sous[- ]?)?total\s+)?(?:de\s+la\s+)?{_SECTION_WORD}(?![a-zà-ÿ])", re.I
 )
 _LIST_AFTER_PERIOD = re.compile(
     r"\s*\.\s*\d{1,4}\s*(?:,|\bet\b)\s*\d{1,4}\b", re.I
@@ -648,6 +727,8 @@ def _problem_at_the_end(
 
 def _another_parcel_follows(text: str, found: _Designation, amounts: Sequence[CadastralAmount]) -> bool:
     """« AB n° 12 lieudit Le Bourg et n° 13 » : la même phrase cite encore un numéro ou une contenance qui n'est pas lu."""
+    if _FORMER_REFERENCE_AFTER.match(text, found.end):
+        return False
     rest = text[found.end : found.end + _SAME_DESIGNATION_CHARS]
     # Une autre désignation est lue à part ; après « lot » ou « volume », les numéros sont ceux des lots ou d'un acte publié.
     stops = [match.start() for pattern in (_SENTENCE_END, _ANCHOR, _LOT_OR_DEED) if (match := pattern.search(rest))]
@@ -696,6 +777,15 @@ _COUNT_WORDS = {"deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept":
 _ANNOUNCED_COUNT = re.compile(rf"\b(\d{{1,2}}|{'|'.join(_COUNT_WORDS)}) parcelles\b")
 _SEVERAL_BEFORE = re.compile(r"\bparcelles\b[^.;\d]{0,60}$")
 _PART_BEFORE = re.compile(r"\b(?:partie|portion|fraction|emprise) (?:de la parcelle|d'une parcelle|de parcelle)\b")
+# « Une partie du terrain » : suspect quand l'IA décide seule, refusé partout quand la même phrase parle de vente.
+_PART_OF_THE_PROPERTY = (
+    r"\b(?:partie|portion|fraction|emprise) (?:seulement )?(?:du |des |de la |de l'|d'une? |de ce |de cette |de )"
+    r"(?:terrain|parcelle|propriete|bien|immeuble|jardin|fonds|unite fonciere)|\bpartie seulement\b"
+)
+_PART_SOLD = re.compile(
+    rf"(?:{_PART_OF_THE_PROPERTY})[^.;]{{0,60}}\b(?:vend|vente|saisi|adjug|cede)"
+    rf"|\b(?:vend|vente|saisi|adjug|cede)[^.;]{{0,40}}(?:{_PART_OF_THE_PROPERTY})"
+)
 
 
 def _is_refused(page: _Page, found: _Designation, before: str, sentence: str) -> bool:
@@ -709,16 +799,14 @@ def _is_refused(page: _Page, found: _Designation, before: str, sentence: str) ->
 
 def _problem_around(sale: SaleContext, page: _Page, found: _Designation, before: str, sentence: str) -> str | None:
     count = len(found.refs)
-    near = fold(sentence)
-    if _PART_BEFORE.search(fold(before)[-120:]):
+    scope = page.scope(found.start)
+    if _PART_BEFORE.search(fold(before)[-120:]) or _PART_SOLD.search(fold(f"{scope} {sentence}")):
         return "partial_parcel"
-    announced = {_COUNT_WORDS.get(value) or int(value) for value in _ANNOUNCED_COUNT.findall(near)}
-    if announced - {count} or (count == 1 and _SEVERAL_BEFORE.search(fold(before))):
+    if _announced_counts(sentence) - {count} or (count == 1 and _SEVERAL_BEFORE.search(fold(before))):
         return "parcel_count_mismatch"
     if not commune_lookup_name(sale.city):
         return "commune_unknown"
     # Le dernier « commune de … » de la rubrique vaut pour les phrases qui suivent.
-    scope = page.scope(found.start)
     communes = [match.start() for match in _COMMUNE_NAMED.finditer(scope)]
     last_commune = scope[communes[-1] :][:80] if communes else ""
     return (
@@ -726,6 +814,18 @@ def _problem_around(sale: SaleContext, page: _Page, found: _Designation, before:
         if _names_another_commune(sale, last_commune) or _names_another_commune(sale, sentence)
         else None
     )
+
+
+def _rubric_speaks_of_another_matter(sale: SaleContext, scope: str, sentence: str) -> bool:
+    """Un voisin, une servitude, une ancienne référence, une partie vendue ou une autre commune, dans toute la rubrique."""
+    folded = fold(f"{scope} {sentence}")
+    return bool(_REFUSED_CONTEXT.search(folded) or re.search(_PART_OF_THE_PROPERTY, folded)) or _names_another_commune(
+        sale, scope[-_LONGEST_SENTENCE_CHARS:]
+    )
+
+
+def _announced_counts(sentence: str) -> set[int]:
+    return {_COUNT_WORDS.get(value) or int(value) for value in _ANNOUNCED_COUNT.findall(fold(sentence))}
 
 
 _COMMUNE_NAMED = re.compile(r"(?i:\bcommunes?\s*(?::\s*|(?:de\s+la\s+|de\s+|du\s+|des\s+|d['’]\s*)))(?=[A-ZÀ-Ý])")
