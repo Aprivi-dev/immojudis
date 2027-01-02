@@ -41,7 +41,6 @@ const OCCUPATION: Record<string, string> = {
 
 const CONDOMINIUM: Record<string, string> = {
   building_arrears: "des impayés de l’immeuble",
-  lot_arrears: "des charges dues pour le lot",
   procedure: "une procédure",
   administrator: "un administrateur provisoire",
   works_voted: "des travaux votés",

@@ -50,11 +50,6 @@ describe("phrase de chaque sujet", () => {
       "building_arrears",
       "Copropriété : le document signale des impayés de l’immeuble",
     ],
-    [
-      "copropriete",
-      "lot_arrears",
-      "Copropriété : le document signale des charges dues pour le lot",
-    ],
     ["copropriete", "procedure", "Copropriété : le document signale une procédure"],
     [
       "copropriete",

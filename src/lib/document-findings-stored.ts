@@ -63,7 +63,7 @@ const DETAILS: Partial<
     absent: ["free", null],
   },
   copropriete: {
-    present: ["building_arrears", "lot_arrears", "procedure", "administrator", "works_voted", null],
+    present: ["building_arrears", "procedure", "administrator", "works_voted", null],
     absent: [null],
   },
   servitude: { present: ["burden", "benefit", null], absent: [null] },
