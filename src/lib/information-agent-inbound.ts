@@ -362,7 +362,7 @@ async function ingestReceivedEmail(
   input: Parameters<typeof readReceivedEmail>[0],
 ): Promise<InformationAgentInboundResult> {
   const result = await readReceivedEmail(input);
-  // En file, le message compte déjà comme non lu (`readReceivedEmail`) ; la suite du traitement le reclassera.
+  // En file : le délai long est déjà posé (`readReceivedEmail`) ; la suite du traitement reclassera le message.
   if (result.caseId && result.processingStatus !== "queued") await recordReplyPause(result.caseId);
   return result;
 }
@@ -1057,6 +1057,8 @@ async function readReceivedEmail({
       },
       leaseId,
     );
+    // Une vraie réponse, même si aucun essai n'aboutit.
+    await recordReplyPause(sharedCase.id);
     throw error;
   }
 }

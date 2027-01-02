@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
-  rows: {} as Record<string, Array<{ id: string; metadata: unknown }>>,
+  rows: {} as Record<string, Array<{ id: string; metadata: unknown; updated_at?: string }>>,
+  concurrent: null as Record<string, unknown> | null,
   updates: [] as Array<{ table: string; id: string; metadata: unknown }>,
   selectedWith: [] as Array<{ table: string; column: string; value: string }>,
 }));
@@ -12,14 +13,31 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       select: () => ({
         eq: (column: string, value: string) => {
           db.selectedWith.push({ table, column, value });
-          return { limit: async () => ({ data: db.rows[table] ?? [], error: null }) };
+          return {
+            limit: async () => ({
+              data: (db.rows[table] ?? []).map((row) => ({ ...row })),
+              error: null,
+            }),
+          };
         },
       }),
       update: (values: { metadata: unknown }) => ({
-        eq: async (_column: string, id: string) => {
-          db.updates.push({ table, id, metadata: values.metadata });
-          return { error: null };
-        },
+        eq: (_id: string, id: string) => ({
+          eq: (_updatedAt: string, updatedAt: string) => ({
+            select: async () => {
+              const row = db.rows[table]?.find((candidate) => candidate.id === id);
+              // Une autre écriture passe entre la lecture et celle-ci.
+              if (row && db.concurrent) {
+                row.metadata = db.concurrent;
+                row.updated_at = "later";
+                db.concurrent = null;
+              }
+              if (!row || row.updated_at !== updatedAt) return { data: [], error: null };
+              db.updates.push({ table, id, metadata: values.metadata });
+              return { data: [{ id }], error: null };
+            },
+          }),
+        }),
       }),
     }),
   },
@@ -59,6 +77,24 @@ describe("état de remise du dossier et de la mission", () => {
         table: "information_agent_missions",
         id: "mission-1",
         metadata: { delivery: { status: "bounced", at: "2026-11-02T10:00:00.000Z" } },
+      },
+    ]);
+  });
+
+  it("garde ce qu'une réponse reçue au même instant vient d'inscrire", async () => {
+    db.rows = {
+      information_agent_cases: [],
+      information_agent_missions: [{ id: "mission-1", metadata: {}, updated_at: "before" }],
+    };
+    db.concurrent = { reply_pause_days: 90, reply_awaits_review: true };
+    expect(
+      await markInformationAgentCaseDelivery({ emailId: "e", status: "delivered", at: "t" }),
+    ).toBe(1);
+    expect(db.updates.map(({ metadata }) => metadata)).toEqual([
+      {
+        reply_pause_days: 90,
+        reply_awaits_review: true,
+        delivery: { status: "delivered", at: "t" },
       },
     ]);
   });

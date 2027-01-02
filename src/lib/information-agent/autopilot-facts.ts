@@ -245,6 +245,32 @@ function silentCaseCount(
 }
 
 /**
+ * Dates des demandes sans réponse qui suivaient un silence (`metadata.follows_silence`), tant que ce silence tient. Il est
+ * levé quand une demande des six mois d'avant a reçu une réponse tardive, arrivée après la demande marquée, et qu'aucune
+ * autre n'est muette. Une demande précédente supprimée avec sa vente reste un silence : rien ne dit le contraire.
+ */
+function silencesAfterSilence(
+  rows: ReadonlyArray<{ caseId: string; sent_at: string | null }>,
+  sends: ReadonlyArray<{ caseId: string; sent_at: string | null; follows_silence: string | null }>,
+  replies: ReadonlyMap<string, number>,
+): number[] {
+  return sends
+    .filter((row) => row.follows_silence === "true" && !replies.has(row.caseId))
+    .map((row) => Date.parse(row.sent_at ?? ""))
+    .filter((sentAt) => {
+      const previous = rows.filter((row) => {
+        const time = Date.parse(row.sent_at ?? "");
+        return time < sentAt && time >= sentAt - 183 * DAY_MS;
+      });
+      const answeredLate = previous.some((row) => (replies.get(row.caseId) ?? 0) > sentAt);
+      return (
+        Number.isFinite(sentAt) &&
+        (!answeredLate || previous.some((row) => !replies.has(row.caseId)))
+      );
+    });
+}
+
+/**
  * Envois et réponses précédents à cette adresse, à cette identité ou à ce cabinet (`firm-history.ts`), dossiers et
  * missions. RÈGLE LIÉE : `alreadyInformed` est lu pour plusieurs destinataires à la fois par le tri de la file
  * (`loadAutopilotAlreadyInformed`).
@@ -361,12 +387,7 @@ export async function loadAutopilotHistoryFacts(
     lastReplyAt: latest([...replies.values()]),
     lastLongPauseReplyAt: latest(longPause),
     silentSendsInSixMonths: silentCaseCount(rows, replies, sixMonthsAgo),
-    lastSilenceAfterSilenceAt: latest(
-      sends
-        .filter((row) => row.follows_silence === "true" && !replies.has(row.caseId))
-        .map((row) => Date.parse(row.sent_at ?? ""))
-        .filter(Number.isFinite),
-    ),
+    lastSilenceAfterSilenceAt: latest(silencesAfterSilence(rows, sends, replies)),
     lastSendAt: latest(sentAt),
   };
 }

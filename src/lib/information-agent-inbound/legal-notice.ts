@@ -31,6 +31,8 @@ const NOTICE_RES = [
   // « Conformément au RGPD, vous disposez d'un droit… », « vos données personnelles sont traitées… ».
   String.raw`${LAW_OPENING}vous\s+(?:disposez|b[ée]n[ée]ficiez|pouvez\s+(?:[ée]galement\s+|aussi\s+)?(?:exercer|vous\s+opposer|introduire|saisir))\b.{0,240}?\b(?:droits?|r[ée]clamation|cnil|traitement)\b`,
   String.raw`${LAW_OPENING}(?:vos|les)\s+${PERSONAL_DATA}\b.{0,160}?\b(?:trait[ée]e?s?|traitement|conserv[ée]e?s)\b`,
+  // « Notre cabinet traite vos données personnelles pour la gestion des dossiers. »
+  String.raw`(?:notre|le|la|l['’])\s*(?:cabinet|[ée]tude|soci[ée]t[ée]|office|structure|selarl|scp)\b.{0,80}?\b(?:traite|collecte|recueille|conserve)\s+(?:vos|des|les)\s+${PERSONAL_DATA}\b`,
   String.raw`pour\s+(?:exercer\s+(?:vos|ces)\s+droits|en\s+savoir\s+plus\s+sur\s+(?:la\s+protection|le\s+traitement|vos\s+droits))\b`,
   String.raw`(?:notre\s+)?politique\s+de\s+(?:confidentialit[ée]|protection\s+des\s+donn[ée]es)\b`,
 ].map((source) => u(new RegExp(String.raw`^[^\p{L}\p{N}]*${source}`, "iu")));

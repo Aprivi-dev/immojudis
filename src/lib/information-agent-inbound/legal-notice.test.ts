@@ -27,6 +27,7 @@ describe("mention légale en pied de message", () => {
     "Ce message est couvert par le secret professionnel.",
     "Conformément au RGPD, vous disposez d'un droit d'accès, de rectification, d'opposition et du droit à l'effacement de vos données. Vous pouvez introduire une réclamation auprès de la CNIL.",
     "Vos données personnelles sont traitées par le cabinet pour la gestion des dossiers.",
+    "Notre cabinet traite vos données personnelles pour la gestion des dossiers. Vous pouvez exercer vos droits auprès de contact@cabinet.test.",
     "Ce message et ses pièces jointes sont confidentiels et établis à l'intention\nexclusive de leurs destinataires. Toute publication, utilisation ou diffusion,\nmême partielle, non autorisée est interdite.",
     "This e-mail is confidential and intended solely for the addressee. If you have received this message in error, please delete it.",
   ])("ne vaut pas opposition, mais rien n'est publié sans relecture : %s", (notice) => {
@@ -48,6 +49,10 @@ describe("mention légale en pied de message", () => {
     ["Si vous avez reçu mes coordonnées par erreur, merci de ne plus me contacter.", "opposition"],
     ["Ce message vous est destiné : merci de ne plus me contacter à cette adresse.", "opposition"],
     ["Merci de supprimer les données personnelles du cabinet.", "possible"],
+    [
+      "Notre cabinet traite vos données personnelles, merci de supprimer les nôtres : données personnelles du cabinet.",
+      "possible",
+    ],
     [
       "Le cabinet s'oppose à ce que les données personnelles le concernant soient conservées.",
       "possible",

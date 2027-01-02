@@ -9,6 +9,7 @@ import {
 } from "@/lib/information-agent/auto-publication-policy";
 import { mentionsDoNotPublish } from "@/lib/information-agent/auto-publication-text";
 import { AUTOPILOT_LONG_REPLY_PAUSE_DAYS } from "@/lib/information-agent/autopilot-rules";
+import { retryRacedUpdate } from "@/lib/information-agent/raced-update";
 import { replyObjection, replyOwnText } from "@/lib/information-agent/reply-objection";
 import { withoutLegalNotice } from "@/lib/information-agent-inbound/legal-notice";
 import {
@@ -81,6 +82,12 @@ function awaitsObjectionReview({ metadata }: CaseMessage): boolean {
   );
 }
 
+/** Reçu, pas encore trié : ce peut être une absence automatique. Une lecture en échec (`failed`) vient après ce tri. */
+function awaitsReading({ metadata }: CaseMessage): boolean {
+  const status = record(record(metadata)?.inbound_processing)?.status;
+  return status === "queued" || status === "processing";
+}
+
 /** Ce que les messages d'un dossier disent du délai. Nul : aucune réponse (une absence automatique n'en est pas une). */
 function replyPauseOf(messages: readonly CaseMessage[]) {
   const requests = messages.filter(
@@ -100,7 +107,13 @@ function replyPauseOf(messages: readonly CaseMessage[]) {
   return {
     days: short ? INFORMATION_AGENT_REPLY_PAUSE_DAYS : AUTOPILOT_LONG_REPLY_PAUSE_DAYS,
     awaitsReview: replies.some(awaitsObjectionReview),
-    repliedAt: Math.max(...replies.map(({ received_at }) => Date.parse(received_at ?? "") || 0)),
+    // Un message en file pose le délai long, sans valoir réponse.
+    repliedAt: Math.max(
+      0,
+      ...replies
+        .filter((reply) => !awaitsReading(reply))
+        .map(({ received_at }) => Date.parse(received_at ?? "") || 0),
+    ),
   };
 }
 
@@ -109,7 +122,7 @@ function replyPauseOf(messages: readonly CaseMessage[]) {
  * écrite ici parce qu'une réponse mise en relecture ne la porte que sur le dossier.
  */
 export async function recordReplyPause(caseId: string): Promise<void> {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  await retryRacedUpdate(async () => {
     // Demandes d'abord : un message arrivé ensuite fait échouer l'écriture concurrente, pas celle-ci.
     const missions = await supabaseAdmin
       .from("information_agent_missions")
@@ -147,7 +160,6 @@ export async function recordReplyPause(caseId: string): Promise<void> {
       if (error) throw error;
       if (!data?.length) raced = true;
     }
-    if (!raced) return;
-  }
-  throw new Error("Reply pause not recorded: the request kept changing");
+    return raced;
+  });
 }

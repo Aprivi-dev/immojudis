@@ -29,11 +29,20 @@ vi.mock("@/integrations/supabase/client.server", () => {
     };
   }
   query.limit = () => mocks.missions();
+  const nothingUnrouted: Record<string, unknown> = {
+    select: () => nothingUnrouted,
+    eq: () => nothingUnrouted,
+    limit: async () => ({ data: [], error: null }),
+  };
   return {
     supabaseAdmin: {
       from: (table: string) =>
         // La page d'opposition lit aussi les clés d'identité de l'adresse (lecture seule).
-        table === "information_agent_contacts" ? { ...query, upsert: mocks.upsert } : query,
+        table === "information_agent_contacts"
+          ? { ...query, upsert: mocks.upsert }
+          : table === "information_agent_unrouted_messages"
+            ? nothingUnrouted
+            : query,
       rpc: vi.fn(),
     },
   };
