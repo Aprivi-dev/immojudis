@@ -84,7 +84,7 @@ describe("la suppression durable ne dépend jamais du journal des envois", () =>
       .replace(/^\s*\/\/.*$/gm, "");
   const readers = walk("src").filter((file) => /email_send_log/.test(codeOf(file)));
 
-  it("n'est lu que par l'historique d'administration et par les droits des personnes", () => {
+  it("n'est lu que par l'historique d'administration, les droits des personnes et le délai entre deux demandes", () => {
     const allowed = [
       path.join("src", "integrations", "supabase", "types.ts"),
       path.join("src", "lib", "email-delivery-log.ts"),
@@ -96,6 +96,8 @@ describe("la suppression durable ne dépend jamais du journal des envois", () =>
       path.join("src", "lib", "admin-emails", "history.ts"),
       // Affichage de l'état de remise dans l'onglet Envois de l'agent (voir le test suivant).
       path.join("src", "lib", "information-agent", "delivery-log-reader.ts"),
+      // Délai entre deux demandes : le journal ne peut qu'y ajouter un refus, jamais autoriser un envoi.
+      path.join("src", "lib", "information-agent", "recipient-cooldown.ts"),
     ];
     for (const file of readers) expect(allowed, file).toContain(file);
   });

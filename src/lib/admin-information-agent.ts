@@ -1,5 +1,6 @@
 import "server-only";
 import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
+import { recordReplyPause } from "@/lib/information-agent/reply-pause";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { nullableRpcArg } from "@/lib/rpc-args";
@@ -376,6 +377,7 @@ export async function runAdminInformationAgentMessageAction({
     })
     .eq("id", message.id);
   if (updateError) throw updateError;
+  if (message.case_id) await recordReplyPause(message.case_id);
   return { ok: true, opposedEmails };
 }
 

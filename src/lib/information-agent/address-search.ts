@@ -186,7 +186,12 @@ export async function searchInformationAgentAddress({
       return "bounced";
     }
     try {
-      await assertInformationAgentRecipientCooldown({ email, missionId: NIL_UUID, now });
+      await assertInformationAgentRecipientCooldown({
+        saleId: sale.id,
+        email,
+        missionId: NIL_UUID,
+        now,
+      });
     } catch (error) {
       if (error instanceof Error && error.message.startsWith(RECIPIENT_COOLDOWN_MESSAGE_PREFIX)) {
         return "cooldown";

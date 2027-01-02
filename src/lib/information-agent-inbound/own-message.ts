@@ -4,6 +4,8 @@ import { buildThankYouParts } from "../../../emails/information-request-thank-yo
 import {
   informationAgentAddressOrigin,
   INFORMATION_AGENT_FOOTER_STRUCTURES,
+  INFORMATION_AGENT_FREQUENCY_STATEMENT,
+  INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT,
   type InformationAgentLegalFooter,
 } from "@/lib/information-agent-compliance";
 import { INFORMATION_AGENT_SEARCHED_SOURCE_KINDS } from "@/lib/information-agent/contact-resolution";
@@ -75,6 +77,8 @@ const DISTINCTIVE_WORDS = 4;
 export const SIGNAL_WORD_RE = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:(?:${[
     "non|ne|n|pas|jamais|aucune?|sans|stop|cnil|rgpd|faux|fausse",
+    // Droit sur ses données : notre message ne parle jamais au « je ».
+    "mon|mes|moi|comment|tenez|detenez|demandons|exerc\\p{L}*",
     "ia|remove|spam|paix|plus|reste|restent|autre|lieu|clos|close",
   ].join("|")})(?![\p{L}\p{N}])|${[
     // Ne plus être contacté, plainte.
@@ -201,10 +205,10 @@ function ownTemplate(): OwnTemplate {
       return [text, htmlToPlainText(html)];
     })
     .map((text) => withVariables(text).replaceAll(String(ANY_DAILY_CAP), WILDCARD));
-  ownTemplateCache = templateOf(
-    texts,
-    [...addressOriginTexts(), ...FORMER_SENTENCES].map(withVariables),
-  );
+  ownTemplateCache = templateOf(texts, [
+    ...[...addressOriginTexts(), ...FORMER_SENTENCES].map(withVariables),
+    ...formerFrequencyLines(texts),
+  ]);
   return ownTemplateCache;
 }
 
@@ -311,13 +315,35 @@ const PROFESSIONAL_DISPLAYS = [
 
 /** Plafond quotidien d'un greffe, réglable : remplacé par une partie variable. */
 const ANY_DAILY_CAP = 7_777;
-/** Phrases du pied avant `information_request_v18`, encore citées dans les réponses aux messages déjà envoyés. */
+/** Anciennes phrases du pied, encore citées dans les réponses aux messages déjà envoyés. */
 const FORMER_SENTENCES = [
   "L’outil n’écrit qu’à l’avocat dont l’adresse figure dans l’annonce publique de la vente, et ne pose que des questions d’une liste fixe sur les informations absentes de l’annonce.",
   // Jusqu'à `information_request_v17` : sans les dates de visite.
   "Certaines informations d’une réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche telles qu’elles sont écrites, sur décision de cet outil et sans relecture préalable par un membre de l’équipe ; les autres sont vérifiées par un membre de l’équipe avant toute mise à jour de la fiche.",
   "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA.",
 ];
+
+/** Rythme des messages jusqu'à `information_request_v18`, sans le délai après une réponse : [phrase actuelle, ancienne]. */
+const FORMER_FREQUENCIES = [
+  [
+    INFORMATION_AGENT_FREQUENCY_STATEMENT,
+    "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.",
+  ],
+  [
+    INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT,
+    "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous y répondez, vous pouvez recevoir en plus, une seule fois, un message automatique de remerciement, sans nouvelle question.",
+  ],
+] as const;
+
+/** Lignes entières : celle du rythme porte aussi le nom de la vente, variable, qu'une phrase seule ne borne pas. */
+function formerFrequencyLines(texts: string[]): string[] {
+  const lines = new Set(texts.flatMap((text) => text.split("\n")));
+  return FORMER_FREQUENCIES.flatMap(([current, former]) =>
+    [...lines]
+      .filter((line) => line.includes(current))
+      .map((line) => line.replace(current, former)),
+  );
+}
 
 /** Phrases d'origine de l'adresse, avec et sans lien, nom de source ou date de consultation. */
 function addressOriginTexts(): string[] {

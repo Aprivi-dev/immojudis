@@ -76,6 +76,7 @@ import {
   citedCaseClues,
   loadTokenlessReplyCases,
 } from "@/lib/information-agent-inbound/tokenless-reply";
+import { recordReplyPause } from "@/lib/information-agent/reply-pause";
 import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { buildThankYouMessage } from "@/lib/information-agent/thank-you-message";
 import { informationAgentPortalSecret } from "@/lib/information-agent-signed-link";
@@ -356,7 +357,17 @@ async function locateTokenlessReply({
   return { caseToken, received };
 }
 
-async function ingestReceivedEmail({
+/** Chaque message traité met à jour le délai après la réponse, sur tout le dossier. */
+async function ingestReceivedEmail(
+  input: Parameters<typeof readReceivedEmail>[0],
+): Promise<InformationAgentInboundResult> {
+  const result = await readReceivedEmail(input);
+  // En file, le message compte déjà comme non lu (`readReceivedEmail`) ; la suite du traitement le reclassera.
+  if (result.caseId && result.processingStatus !== "queued") await recordReplyPause(result.caseId);
+  return result;
+}
+
+async function readReceivedEmail({
   event,
   resend,
   inboundDomain,
@@ -446,6 +457,7 @@ async function ingestReceivedEmail({
     channel: tokenless ? TOKENLESS_REPLY_CHANNEL : undefined,
   });
   const { id: messageId, bodyText } = inboundMessage;
+  if (!inboundMessage.duplicate) await recordReplyPause(sharedCase.id);
   const leaseFence = leaseId ? { leaseId, messageId } : undefined;
   // A worker may fetch a more complete provider result than the initial
   // receipt. Carry it into the next processing-state write without issuing a

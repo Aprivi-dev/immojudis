@@ -159,7 +159,9 @@ beforeEach(() => {
   mocks.history.mockResolvedValue({
     alreadyInformed: false,
     lastReplyAt: null,
+    lastLongPauseReplyAt: null,
     silentSendsInSixMonths: 0,
+    lastSilenceAfterSilenceAt: null,
     lastSendAt: null,
   });
   // Lectures groupées du tri de la file : adresses collectées récemment, personne déjà informé.
@@ -682,6 +684,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       alreadyInformed: false,
       lastReplyAt: "2026-11-01T10:00:00Z",
       silentSendsInSixMonths: 0,
+      lastSilenceAfterSilenceAt: null,
       lastSendAt: null,
     });
     const result = await search();
@@ -696,6 +699,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       alreadyInformed: false,
       lastReplyAt: "2026-11-01T10:00:00Z",
       silentSendsInSixMonths: 0,
+      lastSilenceAfterSilenceAt: null,
       lastSendAt: null,
     });
     // L'heure est passée après le 4e examen (chaque examen lit le registre une fois).
@@ -891,7 +895,9 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       mocks.history.mockResolvedValue({
         alreadyInformed: true,
         lastReplyAt: null,
+        lastLongPauseReplyAt: null,
         silentSendsInSixMonths: 0,
+        lastSilenceAfterSilenceAt: null,
         lastSendAt: null,
       });
       const result = await search();
@@ -1019,6 +1025,7 @@ describe("T1 (14/11/2026) : aucun brouillon caduc ne part en aperçu", () => {
     );
     await search();
     expect(mocks.cooldown).toHaveBeenCalledExactlyOnceWith({
+      saleId: "11111111-1111-4111-8111-111111111111",
       email: "contact@cabinet-durand.example.test",
       identityKeys: ["lawyer|bordeaux|dupont jean", "structure|domain|cabinet-durand.example.test"],
       firmDomain: null,

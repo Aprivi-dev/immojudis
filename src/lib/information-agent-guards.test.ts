@@ -20,6 +20,8 @@ vi.mock("@/integrations/supabase/client.server", () => {
     "overlaps",
     "contains",
     "containedBy",
+    "order",
+    "like",
   ]) {
     query[method] = (...args: unknown[]) => {
       mocks.calls.push([method, ...args]);
@@ -69,22 +71,28 @@ describe("one email per recipient per 30 days (P4-12)", () => {
 
   it("refuses a recipient already solicited in the last 30 days, whatever the sale", async () => {
     mocks.missions.mockResolvedValue({
-      data: [{ id: "other", approved_at: "2026-10-01T10:00:00.000Z" }],
+      data: [
+        {
+          id: "other",
+          recipient_email: "cabinet@example.test",
+          approved_at: "2026-10-01T10:00:00.000Z",
+        },
+      ],
       error: null,
     });
 
     await expect(
       assertInformationAgentRecipientCooldown({
+        saleId: "sale-1",
         email: "Cabinet@Example.test",
         missionId: "mission-2",
         now: new Date("2026-10-10T10:00:00.000Z"),
       }),
     ).rejects.toThrow("déjà été sollicité");
 
-    const filters = Object.fromEntries(mocks.calls.map(([name, ...args]) => [name, args]));
-    expect(filters.ilike).toEqual(["recipient_email", "cabinet@example.test"]);
-    expect(filters.neq).toEqual(["id", "mission-2"]);
-    expect(filters.gte).toEqual(["approved_at", "2026-09-10T10:00:00.000Z"]);
+    expect(mocks.calls).toContainEqual(["ilike", "recipient_email", "cabinet@example.test"]);
+    expect(mocks.calls).toContainEqual(["neq", "id", "mission-2"]);
+    expect(mocks.calls).toContainEqual(["gte", "approved_at", "2026-09-10T10:00:00.000Z"]);
     // No sale filter: the window is global to the recipient.
     expect(mocks.calls.some(([, column]) => column === "sale_id")).toBe(false);
     expect(mocks.calls).toContainEqual([
@@ -96,11 +104,18 @@ describe("one email per recipient per 30 days (P4-12)", () => {
 
   it("dates the last solicitation and the day sending reopens", async () => {
     mocks.missions.mockResolvedValue({
-      data: [{ id: "other", approved_at: "2026-10-01T10:00:00.000Z" }],
+      data: [
+        {
+          id: "other",
+          recipient_email: "cabinet@example.test",
+          approved_at: "2026-10-01T10:00:00.000Z",
+        },
+      ],
       error: null,
     });
     await expect(
       assertInformationAgentRecipientCooldown({
+        saleId: "sale-1",
         email: "cabinet@example.test",
         now: new Date("2026-10-10T10:00:00.000Z"),
       }),
@@ -108,19 +123,26 @@ describe("one email per recipient per 30 days (P4-12)", () => {
       "déjà été sollicité le 01/10/2026, toutes ventes confondues : un seul email est autorisé par période de 30 jours. Prochain envoi possible à partir du 31/10/2026.",
     );
     // No mission yet (draft being prepared): every mission counts.
-    expect(mocks.calls.some(([name]) => name === "neq")).toBe(false);
+    expect(mocks.calls.some(([name, column]) => name === "neq" && column === "id")).toBe(false);
   });
 
   it("also refuses the same professional under another address", async () => {
     mocks.missions
       .mockResolvedValueOnce({ data: [], error: null })
       .mockResolvedValueOnce({
-        data: [{ id: "other", approved_at: "2026-10-05T10:00:00.000Z" }],
+        data: [
+          {
+            id: "other",
+            recipient_email: "cabinet@example.test",
+            approved_at: "2026-10-05T10:00:00.000Z",
+          },
+        ],
         error: null,
       })
       .mockResolvedValue({ data: [], error: null });
     await expect(
       assertInformationAgentRecipientCooldown({
+        saleId: "sale-1",
         email: "jean.dupont@cabinet.test",
         missionId: "m",
         identityKeys: ["lawyer|bordeaux|dupont jean"],
@@ -140,13 +162,20 @@ describe("one email per recipient per 30 days (P4-12)", () => {
     mocks.missions
       .mockResolvedValueOnce({ data: [], error: null })
       .mockResolvedValueOnce({
-        data: [{ id: "unverified", approved_at: "2026-10-05T10:00:00.000Z" }],
+        data: [
+          {
+            id: "unverified",
+            recipient_email: "cabinet@example.test",
+            approved_at: "2026-10-05T10:00:00.000Z",
+          },
+        ],
         error: null,
       })
       .mockResolvedValue({ data: [], error: null });
 
     await expect(
       assertInformationAgentRecipientCooldown({
+        saleId: "sale-1",
         email: "cabinet@example.test",
         missionId: "other-mission",
         now: new Date("2026-10-10T10:00:00.000Z"),
@@ -159,13 +188,18 @@ describe("one email per recipient per 30 days (P4-12)", () => {
   it("allows a recipient with no recent solicitation", async () => {
     mocks.missions.mockResolvedValue({ data: [], error: null });
     await expect(
-      assertInformationAgentRecipientCooldown({ email: "new@example.test", missionId: "m" }),
+      assertInformationAgentRecipientCooldown({
+        saleId: "sale-1",
+        email: "new@example.test",
+        missionId: "m",
+      }),
     ).resolves.toBeUndefined();
   });
 
   it("only counts older approvals once this mission is approved, so concurrent sends are ordered", async () => {
     mocks.missions.mockResolvedValue({ data: [], error: null });
     await assertInformationAgentRecipientCooldown({
+      saleId: "sale-1",
       email: "new@example.test",
       missionId: "m",
       approvedAt: "2026-10-10T09:00:00.000Z",
@@ -176,7 +210,11 @@ describe("one email per recipient per 30 days (P4-12)", () => {
   it("escapes LIKE wildcards in the address and propagates database errors", async () => {
     mocks.missions.mockResolvedValue({ data: null, error: new Error("db down") });
     await expect(
-      assertInformationAgentRecipientCooldown({ email: "a_b@example.test", missionId: "m" }),
+      assertInformationAgentRecipientCooldown({
+        saleId: "sale-1",
+        email: "a_b@example.test",
+        missionId: "m",
+      }),
     ).rejects.toThrow("db down");
     expect(mocks.calls).toContainEqual(["ilike", "recipient_email", "a\\_b@example.test"]);
   });

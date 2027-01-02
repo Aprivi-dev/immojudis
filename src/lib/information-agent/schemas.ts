@@ -33,6 +33,13 @@ export function isUnverifiedSend(mission: { metadata: unknown }): boolean {
 /** Même règle pour une requête (`.or`) : les demandes qui ne sont pas « à vérifier ». */
 export const NOT_UNVERIFIED_SEND_FILTER = `metadata->>send_outcome.is.null,metadata->>send_outcome.neq.${UNVERIFIED_SEND_OUTCOME}`;
 
+/**
+ * Corps d'une demande vidée : sa vente a été supprimée, seuls son destinataire et ses dates restent, pour le rythme des
+ * demandes. Ce texte fixe, que seule la purge écrit, suffit à la reconnaître. Même texte que
+ * `app_private.information_agent_emptied_body()`, sur lequel repose `app_private.information_agent_mission_is_emptied`.
+ */
+export const EMPTIED_MISSION_BODY = "Contenu supprimé avec la vente.";
+
 type MissionRow = Database["public"]["Tables"]["information_agent_missions"]["Row"];
 type FactRow = Database["public"]["Tables"]["information_agent_fact_candidates"]["Row"];
 

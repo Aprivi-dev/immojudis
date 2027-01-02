@@ -10,6 +10,7 @@
  * seulement un professionnel nommé (`autopilotNamedProfessional`). Adresse saisie par l'équipe ou lue dans un annuaire :
  * validation manuelle uniquement. Aucune relance.
  */
+import { INFORMATION_AGENT_REPLY_PAUSE_DAYS } from "@/lib/information-agent-compliance";
 import { isConsumerMailAddress } from "@/lib/information-agent/address-hygiene";
 import { isInformationAgentSearchedSourceKind } from "@/lib/information-agent/contact-resolution";
 import {
@@ -646,13 +647,26 @@ export function effectiveArt14MaxAgeDays(settings: Art14Settings): number {
   return Math.min(settings.art14MaxAgeDays, cap);
 }
 const AUTOPILOT_ADDRESS_MAX_AGE_DAYS = 183;
-const AUTOPILOT_REPLY_PAUSE_DAYS = 90;
+/** Après une réponse qui ne ramène pas le délai (`reply-pause.ts`), sinon `INFORMATION_AGENT_REPLY_PAUSE_DAYS`. */
+export const AUTOPILOT_LONG_REPLY_PAUSE_DAYS = 90;
 const AUTOPILOT_SILENCE_PAUSE_DAYS = 183;
 const AUTOPILOT_SILENCE_SENDS = 2;
 const DAY_MS = 86_400_000;
 
 function daysSince(iso: string | null, now: Date): number {
   return iso ? (now.getTime() - Date.parse(iso)) / DAY_MS : Infinity;
+}
+
+/** Fin de la pause après les réponses du destinataire : courte après la dernière, longue après la dernière qui la demande. */
+export function replyPauseEnd({
+  lastReplyAt,
+  lastLongPauseReplyAt,
+}: Pick<AutopilotCandidateFacts, "lastReplyAt" | "lastLongPauseReplyAt">): number {
+  const end = (iso: string | null, days: number) => (iso ? Date.parse(iso) + days * DAY_MS : 0);
+  return Math.max(
+    end(lastReplyAt, INFORMATION_AGENT_REPLY_PAUSE_DAYS),
+    end(lastLongPauseReplyAt, AUTOPILOT_LONG_REPLY_PAUSE_DAYS),
+  );
 }
 
 /** Ce que le pilote sait d'un candidat avant de préparer son brouillon. */
@@ -684,8 +698,12 @@ export type AutopilotCandidateFacts = {
   contactFirstRecordedAt: string | null;
   alreadyInformed: boolean;
   lastReplyAt: string | null;
+  /** Dernière réponse à une demande qui n'annonçait pas le délai court, ou qui portait une objection (`reply-pause.ts`). */
+  lastLongPauseReplyAt: string | null;
   /** Envois précédents à la même identité depuis 6 mois, sans réponse. */
   silentSendsInSixMonths: number;
+  /** Dernière demande restée sans réponse qui suivait déjà un silence (`metadata.follows_silence`). */
+  lastSilenceAfterSilenceAt: string | null;
   lastSendAt: string | null;
 };
 
@@ -982,12 +1000,14 @@ export function evaluateAutopilotCandidate(
   const art14 =
     facts.recipientType === "court_registry" ? null : autopilotArt14Refusal(facts, settings, now);
   if (art14) return no(art14);
-  if (facts.lastReplyAt && daysSince(facts.lastReplyAt, now) < AUTOPILOT_REPLY_PAUSE_DAYS) {
+  if (now.getTime() < replyPauseEnd(facts)) {
     return no("reply_pause");
   }
   if (
-    facts.silentSendsInSixMonths >= AUTOPILOT_SILENCE_SENDS &&
-    daysSince(facts.lastSendAt, now) < AUTOPILOT_SILENCE_PAUSE_DAYS
+    (facts.silentSendsInSixMonths >= AUTOPILOT_SILENCE_SENDS &&
+      daysSince(facts.lastSendAt, now) < AUTOPILOT_SILENCE_PAUSE_DAYS) ||
+    // Six mois après la SECONDE : la première peut être sortie du compte.
+    daysSince(facts.lastSilenceAfterSilenceAt, now) < AUTOPILOT_SILENCE_PAUSE_DAYS
   ) {
     return no("silence_pause");
   }

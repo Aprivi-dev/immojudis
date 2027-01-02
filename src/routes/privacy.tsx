@@ -394,10 +394,11 @@ export function PrivacyPage({
               commissaire de justice, service ou organisateur) ; chaque demande donne l’information
               prévue par l’article 14 du RGPD (source et date de relevé de l’adresse) ; l’opposition
               décrite ci-dessous s’applique ; l’envoi automatique n’envoie qu’une demande au plus
-              par période de 30 jours, sans relance. Une adresse relevée à la collecte de l’annonce
-              et non utilisée pour un envoi est conservée tant que le détail de l’annonce est relu,
-              jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après
-              la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours). Même si
+              par période de 30 jours (ce délai peut être plus court si vous répondez, voir plus
+              bas), sans relance. Une adresse relevée à la collecte de l’annonce et non utilisée
+              pour un envoi est conservée tant que le détail de l’annonce est relu, jamais
+              rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la
+              dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours). Même si
               nous ne vous avons jamais écrit, vous pouvez demander si nous avons votre adresse, la
               faire effacer ou vous opposer, en écrivant à {legalValue(publisher.contactEmail)}. Les
               données d’un échange sont conservées 12 mois si vous ne répondez pas, 24 mois après le
@@ -517,13 +518,17 @@ export function PrivacyPage({
               par une IA, et ne pose que des questions d’une liste fermée sur les informations
               absentes de l’annonce. Sauf pour un greffe, l’outil n’envoie une demande que si
               l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous
-              vous avons déjà écrit, et au plus une demande par période de 30 jours. Un greffe
-              reçoit au plus un message automatique par période de 7 jours. Il n’y a jamais de
-              relance. Il n’envoie plus de demande pendant 90 jours après une réponse, ni pendant 6
-              mois après deux messages restés sans réponse. Il respecte des plafonds quotidiens,
-              n’écrit qu’en semaine aux heures de bureau, et s’arrête de lui-même en cas de plainte,
-              de rebonds ou d’oppositions en nombre anormal ; après une simple panne technique, il
-              se met en pause et peut reprendre seul. Cet envoi ne produit aucun effet juridique à
+              vous avons déjà écrit, et au plus une demande par période de 30 jours. Si vous
+              répondez et que notre demande l’annonçait, la suivante, au sujet d’une autre vente,
+              peut partir au plus tôt 7 jours après votre réponse, dans la limite de trois demandes
+              par période de 30 jours. Si notre demande ne l’annonçait pas, ou si votre réponse
+              exprime un refus ou une réserve, l’outil n’envoie plus de demande pendant 90 jours
+              après votre réponse. Un greffe reçoit au plus un message automatique par période de 7
+              jours. Il n’y a jamais de relance. Après deux messages restés sans réponse, l’outil
+              n’envoie plus de demande pendant 6 mois. Il respecte des plafonds quotidiens, n’écrit
+              qu’en semaine aux heures de bureau, et s’arrête de lui-même en cas de plainte, de
+              rebonds ou d’oppositions en nombre anormal ; après une simple panne technique, il se
+              met en pause et peut reprendre seul. Cet envoi ne produit aucun effet juridique à
               votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne
               s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste
               facultatif. Si vous répondez « mauvais destinataire », l’outil ne vous écrit plus

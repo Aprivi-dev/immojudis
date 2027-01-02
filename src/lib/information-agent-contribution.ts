@@ -21,6 +21,7 @@ import {
   normalizeSignedLinkEmail,
   requireInformationAgentPortalSecret,
 } from "@/lib/information-agent-signed-link";
+import { recordReplyPause } from "@/lib/information-agent/reply-pause";
 import { questionFirstLayout } from "@/lib/information-agent/question-first-message";
 import { quickQuestionKeys } from "@/lib/information-agent-quick-answers";
 import { informationAgentCaseReference } from "@/lib/information-agent/case-reference";
@@ -646,6 +647,7 @@ export async function submitInformationAgentContribution({
     .eq("case_id", informationCase.id)
     .in("status", ["sending", "sent", "subscribed", "replied"]);
   if (missionUpdateError) throw missionUpdateError;
+  await recordReplyPause(informationCase.id);
 
   return { messageId, assetCount: assets.length, senderMatches, assets, opposed };
 }

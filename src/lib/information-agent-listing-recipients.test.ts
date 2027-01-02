@@ -286,7 +286,9 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
         contactFirstRecordedAt: "2026-11-01T10:00:00Z",
         alreadyInformed: false,
         lastReplyAt: null,
+        lastLongPauseReplyAt: null,
         silentSendsInSixMonths: 0,
+        lastSilenceAfterSilenceAt: null,
         lastSendAt: null,
       },
       {

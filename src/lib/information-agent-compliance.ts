@@ -14,6 +14,10 @@ import type { ReplySenderType } from "@/lib/types";
 import { sourceLabel } from "@/lib/sale-source-links";
 
 export const INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS = 30;
+/** Délai après la réponse à une demande qui l'annonçait : pause du pilote, et exception au délai ci-dessus. */
+export const INFORMATION_AGENT_REPLY_PAUSE_DAYS = 7;
+/** Demandes au plus par destinataire et par période de `INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS`, même s'il répond. */
+export const INFORMATION_AGENT_MAX_REQUESTS_PER_PERIOD = 3;
 
 export type InformationAgentLegalFooter = {
   /** Data controller (responsable de traitement). */
@@ -520,17 +524,17 @@ export function informationAgentLegalFooterLines(footer: InformationAgentLegalFo
 const INFORMATION_AGENT_NO_OFFER_STATEMENT = "Ce message ne contient aucune offre commerciale.";
 
 /**
- * Finalité et base légale (art. 14(1)(c) RGPD). Le rythme annoncé est celui du code : une seule
- * sollicitation par adresse et par période de 30 jours (`assertInformationAgentRecipientCooldown`)
- * et aucune relance.
+ * Finalité et base légale (art. 14(1)(c) RGPD). Le rythme annoncé est celui du code
+ * (`assertInformationAgentRecipientCooldown`), sans relance. Le délai après une réponse ne vaut que si la demande
+ * l'annonçait (`announced_reply_pause_days`, inscrit avec le message envoyé).
  */
 const INFORMATION_AGENT_PURPOSE_STATEMENT =
   "Base : intérêt légitime à publier des informations exactes sur les ventes aux enchères (art. 6.1.f RGPD).";
-const INFORMATION_AGENT_FREQUENCY_STATEMENT =
-  "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.";
+/** « trois » : `INFORMATION_AGENT_MAX_REQUESTS_PER_PERIOD` (un test lie les deux). */
+const REQUEST_LIMIT = `dans la limite de trois demandes par période de ${INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS} jours`;
+export const INFORMATION_AGENT_FREQUENCY_STATEMENT = `Nous vous écrivons au plus une fois par période de ${INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS} jours, toutes ventes confondues, et sans relance. Si vous répondez, nous pouvons vous écrire au sujet d’une autre vente, au plus tôt ${INFORMATION_AGENT_REPLY_PAUSE_DAYS} jours après votre réponse, ${REQUEST_LIMIT}.`;
 /** Demande dont la réponse peut être suivie d'un remerciement automatique (`thankYouFooterVersion`). */
-const INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT =
-  "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous y répondez, vous pouvez recevoir en plus, une seule fois, un message automatique de remerciement, sans nouvelle question.";
+export const INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT = `Nous vous envoyons au plus une demande par période de ${INFORMATION_AGENT_RECIPIENT_COOLDOWN_DAYS} jours, toutes ventes confondues, et sans relance. Si vous répondez, nous pouvons vous en envoyer une au sujet d’une autre vente, au plus tôt ${INFORMATION_AGENT_REPLY_PAUSE_DAYS} jours après votre réponse, ${REQUEST_LIMIT}. Vous pouvez recevoir en plus, une seule fois par demande, un message automatique de remerciement, sans nouvelle question.`;
 
 /**
  * Finalité et fréquence d'un message à un greffe (greffe de secours) : une fois par vente et, pour un même

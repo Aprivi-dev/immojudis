@@ -15,6 +15,7 @@ import {
 import { approveAndSendMission } from "@/lib/information-agent/send";
 import { loadThankYous } from "@/lib/information-agent/thank-you-store";
 import type { ThankYouState } from "@/lib/information-agent/thank-you-state";
+import { EMPTIED_MISSION_BODY } from "@/lib/information-agent/schemas";
 import type {
   InformationAgentAdminActionPayload,
   InformationAgentAdminListResponse,
@@ -42,6 +43,8 @@ export async function listAdminInformationAgentMissions({
     .from("information_agent_missions")
     .select("*", { count: "exact" })
     .eq("user_id", auth.userId)
+    // Une demande vidée n'a plus rien à montrer ni à trancher.
+    .neq("body_text", EMPTIED_MISSION_BODY)
     // L'id départage les missions créées dans la même milliseconde : pages stables.
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })

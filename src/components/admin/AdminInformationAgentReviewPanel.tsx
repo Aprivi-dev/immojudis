@@ -1073,7 +1073,7 @@ const PROCESSING_REASON_LABELS: Record<string, string> = {
     "mauvais destinataire signalé : exclu du pilote automatique, validation manuelle seulement",
   possible_wrong_recipient: "possible mauvais destinataire : à lire avant tout nouvel envoi",
   possible_opposition:
-    "possible demande de ne plus être contacté ou de retrait de la fiche : à lire avant toute relance, aucune opposition enregistrée ; un retrait se fait dans le mois",
+    "possible demande de ne plus être contacté, de retrait de la fiche ou de droit sur ses données : à lire avant tout nouvel envoi, aucune opposition enregistrée ; y répondre dans le mois",
   sale_status_change:
     "PRIORITAIRE : la réponse annonce un report, une annulation, une radiation ou une vente amiable ; à vérifier et à corriger sur la fiche sans attendre, rien n’est publié automatiquement",
   text_in_own_message:

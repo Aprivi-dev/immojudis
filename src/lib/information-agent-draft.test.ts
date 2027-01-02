@@ -101,6 +101,7 @@ beforeEach(() => {
         return query;
       },
       ilike: () => query,
+      order: () => query,
       like: () => query,
       filter: () => query,
       gte: () => query,
@@ -351,7 +352,13 @@ describe("manual admin draft preparation", () => {
   });
 
   it("refuse dès le brouillon un destinataire sollicité depuis moins de 30 jours", async () => {
-    listed.information_agent_missions = [{ id: "other", approved_at: new Date().toISOString() }];
+    listed.information_agent_missions = [
+      {
+        id: "other",
+        recipient_email: "cabinet@example.test",
+        approved_at: new Date().toISOString(),
+      },
+    ];
     await expect(
       createAdminInformationAgentDraft({ auth: admin, input: { saleId } }),
     ).rejects.toThrow("Prochain envoi possible à partir du");

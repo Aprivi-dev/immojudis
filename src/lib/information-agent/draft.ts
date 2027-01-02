@@ -451,6 +451,7 @@ export async function createAdminInformationAgentDraft({
   // Refused now rather than at the preview, after the admin has read the whole draft.
   await assertNoSentCaseForRecipient(sale.id, recipientEmail);
   await assertInformationAgentRecipientCooldown({
+    saleId: sale.id,
     email: recipientEmail,
     identityKeys: recipientIdentityKeys,
     firmDomain: recipientKeys.firmDomain,

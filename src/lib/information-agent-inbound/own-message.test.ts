@@ -51,6 +51,20 @@ describe("notre message cité est retiré", () => {
     expect(mentionsDoNotPublish(body)).toBe(false);
   });
 
+  it("notre pied cité ne vaut pas demande d'un droit ; la demande écrite au-dessus, si", () => {
+    const received = (answer: string) => {
+      const body = clean(`${answer}\n\n${GMAIL_HEADER}\n${quoted(DELIVERED)}`);
+      return detectPossibleInformationAgentContactOptOut(body);
+    };
+    expect(received("La surface est de 84 m².")).toBe(false);
+    expect(received("D'où tenez-vous mon adresse ?")).toBe(true);
+  });
+
+  it("une demande d'un droit écrite dans notre message cité est gardée", () => {
+    const answered = answerAfter(quoted(DELIVERED), "> ", "Je demande l'accès à mes données.");
+    expect(clean(`Bonjour,\n\n${GMAIL_HEADER}\n${answered}`)).toContain("l'accès à mes données");
+  });
+
   it("chaque variante du pied légal est reconnue", () => {
     const origin = (sourceKind: "admin_entry" | "official_directory" | "firm_website") =>
       informationAgentAddressOrigin({ sourceKind, sourceUrl: "https://a.example/b" }).text;
@@ -96,6 +110,20 @@ describe("notre message cité est retiré", () => {
     );
     expect(former).toContain("qu’à l’avocat dont");
     expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${former}`)).toBe("Bien reçu.");
+  });
+
+  it("les phrases du pied d'avant le délai après une réponse, citées, ne sont pas lues comme une réponse", () => {
+    for (const sentence of [
+      "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.",
+      "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous y répondez, vous pouvez recevoir en plus, une seule fois, un message automatique de remerciement, sans nouvelle question.",
+    ]) {
+      const former = DELIVERED.replace(
+        /Nous vous écrivons au plus[\s\S]*?trois\s+demandes\s+par\s+période\s+de\s+30\s+jours\./,
+        sentence,
+      );
+      expect(former).toContain(sentence);
+      expect(clean(`Bien reçu.\n\n${GMAIL_HEADER}\n${quoted(former)}`)).toBe("Bien reçu.");
+    }
   });
 
   it("les phrases du pied d'avant les dates de visite, citées, ne sont pas lues comme une réponse", () => {

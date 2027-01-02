@@ -76,7 +76,7 @@ describe("admin information request authorization", () => {
     const chain: Record<string, unknown> = {
       then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
     };
-    for (const method of ["select", "eq", "order", "range"]) {
+    for (const method of ["select", "eq", "neq", "order", "range"]) {
       chain[method] = (...args: unknown[]) => {
         calls.push([method, args]);
         return chain;
@@ -131,7 +131,7 @@ describe("admin information request authorization", () => {
       const chain: Record<string, unknown> = {
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
       };
-      for (const method of ["select", "eq", "order", "range"]) chain[method] = () => chain;
+      for (const method of ["select", "eq", "neq", "order", "range"]) chain[method] = () => chain;
       chain.in = (...args: unknown[]) => {
         salesIn(...args);
         return chain;
@@ -184,7 +184,8 @@ describe("admin information request authorization", () => {
       const chain: Record<string, unknown> = {
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
       };
-      for (const method of ["select", "eq", "order", "range", "in"]) chain[method] = () => chain;
+      for (const method of ["select", "eq", "neq", "order", "range", "in"])
+        chain[method] = () => chain;
       return chain;
     };
     mocks.from.mockImplementation((table: string) =>
@@ -252,7 +253,7 @@ describe("admin information request authorization", () => {
       const chain: Record<string, unknown> = {
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
       };
-      for (const method of ["select", "eq", "order", "range", "in"]) {
+      for (const method of ["select", "eq", "neq", "order", "range", "in"]) {
         chain[method] = (...args: unknown[]) => {
           calls?.push([method, args]);
           return chain;
@@ -319,7 +320,8 @@ describe("admin information request authorization", () => {
       const chain: Record<string, unknown> = {
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
       };
-      for (const method of ["select", "eq", "order", "range", "in"]) chain[method] = () => chain;
+      for (const method of ["select", "eq", "neq", "order", "range", "in"])
+        chain[method] = () => chain;
       return chain;
     };
     mocks.from.mockImplementation((table: string) =>

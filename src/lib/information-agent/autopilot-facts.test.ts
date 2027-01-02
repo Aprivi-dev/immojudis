@@ -222,7 +222,9 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
           contactFirstRecordedAt: facts.firstRecordedAt,
           alreadyInformed: true,
           lastReplyAt: null,
+          lastLongPauseReplyAt: null,
           silentSendsInSixMonths: 0,
+          lastSilenceAfterSilenceAt: null,
           lastSendAt: null,
         },
         {
@@ -551,6 +553,19 @@ describe("lectures groupées du tri de la file : même définition que les lectu
       });
     });
 
+    it("seule la valeur inscrite sur la demande ramène la pause, dossier supprimé ou non", async () => {
+      sendTo(jean);
+      const history = () => loadAutopilotHistoryFacts(firm.email, firm.keys, NOW);
+      const lastReplyAt = "2026-10-02T08:00:00.000Z";
+      expect(await history()).toMatchObject({ lastReplyAt, lastLongPauseReplyAt: lastReplyAt });
+      db.missions[0]!.reply_pause_days = "7";
+      expect(await history()).toMatchObject({ lastReplyAt, lastLongPauseReplyAt: null });
+      db.missions[0]!.reply_pause_days = "90";
+      db.cases = [];
+      Object.assign(db.missions[0]!, { case_id: null, sale_id: null });
+      expect(await history()).toMatchObject({ lastReplyAt, lastLongPauseReplyAt: lastReplyAt });
+    });
+
     it("dossier sans demande lisible : il compte aussi pour la boîte du cabinet", async () => {
       sendTo(jean);
       db.missions = [];
@@ -574,6 +589,7 @@ describe("lectures groupées du tri de la file : même définition que les lectu
       expect(await loadAutopilotHistoryFacts("paul@dupont-avocats.fr", paul, NOW)).toMatchObject({
         lastSendAt: null,
         lastReplyAt: null,
+        lastLongPauseReplyAt: null,
       });
     });
   });

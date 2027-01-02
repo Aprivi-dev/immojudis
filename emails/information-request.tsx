@@ -41,7 +41,7 @@ export type InformationRequestEmailProps = {
  * que l'avocat poursuivant annonce la relecture de leur réponse, comme la mention sous la signature. v18 : cette
  * variante ne vaut plus que pour un rôle non établi ; les dates de visite s'ajoutent à ce qui peut être repris.
  */
-export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v18";
+export const INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION = "information_request_v19";
 
 /** Aperçu de la messagerie sous l'objet : ce qu'on attend, et que c'est facultatif. */
 export const INFORMATION_REQUEST_PREHEADER =

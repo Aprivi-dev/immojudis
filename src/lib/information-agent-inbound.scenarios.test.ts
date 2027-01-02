@@ -724,6 +724,46 @@ describe("information-agent offline inbound scenarios", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  describe("délai après la réponse, inscrit sur la demande à la réception", () => {
+    const announcedRequest = () => ({
+      id: "request-a",
+      case_id: CASE_A,
+      direction: "outbound",
+      message_kind: "initial",
+      subject: "Vente A",
+      body_text: "Bonjour",
+      metadata: { announced_reply_pause_days: 7 },
+    });
+
+    it.each([
+      ["réponse ordinaire", undefined, { reply_pause_days: 7 }],
+      ["refus", "Non merci.", { reply_pause_days: 90 }],
+      [
+        "demande d'un droit",
+        "Je souhaite exercer mon droit d'accès.",
+        { reply_pause_days: 90, reply_awaits_review: true },
+      ],
+    ])("%s", async (_label, text, metadata) => {
+      const state = fixture();
+      state.messages.push(announcedRequest());
+      receivedEmail({ text });
+      await webhook();
+      expect(state.missions[0]).toMatchObject({
+        metadata,
+        replied_at: "2026-09-23T10:00:00.000Z",
+      });
+      expect(state.missions[1]).not.toHaveProperty("metadata");
+    });
+
+    it("message en file, pas encore lu : délai long", async () => {
+      const state = fixture();
+      state.messages.push(announcedRequest());
+      receivedEmail();
+      await webhook(vi.fn(), undefined, {}, true);
+      expect(state.missions[0]?.metadata).toEqual({ reply_pause_days: 90 });
+    });
+  });
+
   it("stores the cleaned email body as private evidence for the extraction worker", async () => {
     const state = fixture();
     receivedEmail({

@@ -8,6 +8,7 @@ import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fa
 import { persistFactCandidates } from "@/lib/information-agent-inbound/attachments";
 import { cleanInboundBody } from "@/lib/information-agent-inbound/text";
 import { recordInformationAgentContactOpposition } from "@/lib/information-agent/contacts";
+import { recordReplyPause } from "@/lib/information-agent/reply-pause";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 
 // Réponse reçue hors circuit (téléphone, courrier, autre boîte) consignée par
@@ -91,6 +92,7 @@ export async function recordManualMissionReply({
     .eq("case_id", sharedCase.id)
     .in("status", ["sent", "subscribed", "replied"]);
   if (missionUpdateError) throw missionUpdateError;
+  await recordReplyPause(sharedCase.id);
 }
 
 const OPEN_INFORMATION_AGENT_CASE_STATUSES = ["sending", "sent", "replied", "review"] as const;

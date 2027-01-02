@@ -354,6 +354,26 @@ describe("information agent contribution integration", () => {
     expect(state.mission.status).toBe("replied");
   });
 
+  it("inscrit sur la demande le délai après la réponse", async () => {
+    const state = fixture();
+    state.messages!.push({
+      id: "request",
+      case_id: CASE_ID,
+      direction: "outbound",
+      message_kind: "initial",
+      subject: "Vente à Bordeaux",
+      body_text: "Bonjour",
+      metadata: { announced_reply_pause_days: 7 },
+    });
+    const file = await preparedFile(state);
+    await submitInformationAgentContribution({
+      missionId: MISSION_ID,
+      input: submission(file),
+      env: ENV,
+    });
+    expect(state.mission).toMatchObject({ metadata: { reply_pause_days: 7 } });
+  });
+
   it("records an opposition when the portal note asks to stop contact", async () => {
     const state = fixture();
     const file = await preparedFile(state);

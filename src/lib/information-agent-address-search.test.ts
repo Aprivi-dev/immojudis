@@ -49,6 +49,12 @@ vi.mock("@/integrations/supabase/client.server", () => {
     limit() {
       return this;
     }
+    order() {
+      return this;
+    }
+    like() {
+      return this;
+    }
     then(onFulfilled: (value: { data: unknown; error: unknown }) => unknown) {
       if (db.failTable === this.table) {
         return Promise.resolve({ data: null, error: { message: "base indisponible" } }).then(
@@ -306,7 +312,13 @@ describe("recherche autonome de l'adresse (niveau 1)", () => {
 
   it("délai de 30 jours : l'adresse déjà sollicitée n'est pas proposée et B n'est pas tentée", async () => {
     reuse.find.mockResolvedValue(reusable);
-    db.recentMissions = [{ id: "m1", approved_at: "2026-10-01T10:00:00Z" }];
+    db.recentMissions = [
+      {
+        id: "m1",
+        recipient_email: "cabinet@cabinet-dupont.test",
+        approved_at: "2026-10-01T10:00:00Z",
+      },
+    ];
     const outcome = await run();
     expect(outcome).toMatchObject({ status: "cooldown", method: "other_listing" });
     expect(firm.search).not.toHaveBeenCalled();
@@ -317,9 +329,16 @@ describe("recherche autonome de l'adresse (niveau 1)", () => {
   });
 
   it("le message du délai de 30 jours reste reconnu par la recherche", async () => {
-    db.recentMissions = [{ id: "m1", approved_at: "2026-10-01T10:00:00Z" }];
+    db.recentMissions = [
+      {
+        id: "m1",
+        recipient_email: "cabinet@cabinet-dupont.test",
+        approved_at: "2026-10-01T10:00:00Z",
+      },
+    ];
     await expect(
       assertInformationAgentRecipientCooldown({
+        saleId: null,
         email: "cabinet@cabinet-dupont.test",
         missionId: "00000000-0000-0000-0000-000000000000",
         now: NOW,

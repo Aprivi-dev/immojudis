@@ -11,6 +11,7 @@ import {
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits";
 import { errorCode } from "@/lib/log-error-code";
+import { INFORMATION_AGENT_REPLY_PAUSE_DAYS } from "@/lib/information-agent-compliance";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentContributionUrl } from "@/lib/information-agent-contribution";
 import {
@@ -84,6 +85,7 @@ import {
   updateMissionOrThrow,
   type MissionRow,
 } from "@/lib/information-agent/mission-store";
+import { loadAutopilotHistoryFacts } from "@/lib/information-agent/autopilot-facts";
 import { NO_RECIPIENT_OPPOSITION_KEYS } from "@/lib/information-agent/opposition-keys";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
 import {
@@ -199,6 +201,7 @@ export async function approveAndSendMission({
   // propres plafonds (phase, jour, heure, cabinet, tribunal) : il n'est pas soumis à celui des administrateurs.
   if (!trigger) await assertAdminDailyApprovalCap(adminId);
   await assertInformationAgentRecipientCooldown({
+    saleId: mission.sale_id,
     email: input.recipientEmail,
     missionId: mission.id,
     identityKeys,
@@ -224,6 +227,14 @@ export async function approveAndSendMission({
     });
   }
 
+  const { silentSendsInSixMonths } = await loadAutopilotHistoryFacts(
+    input.recipientEmail.trim().toLowerCase(),
+    oppositionKeys,
+    new Date(),
+  );
+  const { follows_silence: _previousAttempt, ...draftMetadata } = asObject(
+    courtFallback ? mission.metadata : withoutCourtRegistryTrace(mission.metadata),
+  );
   const { data: edited, error: editError } = await supabaseAdmin
     .from("information_agent_missions")
     .update({
@@ -239,10 +250,9 @@ export async function approveAndSendMission({
       failure_reason: null,
       metadata: {
         // Destinataire changé par l'administrateur : la mission n'est plus une demande au greffe.
-        ...markTrigger(
-          asObject(courtFallback ? mission.metadata : withoutCourtRegistryTrace(mission.metadata)),
-          trigger,
-        ),
+        ...markTrigger(draftMetadata, trigger),
+        // Une demande précédente est restée sans réponse : sans réponse à celle-ci, la pause part d'elle.
+        ...(silentSendsInSixMonths > 0 ? { follows_silence: true } : {}),
         recipient_origin_url: input.recipientOriginUrl ?? null,
         preview_fingerprint: input.previewFingerprint,
       },
@@ -300,6 +310,7 @@ export async function approveAndSendMission({
     // this one stands down, so only the earliest request is ever sent within the 30 days.
     const approvedMission = await loadOwnedMission(adminId, mission.id);
     await assertInformationAgentRecipientCooldown({
+      saleId: mission.sale_id,
       email: edited.recipient_email,
       missionId: mission.id,
       identityKeys: edited.recipient_identity_keys,
@@ -432,6 +443,10 @@ export async function approveAndSendMission({
         ...(legalFooter.thankYouFooterVersion
           ? { thank_you_footer_version: legalFooter.thankYouFooterVersion }
           : {}),
+        // Délai après une réponse annoncé par le pied (`reply-pause.ts`) ; celui d'un greffe ne l'annonce pas.
+        ...(courtFallback
+          ? {}
+          : { announced_reply_pause_days: INFORMATION_AGENT_REPLY_PAUSE_DAYS }),
         // Prestataire d'IA nommé dans le pied : la lecture des réponses par un autre prestataire est refusée
         // (services/data-pipeline/src/information_agent_evidence.py, AI_PROVIDER_MISMATCH).
         ai_provider_id: legalFooter.aiProvider.id,

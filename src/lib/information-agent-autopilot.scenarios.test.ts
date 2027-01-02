@@ -561,11 +561,11 @@ describe("matrice du pilote : S01 à S32", () => {
     expect((await runInformationAgentAutopilot(simulation.deps)).wouldSend).toBe(1);
   });
 
-  it("S19 réponse reçue : jamais de relance, 90 jours de pause avant tout nouvel envoi", () => {
-    expect(verdict({ lastReplyAt: "2026-10-20T10:00:00Z" })).toEqual({
-      ok: false,
-      code: "reply_pause",
-    });
+  it("S19 réponse reçue : jamais de relance, 7 jours de pause avant tout nouvel envoi", () => {
+    const daysAgo = (days: number) =>
+      new Date(MONDAY_10H.getTime() - days * 86_400_000).toISOString();
+    expect(verdict({ lastReplyAt: daysAgo(6.9) })).toEqual({ ok: false, code: "reply_pause" });
+    expect(verdict({ lastReplyAt: daysAgo(7) })).toEqual({ ok: true });
   });
 
   it("S20 réponse non rattachée : conservée pour revue (messages non routés)", async () => {
@@ -1812,12 +1812,12 @@ describe("cas juridiques du cahier des charges", () => {
     expect(verdict({ identityExcluded: true })).toEqual({ ok: false, code: "identity_excluded" });
   });
 
-  it("J-90 jours : pause de 90 jours après une réponse", () => {
-    expect(verdict({ lastReplyAt: "2026-09-20T10:00:00Z" })).toEqual({
+  it("J-90 jours : pause de 90 jours après une réponse qui ne ramène pas le délai", () => {
+    expect(verdict({ lastLongPauseReplyAt: "2026-09-20T10:00:00Z" })).toEqual({
       ok: false,
       code: "reply_pause",
     });
-    expect(verdict({ lastReplyAt: "2026-07-20T10:00:00Z" })).toEqual({ ok: true });
+    expect(verdict({ lastLongPauseReplyAt: "2026-07-20T10:00:00Z" })).toEqual({ ok: true });
   });
 
   it("J-6 mois : plus d'envoi automatique pendant 6 mois après 2 envois sans réponse", () => {
@@ -1973,7 +1973,9 @@ const okFacts: AutopilotCandidateFacts = {
   contactFirstRecordedAt: "2026-10-20T10:00:00Z",
   alreadyInformed: false,
   lastReplyAt: null,
+  lastLongPauseReplyAt: null,
   silentSendsInSixMonths: 0,
+  lastSilenceAfterSilenceAt: null,
   lastSendAt: null,
 };
 

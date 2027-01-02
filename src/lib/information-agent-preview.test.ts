@@ -316,7 +316,8 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
   });
 
   describe("pied qui annonce le remerciement", () => {
-    const ANNOUNCED = "vous pouvez recevoir en plus, une seule fois, un message automatique";
+    const ANNOUNCED =
+      "Vous pouvez recevoir en plus, une seule fois par demande, un message automatique";
     const preview = async () => {
       const result = await previewAdminInformationAgentMission({ auth: ADMIN, input: content });
       expect(result.blockers).toEqual([]);
