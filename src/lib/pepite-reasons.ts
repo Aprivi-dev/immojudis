@@ -156,6 +156,10 @@ export const PEPITE_CRITERION_LABELS: Record<PepiteCriterionId, { pass: string; 
     pass: "Pas de doublon probable",
     fail: "Doublon probable d'une autre vente",
   },
+  risks_judged: {
+    pass: "Risques des pièces évalués",
+    fail: "Risques des pièces pas encore évalués",
+  },
   risks_qualified: {
     pass: "Aucun risque signalé laissé sans précision",
     fail: "Risque signalé laissé sans précision",

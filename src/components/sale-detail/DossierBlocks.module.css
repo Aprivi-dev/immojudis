@@ -14,6 +14,42 @@
   font-weight: 600;
 }
 
+/* « Relevé dans l’annonce et les pièces » : trois groupes, le dernier plus discret. */
+.findings {
+  margin-bottom: 36px;
+}
+
+.findings h5 {
+  margin-top: 36px;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-size-adjust: none;
+  font-weight: 600;
+}
+
+.findings h4 + div > h5 {
+  margin-top: 20px;
+}
+
+.findings li {
+  overflow-wrap: anywhere;
+}
+
+.quiet :is(h5, .itemTitle) {
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.quiet .quote {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 15px;
+  font-size-adjust: none;
+  line-height: 1.55;
+}
+
 /* Chargement et erreur : la hauteur est réservée, la page ne saute pas. */
 .placeholder {
   min-height: 132px;

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { richDocumentReading } from "@/test/document-findings-cases";
 
 /**
  * Les blocs « dossier » de la fiche d'une vente au tribunal, du point de vue d'un compte connecté :
@@ -72,8 +73,13 @@ type Access = "analyse" | "decouverte";
 /**
  * Compte connecté sur la fiche : offre Analyse (tout est ouvert) ou Découverte sans déblocage
  * (aperçus). `gapsOutage` : la première comparaison de l'annonce répond 503 (panne du modèle).
+ * `documentReading` : les pièces sont lues et leurs constats montrent chaque cas (`richDocumentReading`).
  */
-async function setup(page: Page, access: Access, { gapsOutage = false } = {}) {
+async function setup(
+  page: Page,
+  access: Access,
+  { gapsOutage = false, documentReading = false } = {},
+) {
   const full = access === "analyse";
   const questions: string[] = [];
   let gapsCalls = 0;
@@ -152,6 +158,11 @@ async function setup(page: Page, access: Access, { gapsOutage = false } = {}) {
   for (const path of ["document-reading", "passages", "auction-scenarios", "lawyer-questions"]) {
     await page.route(`**/api/sales/${SALE_ID}/${path}`, (route) =>
       route.fulfill({ status: 403, json: { error: "Accès réservé." } }),
+    );
+  }
+  if (documentReading) {
+    await page.route(`**/api/sales/${SALE_ID}/document-reading`, (route) =>
+      route.fulfill({ json: richDocumentReading() }),
     );
   }
   await page.route("**/api/market-estimate", (route) =>
@@ -298,6 +309,36 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
     gaps.getByRole("link", { name: "Procès-verbal descriptif, page 3" }),
   ).toHaveAttribute("href", `${PV_URL}#page=3`);
 });
+
+for (const width of [320, 768, 1440]) {
+  test(`offre Analyse : « Relevé dans l’annonce et les pièces » cite chaque constat, sans débord (${width} px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await setup(page, "analyse", { documentReading: true });
+    await page.goto(`/sales/${SALE_ID}`);
+
+    const checks = section(page, "risks");
+    await expect(checks.getByText("Désordres : signalés par le document (fissures")).toBeVisible();
+    await expect(checks.getByText("Signalé", { exact: true })).toHaveCount(6);
+    // Un sujet écarté n’est pas un point à vérifier. « électricité » est aussi dans la note du DPE.
+    await expect(checks.getByText(/^Électricité :/)).toHaveCount(0);
+
+    await openFold(page, "pieces");
+    const reading = section(page, "lecture-pieces");
+    await reading.scrollIntoViewIfNeeded();
+    for (const title of ["Signalé", "À vérifier", "Écarté par une pièce"])
+      await expect(reading.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(
+      reading.getByText("Phrase non reprise : elle parle d’une personne."),
+    ).toBeVisible();
+    await expect(
+      reading.getByRole("link", { name: /^Procès-verbal descriptif du 5 octobre 2026, page 5/ }),
+    ).toHaveAttribute("href", `${PV_URL}#page=5`);
+    const overflow = await reading.evaluate((block) => block.scrollWidth - block.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
 
 test("offre Analyse : une question reçoit une réponse citée, une panne se dit sans effacer la réponse", async ({
   page,

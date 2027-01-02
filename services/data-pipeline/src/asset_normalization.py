@@ -29,6 +29,8 @@ from src.normalize import (
     clean_text,
     parse_surface,
 )
+from src.sale_risks import DETECTOR as FINDINGS_DETECTOR
+from src.sale_risks import READING_KEY, risk_occurrences
 from src.text_fact_scope import private_amenity_mentioned, shared_amenity_mentioned
 
 RISK_DETECTOR_VERSION = "risk_context_v4"
@@ -159,7 +161,7 @@ def normalize_asset_features(sale: AuctionSale) -> AuctionSale:
     if not text:
         _fill_quality_flags(sale)
         withhold_ambiguous_app_surface(sale)
-        score_sale(sale, [])
+        score_sale(sale, extract_risks(sale))
         sale.title = build_display_title(sale)
         return sale
 
@@ -172,10 +174,25 @@ def normalize_asset_features(sale: AuctionSale) -> AuctionSale:
     risks = extract_risks(sale)
     _fill_quality_flags(sale)
     withhold_ambiguous_app_surface(sale)
-    score_sale(sale, risks)
-    _write_asset_payload(sale, risks)
+    _write_score(sale, risks)
     sale.title = build_display_title(sale)
     return sale
+
+
+# Ce que la note écrit sur la vente, risques compris : ces valeurs changent ensemble.
+SUMMARY_COLUMNS = ("investment_score", "investment_summary")
+SCORE_COLUMNS = (*SUMMARY_COLUMNS, "score_version", "score_confidence", "score_factors")
+SCORE_PAYLOAD_KEYS = ("score_factors", "score_status", "investment_analysis", "asset_normalization", READING_KEY)
+
+
+def score_again(sale: AuctionSale) -> None:
+    """Refait la note et l'analyse d'après les risques, sans relire aucun autre fait de la vente."""
+    _write_score(sale, extract_risks(sale))
+
+
+def _write_score(sale: AuctionSale, risks: list[dict[str, Any]]) -> None:
+    score_sale(sale, risks)
+    _write_asset_payload(sale, risks)
 
 
 def _clear_scoped_feature_false_positives(sale: AuctionSale, text: str) -> None:
@@ -378,11 +395,14 @@ def _write_asset_payload(sale: AuctionSale, risks: list[dict[str, Any]]) -> None
 
 
 def extract_risks(sale: AuctionSale) -> list[dict[str, Any]]:
-    occurrences = extract_risk_occurrences_from_text(
-        _risk_source_text(sale),
-        sale.source_url,
-        source_kind="sale_text",
-        document_type="source_listing",
+    occurrences = risk_occurrences(
+        sale,
+        lambda: extract_risk_occurrences_from_text(
+            _risk_source_text(sale),
+            sale.source_url,
+            source_kind="sale_text",
+            document_type="source_listing",
+        ),
     )
     return build_auction_risk_rows_from_occurrences(sale.source_url, occurrences)
 
@@ -936,6 +956,8 @@ def _document_type_weight(document_type: str) -> int:
 
 def _risk_reasoning(label: str, occurrence: dict[str, Any]) -> str:
     document_context = document_context_label(occurrence.get("document_type"))
+    if occurrence.get("detector") == FINDINGS_DETECTOR:
+        return f"Constat établi à la lecture de l'annonce et des pièces. Source : {document_context}."
     matched_terms = occurrence.get("matched_terms") or []
     term = f" Terme déclencheur : {matched_terms[0]}." if isinstance(matched_terms, list) and matched_terms else ""
     specific = {
@@ -1001,7 +1023,11 @@ def _risk_decision_chain(label: str, occurrence: dict[str, Any]) -> list[dict[st
         },
         {
             "step": "indice",
-            "decision": f"Terme ou expression repéré : {trigger}.",
+            "decision": (
+                f"Constat : {label}."
+                if occurrence.get("detector") == FINDINGS_DETECTOR
+                else f"Terme ou expression repéré : {trigger}."
+            ),
         },
         {
             "step": "contexte",

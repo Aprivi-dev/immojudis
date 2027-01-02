@@ -31,7 +31,7 @@ import {
   type LandGround,
 } from "@/lib/land-report-summary-ground";
 import { buildingLine, buildingSource } from "@/lib/land-report-summary-building";
-import { isFloodAlreadyRaised, landSummaryPoints } from "@/lib/land-report-summary-points";
+import { landSummaryPoints } from "@/lib/land-report-summary-points";
 import type {
   LandParcel,
   LandParcelReference,
@@ -42,7 +42,7 @@ import type {
 import type { PropertyFamily } from "@/lib/property-type-family";
 
 /** À augmenter quand une règle ou une phrase change : les résumés gardés sont alors refaits, sans appel extérieur. */
-export const LAND_SUMMARY_VERSION = "land-summary-6";
+export const LAND_SUMMARY_VERSION = "land-summary-7";
 
 /** Ce que l'annonce apporte au résumé, en plus du dossier du terrain. */
 export type LandSummaryContext = {
@@ -55,8 +55,8 @@ export type LandSummaryContext = {
   listingZone: string | null;
   /** Qui organise la vente : choisit « l'avocat poursuivant », « le notaire »… */
   venue: "court" | "notary" | "state" | "other";
-  /** Types des risques déjà relevés dans les pièces (`sale.risks`), pour ne pas répéter un sujet. */
-  knownRiskTypes: string[];
+  /** L'amiante est déjà un point relevé dans les pièces (`sale.risks`) : ne pas le répéter. */
+  asbestosRaised: boolean;
   /** Vente passée ou annulée : identité et preuve seulement. */
   closed: boolean;
   /** La pièce qui cite la parcelle, avec son article : « le cahier des conditions de vente ». */
@@ -84,8 +84,6 @@ export type LandSummary = {
   points: LandSummaryPoint[];
   /** Constats en plus, à lire dans le dossier complet. */
   morePoints: number;
-  /** « Déjà relevé dans les pièces, plus haut : inondation. » ; absent ou `null` : rien à rappeler. */
-  alreadyRaised?: string | null;
   /** Ce qui remplace la liste quand elle est vide : « Rien de particulier… » ou « Vérification incomplète ». */
   nothingFound: { title: string; text: string } | null;
   /** « Non vérifié : inondation, argiles (source indisponible)… » */
@@ -142,7 +140,6 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
     pointsHeading: null,
     points: [],
     morePoints: 0,
-    alreadyRaised: null,
     nothingFound: null,
     unverified: null,
     parcels: [],
@@ -159,11 +156,9 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
   const zoning = landZoning(ground);
   const input = { ground, zoning, context, toSeller: seller.to };
   const points = landSummaryPoints(input);
-  const raised = isFloodAlreadyRaised(input);
   const gaps = landSourceGaps(ground, context.propertyFamily, zoning);
   // Une carte des zones inondables muette ne dit pas si la commune est cartographiée.
   const floodIsOpen =
-    !raised &&
     gaps.some(({ subject, gap }) => subject === "inondation" && !gap) &&
     !points.some(({ key }) => key === "flood" || key === "prevention-plan");
   const building = identified ? buildingLine(report, context, level) : null;
@@ -182,8 +177,7 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
         : "À regarder de près",
     points: points.slice(0, MAX_POINTS),
     morePoints: Math.max(0, points.length - MAX_POINTS),
-    alreadyRaised: raised ? "Déjà relevé dans les pièces, plus haut : inondation." : null,
-    nothingFound: points.length || raised ? null : nothingFound(ground, gaps, unread.length > 0),
+    nothingFound: points.length ? null : nothingFound(ground, gaps, unread.length > 0),
     unverified:
       [
         unverifiedLine(gaps, unread),

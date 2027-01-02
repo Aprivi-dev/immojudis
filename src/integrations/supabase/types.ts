@@ -3591,6 +3591,56 @@ export type Database = {
           },
         ];
       };
+      auction_sale_document_findings: {
+        Row: {
+          ai_attempts: number;
+          ai_called_at: string | null;
+          ai_input_key: string | null;
+          ai_next_attempt_at: string | null;
+          checked_at: string;
+          context_key: string;
+          findings: Json | null;
+          outcome: string;
+          rule_version: string;
+          sale_id: string;
+          texts_updated_at: string | null;
+        };
+        Insert: {
+          ai_attempts?: number;
+          ai_called_at?: string | null;
+          ai_input_key?: string | null;
+          ai_next_attempt_at?: string | null;
+          checked_at?: string;
+          context_key: string;
+          findings?: Json | null;
+          outcome: string;
+          rule_version: string;
+          sale_id: string;
+          texts_updated_at?: string | null;
+        };
+        Update: {
+          ai_attempts?: number;
+          ai_called_at?: string | null;
+          ai_input_key?: string | null;
+          ai_next_attempt_at?: string | null;
+          checked_at?: string;
+          context_key?: string;
+          findings?: Json | null;
+          outcome?: string;
+          rule_version?: string;
+          sale_id?: string;
+          texts_updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auction_sale_document_findings_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       auction_sale_document_parcels: {
         Row: {
           ai_attempts: number;
@@ -14572,6 +14622,23 @@ export type Database = {
       };
     };
     Views: {
+      auction_sale_current_document_findings: {
+        Row: {
+          checked_at: string | null;
+          findings: Json | null;
+          rule_version: string | null;
+          sale_id: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auction_sale_document_findings_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       auction_sale_document_parcel_refs: {
         Row: {
           checked_at: string | null;

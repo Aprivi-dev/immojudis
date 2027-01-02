@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchDocumentReading } from "@/lib/client-api";
+import { OPEN_STATE_LABELS, openFindings, proofSource } from "@/lib/document-findings";
 import { counted } from "@/lib/format/counted";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -11,9 +12,11 @@ import {
   documentPageHref,
   groupReadingPoints,
   readingHighlights,
+  shownReadingPoints,
   type DocumentReadingResponse,
   unreadablePiecesSentence,
 } from "@/lib/document-reading";
+import { DocumentFindings } from "./DocumentFindings";
 import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
@@ -42,10 +45,10 @@ export function useDocumentReading({ saleId, enabled, access, userKey }: Reading
 }
 
 /**
- * « Ce que disent les pièces », sous la description de la fiche : les trois points les plus importants
- * de la lecture des pièces, chacun renvoyant à sa citation dans la section 05. Pour un compte gratuit
- * qui n'a pas débloqué la vente, le bloc dit seulement qu'il est fermé, sans nombre, comme dans la
- * section. Rien tant que la lecture n'a pas de point à montrer.
+ * « Ce que disent les pièces », sous la description de la fiche : trois lignes au plus, d'abord ce qu'elles
+ * signalent, puis les points les plus importants des sujets non jugés, chacun renvoyant à sa citation dans la
+ * section 05. Pour un compte gratuit qui n'a pas débloqué la vente, le bloc dit seulement qu'il est fermé, sans
+ * nombre, comme dans la section. Rien tant que la lecture n'a pas de point à montrer.
  */
 export function DocumentReadingHighlights({
   saleId,
@@ -71,27 +74,51 @@ export function DocumentReadingHighlights({
       </aside>
     );
   }
-  if (data.status !== "completed" || !data.points.length) return null;
+  const points = data.status === "completed" ? shownReadingPoints(data.points) : [];
+  const findings = openFindings(data.findings ?? []);
+  const reported = findings.filter(({ state }) => state === "present");
+  const rows = [
+    ...reported.map(({ title, proofs: [proof] }) => ({
+      badge: OPEN_STATE_LABELS.present,
+      tone: "",
+      title,
+      source: proofSource(proof),
+    })),
+    ...readingHighlights(points.filter(({ judged }) => !judged)).map((point) => ({
+      badge: DOCUMENT_READING_IMPORTANCE[point.importance],
+      tone: IMPORTANCE_TONES[point.importance],
+      title: point.title,
+      source: `${point.document?.label ?? "Pièce du dossier"}, page ${point.page}`,
+    })),
+  ].slice(0, 3);
+  if (!rows.length) return null;
+  const total = findings.length + points.length;
+  const fromListingOnly =
+    !points.length && reported.every(({ proofs }) => proofs.every(({ page }) => page === null));
   return (
     <aside className={styles.block} aria-labelledby="reading-highlights-title">
-      <h4 id="reading-highlights-title">Ce que disent les pièces</h4>
+      <h4 id="reading-highlights-title">
+        {!findings.length
+          ? "Ce que disent les pièces"
+          : fromListingOnly
+            ? "Ce que dit l’annonce"
+            : "Ce que disent l’annonce et les pièces"}
+      </h4>
       <ul>
-        {readingHighlights(data.points).map((point, index) => (
+        {rows.map(({ badge, tone, title, source }, index) => (
           <li key={index} className={`${styles.item} ${styles.itemHeader}`}>
-            <span className={`${styles.badge} ${IMPORTANCE_TONES[point.importance]}`}>
-              {DOCUMENT_READING_IMPORTANCE[point.importance]}
-            </span>
-            <span className={styles.itemTitle}>{point.title}</span>
-            <span className={styles.source}>
-              {point.document?.label ?? "Pièce du dossier"}, page {point.page}
-            </span>
+            <span className={`${styles.badge} ${tone}`}>{badge}</span>
+            <span className={styles.itemTitle}>{title}</span>
+            <span className={styles.source}>{source}</span>
           </li>
         ))}
       </ul>
       <a href="#pieces" className={styles.stateAction}>
-        {data.points.length > 3
-          ? `Voir les ${data.points.length} points et leurs citations`
-          : "Voir les citations dans les pièces"}
+        {total > 3
+          ? `Voir les ${total} points et leurs citations`
+          : findings.length
+            ? "Voir les citations"
+            : "Voir les citations dans les pièces"}
       </a>
     </aside>
   );
@@ -122,7 +149,12 @@ export function DocumentReadingSection({
 }) {
   const query = useDocumentReading({ saleId, enabled, access, userKey });
   if (!enabled) return null;
-  if (noPieces && !(query.data?.access === "full" && query.data.status === "completed"))
+  const findings = (query.data?.access === "full" && query.data.findings) || [];
+  if (
+    noPieces &&
+    !findings.length &&
+    !(query.data?.access === "full" && query.data.status === "completed")
+  )
     return null;
   // Trois états visibles avant la lecture, à hauteur réservée : chargement, erreur (avec
   // « Réessayer ») et pièces non lisibles. Aucun ne dépend de ce que le compte a le droit de lire :
@@ -176,7 +208,8 @@ export function DocumentReadingSection({
     );
   }
 
-  const unreadable = unreadablePiecesSentence(data.status);
+  // Des constats se montrent même quand la lecture des pièces par thème n'a pas abouti ou n'existe pas.
+  const unreadable = findings.length ? null : unreadablePiecesSentence(data.status);
   if (unreadable) {
     return (
       <section
@@ -192,7 +225,7 @@ export function DocumentReadingSection({
       </section>
     );
   }
-  if (data.status !== "completed") {
+  if (data.status !== "completed" && !findings.length) {
     return (
       <section
         id="lecture-pieces"
@@ -208,15 +241,22 @@ export function DocumentReadingSection({
     );
   }
 
-  const groups = groupReadingPoints(data.points);
+  const points = shownReadingPoints(data.points);
+  const groups = groupReadingPoints(points);
+  const listingOnly = noPieces && findings.length > 0 && !points.length;
   return (
     <section id="lecture-pieces" className={styles.block} aria-labelledby="document-reading-title">
-      <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
-      <p className={styles.lead}>
-        {data.points.length
-          ? `${counted(data.points.length, "point")} relevé${data.points.length > 1 ? "s" : ""} dans les pièces. Chaque point cite le passage de la pièce (noms de personnes remplacés par leur rôle) : vérifiez-le dans la pièce et faites-le confirmer par votre avocat.`
-          : "Aucun point particulier relevé dans les pièces lues. Lisez-les quand même en entier avec votre avocat."}
-      </p>
+      <h3 id="document-reading-title">
+        {listingOnly ? "Lecture de l’annonce" : "Lecture des pièces du dossier"}
+      </h3>
+      {findings.length ? <DocumentFindings findings={findings} listingOnly={listingOnly} /> : null}
+      {findings.length && !points.length ? null : (
+        <p className={styles.lead}>
+          {points.length
+            ? `${findings.length ? "Lecture par thème : " : ""}${counted(points.length, "point")} relevé${points.length > 1 ? "s" : ""} dans les pièces. Chaque point cite le passage de la pièce (noms de personnes remplacés par leur rôle) : vérifiez-le dans la pièce et faites-le confirmer par votre avocat.`
+            : "Aucun point particulier relevé dans les pièces lues. Lisez-les quand même en entier avec votre avocat."}
+        </p>
+      )}
       {groups.map((group) => (
         <div key={group.theme}>
           <h4>{DOCUMENT_READING_THEMES[group.theme]}</h4>
@@ -249,13 +289,15 @@ export function DocumentReadingSection({
           })}
         </div>
       ))}
-      <p className={styles.note}>
-        Lecture faite par un modèle d’IA à partir des pièces publiées
-        {data.partial ? " (pour les dossiers volumineux, les pages les plus utiles)" : ""}. Seuls
-        les points dont la citation a été retrouvée mot pour mot dans la pièce sont affichés ; les
-        noms de personnes y sont remplacés par leur rôle. Cette lecture ne remplace ni la lecture
-        complète du dossier ni le conseil de votre avocat.
-      </p>
+      {findings.length && !points.length ? null : (
+        <p className={styles.note}>
+          Lecture faite par un modèle d’IA à partir des pièces publiées
+          {data.partial ? " (pour les dossiers volumineux, les pages les plus utiles)" : ""}. Seuls
+          les points dont la citation a été retrouvée mot pour mot dans la pièce sont affichés ; les
+          noms de personnes y sont remplacés par leur rôle. Cette lecture ne remplace ni la lecture
+          complète du dossier ni le conseil de votre avocat.
+        </p>
+      )}
     </section>
   );
 }

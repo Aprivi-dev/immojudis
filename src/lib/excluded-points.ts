@@ -17,6 +17,7 @@ import {
   excludedPointsInOrder,
   type ExcludedPoint,
 } from "@/lib/excluded-points-list";
+import { isMajorWorksRisk, isRiskAbout } from "@/lib/pipeline-risks";
 import type { AuctionSale, SaleRisk } from "@/lib/types";
 
 /**
@@ -187,41 +188,21 @@ function judgeNoVisit({ visit }: ExcludedPointsSale): Verdict {
   }
 }
 
-/**
- * Libellés de risques du pipeline lus par les points (`RISK_PATTERNS`, `asset_normalization.py`) ;
- * un test lit ce fichier et tombe s'ils changent.
- */
-export const PIPELINE_RISK_LABELS = {
-  works: "travaux",
-  easement: "servitude",
-  asbestos: "amiante",
-} as const;
+type RiskSubject = Parameters<typeof isRiskAbout>[1];
 
-/**
- * Gravité la plus haute que le pipeline donne aux travaux (`_works_severity`) : gros travaux, ruine,
- * insalubrité, dégât des eaux, infiltrations.
- */
-export const MAJOR_WORKS_SEVERITY = 5;
-
-/** Les risques retenus sous ce libellé du pipeline ; `null` quand les risques ne sont pas lus. */
-function risksLabelled(
+/** Les risques retenus sur ce sujet ; `null` quand les risques ne sont pas lus. */
+function risksAbout(
   sale: ExcludedPointsSale,
-  label: string,
+  subject: RiskSubject,
 ): Pick<SaleRisk, "risk_label" | "severity">[] | null {
   if (!Array.isArray(sale.risks)) return null;
-  return sale.risks.filter(
-    (risk) =>
-      typeof risk?.risk_label === "string" &&
-      risk.risk_label.trim().toLocaleLowerCase("fr-FR") === label,
-  );
+  return sale.risks.filter((risk) => isRiskAbout(risk, subject));
 }
 
 function judgeMajorWorks(sale: ExcludedPointsSale): Verdict {
-  const works = risksLabelled(sale, PIPELINE_RISK_LABELS.works);
+  const works = risksAbout(sale, "works");
   if (!works) return NOT_AVAILABLE;
-  if (
-    works.some((risk) => typeof risk.severity === "number" && risk.severity >= MAJOR_WORKS_SEVERITY)
-  ) {
+  if (works.some(isMajorWorksRisk)) {
     return { state: "contrary", reason: "Travaux importants ou désordres mentionnés" };
   }
   return works.length
@@ -232,9 +213,9 @@ function judgeMajorWorks(sale: ExcludedPointsSale): Verdict {
     : NO_MENTION;
 }
 
-function judgeMention(label: string, mentioned: string) {
+function judgeMention(subject: RiskSubject, mentioned: string) {
   return (sale: ExcludedPointsSale): Verdict => {
-    const risks = risksLabelled(sale, label);
+    const risks = risksAbout(sale, subject);
     if (!risks) return NOT_AVAILABLE;
     return risks.length ? { state: "contrary", reason: mentioned } : NO_MENTION;
   };
@@ -254,11 +235,11 @@ const RULES: Record<
   major_works_or_defects: { reads: "risks", judge: judgeMajorWorks },
   easement: {
     reads: "risks",
-    judge: judgeMention(PIPELINE_RISK_LABELS.easement, "Servitude mentionnée"),
+    judge: judgeMention("easement", "Servitude mentionnée"),
   },
   asbestos: {
     reads: "risks",
-    judge: judgeMention(PIPELINE_RISK_LABELS.asbestos, "Présence d’amiante mentionnée"),
+    judge: judgeMention("asbestos", "Présence d’amiante mentionnée"),
   },
 };
 

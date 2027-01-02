@@ -34,8 +34,8 @@ export type ListedBuilding = {
   propertyFamily: PropertyFamily;
   /** Année de construction écrite par l'annonce. */
   yearBuilt: number | null;
-  /** Sujets déjà relevés dans les pièces. */
-  knownRiskTypes: string[];
+  /** L'amiante est déjà un point relevé dans les pièces. */
+  asbestosRaised: boolean;
 };
 
 /** `null` : terrain sans bâtiment, lecture absente ou rien de sûr à dire. Réservé à une parcelle confirmée ou probable. */
@@ -94,7 +94,7 @@ function yearGapNote({ yearBuilt }: LandBuilding, listing: ListedBuilding): stri
 
 function diagnosticsNote(
   { yearBuilt, dwellings, usage }: LandBuilding,
-  { propertyFamily, knownRiskTypes }: ListedBuilding,
+  { propertyFamily, asbestosRaised }: ListedBuilding,
 ): string | null {
   if (!yearBuilt || yearBuilt > 1996) return null;
   if (propertyFamily === "land" || propertyFamily === "parking") return null;
@@ -104,6 +104,5 @@ function diagnosticsNote(
     usage === "Résidentiel" ||
     (dwellings ?? 0) > 0;
   if (isDwelling && yearBuilt < 1949) return BEFORE_1949_NOTE;
-  // Le plomb n'est pas relevé à part dans les pièces ; l'amiante l'est, et ne se répète pas.
-  return knownRiskTypes.includes("asbestos") ? null : BEFORE_JULY_1997_NOTE;
+  return asbestosRaised ? null : BEFORE_JULY_1997_NOTE;
 }

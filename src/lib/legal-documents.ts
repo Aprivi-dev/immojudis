@@ -884,6 +884,20 @@ export const PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE = "2 janvier 2027";
  */
 export const LEGAL_BUILDING_SOURCES_EFFECTIVE_DATE = "2 janvier 2027";
 
+/**
+ * Politique de confidentialité 2027-01-02.3 : états par sujet lus dans l'annonce et les pièces. À publier avant d'allumer
+ * DOCUMENT_FINDINGS_ENABLED (migration 20270108000100).
+ *
+ * - Annonces de ventes et pièces publiques, Anthropic : treize sujets, ce qui est gardé, à qui le résultat est montré.
+ * - Occupation : elle peut venir d'une pièce, et non de la seule annonce.
+ * - Opposition à la lecture automatique des pièces : ce qui est effacé, ce qui est réexaminé.
+ *
+ * La version 2027-01-02.2 est archivée. Aucun consentement n'est redemandé. En vigueur à la mise en ligne, sans
+ * préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si elle diffère (elle n'entre pas dans
+ * l'empreinte du texte).
+ */
+export const PRIVACY_DOCUMENT_FINDINGS_EFFECTIVE_DATE = "2 janvier 2027";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2027-01-02.2",
@@ -898,9 +912,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2027-01-02.2",
-    sha256: "0201a3f749b96744d747876a7c5b69f75950d7e8c62bf1ab0f806699fc57694e",
-    effectiveDate: PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
+    version: "2027-01-02.3",
+    sha256: "aed64fd1cb19890bb9938f542c670981930d3523e81e1a27f1392518c7480ccc",
+    effectiveDate: PRIVACY_DOCUMENT_FINDINGS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

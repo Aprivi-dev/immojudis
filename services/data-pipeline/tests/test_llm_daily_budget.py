@@ -263,3 +263,13 @@ def test_ledger_query_totals_today_across_modes_and_ignores_released(ledger_data
 
     assert groups == [(QWEN, 2, 1, 3000, 500)]
     assert pipeline_usage.spent_today_eur(groups) == Decimal("0.0013785") + pipeline_usage.UNMETERED_REQUEST_COST_EUR
+
+
+def test_what_the_day_still_allows_is_the_budget_minus_the_ledger(monkeypatch) -> None:
+    monkeypatch.setattr(pipeline_usage, "load_settings", _settings)
+    assert pipeline_usage.daily_budget_left_eur() is None
+    monkeypatch.setattr(pipeline_usage, "load_settings", lambda: _settings(supabase_db_url="postgresql://x"))
+    monkeypatch.setenv("LLM_DAILY_BUDGET_EUR", "2")
+    groups = [(QWEN, 400, 0, 0, 1_000_000)]
+    monkeypatch.setattr(pipeline_usage, "_spend_groups_via_postgres", lambda db_url, since: groups)
+    assert pipeline_usage.daily_budget_left_eur() == 2 - pipeline_usage.spent_today_eur(groups)

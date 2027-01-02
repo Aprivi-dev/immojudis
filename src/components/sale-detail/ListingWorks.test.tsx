@@ -331,6 +331,19 @@ describe("ListingWorks", () => {
       expect(container.textContent).not.toContain("Aucun constat");
     });
 
+    it.each([
+      ["present", "1 constat"],
+      ["to_check", null],
+    ] as const)("dit d'abord le constat sur les désordres (%s)", async (state, badge) => {
+      renderWith({
+        ...reading("completed"),
+        findings: [{ subject: "desordres", state, title: "Désordres : x", note: null, proofs: [] }],
+      });
+      const link = await screen.findByRole("link", { name: "Voir les citations" });
+      expect(link.closest("p")?.textContent).toBe("Désordres : x. Voir les citations.");
+      expect(screen.queryByText(/constat$/)?.textContent ?? null).toBe(badge);
+    });
+
     it("ne dit « aucun point » que si les pièces ont été lues", async () => {
       renderWith(reading("completed", [point("occupation", "Bien occupé")]));
       expect(

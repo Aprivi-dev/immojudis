@@ -44,7 +44,7 @@ const context: LandReportContext = {
     yearBuilt: null,
     listingZone: null,
     venue: "court",
-    knownRiskTypes: [],
+    asbestosRaised: false,
     closed: false,
   },
   summaryKey: "b".repeat(32),

@@ -1009,12 +1009,20 @@ describe("integrated listing", () => {
       sale_date: "2099-01-20T09:00:00Z",
       app_surface_m2: null,
       occupancy_status: null,
-    } as AuctionSale;
+      risks: [
+        {
+          risk_type: "legal",
+          risk_label: "occupation",
+          severity: 5,
+          evidence: "Présence d'un tiers.",
+        },
+      ],
+    } as unknown as AuctionSale;
     renderDetail("analysis", sale, true);
     const section = document.getElementById("points-a-verifier");
     expect(section?.tagName).toBe("SECTION");
     // Offre Analyse : le point relevé dans les pièces remplace celui de la pastille, sans doublon.
-    expect(section?.textContent).toContain("Occupation à confirmer");
+    expect(section?.textContent).toContain("Présence d'un tiers.");
     expect(section?.textContent).not.toContain("Occupation du bien à vérifier");
     expect(section?.textContent).toContain("La liste n’est pas exhaustive");
   });

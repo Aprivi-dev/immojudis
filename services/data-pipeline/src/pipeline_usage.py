@@ -279,6 +279,26 @@ def _spend_groups_via_rest(settings: dict, since: datetime) -> list[tuple[str, i
     return [(model, *values) for model, values in groups.items()]
 
 
+def _spent_today_in_ledger() -> Decimal | None:
+    """The day's spend of every pass; ``None`` without any configured storage."""
+    settings = load_settings()
+    since = _utc_day_start()
+    try:
+        if settings.get('supabase_db_url'):
+            return spent_today_eur(_spend_groups_via_postgres(str(settings['supabase_db_url']), since))
+        if settings.get('supabase_url') and settings.get('supabase_service_role_key'):
+            return spent_today_eur(_spend_groups_via_rest(settings, since))
+        return None
+    except Exception as exc:
+        raise LLMBudgetUnavailable('LLM daily budget could not be verified; request refused') from exc
+
+
+def daily_budget_left_eur() -> Decimal | None:
+    """What the day's budget still allows; ``None`` without any configured storage."""
+    spent = _spent_today_in_ledger()
+    return None if spent is None else llm_daily_budget_eur() - spent
+
+
 def enforce_daily_budget(
     model: str, *, input_token_ceiling: int, output_token_ceiling: int, ceiling_in_ledger: bool = False
 ) -> None:
@@ -293,19 +313,10 @@ def enforce_daily_budget(
     elle n'est pas ajoutée une seconde fois. Écrire puis contrôler borne les appels concurrents : le dernier
     écrit voit tous les autres, et le total des appels acceptés reste sous le budget.
     """
-    settings = load_settings()
-    since = _utc_day_start()
-    try:
-        if settings.get('supabase_db_url'):
-            groups = _spend_groups_via_postgres(str(settings['supabase_db_url']), since)
-        elif settings.get('supabase_url') and settings.get('supabase_service_role_key'):
-            groups = _spend_groups_via_rest(settings, since)
-        else:
-            return
-    except Exception as exc:
-        raise LLMBudgetUnavailable('LLM daily budget could not be verified; request refused') from exc
+    spent = _spent_today_in_ledger()
+    if spent is None:
+        return
     budget = llm_daily_budget_eur()
-    spent = spent_today_eur(groups)
     request_cost = _request_cost_eur(model, max(0, input_token_ceiling), max(0, output_token_ceiling))
     if spent + (Decimal(0) if ceiling_in_ledger else request_cost) > budget:
         raise PipelineBudgetExhausted(

@@ -39,7 +39,7 @@ function line(
   };
   return buildingLine(
     { ...landReport(), buildings },
-    { propertyFamily: "house", yearBuilt: null, knownRiskTypes: [], ...listing },
+    { propertyFamily: "house", yearBuilt: null, asbestosRaised: false, ...listing },
     level,
   );
 }
@@ -101,19 +101,14 @@ describe("précisions", () => {
       { propertyFamily: "commercial" },
       ASBESTOS,
     ],
-    [
-      "maison de 1930, amiante déjà relevé",
-      { yearBuilt: 1930 },
-      { knownRiskTypes: ["asbestos"] },
-      LEAD,
-    ],
+    ["maison de 1930, amiante déjà relevé", { yearBuilt: 1930 }, { asbestosRaised: true }, LEAD],
   ] as const)("%s", (_name, building, listing, start) => {
     expect(first(building, listing as never)).toMatch(new RegExp(`^${start}`));
   });
 
   it.each([
     ["à partir de 1997", { yearBuilt: 1997 }, {}],
-    ["amiante déjà relevé dans les pièces", {}, { knownRiskTypes: ["asbestos"] }],
+    ["amiante déjà relevé dans les pièces", {}, { asbestosRaised: true }],
     ["parcelle seulement probable", {}, { level: "probable" }],
     ["plusieurs bâtiments", {}, { total: 2 }],
     ["terrain", {}, { propertyFamily: "land" }],

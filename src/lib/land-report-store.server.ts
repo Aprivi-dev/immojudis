@@ -17,6 +17,7 @@ import { readCadastralParcels } from "@/lib/property-report/repository";
 import { asRecordOrNull } from "@/lib/guards";
 import type { AppSaleRow } from "@/lib/property-reports";
 import { appSaleRowToAuctionSale } from "@/lib/property-report/serialization";
+import { isRiskAbout } from "@/lib/pipeline-risks";
 import { propertyFamily } from "@/lib/property-type-family";
 import { saleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -76,7 +77,7 @@ function landSummaryContext(sale: AuctionSale, now: Date): LandSummaryContext {
     yearBuilt: listingYearBuilt(sale),
     listingZone: listingPluZone(sale.source_description, sale.description),
     venue: SUMMARY_VENUES[getSaleProcedure(sale).venueType],
-    knownRiskTypes: [...new Set((sale.risks ?? []).map((risk) => risk.risk_type))].sort(),
+    asbestosRaised: (sale.risks ?? []).some((risk) => isRiskAbout(risk, "asbestos")),
     closed: saleOverNotice(sale, { ceiling: false, now })?.closed ?? false,
   };
 }

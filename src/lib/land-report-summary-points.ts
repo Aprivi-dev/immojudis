@@ -26,7 +26,7 @@ import type { LandConstraint, LandParcel, LandRiskFinding } from "@/lib/land-rep
 type PointInput = {
   ground: LandGround;
   zoning: LandZoning;
-  context: Pick<LandSummaryContext, "propertyFamily" | "landSurfaceM2" | "knownRiskTypes">;
+  context: Pick<LandSummaryContext, "propertyFamily" | "landSurfaceM2">;
   /** « à l'avocat poursuivant », « au notaire »… */
   toSeller: string;
 };
@@ -47,11 +47,6 @@ const POINT_RULES: readonly PointRule[] = [
 
 export function landSummaryPoints(input: PointInput): LandSummaryPoint[] {
   return POINT_RULES.flatMap((rule) => rule(input) ?? []);
-}
-
-/** Le sujet est déjà parmi les points relevés dans les pièces, plus haut sur la fiche. */
-export function isFloodAlreadyRaised({ ground, context }: PointInput): boolean {
-  return context.knownRiskTypes.includes("flood_zone") && floodFindings(ground).length > 0;
 }
 
 function surfacePoint({ ground, context, toSeller }: PointInput): LandSummaryPoint | null {
@@ -208,14 +203,13 @@ const isNaturalRiskPlan = (constraint: LandConstraint) =>
     ));
 
 /** Zone inondable et plan de prévention : un seul point, avec la question du plan quand les deux sont là. */
-function waterPoint(input: PointInput): LandSummaryPoint | null {
-  const { ground, context } = input;
+function waterPoint({ ground, context }: PointInput): LandSummaryPoint | null {
   const inBuilding = context.propertyFamily === "apartment";
   const opening = inBuilding ? "L’immeuble est dans" : "Dans";
   const plan = constraintOn(ground, isNaturalRiskPlan);
   const planCheck =
     "Lisez l’état des risques, à demander s’il manque, et le règlement du plan en mairie : interdictions et travaux imposés.";
-  const [flood] = isFloodAlreadyRaised(input) ? [] : floodFindings(ground);
+  const [flood] = floodFindings(ground);
   if (flood) {
     return {
       key: "flood",

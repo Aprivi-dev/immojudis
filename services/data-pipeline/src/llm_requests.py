@@ -286,6 +286,28 @@ def reserve_llm_request(
     return _reserve_via_rest(settings, payload)
 
 
+def calls_left_this_hour(provider: str, max_calls_per_hour: int) -> int | None:
+    """What ``reserve_llm_request`` still allows within the rolling hour (same count as the database function).
+
+    ``None`` without a direct connection, or without a cap. Another process may use it in the meantime: the reservation decides.
+    """
+    settings = load_settings()
+    if max_calls_per_hour <= 0 or _storage_mode(settings) != "postgres":
+        return None
+    from src.storage.supabase_client import shared_postgres_connection
+
+    try:
+        with shared_postgres_connection(str(settings["supabase_db_url"])) as connection:
+            [used] = connection.execute(
+                """select count(*) from public.llm_usage_events
+                    where provider = %s and created_at >= now() - interval '1 hour' and request_status <> 'released'""",
+                (provider,),
+            ).fetchone()
+    except Exception as exc:
+        raise LLMRequestStorageUnavailable("Hourly request count could not be read") from exc
+    return max(0, max_calls_per_hour - int(used))
+
+
 def _finalize_payload(
     reservation_id: str,
     *,

@@ -2,6 +2,7 @@ import { normalizeText } from "@/lib/analysis-text";
 import type { PdfBlock } from "@/lib/block-pdf";
 import { upperFirst } from "@/lib/format";
 import { asRecord, textValue } from "@/lib/guards";
+import { RISK_TEXT_SOURCE } from "@/lib/sale-risk-texts";
 import type { ReportWording } from "../report-wording";
 import { normalizeCadastralReferences, normalizeSourceTrace } from "../serialization";
 import { CHECKS_TITLE, type ReportCheck, STATE_CELLS } from "./checks";
@@ -154,7 +155,7 @@ function nameKey(text: string | null): string {
 /** Les noms de champ d'un relevé, dits comme le lecteur les connaît. */
 function sourceLabel(source: unknown): string | null {
   const text = textValue(source);
-  if (text === "Preuves de risques") return "Pièces du dossier";
+  if (text === RISK_TEXT_SOURCE) return "Pièces du dossier";
   if (text && ["Champ occupation", "Données source", "Description annonce"].includes(text)) {
     return "Annonce";
   }

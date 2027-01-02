@@ -60,6 +60,7 @@ import {
   unlockedSaleProjection,
 } from "./entitlements";
 import { withoutNamesToldByFields } from "./snapshot-redaction";
+import { occupancyWithoutRiskQuotes, withoutHouseholdQuotes } from "./household-quotes";
 import type { ActiveComparableSales } from "../property-reports";
 import type { SaleFeatureDoor } from "@/lib/entitlements.server";
 import type { FeatureKey, PlanEntitlements } from "@/lib/plans";
@@ -313,9 +314,12 @@ export function buildReportSnapshot({
   const generatedAt = new Date().toISOString();
   sale = withoutFormerHearing(sale, new Date(generatedAt));
   const surface = getSaleSurface(sale);
-  const risks = normalizeRisks(sale.risks).slice(0, 8);
   const documents = collectSaleDocuments(sale);
   sale = withoutNamesToldByFields({ ...sale, documents_rich: documents });
+  // L'analyse d'occupation lit les extraits ; le rapport, qui se partage, ne les reprend pas.
+  const occupancyAnalysis = occupancyWithoutRiskQuotes(buildOccupancyAnalysis(sale));
+  sale = { ...sale, risks: withoutHouseholdQuotes(sale.risks) };
+  const risks = normalizeRisks(sale.risks).slice(0, 8);
   const marketRefusal = partialRights ? PARTIAL_RIGHTS_MENTION : null;
   const marketComparablesAnalysis = gateMarketComparablesAnalysis(
     buildMarketComparablesAnalysis(marketEstimate, marketRefusal),
@@ -349,7 +353,6 @@ export function buildReportSnapshot({
     marketEstimate,
     nearbyServices,
   });
-  const occupancyAnalysis = buildOccupancyAnalysis(sale);
   const renovationAnalysis = buildRenovationAnalysis({ sale, surfaceM2: surface.value });
   const streetFacadeAnalysis = open("property.streetFacade")
     ? buildStreetFacadeAnalysis(sale)

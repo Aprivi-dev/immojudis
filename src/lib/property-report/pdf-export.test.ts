@@ -244,7 +244,7 @@ describe("export PDF d'un rapport enregistré", () => {
 
   it("dit que les travaux ne sont pas déduits du plafond, dans le PDF et sur la page partagée", async () => {
     const { text, page } = await guaranteeWording();
-    const note = "Travaux non déduits du plafond (budget indicatif : 23 800 € à 54 400 €)";
+    const note = "Travaux non déduits du plafond (budget indicatif : 10 200 € à 23 800 €)";
     for (const said of [text, page]) {
       expect(said.replace(/[\s\u202f]+/g, " ")).toContain(note);
     }
@@ -306,6 +306,43 @@ describe("export PDF d'un rapport enregistré", () => {
     );
     expect(analyses.flatMap(misnamedConsignations)).toEqual([]);
   });
+});
+
+it("ni le rapport enregistré, ni le PDF, ni la page partagée ne citent l'occupation ou la copropriété", async () => {
+  const quoted = (risk_label: string, excerpt: string) => ({
+    risk_type: "legal",
+    risk_label,
+    severity: 4,
+    evidence: excerpt,
+    evidence_json: { excerpt, document_type: "pv_descriptif" },
+    occurrences: [
+      {
+        document_url: "https://pieces.example.test/pv.pdf",
+        document_label: "Procès-verbal descriptif",
+        document_type: "pv_descriptif",
+        page_number: 3,
+        excerpt,
+        confidence: 0.9,
+      },
+    ],
+  });
+  sale = {
+    ...saleWithGuarantee,
+    risks: [
+      quoted("occupation", "Le logement est loué à un tiers, loyer de 512 euros."),
+      quoted("copropriété", "Charges et frais de copropriété impayés : 7 431 euros, zone du lot."),
+      quoted("amiante", "Conduit amianté relevé en cave."),
+    ],
+  };
+  const text = (await pdfText((await exportSavedReport()).bytes)).replace(/\s+/g, " ");
+  const page = renderToStaticMarkup(
+    await SharedReportPage({ params: Promise.resolve({ token: TOKEN }) }),
+  );
+  const saved = JSON.stringify(mocks.savedRow?.report_snapshot);
+  for (const output of [text, page, saved]) {
+    expect(output).not.toMatch(/512 euros|loué à un tiers|7 431|impayés : /);
+    expect(output).toContain("Conduit amianté");
+  }
 });
 
 describe("vente dont l'annonce mentionne un droit partiel", () => {

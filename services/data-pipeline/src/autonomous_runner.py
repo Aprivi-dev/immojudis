@@ -775,6 +775,21 @@ def _run_document_parcels(env: dict[str, str]) -> int:
     )
 
 
+# Five minutes where a sale may start, calls that all end five minutes later at most, and one minute to start the process
+# (src.document_findings_pass, tied by tests/test_document_findings_pass.py).
+DOCUMENT_FINDINGS_BUDGET_SECONDS = 11 * 60
+
+
+def _run_document_findings(env: dict[str, str]) -> int:
+    """Bounded reading of what the stored text of the documents establishes (src.document_findings_pass), off unless
+    DOCUMENT_FINDINGS_ENABLED. Same bounds and same status as :func:`_run_document_parcels`.
+    """
+    command = [sys.executable, '-m', 'src.document_findings_pass']
+    return _run_optional_pass(
+        'Document findings', command, env=llm_key_env(env), timeout=DOCUMENT_FINDINGS_BUDGET_SECONDS
+    )
+
+
 LICITOR_HISTORY_BUDGET_SECONDS = 330
 # Copie des lots pour les scénarios d'enchères, seule, quand le tick a épuisé son budget (60 s de SQL au plus).
 LICITOR_SNAPSHOT_ONLY_SECONDS = 90
@@ -1151,6 +1166,7 @@ def _run_enrichment_cycle(env: dict[str, str], unit: EnrichmentUnit, *, db_url: 
             ('pdf_photos_exit_code', _run_pdf_photos, PDF_PHOTOS_BUDGET_SECONDS),
             ('dpe_search_exit_code', _run_dpe_search, DPE_SEARCH_BUDGET_SECONDS),
             ('document_parcels_exit_code', _run_document_parcels, DOCUMENT_PARCELS_BUDGET_SECONDS),
+            ('document_findings_exit_code', _run_document_findings, DOCUMENT_FINDINGS_BUDGET_SECONDS),
         ]
     if not licitor_withdrawn:
         passes.append(('licitor_history_exit_code', _run_licitor_history_refresh,

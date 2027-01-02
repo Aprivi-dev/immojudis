@@ -3,8 +3,6 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  MAJOR_WORKS_SEVERITY,
-  PIPELINE_RISK_LABELS,
   contraryPointsNote,
   excludedPointVerdictLabel,
   excludedPointsHides,
@@ -534,39 +532,6 @@ describe("libellés", () => {
     expect(excludedPointVerdictLabel({ state: "unknown", reason: "Donnée non disponible" })).toBe(
       "Inconnu : Donnée non disponible",
     );
-  });
-});
-
-describe("contrat avec le pipeline (`asset_normalization.py`)", () => {
-  const python = readFileSync(
-    join(process.cwd(), "services/data-pipeline/src/asset_normalization.py"),
-    "utf8",
-  );
-  const riskPatterns = python.match(/^RISK_PATTERNS = \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
-  const worksSeverity =
-    python.match(/^def _works_severity\(context: str\) -> int:\n([\s\S]*?)^(?=\S)/m)?.[1] ?? "";
-
-  it.each(Object.values(PIPELINE_RISK_LABELS))(
-    "le libellé de risque « %s » est un libellé du pipeline",
-    (label) => {
-      expect(riskPatterns).toMatch(new RegExp(`^\\s+"${label}": [r(]`, "m"));
-    },
-  );
-
-  it("la gravité des travaux importants est la plus haute que le pipeline donne aux travaux", () => {
-    const returned = [...worksSeverity.matchAll(/^\s+return (\d+)$/gm)].map(([, value]) =>
-      Number(value),
-    );
-    expect(Math.max(...returned)).toBe(MAJOR_WORKS_SEVERITY);
-    // Elle couvre les gros travaux et les dégâts des eaux, dont les infiltrations : motifs lus dans
-    // les seules branches `if` qui la rendent.
-    const majorBranches = [...worksSeverity.matchAll(/^\s+if ([\s\S]*?)^\s+return (\d+)$/gm)]
-      .filter(([, , value]) => Number(value) === MAJOR_WORKS_SEVERITY)
-      .map(([, condition]) => condition)
-      .join("\n");
-    for (const fragment of ["gros\\s+travaux", "infiltrations?", "d[ée]g[aâ]t\\s+des\\s+eaux"]) {
-      expect(majorBranches).toContain(fragment);
-    }
   });
 });
 

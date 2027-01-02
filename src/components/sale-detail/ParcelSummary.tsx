@@ -224,7 +224,6 @@ function ParcelSummaryContent({
             ) : null}
           </div>
         ) : null}
-        {summary.alreadyRaised ? <p>{unbroken(summary.alreadyRaised)}</p> : null}
         {summary.nothingFound ? (
           <div>
             <p className="font-semibold">{unbroken(summary.nothingFound.title)}</p>

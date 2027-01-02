@@ -1108,6 +1108,109 @@ Ouvrir, puis refermer :
 python -m src.document_parcels_pass --dry-run --max-sales 5000 --budget-seconds 600
 ```
 
+## Constats lus dans les pièces
+
+`python -m src.document_findings_pass` lit ce que les pièces établissent sur treize sujets (amiante, plomb, termites,
+électricité, gaz, assainissement, DPE, désordres, servitude, occupation, copropriété, péril, inondation), dans le texte déjà
+enregistré et dans l'annonce, sans rien télécharger. Il est éteint par défaut. Un mot ne suffit pas : Claude Haiku lit les
+pages entières et cite la phrase qui prouve chaque constat ; des règles sans IA contrôlent la citation et décident.
+
+1. **Pages** (`src/document_findings_pages.py`) : noms retirés par des filtres automatiques, qui peuvent en laisser passer ;
+   une page qui s'adresse à un modèle n'est pas envoyée. L'annonce (titre et description) d'abord, puis les diagnostics, par
+   paquets de 14 000 caractères au plus, 20 paquets au plus par vente. Une date de pièce douteuse n'est pas retenue
+   (`src/document_findings_dates.py`).
+2. **Lecture** (`src/document_findings_ai.py`) : une demande par paquet, précédée de ce que l'annonce dit du bien (type,
+   lots, parcelles, titre, 600 premiers caractères de la description), filtré comme les pages. Changer la consigne ou le
+   découpage demande une nouvelle version de lecture, donc de relire toutes les ventes.
+3. **Contrôle** (`src/document_findings_checks.py`) : la citation est retrouvée lettre à lettre dans sa page, ou sur deux
+   pages de suite d'une même pièce ; seule une case cochée compte ; une négation, une réserve, un autre lot ou une lettre de
+   DPE prise dans une échelle la fait refuser ou passer « à vérifier ». Un DPE ne se conclut qu'avec sa lettre.
+4. **Décision** (`src/document_findings_decision.py`) : un état par sujet, toutes pièces réunies, par règle.
+5. **Rapprochement** (`src/document_findings_synthesis.py`) : une dernière demande par vente, si un passage dit un
+   problème ou un doute, ou une absence qui semble se démentir (« aucun…, hormis »). Le modèle voit ensemble les passages
+   d'un même sujet et conclut. La même demande est posée trois fois, l'une après l'autre ; l'état rendu par deux réponses au
+   moins est gardé, sinon « à vérifier ». Un problème doit avoir pour preuve un passage qui n'est ni une absence ni celui
+   d'un autre bien, une absence un passage déjà contrôlé « absent » ; sinon la question reste ouverte. Elle le reste aussi
+   quand une partie des pièces n'a pas répondu. Sa raison n'est ni gardée ni journalisée.
+
+États : `present`, constaté ; `absent`, cherché et non trouvé ; `to_check`, la question reste ouverte. Un sujet dont les
+pièces lues ne disent rien n'est pas dans la liste.
+
+| Motif de `to_check` | Sens                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `not_visited`       | partie non visitée ou installation non contrôlée                                     |
+| `pending`           | analyse, décision ou réponse attendue                                                |
+| `no_conclusion`     | contrôle sans conclusion, ou absence écrite avec une réserve                         |
+| `doubt`             | apparence, simple déclaration, ou citation qui ne prouve pas ce que le modèle en dit |
+| `contradiction`     | deux pièces se contredisent : deux preuves                                           |
+| `partial_reading`   | une page, une réponse ou une citation manque                                         |
+| `announced`         | diagnostic annoncé, sans son résultat : aucune preuve                                |
+| `lot_unclear`       | rien ne dit que le constat porte sur le lot vendu                                    |
+| `other_building`    | constaté dans un autre bâtiment de la même copropriété                               |
+
+`auction_sale_document_findings` garde une ligne par vente. `outcome` : `read` (lue en entier, seul cas où `findings` est
+rempli), `no_document` (ni pièce ni annonce lisible), `withheld` (aucune page ne peut être envoyée), `ai_failed`,
+`ai_waiting`. Un constat garde la phrase, la pièce, sa date et la page (rien de tel pour l'annonce : ni numéro, ni page, ni
+date, ni lien) ; une phrase qui parle d'une personne n'est pas gardée (`quote_withheld`), dette d'un copropriétaire
+comprise : le constat reste, sans détail. Les constats en vigueur se lisent dans la vue
+`auction_sale_current_document_findings`, qui vérifie la date du texte, ce qui est lu sur la vente et son exclusion ; il reste
+à demander la bonne version de lecture.
+
+### Risques et note
+
+Allumé, l'interrupteur remplace aussi la règle par mots des risques (`src/sale_risks.py`, seule condition) : seuls les constats
+`present` deviennent des risques, avec leur gravité et le type de la pièce, jamais la phrase. Une vente pas encore jugée n'a
+aucun risque tiré d'un texte, ni note, qui serait plus haute qu'avec ses risques : `investment_score` est nul et `score_status`
+vaut `risks_not_judged`. `score_confidence` et `score_version` restent : la première dit ce que valent les données de la fiche et
+décide si elle est prête, la seconde évite de relire ses pièces.
+
+Une vente qui porte des risques jugés (`raw_payload.risk_reading`) ne revient aux mots que par une publication, interrupteur
+éteint. L'exclure de la lecture les retire toujours, quel que soit l'interrupteur sur le poste qui lance la commande. À la fin du
+passage, `src/sale_risk_readings.py` réécrit les risques et la note des ventes à venir qui ne suivent plus leurs constats, sous
+le verrou du catalogue, pris vente par vente ; une vente qui échoue est reprise au passage suivant.
+
+### Choix des ventes, ouverture et fermeture
+
+Choix des ventes, essais, plafond de 150 ventes par jour, budget et arrêts sont ceux de la référence cadastrale
+(`src/document_ai_pass.py`). Une vente ne commence que si tous ses appels prévus tiennent dans le budget du jour, le plafond de
+l'heure et le temps qui reste ; sinon elle attend, et la suivante est essayée. Les appels ne s'arrêtent que si le budget est
+illisible ou ne permet plus aucune demande. Une vente arrêtée par le budget après des appels payés attend une heure, sans essai
+compté. Une vente n'a de constats que si toutes ses demandes ont répondu, rapprochement compris. Quand
+son texte, son titre, sa description, son type, ses lots ou ses parcelles changent, elle est relue et ses anciens constats
+sont retirés aussitôt. Un texte réenregistré à l'identique les retire aussi, jusqu'au passage suivant, qui ne repaie rien :
+garder l'ancienne date ferait gagner un autre texte de la vente quand une pièce revient à une version déjà lue.
+
+Ouvrir, puis refermer :
+
+1. Vérifier que la migration `20270108000100` est appliquée : le passage lit la table, même à blanc.
+2. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous : rien n'est écrit ni envoyé. `ai` donne les ventes à
+   lire, leurs paquets, le coût attendu et le coût maximal.
+3. Essayer sur quelques ventes, interrupteur toujours éteint : workflow « Immojudis Data Pipeline », options `findings_opening`
+   et `findings_trial` cochées, `limit` pour le nombre de ventes (20 par défaut, 50 au plus). La lecture est réelle et payée, dans
+   le budget du jour. Elle écrit les constats de ces ventes, que l'ouverture ne repaiera pas, et rien d'autre : ni risque, ni
+   note, ni autre vente. Les fiches de ces ventes montrent alors les constats aux comptes qui ont droit à la lecture des pièces.
+   Interrupteur allumé, l'essai est refusé.
+4. Ouvrir : variable de dépôt GitHub `DOCUMENT_FINDINGS_ENABLED=true`. Les risques tirés des mots disparaissent alors des
+   ventes à venir, et ceux des constats arrivent au fil de la lecture.
+5. Lire tout le catalogue sans attendre les passages planifiés : workflow « Immojudis Data Pipeline », option
+   `findings_opening` (`src/document_findings_opening.py`), avec `limit` (ventes) et `documents_budget_minutes` (150 au plus).
+   Le plafond horaire des appels est relevé pour ce lancement seul ; le budget du jour ne change pas, et arrête la lecture
+   quand il est atteint. Relancer reprend où elle s'est arrêtée, sans payer deux fois une vente. Interrupteur éteint, l'option
+   seule ne fait qu'un essai à blanc. Pendant le lancement et l'heure qui suit, les autres passages de texte de Claude peuvent
+   atteindre leur propre plafond horaire.
+6. Refermer : remettre la variable à `false`. Plus rien n'est lu. Retirer ce qui est déjà montré demande deux gestes de plus :
+   - les constats : vider la table, avec l'accord du propriétaire, par
+     `delete from public.auction_sale_document_findings;`. Les relire sera payant ;
+   - les risques et la note : lancer « Recompute Existing Sales » (`source` = `all`), qui remet la règle par mots. Sans lui, une
+     vente garde les risques de ses constats jusqu'à sa prochaine publication. Les relevés par mots d'une pièce dont le texte
+     n'est plus disponible ne reviennent pas : écrire les risques des constats les a effacés de `auction_risk_occurrences`.
+
+```bash
+python -m src.document_findings_pass --dry-run --max-sales 5000 --budget-seconds 600
+```
+
+Mesure sans appel, sur des textes inventés et des réponses enregistrées : `tests/test_document_findings_replay.py`.
+
 ## Enrichissement DPE ADEME
 
 `python -m src.dpe` cherche le diagnostic d'une vente dans la base publique « DPE Logements existants (depuis juillet 2021) » de l'ADEME, à part de la collecte. Il est éteint par défaut en local et **allumé** dans la collecte planifiée (`DPE_ENRICH_ENABLED`). Le lanceur planifié
@@ -1540,13 +1643,14 @@ modèle. La règle est dans `src/document_reading_exclusions.py` : l'URL inscrit
 l'URL source de la vente, ou l'une de celles qu'elle a reprises en absorbant un doublon. Elle est relue en base
 juste avant chaque envoi :
 
-| Lecture                                                                     | Vente exclue                                                   | Liste illisible                                     |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| Extraction des faits (`enrich_sale_with_llm`), par la file                  | tâche terminée ; une réponse reçue après l'exclusion est jetée | tâche reportée de 30 minutes, sans essai compté     |
-| Extraction des faits, par la collecte                                       | vente passée sans appel ni erreur                              | erreur notée pour la vente, les autres continuent   |
-| Lecture détaillée (`src/document_reading.py`)                               | ni envoyée, ni écrite si l'exclusion arrive pendant la lecture | la passe s'arrête, rien n'est écrit                 |
-| Lecture des pages (`src/document_vision_reading.py`, passe et banc)         | ni envoyée (à l'un ou l'autre lecteur), ni écrite              | la passe s'arrête, l'état de la vente ne change pas |
-| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | comptée seulement                                              | l'essai s'arrête                                    |
+| Lecture                                                                     | Vente exclue                                                   | Liste illisible                                        |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------ |
+| Extraction des faits (`enrich_sale_with_llm`), par la file                  | tâche terminée ; une réponse reçue après l'exclusion est jetée | tâche reportée de 30 minutes, sans essai compté        |
+| Extraction des faits, par la collecte                                       | vente passée sans appel ni erreur                              | erreur notée pour la vente, les autres continuent      |
+| Lecture détaillée (`src/document_reading.py`)                               | ni envoyée, ni écrite si l'exclusion arrive pendant la lecture | la passe s'arrête, rien n'est écrit                    |
+| Lecture des pages (`src/document_vision_reading.py`, passe et banc)         | ni envoyée (à l'un ou l'autre lecteur), ni écrite              | la passe s'arrête, l'état de la vente ne change pas    |
+| Référence cadastrale et constats (`src/document_ai_pass.py`)                | ni envoyée, ni écrite ; ce qui était gardé est effacé          | le passage s'arrête, ou la vente est comptée en erreur |
+| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | comptée seulement                                              | l'essai s'arrête                                       |
 
 Aucun journal ni rapport ne désigne une vente exclue : ces lectures n'en donnent au plus qu'un total. `httpx`, qui
 écrirait l'URL de chaque vente demandée à la base, est réglé sur WARNING dans `src/config.py`. Les lectures arrêtées

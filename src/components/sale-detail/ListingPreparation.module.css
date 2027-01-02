@@ -98,6 +98,10 @@
   line-height: 1.55;
 }
 
+.checksNote + .checkList {
+  margin-top: 12px;
+}
+
 .moreProofs summary {
   min-height: 44px;
   padding: 10px 0;

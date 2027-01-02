@@ -325,6 +325,12 @@ describe("evaluatePepite : tribunal", () => {
     expect(missedOf(evaluation)).toContain(criterion);
   });
 
+  it("n'admet pas une vente aux risques pas encore jugés, mais garde une pépite déjà admise", () => {
+    const evaluation = evaluatePepite(withSignals(court(), { risksNotJudged: true }));
+    expect(evaluation).toMatchObject({ status: "not_pepite", holds: true, blocking: false });
+    expect(missedOf(evaluation)).toEqual(["risks_judged"]);
+  });
+
   it("admet un bien libre, occupé ou loué, puisque la libération est dans le plafond", () => {
     for (const occupancy of ["libre", "occupe", "loue"] as const) {
       expect(evaluatePepite(withSignals(court(), { occupancy })).status).toBe("pepite");

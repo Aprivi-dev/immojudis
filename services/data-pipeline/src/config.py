@@ -375,6 +375,7 @@ def load_settings() -> dict[str, str | float | None]:
         "cadastre_max_parcels": max(1, int(os.getenv("CADASTRE_MAX_PARCELS", "4"))),
         "cadastre_timeout_seconds": float(os.getenv("CADASTRE_TIMEOUT_SECONDS", "10")),
         "document_parcels_enabled": env_flag("DOCUMENT_PARCELS_ENABLED", False),
+        "document_findings_enabled": env_flag("DOCUMENT_FINDINGS_ENABLED", False),
         "dpe_enrich_enabled": env_flag("DPE_ENRICH_ENABLED", False),
         "dpe_api_url": os.getenv(
             "DPE_API_URL",

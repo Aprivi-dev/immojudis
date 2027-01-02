@@ -14,6 +14,7 @@ import {
 import type { AuctionSale } from "@/lib/types";
 import { cleanTextDeep as cleanText } from "@/lib/clean-text";
 import { counted } from "@/lib/format/counted";
+import { isMajorWorksRisk } from "@/lib/pipeline-risks";
 import {
   collectSaleTextCandidates,
   shownCandidate,
@@ -52,7 +53,7 @@ export type RenovationAnalysis = {
   priority: RenovationPriority;
   priorityLabel: string;
   budgetLevel: RenovationBudgetLevel;
-  confidence: "high" | "medium" | "low";
+  confidence: "medium" | "low";
   confidenceLabel: string;
   budgetRange: RenovationBudgetRange | null;
   evidence: RenovationEvidence[];
@@ -100,7 +101,8 @@ const REDO = "a (?:refaire|reprendre)";
 
 const HEAVY = oneOf([
   // « Les gros travaux de l'article 606 » : la répartition d'un bail, pas l'état du bien.
-  "gros travaux(?! (?:de l article|au sens|a la charge|incombant|relevant))",
+  // « Recherche avant gros travaux » : l'objet d'un diagnostic, pas un besoin.
+  "(?<!\\bavant (?:(?:de|des|les|tous?) )?)gros travaux(?! (?:de l article|au sens|a la charge|incombant|relevant))",
   "lourds travaux",
   "rehabilitation complete(?! du quartier)",
   "immeuble a rehabiliter",
@@ -233,12 +235,13 @@ export function buildRenovationAnalysis({
   surfaceM2: number | null;
 }): RenovationAnalysis {
   const candidates = collectTextCandidates(sale);
-  const evidence = dedupeEvidence(collectEvidence(candidates)).slice(0, 8).map(asShown);
+  const evidence = dedupeEvidence([...collectEvidence(candidates), ...majorWorksWithoutText(sale)])
+    .slice(0, 8)
+    .map(asShown);
   const status = resolveStatus(evidence);
   const sources = [...new Set(evidence.map((item) => item.source))].slice(0, 8);
   const priority = priorityForStatus(status);
   const budgetLevel = budgetLevelForStatus(status);
-  const confidence = confidenceForEvidence(evidence);
   const budgetRange = budgetRangeForStatus({ status, surfaceM2 });
 
   return {
@@ -248,13 +251,16 @@ export function buildRenovationAnalysis({
     priority,
     priorityLabel: priorityLabel(priority),
     budgetLevel,
-    confidence,
-    confidenceLabel: confidenceLabel({ status, confidence, evidence }),
+    // Plusieurs champs peuvent répéter la même annonce : leur nombre ne rend pas l'indice plus sûr.
+    confidence: evidence.length ? "medium" : "low",
+    confidenceLabel: evidence.length
+      ? "Indice travaux repéré, à confirmer"
+      : "Aucun indice travaux exploitable",
     budgetRange,
     evidence,
     sources,
     summary: summary({ status, evidence, budgetRange }),
-    decisionImpact: decisionImpact({ status, budgetRange }),
+    decisionImpact: decisionImpact(status),
     nextActions: nextActions({ status, budgetRange }),
     limitations: limitations(status),
   };
@@ -274,6 +280,18 @@ function collectEvidence(candidates: SaleTextCandidate[]): FoundItem<RenovationE
     });
   }
   return evidence;
+}
+
+/** De gros travaux constatés dans une pièce dont la phrase n'est pas reprise : la gravité seule le dit. */
+function majorWorksWithoutText(sale: AuctionSale): RenovationEvidence[] {
+  return (sale.risks ?? [])
+    .filter((risk) => isMajorWorksRisk(risk) && !risk.evidence && !risk.occurrences?.length)
+    .map(() => ({
+      status: "heavy_works",
+      label: statusLabel("heavy_works"),
+      source: "Pièces du dossier",
+      excerpt: "Travaux importants constatés dans une pièce du dossier.",
+    }));
 }
 
 /**
@@ -336,12 +354,6 @@ function budgetLevelForStatus(status: RenovationConditionStatus): RenovationBudg
   return "unknown";
 }
 
-function confidenceForEvidence(evidence: RenovationEvidence[]): RenovationAnalysis["confidence"] {
-  if (!evidence.length) return "low";
-  // Distinct field labels may repeat the same publication; independence is not established.
-  return "medium";
-}
-
 function budgetRangeForStatus({
   status,
   surfaceM2,
@@ -390,22 +402,6 @@ function priorityLabel(priority: RenovationPriority): string {
   return labels[priority];
 }
 
-function confidenceLabel({
-  status,
-  confidence,
-  evidence,
-}: {
-  status: RenovationConditionStatus;
-  confidence: RenovationAnalysis["confidence"];
-  evidence: RenovationEvidence[];
-}): string {
-  if (status === "unknown") return "Aucun indice travaux exploitable";
-  if (confidence === "high") return "Indices concordants, état à confirmer";
-  if (confidence === "medium") return "Indice travaux repéré, à confirmer";
-  if (evidence.length) return "Signal faible";
-  return "À rechercher dans le PV descriptif";
-}
-
 function summary({
   status,
   evidence,
@@ -421,13 +417,7 @@ function summary({
   return `${parts.join(" · ")}.`;
 }
 
-function decisionImpact({
-  status,
-  budgetRange,
-}: {
-  status: RenovationConditionStatus;
-  budgetRange: RenovationBudgetRange | null;
-}): string {
+function decisionImpact(status: RenovationConditionStatus): string {
   if (status === "heavy_works") {
     return "Ne pas fixer l’enchère plafond sans devis ou visite technique : le coût complet peut absorber tout l’écart avec le marché.";
   }
@@ -440,9 +430,7 @@ function decisionImpact({
   if (status === "good") {
     return "Signal favorable, mais une marge de sécurité reste nécessaire tant que le PV complet n'est pas relu.";
   }
-  return budgetRange
-    ? "Budget indicatif à confronter aux pièces avant audience."
-    : "État insuffisamment qualifié : prévoir une marge de sécurité dans l’enchère plafond.";
+  return "État insuffisamment qualifié : prévoir une marge de sécurité dans l’enchère plafond.";
 }
 
 function nextActions({
@@ -493,8 +481,8 @@ function collectTextCandidates(sale: AuctionSale): SaleTextCandidate[] {
     descriptions: "each",
     sourceFields: ({ path, value }) => WORKS_KEY.test(path) || hasRenovationText(value),
     documents: sale.documents_rich,
-    risks: sale.risks,
-    riskOptions: { withType: true },
+    // Une mention de travaux dans une pièce ne fonde pas un budget : seul le constat le plus grave est lu.
+    risks: sale.risks?.filter(isMajorWorksRisk),
   }).filter((candidate) => hasRenovationText(candidate.text));
 }
 

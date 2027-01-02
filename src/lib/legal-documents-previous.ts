@@ -23,6 +23,7 @@ import {
   PRIVACY_COMPLETION_EFFECTIVE_DATE,
   PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
   PRIVACY_COURT_REGISTRY_EFFECTIVE_DATE,
+  PRIVACY_DOCUMENT_FINDINGS_EFFECTIVE_DATE,
   PRIVACY_EMAIL_LOG_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
@@ -164,13 +165,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   privacy: {
-    version: "2027-01-02.1",
-    sha256: "47c52c26aa7e557d16bf39d6d69365b8d49915300be445172f97a3a331054177",
-    effectiveDate: PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
-    applicableUntil: PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/privacy-2027-01-02.1.tsx.txt",
+    version: "2027-01-02.2",
+    sha256: "0201a3f749b96744d747876a7c5b69f75950d7e8c62bf1ab0f806699fc57694e",
+    effectiveDate: PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
+    applicableUntil: PRIVACY_DOCUMENT_FINDINGS_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/privacy-2027-01-02.2.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2027-01-02.1",
+        sha256: "47c52c26aa7e557d16bf39d6d69365b8d49915300be445172f97a3a331054177",
+        effectiveDate: PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
+        applicableUntil: PRIVACY_REPLY_PAUSE_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/privacy-2027-01-02.1.tsx.txt",
+      },
       {
         version: "2027-01-01.2",
         sha256: "2e3899663e9eaa3c0aa1e4a86fdcd50179946353d3024a0e250a567fddfdcb44",

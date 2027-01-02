@@ -93,7 +93,7 @@ export function normalizeScoreFactors(factors: AuctionSale["score_factors"]) {
 
 /** Libellé du score d'opportunité : les mêmes paliers et les mêmes mots que le score de rentabilité. */
 export function opportunityScoreLabel(score: number | null): string {
-  if (score == null) return "À compléter";
+  if (score == null) return "Non calculé";
   return rentabilityLabel(score);
 }
 

@@ -2735,17 +2735,31 @@ function functionSignature(schema, name, argumentText) {
   }
 }
 
-// Référence cadastrale lue dans les pièces (20270106000100) : la table et sa vue sont réservées au rôle de service. Dans
-// l'application, seuls les types générés les nomment, et le magasin du dossier du terrain, qui ne lit que la vue ; dans le
-// pipeline, seul le passage qui écrit la table la nomme.
+// Ce qu'un passage lit dans les pièces d'une vente : référence cadastrale (20270106000100, table et vue) et constats
+// (20270108000100, table et vue). Tables et vues sont réservées au rôle de service. Seuls le passage qui écrit une table et les
+// types générés la nomment ; ceux qui lisent passent par la vue, qui écarte les ventes exclues et les lectures périmées.
 {
-  const names = /\bauction_sale_document_parcel(?:s|_refs)\b/;
-  const viewReader = "src/lib/land-report-store.server.ts";
-  const allowed = new Set([
-    "src/integrations/supabase/types.ts",
-    "services/data-pipeline/src/document_parcels_pass.py",
-  ]);
   const pipelineRoot = "services/data-pipeline/src/";
+  const readings = [
+    {
+      subject: "document parcels",
+      names: /\bauction_sale_document_parcel(?:s|_refs)\b/,
+      writer: "document_parcels_pass.py",
+      refusal:
+        "names the private document parcels table or view: only document_parcels_pass.py and the generated types may, and the land report store for the view",
+      table: /\bauction_sale_document_parcels\b/,
+      viewReaders: ["src/lib/land-report-store.server.ts"],
+    },
+    {
+      subject: "document findings",
+      names: /\bauction_sale_(?:current_)?document_findings\b/,
+      writer: "document_findings_pass.py",
+      refusal:
+        "names the private document findings table or view: only document_findings_pass.py and the generated types may, and document-findings.server.ts and sale_risk_readings.py for the view",
+      table: /\bauction_sale_document_findings\b/,
+      viewReaders: ["src/lib/document-findings.server.ts", `${pipelineRoot}sale_risk_readings.py`],
+    },
+  ];
   const pipelineFiles = (await readSourceTree(new URL(`../${pipelineRoot}`, import.meta.url)))
     .map((entry) => `${pipelineRoot}${entry}`)
     .filter((path) => path.endsWith(".py"));
@@ -2758,21 +2772,22 @@ function functionSignature(schema, name, argumentText) {
       })),
     )),
   ];
-  for (const { path: relativePath, code } of files) {
-    if (allowed.has(relativePath) || !names.test(code)) continue;
-    if (relativePath === viewReader && !/\bauction_sale_document_parcels\b/.test(code)) continue;
-    failures.push(
-      `${relativePath} names the private document parcels table or view: only document_parcels_pass.py and the generated types may, and the land report store for the view`,
-    );
-  }
-  for (const [name, source] of migrationSources) {
-    for (const statement of stripSqlComments(source).split(";")) {
-      const grant = /^\s*grant\s[\s\S]*?\son\s([\s\S]*)\sto\s([\s\S]*)$/.exec(statement);
-      if (!grant || !names.test(grant[1])) continue;
-      if (/\b(?:anon|authenticated|public)\b/.test(grant[2])) {
-        failures.push(
-          `${name} grants a right on the document parcels to anon, authenticated or public`,
-        );
+  for (const { subject, names, writer, refusal, table, viewReaders } of readings) {
+    const allowed = new Set(["src/integrations/supabase/types.ts", `${pipelineRoot}${writer}`]);
+    for (const { path: relativePath, code } of files) {
+      if (allowed.has(relativePath) || !names.test(code)) continue;
+      if (viewReaders.includes(relativePath) && !table.test(code)) continue;
+      failures.push(`${relativePath} ${refusal}`);
+    }
+    for (const [name, source] of migrationSources) {
+      for (const statement of stripSqlComments(source).split(";")) {
+        const grant = /^\s*grant\s[\s\S]*?\son\s([\s\S]*)\sto\s([\s\S]*)$/.exec(statement);
+        if (!grant || !names.test(grant[1])) continue;
+        if (/\b(?:anon|authenticated|public)\b/.test(grant[2])) {
+          failures.push(
+            `${name} grants a right on the ${subject} to anon, authenticated or public`,
+          );
+        }
       }
     }
   }
@@ -5163,6 +5178,7 @@ console.log(
       "invoker-functions-callees-granted-to-service-role",
       "private-reference-tables-only-in-server-module",
       "document-parcels-service-role-only",
+      "document-findings-service-role-only",
       "new-public-tables-rls-and-no-client-grants",
       "new-public-views-security-options-and-browser-grants",
       "migrations-no-top-level-data-changes",

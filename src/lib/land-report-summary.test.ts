@@ -612,14 +612,6 @@ describe("à regarder de près", () => {
     expect(lot.unverified).toContain("argiles");
     expect(lot.unverified).toContain("lu seulement sur la parcelle AB 12");
   });
-
-  it("sujet déjà relevé dans les pièces : rappelé, pas répété", () => {
-    expect(summary({ findings: [flood()] }, { knownRiskTypes: ["flood_zone"] })).toMatchObject({
-      points: [],
-      nothingFound: null,
-      alreadyRaised: "Déjà relevé dans les pièces, plus haut : inondation.",
-    });
-  });
 });
 
 describe("terrain à cheval sur une zone agricole ou naturelle", () => {

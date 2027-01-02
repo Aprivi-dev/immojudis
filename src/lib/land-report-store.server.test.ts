@@ -38,7 +38,10 @@ const row = {
   property_type: "house",
   status: "upcoming",
   sale_date: "2027-02-10",
-  risks: [{ risk_type: "flood" }, { risk_type: "asbestos" }, { risk_type: "flood" }],
+  risks: [
+    { risk_type: "physical", risk_label: "plomb" },
+    { risk_type: "physical", risk_label: "amiante" },
+  ],
 };
 
 /** Ne rend que les colonnes demandées, comme la base. */
@@ -82,9 +85,14 @@ describe("contexte du dossier du terrain", () => {
     expect(summary).toMatchObject({
       propertyFamily: "house",
       venue: "court",
-      knownRiskTypes: ["asbestos", "flood"],
+      asbestosRaised: true,
       closed: false,
     });
+  });
+
+  it("ne retient l'amiante que sous son libellé", async () => {
+    const risks = [{ risk_type: "physical", risk_label: "plomb" }];
+    expect((await read({ risks })).summary.asbestosRaised).toBe(false);
   });
 
   it("porte la date de la vente lue, et ne demande ni photo ni avocat", async () => {

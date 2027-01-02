@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DocumentFinding, FindingState } from "@/lib/document-findings";
 import { DocumentReadingHighlights } from "./DocumentReadingSection";
 
 const mocks = vi.hoisted(() => ({ fetchDocumentReading: vi.fn() }));
@@ -32,7 +33,86 @@ const point = (title: string, importance: "alerte" | "attention" | "info", page 
   document: { label: "Cahier des conditions", url: null, documentType: "cahier" },
 });
 
+const finding = (title: string, state: FindingState = "present"): DocumentFinding => ({
+  subject: "amiante",
+  state,
+  title,
+  note: null,
+  proofs: [{ quote: null, label: "Rapport", documentType: "pdf", page: 5, href: null }],
+});
+
 describe("DocumentReadingHighlights", () => {
+  it("met d'abord ce que les pièces constatent, trois lignes au plus, sans sujet en double", async () => {
+    mocks.fetchDocumentReading.mockResolvedValue({
+      access: "full",
+      status: "completed",
+      generatedAt: null,
+      partial: false,
+      points: [
+        { ...point("Amiante cité", "alerte"), judged: true },
+        point("Frais à la charge de l’acheteur", "alerte"),
+        { ...point("Passage déjà cité", "alerte"), quotedAbove: true },
+        point("Visite sur rendez-vous", "info"),
+      ],
+      findings: [
+        finding("Plomb : le document ne conclut pas", "to_check"),
+        finding("Termites : rien", "absent"),
+        finding("Amiante : signalé par le document"),
+        {
+          ...finding("Désordres : signalés par l’annonce"),
+          proofs: [
+            {
+              quote: null,
+              label: "Annonce de la vente",
+              documentType: "annonce_vente",
+              page: null,
+              href: null,
+            },
+          ],
+        },
+      ],
+    });
+    renderHighlights();
+    const aside = await screen.findByRole("complementary", {
+      name: "Ce que disent l’annonce et les pièces",
+    });
+    expect([...aside.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "SignaléAmiante : signalé par le documentRapport, page 5",
+      "SignaléDésordres : signalés par l’annonceAnnonce de la vente",
+      expect.stringContaining("Frais à la charge de l’acheteur"),
+    ]);
+    expect(screen.getByRole("link", { name: "Voir les 6 points et leurs citations" })).toBeTruthy();
+  });
+
+  it("nomme la seule annonce quand aucune pièce n'a été lue", async () => {
+    mocks.fetchDocumentReading.mockResolvedValue({
+      access: "full",
+      status: "pending",
+      generatedAt: null,
+      partial: false,
+      points: [],
+      findings: [
+        {
+          subject: "amiante",
+          state: "present",
+          title: "Amiante : signalé par l’annonce",
+          note: null,
+          proofs: [
+            {
+              quote: "Toiture amiantée.",
+              label: "Annonce de la vente",
+              documentType: "annonce_vente",
+              page: null,
+              href: null,
+            },
+          ],
+        },
+      ],
+    });
+    renderHighlights();
+    expect(await screen.findByRole("complementary", { name: "Ce que dit l’annonce" })).toBeTruthy();
+  });
+
   it("montre les trois points les plus importants et renvoie aux citations", async () => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "full",

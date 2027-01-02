@@ -1,6 +1,6 @@
 import { excerpt, flattenKeyValues, type FlattenedValue } from "@/lib/analysis-text";
 import { cleanTextDeep, type TextCandidate } from "@/lib/clean-text";
-import { riskTexts, type RiskTextOptions } from "@/lib/sale-risk-texts";
+import { RISK_TEXT_SOURCE, riskTexts, type RiskTextOptions } from "@/lib/sale-risk-texts";
 import { readableDocumentLabel, shownDocuments } from "@/lib/document-file-name";
 import { knownDocumentTypeLabel } from "@/lib/format/documents";
 import { shownSourceField, shownSourceName } from "@/lib/source-field-text";
@@ -122,7 +122,7 @@ export function collectSaleTextCandidates(
       ),
     ]);
     for (const text of riskTexts(risk, sources.riskOptions))
-      addShown(text, "Preuves de risques", shownTexts.get(text));
+      addShown(text, RISK_TEXT_SOURCE, shownTexts.get(text));
   }
 
   return candidates;

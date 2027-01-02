@@ -169,7 +169,7 @@ describe("property report sharing", () => {
     });
     expect(result.score).toBeNull();
     expect(result.scoreConfidencePct).toBeNull();
-    expect(result.label).toBe("À compléter");
+    expect(result.label).toBe("Non calculé");
     expect(result.summary).not.toMatch(/score \d/);
   });
   it("builds a public report titled from the sale of its snapshot", () => {

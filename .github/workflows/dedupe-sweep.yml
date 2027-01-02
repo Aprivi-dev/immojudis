@@ -59,6 +59,8 @@ jobs:
       PYTHONUNBUFFERED: "1"
       # Shorter than the job timeout, so that a busy catalogue ends in a clear message.
       PIPELINE_LOCK_WAIT_SECONDS: "900"
+      # A merged sale keeps the risks of its findings, like in a collection (src/sale_risks.py).
+      DOCUMENT_FINDINGS_ENABLED: ${{ vars.DOCUMENT_FINDINGS_ENABLED || 'false' }}
       # Secrets are not part of the job environment: the pip step must not see them.
       # `apply` + `confirm_target == production` alone enable the writes, for this launch only.
       # The mode variable still applies (candidates).

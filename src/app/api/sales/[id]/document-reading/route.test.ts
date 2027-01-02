@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   enforce: vi.fn(),
   saleFeatureDoor: vi.fn(),
   getReading: vi.fn(),
+  withFindings: vi.fn(),
   publicationVisible: vi.fn(),
 }));
 
@@ -22,6 +23,7 @@ vi.mock("@/lib/sale-publication-guard", () => ({
   assertSalePublicationVisible: mocks.publicationVisible,
 }));
 vi.mock("@/lib/document-reading.server", () => ({ getDocumentReading: mocks.getReading }));
+vi.mock("@/lib/document-findings.server", () => ({ withDocumentFindings: mocks.withFindings }));
 
 import { GET } from "./route";
 
@@ -42,6 +44,14 @@ const reading = {
       document: null,
     },
   ],
+};
+
+const finding = {
+  subject: "amiante",
+  state: "present",
+  title: "Amiante relevé",
+  note: null,
+  proofs: [],
 };
 
 function accountSeeing(views: Record<string, boolean>) {
@@ -67,6 +77,7 @@ describe("GET /api/sales/[id]/document-reading", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     mocks.enforce.mockResolvedValue(1);
     mocks.getReading.mockResolvedValue(reading);
+    mocks.withFindings.mockImplementation(async (_, full) => ({ ...full, findings: [finding] }));
     mocks.publicationVisible.mockResolvedValue(undefined);
   });
 
@@ -113,6 +124,18 @@ describe("GET /api/sales/[id]/document-reading", () => {
       themes: ["occupation"],
     });
     expect(JSON.stringify(body)).not.toContain("occupé par");
+    expect(mocks.withFindings).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["plan", "v_auction_sales_app"],
+    ["unlock", "v_auction_sales_unlocked"],
+  ])("adds what the pieces establish for an open sale (door %s)", async (door, view) => {
+    mocks.saleFeatureDoor.mockResolvedValue(door);
+    accountSeeing({ [view]: true });
+
+    expect(await (await call()).json()).toMatchObject({ findings: [finding] });
+    expect(mocks.withFindings).toHaveBeenCalledWith(saleId, reading);
   });
 
   it("answers 404 when the unlocked sale is no longer visible, without reading the reading", async () => {

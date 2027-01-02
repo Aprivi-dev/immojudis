@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import psycopg
 import pytest
 
 from src import llm_requests
@@ -10,6 +13,7 @@ from src.enrichment.llm_client import (
     LLMProviderOutputRefused,
     cancel_provider_output_refusal_jobs,
 )
+from src.storage import supabase_client
 
 
 def _settings(**overrides):
@@ -241,3 +245,25 @@ def test_provider_refusal_continues_after_finish_exception() -> None:
     ) is True
     assert terminal == [[jobs[1]]]
     assert deferred == [[jobs[2]]]
+
+
+def test_the_calls_left_follow_the_count_of_the_reservation(monkeypatch) -> None:
+    """Même compte que ``public.reserve_llm_request`` : une heure glissante, sans les demandes rendues."""
+    server = os.getenv("PIPELINE_TEST_DB_URL")
+    if not server:
+        pytest.skip("Requires disposable PostgreSQL")
+    with psycopg.connect(server) as db:
+        db.execute("create schema if not exists public")
+        db.execute("drop table if exists public.llm_usage_events")
+        db.execute("create table public.llm_usage_events(provider text, created_at timestamptz, request_status text)")
+        db.execute(
+            """insert into public.llm_usage_events values
+                 ('anthropic', now(), 'succeeded'), ('anthropic', now(), 'reserved'), ('anthropic', now(), 'released'),
+                 ('anthropic', now() - interval '2 hours', 'succeeded'), ('autre', now(), 'succeeded')"""
+        )
+        monkeypatch.setattr(llm_requests, "load_settings", lambda: _settings(supabase_db_url="postgresql://x"))
+        monkeypatch.setattr(supabase_client, "shared_postgres_connection", lambda _: nullcontext(db))
+        assert [llm_requests.calls_left_this_hour("anthropic", cap) for cap in (0, 1, 5)] == [None, 0, 3]
+        db.rollback()
+    monkeypatch.setattr(llm_requests, "load_settings", _settings)
+    assert llm_requests.calls_left_this_hour("anthropic", 5) is None

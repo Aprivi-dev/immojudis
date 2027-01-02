@@ -1,7 +1,9 @@
 import { normalizeText, splitSentences } from "@/lib/analysis-text";
+import type { DocumentFinding } from "@/lib/document-findings";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { knownDocumentTypeLabel } from "@/lib/format/documents";
 import { occupancyClass } from "@/lib/occupancy-status";
+import { isRiskAbout } from "@/lib/pipeline-risks";
 import { riskEvidence } from "@/lib/risk-evidence";
 import type { AuctionSale } from "@/lib/types";
 
@@ -121,18 +123,24 @@ function documentSource(type: string | null | undefined, page?: number | null): 
 export function leaseMentionSources(
   sale: AuctionSale,
   readingPoints: readonly DocumentReadingPoint[],
+  findings: readonly DocumentFinding[] = [],
 ): string[] {
   if (occupancyClass(sale.occupancy_status) !== "vacant") return [];
   const point = readingPoints.find(
     ({ theme, quote }) => theme === "occupation" && affirmsLease(quote),
   );
+  const found = findings
+    .filter(({ subject }) => subject === "occupation")
+    .flatMap(({ proofs }) => proofs)
+    .find(({ quote, page }) => page !== null && affirmsLease(quote));
   const proof = (sale.risks ?? [])
-    .filter((risk) => /occup/i.test(risk.risk_type))
+    .filter((risk) => isRiskAbout(risk, "occupation"))
     .flatMap((risk) => riskEvidence(risk).proofs)
     .find(({ page, excerpt }) => page != null && affirmsLease(excerpt));
   const lease = (sale.documents_rich ?? []).find(isCurrentLeaseDocument);
   const cited =
     (point && documentSource(point.document?.documentType, point.page)) ??
+    (found && documentSource(found.documentType, found.page)) ??
     (proof && documentSource(proof.documentType, proof.page)) ??
     (lease && documentSource(lease.type ?? lease.document_type));
   return [

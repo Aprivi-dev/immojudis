@@ -161,7 +161,7 @@ export function landContext(overrides: Partial<LandSummaryContext> = {}): LandSu
     yearBuilt: null,
     listingZone: null,
     venue: "court",
-    knownRiskTypes: [],
+    asbestosRaised: false,
     closed: false,
     ...overrides,
   };
