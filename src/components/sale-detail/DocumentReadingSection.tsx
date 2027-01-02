@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchDocumentReading } from "@/lib/client-api";
-import { openFindings, proofSource } from "@/lib/document-findings";
+import { OPEN_STATE_LABELS, openFindings, proofSource } from "@/lib/document-findings";
 import { counted } from "@/lib/format/counted";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -45,10 +45,10 @@ export function useDocumentReading({ saleId, enabled, access, userKey }: Reading
 }
 
 /**
- * « Ce que disent les pièces », sous la description de la fiche : trois lignes au plus, d'abord ce que les
- * pièces constatent, puis les points les plus importants des sujets non jugés, chacun renvoyant à sa citation dans la section 05. Pour un compte gratuit
- * qui n'a pas débloqué la vente, le bloc dit seulement qu'il est fermé, sans nombre, comme dans la
- * section. Rien tant que la lecture n'a pas de point à montrer.
+ * « Ce que disent les pièces », sous la description de la fiche : trois lignes au plus, d'abord ce qu'elles
+ * signalent, puis les points les plus importants des sujets non jugés, chacun renvoyant à sa citation dans la
+ * section 05. Pour un compte gratuit qui n'a pas débloqué la vente, le bloc dit seulement qu'il est fermé, sans
+ * nombre, comme dans la section. Rien tant que la lecture n'a pas de point à montrer.
  */
 export function DocumentReadingHighlights({
   saleId,
@@ -76,15 +76,14 @@ export function DocumentReadingHighlights({
   }
   const points = data.status === "completed" ? shownReadingPoints(data.points) : [];
   const findings = openFindings(data.findings ?? []);
+  const reported = findings.filter(({ state }) => state === "present");
   const rows = [
-    ...findings
-      .filter(({ state }) => state === "present")
-      .map(({ title, proofs: [proof] }) => ({
-        badge: "Constaté",
-        tone: "",
-        title,
-        source: proofSource(proof),
-      })),
+    ...reported.map(({ title, proofs: [proof] }) => ({
+      badge: OPEN_STATE_LABELS.present,
+      tone: "",
+      title,
+      source: proofSource(proof),
+    })),
     ...readingHighlights(points.filter(({ judged }) => !judged)).map((point) => ({
       badge: DOCUMENT_READING_IMPORTANCE[point.importance],
       tone: IMPORTANCE_TONES[point.importance],
@@ -94,10 +93,16 @@ export function DocumentReadingHighlights({
   ].slice(0, 3);
   if (!rows.length) return null;
   const total = findings.length + points.length;
+  const fromListingOnly =
+    !points.length && reported.every(({ proofs }) => proofs.every(({ page }) => page === null));
   return (
     <aside className={styles.block} aria-labelledby="reading-highlights-title">
       <h4 id="reading-highlights-title">
-        {findings.length ? "Ce que disent l’annonce et les pièces" : "Ce que disent les pièces"}
+        {!findings.length
+          ? "Ce que disent les pièces"
+          : fromListingOnly
+            ? "Ce que dit l’annonce"
+            : "Ce que disent l’annonce et les pièces"}
       </h4>
       <ul>
         {rows.map(({ badge, tone, title, source }, index) => (
@@ -238,10 +243,13 @@ export function DocumentReadingSection({
 
   const points = shownReadingPoints(data.points);
   const groups = groupReadingPoints(points);
+  const listingOnly = noPieces && findings.length > 0 && !points.length;
   return (
     <section id="lecture-pieces" className={styles.block} aria-labelledby="document-reading-title">
-      <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
-      {findings.length ? <DocumentFindings findings={findings} /> : null}
+      <h3 id="document-reading-title">
+        {listingOnly ? "Lecture de l’annonce" : "Lecture des pièces du dossier"}
+      </h3>
+      {findings.length ? <DocumentFindings findings={findings} listingOnly={listingOnly} /> : null}
       {findings.length && !points.length ? null : (
         <p className={styles.lead}>
           {points.length

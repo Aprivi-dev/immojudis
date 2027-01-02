@@ -57,9 +57,9 @@ describe("DocumentReadingHighlights", () => {
       findings: [
         finding("Plomb : le document ne conclut pas", "to_check"),
         finding("Termites : rien", "absent"),
-        finding("Amiante relevé"),
+        finding("Amiante : signalé par le document"),
         {
-          ...finding("Désordres décrits"),
+          ...finding("Désordres : signalés par l’annonce"),
           proofs: [
             {
               quote: null,
@@ -77,11 +77,40 @@ describe("DocumentReadingHighlights", () => {
       name: "Ce que disent l’annonce et les pièces",
     });
     expect([...aside.querySelectorAll("li")].map((item) => item.textContent)).toEqual([
-      "ConstatéAmiante relevéRapport, page 5",
-      "ConstatéDésordres décritsAnnonce de la vente",
+      "SignaléAmiante : signalé par le documentRapport, page 5",
+      "SignaléDésordres : signalés par l’annonceAnnonce de la vente",
       expect.stringContaining("Frais à la charge de l’acheteur"),
     ]);
     expect(screen.getByRole("link", { name: "Voir les 6 points et leurs citations" })).toBeTruthy();
+  });
+
+  it("nomme la seule annonce quand aucune pièce n'a été lue", async () => {
+    mocks.fetchDocumentReading.mockResolvedValue({
+      access: "full",
+      status: "pending",
+      generatedAt: null,
+      partial: false,
+      points: [],
+      findings: [
+        {
+          subject: "amiante",
+          state: "present",
+          title: "Amiante : signalé par l’annonce",
+          note: null,
+          proofs: [
+            {
+              quote: "Toiture amiantée.",
+              label: "Annonce de la vente",
+              documentType: "annonce_vente",
+              page: null,
+              href: null,
+            },
+          ],
+        },
+      ],
+    });
+    renderHighlights();
+    expect(await screen.findByRole("complementary", { name: "Ce que dit l’annonce" })).toBeTruthy();
   });
 
   it("montre les trois points les plus importants et renvoie aux citations", async () => {

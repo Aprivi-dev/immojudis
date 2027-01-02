@@ -15,21 +15,24 @@ function shown(row: Row, days: FindingDays = FINDING_DAYS) {
   return shownFinding(finding, days);
 }
 
+const plain = (text: string | null) => text?.replaceAll("\u00a0", " ");
+
 const title = (subject: string, state: string, overrides = {}) =>
-  shown(storedFindingRow(subject, state, overrides)).title;
+  plain(shown(storedFindingRow(subject, state, overrides)).title);
 
 describe("phrase de chaque sujet", () => {
   it.each([
-    ["amiante", null, "Amiante relevé"],
-    ["plomb", null, "Plomb relevé"],
-    ["termites", null, "Traces de termites ou de mérule relevées"],
-    ["electricite", null, "Électricité : anomalies relevées"],
-    ["gaz", null, "Gaz : anomalies relevées"],
-    ["assainissement", null, "Assainissement : non-conformité ou défaut relevé"],
+    ["amiante", null, "Amiante : signalé par le document"],
+    ["plomb", null, "Plomb : signalé par le document"],
+    ["termites", null, "Termites ou mérule : signalés par le document"],
+    ["electricite", null, "Électricité : anomalies signalées par le document"],
+    ["gaz", null, "Gaz : anomalies signalées par le document"],
+    ["assainissement", null, "Assainissement : non-conformité ou défaut signalé par le document"],
     ["dpe", "F", "DPE : classe F écrite dans le document"],
-    ["desordres", null, "Désordres décrits"],
-    ["servitude", "burden", "Servitude citée pour ce bien"],
-    ["servitude", "benefit", "Droit cité au profit du bien"],
+    ["desordres", null, "Désordres : signalés par le document"],
+    ["servitude", "burden", "Servitude : signalée par le document"],
+    ["servitude", "benefit", "Servitude au profit du bien : citée par le document"],
+    ["servitude", null, "Servitude : citée par le document, son sens est à lire dans le texte"],
     ["occupation", "rented", "Occupation : selon le document, le bien est loué"],
     [
       "occupation",
@@ -39,7 +42,7 @@ describe("phrase de chaque sujet", () => {
     [
       "occupation",
       "without_title",
-      "Occupation : selon le document, le bien est occupé sans droit ni titre",
+      "Occupation : le document écrit que le bien est occupé sans droit ni titre",
     ],
     ["occupation", null, "Occupation : selon le document, le bien est occupé"],
     [
@@ -64,62 +67,59 @@ describe("phrase de chaque sujet", () => {
       null,
       "Copropriété : le document signale un impayé, une procédure ou des travaux votés",
     ],
-    ["peril", null, "Péril ou insalubrité : arrêté cité"],
+    ["peril", null, "Péril ou insalubrité : arrêté signalé par le document"],
     [
       "inondation",
       null,
-      "Inondation : le document situe le bien en zone à risque ou décrit une inondation",
+      "Inondation : le document signale une zone à risque ou une inondation passée",
     ],
-  ])("constaté : %s (%s)", (subject, detail, expected) => {
+  ])("signalé : %s (%s)", (subject, detail, expected) => {
     expect(title(subject, "present", { detail })).toBe(expected);
   });
 
   it.each([
-    ["amiante", null, "Amiante : le document n’en a pas repéré dans les parties visitées"],
-    [
-      "plomb",
-      null,
-      "Plomb : le document n’en a pas mesuré au-dessus du seuil dans les parties visitées",
-    ],
-    [
-      "termites",
-      null,
-      "Termites : le document n’en a pas repéré dans les parties visitées, à sa date",
-    ],
+    ["amiante", null, "Amiante : selon le document, il n’en a pas été repéré"],
+    ["plomb", null, "Plomb : selon le document, il n’en a pas été mesuré au-dessus du seuil"],
+    ["termites", null, "Termites : selon le document, il n’en a pas été repéré, à sa date"],
     [
       "electricite",
       null,
-      "Électricité : le document ne relève pas d’anomalie sur ce qui a été contrôlé",
+      "Électricité : selon le document, pas d’anomalie sur ce qui a été contrôlé",
     ],
-    ["gaz", null, "Gaz : le document ne relève pas d’anomalie sur ce qui a été contrôlé"],
+    ["gaz", null, "Gaz : selon le document, pas d’anomalie sur ce qui a été contrôlé"],
     [
       "assainissement",
       null,
-      "Assainissement : le document ne relève pas de non-conformité, à sa date",
+      "Assainissement : selon le document, pas de non-conformité, à sa date",
     ],
     ["dpe", "C", "DPE : classe C écrite dans le document, ni F ni G"],
-    ["desordres", null, "Désordres : le document dit ne pas en avoir constaté"],
+    ["desordres", null, "Désordres : le document décrit un état correct ou sans désordre"],
     ["servitude", null, "Servitude : le document dit ne pas en connaître"],
     [
       "occupation",
       "free",
-      "Occupation : selon le document, le bien est libre à la date du 12 novembre 2026",
+      "Occupation : selon le document daté du 12 novembre 2026, le bien est libre",
     ],
-    ["occupation", null, "Occupation : le document ne relève pas d’occupant"],
+    [
+      "occupation",
+      null,
+      "Occupation : selon le document daté du 12 novembre 2026, le bien n’est pas occupé",
+    ],
     [
       "copropriete",
       null,
-      "Copropriété : le document écarte un impayé, une procédure ou des travaux votés, à sa date",
+      "Copropriété : le document écarte un impayé, une procédure ou des travaux votés, peut-être pas les trois",
     ],
-    ["peril", null, "Péril ou insalubrité : le document ne relève pas d’arrêté en vigueur"],
+    ["peril", null, "Péril ou insalubrité : selon le document, pas d’arrêté en vigueur"],
     [
       "inondation",
       null,
-      "Inondation : le document ne situe pas le bien en zone inondable, à sa date",
+      "Inondation : selon le document, le bien n’est pas en zone inondable, à sa date",
     ],
-  ])("rien relevé : %s (%s)", (subject, detail, expected) => {
+  ])("écarté par une pièce : %s (%s)", (subject, detail, expected) => {
     const finding = shown(storedFindingRow(subject, "absent", { detail }));
-    expect(finding).toMatchObject({ state: "absent", title: expected });
+    expect(finding.state).toBe("absent");
+    expect(plain(finding.title)).toBe(expected);
   });
 
   it.each([
@@ -127,7 +127,7 @@ describe("phrase de chaque sujet", () => {
     ["pending", "une analyse ou une réponse est attendue"],
     ["no_conclusion", "le document ne conclut pas"],
     ["doubt", "le document laisse un doute"],
-    ["partial_reading", "une partie des documents n’a pas pu être lue"],
+    ["partial_reading", "notre lecture est incomplète sur ce sujet"],
     ["lot_unclear", "le document ne dit pas clairement quel lot est concerné"],
     ["other_building", "la pièce parle d’un autre bâtiment de la copropriété"],
   ])("à vérifier : %s", (reason, expected) => {
@@ -140,13 +140,26 @@ describe("phrase de chaque sujet", () => {
     );
     const proofs = [storedProof("Bien loué."), storedProof("Bien libre.")];
     expect(title("occupation", "to_check", { reason: "contradiction", proofs })).toBe(
-      "Occupation : deux documents ne disent pas la même chose",
+      "Occupation : deux passages des pièces ne disent pas la même chose",
     );
   });
 
-  it("n'écrit « libre » qu'avec la date à laquelle la pièce le dit", () => {
-    const proofs = [storedProof("Le logement est libre.", { document_date: null })];
-    expect(title("occupation", "absent", { detail: "free", proofs })).not.toContain("libre");
+  it.each([
+    ["2026-10-05", "selon le document daté du 5 octobre 2026, le bien est libre"],
+    [null, "selon un document dont la date n’a pas été lue, le bien n’est pas occupé"],
+  ])("occupation écartée : à la date de la première preuve (%s)", (document_date, expected) => {
+    const proofs = [
+      storedProof("Le logement est libre.", { document_date }),
+      storedProof("Aucun occupant.", { document_date: "2026-12-01" }),
+    ];
+    const finding = shown(storedFindingRow("occupation", "absent", { detail: "free", proofs }));
+    expect(plain(finding.title)).toBe(`Occupation : ${expected}`);
+    expect(finding.note).toBe("Vérifiez-le avant d’enchérir.");
+  });
+
+  it("garde « : » avec le mot qui précède", () => {
+    const { title: written } = shown(storedFindingRow("amiante", "present"));
+    expect(written).toBe("Amiante\u00a0: signalé par le document");
   });
 });
 
@@ -158,34 +171,46 @@ describe("ce que dit l'annonce", () => {
     ["dpe", "F", "DPE : classe F écrite dans l’annonce"],
     ["occupation", "rented", "Occupation : selon l’annonce, le bien est loué"],
     ["copropriete", "procedure", "Copropriété : l’annonce signale une procédure"],
-  ])("constaté : %s", (subject, detail, expected) => {
+  ])("signalé : %s", (subject, detail, expected) => {
     expect(title(subject, "present", { detail, proofs: [said, piece] })).toBe(expected);
   });
 
   it.each([
-    "amiante",
-    "plomb",
-    "termites",
-    "electricite",
-    "gaz",
-    "assainissement",
-    "dpe",
-    "desordres",
-    "servitude",
-    "occupation",
-    "copropriete",
-    "peril",
-    "inondation",
-  ])("rien relevé : %s, sans citer de document, de visite ni de date", (subject) => {
-    const detail = subject === "dpe" ? "C" : null;
-    const text = title(subject, "absent", { detail, proofs: [said] });
-    expect(text).toContain("l’annonce");
-    expect(text).not.toMatch(/document|visitées|contrôlé|à sa date/);
+    ["amiante", "seule l’annonce l’écarte", "Demandez le diagnostic."],
+    ["plomb", "seule l’annonce l’écarte", "Demandez le diagnostic."],
+    ["termites", "seule l’annonce les écarte", "Demandez le diagnostic."],
+    ["electricite", "seule l’annonce écarte une anomalie", "Demandez le diagnostic."],
+    ["gaz", "seule l’annonce écarte une anomalie", "Demandez le diagnostic."],
+    ["assainissement", "seule l’annonce écarte une non-conformité", "Demandez le diagnostic."],
+    ["dpe", "classe D écrite dans l’annonce seulement", "Demandez le DPE."],
+    ["desordres", "seule l’annonce les écarte", "Demandez le procès-verbal descriptif."],
+    ["servitude", "seule l’annonce l’écarte", "Demandez le cahier des conditions de vente."],
+    [
+      "occupation",
+      "seule l’annonce dit que le bien n’est pas occupé",
+      "Demandez le procès-verbal descriptif.",
+    ],
+    [
+      "copropriete",
+      "seule l’annonce écarte un impayé, une procédure ou des travaux votés",
+      "Demandez les documents de la copropriété.",
+    ],
+    ["peril", "seule l’annonce écarte un arrêté", "Demandez à la mairie."],
+    ["inondation", "seule l’annonce écarte une zone inondable", "Demandez l’état des risques."],
+  ])("écarté par elle seule, à vérifier : %s", (subject, expected, note) => {
+    const detail = { dpe: "D", occupation: "free" }[subject] ?? null;
+    const finding = shown(storedFindingRow(subject, "absent", { detail, proofs: [said] }));
+    expect(finding).toMatchObject({ state: "to_check", note });
+    expect(plain(finding.title)?.split(" : ")[1]).toBe(expected);
   });
 
-  it.each([[[said]], [[said, piece]]])("n'écrit jamais « libre » sur sa seule parole", (proofs) => {
-    expect(title("occupation", "absent", { detail: "free", proofs })).toBe(
-      "Occupation : l’annonce ne relève pas d’occupant",
+  it("avec une pièce qui écarte aussi : la date de la pièce, sans lui prêter « libre »", () => {
+    const finding = shown(
+      storedFindingRow("occupation", "absent", { detail: "free", proofs: [said, piece] }),
+    );
+    expect(finding.state).toBe("absent");
+    expect(plain(finding.title)).toBe(
+      "Occupation : selon le document daté du 12 novembre 2026, le bien n’est pas occupé",
     );
   });
 
@@ -228,9 +253,11 @@ describe("élément et endroit", () => {
     });
 
   it("les reprend quand la citation les écrit, et dit les parties communes", () => {
-    expect(cited("Un conduit amianté en cave.")).toBe("Amiante relevé (conduit, cave)");
+    expect(cited("Un conduit amianté en cave.")).toBe(
+      "Amiante : signalé par le document (conduit, cave)",
+    );
     expect(cited("Un conduit amianté en cave.", "common_areas")).toBe(
-      "Amiante relevé (conduit, cave, parties communes)",
+      "Amiante : signalé par le document (conduit, cave, parties communes)",
     );
   });
 
@@ -242,12 +269,14 @@ describe("élément et endroit", () => {
     ["C15 du tableau", "C15 du tableau"],
   ])("écrit « %s » au milieu d'une phrase", (element, expected) => {
     const proofs = [storedProof(`${element} : amiante.`, { element })];
-    expect(title("amiante", "present", { proofs })).toBe(`Amiante relevé (${expected})`);
+    expect(title("amiante", "present", { proofs })).toBe(
+      `Amiante : signalé par le document (${expected})`,
+    );
   });
 
   it("ne les reprend pas quand la citation ne les écrit pas, ou qu'elle est retenue", () => {
-    expect(cited("Un conduit amianté.")).toBe("Amiante relevé (conduit)");
-    expect(cited(null)).toBe("Amiante relevé");
+    expect(cited("Un conduit amianté.")).toBe("Amiante : signalé par le document (conduit)");
+    expect(cited(null)).toBe("Amiante : signalé par le document");
   });
 
   it("ne les ajoute jamais à l'occupation ni à la copropriété", () => {
@@ -275,19 +304,25 @@ describe("ancienneté", () => {
     ["assainissement", "2024-03-10", "2024-03-09", "plus de 3 ans avant la vente"],
     ["amiante", "2013-04-01", "2013-03-31", "avant le 1er avril 2013"],
     ["dpe", "2021-07-01", "2021-06-30", "avant le 1er juillet 2021"],
-  ])("%s : « rien relevé » tient au %s, plus au %s", (subject, kept, old, age) => {
+  ])("%s : l'absence tient au %s, plus au %s", (subject, kept, old, age) => {
     expect(absent(subject, kept).state).toBe("absent");
     const finding = absent(subject, old);
     expect(finding.state).toBe("to_check");
     expect(finding.title).toContain(age);
-    expect(finding.note).toContain("Demandez s’il en existe un plus récent.");
+    expect(finding.note).toContain("Demandez s’il en existe un plus récent");
   });
 
   it("garde le résultat de la pièce sous sa date", () => {
     expect(absent("termites", "2026-02-03")).toMatchObject({
-      title: "Termites : ce document date du 3 février 2026, plus de 6 mois avant la vente",
-      note: "Le document n’en a pas repéré dans les parties visitées, à sa date. Demandez s’il en existe un plus récent.",
+      title: "Termites\u00a0: ce document date du 3 février 2026, plus de 6 mois avant la vente",
+      note: "Selon le document, il n’en a pas été repéré, à sa date. Demandez s’il en existe un plus récent.",
     });
+  });
+
+  it("rappelle combien de temps vaut un contrôle de l'assainissement", () => {
+    expect(absent("assainissement", "2024-03-09").note).toBe(
+      "Selon le document, pas de non-conformité, à sa date. Demandez s’il en existe un plus récent (valable 3 ans, 10 ans pour un raccordement au réseau public).",
+    );
   });
 
   it("compte l'âge au jour même quand la date de la vente n'est pas connue", () => {

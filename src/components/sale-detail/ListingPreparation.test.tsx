@@ -171,7 +171,9 @@ describe("ListingPreparation", () => {
     // Le point relevé dans les pièces dit déjà ce que dit la pastille : pas de doublon.
     expect(screen.getAllByText("occupation")).toHaveLength(1);
     expect(screen.queryByText("Occupation du bien à vérifier")).toBeNull();
-    expect(screen.getByText(/Ces points sont ceux que l’annonce laisse ouverts/)).toBeTruthy();
+    expect(
+      screen.getByText(/que l’annonce ou les pièces laissent ouverts ou signalent/),
+    ).toBeTruthy();
   });
 
   it("gathers the missing information on one line", () => {
@@ -265,7 +267,7 @@ describe("constats de la lecture des pièces", () => {
   const rows = () =>
     [...document.querySelectorAll("#risks > li")].map((row) => row.textContent ?? "");
 
-  it("un sujet jugé n'a que la ligne du jugement : constaté, puis à vérifier, jamais « rien relevé »", () => {
+  it("un sujet jugé n'a que la ligne du jugement : signalé, puis à vérifier, jamais « écarté »", () => {
     render(
       <ListingChecks
         sale={sale({
@@ -277,11 +279,12 @@ describe("constats de la lecture des pièces", () => {
         findings={findings}
       />,
     );
-    const states = rows().map((row) => /(Constaté|À vérifier)$/.exec(row)?.[1]);
+    const states = rows().map((row) => /(Signalé|À vérifier)$/.exec(row)?.[1]);
     expect(states.filter(Boolean)).toEqual([
-      ...Array(7).fill("Constaté"),
-      ...Array(5).fill("À vérifier"),
+      ...Array(6).fill("Signalé"),
+      ...Array(6).fill("À vérifier"),
     ]);
+    expect(screen.getByText("Relevé par une IA dans l’annonce ou les pièces.")).toBeTruthy();
     const text = rows().join("\n");
     expect(text).not.toContain("Extrait ");
     expect(text).not.toContain("Électricité");

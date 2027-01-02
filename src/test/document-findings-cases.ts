@@ -124,15 +124,8 @@ export const RICH_STORED_FINDINGS = [
       }),
     ],
   }),
-  storedFindingRow("servitude", "present", {
-    detail: "burden",
-    proofs: [
-      storedProof("La parcelle est grevée d’un droit de passage au profit du fonds voisin.", {
-        ...CONDITIONS,
-        element: "droit de passage",
-        page: 6,
-      }),
-    ],
+  storedFindingRow("servitude", "absent", {
+    proofs: [storedProof("Aucune servitude n’est déclarée.", LISTING)],
   }),
   storedFindingRow("occupation", "present", {
     detail: "rented",

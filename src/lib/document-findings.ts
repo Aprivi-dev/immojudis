@@ -50,11 +50,14 @@ export type DocumentFinding = {
 export const proofSource = ({ label, page }: Pick<DocumentFindingProof, "label" | "page">) =>
   page === null ? label : `${label}, page ${page}`;
 
+/** Le titre du groupe et la pastille de chaque ligne. */
+export const OPEN_STATE_LABELS = { present: "Signalé", to_check: "À vérifier" } as const;
+
 export const WITHHELD_QUOTE = "Phrase non reprise : elle parle d’une personne.";
 
-/** Ce qui reste à regarder avant la vente : constaté, puis à vérifier. */
-export function openFindings(findings: readonly DocumentFinding[]): DocumentFinding[] {
+/** Ce qui reste à regarder avant la vente : signalé, puis à vérifier. */
+export function openFindings(findings: readonly DocumentFinding[]) {
   return (["present", "to_check"] as const).flatMap((state) =>
-    findings.filter((finding) => finding.state === state),
+    findings.flatMap((finding) => (finding.state === state ? [{ ...finding, state }] : [])),
   );
 }

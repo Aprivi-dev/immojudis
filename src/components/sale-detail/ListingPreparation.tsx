@@ -18,6 +18,7 @@ import {
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
+  OPEN_STATE_LABELS,
   openFindings,
   WITHHELD_QUOTE,
   type DocumentFinding,
@@ -27,6 +28,7 @@ import { isRiskAbout, isRiskJudged } from "@/lib/pipeline-risks";
 import { riskEvidence } from "@/lib/risk-evidence";
 import {
   POINTS_TO_VERIFY_ANCHOR,
+  PIECES_POINTS_TO_VERIFY_NOTE,
   POINTS_TO_VERIFY_NOTE,
   type PointToVerify,
 } from "@/lib/search/points-to-verify";
@@ -235,7 +237,7 @@ function sourceProof(proof: SourceProof, index: number) {
 /**
  * La partie « À vérifier avant d'enchérir », cible de l'ancre `#points-a-verifier` de la pastille de
  * la liste. Elle réunit, sans doublon, les points relevés dans le dossier (offre Analyse ou vente
- * débloquée ; un sujet jugé par `findings` n'y a que sa ligne, et aucune s'il est « rien relevé »), les points de la pastille et les informations prioritaires à confirmer ; celles qui
+ * débloquée ; un sujet jugé par `findings` n'y a que sa ligne, et aucune si une pièce l'écarte), les points de la pastille et les informations prioritaires à confirmer ; celles qui
  * manquent tiennent en une ligne. La liste complète et une note personnelle sont dans une fenêtre.
  */
 export function ListingChecks({
@@ -261,7 +263,8 @@ export function ListingChecks({
   const { sale } = props;
   const information = useListingInformation(props);
   const procedure = useMemo(() => getSaleProcedure(sale), [sale]);
-  const risks = (access === "analysis" || access === "unlocked" ? (sale.risks ?? []) : []).filter(
+  const readsPieces = access === "analysis" || access === "unlocked";
+  const risks = (readsPieces ? (sale.risks ?? []) : []).filter(
     (risk) => !isRiskJudged(risk, findings),
   );
   const shownFindings = openFindings(findings);
@@ -342,6 +345,9 @@ export function ListingChecks({
       }
     >
       <div>
+        {shownFindings.length ? (
+          <p className={styles.checksNote}>Relevé par une IA dans l’annonce ou les pièces.</p>
+        ) : null}
         {listed ? (
           <ul id="risks" className={styles.checkList}>
             {shownFindings.map((finding) => (
@@ -356,9 +362,7 @@ export function ListingChecks({
                     </Fragment>
                   ))}
                 </div>
-                <span className={styles.state}>
-                  {finding.state === "present" ? "Constaté" : "À vérifier"}
-                </span>
+                <span className={styles.state}>{OPEN_STATE_LABELS[finding.state]}</span>
               </li>
             ))}
             {risks.map((risk) => {
@@ -431,7 +435,7 @@ export function ListingChecks({
         ) : null}
 
         <p className={styles.checksNote}>
-          {POINTS_TO_VERIFY_NOTE}
+          {readsPieces ? PIECES_POINTS_TO_VERIFY_NOTE : POINTS_TO_VERIFY_NOTE}
           {access === "discovery"
             ? " Les points relevés dans les pièces ne figurent pas dans cette liste."
             : null}

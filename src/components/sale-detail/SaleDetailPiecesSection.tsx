@@ -38,6 +38,7 @@ export function SaleDetailPiecesSection({
   userKey: string | undefined;
 }) {
   const cahier = cahierConsultationLine(getSaleProcedure(sale));
+  const noPieces = salePieceCount(sale, { locked }) === 0;
   const documentCount = collectSaleDocuments(sale).length;
   return (
     <Fold
@@ -72,13 +73,16 @@ export function SaleDetailPiecesSection({
         </div>
       ) : null}
       <SaleDocumentsSection sale={sale} locked={locked} />
-      <WhenNear force={force} placeholder="Lecture des pièces du dossier…">
+      <WhenNear
+        force={force}
+        placeholder={noPieces ? "Lecture de l’annonce…" : "Lecture des pièces du dossier…"}
+      >
         <DocumentReadingSection
           saleId={saleId}
           enabled={readingEnabled}
           access={access}
           userKey={userKey}
-          noPieces={salePieceCount(sale, { locked }) === 0}
+          noPieces={noPieces}
         />
         <ListingGapsSection
           saleId={saleId}

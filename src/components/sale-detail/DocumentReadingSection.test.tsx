@@ -17,8 +17,8 @@ afterEach(() => {
 });
 
 /** La section affiche d'abord son chargement : on attend la lecture elle-même. */
-async function loadedSection() {
-  await screen.findByRole("region", { name: "Lecture des pièces du dossier" });
+async function loadedSection(name = "Lecture des pièces du dossier") {
+  await screen.findByRole("region", { name });
   await waitFor(() =>
     expect(screen.getByRole("region").textContent).not.toContain("Lecture des pièces en cours"),
   );
@@ -74,12 +74,14 @@ describe("DocumentReadingSection", () => {
     await loadedSection();
 
     const groups = screen.getAllByRole("heading", { level: 5 }).map((title) => title.textContent);
-    expect(groups).toEqual(["Constaté", "À vérifier", "Rien relevé dans les textes lus"]);
+    expect(groups).toEqual(["Signalé", "À vérifier", "Écarté par une pièce"]);
     const group = (name: string) => within(screen.getByRole("list", { name }));
-    const present = group("Constaté");
-    expect(present.getAllByRole("listitem")).toHaveLength(7);
+    const present = group("Signalé");
+    expect(present.getAllByRole("listitem")).toHaveLength(6);
     expect(
-      present.getByText("Amiante relevé (plaques ondulées en fibres-ciment, garage)"),
+      present.getByText(
+        "Amiante : signalé par le document (plaques ondulées en fibres-ciment, garage)",
+      ),
     ).toBeTruthy();
     expect(present.getByText("Phrase non reprise : elle parle d’une personne.")).toBeTruthy();
     expect(
@@ -96,8 +98,9 @@ describe("DocumentReadingSection", () => {
       .closest("li");
     expect(contradiction?.querySelectorAll("blockquote")).toHaveLength(2);
     expect(contradiction?.textContent).toMatch(/conforme. »Annonce de la vente$/);
+    expect(toCheck.getByText("Servitude : seule l’annonce l’écarte")).toBeTruthy();
     expect(toCheck.getByText(/^Termites : ce document date du 3 février 2026/)).toBeTruthy();
-    expect(group("Rien relevé dans les textes lus").getAllByRole("listitem")).toHaveLength(1);
+    expect(group("Écarté par une pièce").getAllByRole("listitem")).toHaveLength(1);
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -150,10 +153,10 @@ describe("DocumentReadingSection", () => {
       findings: reading.findings?.filter(({ subject }) => subject === "inondation"),
     });
     renderSection({ noPieces: true });
-    const text = (await loadedSection()).textContent;
-    expect(text).toContain("Inondation : l’annonce situe le bien en zone à risque");
+    const text = (await loadedSection("Lecture de l’annonce")).textContent;
+    expect(text).toContain("Inondation\u00a0: l’annonce signale une zone à risque");
     expect(text).toContain("Annonce de la vente");
-    expect(text).not.toMatch(/en préparation|date non lue|, page/);
+    expect(text).not.toMatch(/en préparation|date non lue|, page|et les pièces|Lecture des pièces/);
     expect(screen.queryByRole("link")).toBeNull();
   });
 

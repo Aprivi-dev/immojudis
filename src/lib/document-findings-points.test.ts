@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { storedFindingRow, storedProof } from "@/test/document-findings-cases";
+import { LISTING, storedFindingRow, storedProof } from "@/test/document-findings-cases";
 import { pointsBesideFindings } from "./document-findings-points";
 import { storedFindings } from "./document-findings-stored";
 import type { DocumentReadingPoint } from "./document-reading";
@@ -59,6 +59,11 @@ describe("pointsBesideFindings", () => {
       );
     },
   );
+
+  it("une absence que seule l'annonce affirme ne retire aucun point d'une pièce", () => {
+    const proofs = [storedProof("Pas d’amiante.", LISTING)];
+    expect(beside("Présence d’amiante au garage", "amiante", "absent", { proofs })).toBe("libre");
+  });
 
   it("retire un point qui contredit un seul de ses sujets", () => {
     const findings = storedFindings([

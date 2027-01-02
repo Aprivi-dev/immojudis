@@ -82,6 +82,11 @@ export function pointsToVerifyLabel(count: number): string {
 /** Ancre de la fiche qui reprend les points de la pastille (`/sales/<id>#points-a-verifier`). */
 export const POINTS_TO_VERIFY_ANCHOR = "points-a-verifier";
 
+const NOT_EXHAUSTIVE =
+  "La liste n’est pas exhaustive : l’absence de pastille ne signifie pas qu’il n’y a rien à vérifier.";
+
 /** Réserve montrée avec les points : la liste dit ce que l'annonce laisse ouvert, pas tout ce qui reste à contrôler. */
-export const POINTS_TO_VERIFY_NOTE =
-  "Ces points sont ceux que l’annonce laisse ouverts. La liste n’est pas exhaustive : l’absence de pastille ne signifie pas qu’il n’y a rien à vérifier.";
+export const POINTS_TO_VERIFY_NOTE = `Ces points sont ceux que l’annonce laisse ouverts. ${NOT_EXHAUSTIVE}`;
+
+/** La même, sur la fiche d'un compte qui lit aussi les points relevés dans les pièces. */
+export const PIECES_POINTS_TO_VERIFY_NOTE = `Ces points sont ceux que l’annonce ou les pièces laissent ouverts ou signalent. ${NOT_EXHAUSTIVE}`;

@@ -1,6 +1,6 @@
 import { normalizeText } from "@/lib/analysis-text";
 import { FINDING_SUBJECTS, type FindingSubject } from "@/lib/document-findings";
-import type { StoredFinding } from "@/lib/document-findings-stored";
+import { isFromListing, type StoredFinding } from "@/lib/document-findings-stored";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { dpeClassFromText } from "@/lib/dpe";
 
@@ -8,7 +8,8 @@ import { dpeClassFromText } from "@/lib/dpe";
  * Les points de la lecture des pièces à côté des sujets jugés. Un point ne dit pas son sujet : il se lit dans son
  * titre. Un titre qui nomme un sujet jugé reste s'il dit la même chose que le jugement, et part sinon ; pour un
  * sujet « à vérifier », tout titre qui tranche part. Dans le doute le point part : le jugement, cité, reste. Un
- * jugement sans citation (pièce annoncée, texte mal lu) n'écarte donc aucun point.
+ * jugement sans citation (pièce annoncée, texte mal lu) n'écarte donc aucun point, ni une annonce qui dit seule que
+ * le problème n'existe pas.
  */
 
 const INSTALLATION_RESULT = "(?=.*(?:anomalie|danger|defaut|conform|vetust))";
@@ -54,6 +55,10 @@ function quotesSamePassage(point: DocumentReadingPoint, { proofs }: StoredFindin
   });
 }
 
+/** Vrai pour un jugement cité, sauf l'absence que seule l'annonce affirme : une pièce peut la démentir. */
+const canRemovePoints = ({ state, proofs }: StoredFinding) =>
+  state === "absent" ? !proofs.every(isFromListing) : proofs.length > 0;
+
 /** Les points sans ceux qu'un jugement contredit ; `judged` : leur sujet a un jugement, qui passe devant en tête de fiche. */
 export function pointsBesideFindings(
   points: readonly DocumentReadingPoint[],
@@ -66,7 +71,7 @@ export function pointsBesideFindings(
     const title = normalizeText(point.title);
     const subjects = FINDING_SUBJECTS.filter((subject) => SUBJECT_TITLES[subject].test(title));
     const judged = findings.filter(
-      ({ subject, proofs }) => proofs.length > 0 && subjects.includes(subject),
+      (finding) => subjects.includes(finding.subject) && canRemovePoints(finding),
     );
     if (!judged.length) return [point];
     const contradicted = judged.some(({ subject, state }) => {

@@ -319,14 +319,15 @@ for (const width of [320, 768, 1440]) {
     await page.goto(`/sales/${SALE_ID}`);
 
     const checks = section(page, "risks");
-    await expect(checks.getByText("Désordres décrits (fissures traversantes")).toBeVisible();
+    await expect(checks.getByText("Désordres : signalés par le document (fissures")).toBeVisible();
+    await expect(checks.getByText("Signalé", { exact: true })).toHaveCount(6);
     // Un sujet écarté n’est pas un point à vérifier. « électricité » est aussi dans la note du DPE.
     await expect(checks.getByText(/^Électricité :/)).toHaveCount(0);
 
     await openFold(page, "pieces");
     const reading = section(page, "lecture-pieces");
     await reading.scrollIntoViewIfNeeded();
-    for (const title of ["Constaté", "À vérifier", "Rien relevé dans les textes lus"])
+    for (const title of ["Signalé", "À vérifier", "Écarté par une pièce"])
       await expect(reading.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(
       reading.getByText("Phrase non reprise : elle parle d’une personne."),
