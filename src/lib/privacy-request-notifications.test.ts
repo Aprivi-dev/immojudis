@@ -63,7 +63,11 @@ import {
   withPendingClosure,
   type NotifiableRequest,
 } from "./privacy-request-notifications";
-import { withdrawalMetadata } from "./privacy-request-types";
+import {
+  PROFESSIONAL_PRIVACY_SOURCE,
+  UNREVIEWED_REPLY_ORIGIN,
+  withdrawalMetadata,
+} from "./privacy-request-types";
 import { ResendRejectedError } from "./resend-limits";
 
 const ENV = {
@@ -480,6 +484,29 @@ describe("followUpPrivacyRequests", () => {
       p_now: now.toISOString(),
     });
     expect(summary.evaluation).toEqual({ due_soon: 0, overdue: 1 });
+  });
+
+  it("réponse jamais relue : l'exploitation est prévenue, la personne ne reçoit ni accusé ni clôture", async () => {
+    const origin = { source: PROFESSIONAL_PRIVACY_SOURCE, origin: UNREVIEWED_REPLY_ORIGIN };
+    const request = { ...row(origin), request_type: "objection", user_id: null };
+    state.openRows = [request];
+    state.closingRows = [
+      {
+        ...request,
+        status: "completed",
+        metadata: { ...origin, notifications: { closure: { status: "pending", attempts: 0 } } },
+      },
+    ];
+    const summary = await followUpPrivacyRequests(new Date(), { env: ENV });
+
+    expect(summary.operator).toMatchObject({ sent: 1 });
+    expect(summary.acknowledgement).toMatchObject({ sent: 0, skipped: 1 });
+    expect(summary.closure).toMatchObject({ sent: 0, skipped: 1 });
+    expect(state.send.mock.calls.map(([input]) => input.message.to)).toEqual([
+      "proprietaire@immojudis.test",
+    ]);
+    // L'alerte de retard compte toutes les demandes ouvertes.
+    expect(state.rpc).toHaveBeenCalledWith("evaluate_privacy_request_health", expect.anything());
   });
 
   it("limite du prestataire : aucun essai consommé, l'envoi s'arrête et reprend au passage suivant", async () => {

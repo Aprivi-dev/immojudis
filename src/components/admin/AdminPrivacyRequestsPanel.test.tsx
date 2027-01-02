@@ -41,6 +41,7 @@ const WITHDRAWAL: PrivacyRequestAdminSummary = {
   requesterEmail: "client@example.test",
   userId: "76000000-0000-4000-8000-000000000001",
   subjectKind: "account",
+  unreviewedReply: false,
   message: null,
   submittedAt: "2026-11-10T08:00:00.000Z",
   acknowledgedAt: "2026-11-10T08:00:00.000Z",
@@ -422,6 +423,63 @@ describe("AdminPrivacyRequestsPanel : lecture et emails", () => {
     renderPanel();
     expect(await screen.findByText("Accusé de réception : envoi en échec")).toBeTruthy();
     expect(screen.queryByText(/exploitation/i)).toBeNull();
+  });
+});
+
+describe("AdminPrivacyRequestsPanel : réponse jamais relue avant la suppression de sa vente", () => {
+  const UNREVIEWED: PrivacyRequestAdminSummary = {
+    ...WITHDRAWAL,
+    requestType: "objection",
+    identityStatus: "additional_verification_required",
+    userId: null,
+    subjectKind: "information_agent_professional",
+    unreviewedReply: true,
+    message: "Ne m'écrivez plus.",
+    notifications: { operator: "sent", acknowledgement: null, closure: null },
+  };
+
+  it("dit d'où elle vient et quoi faire, et se clôt sans annoncer d'email", async () => {
+    mocks.fetchRequests.mockResolvedValue(list([UNREVIEWED]));
+    renderPanel();
+
+    expect(await screen.findByText(/jamais relue avant la suppression de la vente/)).toBeTruthy();
+    expect(
+      screen.getByText(/répondez-lui depuis contact@immojudis\.com avant l’échéance/),
+    ).toBeTruthy();
+    expect(screen.getByText(/ouvrir le lien « Ne plus être contacté »/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Réponse au demandeur/)).toBeNull();
+    expect(screen.queryByPlaceholderText(/email de clôture/)).toBeNull();
+    expect(screen.queryByText(/jamais envoyé/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Statut"), { target: { value: "rejected" } });
+    fireEvent.change(screen.getByLabelText(/Issue de la demande/), {
+      target: { value: "request_refused" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le traitement" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+    expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("response");
+  });
+
+  it("texte non retrouvé : dit où le chercher, au lieu de le lire", async () => {
+    mocks.fetchRequests.mockResolvedValue(list([{ ...UNREVIEWED, message: null }]));
+    renderPanel();
+    expect(
+      await screen.findByText(
+        /^Le texte de la réponse n’a pas été retrouvé : cherchez-le chez Resend, dans les emails reçus \(ces réponses n’arrivent pas dans la boîte contact@\)\. Si la personne/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Texte de la réponse non retrouvé.")).toBeTruthy();
+    expect(screen.queryByText(/Lisez son texte|Aucune précision fournie/)).toBeNull();
+  });
+
+  it("close : l'origine reste affichée, sans consigne ni email manquant", async () => {
+    mocks.fetchRequests.mockResolvedValue(
+      list([{ ...UNREVIEWED, status: "completed", resolutionCode: "request_handled" }]),
+    );
+    renderPanel();
+    expect(await screen.findByText(/jamais relue avant la suppression de la vente/)).toBeTruthy();
+    expect(screen.queryByText(/répondez-lui/)).toBeNull();
+    expect(screen.queryByText(/jamais envoyé/)).toBeNull();
   });
 });
 
