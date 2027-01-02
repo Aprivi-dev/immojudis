@@ -72,6 +72,8 @@ export type LandSummary = {
   notes: string[];
   /** Ligne « Urbanisme », ou `null` si elle n'a pas de sens pour ce bien. */
   planning: string | null;
+  /** Ligne « Bâtiment » et ses précisions ; absent ou `null` : rien de sûr à dire. */
+  building?: { text: string; notes: string[] } | null;
   /** Titre de la liste des points, ou `null` s'il n'y en a pas. */
   pointsHeading: string | null;
   /** Trois au plus. */

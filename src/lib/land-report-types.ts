@@ -247,6 +247,35 @@ export type LandProjectAnalysis = {
   missingInformation: string[];
 };
 
+/** Un bâtiment posé sur la parcelle (BD TOPO de l'IGN). Les valeurs fiscales manquent si leur rapprochement est incertain. */
+export type LandBuilding = {
+  /** « Résidentiel », « Commercial et services »… tel que l'écrit l'IGN. */
+  usage: string | null;
+  footprintM2: number;
+  heightM: number | null;
+  /** Rez-de-chaussée compris. */
+  levels: number | null;
+  dwellings: number | null;
+  yearBuilt: number | null;
+  /** Année ronde d'un bâtiment ancien : une convention du fisc, à écrire « vers 1900 ». */
+  yearIsRounded: boolean;
+  /** « pierre », « béton »… ; vide si inconnu. */
+  walls: string[];
+  /** « tuiles », « ardoises »… ; vide si inconnu. */
+  roof: string[];
+};
+
+export type LandBuildings = {
+  version: string;
+  readAt: string;
+  /** Parcelles pour lesquelles la lecture a été faite : différentes de celles du dossier, elle est à refaire. */
+  parcelIds: string[];
+  /** Bâtiments hors annexes et constructions légères. */
+  total: number;
+  /** Les plus grands d'abord, trois au plus. */
+  items: LandBuilding[];
+};
+
 export type LandReport = {
   version: "land-report-v1.1";
   generatedAt: string;
@@ -254,4 +283,6 @@ export type LandReport = {
   risks: LandRisksResult;
   rules: LandRulesResult;
   projects: LandProjectAnalysis[];
+  /** Absent : pas encore lu, ou service en panne. Lu à part du reste du dossier, sans changer sa version. */
+  buildings?: LandBuildings;
 };
