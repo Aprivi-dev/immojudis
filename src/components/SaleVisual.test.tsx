@@ -278,7 +278,7 @@ describe("SaleVisual", () => {
       expect(html).toContain("/mapbox/satellite-v9/static/");
       expect(html).toContain('fetchPriority="high"');
       expect(html).not.toContain("opacity-0");
-      expect(html).not.toContain("animate-pulse");
+      expect(html).not.toContain("sale-visual-waiting");
       expect(html).not.toContain('aria-busy="true"');
     });
 
@@ -295,7 +295,7 @@ describe("SaleVisual", () => {
       expect(html).toContain("<img");
       expect(html).toContain("opacity-0");
       expect(html).not.toContain("opacity-100");
-      expect(html).toContain("animate-pulse");
+      expect(html).toContain("sale-visual-waiting");
       expect(html).toContain('aria-busy="true"');
     });
 
@@ -328,12 +328,16 @@ describe("SaleVisual", () => {
 
       const image = screen.getByRole("img", { name: "Vue aérienne de Maison" });
       expect(image.className).toContain("opacity-0");
-      expect(container.querySelector(".animate-pulse")).not.toBeNull();
+      expect(container.querySelector("[data-testid=sale-visual-waiting]")).not.toBeNull();
       expect(container.firstElementChild?.getAttribute("aria-busy")).toBe("true");
 
       fireEvent.load(image);
       expect(image.className).toContain("opacity-100");
-      expect(container.querySelector(".animate-pulse")).toBeNull();
+      expect(container.querySelector("[data-testid=sale-visual-waiting]")).toBeNull();
+      // Le visuel se forme en points, puis son masque s'en va.
+      expect(image.dataset.forming).toBe("");
+      fireEvent.animationEnd(image);
+      expect(image.dataset.forming).toBeUndefined();
     });
 
     it("un visuel eager est visible avant tout onLoad et ne dépend pas de l'hydratation", () => {
@@ -352,7 +356,7 @@ describe("SaleVisual", () => {
       const image = screen.getByRole("img", { name: "Vue aérienne de Maison" });
       expect(image.className).toContain("opacity-100");
       expect(image.className).not.toContain("opacity-0");
-      expect(container.querySelector(".animate-pulse")).toBeNull();
+      expect(container.querySelector("[data-testid=sale-visual-waiting]")).toBeNull();
       expect(container.firstElementChild?.getAttribute("aria-busy")).toBe("false");
       expect(image.getAttribute("loading")).toBe("eager");
       expect(image.getAttribute("fetchpriority")).toBe("high");
@@ -511,7 +515,7 @@ describe("SaleVisual", () => {
       );
       expect(withMirror).toContain(MIRROR_URL);
       expect(withMirror).not.toContain("opacity-0");
-      expect(withMirror).not.toContain("animate-pulse");
+      expect(withMirror).not.toContain("sale-visual-waiting");
 
       const withoutMirror = renderToString(
         <SaleVisual

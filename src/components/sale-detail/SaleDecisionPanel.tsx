@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Terme } from "@/components/ceiling/Terme";
+import { PointWave } from "@/components/sale-detail/PointWave";
+import { RollingAmount } from "@/components/sale-detail/RollingAmount";
 import { VisitorSignupInvite } from "@/components/sale-detail/VisitorSignupInvite";
 import type {
   FreeValueReason,
@@ -97,7 +99,7 @@ function LeadAmount({ amount }: { amount: number }) {
   const text = formatPrice(amount);
   return (
     <p className={styles.amount} style={{ "--length": text.length } as CSSProperties}>
-      {text}
+      <RollingAmount amount={amount} />
     </p>
   );
 }
@@ -121,13 +123,18 @@ export function CeilingLead({
   label,
   ceiling,
   hypotheses,
+  justUnlocked = false,
 }: {
   label: ReactNode;
   ceiling: PriceSummaryCeiling | null;
   /** Le résumé des hypothèses (`hypothesesSummary`) ; absent sans plafond chiffré. */
   hypotheses: string | null;
+  /** La vente vient d'être débloquée sur cette page : une vague de points découvre le montant. */
+  justUnlocked?: boolean;
 }) {
   const amount = ceiling?.kind === "amount" ? ceiling : null;
+  // Le montant peut disparaître le temps d'un nouveau calcul : la vague ne rejoue pas à son retour.
+  const [uncovered, setUncovered] = useState(false);
   return (
     <div className={styles.lead}>
       <div className={styles.label}>{label}</div>
@@ -151,6 +158,7 @@ export function CeilingLead({
           </a>
         </p>
       ) : null}
+      {justUnlocked && amount && !uncovered ? <PointWave onEnd={() => setUncovered(true)} /> : null}
     </div>
   );
 }

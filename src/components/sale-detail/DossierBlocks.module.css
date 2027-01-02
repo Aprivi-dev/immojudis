@@ -181,6 +181,52 @@
   opacity: 0.55;
 }
 
+/* L'attente d'une réponse : des rangées de points, lues ligne après ligne par cinq points allumés. Ils
+   avancent d'un point entier et recommencent sans fin : ce n'est pas une progression. Les deux ombres
+   sont les mêmes points à la ligne suivante, pour qu'ils y entrent quand ils quittent la leur. */
+.reading {
+  --pitch: 10px; /* la case de `--point-rows` */
+  --columns: 24;
+  --rows: 3;
+  --row-time: 1.5s;
+  --row-width: calc(var(--columns) * var(--pitch));
+
+  width: var(--row-width);
+  height: calc(var(--rows) * var(--pitch));
+  margin-top: 24px;
+  overflow: hidden;
+  background: var(--rule);
+  mask: var(--point-rows);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading::before {
+    display: block;
+    width: calc(5 * var(--pitch));
+    height: var(--pitch);
+    background: var(--brand-navy);
+    box-shadow:
+      calc(-1 * var(--row-width)) var(--pitch) var(--brand-navy),
+      calc(-1 * var(--row-width)) calc((1 - var(--rows)) * var(--pitch)) var(--brand-navy);
+    content: "";
+    animation:
+      reading-column var(--row-time) steps(var(--columns)) infinite,
+      reading-row calc(var(--rows) * var(--row-time)) steps(var(--rows)) infinite;
+  }
+}
+
+@keyframes reading-column {
+  to {
+    transform: translateX(var(--row-width));
+  }
+}
+
+@keyframes reading-row {
+  to {
+    translate: 0 calc(var(--rows) * var(--pitch));
+  }
+}
+
 .suggestions {
   display: flex;
   flex-wrap: wrap;

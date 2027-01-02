@@ -212,6 +212,11 @@ Damir Sokolovsky (CC BY 4.0). Règles retenues, pour toutes les pages hors admin
   d'interlettrage négatif sous 40 px. L'échelle des titres de page (`2rem` / `2.5rem`) reste.
 - **Icônes** : 16 px pour les icônes de ligne, trait de 1,5.
 - **Mouvement** : une courbe pour l'interface (`--ease-out-soft`), pas de zoom au survol.
+  Quatre gestes, qui partent des points du site : une photo qui arrive se forme sur la trame
+  (`photo-points.module.css`), une vague de points découvre le plafond d'une vente qui vient d'être
+  débloquée (`PointWave`), les chiffres d'un montant roulent quand il change (`RollingAmount`), le point
+  du sommaire glisse vers la partie lue (`SaleDetailToc`). Aucun ne joue pour qui a demandé moins
+  d'animations.
 
 Écarts assumés, par choix du propriétaire : les peintures animées en boucle et les scènes épinglées
 de l'accueil (avec leur propre courbe), et Cormorant sur les petits titres. Les textes juridiques

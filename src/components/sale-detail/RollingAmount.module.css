@@ -1,0 +1,43 @@
+/* Le chiffre reste dans le fil du texte : un bloc à part décalerait ses voisins à l'arrêt de la roue. */
+.digit {
+  position: relative;
+}
+
+.room {
+  visibility: hidden;
+}
+
+/* La fenêtre derrière laquelle tourne la roue. Sa hauteur est celle de la police, d'où `line-height`. */
+.window {
+  position: absolute;
+  inset: 0;
+  line-height: normal;
+  clip-path: inset(0.12em -0.2em);
+}
+
+.wheel,
+.wheel > span {
+  position: absolute;
+  inset: 0;
+}
+
+.wheel {
+  transform: translateY(calc(var(--stop) * -100%));
+}
+
+.wheel > span {
+  transform: translateY(calc(var(--at) * 100%));
+}
+
+/* Les chiffres partent l'un après l'autre, de droite à gauche. `ROLL_MS` couvre la course entière. */
+@media (prefers-reduced-motion: no-preference) {
+  .wheel {
+    transition: transform 550ms var(--ease-out-soft) calc(var(--turn) * 30ms);
+  }
+
+  @starting-style {
+    .wheel {
+      transform: translateY(calc(var(--start) * -100%));
+    }
+  }
+}

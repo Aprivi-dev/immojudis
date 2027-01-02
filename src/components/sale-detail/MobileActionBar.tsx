@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPrice } from "@/lib/format";
+import { RollingAmount } from "./RollingAmount";
 import type { SaleDetailAction } from "./sale-detail-anchors";
 import styles from "./SaleOverview.module.css";
 
@@ -76,7 +77,9 @@ export function MobileActionBar({
         {dossier && ceiling != null ? (
           <>
             <p className={styles.mobileBarDossier}>
-              <strong>{formatPrice(ceiling)}</strong>
+              <strong>
+                <RollingAmount amount={ceiling} />
+              </strong>
               <span>{dossier.caption}</span>
             </p>
             <button type="button" className={styles.mobileBarAction} onClick={dossier.onOpen}>
@@ -89,7 +92,9 @@ export function MobileActionBar({
               {ceiling != null ? (
                 <span className={styles.mobileBarPrice}>
                   Plafond
-                  <strong className={styles.mobileBarCeiling}>{formatPrice(ceiling)}</strong>
+                  <strong className={styles.mobileBarCeiling}>
+                    <RollingAmount amount={ceiling} />
+                  </strong>
                 </span>
               ) : null}
               <span className={styles.mobileBarPrice}>

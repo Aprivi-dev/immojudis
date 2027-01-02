@@ -4,14 +4,23 @@
  * photo ; à droite du dossier à partir de 1024 px.
  */
 .panel {
+  --panel-top: 28px;
+  --panel-inline: var(--page-gutter);
+  --panel-gap: 20px;
+
   container-type: inline-size;
   display: grid;
-  gap: 20px;
+  gap: var(--panel-gap);
   background: var(--brand-navy-soft);
-  padding: 28px var(--page-gutter) 32px;
+  padding: var(--panel-top) var(--panel-inline) 32px;
 }
 
 .lead {
+  /* La vague de points du déblocage (`PointWave`) va jusqu'aux bords du panneau. */
+  --wave-bleed: calc(var(--panel-top) * -1) calc(var(--panel-inline) * -1)
+    calc(var(--panel-gap) / -2);
+
+  position: relative;
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -178,7 +187,9 @@
 
 @media (min-width: 1024px) {
   .panel {
-    padding: 28px 24px 0;
+    --panel-inline: 24px;
+
+    padding-bottom: 0;
   }
 
   /* Dans une fenêtre basse, les lignes défilent entre le plafond et l'action, toujours visible. */
@@ -186,7 +197,7 @@
     position: sticky;
     z-index: 20; /* au-dessus des « ? » des lignes, sous leur définition ouverte (`Terme`) */
     bottom: 0;
-    margin-top: -20px;
+    margin-top: calc(var(--panel-gap) * -1);
     background: var(--brand-navy-soft);
     padding-block: 20px;
   }

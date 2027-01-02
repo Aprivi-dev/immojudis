@@ -145,6 +145,7 @@ export function PropertyIdentity({
                         ? `Photo principale de ${title}`
                         : `Photo ${index + 1} de ${title}`
                     }
+                    inPoints
                     className={styles.photo}
                     loading={index === 0 ? "eager" : "lazy"}
                     fetchPriority={index === 0 ? "high" : "low"}
@@ -166,6 +167,7 @@ export function PropertyIdentity({
                 mirror={photoMirrorForDetail(images[0].mirror)}
                 fetchPriority="high"
                 alt={`Photo principale de ${title}`}
+                inPoints
                 className={styles.photo}
                 referrerPolicy="strict-origin-when-cross-origin"
               />
@@ -202,6 +204,7 @@ export function PropertyIdentity({
                   mirror={photoMirrorForCard(image.mirror)}
                   alt={`Photo ${index + 1} de ${title}`}
                   compactFallback
+                  inPoints
                   className={styles.photo}
                   loading="lazy"
                   referrerPolicy="strict-origin-when-cross-origin"

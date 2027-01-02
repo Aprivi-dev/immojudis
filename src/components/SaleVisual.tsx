@@ -12,6 +12,8 @@ import {
 import { photoCredit } from "@/lib/photo-credit";
 import { photoMirrorForCard } from "@/lib/photo-mirror";
 import { propertyImages, shouldRejectRenderedPropertyImage } from "@/lib/sale-media";
+import { formInPoints } from "./photo-points";
+import points from "./photo-points.module.css";
 
 type SaleVisualProps = {
   sale: AuctionSale;
@@ -291,7 +293,7 @@ export function SaleVisual({
   // Une photo de SOURCE reste masquée jusqu'à onLoad et au contrôle de taille : sinon un logo, une
   // bannière ou une icône d'image cassée serait visible avant l'hydratation. Calculé pour chaque
   // candidat : celui qui prend la suite n'apparaît pas avant d'être chargé, sauf s'il est lui-même
-  // révélable sans JavaScript. Les visuels différés gardent le squelette puis le fondu.
+  // révélable sans JavaScript. Les visuels différés gardent la trame de points, où la photo se forme.
   const revealedWithoutScript = eager && (candidate.kind !== "photo" || Boolean(candidate.mirror));
   const revealed = candidateIsReady || revealedWithoutScript;
 
@@ -302,7 +304,8 @@ export function SaleVisual({
     >
       {!revealed ? (
         <div
-          className="absolute inset-0 animate-pulse bg-[linear-gradient(110deg,#e8f1f6_25%,#f7fafc_45%,#e8f1f6_65%)] bg-[length:220%_100%]"
+          className={cn("absolute inset-0", points.expected)}
+          data-testid="sale-visual-waiting"
           aria-hidden
         />
       ) : null}
@@ -328,11 +331,15 @@ export function SaleVisual({
             rejectUrl(candidate.url);
             return;
           }
+          // Visible dès le HTML du serveur, la photo n'a pas d'arrivée à montrer.
+          if (!revealed) formInPoints(event.currentTarget);
           markUrlReady(candidate.url);
         }}
-        className={`h-full w-full object-cover text-transparent transition duration-500 ${
-          revealed ? "opacity-100" : "opacity-0"
-        }`}
+        className={cn(
+          "h-full w-full object-cover text-transparent",
+          points.photo,
+          revealed ? "opacity-100" : "opacity-0",
+        )}
       />
       {candidateIsReady ? (
         <span className="pointer-events-none absolute left-2 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap rounded-md bg-white/95 px-2 py-0.5 text-caption font-medium text-ink-black">
