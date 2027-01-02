@@ -1,5 +1,6 @@
-import { apiDownload, apiRequest } from "./client-api-core";
+import { apiDownload, apiFetch, apiRequest, readJson } from "./client-api-core";
 import { downloadBlob } from "@/lib/download-blob";
+import type { LandPhotoPeriod } from "./land-photo";
 import type { LandSummary, LandSummaryResponse } from "./land-report-summary";
 import type { LandReport } from "./land-report-types";
 
@@ -30,6 +31,23 @@ export async function fetchSaleLandReport(saleId: string, refresh = false): Prom
 /** Le résumé s'il est prêt ; `pending` : `fetchSaleLandDossier` le calcule. */
 export async function fetchSaleLandSummary(saleId: string): Promise<LandSummaryResponse> {
   return apiRequest(`/api/v1/sales/${encodeURIComponent(saleId)}/land-summary`);
+}
+
+/** L'année de la prise de vue est `null` quand elle n'est pas connue. */
+export type SaleLandPhoto = { blob: Blob; year: number | null };
+
+/** Une photo aérienne de la parcelle ; `null` si l'IGN n'en a pas à cette date. */
+export async function fetchSaleLandPhoto(
+  saleId: string,
+  period: LandPhotoPeriod,
+): Promise<SaleLandPhoto | null> {
+  const response = await apiFetch(
+    `/api/v1/sales/${encodeURIComponent(saleId)}/land-photo?period=${period}`,
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) await readJson(response);
+  const year = response.headers.get("x-photo-year") ?? "";
+  return { blob: await response.blob(), year: /^(?:19|20)\d{2}$/.test(year) ? Number(year) : null };
 }
 
 export async function downloadSaleLandReport(saleId: string): Promise<void> {

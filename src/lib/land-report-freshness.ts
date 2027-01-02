@@ -1,6 +1,7 @@
 /**
  * Ce qu'un dossier du terrain gardé a pu lire, ce qu'une panne laisse de l'ancien, et quand recommencer. MODULE PUR.
  */
+import { currentBuildings } from "@/lib/land-planning/buildings";
 import type { StoredLandReport } from "@/lib/land-report-compact";
 import type {
   LandConstraint,
@@ -63,6 +64,8 @@ export function mergeLandReport(
   const planning = mergePlanning(previous.planning, next.planning);
   const risks = mergeRisks(previous, next, planning);
   const rules = mergeRules(previous, next, planning);
+  const buildings =
+    currentBuildings(next.buildings, planning) ?? currentBuildings(previous.buildings, planning);
   const keptPrevious = planning !== next.planning || risks !== next.risks || rules !== next.rules;
   return {
     version: next.version,
@@ -71,6 +74,7 @@ export function mergeLandReport(
     planning,
     risks,
     rules,
+    ...(buildings ? { buildings } : {}),
   };
 }
 

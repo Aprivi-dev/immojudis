@@ -4,8 +4,9 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import type { StoredLandReport } from "@/lib/land-report-compact";
 import { excludedSaleIds } from "@/lib/document-reading-exclusions.server";
+import { LAND_BUILDINGS_VERSION } from "@/lib/land-planning/buildings";
 import { listingPluZone } from "@/lib/land-report-coherence";
-import { landLocationInputFromSale } from "@/lib/land-report-input";
+import { landLocationInputFromSale, type DocumentParcels } from "@/lib/land-report-input";
 import {
   LAND_SUMMARY_VERSION,
   type LandSummary,
@@ -13,11 +14,13 @@ import {
 } from "@/lib/land-report-summary";
 import type { LandLocationInput } from "@/lib/land-report-types";
 import { readCadastralParcels } from "@/lib/property-report/repository";
+import { asRecordOrNull } from "@/lib/guards";
 import type { AppSaleRow } from "@/lib/property-reports";
 import { appSaleRowToAuctionSale } from "@/lib/property-report/serialization";
 import { propertyFamily } from "@/lib/property-type-family";
 import { saleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { listingYearBuilt } from "@/lib/property-characteristics";
 import { asJson } from "@/lib/supabase-json";
 import { chunks } from "@/lib/chunks";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
@@ -48,12 +51,14 @@ export class LandReportStoreError extends Error {
 export type LandReportContext = {
   /** Opposition ou correction (`document_reading_exclusions`) : la vente n'a ni dossier ni résumé. */
   withheld: boolean;
-  /** `updated_at` de la vente lue ici ; 1970 si la base ne le dit pas. */
+  /** Dernier changement de la vente ou des références lues dans ses pièces ; 1970 si la base ne le dit pas. */
   saleUpdatedAt: string;
   input: LandLocationInput;
   inputKey: string;
   summary: LandSummaryContext;
   summaryKey: string;
+  /** Ce qu'une pièce dit des parcelles, que le dossier s'en serve ou que l'annonce le dise déjà. */
+  document: DocumentParcels | null;
 };
 
 const SUMMARY_VENUES: Record<SaleVenueType, LandSummaryContext["venue"]> = {
@@ -68,6 +73,7 @@ function landSummaryContext(sale: AuctionSale, now: Date): LandSummaryContext {
   return {
     propertyFamily: propertyFamily(sale.property_type),
     landSurfaceM2: sale.land_surface_m2 ?? null,
+    yearBuilt: listingYearBuilt(sale),
     listingZone: listingPluZone(sale.source_description, sale.description),
     venue: SUMMARY_VENUES[getSaleProcedure(sale).venueType],
     knownRiskTypes: [...new Set((sale.risks ?? []).map((risk) => risk.risk_type))].sort(),
@@ -105,11 +111,16 @@ export async function readLandReportContext(
   const parcels = await readCadastralParcels(sale.source_url).catch((cause: unknown) => {
     throw new LandReportStoreError("parcels read", cause);
   });
-  const input = landLocationInputFromSale(sale, parcels);
-  const summary = landSummaryContext(sale, now);
+  const document = await readDocumentParcels(saleId);
+  const input = landLocationInputFromSale(sale, parcels, document);
+  const isDocumentUsed = input.references?.some(({ source }) => source === "document");
+  const summary = {
+    ...landSummaryContext(sale, now),
+    ...(document && isDocumentUsed ? { citingDocument: document.citing } : {}),
+  };
   return {
     withheld: withheld.has(saleId),
-    saleUpdatedAt: data.updated_at ?? new Date(0).toISOString(),
+    saleUpdatedAt: latest(data.updated_at, document?.checkedAt) ?? new Date(0).toISOString(),
     input,
     // L'ordre des références enregistrées suit leur date de mise à jour : il ne dit rien de la vente.
     inputKey: fingerprint({
@@ -118,6 +129,58 @@ export async function readLandReportContext(
     }),
     summary,
     summaryKey: fingerprint([LAND_SUMMARY_VERSION, summary]),
+    document,
+  };
+}
+
+/** Une pièce relue compte comme un changement de la vente : son dossier est comparé, et refait seulement s'il diffère. */
+function latest(
+  updatedAt: string | null | undefined,
+  checkedAt: string | null | undefined,
+): string | null {
+  if (!updatedAt || !checkedAt) return updatedAt ?? checkedAt ?? null;
+  return Date.parse(checkedAt) > Date.parse(updatedAt) ? checkedAt : updatedAt;
+}
+
+const DOCUMENT_LABELS: Record<string, string> = {
+  cahier_conditions_vente: "le cahier des conditions de vente",
+  conditions_vente: "les conditions de vente",
+  pv_huissier: "le procès-verbal du commissaire de justice",
+  pv_notaire: "le procès-verbal du notaire",
+  proces_verbal: "le procès-verbal",
+  annonce_vente: "l’avis de vente",
+};
+
+type CitingDocument = NonNullable<LandSummaryContext["citingDocument"]>;
+
+/** Les parcelles retenues dans une pièce : la vue ne rend ni une vente exclue, ni une lecture d'une règle dépassée. */
+async function readDocumentParcels(
+  saleId: string,
+): Promise<(DocumentParcels & { citing: CitingDocument; checkedAt: string | null }) | null> {
+  const { data, error } = await supabaseAdmin
+    .from("auction_sale_document_parcel_refs")
+    .select("parcel_refs, total_area_m2, document_type, document_url, page_number, checked_at")
+    .eq("sale_id", saleId)
+    .maybeSingle();
+  if (error) throw new LandReportStoreError("document parcels read", error);
+  const refs = Array.isArray(data?.parcel_refs) ? data.parcel_refs : [];
+  const parcels = refs.flatMap((ref) => {
+    const { prefix, section, number } = asRecordOrNull(ref) ?? {};
+    if (typeof section !== "string" || typeof number !== "string") return [];
+    // « 000 » : la pièce n'écrit pas de préfixe.
+    const written = typeof prefix === "string" && prefix !== "000" ? prefix : null;
+    return [{ section, number, prefix: written }];
+  });
+  if (!data || !parcels.length) return null;
+  return {
+    parcels,
+    areaM2: data.total_area_m2,
+    citing: {
+      label: DOCUMENT_LABELS[data.document_type ?? ""] ?? "une pièce de la vente",
+      page: data.page_number,
+      url: data.document_url,
+    },
+    checkedAt: data.checked_at,
   };
 }
 
@@ -255,10 +318,18 @@ export async function updateLandSummary(
   summary: LandSummary,
   /** Lecture du dossier dont vient ce résumé : un dossier relu entre-temps garde le sien. */
   { attemptedAt }: Pick<StoredLandReportState, "attemptedAt">,
+  /** Ce même dossier, avec ses bâtiments relus : ses dates et son plafond ne changent pas. */
+  report?: StoredLandReport,
 ): Promise<void> {
   const { error } = await supabaseAdmin
     .from("auction_sale_land_reports")
-    .update({ summary: storable(asJson(summary)), summary_key: summaryKey })
+    .update(
+      storable({
+        summary: asJson(summary),
+        summary_key: summaryKey,
+        ...(report ? { report: asJson(report) } : {}),
+      }),
+    )
     .eq("sale_id", saleId)
     .eq("input_key", inputKey)
     .eq("attempted_at", attemptedAt)
@@ -347,21 +418,51 @@ export async function readWithheldSaleIds(saleIds: readonly string[]): Promise<S
   return withheldIds(sales);
 }
 
+/** `updatedAt` : dernier changement de la vente ou des références lues dans ses pièces. */
 export type UpcomingLandSale = { id: string; updatedAt: string | null; saleDate: string };
 
 export async function readUpcomingLandSales(now: Date): Promise<UpcomingLandSale[]> {
-  const rows = await readAllPages("sales read", (from, to) =>
-    supabaseAdmin
-      .from("v_auction_sales_app")
-      .select("id, updated_at, sale_date")
-      .eq("status", "upcoming")
-      .gt("sale_date", now.toISOString())
-      .order("id")
-      .range(from, to),
-  );
+  const [rows, documents] = await Promise.all([
+    readAllPages("sales read", (from, to) =>
+      supabaseAdmin
+        .from("v_auction_sales_app")
+        .select("id, updated_at, sale_date")
+        .eq("status", "upcoming")
+        .gt("sale_date", now.toISOString())
+        .order("id")
+        .range(from, to),
+    ),
+    readAllPages("document parcels dates read", (from, to) =>
+      supabaseAdmin
+        .from("auction_sale_document_parcel_refs")
+        .select("sale_id, checked_at")
+        .order("sale_id")
+        .range(from, to),
+    ),
+  ]);
+  const checkedAt = new Map(documents.map((row) => [row.sale_id, row.checked_at]));
   return rows.flatMap(({ id, updated_at: updatedAt, sale_date: saleDate }) =>
-    id && saleDate ? [{ id, updatedAt, saleDate }] : [],
+    id && saleDate ? [{ id, updatedAt: latest(updatedAt, checkedAt.get(id)), saleDate }] : [],
   );
+}
+
+/** Parmi ces ventes, celles dont la parcelle est retenue et dont les bâtiments n'ont pas été lus par cette version. */
+export async function readSaleIdsWithoutBuildings(
+  saleIds: readonly string[],
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const ids of chunks(saleIds)) {
+    const { data, error } = await supabaseAdmin
+      .from("auction_sale_land_reports")
+      .select("sale_id, level:summary->>level, buildings_version:report->buildings->>version")
+      .in("sale_id", ids);
+    if (error) throw new LandReportStoreError("buildings read", error);
+    for (const { sale_id: saleId, level, buildings_version: version } of data ?? []) {
+      const isIdentified = level === "confirmed" || level === "probable";
+      if (isIdentified && version !== LAND_BUILDINGS_VERSION) found.add(saleId);
+    }
+  }
+  return found;
 }
 
 /** Les ventes débloquées ou suivies par au moins un compte ; aucun compte n'est lu. */

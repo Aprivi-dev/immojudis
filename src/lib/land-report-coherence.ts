@@ -117,11 +117,14 @@ export function parcelSurfaceGap(
     : `La parcelle retrouvée (${found}) est plus grande que le terrain annoncé (${announced}) : elle peut englober d’autres lots ou ne pas être la bonne.`;
 }
 
+type WrittenReferences = Pick<LandPlanningResult["references"], "notFound" | "documentAreaM2">;
+
 /**
  * Ce que l'on sait de la parcelle du bien :
  * - `confirmed` : référence écrite ou enregistrée, retrouvée dans la commune du bien (une ou plusieurs) ;
  * - `probable` : une seule parcelle à l'adresse, sans surface qui la contredise ;
- * - `doubtful` : une seule parcelle à l'adresse, mais sa surface contredit celle de l'annonce ;
+ * - `doubtful` : une seule parcelle à l'adresse, mais sa surface contredit celle de l'annonce ; ou une référence lue dans
+ *   une pièce, que l'annonce ou la surface au cadastre contredit (`documentDoubt`) ;
  * - `several` : plusieurs parcelles à l'adresse, aucune ne se distingue ;
  * - `unknown` : aucune parcelle, une parcelle d'une autre commune, ou une référence citée et introuvable.
  */
@@ -136,7 +139,7 @@ export function landParcelCertainty(
   }: {
     parcels: Pick<LandParcel, "id" | "codeInsee" | "match" | "surfaceM2">[];
     codeInsee: string | null;
-    references: Pick<LandPlanningResult["references"], "cited">;
+    references: Pick<LandPlanningResult["references"], "cited"> & WrittenReferences;
   },
   {
     propertyFamily,
@@ -148,11 +151,42 @@ export function landParcelCertainty(
   // Une référence citée mais introuvable : la parcelle sous l'adresse n'est pas celle que la vente désigne.
   if (references.cited > 0 && parcels.every((parcel) => parcel.match === "address_point"))
     return "unknown";
-  if (parcels.every((parcel) => parcel.match !== "address_point")) return "confirmed";
+  if (parcels.every((parcel) => parcel.match !== "address_point")) {
+    return documentDoubt({ parcels, references }) ? "doubtful" : "confirmed";
+  }
   if (parcels.length > 1) return "several";
   return !isLotOnly(propertyFamily) && parcelSurfaceGap(parcels, landSurfaceM2)
     ? "doubtful"
     : "probable";
+}
+
+/** Un acte recopie la contenance du cadastre : au-delà de 2 %, une référence ou un chiffre a été mal lu. */
+const WRITTEN_AREA_TOLERANCE = 0.02;
+
+/**
+ * Ce qui contredit une référence lue dans une pièce : `listing`, l'annonce ou la vente enregistrée désigne une autre parcelle ;
+ * `area`, la contenance écrite n'est pas celle du cadastre.
+ */
+export function documentDoubt({
+  parcels,
+  references: { notFound = [], documentAreaM2 },
+}: {
+  parcels: Pick<LandParcel, "match" | "surfaceM2">[];
+  references: WrittenReferences;
+}): "listing" | "area" | null {
+  const fromDocument = [
+    ...parcels.map(({ match }) => match === "document_reference"),
+    ...notFound.map(({ source }) => source === "document"),
+  ];
+  if (!fromDocument.includes(true)) return null;
+  if (fromDocument.includes(false)) return "listing";
+  const total = totalSurface(parcels);
+  if (notFound.length || !documentAreaM2 || total === null) return null;
+  return isWrittenArea(documentAreaM2, total) ? null : "area";
+}
+
+export function isWrittenArea(writtenM2: number, cadastreM2: number): boolean {
+  return Math.abs(cadastreM2 - writtenM2) <= writtenM2 * WRITTEN_AREA_TOLERANCE;
 }
 
 /** One line saying how far the parcel, hence the zone and the rules, belong to the property. */
@@ -168,6 +202,8 @@ export function parcelCertaintyText(
     case "probable":
       return "Parcelle probable d’après l’adresse : à confirmer dans le cahier des conditions de vente.";
     case "doubtful":
+      if (parcels.some((parcel) => parcel.match === "document_reference"))
+        return "Parcelle citée dans une pièce de la vente, mais l’annonce ou la surface au cadastre ne concorde pas : à confirmer dans le cahier des conditions de vente.";
       return "Parcelle trouvée d’après l’adresse, mais sa surface ne correspond pas à celle de l’annonce : à confirmer dans le cahier des conditions de vente.";
     case "several":
       return "Plusieurs parcelles possibles autour de l’adresse : à confirmer dans le cahier des conditions de vente.";

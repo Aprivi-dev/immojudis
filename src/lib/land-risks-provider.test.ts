@@ -454,6 +454,7 @@ it("ne reprend ni nom, ni raison sociale, ni adresse d'un site : son type, leur 
   const summary = buildLandSummary(report, {
     propertyFamily: "house",
     landSurfaceM2: null,
+    yearBuilt: null,
     listingZone: null,
     venue: "court",
     knownRiskTypes: [],

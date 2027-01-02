@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LAND_BUILDINGS_VERSION } from "@/lib/land-planning/buildings";
 import { LAND_REPORT_VERSION } from "@/lib/land-report";
 import { compactLandReport } from "@/lib/land-report-compact";
 import type { LandReportContext, LandReportSchedule } from "@/lib/land-report-store.server";
-import { landCheck, landReport } from "@/test/land-report-fixtures";
+import { landCheck, landReport, PARCEL } from "@/test/land-report-fixtures";
 
 const store = vi.hoisted(() => ({
   emptyLandReport: vi.fn(),
@@ -13,6 +14,7 @@ const store = vi.hoisted(() => ({
   readAwaitedSaleIds: vi.fn(),
   readLandReportContext: vi.fn(),
   readLandReportSchedules: vi.fn(),
+  readSaleIdsWithoutBuildings: vi.fn(),
   readStoredLandReport: vi.fn(),
   readUpcomingLandSales: vi.fn(),
   updateLandSummary: vi.fn(),
@@ -20,6 +22,8 @@ const store = vi.hoisted(() => ({
 }));
 const lease = vi.hoisted(() => ({ claimCronLease: vi.fn(), releaseCronLease: vi.fn() }));
 const build = vi.hoisted(() => vi.fn());
+const readBuildings = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/land-planning/buildings-source", () => ({ fetchLandBuildings: readBuildings }));
 const visible = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/land-report-store.server", () => ({
   ...store,
@@ -58,12 +62,14 @@ const context: LandReportContext = {
   summary: {
     propertyFamily: "house",
     landSurfaceM2: null,
+    yearBuilt: null,
     listingZone: null,
     venue: "court",
     knownRiskTypes: [],
     closed: false,
   },
   summaryKey: "b".repeat(32),
+  document: null,
 };
 const sale = (
   id: string,
@@ -122,6 +128,8 @@ beforeEach(() => {
   store.readLandReportSchedules.mockResolvedValue(new Map());
   store.readLandReportContext.mockResolvedValue(context);
   store.readStoredLandReport.mockResolvedValue(null);
+  store.readSaleIdsWithoutBuildings.mockResolvedValue(new Set());
+  readBuildings.mockResolvedValue(null);
   store.readStoredLandState.mockImplementation((id: string) => store.readStoredLandReport(id));
   store.readUpcomingLandSales.mockResolvedValue([sale("1")]);
   store.readWithheldSaleIds.mockResolvedValue(new Set());
@@ -472,5 +480,141 @@ describe("ventes exclues", () => {
       stored({ inputKey: "0".repeat(32), summaryKey: null, computedAt: null, report: null }),
     );
     expect(await run()).toMatchObject({ prepared: 1, complete: 1 });
+  });
+});
+
+describe("bâtiments", () => {
+  const buildings = (total = 1) => ({
+    version: LAND_BUILDINGS_VERSION,
+    readAt: NOW.toISOString(),
+    parcelIds: [PARCEL.id],
+    total,
+    items: [],
+  });
+  const ready = (...ids: string[]) => {
+    store.readUpcomingLandSales.mockResolvedValue(ids.map((id) => sale(id)));
+    store.readLandReportSchedules.mockResolvedValue(new Map(ids.map((id) => [id, schedule()])));
+    store.readSaleIdsWithoutBuildings.mockResolvedValue(new Set(ids));
+    store.readStoredLandReport.mockResolvedValue(stored());
+  };
+
+  it("sont lus avec un nouveau dossier, et gardés avec lui", async () => {
+    readBuildings.mockResolvedValue(buildings());
+    await run();
+    expect(store.upsertLandReport.mock.calls[0][0].report.buildings).toEqual(buildings());
+  });
+
+  it("en panne : le dossier est gardé quand même", async () => {
+    expect(await run()).toMatchObject({ prepared: 1, complete: 1, failures: {} });
+  });
+
+  it("complètent un dossier gardé, sans refaire le reste ni changer ses dates", async () => {
+    ready("1", "2");
+    readBuildings.mockResolvedValueOnce(buildings()).mockResolvedValueOnce(buildings(0));
+    const result = await run();
+    expect(result).toMatchObject({
+      prepared: 0,
+      buildings: { read: 1, empty: 1, failed: 0, left: 0 },
+    });
+    expect(JSON.stringify(result)).not.toContain(PARCEL.id);
+    expect(build).not.toHaveBeenCalled();
+    expect(store.upsertLandReport).not.toHaveBeenCalled();
+    expect(store.updateLandSummary).toHaveBeenCalledWith(
+      "1",
+      context,
+      expect.anything(),
+      expect.objectContaining({ attemptedAt: "2027-01-02T00:00:00Z" }),
+      expect.objectContaining({ buildings: buildings() }),
+    );
+  });
+
+  it("se lisent aussi après le plafond quotidien, par la cadence de la passe", async () => {
+    ready("1", "2");
+    const recent = Array.from({ length: DAILY_REPORTS }, (_, index) => [
+      `lue-${index}`,
+      schedule({ attemptedAt: "2027-01-10T00:00:00Z" }),
+    ]);
+    store.readLandReportSchedules.mockResolvedValue(new Map(recent as never));
+    readBuildings.mockImplementation(async (_parcels, { fetcher }) => {
+      await fetcher("https://service.test");
+      return buildings();
+    });
+    expect(await run()).toMatchObject({
+      stoppedBy: "daily_limit",
+      prepared: 0,
+      calls: 2,
+      buildings: { read: 2 },
+    });
+  });
+
+  it("s'arrêtent au premier 429 : la vente reste à lire, et la passe réussit", async () => {
+    ready("1", "2");
+    network.mockImplementation(async () => new Response("", { status: 429 }));
+    readBuildings.mockImplementation(async (_parcels, { fetcher }) => {
+      await fetcher("https://service.test");
+      return null;
+    });
+    expect(await run()).toMatchObject({
+      stoppedBy: "rate_limited",
+      calls: 1,
+      buildings: { failed: 0, left: 2 },
+    });
+  });
+
+  it("s'arrêtent après trois pannes de suite, sans rien effacer", async () => {
+    ready("1", "2", "3", "4");
+    expect(await run()).toMatchObject({ buildings: { failed: 3, left: 1 } });
+    expect(store.updateLandSummary).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["exclue", { ...context, withheld: true }],
+    ["passée", { ...context, summary: { ...context.summary, closed: true } }],
+    ["dont l'entrée a changé", { ...context, inputKey: "c".repeat(32) }],
+  ])("rien n'est lu pour une vente %s", async (_name, changed) => {
+    ready("1");
+    store.readLandReportContext.mockResolvedValue(changed);
+    await run();
+    expect(readBuildings).not.toHaveBeenCalled();
+  });
+
+  it("une reprise des seuls risques garde ceux déjà lus", async () => {
+    store.readLandReportSchedules.mockResolvedValue(
+      new Map([["1", schedule({ nextCheckAt: "2027-01-09T00:00:00Z", failureCount: 1 })]]),
+    );
+    const report = { ...compactLandReport(landReport())!, buildings: buildings() };
+    store.readStoredLandReport.mockResolvedValue(
+      stored({ lastFailure: "risks_unavailable", report }),
+    );
+    await run();
+    expect(store.upsertLandReport.mock.calls[0][0].report.buildings).toEqual(buildings());
+    expect(readBuildings).not.toHaveBeenCalled();
+  });
+});
+
+it("compte ce que le cadastre répond aux références des pièces, sans les citer", async () => {
+  const parcels = [
+    { section: "AB", number: "12", prefix: null },
+    { section: "AB", number: "99", prefix: null },
+  ];
+  const first = { ...context, document: { parcels: [parcels[0]!], areaM2: 640 } };
+  const second = { ...context, document: { parcels: [parcels[0]!], areaM2: 900 } };
+  const third = { ...context, document: { parcels, areaM2: 900 } };
+  for (const value of [first, second, third]) {
+    store.readLandReportContext.mockResolvedValueOnce(value);
+  }
+  store.readUpcomingLandSales.mockResolvedValue([sale("1"), sale("2"), sale("3")]);
+  const missed = { section: "AB", number: "0099", source: "document", outcome: "absent" } as const;
+  build
+    .mockResolvedValueOnce(landReport())
+    .mockResolvedValueOnce(landReport())
+    .mockResolvedValueOnce(
+      landReport({ planning: { references: { cited: 2, found: 1, notFound: [missed] } } }),
+    );
+  expect((await run()).documentParcels).toEqual({
+    found: 3,
+    absent: 1,
+    areaMatches: 1,
+    areaDiffers: 1,
   });
 });

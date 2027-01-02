@@ -6,6 +6,7 @@
 import { formatSurface } from "@/lib/format/numbers";
 import {
   compareListingZone,
+  documentDoubt,
   LAND_ZONE_FAMILY_TEXT,
   landZoneFamily,
   totalSurface,
@@ -29,6 +30,7 @@ import {
   withoutPadding,
   type LandGround,
 } from "@/lib/land-report-summary-ground";
+import { buildingLine } from "@/lib/land-report-summary-building";
 import { isFloodAlreadyRaised, landSummaryPoints } from "@/lib/land-report-summary-points";
 import type {
   LandParcel,
@@ -40,13 +42,15 @@ import type {
 import type { PropertyFamily } from "@/lib/property-type-family";
 
 /** À augmenter quand une règle ou une phrase change : les résumés gardés sont alors refaits, sans appel extérieur. */
-export const LAND_SUMMARY_VERSION = "land-summary-4";
+export const LAND_SUMMARY_VERSION = "land-summary-5";
 
 /** Ce que l'annonce apporte au résumé, en plus du dossier du terrain. */
 export type LandSummaryContext = {
   propertyFamily: PropertyFamily;
   /** Surface de terrain annoncée, en m². */
   landSurfaceM2: number | null;
+  /** Année de construction écrite par l'annonce. */
+  yearBuilt: number | null;
   /** Zone du PLU citée par l'annonce (`listingPluZone`). */
   listingZone: string | null;
   /** Qui organise la vente : choisit « l'avocat poursuivant », « le notaire »… */
@@ -134,6 +138,7 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
     },
     notes: [],
     planning: null,
+    building: null,
     pointsHeading: null,
     points: [],
     morePoints: 0,
@@ -146,7 +151,8 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
   };
   if (context.closed) return summary;
   const unread = unreadReferences(missingReferences(report.planning));
-  if (level === "unknown") {
+  // Des références qui se contredisent : rien de ce qui a été lu sur ces parcelles ne vaut pour le bien.
+  if (level === "unknown" || (level === "doubtful" && documentDoubt(report.planning))) {
     return { ...summary, unverified: unverifiedLine([], unread) };
   }
 
@@ -160,8 +166,10 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
     !raised &&
     gaps.some(({ subject, gap }) => subject === "inondation" && !gap) &&
     !points.some(({ key }) => key === "flood" || key === "prevention-plan");
+  const building = identified ? buildingLine(report, context, level) : null;
   return {
     ...summary,
+    building,
     notes: identified ? parcelNotes(report, context, { seller, conditions }) : [],
     planning:
       context.propertyFamily === "apartment" || (!identified && !zoning.zones.length)
@@ -197,6 +205,7 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
       ...(report.risks.checks.some((check) => wasRead(check) && parcelsRead(ground, check).length)
         ? (["risks"] as const)
         : []),
+      ...(building ? (["buildings"] as const) : []),
     ]),
   };
 }
@@ -213,6 +222,10 @@ const SOURCES = {
     checks: /^gpu\./,
   },
   risks: { label: "Géorisques", url: "https://www.georisques.gouv.fr/", checks: /./ },
+  buildings: {
+    label: "BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP",
+    url: "https://www.data.gouv.fr/datasets/bd-topo-r",
+  },
 } as const;
 
 const wasRead = ({ status }: LandSourceCheck) =>
@@ -224,7 +237,10 @@ function usedSources(
   useful: (keyof typeof SOURCES)[],
 ): LandSummary["sources"] {
   return useful.flatMap((source) => {
-    const { label, url, checks } = SOURCES[source];
+    const { label, url } = SOURCES[source];
+    // Citée seulement quand sa ligne existe : elle a donc répondu.
+    if (source === "buildings") return [{ label, url }];
+    const { checks } = SOURCES[source];
     const answered = (source === "risks" ? risks : planning).checks.some(
       (check) => checks.test(check.key) && wasRead(check),
     );
@@ -270,12 +286,16 @@ function describeParcel(
         fact: "Trouvée à partir de l’adresse.",
         ask: `À confirmer dans le ${words.conditions} avant d’enchérir.`,
       };
-    case "doubtful":
+    case "doubtful": {
+      const doubt = documentDoubt(planning);
+      if (doubt)
+        return describeDocumentDoubt(planning, context.citingDocument, doubt, askReference);
       return {
         title: "Parcelle à confirmer",
         fact: `L’adresse mène à la parcelle ${parcelName(parcels[0]!)} (${formatSurface(parcels[0]!.surfaceM2)}), mais l’annonce indique ${formatSurface(context.landSurfaceM2)} de terrain.`,
         ask: askReference,
       };
+    }
     case "several":
       return {
         title: "Plusieurs parcelles possibles",
@@ -293,6 +313,35 @@ function describeParcel(
             ask: `À demander ${words.seller.to} : la section et le numéro de la parcelle.`,
           };
   }
+}
+
+function describeDocumentDoubt(
+  { parcels, references }: LandReport["planning"],
+  document: LandSummaryContext["citingDocument"],
+  doubt: NonNullable<ReturnType<typeof documentDoubt>>,
+  ask: string,
+): ParcelDescription {
+  const cited = [
+    ...parcels.map((parcel) => ({ ...parcel, source: MATCH_SOURCES[parcel.match] })),
+    ...(references.notFound ?? []),
+  ];
+  const fromDocument = cited.filter(({ source }) => source === "document");
+  const others = cited.filter(({ source }) => source !== "document");
+  const citation = citationOf(["document"], fromDocument.length, document);
+  const name = (found: typeof cited) =>
+    `${found.length > 1 ? "les parcelles" : "la parcelle"} ${shortList(found.map(parcelName))}`;
+  const origin = others.some(({ source }) => source === "listing")
+    ? "l’annonce"
+    : "la référence enregistrée avec la vente";
+  return {
+    title: fromDocument.length > 1 ? "Parcelles à confirmer" : "Parcelle à confirmer",
+    fact:
+      doubt === "listing"
+        ? `Une pièce de la vente désigne ${name(fromDocument)}, mais ${origin} désigne ${name(others)}.`
+        : `${citation.text} : ${shortList(fromDocument.map(parcelName))}. La pièce indique ${formatSurface(references.documentAreaM2)}, le cadastre ${formatSurface(totalSurface(parcels))}.`,
+    ask,
+    documentUrl: citation.url,
+  };
 }
 
 /** Le cadastre et la recherche d'adresse ont répondu : ne rien trouver dit alors quelque chose. */

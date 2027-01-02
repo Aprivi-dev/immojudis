@@ -489,6 +489,18 @@ describe("invariants de sécurité : risque d'inondation", () => {
     expect(result.stderr).toContain(`${pipeline} ${refusal}`);
   });
 
+  it("refuse que le magasin du dossier du terrain lise la table au lieu de la vue", () => {
+    const store = "src/lib/land-report-store.server.ts";
+    const source = readFileSync(join(repo, store), "utf8");
+    const view = '"auction_sale_document_parcel_refs"';
+    expect(source).toContain(view);
+    const result = runInvariants({}, [], {
+      [store]: source.replace(view, '"auction_sale_document_parcels"'),
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${store} names the private document parcels table or view`);
+  });
+
   it("refuse un droit du navigateur sur la table ou la vue des références lues dans les pièces", () => {
     for (const name of ["auction_sale_document_parcels", "auction_sale_document_parcel_refs"]) {
       const file = "99990101000000_open_parcels.sql";
@@ -2775,8 +2787,9 @@ returns jsonb language sql immutable security invoker set search_path = '' as $f
 
 describe("invariants de sécurité : dossier du terrain gardé", () => {
   const route = "src/app/api/v1/sales/[id]/land-summary/route.ts";
+  const photoRoute = "src/app/api/v1/sales/[id]/land-photo/route.ts";
 
-  it("réserve la table à son magasin, le magasin au service, et le service à ses deux routes", () => {
+  it("réserve la table à son magasin, le magasin au service, et le service à ses trois routes", () => {
     const result = runInvariants({}, [], {
       "src/lib/rogue-land-table.ts": 'export const table = "auction_sale_land_reports";\n',
       "src/lib/rogue-land-store.ts":
@@ -2809,6 +2822,15 @@ describe("invariants de sécurité : dossier du terrain gardé", () => {
         `${route} must check the session, the rights, then the visibility of the sale`,
       );
     }
+  });
+
+  it("refuse une photo servie sans contrôler la visibilité de la vente", () => {
+    const source = readFileSync(join(repo, photoRoute), "utf8");
+    const check = "await getSaleForDoor(auth, id, door);";
+    expect(source).toContain(check);
+    const result = runInvariants({}, [], { [photoRoute]: source.replace(check, "") });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${photoRoute} must check the session, the rights`);
   });
 
   it("refuse un contrôle appelé sans être attendu", () => {

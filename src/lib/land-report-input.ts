@@ -50,6 +50,51 @@ export function soldParcelReferences(
   return references;
 }
 
+/** Les parcelles lues dans une pièce de la vente, et leur contenance totale écrite. */
+export type DocumentParcels = {
+  parcels: { section: string; number: string; prefix: string | null }[];
+  areaM2: number | null;
+};
+
+/**
+ * Ajoute les références d'une pièce à celles de l'annonce. Celles-ci restent telles quelles quand elles disent déjà tout ; une
+ * pièce qui les cite toutes et d'autres en plus les remplace. Deux origines côte à côte veulent donc dire un désaccord, que
+ * `landParcelCertainty` rend « à confirmer ».
+ */
+function withDocumentReferences(
+  stated: LandParcelReference[],
+  { parcels }: DocumentParcels,
+): LandParcelReference[] {
+  if (parcels.every((parcel) => stated.some((reference) => isSameReference(parcel, reference)))) {
+    return stated;
+  }
+  const codeInsee = stated.find((reference) => reference.codeInsee)?.codeInsee ?? null;
+  const cited = parcels.map((parcel): LandParcelReference => {
+    const same = stated.find((reference) => isSameReference(parcel, reference));
+    return {
+      ...parcel,
+      codeInsee,
+      prefix: parcel.prefix ?? same?.prefix ?? null,
+      source: "document",
+    };
+  });
+  return [
+    ...cited,
+    ...stated.filter((reference) => !parcels.some((parcel) => isSameReference(parcel, reference))),
+  ];
+}
+
+type Reference = Pick<LandParcelReference, "section" | "number" | "prefix">;
+
+/** Un préfixe absent ne distingue rien. */
+export function isSameReference(left: Reference, right: Reference): boolean {
+  return (
+    left.section.padStart(2, "0") === right.section.padStart(2, "0") &&
+    Number(left.number) === Number(right.number) &&
+    (!left.prefix || !right.prefix || left.prefix === right.prefix)
+  );
+}
+
 function isSameParcelNumber(
   parcel: StructuredCadastralParcel,
   reference: Pick<LandParcelReference, "section" | "number">,
@@ -68,9 +113,11 @@ function storedPrefix({ parcelId }: StructuredCadastralParcel): string | null {
 export function landLocationInputFromSale(
   originalSale: AuctionSale,
   storedParcels: StructuredCadastralParcel[] = [],
+  document: DocumentParcels | null = null,
 ): LandLocationInput {
   const sale = sanitizeAuctionSaleForDisplay(originalSale);
-  const references = soldParcelReferences(sale, storedParcels);
+  const stated = soldParcelReferences(sale, storedParcels);
+  const references = document ? withDocumentReferences(stated, document) : stated;
   // Précision de la position (`location_precision`) : un centre de commune n'est pas la position du bien, il
   // compte comme une position absente (aucune coordonnée n'est transmise aux sources de risques).
   const writtenPrecision =
@@ -94,6 +141,7 @@ export function landLocationInputFromSale(
     coordinates: hasCoordinates ? { latitude: sale.latitude!, longitude: sale.longitude! } : null,
     locationPrecision,
     references,
+    ...(document?.areaM2 && references !== stated ? { documentAreaM2: document.areaM2 } : {}),
   };
 }
 
