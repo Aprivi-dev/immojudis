@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   entitlement: vi.fn(),
   sale: vi.fn(),
   rate: vi.fn(),
+  daily: vi.fn(),
   summary: vi.fn(),
   photo: vi.fn(),
 }));
@@ -18,7 +19,10 @@ vi.mock("@/lib/entitlements.server", () => ({
   assertFeatureEntitlementVia: mocks.entitlement,
   getSaleForDoor: mocks.sale,
 }));
-vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: mocks.rate }));
+vi.mock("@/lib/rate-limit", () => ({
+  enforceUserRateLimit: mocks.rate,
+  enforceDailyOperationLimits: mocks.daily,
+}));
 vi.mock("@/lib/sale-land-report.server", () => ({ readLandSummary: mocks.summary }));
 vi.mock("@/lib/land-photo.server", () => ({ fetchLandPhoto: mocks.photo }));
 import { GET } from "./route";
@@ -57,6 +61,9 @@ describe("photo aérienne de la parcelle", () => {
     expect(mocks.photo).toHaveBeenCalledWith([geometry], "1950");
     expect(mocks.rate).toHaveBeenCalledWith(
       expect.objectContaining({ bucketKey: "land-photo", limit: 30, windowSeconds: 60 }),
+    );
+    expect(mocks.daily).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "compte", operation: "landPhoto", launchOffer: false }),
     );
   });
 
@@ -105,6 +112,7 @@ describe("photo aérienne de la parcelle", () => {
       () => mocks.sale.mockRejectedValue(new SalePublicationUnavailableError()),
     ],
     ["trop de demandes", 429, () => mocks.rate.mockRejectedValue(new RateLimitError())],
+    ["plafond du jour", 429, () => mocks.daily.mockRejectedValue(new RateLimitError())],
   ])("n'apprend rien du dossier : %s", async (_who, status, arrange) => {
     arrange();
     const response = await request();

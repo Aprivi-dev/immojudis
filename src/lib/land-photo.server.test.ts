@@ -78,6 +78,15 @@ describe("photo aérienne", () => {
       async () => new Response("<e/>", { headers: { "content-type": "text/xml" } }),
     ],
     ["image illisible", async () => image(new Uint8Array([1, 2, 3]))],
+    [
+      "SVG annoncé PNG",
+      async () =>
+        image(
+          Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="540"><rect width="360" height="540"/></svg>',
+          ),
+        ),
+    ],
     ["trop lourde", async () => image(new Uint8Array(5 * 1024 * 1024))],
     ["réseau coupé", async () => Promise.reject(new Error("https://data.geopf.fr/?BBOX=1"))],
   ])("%s : 503, sans rien du cadre", async (_name, respond) => {

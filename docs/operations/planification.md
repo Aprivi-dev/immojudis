@@ -686,7 +686,8 @@ exécute `src/jobs/sale-land-report-runner.ts` et range un dossier par vente dan
   appel par vente, hors des 100 dossiers, même après le plafond quotidien. Une panne n'efface rien et ne fait pas échouer
   la passe ; trois de suite arrêtent cette seule boucle.
 - **Référence lue dans une pièce** (vue `auction_sale_document_parcel_refs`) : nouvelle ou changée, elle fait comparer la
-  vente ; son dossier n'est refait que si l'annonce ne la citait pas déjà.
+  vente ; son dossier n'est refait que si l'annonce ne la citait pas déjà. Le texte d'une pièce change : l'ancienne
+  référence reste servie jusqu'au prochain passage de `src.document_parcels_pass`, qui la corrige ou la retire.
 - **Couper sans livraison** : variable de dépôt GitHub `SALE_LAND_REPORTS_ENABLED=false` ; la passe suivante rend
   `skipped: "off"`. Les dossiers déjà gardés restent affichés.
 

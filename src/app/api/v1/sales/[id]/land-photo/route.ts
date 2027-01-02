@@ -9,7 +9,7 @@ import { getSaleForDoor } from "@/lib/entitlements.server";
 import { LAND_PHOTO_PERIODS } from "@/lib/land-photo";
 import { fetchLandPhoto } from "@/lib/land-photo.server";
 import { assertLandReportAccess } from "@/lib/land-report-access.server";
-import { enforceUserRateLimit } from "@/lib/rate-limit";
+import { enforceDailyOperationLimits, enforceUserRateLimit } from "@/lib/rate-limit";
 import { readLandSummary } from "@/lib/sale-land-report.server";
 
 const paramsSchema = z.object({
@@ -36,7 +36,7 @@ export const GET = apiRoute<{ id: string }>(
       ...params,
       period: new URL(request.url).searchParams.get("period"),
     });
-    const { door } = await assertLandReportAccess(auth, id);
+    const { door, plan } = await assertLandReportAccess(auth, id);
     // Seule lecture qui contrôle la visibilité de la vente : le résumé est ensuite lu avec le rôle de service.
     await getSaleForDoor(auth, id, door);
     await enforceUserRateLimit({
@@ -45,6 +45,12 @@ export const GET = apiRoute<{ id: string }>(
       bucketKey: "land-photo",
       limit: 30,
       windowSeconds: 60,
+    });
+    await enforceDailyOperationLimits({
+      request,
+      userId: auth.userId,
+      operation: "landPhoto",
+      launchOffer: plan.launchOffer === true,
     });
     const answer = await readLandSummary(id);
     const parcels = answer.status === "ready" ? answer.summary.parcels : [];

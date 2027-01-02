@@ -98,11 +98,15 @@ async function readImageBytes(url: URL, fetcher: typeof fetch): Promise<Uint8Arr
   return body.ok ? body.bytes : null;
 }
 
-async function toWebp(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | "empty"> {
+/** `null` : ni PNG ni JPEG. */
+async function toWebp(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | "empty" | null> {
   const photo = sharp(bytes, {
     limitInputPixels: LAND_PHOTO_SIZE.width * LAND_PHOTO_SIZE.height,
   });
-  const [{ channels }, { hasAlpha }] = await Promise.all([photo.stats(), photo.metadata()]);
+  const { format, hasAlpha } = await photo.metadata();
+  // Le type annoncé ne prouve rien : un SVG ferait lire à `sharp` bien plus qu'une image.
+  if (format !== "png" && format !== "jpeg") return null;
+  const { channels } = await photo.stats();
   const colors = hasAlpha ? channels.slice(0, -1) : channels;
   // Hors de la zone photographiée, le service rend une image transparente ou d'une seule couleur.
   const isTransparent = hasAlpha && channels.at(-1)!.mean < 128;
