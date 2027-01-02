@@ -1,10 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps, type SyntheticEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type SyntheticEvent,
+} from "react";
 import dynamic from "next/dynamic";
 import ImageOff from "lucide-react/dist/esm/icons/image-off.js";
 import { canOptimizeListingPhoto } from "@/lib/listing-photo-source";
 import type { PhotoMirrorDisplay } from "@/lib/photo-mirror";
+import { cn } from "@/lib/utils";
+import points from "./photo-points.module.css";
 
 // `loading` : sans lui, la première photo montée tard suspend la page entière (voir `WhenNear`).
 const Image = dynamic(() => import("next/image"), { loading: () => null });
@@ -20,6 +29,11 @@ type Props = Omit<ComponentProps<"img">, "src" | "alt"> & {
    * quelle, sans l'optimiseur. Si elle échoue, `src` (la source) prend le relais comme avant.
    */
   mirror?: PhotoMirrorDisplay | null;
+  /**
+   * La photo est attendue sur la trame de points du site et s'y forme si elle arrive après l'affichage.
+   * Dans le HTML du serveur, elle reste visible sans JavaScript.
+   */
+  inPoints?: boolean;
   /** Called only when the original source has failed, after optimizer fallback. */
   onOriginalError?: () => void;
 };
@@ -35,12 +49,16 @@ function Photo({
   onOriginalError,
   compactFallback = false,
   mirror,
+  inPoints = false,
+  className,
+  onLoad,
   width,
   height,
   srcSet,
   sizes,
   ...props
 }: Props) {
+  const [arrival, setArrival] = useState<"expected" | "held" | "arriving" | "shown">("expected");
   const [failed, setFailed] = useState(false);
   const [originalOnly, setOriginalOnly] = useState(false);
   const [mirrorFailed, setMirrorFailed] = useState(false);
@@ -58,6 +76,16 @@ function Photo({
       }
     }
   }, [onOriginalError, optimized, showMirror]);
+  // Quand l'élément est posé, et non dans un effet : `next/image` s'hydrate après ce composant.
+  const attach = useCallback(
+    (image: HTMLImageElement | null) => {
+      imageRef.current = image;
+      if (!inPoints || !image) return;
+      const next = image.complete ? "shown" : "held";
+      setArrival((current) => (current === "expected" ? next : current));
+    },
+    [inPoints],
+  );
 
   if (failed) {
     return (
@@ -76,7 +104,18 @@ function Photo({
     ...props,
     src,
     alt,
-    ref: imageRef,
+    ref: attach,
+    className: cn(
+      className,
+      inPoints && (arrival === "expected" || arrival === "held") && points.expected,
+      inPoints && arrival === "held" && points.held,
+      inPoints && arrival === "arriving" && points.arriving,
+    ),
+    onLoad: (event: SyntheticEvent<HTMLImageElement>) => {
+      if (arrival === "held") setArrival("arriving");
+      onLoad?.(event);
+    },
+    onAnimationEnd: () => setArrival("shown"),
     onError: (event: SyntheticEvent<HTMLImageElement>) => {
       if (showMirror) {
         // Étage 1 perdu : on retombe sur la source, comme si la copie n'avait jamais existé.

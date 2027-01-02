@@ -1,0 +1,20 @@
+/* Le parent, positionné, donne sa place ; `--wave-bleed` étend la vague jusqu'aux bords de son aplat. */
+.wave {
+  position: absolute;
+  inset: var(--wave-bleed, 0);
+  color: var(--gold);
+  pointer-events: none;
+}
+
+.wave canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Tant que la vague couvre le bloc, son contenu ne se voit pas encore ; il reste lu, et imprimé. */
+@media screen {
+  :has(> .wave > [data-wave="covering"]) > :not(.wave) {
+    opacity: 0;
+  }
+}

@@ -1,0 +1,43 @@
+/* La photo attendue : la trame de points du site (`--point-rows`), fixe. */
+.expected {
+  background:
+    conic-gradient(from 270deg at 7px 7px, var(--rule) 90deg, transparent 0) 0 0 / 10px 10px,
+    var(--surface-tint);
+}
+
+/* L'image se peint parfois avant que `load` ne soit annoncé : elle attend hors du cadre. */
+.held {
+  object-position: 200vw 0;
+}
+
+/*
+ * La photo arrivée : ses points grandissent sur la même trame, jusqu'à se toucher. La classe se retire à la
+ * fin. Le masque est ici et non dans les étapes, où la taille des points resterait figée.
+ */
+@property --photo-point {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arriving {
+    mask: conic-gradient(
+        from 270deg at var(--photo-point) var(--photo-point),
+        #000 90deg,
+        transparent 0
+      )
+      0 0 / 10px 10px;
+    animation: photo-points 900ms var(--ease-out-soft);
+  }
+}
+
+@keyframes photo-points {
+  from {
+    --photo-point: 0px;
+  }
+
+  to {
+    --photo-point: 10px;
+  }
+}

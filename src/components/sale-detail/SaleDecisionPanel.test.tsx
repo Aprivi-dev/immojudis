@@ -15,6 +15,10 @@ import {
 } from "./SaleDecisionPanel";
 import type { PriceSummaryCeiling } from "./use-sale-price-summary";
 
+vi.mock("@/components/sale-detail/PointWave", () => ({
+  PointWave: ({ onEnd }: { onEnd: () => void }) => <button onClick={onEnd}>Fin de la vague</button>,
+}));
+
 const mocks = vi.hoisted(() => ({
   auth: { user: { id: "user-1" } as { id: string } | null, loading: false },
   fetchDossier: vi.fn(),
@@ -121,6 +125,30 @@ describe("CeilingLead", () => {
 
     render(<CeilingLead label="Enchère plafond" ceiling={null} hypotheses={null} />);
     expect(screen.getByText("Non disponible pour cette vente")).toBeTruthy();
+  });
+
+  it("découvre le plafond d'une vente qui vient d'être débloquée, une seule fois", () => {
+    const amount: PriceSummaryCeiling = {
+      kind: "amount",
+      amount: 462_500,
+      reliability: "À consolider",
+      reminder: null,
+      startGap: null,
+    };
+    const shown = (ceiling: PriceSummaryCeiling) => (
+      <CeilingLead label="Enchère plafond" ceiling={ceiling} hypotheses={null} justUnlocked />
+    );
+    const wave = () => screen.queryByRole("button", { name: "Fin de la vague" });
+
+    const { rerender } = render(shown({ kind: "note", note: "Calcul…" }));
+    expect(wave()).toBeNull();
+    rerender(shown(amount));
+    fireEvent.click(wave()!);
+    expect(wave()).toBeNull();
+
+    rerender(shown({ kind: "note", note: "Calcul…" }));
+    rerender(shown(amount));
+    expect(wave()).toBeNull();
   });
 });
 

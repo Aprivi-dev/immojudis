@@ -660,6 +660,7 @@ export function ListingMediaCarousel({
           src={photo.url}
           mirror={photoMirrorForCard(photo.mirror)}
           alt={title}
+          inPoints
           className={styles.photo}
           loading={eager ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : "auto"}
