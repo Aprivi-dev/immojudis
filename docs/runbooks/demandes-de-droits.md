@@ -192,12 +192,14 @@ python -m scripts.exclude_sale_from_document_reading --source-url URL --reason o
 ```
 
 - Effet immédiat : les pièces de la vente ne sont plus envoyées à aucun modèle (extraction des faits, lecture
-  détaillée, lecture des pages, questions posées sur le dossier). Une lecture en cours s'arrête avant son envoi
+  détaillée, lecture des pages, référence cadastrale, questions posées sur le dossier). Une lecture en cours s'arrête avant son envoi
   suivant ; la réponse déjà demandée est jetée, ni gardée en cache ni écrite sur la fiche.
-- La commande supprime la lecture détaillée servie aux abonnés et l'instantané d'estimation, et retire de la fiche
+- La commande supprime la lecture détaillée servie aux abonnés, l'instantané d'estimation et la référence cadastrale lue
+  dans les pièces, et retire de la fiche
   les valeurs écrites par la lecture des pages. Les faits issus de l'extraction restent sur la fiche : leur
   effacement se décide au cas par cas.
-- Code de sortie 1 : l'exclusion est inscrite, mais un retrait est incomplet ; relancer la même commande.
+- L'exclusion est validée avant tout effacement. Code de sortie 1 : elle est inscrite, mais un effacement ou un retrait est
+  incomplet ; relancer la même commande.
 - La sortie de la commande, les journaux de la collecte et les rapports d'essai ne disent jamais quelle vente est
   exclue : au plus un total, sans URL ni identifiant.
 - Le dossier du terrain et le résumé « La parcelle » de la vente cessent d'être affichés aussitôt ; la copie gardée est

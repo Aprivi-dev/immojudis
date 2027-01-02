@@ -1,6 +1,6 @@
--- Référence cadastrale lue dans les pièces (20270106000100) : une ligne par vente, lue par le serveur à travers la vue.
+-- Référence cadastrale lue dans les pièces (20270106000100, 20270107000100) : une ligne par vente, lue par le serveur à travers la vue.
 begin;
-select plan(14);
+select plan(15);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.auction_sale_document_parcels'::regclass)
@@ -47,12 +47,12 @@ insert into public.auction_sale_document_parcels (
   sale_id, rule_version, context_key, texts_updated_at, outcome, parcel_refs, total_area_m2, document_type, document_url,
   page_number
 )
-select ('c9999000-1000-4000-8000-00000000000' || i)::uuid, case when i = 2 then 'masque' else 'document-parcels-1' end,
+select ('c9999000-1000-4000-8000-00000000000' || i)::uuid, case when i = 2 then 'document-parcels-1' else 'document-parcels-ai-1' end,
   'cle', now(), 'found', '[{"prefix": "000", "section": "AB", "number": "12"}]', 640, 'pv_huissier',
   'https://pieces.example/1.pdf', 3
 from generate_series(1, 3) i;
 insert into public.auction_sale_document_parcels (sale_id, rule_version, context_key, outcome)
-values ('c9999000-1000-4000-8000-000000000004', 'document-parcels-1', 'cle', 'no_reference');
+values ('c9999000-1000-4000-8000-000000000004', 'document-parcels-ai-1', 'cle', 'no_reference');
 insert into public.document_reading_exclusions (source_url, reason) values ('https://annonce.example/9999/3', 'opposition');
 
 set local role service_role;
@@ -95,6 +95,10 @@ select throws_ok(
 select throws_ok(
   $$update public.auction_sale_document_parcels set document_type = 'bail' where sale_id = 'c9999000-1000-4000-8000-000000000001'$$,
   '23514', null, 'une pièce qui ne décrit pas le bien vendu est refusée'
+);
+select throws_ok(
+  $$update public.auction_sale_document_parcels set ai_attempts = 5 where sale_id = 'c9999000-1000-4000-8000-000000000004'$$,
+  '23514', null, 'un cinquième essai de lecture est refusé'
 );
 
 -- Le déclencheur require_outcome_bridge_before_auction_sale_delete exige le pont vers l'Outcome Graph avant la suppression.

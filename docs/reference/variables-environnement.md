@@ -41,9 +41,9 @@ Les mêmes réglages, avec leurs commentaires, sont dans `.env.example`.
 
 Lues par `services/data-pipeline/src/config.py`, transmises par `.github/workflows/data-pipeline.yml`.
 
-| Variable                   | Valeur et effet                                                                                                                                                                                                                                                         |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DOCUMENT_PARCELS_ENABLED` | `true` : le lanceur planifié lit la référence cadastrale dans le texte enregistré des pièces (`src/document_parcels_pass.py`). Absente ou autre valeur : éteint (défaut). Procédure : `services/data-pipeline/README.md`, « Référence cadastrale lue dans les pièces ». |
+| Variable                   | Valeur et effet                                                                                                                                                                                                                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DOCUMENT_PARCELS_ENABLED` | `true` : le lanceur planifié lit la référence cadastrale dans le texte enregistré des pièces, avec des appels payants à Claude Haiku (`src/document_parcels_pass.py`). Absente ou autre valeur : éteint (défaut). Procédure : `services/data-pipeline/README.md`, « Référence cadastrale lue dans les pièces ». |
 
 ## Achat d'une vente à l'unité (lot 3, 15/11/2026)
 

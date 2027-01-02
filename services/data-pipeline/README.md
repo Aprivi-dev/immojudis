@@ -1025,10 +1025,25 @@ CADASTRE_TIMEOUT_SECONDS=10
 ## Référence cadastrale lue dans les pièces
 
 `python -m src.document_parcels_pass` cherche la parcelle du bien vendu dans le texte déjà enregistré des pièces
-(`auction_extractions`, `provider = 'pdf_text'`) : ni IA, ni téléchargement, ni réseau. La règle est dans
-`src/document_parcels.py`. Elle retient une désignation (« cadastrée section AB n° 12 pour 06 a 40 ca »), ou rien.
+(`auction_extractions`, `provider = 'pdf_text'`), sans rien télécharger. Une règle sans IA
+(`src/document_parcels.py`) lit les numéros ; Claude Haiku (`src/document_parcels_ai.py`) dit seulement si chaque parcelle lue
+est celle du bien vendu. Toutes les ventes à venir qui ont des pièces sont concernées, judiciaires ou non. Une référence est
+retenue, ou rien.
 
-La référence doit être celle du bien vendu, ce que `src/sold_property_designation.py` vérifie : la phrase a un bien pour sujet
+- L'IA n'est appelée que si la règle a retenu une référence, qu'elle doit confirmer, ou si la règle a lu une désignation sans
+  pouvoir la rattacher au bien vendu (`unproven_reference`). Tout autre refus de la règle est définitif.
+- Quand l'IA décide seule, rien dans la rubrique ne doit parler d'un voisin, d'une servitude, d'une ancienne référence, d'une
+  partie vendue ou d'une autre commune.
+- Chaque désignation lue porte un repère dans les passages envoyés. L'IA répond « oui » ou « non » pour tous les repères ; elle
+  n'écrit aucun numéro. Un repère sans réponse claire, ou une parcelle qu'elle voit sans repère, et rien n'est retenu.
+- Elle reçoit les passages qui parlent du cadastre, 30 000 caractères au plus par vente. S'ils ne tiennent pas, si une page
+  s'adresse à un modèle, ou si la désignation touche le bord d'une page voisine sans texte (blanche, photo), où elle peut se
+  poursuivre : `ai_incomplete`.
+- Les noms sont retirés par des filtres automatiques, qui peuvent en laisser passer.
+- Toujours Claude Haiku, même si `ANTHROPIC_TEXT_MODEL` en nomme un autre : c'est le modèle que nomme la politique de
+  confidentialité.
+
+Pour la règle sans IA, la référence doit être celle du bien vendu, ce que `src/sold_property_designation.py` vérifie : la phrase a un bien pour sujet
 (« une maison sise à…, cadastrée ») et, en plus, elle est dans une rubrique de désignation ou de description, ou nomme la
 vente (« vente aux enchères publiques d'une maison »), ou se retrouve dans deux pièces de types différents. Une rubrique dure
 jusqu'au titre suivant, pages comprises. Pour une copropriété, la référence est celle de l'immeuble, pas du lot : un
@@ -1049,22 +1064,38 @@ affichage doit le dire. Au moindre doute, la vente n'a aucune référence et la 
 | `commune_unknown`       | la vente n'a pas de commune                                                                  |
 | `references_disagree`   | deux désignations différentes, ou une autre parcelle citée ailleurs                          |
 | `areas_disagree`        | deux contenances totales différentes, ou un total qui n'est pas la somme                     |
+| `ai_found_nothing`      | la règle a une référence, l'IA n'en voit aucune pour le bien vendu                           |
+| `ai_disagrees`          | l'IA ne donne pas au bien vendu les parcelles que la règle a retenues                        |
+| `ai_uncertain`          | l'IA hésite, oublie un repère ou se contredit                                                |
+| `ai_incomplete`         | un passage, une page ou une parcelle manque à la lecture                                     |
+| `ai_failed`             | appel échoué ou réponse illisible ; nouvel essai après 25, 25 puis 72 heures, quatre en tout |
+| `ai_waiting`            | l'IA n'a pas pu être appelée (plafond, budget, panne, clé)                                   |
+| `excluded`              | vente exclue de la lecture des pièces : référence effacée                                    |
 
 `auction_sale_document_parcels` garde une ligne par vente : ce motif (`found` quand une désignation est retenue), et alors
 seulement les parcelles, la contenance, le type de la pièce, son adresse et la page. Jamais la phrase, qui peut contenir un
-nom. L'application lira la vue `auction_sale_document_parcel_refs`, qui ne rend que la version de règle en cours et une vente
+nom. L'application lira la vue `auction_sale_document_parcel_refs`, qui ne rend que la version de lecture en cours et une vente
 non exclue. Rien n'est écrit dans `auction_cadastre_parcels` ni sur la fiche.
+
+Une vente n'est payée qu'une fois : l'empreinte de la demande est gardée, et l'essai est écrit avant l'appel. Elle est relue
+par l'IA quand ses passages, sa commune, le résultat de la règle ou la version de lecture changent. Au plus 150 ventes par
+jour UTC, débloquées ou suivies d'abord, puis l'audience la plus proche. Plafond du jour
+(`ai_daily_cap`), budget des appels (`ai_budget`, `LLM_DAILY_BUDGET_EUR`), panne du fournisseur (`ai_error`) ou clé absente
+(`ai_unavailable`) : `stopped` le dit, et le passage traite encore les ventes qui ne demandent pas d'appel. Une vente qui attend
+garde sa référence seulement si la règle lit toujours la même et si sa commune et ses lots n'ont pas changé.
+
+`references` compte ce qui vient de la règle seule (`rule_only`, non retenu), des deux (`confirmed`) et de l'IA seule
+(`ai_only`).
 
 Une vente en erreur n'arrête pas le passage : elle est comptée dans `failed` par type d'erreur, revient au passage suivant, et
 la commande rend le code 1.
 
 Ouvrir, puis refermer :
 
-1. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous. Toutes les ventes à venir sont relues, rien n'est
-   écrit, et seuls des comptes par motif s'affichent.
-2. Après accord du propriétaire, remplir la table une fois à la main (`DOCUMENT_PARCELS_ENABLED=true` devant la même
-   commande, sans `--dry-run`), puis comparer 50 références à leur pièce et à leur page, ou toutes s'il y en a moins. Une
-   seule parcelle fausse : ne pas ouvrir, corriger la règle et changer sa version.
+1. Vérifier que la migration `20270107000100` est appliquée : le passage lit et écrit ses colonnes, même à blanc.
+2. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous. Toutes les ventes à venir sont relues, rien n'est
+   écrit ni envoyé : motifs, références par origine, puis, sous `ai`, ventes que l'IA lirait encore, taille des passages, coût attendu
+   et coût maximal.
 3. Ouvrir : variable de dépôt GitHub `DOCUMENT_PARCELS_ENABLED=true`. Le lanceur planifié exécute le passage après la file
    d'enrichissement (`docs/operations/planification.md`).
 4. Refermer : remettre la variable à `false`. Les références déjà retenues restent servies par la vue. Pour les masquer

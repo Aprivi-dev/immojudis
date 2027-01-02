@@ -655,7 +655,8 @@ def _run_optional_pass(label: str, command: list[str], *, env: dict[str, str], t
 
 def llm_key_env(env: dict[str, str]) -> dict[str, str]:
     """Environment of a process that calls Claude: the general queue workers (facts, replies of the information agent),
-    the document reading and the reading of the pieces. Never the source-detail worker nor the other passes.
+    the document reading, the reading of the pieces and that of their cadastral references. Never the source-detail
+    worker nor the other passes.
 
     It is ``env`` plus the Anthropic API key, taken from the runner's own environment (``execute`` removes it from
     ``env``). These workers open untrusted files in their own process with the key in their environment: PDFs of the sales and attachments received by the agent (PyMuPDF), photos
@@ -756,18 +757,22 @@ def _run_dpe_search(env: dict[str, str]) -> int:
     return _run_optional_pass('DPE search', [sys.executable, '-m', 'src.dpe'], env=env, timeout=DPE_SEARCH_BUDGET_SECONDS)
 
 
-DOCUMENT_PARCELS_BUDGET_SECONDS = 3 * 60
+# Three minutes where a sale may start, one call of three minutes at most, and one minute to start the process
+# (src.document_parcels_pass, tied by tests/test_document_parcels_pass.py).
+DOCUMENT_PARCELS_BUDGET_SECONDS = 7 * 60
 
 
 def _run_document_parcels(env: dict[str, str]) -> int:
     """Bounded reading of the cadastral references in the stored text of the documents (src.document_parcels_pass), off
     unless DOCUMENT_PARCELS_ENABLED.
 
-    200 sales and 120 s per pass, no model and no external host: it is not in ``EXTERNAL_PASS_KEYS``. Optional like the
-    other passes: its exit code is reported in the run summary and never changes the run status.
+    200 sales per pass, 150 read by Claude per day, and no request to the sites: it is not in ``EXTERNAL_PASS_KEYS``.
+    Optional like the other passes: its exit code is reported in the run summary and never changes the run status.
     """
     command = [sys.executable, '-m', 'src.document_parcels_pass']
-    return _run_optional_pass('Document parcels', command, env=env, timeout=DOCUMENT_PARCELS_BUDGET_SECONDS)
+    return _run_optional_pass(
+        'Document parcels', command, env=llm_key_env(env), timeout=DOCUMENT_PARCELS_BUDGET_SECONDS
+    )
 
 
 LICITOR_HISTORY_BUDGET_SECONDS = 330

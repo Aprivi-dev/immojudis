@@ -20,9 +20,10 @@ SEVERAL_SENTENCES = "Le bien a été transmis par donation suivant acte notarié
 
 def _result(*pages: str, kind: str = "cahier_conditions_vente") -> str:
     document = ReadingDocument(1, "Pièce", "https://pieces.example/1.pdf", kind, dict(enumerate(pages, start=1)))
-    outcome, parcels = read_document_parcels(SALE, [document])
+    reading = read_document_parcels(SALE, [document])
+    parcels = reading.parcels
     if parcels is None:
-        return outcome
+        return reading.outcome
     refs = ", ".join(f"{'' if ref.prefix == '000' else ref.prefix + ' '}{ref.label()}" for ref in parcels.refs)
     return f"{refs} ({parcels.total_area_m2} m²)" if parcels.total_area_m2 else refs
 
@@ -90,7 +91,8 @@ def test_the_designation_of_the_sold_property_is_kept(text, expected):
         ("Maison cadastrée section AB n° 12 et dépendances situées sur la 13.", "unreadable_reference"),
         ("Maison cadastrée section AB n° 12, B3 et 14.", "unreadable_reference"),
         ("Maison cadastrée section AB n° 12 et n° S3.", "unreadable_reference"),
-        ("Maison cadastrée sect. AB n° 12. Jardin cadastré section AC n° 45.", "unreadable_reference"),
+        ("Maison cadastrée sect. AB n° 12. Jardin cadastré section AC n° 45.", "references_disagree"),
+        ("Maison cadastrée secton AB n° 12. Jardin cadastré section AC n° 45.", "unreadable_reference"),
         # Une lettre et un nombre qui ne sont pas une parcelle.
         ("Immeuble cadastré, place G n° 12.", "no_reference"),
         ("Immeuble cadastré, cave C 12.", "no_reference"),
@@ -192,4 +194,4 @@ def test_without_a_title_two_documents_of_different_types_must_agree(kind, text,
         ReadingDocument(1, "Pièce", "https://pieces.example/1.pdf", "cahier_conditions_vente", {1: NEUTRAL + HOUSE}),
         ReadingDocument(2, "Pièce", "https://pieces.example/2.pdf", kind, {1: NEUTRAL + text}),
     ]
-    assert read_document_parcels(SALE, documents)[0] == expected
+    assert read_document_parcels(SALE, documents).outcome == expected
