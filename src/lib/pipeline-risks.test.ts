@@ -15,10 +15,14 @@ it("le sujet se lit au libellé, sans tenir compte de la casse", () => {
   expect(isRiskAbout({ risk_label: "plomb" }, "asbestos")).toBe(false);
 });
 
-it("un risque est jugé quand un constat porte sur son sujet", () => {
-  expect(isRiskJudged({ risk_label: "travaux" }, [{ subject: "desordres" }])).toBe(true);
-  expect(isRiskJudged({ risk_label: "copropriété" }, [{ subject: "copropriete" }])).toBe(true);
-  expect(isRiskJudged({ risk_label: "amiante" }, [{ subject: "plomb" }])).toBe(false);
+it("un risque est jugé quand un constat cité porte sur son sujet", () => {
+  const proofs = [{ quote: "…", label: "", documentType: "pv_huissier", page: 1, href: null }];
+  expect(isRiskJudged({ risk_label: "travaux" }, [{ subject: "desordres", proofs }])).toBe(true);
+  expect(isRiskJudged({ risk_label: "copropriété" }, [{ subject: "copropriete", proofs }])).toBe(
+    true,
+  );
+  expect(isRiskJudged({ risk_label: "amiante" }, [{ subject: "plomb", proofs }])).toBe(false);
+  expect(isRiskJudged({ risk_label: "amiante" }, [{ subject: "amiante", proofs: [] }])).toBe(false);
 });
 
 describe("contrat avec les constats du pipeline (`sale_risks.py`)", () => {

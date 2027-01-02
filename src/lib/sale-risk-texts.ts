@@ -2,6 +2,9 @@
 import type { SaleRisk } from "@/lib/types";
 import { cleanTextDeep } from "@/lib/clean-text";
 
+/** La provenance que les analyses donnent à un texte tiré d'un risque. */
+export const RISK_TEXT_SOURCE = "Preuves de risques";
+
 export type RiskTextOptions = {
   /** Le code du risque (`risk_type`) en tête, pour les analyses qui cherchent un thème par mot. */
   withType?: boolean;

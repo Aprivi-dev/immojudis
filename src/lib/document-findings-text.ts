@@ -151,8 +151,6 @@ const REASONS: Record<FindingReason, (finding: StoredFinding, source: string) =>
   partial_reading: () => "une partie des documents n’a pas pu être lue",
   announced: () => "un document est annoncé, son résultat n’est pas dans les pièces lues",
   lot_unclear: (_, source) => `${source} ne dit pas clairement quel lot est concerné`,
-  // L'annonce n'a pas de date : c'est toujours une pièce qui est ancienne.
-  old_document: () => "le document est ancien",
   other_building: ({ proofs: [proof] }) =>
     `${isFromListing(proof) ? "l’annonce" : "la pièce"} parle d’un autre bâtiment de la copropriété`,
 };
@@ -262,7 +260,7 @@ export function shownFinding(finding: StoredFinding, days: FindingDays): Documen
       ...shown,
       state,
       title: `${label} : ${REASONS[reason](finding, source)}${details}`,
-      note: reason === "old_document" ? ASK_FOR_NEWER : null,
+      note: null,
     };
   }
   const note = subject === "dpe" && day && day < ENERGY_RULE_CHANGE ? ENERGY_NOTE : null;

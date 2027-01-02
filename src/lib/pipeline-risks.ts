@@ -29,15 +29,17 @@ const JUDGED_BY: Record<keyof typeof PIPELINE_RISK_LABELS, FindingSubject> = {
   works: "desordres",
 };
 
-/** Vrai quand un constat juge le sujet de ce risque : c'est alors lui qui se montre. */
+/** Vrai quand un constat cité juge le sujet de ce risque : c'est alors lui qui se montre. */
 export function isRiskJudged(
   risk: Pick<SaleRisk, "risk_label">,
-  findings: readonly Pick<DocumentFinding, "subject">[],
+  findings: readonly Pick<DocumentFinding, "subject" | "proofs">[],
 ): boolean {
   return (Object.keys(JUDGED_BY) as (keyof typeof JUDGED_BY)[]).some(
     (subject) =>
       isRiskAbout(risk, subject) &&
-      findings.some((finding) => finding.subject === JUDGED_BY[subject]),
+      findings.some(
+        (finding) => finding.subject === JUDGED_BY[subject] && finding.proofs.length > 0,
+      ),
   );
 }
 

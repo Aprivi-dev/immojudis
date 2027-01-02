@@ -47,7 +47,6 @@ const REASONS = [
   "partial_reading",
   "announced",
   "lot_unclear",
-  "old_document",
   "other_building",
 ] as const;
 

@@ -1,6 +1,7 @@
 import { asRecord } from "@/lib/guards";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
 import { isRiskAbout } from "@/lib/pipeline-risks";
+import { RISK_TEXT_SOURCE } from "@/lib/sale-risk-texts";
 import type { SaleRisk } from "@/lib/types";
 
 /**
@@ -25,7 +26,7 @@ export function occupancyWithoutRiskQuotes(analysis: OccupancyAnalysis): Occupan
   return {
     ...analysis,
     evidence: analysis.evidence.map((item) =>
-      item.source === "Preuves de risques" ? { ...item, excerpt: "" } : item,
+      item.source === RISK_TEXT_SOURCE ? { ...item, excerpt: "" } : item,
     ),
   };
 }

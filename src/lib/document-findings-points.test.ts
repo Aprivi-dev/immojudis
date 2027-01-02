@@ -50,6 +50,16 @@ describe("pointsBesideFindings", () => {
     expect(beside("DPE réalisé en 2024", "dpe", "absent", { detail: "C" })).toBe("jugé");
   });
 
+  it.each(["announced", "partial_reading"])(
+    "un jugement sans citation (%s) ne retire aucun point cité",
+    (reason) => {
+      const overrides = { reason, proofs: [] };
+      expect(beside("Présence d’amiante au garage", "amiante", "to_check", overrides)).toBe(
+        "libre",
+      );
+    },
+  );
+
   it("retire un point qui contredit un seul de ses sujets", () => {
     const findings = storedFindings([
       storedFindingRow("amiante", "absent"),

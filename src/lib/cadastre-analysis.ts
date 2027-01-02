@@ -10,7 +10,7 @@ import {
 import { cleanText } from "@/lib/clean-text";
 import { shownDocumentLabel } from "@/lib/document-file-name";
 import { counted } from "@/lib/format/counted";
-import { riskTexts } from "@/lib/sale-risk-texts";
+import { RISK_TEXT_SOURCE, riskTexts } from "@/lib/sale-risk-texts";
 import { shownSourceName } from "@/lib/source-field-text";
 import { STREET_TYPE_END, streetTypePattern } from "@/lib/street-types";
 
@@ -421,7 +421,7 @@ function otherTextCandidates(
 
   for (const risk of sale.risks ?? []) {
     for (const text of riskTexts(risk, { matchedTerms: true })) {
-      addCandidate(candidates, text, "Preuves de risques", "inferred");
+      addCandidate(candidates, text, RISK_TEXT_SOURCE, "inferred");
     }
   }
 

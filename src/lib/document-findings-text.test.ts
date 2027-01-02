@@ -129,7 +129,6 @@ describe("phrase de chaque sujet", () => {
     ["doubt", "le document laisse un doute"],
     ["partial_reading", "une partie des documents n’a pas pu être lue"],
     ["lot_unclear", "le document ne dit pas clairement quel lot est concerné"],
-    ["old_document", "le document est ancien"],
     ["other_building", "la pièce parle d’un autre bâtiment de la copropriété"],
   ])("à vérifier : %s", (reason, expected) => {
     expect(title("amiante", "to_check", { reason })).toBe(`Amiante : ${expected}`);
