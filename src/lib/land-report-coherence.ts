@@ -164,6 +164,11 @@ function isListedAreaContradicted(
   return !isLotOnly(propertyFamily) && parcelSurfaceGap(parcels, landSurfaceM2) !== null;
 }
 
+/** Pour ces types, l'annonce donne souvent la surface du bien comme terrain : une parcelle plus grande n'y contredit rien. */
+function isPropertyAreaLikely(family: PropertyFamily): boolean {
+  return family === "commercial" || family === "other" || family === "unknown";
+}
+
 /** Un acte recopie la contenance du cadastre : au-delà de 2 %, une référence ou un chiffre a été mal lu. */
 const WRITTEN_AREA_TOLERANCE = 0.02;
 
@@ -189,6 +194,9 @@ export function documentDoubt(
   const total = totalSurface(parcels);
   if (notFound.length || total === null) return null;
   if (documentAreaM2) return isWrittenArea(documentAreaM2, total) ? null : "written_area";
+  if (isPropertyAreaLikely(listing.propertyFamily) && total > (listing.landSurfaceM2 ?? 0)) {
+    return null;
+  }
   return isListedAreaContradicted(parcels, listing) ? "listed_area" : null;
 }
 

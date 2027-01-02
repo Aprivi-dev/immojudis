@@ -29,6 +29,7 @@ import { isWrittenArea, totalSurface } from "@/lib/land-report-coherence";
 import { isSameReference } from "@/lib/land-report-input";
 import { nextLandReportCheck } from "@/lib/land-report-freshness";
 import { buildLandSummary } from "@/lib/land-report-summary";
+import { landGround } from "@/lib/land-report-summary-ground";
 import type { LandReport } from "@/lib/land-report-types";
 import { createStartPacer } from "@/lib/land-risks-provider";
 import {
@@ -69,6 +70,8 @@ const CALLS_UNTIL_MS = 28 * 60_000;
 const LEASE_SECONDS = 1_800;
 /** Au bout de ce nombre de dossiers de suite sans rien d'une source, ou d'échecs, ce n'est plus un cas isolé. */
 const MISSES_IN_A_ROW = 3;
+/** Autant de refus sans un seul bâtiment lu : la requête elle-même est en cause, pas les ventes. */
+const REFUSALS_BEFORE_ANY_READ = 20;
 /** Un urbanisme plus ancien est relu, même si Géorisques ne répond toujours pas. */
 const PLANNING_MAX_AGE_MS = 30 * DAY_MS;
 
@@ -90,10 +93,21 @@ type SaleLandReportBatchResult = {
   failures: Record<string, number>;
   /** Ventes en échec, reportées : code de la base, ou nom de l'erreur imprévue. Jamais son message. */
   errors: Record<string, number>;
-  /** Dossiers gardés complétés de leurs bâtiments : `empty` n'en a aucun, `left` attend la prochaine passe. */
-  buildings: { read: number; empty: number; failed: number; left: number };
+  /**
+   * Dossiers gardés complétés de leurs bâtiments : `empty` n'en a aucun, `left` attend la prochaine passe. `stoppedBy` : la
+   * boucle s'est arrêtée sur des pannes de suite, ou sur des refus sans aucune lecture.
+   */
+  buildings: {
+    read: number;
+    empty: number;
+    failed: number;
+    left: number;
+    stoppedBy: "outages" | "refusals" | null;
+  };
   /** Parcelles citées par les pièces des ventes lues : au cadastre ou non, et contenance écrite, par vente. */
   documentParcels: DocumentParcelCounts;
+  /** Résumés écrits « à confirmer » parce que le terrain annoncé contredit la parcelle d'une pièce. */
+  listedAreaDoubts: number;
   calls: number;
   /** Géorisques a été coupé pour cette passe. */
   risksSkipped: boolean;
@@ -131,8 +145,9 @@ function emptyResult(skipped: SaleLandReportBatchResult["skipped"]): SaleLandRep
     withheld: 0,
     failures: {},
     errors: {},
-    buildings: { read: 0, empty: 0, failed: 0, left: 0 },
+    buildings: { read: 0, empty: 0, failed: 0, left: 0, stoppedBy: null },
     documentParcels: { found: 0, absent: 0, areaMatches: 0, areaDiffers: 0 },
+    listedAreaDoubts: 0,
     calls: 0,
     risksSkipped: false,
     stoppedBy: null,
@@ -267,8 +282,10 @@ async function runPass({
       if (state?.summaryKey && state.summaryKey !== context.summaryKey) {
         const stored = await readStoredLandReport(sale.id);
         if (stored?.report) {
-          const summary = buildLandSummary(restoreLandReport(stored.report), context.summary);
+          const report = restoreLandReport(stored.report);
+          const summary = buildLandSummary(report, context.summary);
           await updateLandSummary(sale.id, context, summary, stored);
+          countListedAreaDoubt(report, context);
         }
       }
       await markLandSaleRead(sale.id, context);
@@ -294,6 +311,7 @@ async function runPass({
     await upsertLandReport({ sale_id: sale.id, ...row });
     result.prepared += 1;
     countDocumentParcels(result.documentParcels, context, built);
+    countListedAreaDoubt(built, context);
     if (row.last_failure) {
       result.failures[row.last_failure] = (result.failures[row.last_failure] ?? 0) + 1;
     } else {
@@ -305,6 +323,10 @@ async function runPass({
     );
     inARow.risks = coverage.risks || risksRead ? 0 : inARow.risks + 1;
     if (inARow.risks >= MISSES_IN_A_ROW) result.risksSkipped = true;
+  };
+
+  const countListedAreaDoubt = (report: LandReport, { summary }: LandReportContext): void => {
+    if (landGround(report, summary).doubt === "listed_area") result.listedAreaDoubts += 1;
   };
 
   const countError = (error: unknown): void => {
@@ -351,6 +373,7 @@ async function runPass({
       .sort((left, right) => Date.parse(left.saleDate) - Date.parse(right.saleDate));
     result.buildings.left = waiting.length;
     let outages = 0;
+    let refusals = 0;
     for (const { id } of waiting) {
       if (elapsed() >= START_UNTIL_MS) return;
       let outcome: Awaited<ReturnType<typeof addBuildings>>;
@@ -370,7 +393,12 @@ async function runPass({
       else if (outcome) result.buildings.failed += 1;
       // Une vente toujours illisible, relue à chaque passe, ne prive pas les suivantes.
       if (outcome !== "refused") outages = outcome === "outage" ? outages + 1 : 0;
-      if (outages >= MISSES_IN_A_ROW) return;
+      if (outcome === "refused") refusals += 1;
+      const { read, empty } = result.buildings;
+      if (outages >= MISSES_IN_A_ROW) result.buildings.stoppedBy = "outages";
+      else if (!read && !empty && refusals >= REFUSALS_BEFORE_ANY_READ)
+        result.buildings.stoppedBy = "refusals";
+      if (result.buildings.stoppedBy) return;
     }
   };
 

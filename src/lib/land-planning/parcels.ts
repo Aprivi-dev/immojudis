@@ -110,6 +110,22 @@ function missed(
   return { ...cadastreSpelling(reference), source: reference.source, outcome };
 }
 
+/** Ce qui manque à une référence cherchée ; `null` : une parcelle, et une seule. */
+function missOf({
+  reference,
+  response,
+  parcels,
+}: {
+  reference: LandParcelReference;
+  response: { status: LandSourceStatus };
+  parcels: LandParcel[];
+}): LandReferenceNotFound | null {
+  if (parcels.length === 1) return null;
+  if (parcels.length > 1) return missed(reference, "several");
+  // Une réponse partielle ou illisible ne prouve pas que la parcelle n'existe pas.
+  return missed(reference, response.status === "empty" ? "absent" : "unavailable");
+}
+
 export async function resolveParcels(
   input: LandLocationInput,
   /** Références citées, écartées parce que leur commune contredit l'adresse. */
@@ -211,28 +227,22 @@ export async function resolveParcels(
         return { reference, response, parcels };
       }),
     );
-    const sourceless = [
-      ...results.flatMap(({ reference, response, parcels }) => {
-        if (parcels.length === 1) return [];
-        if (parcels.length > 1) return [missed(reference, "several")];
-        // Une réponse partielle ou illisible ne prouve pas que la parcelle n'existe pas.
-        return [missed(reference, response.status === "empty" ? "absent" : "unavailable")];
-      }),
-      ...notSearched,
-    ];
     // Sans son préfixe, une référence peut exister dans plusieurs quartiers ou anciennes communes.
     const matched = results.filter(({ parcels }) => parcels.length === 1);
     /**
-     * Une référence lue dans une pièce et sans parcelle ne met pas en doute celle de l'annonce, retrouvée : une faute de
-     * lecture ne retire pas une information juste. Dès qu'une référence de la pièce est retrouvée, toutes comptent.
+     * Une référence lue dans une pièce, et que le cadastre dit ne pas exister, ne met pas en doute celle de l'annonce,
+     * retrouvée : une faute de lecture ne retire pas une information juste. Une panne ou plusieurs parcelles possibles ne
+     * prouvent pas une faute. Dès qu'une référence de la pièce est retrouvée, toutes comptent.
      */
     const isListingEnough =
       matched.length > 0 && matched.every(({ reference }) => reference.source !== "document");
-    const isMisread = ({ source }: Pick<LandParcelReference, "source">) =>
-      isListingEnough && source === "document";
-    const notFound = sourceless.filter((reference) => !isMisread(reference));
-    const dismissed = sourceless.filter(isMisread);
-    const counted = results.filter(({ reference }) => !isMisread(reference));
+    const isMisread = ({ source, outcome }: LandReferenceNotFound) =>
+      isListingEnough && source === "document" && outcome === "absent";
+    const searched = results.map((result) => ({ ...result, miss: missOf(result) }));
+    const misses = [...searched.flatMap(({ miss }) => miss ?? []), ...notSearched];
+    const notFound = misses.filter((miss) => !isMisread(miss));
+    const dismissed = misses.filter(isMisread);
+    const counted = searched.filter(({ miss }) => !miss || !isMisread(miss));
     const unique = dedupeParcels(matched.flatMap(({ parcels }) => parcels));
     const issue = (
       results.find(({ response }) => response.issue?.retriable) ??
@@ -258,9 +268,13 @@ export async function resolveParcels(
       warnings.push(
         "Une référence cadastrale écrite sans son préfixe désigne plusieurs parcelles de la commune : aucune n’est retenue.",
       );
-    if (counted.some(({ parcels }) => !parcels.length))
+    if (counted.some(({ miss }) => miss?.outcome === "absent"))
       warnings.push(
         "Une ou plusieurs références explicites n’ont pas été retrouvées dans le cadastre officiel.",
+      );
+    if (counted.some(({ miss }) => miss?.outcome === "unavailable"))
+      warnings.push(
+        "Une ou plusieurs références explicites n’ont pas pu être vérifiées : le cadastre n’a pas répondu complètement.",
       );
     if (unique.length > 1)
       warnings.push(

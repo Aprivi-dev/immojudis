@@ -954,3 +954,24 @@ it("pièce seule, référence absente du cadastre : la référence à vérifier,
   expect(built).toMatchObject({ level: "unknown", parcels: [], building: null, planning: null });
   expect(built.identity).toBe("Parcelle AB 14, non retrouvée au cadastre");
 });
+
+it.each([
+  ["unavailable", "unverified", "cadastre indisponible pour AB 14"],
+  ["several", "notes", "AB 14 désigne plusieurs parcelles de la commune : préfixe à vérifier"],
+] as const)(
+  "pièce non vérifiable (%s) à côté de l'annonce : la parcelle garde ses informations, avec une réserve",
+  (outcome, place, reserve) => {
+    const missed = { section: "AB", number: "0014", source: "document", outcome } as const;
+    const built = summary({ cited: 2, notFound: [missed], zones: [zone("UA", "U")] });
+    expect(built).toMatchObject({
+      level: "confirmed",
+      identity: "Parcelle AB 12 · 640 m² au cadastre",
+      parcels: [{ id: parcel().id }],
+    });
+    expect(built.planning).toContain("Zone UA");
+    expect(built.notes[0]).toBe(
+      "1 parcelle retrouvée sur 2 citées. Ce qui suit ne porte que sur cette parcelle.",
+    );
+    expect(String(built[place])).toContain(reserve);
+  },
+);
