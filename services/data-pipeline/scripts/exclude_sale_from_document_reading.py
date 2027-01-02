@@ -10,9 +10,9 @@ et la sortie donne le nombre d'instantanés effacés (``snapshots_erased``).
 
 L'inscription est validée d'abord, seule : aucun effacement en échec ne l'annule. Viennent ensuite, chacun dans sa
 transaction, la suppression de la lecture des pièces servie aux abonnés (``auction_document_readings``), l'effacement de la
-référence cadastrale lue dans les pièces (``src.document_parcels_pass``), puis le retrait des valeurs que la lecture des
-pièces par Claude avait écrites sur la fiche (``src.document_vision_pass.withdraw``, sous le verrou d'écriture du catalogue,
-attendu jusqu'à 10 minutes).
+référence cadastrale (``src.document_parcels_pass``) et des constats (``src.document_findings_pass``) lus dans les pièces, puis
+le retrait des valeurs que la lecture des pièces par Claude avait écrites sur la fiche (``src.document_vision_pass.withdraw``,
+sous le verrou d'écriture du catalogue, attendu jusqu'à 10 minutes).
 
 La commande sort en erreur (code 1) si un effacement a échoué (compte à ``null``), si une vente n'a pas pu être traitée ou si
 une écriture de retrait a été écartée (nombre de ventes à reprendre dans la sortie) : il suffit de la relancer. La sortie ne
@@ -34,6 +34,7 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from src.config import load_settings  # noqa: E402
+from src.document_findings_pass import forget_findings_of_excluded_sales  # noqa: E402
 from src.document_parcels_pass import forget_references_of_excluded_sales  # noqa: E402
 from src.document_reading_exclusions import (  # noqa: E402
     REASONS,
@@ -91,6 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     readings_removed = _erased(str(db_url), forget_readings_of_excluded_sales)
     references_removed = _erased(str(db_url), forget_references_of_excluded_sales)
+    findings_removed = _erased(str(db_url), forget_findings_of_excluded_sales)
     # Exclue d'abord : la passe ne peut plus réécrire ce que le retrait enlève.
     withdrawn = withdraw(str(db_url), source_url=args.source_url)
     pending = withdrawn.get("pending")
@@ -100,6 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "already_excluded": not added,
         "readings_removed": readings_removed,
         "parcel_references_removed": references_removed,
+        "findings_removed": findings_removed,
         "withdrawn": counts,
         # Ventes dont les valeurs n'ont pas été retirées (verrou pas venu, échec, écriture écartée).
         "sales_not_withdrawn": len(pending) if isinstance(pending, list) else 0,
@@ -108,7 +111,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["snapshots_erased"] = snapshots_erased
     print(json.dumps(report))
     # Exclusion gardée ; effacement ou retrait incomplet : en erreur, pour relancer la commande.
-    return 0 if None not in (readings_removed, references_removed) and withdrawal_complete(withdrawn) else 1
+    erased = None not in (readings_removed, references_removed, findings_removed)
+    return 0 if erased and withdrawal_complete(withdrawn) else 1
 
 
 if __name__ == "__main__":

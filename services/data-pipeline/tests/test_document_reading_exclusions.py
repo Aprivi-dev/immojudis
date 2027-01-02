@@ -127,10 +127,11 @@ def test_an_erasure_that_fails_keeps_the_exclusion_and_reports_an_error(
     monkeypatch.setattr(command, "withdraw", lambda *_, **__: {"sales": 1, "pending": []})
 
     assert command.main(["--source-url", URL, "--reason", "opposition"]) == 1
-    assert transactions == [("insert", True), ("delete", True), ("select", False)]
+    assert transactions == [("insert", True), ("delete", True), ("select", False), ("select", True)]
     captured = capsys.readouterr()
     report = json.loads(captured.out)
     assert (report["excluded"], report["readings_removed"], report["parcel_references_removed"]) == (True, 1, None)
+    assert report["findings_removed"] == 1
     assert URL not in captured.out + captured.err
 
 
@@ -159,6 +160,8 @@ def test_command_excludes_the_sale_and_prints_counts_only(
     assert "delete from public.auction_document_readings" in connection.calls[1][0]
     # La référence cadastrale lue dans ses pièces est effacée aussi.
     assert "update public.auction_sale_document_parcels" in connection.calls[3][0]
+    # Les constats aussi.
+    assert "delete from public.auction_sale_document_findings" in connection.calls[5][0]
     assert withdrawn == [("postgresql://example.test/db", URL)]
     output = capsys.readouterr().out
     assert json.loads(output) == {
@@ -166,6 +169,7 @@ def test_command_excludes_the_sale_and_prints_counts_only(
         "already_excluded": False,
         "readings_removed": 1,
         "parcel_references_removed": 1,
+        "findings_removed": 1,
         "withdrawn": {"sales": 1, "cleared": 2, "preserved": 0, "not_recorded": 0},
         "sales_not_withdrawn": 0,
     }

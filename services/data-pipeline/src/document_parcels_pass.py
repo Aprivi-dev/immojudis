@@ -1,101 +1,60 @@
 """Référence cadastrale des ventes à venir, lue dans le texte déjà enregistré de leurs pièces.
 
 Passage court du lanceur planifié (``src.autonomous_runner``), éteint tant que ``DOCUMENT_PARCELS_ENABLED`` ne vaut pas
-« true ». Il relit les pages gardées par la collecte (``auction_extractions``, ``provider = 'pdf_text'``) : la règle sans IA
+« true ». Choix des ventes, essais, plafond, budget, exclusion et journal : ``src.document_ai_pass``. La règle sans IA
 (``src.document_parcels``) lit les numéros de parcelle, puis Claude Haiku dit lesquels sont ceux du bien vendu
 (``src.document_parcels_ai``). Il reçoit des extraits dont les noms sont retirés par des filtres automatiques, qui peuvent en
-laisser passer. Aucun téléchargement. Une ligne par vente dans ``public.auction_sale_document_parcels`` : le motif du dernier
-passage et, seulement quand une référence est retenue, les parcelles, la contenance, la pièce et la page. Jamais la phrase.
+laisser passer. Une ligne par vente dans ``public.auction_sale_document_parcels`` : le motif du dernier passage et, seulement
+quand une référence est retenue, les parcelles, la contenance, la pièce et la page. Jamais la phrase.
 
-Une vente est relue quand le texte de ses pièces, sa commune, ses lots ou la version de lecture changent. Elle n'est payée
-qu'une fois : l'empreinte de la demande est gardée (``ai_input_key``), et l'essai est écrit avant l'appel, donc compté même
-si le processus s'arrête. Un appel échoué est refait selon :data:`RETRY_HOURS`. Un refus de budget n'est pas un essai.
-
-Au plus :data:`MAX_AI_SALES_PER_DAY` ventes lues par l'IA par jour UTC ; les ventes débloquées ou suivies d'abord, puis
-l'audience la plus proche. Plafond, budget, panne ou clé absente : le passage ne fait plus d'appel, mais traite les ventes qui
-n'en demandent pas. Une vente qui attend (:data:`WAITING`) garde sa référence si la règle lit toujours la même et si sa
-commune et ses lots n'ont pas changé ; sinon elle la perd tout de suite.
-
-Une vente exclue (``src.document_reading_exclusions``) n'est jamais lue, et sa référence déjà gardée est effacée, ici et par
-la commande d'exclusion (:func:`forget_references_of_excluded_sales`).
+Une vente est relue quand le texte de ses pièces, sa commune, ses lots ou la version de lecture changent. Une vente qui attend
+garde sa référence si la règle lit toujours la même et si sa commune et ses lots n'ont pas changé ; sinon elle la perd tout de
+suite. La référence déjà gardée d'une vente exclue est effacée, ici et par la commande d'exclusion
+(:func:`forget_references_of_excluded_sales`).
 
 ``--dry-run`` relit les ventes sans rien écrire ni appeler, même éteint, dans la limite de ``--max-sales`` : motifs, ventes
 que l'IA lirait encore, taille des extraits et coût estimé.
-
-Une vente en erreur est annulée et comptée (``failed``, par type d'erreur) ; les suivantes sont lues. Elle revient au passage
-suivant.
-
-Verrou : la ligne de la vente, le temps d'écrire, pour que la commande d'exclusion et le passage se suivent ; chaque vente a
-sa propre transaction. Journal : des comptes, jamais une adresse, une référence ou un texte ; une erreur n'y laisse que son
-type (le message d'une écriture refusée cite la ligne). Code de sortie : 0, ou 1 si une vente ou le passage a échoué, ou si
-l'IA n'a pas pu être appelée.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping
-from dataclasses import astuple, dataclass, field, fields, replace
-from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
-import anthropic
-
 from src.config import direct_database_url, load_settings
+from src.document_ai_pass import (
+    LOCK_EXCLUDED_SQL,
+    MAX_AI_SALES_PER_DAY,
+    MAX_SALES_PER_PASS,
+    MULTI_LOT_SQL,
+    WAITING,
+    AiPass,
+    PassTable,
+    Reader,
+    is_to_be_asked,
+    latest_text_sql,
+    parsed_arguments,
+    run_command,
+)
+from src.document_ai_pass import haiku_reader as _haiku
+from src.document_ai_pass import run_pass as _run_pass
 from src.document_parcels import DocumentParcels, RuleReading, SaleContext, read_document_parcels
-from src.document_parcels_ai import (
-    INCOMPLETE,
-    READING_VERSION,
-    SYSTEM_PROMPT,
-    AiRequest,
-    InvalidAnswer,
-    build_request,
-    decided,
-)
-from src.document_reading import READING_TIMEOUT_SECONDS, documents_from_manifest
+from src.document_parcels_ai import INCOMPLETE, READING_VERSION, SYSTEM_PROMPT, AiRequest, build_request, decided
+from src.document_reading import documents_from_manifest
 from src.document_reading_exclusions import EXCLUDED_SALE_SQL
-from src.enrichment.anthropic_reader import (
-    HAIKU,
-    AnthropicTextClient,
-    call_ceiling_cost,
-    document_reading_effort_for,
-    input_token_ceiling,
-    max_tokens_for,
-)
-from src.llm_requests import LLMRequestDeterministicCooldown, LLMRequestTransportAmbiguous, llm_request_context
-from src.llm_task_deadline import llm_task_deadline_scope
-from src.pipeline_usage import PipelineBudgetExhausted
 
-MAX_SALES_PER_PASS = 200
-MAX_AI_SALES_PER_DAY = 150
 # Une vente peut commencer pendant la première durée ; son appel finit avant la seconde, celle du lanceur moins son démarrage
 # (``autonomous_runner.DOCUMENT_PARCELS_BUDGET_SECONDS``).
 BUDGET_SECONDS = 180.0
 LAST_CALL_ENDS_SECONDS = 360.0
-
-AI_FAILED = "ai_failed"
-WAITING = "ai_waiting"
-# Attente après chaque échec, puis plus rien. La base refuse pendant 24 heures une demande dont la réponse était invalide :
-# un essai plus tôt serait compté sans appel.
-RETRY_HOURS = (25, 25, 72)
-# Hypothèses de l'estimation à blanc : un texte français, et la réflexion comprise dans la sortie.
-_CHARS_PER_TOKEN = Decimal("3.5")
-_EXPECTED_OUTPUT_TOKENS = 4_000
-# Une demande que l'API refuse pour elle-même ; les autres refus (clé, débit, panne) valent pour toutes les ventes.
-_REFUSED_REQUEST_STATUSES = frozenset({400, 413, 422})
-
-# L'appel : consigne et message, rend l'objet JSON de la réponse.
-Reader = Callable[[str, str], Mapping[str, object]]
-
-_MULTI_LOT_SQL = """(coalesce(sale.quality_flags, '[]'::jsonb) ? 'multi_lot_sale'
-     or coalesce(jsonb_typeof(sale.raw_payload -> 'source_lot_selection'), 'null') <> 'null')"""
 # Empreinte de ce que la règle lit sur la vente (``SaleContext``), calculée par la base seule.
-_CONTEXT_KEY_SQL = f"md5(jsonb_build_array(sale.city, sale.postal_code, {_MULTI_LOT_SQL})::text)"
+_CONTEXT_KEY_SQL = f"md5(jsonb_build_array(sale.city, sale.postal_code, {MULTI_LOT_SQL})::text)"
 
 
 @dataclass(frozen=True)
@@ -117,71 +76,23 @@ class _Reading:
     ai_called_at: datetime | None = None
 
 
-_COLUMNS = tuple(column.name for column in fields(_Reading))
-_COLUMN_TYPES = {
-    "texts_updated_at": "timestamptz", "parcel_refs": "jsonb", "total_area_m2": "integer", "page_number": "integer",
-    "ai_attempts": "integer", "ai_next_attempt_at": "timestamptz", "ai_called_at": "timestamptz",
-}  # fmt: skip
+_TABLE = PassTable(
+    name="public.auction_sale_document_parcels",
+    row=_Reading,
+    context_key_sql=_CONTEXT_KEY_SQL,
+    column_types={
+        "texts_updated_at": "timestamptz", "parcel_refs": "jsonb", "total_area_m2": "integer", "page_number": "integer",
+        "ai_attempts": "integer", "ai_next_attempt_at": "timestamptz", "ai_called_at": "timestamptz",
+    },
+)  # fmt: skip
 
-
-def _latest_text_sql(column: str) -> str:
-    return f"""left join lateral (
-    select extraction.{column}, extraction.updated_at
-      from public.auction_extractions extraction
-     where extraction.source_url = sale.source_url and extraction.provider = 'pdf_text'
-     order by extraction.updated_at desc, extraction.id
-     limit 1
-  ) latest on true"""
-
-
-# Une vente dont le texte a disparu est relue aussi : elle perd sa référence. Une vente masquée parce que toutes ses sources
-# sont retirées n'est pas lue (même règle que ``src.document_reading``).
-STALE_SALES_SQL = f"""
-select sale.id
-  from public.auction_sales sale
-  {_latest_text_sql("id")}
-  left join public.auction_sale_document_parcels stored on stored.sale_id = sale.id
- where sale.status in ('upcoming', 'unknown', 'postponed')
-   and (sale.sale_date is null or sale.sale_date >= now())
-   and (latest.updated_at is not null or stored.sale_id is not null)
-   and (%(every_sale)s
-     or (stored.rule_version, stored.context_key, stored.texts_updated_at)
-       is distinct from (%(reading_version)s, {_CONTEXT_KEY_SQL}, latest.updated_at)
-     or (stored.outcome = '{AI_FAILED}' and stored.ai_next_attempt_at <= now()))
-   and not app_private.sale_is_fully_withdrawn(
-     sale.source_name, sale.observations, (select app_private.catalogue_withdrawn_sources())
-   )
-   and not {EXCLUDED_SALE_SQL}
- order by (%(no_calls)s and coalesce(stored.outcome = '{WAITING}', false)),
-       (exists (select 1 from public.user_sale_unlocks unlocked where unlocked.sale_id = sale.id)
-        or exists (select 1 from public.user_favorites followed where followed.sale_id = sale.id)) desc,
-       sale.sale_date nulls last, sale.id
- limit %(limit)s
-"""
 # Les clés sont relues avec le texte : ce sont celles du texte lu. L'exclusion est vérifiée de nouveau.
 READ_SALE_SQL = f"""
-select sale.city, sale.postal_code, {_MULTI_LOT_SQL}, {_CONTEXT_KEY_SQL}, latest.updated_at, latest.result,
+select sale.city, sale.postal_code, {MULTI_LOT_SQL}, {_CONTEXT_KEY_SQL}, latest.updated_at, latest.result,
        sale.source_url
   from public.auction_sales sale
-  {_latest_text_sql("result")}
+  {latest_text_sql("result")}
  where sale.id = %s and not {EXCLUDED_SALE_SQL}
-"""
-STORED_SQL = f"select {', '.join(_COLUMNS)} from public.auction_sale_document_parcels where sale_id = %s"
-AI_SALES_TODAY_SQL = """
-select count(*) from public.auction_sale_document_parcels
- where ai_called_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
-"""
-# Le passage et l'effacement verrouillent la ligne de la vente avant d'écrire : le second des deux voit ce qu'a validé le
-# premier, et une vente exclue pendant que le modèle la lisait ne garde rien.
-LOCK_SALE_SQL = "select 1 from public.auction_sales where id = %s for key share"
-LOCK_EXCLUDED_SQL = f"select 1 from public.auction_sales sale where {EXCLUDED_SALE_SQL} for update"
-WRITE_SQL = f"""
-insert into public.auction_sale_document_parcels (sale_id, checked_at, {", ".join(_COLUMNS)})
-select sale.id, now(), {", ".join(f"%s::{_COLUMN_TYPES.get(column, 'text')}" for column in _COLUMNS)}
-  from public.auction_sales sale
- where sale.id = %s and not {EXCLUDED_SALE_SQL}
-on conflict (sale_id) do update
-   set checked_at = now(), {", ".join(f"{column} = excluded.{column}" for column in _COLUMNS)}
 """
 # ``rule_version`` vide, ici et pour une vente qui attend : elle est à relire (ici, si l'exclusion est levée).
 FORGET_EXCLUDED_SQL = f"""
@@ -194,55 +105,11 @@ update public.auction_sale_document_parcels parcels
 
 
 @dataclass
-class _Estimate:
-    """Ce que l'IA lirait, sans appel."""
+class _Pass(AiPass):
+    table = _TABLE
+    stage = "document_parcels"
 
-    sales: int = 0
-    excerpt_chars: int = 0
-    expected_eur: Decimal = Decimal(0)
-    maximum_eur: Decimal = Decimal(0)
-
-    def add(self, request: AiRequest) -> None:
-        self.sales += 1
-        self.excerpt_chars += request.excerpt_chars
-        expected_input = int((len(SYSTEM_PROMPT) + len(request.prompt)) / _CHARS_PER_TOKEN)
-        self.expected_eur += call_ceiling_cost(HAIKU, expected_input, _EXPECTED_OUTPUT_TOKENS)
-        ceiling = input_token_ceiling(0, SYSTEM_PROMPT, request.prompt)
-        self.maximum_eur += call_ceiling_cost(HAIKU, ceiling, max_tokens_for(HAIKU))
-
-    def counts(self) -> dict[str, Any]:
-        return {
-            "sales": self.sales,
-            "excerpt_chars": self.excerpt_chars,
-            "expected_eur": round(float(self.expected_eur), 3),
-            "maximum_eur": round(float(self.maximum_eur), 3),
-        }
-
-
-@dataclass
-class _Pass:
-    """Ce qu'un passage partage entre ses ventes."""
-
-    connection: Any
-    reader: Reader | None
-    dry_run: bool
-    ai_sales_left: int
-    last_call_ends_at: float
-    ai_calls: int = 0
-    # Pourquoi le passage ne fait plus d'appel.
-    no_calls: str | None = None
-    estimate: _Estimate = field(default_factory=_Estimate)
     references: Counter[str] = field(default_factory=lambda: Counter(rule_only=0, confirmed=0, ai_only=0))
-
-    def write(self, sale_id: Any, reading: _Reading) -> bool:
-        """Écrit et valide la ligne, sauf à blanc ; faux si la vente vient d'être exclue ou supprimée."""
-        if self.dry_run:
-            return True
-        refs = None if reading.parcel_refs is None else json.dumps(reading.parcel_refs)
-        self.connection.execute(LOCK_SALE_SQL, (sale_id,))
-        written = self.connection.execute(WRITE_SQL, (*astuple(replace(reading, parcel_refs=refs)), sale_id)).rowcount
-        self.connection.commit()
-        return bool(written)
 
 
 def _refs(parcels: DocumentParcels) -> list[dict[str, str]]:
@@ -259,11 +126,6 @@ def _proof(parcels: DocumentParcels | None) -> dict[str, Any]:
         "document_url": parcels.document_url,
         "page_number": parcels.page_number,
     }
-
-
-def _stored(connection: Any, sale_id: Any) -> _Reading | None:
-    row = connection.execute(STORED_SQL, (sale_id,)).fetchone()
-    return _Reading(*row) if row else None
 
 
 def forget_references_of_excluded_sales(connection: Any) -> int:
@@ -283,52 +145,21 @@ def run_pass(
     clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """Un passage ; rend le nombre de ventes à lire, lues, et les comptes par motif et par erreur."""
-    started = clock()
-    if not dry_run:
-        forget_references_of_excluded_sales(connection)
-    ai_sales_today = connection.execute(AI_SALES_TODAY_SQL).fetchone()[0]
-    current = _Pass(
-        connection, reader, dry_run, max_ai_sales_per_day - ai_sales_today, time.monotonic() + LAST_CALL_ENDS_SECONDS
+    return _run_pass(
+        _Pass,
+        connection,
+        reading_version=READING_VERSION,
+        read_sale=_read_sale,
+        forget_excluded_sales=forget_references_of_excluded_sales,
+        tallies=lambda current: {"references": current.references},
+        last_call_ends_seconds=LAST_CALL_ENDS_SECONDS,
+        reader=reader,
+        dry_run=dry_run,
+        max_sales=max_sales,
+        max_ai_sales_per_day=max_ai_sales_per_day,
+        budget_seconds=budget_seconds,
+        clock=clock,
     )
-    if reader is None:
-        current.no_calls = "ai_unavailable"
-    elif current.ai_sales_left <= 0:
-        current.no_calls = "ai_daily_cap"
-    parameters = {
-        "every_sale": dry_run,
-        "reading_version": READING_VERSION,
-        "no_calls": current.no_calls is not None,
-        "limit": max_sales,
-    }
-    sale_ids = [row[0] for row in connection.execute(STALE_SALES_SQL, parameters).fetchall()]
-    connection.commit()
-    outcomes: Counter[str] = Counter()
-    failed: Counter[str] = Counter()
-    stopped = None
-    for sale_id in sale_ids:
-        if clock() - started >= budget_seconds:
-            stopped = "budget"
-            break
-        try:
-            outcome = _read_sale(current, sale_id)
-            connection.commit()
-        except Exception as exc:
-            connection.rollback()
-            failed[type(exc).__name__] += 1
-            continue
-        if outcome is not None:
-            outcomes[outcome] += 1
-    if WAITING in outcomes or current.no_calls == "ai_error":
-        stopped = stopped or current.no_calls
-    counts = {"due": len(sale_ids), "read": outcomes.total(), "outcomes": dict(sorted(outcomes.items()))}
-    return {
-        **counts,
-        "references": dict(current.references),
-        **({"ai_calls": current.ai_calls} if current.ai_calls else {}),
-        **({"failed": dict(sorted(failed.items()))} if failed else {}),
-        **({"dry_run": True, "ai": current.estimate.counts()} if dry_run else {}),
-        **({"stopped": stopped} if stopped else {}),
-    }
 
 
 def _read_sale(current: _Pass, sale_id: Any) -> str | None:
@@ -341,7 +172,7 @@ def _read_sale(current: _Pass, sale_id: Any) -> str | None:
     documents = documents_from_manifest(manifest)
     rule = read_document_parcels(sale, documents)
     request = build_request(sale, rule, documents) if rule.is_open else None
-    stored = _stored(current.connection, sale_id)
+    stored = _TABLE.stored(current.connection, sale_id)
     reading = _Reading(
         READING_VERSION,
         context_key,
@@ -353,11 +184,11 @@ def _read_sale(current: _Pass, sale_id: Any) -> str | None:
     )
     if request is None:
         reading = replace(reading, outcome=INCOMPLETE if rule.is_open else rule.outcome)
-    elif stored and stored.ai_input_key == reading.ai_input_key and not _is_to_be_asked(stored):
+    elif stored and stored.ai_input_key == reading.ai_input_key and not is_to_be_asked(stored):
         keys = {"rule_version": READING_VERSION, "context_key": context_key, "texts_updated_at": texts_updated_at}
         reading = replace(stored, **keys)
     elif current.dry_run:
-        current.estimate.add(request)
+        current.estimate.add([(SYSTEM_PROMPT, request.prompt)], excerpt_chars=request.excerpt_chars)
         reading = replace(reading, outcome=rule.outcome)
     else:
         reading = _asked(current, sale_id, source_url, rule, request, stored, reading)
@@ -371,15 +202,6 @@ def _read_sale(current: _Pass, sale_id: Any) -> str | None:
     return WAITING if reading is stored else reading.outcome
 
 
-def _is_to_be_asked(stored: _Reading) -> bool:
-    """La même demande n'a pas encore de réponse, et son tour est venu."""
-    return stored.outcome == WAITING or (
-        stored.outcome == AI_FAILED
-        and stored.ai_next_attempt_at is not None
-        and stored.ai_next_attempt_at <= datetime.now(UTC)
-    )
-
-
 def _asked(
     current: _Pass,
     sale_id: Any,
@@ -389,49 +211,19 @@ def _asked(
     stored: _Reading | None,
     reading: _Reading,
 ) -> _Reading:
-    """``reading`` après la réponse du modèle. L'essai est écrit avant l'appel : jamais payé deux fois, et jamais envoyé si la
-    vente vient d'être exclue."""
-    if current.ai_sales_left <= 0:
-        current.no_calls = current.no_calls or "ai_daily_cap"
-    if current.reader is None or current.no_calls:
-        return _waiting(rule, stored, reading)
-    now = datetime.now(UTC)
-    failures = stored.ai_attempts if stored and stored.ai_input_key == reading.ai_input_key else 0
-    delay = RETRY_HOURS[failures] if failures < len(RETRY_HOURS) else None
-    attempt = replace(
-        reading,
-        outcome=AI_FAILED,
-        ai_attempts=failures + 1,
-        ai_next_attempt_at=None if delay is None else now + timedelta(hours=delay),
-        ai_called_at=now,
+    """``reading`` après la réponse du modèle, ou la ligne d'une vente qui n'en a pas."""
+    row, answers = current.ask(
+        sale_id,
+        source_url,
+        lambda send: send(SYSTEM_PROMPT, [request.prompt], lambda answer: decided(rule, request, answer)),
+        stored=stored,
+        reading=reading,
+        waiting=_waiting(rule, stored, reading),
     )
-    if not current.write(sale_id, attempt):
-        return attempt
-    current.ai_calls += 1
-    current.ai_sales_left -= 1
-    deadline = min(time.monotonic() + READING_TIMEOUT_SECONDS, current.last_call_ends_at)
-    try:
-        with (
-            llm_request_context(sale_id=sale_id, source_url=source_url, stage="document_parcels"),
-            llm_task_deadline_scope(deadline),
-        ):
-            outcome, parcels = decided(rule, request, current.reader(SYSTEM_PROMPT, request.prompt))
-    except InvalidAnswer:
-        return attempt
-    except PipelineBudgetExhausted as exc:
-        if isinstance(exc, (LLMRequestTransportAmbiguous, LLMRequestDeterministicCooldown)):
-            return attempt
-        # Rien n'a été envoyé : ni essai, ni lecture perdue.
-        current.ai_calls -= 1
-        current.no_calls = "ai_budget"
-        return _waiting(rule, stored, reading)
-    except anthropic.APIStatusError as exc:
-        if exc.status_code not in _REFUSED_REQUEST_STATUSES:
-            current.no_calls = "ai_error"
-        return attempt
-    except Exception:  # réponse coupée, refusée ou illisible : essai compté, refait plus tard
-        return attempt
-    return replace(reading, outcome=outcome, ai_called_at=now, **_proof(parcels))
+    if answers is None:
+        return row
+    [(outcome, parcels)] = answers
+    return replace(row, outcome=outcome, **_proof(parcels))
 
 
 def _waiting(rule: RuleReading, stored: _Reading | None, reading: _Reading) -> _Reading:
@@ -446,49 +238,23 @@ def _waiting(rule: RuleReading, stored: _Reading | None, reading: _Reading) -> _
     return stored
 
 
-def _haiku() -> Reader | None:
-    """Claude Haiku et lui seul, quel que soit ``ANTHROPIC_TEXT_MODEL`` : c'est le modèle que nomme la politique de
-    confidentialité pour la lecture des pièces."""
-    client = AnthropicTextClient(
-        model=HAIKU,
-        max_calls_per_hour=int(load_settings()["anthropic_max_calls_per_hour"]),
-        effort=document_reading_effort_for(HAIKU),
-    )
-    return client.generate_json_once if client.is_available() else None
-
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Références cadastrales lues dans le texte enregistré des pièces")
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="relire les ventes (--max-sales au plus) sans rien écrire ni appeler : comptes et coût estimé",
+    arguments = parsed_arguments(
+        argv,
+        description="Références cadastrales lues dans le texte enregistré des pièces",
+        budget_seconds=BUDGET_SECONDS,
     )
-    parser.add_argument("--max-sales", type=int, default=MAX_SALES_PER_PASS)
-    parser.add_argument("--max-ai-sales-per-day", type=int, default=MAX_AI_SALES_PER_DAY)
-    parser.add_argument("--budget-seconds", type=float, default=BUDGET_SECONDS)
-    arguments = parser.parse_args(argv)
     settings = load_settings()
     if not (settings.get("document_parcels_enabled") or arguments.dry_run):
         print(json.dumps({"skipped": "DOCUMENT_PARCELS_ENABLED is off"}))
         return 0
-    from src.storage.supabase_client import connect
-
-    try:
-        with connect(direct_database_url(settings)) as connection:
-            counts = run_pass(
-                connection,
-                reader=None if arguments.dry_run else _haiku(),
-                dry_run=arguments.dry_run,
-                max_sales=arguments.max_sales,
-                max_ai_sales_per_day=arguments.max_ai_sales_per_day,
-                budget_seconds=arguments.budget_seconds,
-            )
-    except Exception as exc:
-        print(f"Document parcels stopped: {type(exc).__name__}")
-        return 1
-    print(json.dumps(counts, ensure_ascii=False))
-    return 1 if "failed" in counts or counts.get("stopped") in {"ai_unavailable", "ai_error"} else 0
+    return run_command(
+        "Document parcels",
+        arguments,
+        database_url=lambda: direct_database_url(settings),
+        reader=_haiku,
+        run=run_pass,
+    )
 
 
 if __name__ == "__main__":

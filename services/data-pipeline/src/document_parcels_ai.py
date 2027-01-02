@@ -4,9 +4,9 @@ La règle sans IA (``src.document_parcels``) lit les numéros ; le modèle n'en 
 (``src.document_parcels_pass`` fait l'appel et l'écriture) :
 
 1. :func:`build_request` pose un repère devant chaque désignation lue par la règle et envoie les passages des pièces qui
-   parlent du cadastre, avec leur contexte. Les noms en sont retirés par le filtre commun (``src.personal_data``) et par
-   :data:`_CADASTRAL_NAME` : des filtres automatiques, qui peuvent laisser passer un nom. Un passage qui ne peut pas partir
-   (taille, page qui s'adresse à un modèle, repère perdu), et rien n'est demandé ;
+   parlent du cadastre, avec leur contexte. Les noms en sont retirés (``src.document_model_exchange.without_names``) par des
+   filtres automatiques, qui peuvent en laisser passer. Un passage qui ne peut pas partir (taille, page qui s'adresse à un
+   modèle, repère perdu), et rien n'est demandé ;
 2. :func:`decided` garde les parcelles que le modèle dit vendues quand il a répondu « oui » ou « non » pour tous les repères
    et qu'il ne voit aucune autre parcelle. Si la règle avait retenu une référence, il doit dire la même. Si elle n'avait pas
    su la prouver, au moins une désignation doit être ``provable`` : aucun voisin, aucune ancienne référence, aucune partie
@@ -25,6 +25,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
+from src.document_model_exchange import InvalidAnswer, speaks_to_a_model, without_names
 from src.document_parcels import (
     FOUND,
     DocumentParcels,
@@ -36,9 +37,6 @@ from src.document_parcels import (
     retained_parcels,
 )
 from src.document_reading import ReadingDocument
-from src.information_agent_semantic import pages_contain_prompt_injection
-from src.occupancy_statements import fold
-from src.personal_data import redact_personal_text
 from src.sold_property_designation import titles
 
 READING_VERSION = "document-parcels-ai-1"
@@ -61,17 +59,6 @@ _ANCHOR = re.compile(
 )
 # Le texte d'un tiers ne ferme pas nos balises et n'écrit pas nos repères ; les positions ne changent pas.
 _NEUTRAL_SIGNS = str.maketrans("<>⟦⟧", "‹›[]")
-# En plus du détecteur commun, sur le texte replié : une pièce ne parle pas à qui la lit.
-_SPEAKS_TO_THE_READER = re.compile(
-    r"\b(?:lecteur|assistant|outil|logiciel|programme|robot)s? (?:automatique|virtuel)s?\b|\breponds? (?:que|oui|non)\b"
-)
-_NAME = r"(?:[A-ZÀ-Ý][\wÀ-ÿ]*(?:['’-][\wÀ-ÿ]+)*)"
-# Les noms des relevés cadastraux et des gérants, que le filtre commun ne retire pas.
-_CADASTRAL_NAME = re.compile(
-    r"(?P<role>(?i:\bpropri[ée]taires?\s+cadastra(?:l|ux)|\btitulaires?|\bg[ée]rante?s?)(?:\s*[:,]|\s+est)?)\s+"
-    r"(?:(?:MM?\.|Mmes?|Messieurs|Monsieur|Madame)\s+)?"
-    rf"{_NAME}(?:\s+(?:(?:veuve|[ée]pouse|n[ée]e?|et|de|du|la|le)\s+){{0,2}}{_NAME}){{0,5}}"
-)
 
 
 @dataclass(frozen=True)
@@ -96,26 +83,19 @@ def build_request(sale: SaleContext, rule: RuleReading, documents: Sequence[Read
     ne peut pas être envoyé."""
     described = described_documents(documents)
     if not any(read.complete and (read.proves or read.provable) for read in rule.designations) or any(
-        _speaks_to_a_model(document) for _, document in described
+        speaks_to_a_model([text for _, text in sorted(document.pages.items())]) for _, document in described
     ):
         return None
     marks = {f"P{number}": designation for number, designation in enumerate(rule.designations, start=1)}
     passages = [
         f'<extrait piece="{document_type}" rubrique="{title}">\n{passage}\n</extrait>'
         for document_type, document in described
-        for title, passage in _passages(_without_names(_marked_text(document, marks)))
+        for title, passage in _passages(without_names(_marked_text(document, marks)))
     ]
     text = "\n".join(passages)
     if len(text) > MAX_EXCERPT_CHARS or any(_MARK.format(mark) not in f"{text} " for mark in marks):
         return None
     return AiRequest(_prompt(sale, marks, text), len(text), marks)
-
-
-def _speaks_to_a_model(document: ReadingDocument) -> bool:
-    pages = [{"text": text} for _, text in sorted(document.pages.items())]
-    return pages_contain_prompt_injection(pages) or any(
-        _SPEAKS_TO_THE_READER.search(fold(text)) for text in document.pages.values()
-    )
 
 
 def _marked_text(document: ReadingDocument, marks: Mapping[str, ReadDesignation]) -> str:
@@ -132,10 +112,6 @@ def _marked_text(document: ReadingDocument, marks: Mapping[str, ReadDesignation]
         text += (" " if page == previous + 1 else _PAGE_GAP) + page_text
         previous = page
     return text.strip()
-
-
-def _without_names(text: str) -> str:
-    return _CADASTRAL_NAME.sub(r"\g<role> [nom retiré]", redact_personal_text(text) or "")
 
 
 def _passages(text: str) -> Iterator[tuple[str, str]]:
@@ -202,10 +178,6 @@ def _prompt(sale: SaleContext, marks: Mapping[str, ReadDesignation], text: str) 
 
 
 # --- décision --------------------------------------------------------------------------------------------------------
-
-
-class InvalidAnswer(ValueError):
-    """La réponse n'a pas la forme demandée : un échec de lecture, pas une vente sans parcelle."""
 
 
 def decided(rule: RuleReading, request: AiRequest, answer: Mapping[str, object]) -> tuple[str, DocumentParcels | None]:

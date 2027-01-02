@@ -514,6 +514,26 @@ describe("invariants de sécurité : risque d'inondation", () => {
     }
   });
 
+  it("refuse un module qui nomme la table des constats lus dans les pièces, et un droit du navigateur sur elle", () => {
+    const table = "auction_sale_document_findings";
+    const refusal = "names the private document findings table";
+    const application = "src/lib/rogue-findings.ts";
+    const pipeline = "services/data-pipeline/src/rogue_findings.py";
+    const grant = "99990101000000_open_findings.sql";
+    const result = runInvariants(
+      { [grant]: `GRANT SELECT ON public.${table} TO authenticated;\n` },
+      [],
+      { [application]: `export const table = "${table}";\n` },
+      { [pipeline]: `TABLE = "${table}"\n` },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${application} ${refusal}`);
+    expect(result.stderr).toContain(`${pipeline} ${refusal}`);
+    expect(result.stderr).toContain(
+      `${grant} grants a right on the document findings to anon, authenticated or public`,
+    );
+  });
+
   it("refuse la migration de la table d'inondation sans row level security", () => {
     const file = "20261106100200_sale_flood_risk.sql";
     const bad = migration(file).replace(

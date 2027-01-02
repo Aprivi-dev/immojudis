@@ -6,13 +6,10 @@ Les tests de la base s'exécutent sur une base jetable (``PIPELINE_TEST_DB_URL``
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
-import uuid
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import anthropic
@@ -27,8 +24,8 @@ from src.enrichment.anthropic_reader import HAIKU, AnthropicTextClient, ReaderOu
 from src.llm_requests import LLMRequestBudgetExhausted, LLMRequestTransportAmbiguous
 from src.pipeline_usage import PipelineBudgetExhausted
 from src.storage import supabase_client
+from tests.sale_reading_base import MIGRATIONS, SaleReadingBase, disposable_base
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "supabase" / "migrations"
 TABLE_MIGRATION = MIGRATIONS / "20270106000100_sale_document_parcels.sql"
 MIGRATION = MIGRATIONS / "20270107000100_document_parcels_ai_reading.sql"
 CONFIRMED = {"rule_only": 0, "confirmed": 1, "ai_only": 0}
@@ -101,60 +98,8 @@ def test_an_error_leaves_only_its_type_in_the_log(monkeypatch, capsys):
     assert (captured.out, captured.err) == ("Document parcels stopped: CheckViolation\n", "")
 
 
-class Base:
-    """Les seules tables lues, et la vraie migration de la table écrite."""
-
-    def __init__(self, url: str) -> None:
-        self.url = url
-        exclusion = (
-            MIGRATIONS / "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql"
-        ).read_text(encoding="utf-8")
-        self.execute(
-            """create table public.auction_sales(id uuid primary key default gen_random_uuid(), source_url text unique not null,
-                 source_name text not null default 'source-essai', observations jsonb, source_urls jsonb, city text, postal_code text, quality_flags jsonb, raw_payload jsonb, sale_date timestamptz,
-                 status text not null default 'upcoming');
-               create table public.auction_extractions(id uuid primary key default gen_random_uuid(), source_url text not null,
-                 provider text not null, result jsonb, updated_at timestamptz not null default clock_timestamp());
-               create table public.document_reading_exclusions(source_url text primary key, reason text);
-               create table public.user_sale_unlocks(sale_id uuid);
-               create table public.user_favorites(sale_id uuid);
-               create schema app_private;
-               create function app_private.catalogue_withdrawn_sources() returns text[] language sql as
-                 $$select array['source-retiree']$$;
-               create function app_private.sale_is_fully_withdrawn(text, jsonb, text[]) returns boolean language sql as
-                 $$select $1 = any ($3)$$;"""
-        )
-        function = re.search(
-            r"create or replace function public\.sales_excluded_from_document_reading\(.*?\n\$\$;", exclusion, re.S
-        )
-        assert function is not None
-        self.execute(function.group())
-        for migration in (TABLE_MIGRATION, MIGRATION):
-            self.execute(migration.read_text(encoding="utf-8"))
-
-    def execute(self, statement: str, parameters: Any = None) -> list[tuple]:
-        with psycopg.connect(self.url, autocommit=True) as db:
-            cursor = db.execute(statement, parameters)
-            return cursor.fetchall() if cursor.description else []
-
-    def sale(self, name: str, *pages: str, **fields: Any) -> None:
-        values = {"source_url": name, "city": "Exempleville", "postal_code": "33999", **fields}
-        self.execute(
-            f"insert into public.auction_sales({', '.join(values)}) values ({', '.join(['%s'] * len(values))})",
-            list(values.values()),
-        )
-        if pages:
-            self.text(name, *pages)
-
-    def text(self, name: str, *pages: str) -> None:
-        manifest = [{
-            "url": f"https://pieces.example/{name}.pdf", "label": "PV descriptif", "document_type": "pv_huissier",
-            "pages": [{"page": number, "text": text} for number, text in enumerate(pages, start=1)],
-        }]  # fmt: skip
-        self.execute(
-            "insert into public.auction_extractions(source_url, provider, result) values (%s, 'pdf_text', %s)",
-            (name, json.dumps(manifest)),
-        )
+class Base(SaleReadingBase):
+    migrations = (TABLE_MIGRATION, MIGRATION)
 
     def run(self, model: Model | None = None, **options: Any) -> dict[str, Any]:
         with psycopg.connect(self.url) as db:
@@ -178,21 +123,8 @@ class Base:
 
 @pytest.fixture
 def base() -> Iterator[Base]:
-    server = os.getenv("PIPELINE_TEST_DB_URL")
-    if not server:
-        pytest.skip("Requires disposable PostgreSQL")
-    name = f"parcels_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(server, autocommit=True) as db:
-        # Les rôles sont communs à toutes les bases du serveur : mêmes attributs que chez Supabase et dans les autres tests.
-        for role, attributes in (("anon", ""), ("authenticated", ""), ("service_role", "bypassrls")):
-            if not db.execute("select 1 from pg_roles where rolname = %s", (role,)).fetchone():
-                db.execute(f"create role {role} nologin {attributes}")
-        db.execute(f"create database {name}")
-    try:
-        yield Base(psycopg.conninfo.make_conninfo(server, dbname=name))
-    finally:
-        with psycopg.connect(server, autocommit=True) as db:
-            db.execute(f"drop database {name} with (force)")
+    with disposable_base(Base) as base:
+        yield base
 
 
 def test_the_reference_is_stored_with_its_document_and_page_and_no_quote(base):

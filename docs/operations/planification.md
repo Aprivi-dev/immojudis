@@ -667,6 +667,11 @@ ses lots ou la version de lecture changent. Son code de sortie est noté dans `a
 (`document_parcels_exit_code`). Essai à blanc, ouverture et fermeture : `services/data-pipeline/README.md`, « Référence
 cadastrale lue dans les pièces ».
 
+Les constats lus dans les mêmes pièces (`src.document_findings_pass`) viennent juste après, avec les mêmes règles : au plus 200
+ventes et onze minutes par passage, dont 150 ventes lues par Claude Haiku par jour, plusieurs appels par vente. Ils sont **éteints par
+défaut** : la variable de dépôt `DOCUMENT_FINDINGS_ENABLED=true` les allume sans commit. Code de sortie :
+`document_findings_exit_code`. Mode d'emploi : `services/data-pipeline/README.md`, « Constats lus dans les pièces ».
+
 ## Dossiers du terrain préparés à l'avance
 
 `/api/cron/sale-land-reports` déclenche le workflow `sale-land-reports.yml` (Géorisques refuse les appels de Vercel), qui
