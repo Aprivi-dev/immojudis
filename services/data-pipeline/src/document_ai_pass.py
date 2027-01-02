@@ -6,8 +6,9 @@ par vente, sa version de lecture et son interrupteur. Ici : quelles ventes lire,
 
 Une vente est relue quand le texte de ses pièces, ce qui est lu sur elle ou la version de lecture changent. Elle n'est payée
 qu'une fois : l'empreinte de la demande est gardée (``ai_input_key``), et l'essai est écrit avant le premier appel, donc compté
-même si le processus s'arrête. Un essai échoué est refait selon :data:`RETRY_HOURS`. Un refus de budget avant tout envoi n'est
-pas un essai.
+même si le processus s'arrête. Un essai échoué est refait selon :data:`RETRY_HOURS`. Un refus de budget n'est pas un essai, et une
+vente ne commence que si tous ses appels tiennent dans le budget du jour, le plafond de l'heure et le temps qui reste. Celle qui
+n'y tient pas attend, et la suivante est essayée. Arrêtée par le budget après des appels payés, elle attend une heure.
 
 Au plus :data:`MAX_AI_SALES_PER_DAY` ventes lues par l'IA par jour UTC et par passage ; les ventes débloquées ou suivies
 d'abord, puis l'audience la plus proche. Plafond, budget, panne ou clé absente : plus d'appel, mais les ventes qui n'en
@@ -37,48 +38,79 @@ from typing import Any, ClassVar
 
 import anthropic
 
-from src.config import load_settings
+from src.config import ANTHROPIC_PROVIDER, load_settings
+from src.document_model_exchange import InvalidAnswer
 from src.document_reading import READING_TIMEOUT_SECONDS
 from src.document_reading_exclusions import EXCLUDED_SALE_SQL
 from src.enrichment.anthropic_reader import (
     HAIKU,
     AnthropicTextClient,
+    InputTokensUncounted,
+    ReaderInvalidJSON,
+    ReaderOutputCut,
     call_ceiling_cost,
     document_reading_effort_for,
     input_token_ceiling,
     max_tokens_for,
 )
-from src.llm_requests import LLMRequestDeterministicCooldown, LLMRequestTransportAmbiguous, llm_request_context
-from src.llm_task_deadline import llm_task_deadline_scope
-from src.pipeline_usage import PipelineBudgetExhausted
+from src.enrichment.llm_client import LLMProviderOutputRefused
+from src.llm_requests import (
+    LLMRequestDeterministicCooldown,
+    LLMRequestTransportAmbiguous,
+    calls_left_this_hour,
+    llm_request_context,
+)
+from src.llm_task_deadline import LLMTaskDeadlineExceeded, llm_task_deadline_scope
+from src.pipeline_usage import PipelineBudgetExhausted, daily_budget_left_eur
 
 MAX_SALES_PER_PASS = 200
 MAX_AI_SALES_PER_DAY = 150
 # Appels d'une même vente en même temps.
 PARALLEL_CALLS = 6
+# Durée prudente d'un appel, pour ne commencer une vente que si tous les siens tiennent dans le temps qui reste.
+CALL_SECONDS = 60.0
 
 AI_FAILED = "ai_failed"
 WAITING = "ai_waiting"
 # Attente après chaque échec, puis plus rien. La base refuse pendant 24 heures une demande dont la réponse était invalide :
 # un essai plus tôt serait compté sans appel.
 RETRY_HOURS = (25, 25, 72)
+# Une vente que le budget a arrêtée après des appels payés : reprise aussitôt, elle les repaierait à chaque passage.
+_PAID_WAIT = timedelta(hours=1)
 # Hypothèses de l'estimation à blanc : un texte français, et la réflexion comprise dans la sortie.
 _CHARS_PER_TOKEN = Decimal("3.5")
 _EXPECTED_OUTPUT_TOKENS = 4_000
 # Une demande que l'API refuse pour elle-même ; les autres refus (clé, débit, panne) valent pour toutes les ventes.
 _REFUSED_REQUEST_STATUSES = frozenset({400, 413, 422})
 
+
+class _SaleExcluded(Exception):
+    """La vente vient d'être exclue ou supprimée : rien d'autre ne part."""
+
+
+# Ce qui fait échouer un essai : l'appel (fournisseur, réseau, délai, budget) ou sa réponse. Toute autre erreur est celle du
+# programme : elle n'est pas prise pour une panne de l'IA, et arrive dans ``failed``.
+_FAILED_ATTEMPT = (
+    anthropic.APIError, PipelineBudgetExhausted, LLMTaskDeadlineExceeded, InputTokensUncounted, LLMProviderOutputRefused,
+    ReaderOutputCut, ReaderInvalidJSON, InvalidAnswer, _SaleExcluded,
+)  # fmt: skip
+
+# Arrêts d'un passage qui le mettent en erreur ; les autres (temps, budgets) sont prévus.
+STOPS_IN_ERROR = frozenset({"ai_unavailable", "ai_error"})
+
 # L'appel : consigne et message, rend l'objet JSON de la réponse.
 Reader = Callable[[str, str], Mapping[str, object]]
 # L'envoi donné à un échange : une consigne, ses messages, et ce qu'on tire de chaque réponse, rendu dans l'ordre.
 Send = Callable[[str, Sequence[str], Callable[[Mapping[str, object]], Any]], list[Any]]
 
+# Alias ``sale``. Les ventes passées ne sont ni lues ni reprises.
+UPCOMING_SALE_SQL = "sale.status in ('upcoming', 'unknown', 'postponed') and (sale.sale_date is null or sale.sale_date >= now())"
 MULTI_LOT_SQL = """(coalesce(sale.quality_flags, '[]'::jsonb) ? 'multi_lot_sale'
      or coalesce(jsonb_typeof(sale.raw_payload -> 'source_lot_selection'), 'null') <> 'null')"""
 # Le passage et l'effacement verrouillent la ligne de la vente avant d'écrire : le second des deux voit ce qu'a validé le
 # premier, et une vente exclue pendant que le modèle la lisait ne garde rien.
 _LOCK_SALE_SQL = "select 1 from public.auction_sales where id = %s for key share"
-LOCK_EXCLUDED_SQL = f"select 1 from public.auction_sales sale where {EXCLUDED_SALE_SQL} for update"
+LOCK_EXCLUDED_SQL = f"select 1 from public.auction_sales sale where {EXCLUDED_SALE_SQL} order by sale.id for update"
 _IS_EXCLUDED_SQL = f"select {EXCLUDED_SALE_SQL} from public.auction_sales sale where sale.id = %s"
 
 
@@ -118,17 +150,18 @@ select sale.id
   from public.auction_sales sale
   {latest_text_sql("id")}
   left join {self.name} stored on stored.sale_id = sale.id
- where sale.status in ('upcoming', 'unknown', 'postponed')
-   and (sale.sale_date is null or sale.sale_date >= now())
+ where {UPCOMING_SALE_SQL}
    and (({self.readable_sql}) or stored.sale_id is not null)
    and (%(every_sale)s
-     or (stored.rule_version, stored.context_key, stored.texts_updated_at)
-       is distinct from (%(reading_version)s, {self.context_key_sql}, latest.updated_at)
-     or (stored.outcome = '{AI_FAILED}' and stored.ai_next_attempt_at <= now()))
+     or ((stored.rule_version, stored.context_key, stored.texts_updated_at)
+         is distinct from (%(reading_version)s, {self.context_key_sql}, latest.updated_at)
+       and not coalesce(stored.outcome <> '{AI_FAILED}' and stored.ai_next_attempt_at > now(), false))
+     or (stored.outcome in ('{AI_FAILED}', '{WAITING}') and stored.ai_next_attempt_at <= now()))
    and not app_private.sale_is_fully_withdrawn(
      sale.source_name, sale.observations, (select app_private.catalogue_withdrawn_sources())
    )
    and not {EXCLUDED_SALE_SQL}
+   and mod(abs(hashtext(sale.id::text)::bigint), %(lanes)s) = %(lane)s
  order by (%(no_calls)s and coalesce(stored.outcome = '{WAITING}', false)),
        (exists (select 1 from public.user_sale_unlocks unlocked where unlocked.sale_id = sale.id)
         or exists (select 1 from public.user_favorites followed where followed.sale_id = sale.id)) desc,
@@ -151,6 +184,7 @@ select sale.id, now(), {", ".join(f"%s::{self.column_types.get(column, 'text')}"
  where sale.id = %s and not {EXCLUDED_SALE_SQL}
 on conflict (sale_id) do update
    set checked_at = now(), {", ".join(f"{column} = excluded.{column}" for column in columns)}
+ where {self.name}.ai_called_at is not distinct from %s::timestamptz
 """
 
     def values(self, reading: Any) -> list[Any]:
@@ -184,8 +218,7 @@ class Estimate:
         for system_prompt, prompt in requests:
             expected_input = int((len(system_prompt) + len(prompt)) / _CHARS_PER_TOKEN)
             self.expected_eur += call_ceiling_cost(HAIKU, expected_input, _EXPECTED_OUTPUT_TOKENS)
-            ceiling = input_token_ceiling(0, system_prompt, prompt)
-            self.maximum_eur += call_ceiling_cost(HAIKU, ceiling, max_tokens_for(HAIKU))
+        self.maximum_eur += _ceiling_eur(requests)
 
     def counts(self) -> dict[str, Any]:
         return {
@@ -196,8 +229,14 @@ class Estimate:
         }
 
 
-class _SaleExcluded(Exception):
-    """La vente vient d'être exclue ou supprimée : rien d'autre ne part."""
+def _ceiling_eur(requests: Sequence[tuple[str, str]]) -> Decimal:
+    return sum(
+        (
+            call_ceiling_cost(HAIKU, input_token_ceiling(0, system_prompt, prompt), max_tokens_for(HAIKU))
+            for system_prompt, prompt in requests
+        ),
+        Decimal(0),
+    )
 
 
 @dataclass
@@ -217,14 +256,26 @@ class AiPass:
     # Pourquoi le passage ne fait plus d'appel.
     no_calls: str | None = None
     estimate: Estimate = field(default_factory=Estimate)
+    # Dernier appel connu de la vente en cours : un autre passage qui l'a prise depuis garde la main.
+    _called_at: datetime | None = None
+
+    def stored(self, sale_id: Any) -> Any | None:
+        """La ligne de la vente, à lire avant de l'écrire."""
+        stored = self.table.stored(self.connection, sale_id)
+        self._called_at = stored.ai_called_at if stored else None
+        return stored
 
     def write(self, sale_id: Any, reading: Any) -> bool:
-        """Écrit et valide la ligne, sauf à blanc ; faux si la vente vient d'être exclue ou supprimée."""
+        """Écrit et valide la ligne, sauf à blanc ; faux si la vente vient d'être exclue, supprimée ou prise par un autre
+        passage."""
         if self.dry_run:
             return True
         self.connection.execute(_LOCK_SALE_SQL, (sale_id,))
-        written = self.connection.execute(self.table.write_sql(), (*self.table.values(reading), sale_id)).rowcount
+        values = (*self.table.values(reading), sale_id, self._called_at)
+        written = self.connection.execute(self.table.write_sql(), values).rowcount
         self.connection.commit()
+        if written:
+            self._called_at = reading.ai_called_at
         return bool(written)
 
     def ask[Result](
@@ -233,6 +284,8 @@ class AiPass:
         source_url: str,
         exchange: Callable[[Send], Result],
         *,
+        requests: Sequence[tuple[str, str]],
+        rounds: int = 1,
         stored: Any | None,
         reading: Any,
         waiting: Any,
@@ -241,10 +294,15 @@ class AiPass:
 
         ``exchange`` reçoit l'envoi, qu'il peut appeler plusieurs fois : c'est un seul essai. ``reading`` porte l'empreinte de
         la demande, ``waiting`` est la ligne d'une vente qui attend. Une réponse inutilisable lève une erreur. L'essai est écrit
-        avant le premier appel : jamais payé deux fois, et jamais envoyé si la vente vient d'être exclue."""
+        avant le premier appel : jamais payé deux fois, et jamais envoyé si la vente vient d'être exclue. ``requests`` et
+        ``rounds`` : toutes les demandes prévues (consigne, message), et le nombre de celles qui s'attendent l'une l'autre."""
         if self.ai_sales_left <= 0:
             self.no_calls = self.no_calls or "ai_daily_cap"
         if self.reader is None or self.no_calls:
+            return waiting, None
+        if not self._has_room(requests):
+            return waiting, None
+        if time.monotonic() + rounds * CALL_SECONDS > self.last_call_ends_at:
             return waiting, None
         now = datetime.now(UTC)
         failures = stored.ai_attempts if stored and stored.ai_input_key == reading.ai_input_key else 0
@@ -271,11 +329,14 @@ class AiPass:
         try:
             with llm_request_context(sale_id=sale_id, source_url=source_url, stage=self.stage):
                 result = exchange(send)
-        except Exception as exc:  # réponse coupée, refusée, illisible ou invalide : essai compté, refait plus tard
+        except _FAILED_ATTEMPT as exc:
             if _refused_by_the_budget(exc):
                 self.no_calls = "ai_budget"
-                # Rien n'a été envoyé : ni essai, ni lecture perdue. Sinon l'essai compte : ses appels sont payés.
-                return (waiting if self.ai_calls == calls_before else attempt), None
+                # Un autre passage a pris la place restante : pas un essai. Une lecture commencée compte dans le plafond du jour.
+                if self.ai_calls == calls_before:
+                    return waiting, None
+                outcome = WAITING if waiting.outcome == AI_FAILED else waiting.outcome
+                return replace(waiting, outcome=outcome, ai_called_at=now, ai_next_attempt_at=now + _PAID_WAIT), None
             if isinstance(exc, anthropic.APIStatusError) and exc.status_code not in _REFUSED_REQUEST_STATUSES:
                 self.no_calls = "ai_error"
             return attempt, None
@@ -317,6 +378,22 @@ class AiPass:
         finally:
             self.ai_calls += sum(not _refused_by_the_budget(answer.exception()) for answer in calls)
 
+    def _has_room(self, requests: Sequence[tuple[str, str]]) -> bool:
+        """Le plafond de l'heure et le budget du jour permettent toutes ces demandes. S'ils ne se lisent pas, ou ne permettent
+        plus aucune demande, le passage n'appelle plus."""
+        try:
+            calls_left = calls_left_this_hour(ANTHROPIC_PROVIDER, int(load_settings()["anthropic_max_calls_per_hour"]))
+            eur_left = daily_budget_left_eur()
+        except PipelineBudgetExhausted:
+            self.no_calls = "ai_budget"
+            return False
+        if calls_left == 0 or (eur_left is not None and eur_left < _ceiling_eur([("", "")])):
+            self.no_calls = "ai_budget"
+            return False
+        return (calls_left is None or len(requests) <= calls_left) and (
+            eur_left is None or _ceiling_eur(requests) <= eur_left
+        )
+
     def _is_excluded(self, sale_id: Any) -> bool:
         row = self.connection.execute(_IS_EXCLUDED_SQL, (sale_id,)).fetchone()
         self.connection.commit()
@@ -354,14 +431,17 @@ def run_pass[Pass: AiPass](
     max_ai_sales_per_day: int,
     budget_seconds: float,
     clock: Callable[[], float],
+    lane: tuple[int, int] = (0, 1),
 ) -> dict[str, Any]:
     """Un passage ; rend le nombre de ventes à lire, lues, et les comptes par motif et par erreur.
 
     ``read_sale`` lit une vente, écrit sa ligne et rend son motif, ou ``None`` si elle vient d'être exclue ou supprimée.
-    ``tallies`` : les comptes propres au passage."""
+    ``tallies`` : les comptes propres au passage. ``lane`` : rang et nombre de passages qui se partagent les ventes."""
     started = clock()
     if not dry_run:
         forget_excluded_sales(connection)
+        # Les ventes exclues ne restent pas verrouillées pendant le choix des ventes, la requête la plus longue.
+        connection.commit()
     ai_sales_today = connection.execute(pass_type.table.ai_sales_today_sql()).fetchone()[0]
     current = pass_type(
         connection, reader, dry_run, max_ai_sales_per_day - ai_sales_today, time.monotonic() + last_call_ends_seconds
@@ -375,6 +455,8 @@ def run_pass[Pass: AiPass](
         "reading_version": reading_version,
         "no_calls": current.no_calls is not None,
         "limit": max_sales,
+        "lane": lane[0],
+        "lanes": lane[1],
     }
     sale_ids = [row[0] for row in connection.execute(pass_type.table.stale_sales_sql(), parameters).fetchall()]
     connection.commit()
@@ -456,4 +538,4 @@ def run_command(
         print(f"{label} stopped: {type(exc).__name__}")
         return 1
     print(json.dumps(counts, ensure_ascii=False))
-    return 1 if "failed" in counts or counts.get("stopped") in {"ai_unavailable", "ai_error"} else 0
+    return 1 if "failed" in counts or counts.get("stopped") in STOPS_IN_ERROR else 0

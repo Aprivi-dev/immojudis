@@ -514,24 +514,44 @@ describe("invariants de sécurité : risque d'inondation", () => {
     }
   });
 
-  it("refuse un module qui nomme la table des constats lus dans les pièces, et un droit du navigateur sur elle", () => {
-    const table = "auction_sale_document_findings";
-    const refusal = "names the private document findings table";
-    const application = "src/lib/rogue-findings.ts";
-    const pipeline = "services/data-pipeline/src/rogue_findings.py";
-    const grant = "99990101000000_open_findings.sql";
+  it.each(["auction_sale_document_findings", "auction_sale_current_document_findings"])(
+    "refuse un module qui nomme %s, et un droit du navigateur sur elle",
+    (table) => {
+      const refusal = "names the private document findings table or view";
+      const application = "src/lib/rogue-findings.ts";
+      const pipeline = "services/data-pipeline/src/rogue_findings.py";
+      const grant = "99990101000000_open_findings.sql";
+      const result = runInvariants(
+        { [grant]: `GRANT SELECT ON public.${table} TO authenticated;\n` },
+        [],
+        { [application]: `export const table = "${table}";\n` },
+        { [pipeline]: `TABLE = "${table}"\n` },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`${application} ${refusal}`);
+      expect(result.stderr).toContain(`${pipeline} ${refusal}`);
+      expect(result.stderr).toContain(
+        `${grant} grants a right on the document findings to anon, authenticated or public`,
+      );
+    },
+  );
+
+  it("refuse qu'un lecteur des constats lise la table au lieu de la vue", () => {
+    const readers = [
+      "src/lib/document-findings.server.ts",
+      "services/data-pipeline/src/sale_risk_readings.py",
+    ];
     const result = runInvariants(
-      { [grant]: `GRANT SELECT ON public.${table} TO authenticated;\n` },
+      {},
       [],
-      { [application]: `export const table = "${table}";\n` },
-      { [pipeline]: `TABLE = "${table}"\n` },
+      { [readers[0]]: 'export const table = "auction_sale_document_findings";\n' },
+      { [readers[1]]: 'TABLE = "auction_sale_document_findings"\n' },
     );
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`${application} ${refusal}`);
-    expect(result.stderr).toContain(`${pipeline} ${refusal}`);
-    expect(result.stderr).toContain(
-      `${grant} grants a right on the document findings to anon, authenticated or public`,
-    );
+    for (const reader of readers)
+      expect(result.stderr).toContain(
+        `${reader} names the private document findings table or view`,
+      );
   });
 
   it("refuse la migration de la table d'inondation sans row level security", () => {

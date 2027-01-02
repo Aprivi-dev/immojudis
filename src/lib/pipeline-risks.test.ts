@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { FindingSubject } from "./document-findings";
 import {
   isRiskAbout,
   isRiskJudged,
@@ -18,6 +19,33 @@ it("un risque est jugé quand un constat porte sur son sujet", () => {
   expect(isRiskJudged({ risk_label: "travaux" }, [{ subject: "desordres" }])).toBe(true);
   expect(isRiskJudged({ risk_label: "copropriété" }, [{ subject: "copropriete" }])).toBe(true);
   expect(isRiskJudged({ risk_label: "amiante" }, [{ subject: "plomb" }])).toBe(false);
+});
+
+describe("contrat avec les constats du pipeline (`sale_risks.py`)", () => {
+  const python = readFileSync(
+    join(process.cwd(), "services/data-pipeline/src/sale_risks.py"),
+    "utf8",
+  );
+  const subjectRisks = python.match(/^SUBJECT_RISKS = \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
+
+  it("chaque risque est jugé par le sujet dont le pipeline le tire, et par lui seul", () => {
+    const pairs = [...subjectRisks.matchAll(/^ {4}"([^"]+)": \("[^"]+", "([^"]+)", \d+\),$/gm)].map(
+      ([, subject, label]) => ({ subject: subject as FindingSubject, label }),
+    );
+    expect(pairs).toHaveLength(Object.keys(PIPELINE_RISK_LABELS).length);
+    const proofs = [{ quote: "…", label: "", documentType: "dpe", page: 1, href: null }];
+    for (const risk of pairs) {
+      const judges = pairs.filter(({ subject }) =>
+        isRiskJudged({ risk_label: risk.label }, [{ subject, proofs }]),
+      );
+      expect(judges).toEqual([risk]);
+    }
+  });
+
+  it("la gravité des travaux importants est celle des désordres graves", () => {
+    const severe = python.match(/\("desordres", "severe"\): (\d+)/)?.[1];
+    expect(Number(severe)).toBe(MAJOR_WORKS_SEVERITY);
+  });
 });
 
 describe("contrat avec le pipeline (`asset_normalization.py`)", () => {

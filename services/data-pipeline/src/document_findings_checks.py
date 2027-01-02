@@ -22,6 +22,7 @@ from src.document_findings import (
     Opinion,
     Page,
     SoldProperty,
+    bounded,
     folded,
 )
 from src.document_findings_ai import Answer
@@ -40,6 +41,8 @@ _MAX_SENTENCE_CHARS = 600
 _MAX_DETAIL_CHARS = 60
 # Longueur du début de citation qui sert à la situer dans sa phrase.
 _ANCHOR_CHARS = 60
+# Ce qui suit une absence et peut la démentir.
+_AFTER_CHARS = 120
 _ABBREVIATION = re.compile(r"(?:\b[A-Z]|\bart|\bn|\bMe|\bp|\bal)\.$")
 
 # --- signes lus sur le texte replié ----------------------------------------------------------------------------------
@@ -146,7 +149,15 @@ _AFFIRMS = {
 # Une case à cocher, cochée ou non.
 _BOX = re.compile(r"[☐☒☑■□]|\[[ xX]\]")
 _TICKED_BOX = re.compile(r"[☒☑■]|\[[xX]\]")
-_LONE_LETTER = re.compile(r"(?<![\w'’])([A-G])(?![\w'’])")
+# Une lettre de classe : capitale isolée, ou minuscule après « classe ». « A rénover » et « bâtiment G » n'en sont pas.
+_CAPITAL = re.compile(r"(?<![\w'’])(?:[B-G]|A(?! [a-zà-ÿ]))(?![\w'’])")
+_NAMED_CLASS = re.compile(r"\b(?:classee?|classe energetique|etiquette|categorie|lettre)\W{1,4}([a-g])(?![\w'’])")
+_PLACE_LETTER = re.compile(
+    r"\b(?:batiment|bat|lot|escalier|porte|hall|bloc|tour|cage|appartement|appt|villa|section|parcelle)\W{1,3}([a-g])(?![\w'])"
+)
+_CLIMATE_LETTER = re.compile(
+    r"(?:\bges|climat\w*|effet de serre|emissions?(?: de gaz)?)\W{1,4}(?:classe\W{1,4}|etiquette\W{1,4})?([a-g])(?![\w'’])"
+)
 # À partir de quatre lettres différentes, c'est l'échelle imprimée.
 _SCALE_LETTERS = 4
 
@@ -180,11 +191,14 @@ def checked_opinions(
         reason = _REASONS.get(str(finding.get("motif")))
         element = _copied(finding.get("element"), quote)
         if subject == "dpe" and state != TO_CHECK:
-            letter = energy_class(str(finding.get("element") or ""), quote)
-            if letter is None:
+            element = energy_class(str(finding.get("element") or ""), quote)
+            written = PRESENT if element and element in "FG" else ABSENT
+            # Sans lettre sûre, ou quand la citation donne aussi l'étiquette climat et dément le modèle, la question reste ouverte.
+            if element is None or (written != state and _CLIMATE_LETTER.search(folded(quote))):
                 rejected["energy_class"] += 1
-                continue
-            state, element = PRESENT if letter in "FG" else ABSENT, letter
+                state, reason, element = TO_CHECK, "doubt", None
+            else:
+                state = written
         elif refusal := _refusal(subject, state, quote, sentence):
             if state != TO_CHECK:
                 rejected[f"denied_{state}"] += 1
@@ -286,6 +300,18 @@ def _refusal(subject: str, state: str, quote: str, sentence: str) -> str | None:
     return None
 
 
+def may_deny_itself(opinion: Opinion) -> bool:
+    """Une absence dont la citation, ou ce qui la suit de près, porte une exception ou affirme le problème. Ces mots trompent trop
+    souvent pour refuser l'absence : ils la font relire."""
+    affirms = _AFFIRMS.get(opinion.subject)
+    if opinion.state != ABSENT or affirms is None:
+        return False
+    text = opinion.page.text
+    _, end = quote_position(text, opinion.quote) or (0, 0)
+    read = folded(f"{opinion.quote}{text[end : end + _AFTER_CHARS] if end else ''}")
+    return bool(_BUT.search(read) or affirms.search(NEGATION.sub(" ", _GENERAL.sub(" ", read))))
+
+
 def _ticked(quote: str) -> str | None:
     """La citation sans les choix que personne n'a cochés ; ``None`` si aucune case ne l'est."""
     boxes = list(_BOX.finditer(quote))
@@ -301,19 +327,27 @@ def _table_row(sentence: str, quote: str) -> str:
 
 
 def energy_class(element: str, quote: str) -> str | None:
-    """La lettre du DPE, si elle est écrite seule dans la citation et hors d'une échelle ; la plus mauvaise à défaut de celle
-    que le modèle donne."""
-    written = set(_LONE_LETTER.findall(quote))
-    if not written or len(written) >= _SCALE_LETTERS:
+    """La lettre énergie du DPE : celle que le modèle donne si la citation l'écrit, sinon la seule qu'elle écrive. Ni une échelle,
+    ni la lettre d'un bâtiment, ni l'étiquette climat (émissions de gaz)."""
+    written = _class_letters(quote)
+    if len(written) >= _SCALE_LETTERS:
         return None
-    given = element.strip().upper()
-    if not re.fullmatch(r"[A-G]", given):
-        given = max(written)
-    return given if given in written else None
+    # Un élément d'une seule lettre, même minuscule, est la classe.
+    given = _class_letters(element.strip().upper() if len(element.strip()) == 1 else element)
+    candidates = written & given if given else written
+    return candidates.pop() if len(candidates) == 1 else None
+
+
+def _class_letters(text: str) -> set[str]:
+    plain = folded(text)
+    found = {match.start() for match in _CAPITAL.finditer(text)}
+    # « Classé à rénover » ne dit pas la classe A.
+    found |= {match.start(1) for match in _NAMED_CLASS.finditer(plain) if text[match.start(1)] not in "aà"}
+    others = {match.start(1) for sign in (_PLACE_LETTER, _CLIMATE_LETTER) for match in sign.finditer(plain)}
+    return {text[position].upper() for position in found - others}
 
 
 def _copied(value: object, quote: str) -> str | None:
     """Ce que le modèle dit avoir recopié de sa citation, s'il l'a fait."""
-    text = str(value or "").strip()[:_MAX_DETAIL_CHARS]
-    span = quote_position(quote, text)
-    return quote[slice(*span)].strip() or None if span else None
+    span = quote_position(quote, str(value or ""))
+    return bounded(quote[slice(*span)], _MAX_DETAIL_CHARS) or None if span else None

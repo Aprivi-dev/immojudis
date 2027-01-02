@@ -670,7 +670,9 @@ cadastrale lue dans les pièces ».
 Les constats lus dans les mêmes pièces (`src.document_findings_pass`) viennent juste après, avec les mêmes règles : au plus 200
 ventes et onze minutes par passage, dont 150 ventes lues par Claude Haiku par jour, plusieurs appels par vente. Ils sont **éteints par
 défaut** : la variable de dépôt `DOCUMENT_FINDINGS_ENABLED=true` les allume sans commit. Code de sortie :
-`document_findings_exit_code`. Mode d'emploi : `services/data-pipeline/README.md`, « Constats lus dans les pièces ».
+`document_findings_exit_code`. À la fin du passage, les risques et la note des ventes dont les constats ont changé sont réécrits,
+sous le verrou des écritures du catalogue, pris vente par vente. Lecture de tout le catalogue à l'ouverture : option
+`findings_opening` du workflow, à la main. Mode d'emploi : `services/data-pipeline/README.md`, « Constats lus dans les pièces ».
 
 ## Dossiers du terrain préparés à l'avance
 

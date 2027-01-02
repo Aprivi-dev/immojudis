@@ -235,7 +235,9 @@ export function buildRenovationAnalysis({
   surfaceM2: number | null;
 }): RenovationAnalysis {
   const candidates = collectTextCandidates(sale);
-  const evidence = dedupeEvidence(collectEvidence(candidates)).slice(0, 8).map(asShown);
+  const evidence = dedupeEvidence([...collectEvidence(candidates), ...majorWorksWithoutText(sale)])
+    .slice(0, 8)
+    .map(asShown);
   const status = resolveStatus(evidence);
   const sources = [...new Set(evidence.map((item) => item.source))].slice(0, 8);
   const priority = priorityForStatus(status);
@@ -278,6 +280,18 @@ function collectEvidence(candidates: SaleTextCandidate[]): FoundItem<RenovationE
     });
   }
   return evidence;
+}
+
+/** De gros travaux constatés dans une pièce dont la phrase n'est pas reprise : la gravité seule le dit. */
+function majorWorksWithoutText(sale: AuctionSale): RenovationEvidence[] {
+  return (sale.risks ?? [])
+    .filter((risk) => isMajorWorksRisk(risk) && !risk.evidence && !risk.occurrences?.length)
+    .map(() => ({
+      status: "heavy_works",
+      label: statusLabel("heavy_works"),
+      source: "Pièces du dossier",
+      excerpt: "Travaux importants constatés dans une pièce du dossier.",
+    }));
 }
 
 /**

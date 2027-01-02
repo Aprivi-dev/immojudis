@@ -1926,9 +1926,9 @@ def test_asset_table_cleanup_deletes_child_rows_once_per_table_in_the_transactio
     tables = (
         "auction_surface_derivations",
         "auction_surface_measurements",
+        "auction_urban_planning_signals",
         "auction_risks",
         "auction_risk_occurrences",
-        "auction_urban_planning_signals",
         "auction_score_factors",
     )
     assert len(deletes) == len(tables)

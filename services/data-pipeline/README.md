@@ -1124,13 +1124,14 @@ pages entières et cite la phrase qui prouve chaque constat ; des règles sans I
    découpage demande une nouvelle version de lecture, donc de relire toutes les ventes.
 3. **Contrôle** (`src/document_findings_checks.py`) : la citation est retrouvée lettre à lettre dans sa page, ou sur deux
    pages de suite d'une même pièce ; seule une case cochée compte ; une négation, une réserve, un autre lot ou une lettre de
-   DPE prise dans une échelle la fait refuser ou passer « à vérifier ».
+   DPE prise dans une échelle la fait refuser ou passer « à vérifier ». Un DPE ne se conclut qu'avec sa lettre.
 4. **Décision** (`src/document_findings_decision.py`) : un état par sujet, toutes pièces réunies, par règle.
 5. **Rapprochement** (`src/document_findings_synthesis.py`) : une dernière demande par vente, si un passage dit un
-   problème ou un doute. Le modèle voit ensemble les passages d'un même sujet et conclut. La même demande est posée trois
-   fois, l'une après l'autre ; l'état rendu par deux réponses au moins est gardé, sinon « à vérifier ». Un problème doit
-   avoir un passage pour preuve, une absence un passage déjà contrôlé « absent » ; sinon la question reste ouverte. Sa
-   raison n'est ni gardée ni journalisée.
+   problème ou un doute, ou une absence qui semble se démentir (« aucun…, hormis »). Le modèle voit ensemble les passages
+   d'un même sujet et conclut. La même demande est posée trois fois, l'une après l'autre ; l'état rendu par deux réponses au
+   moins est gardé, sinon « à vérifier ». Un problème doit avoir pour preuve un passage qui n'est ni une absence ni celui
+   d'un autre bien, une absence un passage déjà contrôlé « absent » ; sinon la question reste ouverte. Elle le reste aussi
+   quand une partie des pièces n'a pas répondu. Sa raison n'est ni gardée ni journalisée.
 
 États : `present`, constaté ; `absent`, cherché et non trouvé ; `to_check`, la question reste ouverte. Un sujet dont les
 pièces lues ne disent rien n'est pas dans la liste.
@@ -1146,26 +1147,58 @@ pièces lues ne disent rien n'est pas dans la liste.
 | `announced`         | diagnostic annoncé, sans son résultat : aucune preuve                                |
 | `lot_unclear`       | rien ne dit que le constat porte sur le lot vendu                                    |
 | `other_building`    | constaté dans un autre bâtiment de la même copropriété                               |
-| `old_document`      | pièce ancienne ; accepté par la base, jamais écrit par le passage                    |
 
 `auction_sale_document_findings` garde une ligne par vente. `outcome` : `read` (lue en entier, seul cas où `findings` est
 rempli), `no_document` (ni pièce ni annonce lisible), `withheld` (aucune page ne peut être envoyée), `ai_failed`,
 `ai_waiting`. Un constat garde la phrase, la pièce, sa date et la page (rien de tel pour l'annonce : ni numéro, ni page, ni
-date, ni lien) ; une phrase qui parle d'une personne n'est pas gardée (`quote_withheld`). Qui lit la table vérifie la
-version de lecture, la date du texte et l'exclusion de la vente (commentaire de la migration `20270108000100`).
+date, ni lien) ; une phrase qui parle d'une personne n'est pas gardée (`quote_withheld`), dette d'un copropriétaire
+comprise : le constat reste, sans détail. Les constats en vigueur se lisent dans la vue
+`auction_sale_current_document_findings`, qui vérifie la date du texte, ce qui est lu sur la vente et son exclusion ; il reste
+à demander la bonne version de lecture.
+
+### Risques et note
+
+Allumé, l'interrupteur remplace aussi la règle par mots des risques (`src/sale_risks.py`, seule condition) : seuls les constats
+`present` deviennent des risques, avec leur gravité et le type de la pièce, jamais la phrase. Une vente pas encore jugée n'a
+aucun risque tiré d'un texte, ni note, qui serait plus haute qu'avec ses risques : `investment_score` est nul et `score_status`
+vaut `risks_not_judged`. `score_confidence` et `score_version` restent : la première dit ce que valent les données de la fiche et
+décide si elle est prête, la seconde évite de relire ses pièces.
+
+Une vente qui porte des risques jugés (`raw_payload.risk_reading`) ne revient aux mots que par une publication, interrupteur
+éteint. L'exclure de la lecture les retire toujours, quel que soit l'interrupteur sur le poste qui lance la commande. À la fin du
+passage, `src/sale_risk_readings.py` réécrit les risques et la note des ventes à venir qui ne suivent plus leurs constats, sous
+le verrou du catalogue, pris vente par vente ; une vente qui échoue est reprise au passage suivant.
+
+### Choix des ventes, ouverture et fermeture
 
 Choix des ventes, essais, plafond de 150 ventes par jour, budget et arrêts sont ceux de la référence cadastrale
-(`src/document_ai_pass.py`). Une vente n'a de constats que si toutes ses demandes ont répondu, rapprochement compris. Quand
+(`src/document_ai_pass.py`). Une vente ne commence que si tous ses appels prévus tiennent dans le budget du jour, le plafond de
+l'heure et le temps qui reste ; sinon elle attend, et la suivante est essayée. Les appels ne s'arrêtent que si le budget est
+illisible ou ne permet plus aucune demande. Une vente arrêtée par le budget après des appels payés attend une heure, sans essai
+compté. Une vente n'a de constats que si toutes ses demandes ont répondu, rapprochement compris. Quand
 son texte, son titre, sa description, son type, ses lots ou ses parcelles changent, elle est relue et ses anciens constats
-sont retirés aussitôt.
+sont retirés aussitôt. Un texte réenregistré à l'identique les retire aussi, jusqu'au passage suivant, qui ne repaie rien :
+garder l'ancienne date ferait gagner un autre texte de la vente quand une pièce revient à une version déjà lue.
 
 Ouvrir, puis refermer :
 
 1. Vérifier que la migration `20270108000100` est appliquée : le passage lit la table, même à blanc.
 2. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous : rien n'est écrit ni envoyé. `ai` donne les ventes à
    lire, leurs paquets, le coût attendu et le coût maximal.
-3. Ouvrir : variable de dépôt GitHub `DOCUMENT_FINDINGS_ENABLED=true`.
-4. Refermer : remettre la variable à `false`. Les constats déjà gardés restent en base.
+3. Ouvrir : variable de dépôt GitHub `DOCUMENT_FINDINGS_ENABLED=true`. Les risques tirés des mots disparaissent alors des
+   ventes à venir, et ceux des constats arrivent au fil de la lecture.
+4. Lire tout le catalogue sans attendre les passages planifiés : workflow « Immojudis Data Pipeline », option
+   `findings_opening` (`src/document_findings_opening.py`), avec `limit` (ventes) et `documents_budget_minutes` (150 au plus).
+   Le plafond horaire des appels est relevé pour ce lancement seul ; le budget du jour ne change pas, et arrête la lecture
+   quand il est atteint. Relancer reprend où elle s'est arrêtée, sans payer deux fois une vente. Interrupteur éteint, l'option
+   ne fait qu'un essai à blanc. Pendant le lancement et l'heure qui suit, les autres passages de texte de Claude peuvent
+   atteindre leur propre plafond horaire.
+5. Refermer : remettre la variable à `false`. Plus rien n'est lu. Retirer ce qui est déjà montré demande deux gestes de plus :
+   - les constats : vider la table, avec l'accord du propriétaire, par
+     `delete from public.auction_sale_document_findings;`. Les relire sera payant ;
+   - les risques et la note : lancer « Recompute Existing Sales » (`source` = `all`), qui remet la règle par mots. Sans lui, une
+     vente garde les risques de ses constats jusqu'à sa prochaine publication. Les relevés par mots d'une pièce dont le texte
+     n'est plus disponible ne reviennent pas : écrire les risques des constats les a effacés de `auction_risk_occurrences`.
 
 ```bash
 python -m src.document_findings_pass --dry-run --max-sales 5000 --budget-seconds 600

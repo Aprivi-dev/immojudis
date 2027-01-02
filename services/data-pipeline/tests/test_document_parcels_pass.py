@@ -10,6 +10,7 @@ import re
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 import anthropic
@@ -17,7 +18,7 @@ import httpx
 import psycopg
 import pytest
 
-from src import autonomous_runner, document_parcels_pass
+from src import autonomous_runner, document_ai_pass, document_parcels_pass
 from src.config import load_settings
 from src.document_parcels_ai import READING_VERSION
 from src.enrichment.anthropic_reader import HAIKU, AnthropicTextClient, ReaderOutputCut
@@ -315,7 +316,7 @@ def test_no_model_is_asked_when_the_rule_already_refuses_the_sale(base):
 
 @pytest.mark.parametrize(
     "error",
-    [ReaderOutputCut("max_tokens"), LLMRequestTransportAmbiguous("délai"), _provider_error(400), RuntimeError("x")],
+    [ReaderOutputCut("max_tokens"), LLMRequestTransportAmbiguous("délai"), _provider_error(400)],
 )
 def test_a_failed_call_is_tried_four_times_at_most_and_never_right_away(base, error):
     base.sale("maison", DESIGNATION)
@@ -328,6 +329,12 @@ def test_a_failed_call_is_tried_four_times_at_most_and_never_right_away(base, er
     base.execute("update public.auction_extractions set updated_at = now() + interval '1 hour'")
     base.run(model)
     assert len(model.prompts) == 4
+
+
+def test_an_error_of_the_program_is_not_taken_for_a_failure_of_the_model(base):
+    base.sale("maison", DESIGNATION)
+    counts = base.run(Model(error=RuntimeError("x")))
+    assert (counts["outcomes"], counts["failed"]) == ({}, {"RuntimeError": 1})
 
 
 def test_a_later_attempt_that_succeeds_clears_the_failures(base):
@@ -360,6 +367,15 @@ def test_a_budget_refusal_ends_the_calls_without_using_an_attempt(base, error):
     assert base.served() == ["gardee"]
     assert base.run()["outcomes"] == {"found": 2}
     assert base.served() == ["gardee", "nouvelle"]
+
+
+def test_a_sale_too_big_for_the_budget_lets_the_next_ones_be_read(base, monkeypatch):
+    for name in ("une", "deux"):
+        base.sale(name, DESIGNATION)
+    room = iter([Decimal("0.0163"), Decimal(5)])
+    monkeypatch.setattr(document_ai_pass, "daily_budget_left_eur", lambda: next(room))
+    counts = base.run()
+    assert (sorted(counts["outcomes"].items()), "stopped" in counts) == ([("ai_waiting", 1), ("found", 1)], False)
 
 
 def test_a_budget_refusal_of_a_new_sale_leaves_it_due(base):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from src.document_findings import Opinion, Page, Piece, Verdict
@@ -18,18 +20,22 @@ from src.document_findings_synthesis import (
 from src.document_model_exchange import InvalidAnswer
 
 QUOTE = "Une anomalie est relevée."
+NO_ANOMALY = "Aucune anomalie n'est relevée."
 
 
 def _said(
-    state: str, *, date: str | None = None, piece: int = 1, reason: str | None = None, text: str = QUOTE
+    state: str, *, date: str | None = None, piece: int = 1, reason: str | None = None, text: str | None = None
 ) -> Opinion:
-    page = Page(Piece(piece, "diagnostics_techniques", date), 3, text)
-    return Opinion("gaz", state, page, reason=reason, quote=QUOTE, sentence=QUOTE)
+    quote = NO_ANOMALY if state == "absent" else QUOTE
+    page = Page(Piece(piece, "diagnostics_techniques", date), 3, text or quote)
+    return Opinion("gaz", state, page, reason=reason, quote=quote, sentence=quote)
 
 
-def _concluded(*opinions: Opinion, verdict: str, proofs: object = (), motif: str = "") -> tuple[str, str | None] | None:
+def _concluded(
+    *opinions: Opinion, verdict: str, proofs: object = (), motif: str = "", incomplete: tuple[str, ...] = ()
+) -> tuple[str, str | None] | None:
     answer = {"sujets": [{"sujet": "gaz", "verdict": verdict, "motif": motif, "preuves": list(proofs)}]}
-    final = concluded(decided(opinions), passages_to_compare(opinions), read_conclusions(answer))
+    final = concluded(decided(opinions), passages_to_compare(opinions), read_conclusions(answer), incomplete)
     return (final["gaz"].state, final["gaz"].reason) if "gaz" in final else None
 
 
@@ -50,6 +56,28 @@ def test_the_latest_passages_are_given_from_the_oldest_to_the_latest():
     assert [opinion.page.piece.date for opinion in passages] == dates[-MAX_PASSAGES:]
 
 
+def test_a_problem_is_always_among_the_passages_sent():
+    later = [_said("absent", date=f"2026-01-{day:02}") for day in range(1, MAX_PASSAGES + 1)]
+    [passages] = passages_to_compare([_said("present"), *later]).values()
+    assert [opinion.state for opinion in passages] == ["present", *["absent"] * (MAX_PASSAGES - 1)]
+
+
+@pytest.mark.parametrize(
+    "text", [f"{NO_ANOMALY} Hormis une fuite au robinet.", f"{NO_ANOMALY} Une fuite est constatée au compteur."]
+)
+def test_an_absence_that_seems_to_deny_itself_is_compared_and_stays_open_without_an_answer(text):
+    absence = _said("absent", text=text)
+    assert _concluded(absence, verdict="absent", proofs=[1]) == ("absent", None)
+    assert _concluded(absence, verdict="inconnu") == ("to_check", "doubt")
+
+
+def test_nothing_is_said_absent_or_silent_when_a_part_of_the_pieces_gave_no_answer():
+    absence, doubt = _said("absent"), _said("to_check", reason="doubt")
+    assert _concluded(absence, doubt, verdict="absent", proofs=[1], incomplete=("gaz",)) == ("to_check", "partial_reading")
+    assert _concluded(doubt, verdict="rien", incomplete=("gaz",)) == ("to_check", "partial_reading")
+    assert _concluded(doubt, verdict="present", proofs=[1], incomplete=("gaz",)) == ("present", None)
+
+
 def test_a_passage_is_sent_with_what_surrounds_it():
     opinion = _said("present", date="2026-05-12", text=f"{'a' * 500} {QUOTE} {'b' * 500}")
     prompt = synthesis_prompt("maison, tour A", {"gaz": (opinion,)})
@@ -68,6 +96,45 @@ def test_a_problem_needs_a_passage_that_shows_it():
 def test_the_problem_of_another_building_never_becomes_one_of_the_property():
     tower = _said("to_check", reason="other_building")
     assert _concluded(tower, verdict="present", proofs=[1]) == ("to_check", "other_building")
+
+
+def test_an_absence_or_an_unspecified_lot_never_shows_a_problem():
+    doubt, absence = _said("to_check", reason="doubt"), _said("absent", piece=2)
+    assert _concluded(doubt, absence, verdict="present", proofs=[2]) == ("to_check", "doubt")
+    unclear = _said("to_check", reason="lot_unclear")
+    assert _concluded(unclear, verdict="present", proofs=[1]) == ("to_check", "lot_unclear")
+
+
+@pytest.mark.parametrize("numbers", [[], [7]])
+def test_a_wrong_number_does_not_lose_the_problem_a_passage_states(numbers):
+    found, absence = _said("present"), _said("absent", piece=2)
+    opinions = (found, absence)
+    answer = {"sujets": [{"sujet": "gaz", "verdict": "present", "preuves": numbers}]}
+    final = concluded(decided(opinions), passages_to_compare(opinions), read_conclusions(answer))
+    assert final["gaz"] == Verdict("present", None, (found,))
+
+
+def test_a_problem_proved_by_an_absence_stays_open():
+    leased, free = _said("present", date="2019-01-01"), _said("absent", date="2026-01-01", piece=2)
+    opinions = (leased, free)
+    passages = passages_to_compare(opinions)
+    answer = {"sujets": [{"sujet": "gaz", "verdict": "present", "preuves": [passages["gaz"].index(free) + 1]}]}
+    final = concluded(decided(opinions), passages, read_conclusions(answer))
+    assert final["gaz"] == Verdict("to_check", "contradiction", (leased, free))
+
+
+def test_a_danger_order_on_an_uncertain_building_stays_open():
+    order = replace(_said("to_check", reason="lot_unclear"), subject="peril")
+    answer = {"sujets": [{"sujet": "peril", "verdict": "present", "preuves": [1]}]}
+    assert concluded(decided([order]), passages_to_compare([order]), read_conclusions(answer))["peril"].state == "to_check"
+
+
+@pytest.mark.parametrize("element,state", [("F", "present"), (None, "to_check")])
+def test_an_energy_class_is_a_problem_only_with_its_letter(element, state):
+    text = f"Logement classé {element}." if element else "DPE : une passoire thermique."
+    doubt = replace(_said("to_check", reason="doubt"), subject="dpe", quote=text, sentence=text, element=element)
+    answer = {"sujets": [{"sujet": "dpe", "verdict": "present", "preuves": [1]}]}
+    assert concluded(decided([doubt]), passages_to_compare([doubt]), read_conclusions(answer))["dpe"].state == state
 
 
 def test_an_absence_needs_a_passage_already_checked_as_an_absence():

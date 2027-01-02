@@ -29,6 +29,9 @@ except ModuleNotFoundError:  # pragma: no cover - GitHub Actions installs psycop
 from src import base_reads
 from src.admission import catalogue_write_rejection, has_price_or_surface, is_expired, quarantine_reason
 from src.asset_normalization import (
+    SCORE_COLUMNS,
+    SCORE_PAYLOAD_KEYS,
+    SUMMARY_COLUMNS,
     build_auction_features_row,
     build_auction_risk_rows_from_occurrences,
     build_auction_score_factor_rows,
@@ -77,6 +80,7 @@ from src.reviewed_aliases import (
 )
 from src.robots_refusals import analysis_check_hours, http_check_hours, is_recorded_text, proven_text_urls
 from src.sale_local_files import sale_storage_id
+from src.sale_risks import risk_occurrences
 from src.sha256_digest import is_sha256
 from src.stage_watchdog import track_stage
 from src.storage import internal_contacts
@@ -594,9 +598,11 @@ def _write_sale_revisions(
     """Write all catalogue tables inside the caller's publication transaction (admission/version boundary)."""
     from src.freshness import settle_source_change_without_documents
     from src.publication_identity import ensure_room_bedroom_consistency
+    from src.sale_risk_readings import set_current_risks
 
     connection = _publication_connection()
     now = (written_at or datetime.now(UTC)).isoformat()
+    set_current_risks(connection, sales)
     payload = []
     for sale in sales:
         # A sale without documents gets no fact pass to clear its source-change flags.
@@ -3255,26 +3261,8 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     if source_urls:
         _transaction_delete_by_source_urls("auction_surface_derivations", source_urls)
         _transaction_delete_by_source_urls("auction_surface_measurements", source_urls)
-        _transaction_delete_by_source_urls("auction_risks", source_urls)
-        _transaction_delete_by_source_urls("auction_risk_occurrences", source_urls)
         _transaction_delete_by_source_urls("auction_urban_planning_signals", source_urls)
-        _transaction_delete_by_source_urls("auction_score_factors", source_urls)
-    risk_occurrences_by_source = {
-        sale.source_url: _risk_occurrence_rows_for_sale(sale, row_sources[sale.source_url]) for sale in sales
-    }
-    risk_rows = [
-        _timestamped(row, now)
-        for sale in sales
-        for row in build_auction_risk_rows_from_occurrences(
-            sale.source_url,
-            risk_occurrences_by_source.get(sale.source_url, []),
-        )
-    ]
-    if risk_rows:
-        _transaction_write("auction_risks", risk_rows)
-    risk_occurrences = [_timestamped(row, now) for rows in risk_occurrences_by_source.values() for row in rows]
-    if risk_occurrences:
-        _transaction_write("auction_risk_occurrences", risk_occurrences)
+    _write_risk_tables(sales, row_sources, now)
     urban_planning_signals = [
         _timestamped(row, now)
         for sale in sales
@@ -3300,19 +3288,78 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     ]
     if surface_derivations:
         _transaction_write("auction_surface_derivations", surface_derivations)
-    score_factors = [
-        _timestamped(row, now)
-        for sale in sales
-        for row in build_auction_score_factor_rows(
-            sale,
-            risk_occurrences_by_source.get(sale.source_url, []),
-        )
-    ]
-    if score_factors:
-        _transaction_write("auction_score_factors", score_factors)
     upsert_documents_to_supabase(sales, rows=document_rows, prune_stale=True)
     upsert_extractions_to_supabase(sales)
     _restore_persisted_pdf_text_caches(sales, persisted_pdf_texts)
+
+
+def _write_risk_tables(sales: list[AuctionSale], row_sources: dict[str, DocumentRowSources], now: str) -> None:
+    """Remplace les risques de chaque vente, leurs relevés et les facteurs de la note, qui s'écrivent ensemble."""
+    source_urls = [sale.source_url for sale in sales]
+    for table in ("auction_risks", "auction_risk_occurrences", "auction_score_factors"):
+        _transaction_delete_by_source_urls(table, source_urls)
+    occurrences_by_source = {
+        sale.source_url: risk_occurrences(
+            sale, lambda sale=sale: _risk_occurrence_rows_for_sale(sale, row_sources[sale.source_url])
+        )
+        for sale in sales
+    }
+    rows = {
+        "auction_risks": [
+            row for url, found in occurrences_by_source.items() for row in build_auction_risk_rows_from_occurrences(url, found)
+        ],
+        # Un relevé est un extrait : un risque jugé n'en a pas.
+        "auction_risk_occurrences": [row for found in occurrences_by_source.values() for row in found if row["excerpt"]],
+        "auction_score_factors": [
+            row for sale in sales for row in build_auction_score_factor_rows(sale, occurrences_by_source[sale.source_url])
+        ],
+    }
+    for table, table_rows in rows.items():
+        if table_rows:
+            _transaction_write(table, [_timestamped(row, now) for row in table_rows])
+
+
+def write_risks_and_score(connection: Any, sale: AuctionSale) -> None:
+    """Écrit, dans la transaction de l'appelant, les risques et la note d'une vente déjà en base, et rien d'autre.
+
+    Ni date de collecte, ni pièce, ni texte, ni tâche d'enrichissement : une publication entière rouvrirait la lecture des
+    pièces. ``updated_at`` avance : les Pépites se recalculent, et une écriture préparée avant celle-ci est écartée.
+    """
+    now = datetime.now(UTC)
+    row = redact_storage_row(sale.to_storage_dict(exclude_none=False))
+    payload = {key: row["raw_payload"][key] for key in SCORE_PAYLOAD_KEYS if key in row["raw_payload"]}
+    score = {column: row[column] for column in SCORE_COLUMNS}
+    token = _PUBLICATION_CONNECTION.set(connection)
+    try:
+        # Une clé que le calcul a retirée part aussi : ``||`` seul la garderait.
+        connection.execute(
+            sql.SQL(
+                "update public.auction_sales stored set {}, updated_at = %s,"
+                " raw_payload = (coalesce(stored.raw_payload, '{{}}'::jsonb) - %s::text[]) || %s"
+                " from jsonb_populate_record(null::public.auction_sales, %s) written where stored.source_url = %s"
+            ).format(_copied_columns(SCORE_COLUMNS, "written")),
+            (
+                now, list(SCORE_PAYLOAD_KEYS), Jsonb(_sanitize_postgrest_payload(payload)),
+                Jsonb(_sanitize_postgrest_payload(score)), sale.source_url,
+            ),
+        )  # fmt: skip
+        for table, columns in (("judicial_sales", SCORE_COLUMNS), ("auction_features", SUMMARY_COLUMNS)):
+            connection.execute(
+                sql.SQL(
+                    "update {} stored set {}, updated_at = sale.updated_at from public.auction_sales sale"
+                    " where sale.source_url = %s and stored.source_url = sale.source_url"
+                ).format(sql.Identifier("public", table), _copied_columns(columns, "sale")),
+                (sale.source_url,),
+            )
+        _write_risk_tables([sale], {}, now.isoformat())
+    finally:
+        _PUBLICATION_CONNECTION.reset(token)
+
+
+def _copied_columns(columns: tuple[str, ...], origin: str) -> Any:
+    return sql.SQL(", ").join(
+        sql.SQL("{0} = {1}.{0}").format(sql.Identifier(column), sql.Identifier(origin)) for column in columns
+    )
 
 
 def _postgrest_upsert(

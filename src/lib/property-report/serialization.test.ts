@@ -18,7 +18,7 @@ describe("opportunityScoreLabel", () => {
       expect(opportunityScoreLabel(score)).toBe(rentabilityLabel(score));
     }
     expect(opportunityScoreLabel(70)).toBe("Score moyen (hypothèses à confirmer)");
-    expect(opportunityScoreLabel(null)).toBe("À compléter");
+    expect(opportunityScoreLabel(null)).toBe("Non calculé");
   });
 });
 

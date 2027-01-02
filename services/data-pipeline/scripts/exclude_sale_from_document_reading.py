@@ -12,7 +12,11 @@ L'inscription est validée d'abord, seule : aucun effacement en échec ne l'annu
 transaction, la suppression de la lecture des pièces servie aux abonnés (``auction_document_readings``), l'effacement de la
 référence cadastrale (``src.document_parcels_pass``) et des constats (``src.document_findings_pass``) lus dans les pièces, puis
 le retrait des valeurs que la lecture des pièces par Claude avait écrites sur la fiche (``src.document_vision_pass.withdraw``,
-sous le verrou d'écriture du catalogue, attendu jusqu'à 10 minutes).
+sous le verrou d'écriture du catalogue, attendu jusqu'à 10 minutes), et la réécriture des risques et de la note sans ces constats
+(``src.sale_risk_readings``, même verrou). Cette réécriture suit la vente, pas ``DOCUMENT_FINDINGS_ENABLED`` : des risques tirés
+des constats sont retirés même si la variable manque sur le poste. Dans la sortie, ``risks`` compte les ventes : ``rewritten``
+(risques et note retirés), ``unchanged`` (déjà sans risque des constats), ``by_words`` (risques tirés des mots, laissés), et
+``left`` (à reprendre).
 
 La commande sort en erreur (code 1) si un effacement a échoué (compte à ``null``), si une vente n'a pas pu être traitée ou si
 une écriture de retrait a été écartée (nombre de ventes à reprendre dans la sortie) : il suffit de la relancer. La sortie ne
@@ -43,6 +47,9 @@ from src.document_reading_exclusions import (  # noqa: E402
     record_opposition_on_existing_exclusion,
 )
 from src.document_vision_pass import withdraw, withdrawal_complete  # noqa: E402
+from src.sale_risk_readings import rewrite_risks_of_sale  # noqa: E402
+
+_REWRITE_SECONDS = 600.0
 
 
 def _source_url(text: str) -> str:
@@ -60,7 +67,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _erased(db_url: str, forget: Callable[[Any], int]) -> int | None:
+def _erased[Result](db_url: str, forget: Callable[[Any], Result]) -> Result | None:
     """Ce que ``forget`` a effacé dans sa propre transaction ; ``None`` s'il a échoué."""
     from src.storage.supabase_client import connect
 
@@ -95,6 +102,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     findings_removed = _erased(str(db_url), forget_findings_of_excluded_sales)
     # Exclue d'abord : la passe ne peut plus réécrire ce que le retrait enlève.
     withdrawn = withdraw(str(db_url), source_url=args.source_url)
+    risks = _erased(
+        str(db_url),
+        lambda connection: rewrite_risks_of_sale(connection, str(db_url), args.source_url, seconds=_REWRITE_SECONDS),
+    )
     pending = withdrawn.get("pending")
     counts = {key: value for key, value in withdrawn.items() if key != "pending"}
     report: dict[str, object] = {
@@ -103,6 +114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "readings_removed": readings_removed,
         "parcel_references_removed": references_removed,
         "findings_removed": findings_removed,
+        "risks": risks,
         "withdrawn": counts,
         # Ventes dont les valeurs n'ont pas été retirées (verrou pas venu, échec, écriture écartée).
         "sales_not_withdrawn": len(pending) if isinstance(pending, list) else 0,
@@ -111,7 +123,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["snapshots_erased"] = snapshots_erased
     print(json.dumps(report))
     # Exclusion gardée ; effacement ou retrait incomplet : en erreur, pour relancer la commande.
-    erased = None not in (readings_removed, references_removed, findings_removed)
+    erased = None not in (readings_removed, references_removed, findings_removed, risks) and "left" not in (risks or {})
     return 0 if erased and withdrawal_complete(withdrawn) else 1
 
 

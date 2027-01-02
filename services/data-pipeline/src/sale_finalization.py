@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from src.asset_normalization import normalize_asset_features
+from src.asset_normalization import SCORE_COLUMNS, SCORE_PAYLOAD_KEYS, normalize_asset_features
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.enrichment.extract_structured import record_source_description
 from src.enrichment.surface_reasoning import extract_and_apply_deterministic_surface_reasoning
@@ -68,12 +68,11 @@ def settle_merged_facts(sale: AuctionSale) -> None:
 # Ce que ``derive_sale_facts`` réécrit en entier, d'après toute la vente. Le reste ne se reprend pas : une surface, un
 # tribunal ou une caractéristique est aussi un fait de la page, et la description affichée le plus long de leurs textes.
 _DERIVED_COLUMNS = (
-    "investment_score", "investment_summary", "score_version", "score_confidence", "score_factors",
+    *SCORE_COLUMNS,
     "sale_venue_type", "sale_legal_framework", "sale_verification_status", "sale_procedure",
 )
 _DERIVED_PAYLOAD_KEYS = (
-    "score_factors", "score_status", "investment_analysis", "asset_normalization", "sale_procedure",
-    "source_procedure_profile", "source_field_observations",
+    *SCORE_PAYLOAD_KEYS, "sale_procedure", "source_procedure_profile", "source_field_observations",
 )
 
 

@@ -14622,6 +14622,23 @@ export type Database = {
       };
     };
     Views: {
+      auction_sale_current_document_findings: {
+        Row: {
+          checked_at: string | null;
+          findings: Json | null;
+          rule_version: string | null;
+          sale_id: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "auction_sale_document_findings_sale_id_fkey";
+            columns: ["sale_id"];
+            isOneToOne: true;
+            referencedRelation: "auction_sales";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       auction_sale_document_parcel_refs: {
         Row: {
           checked_at: string | null;

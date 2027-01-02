@@ -302,6 +302,7 @@ export function buildPepiteInput(
         sale.sale_verification_status === "conflict" || procedure.verificationStatus === "conflict",
       probableDuplicate: flags.includes("probable_duplicate"),
       unqualifiedRisks: source.scoreStatus === "withheld_unqualified_risks",
+      ...(source.scoreStatus === "risks_not_judged" ? { risksNotJudged: true } : {}),
       // pepite-v1.2 : une copropriété en difficulté lue dans une pièce (bloquant).
       ...(capabilities.coproDistress ? { coproDistress: coproKinds.length > 0 } : {}),
     },

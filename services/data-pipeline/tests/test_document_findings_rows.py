@@ -31,6 +31,22 @@ def _finding(subject: str, sentence: str, *, state: str = "present", **fields: A
         ("desordres", "Mme D. nous signale une fuite sous l'évier."),
         ("copropriete", "Le compte du copropriétaire présente un débit de 7 812 euros."),
         ("occupation", "Bien loué, joindre le gardien au 06 00 00 00 00."),
+        ("copropriete", "Le copropriétaire saisi est débiteur de 4 512 € envers le syndicat des copropriétaires."),
+        ("copropriete", "Impayés du vendeur envers la copropriété : 4 512 €."),
+        ("occupation", "Les lieux sont occupés par trois personnes."),
+        ("occupation", "Un étudiant occupe la chambre."),
+        ("occupation", "Des enfants mineurs vivent dans le logement."),
+        ("occupation", "Une famille de réfugiés occupe la maison."),
+        ("occupation", "Le terrain est occupé par des gens du voyage."),
+        ("occupation", "Le preneur a déposé un dossier de surendettement."),
+        ("occupation", "La société locataire est en liquidation judiciaire."),
+        ("occupation", "Le preneur est en redressement judiciaire."),
+        ("occupation", "Une procédure d'expulsion est en cours."),
+        ("occupation", "Le locataire a été expulsé."),
+        ("desordres", "Une plainte a été déposée pour les dégradations."),
+        ("occupation", "Le locataire ne règle plus son loyer."),
+        ("occupation", "Loyers impayés depuis janvier, bail en cours."),
+        ("occupation", "Le bien est occupé par le saisi."),
     ],
 )
 def test_a_sentence_about_a_person_is_withheld_and_says_so(subject, sentence):
@@ -46,6 +62,10 @@ def test_a_sentence_about_a_person_is_withheld_and_says_so(subject, sentence):
         ("copropriete", "Impayés de charges de la copropriété : 48 000 euros.", "present"),
         ("copropriete", "Aucun impayé de charges n'est signalé par le syndic.", "absent"),
         ("occupation", "Le bien est occupé par un locataire.", "present"),
+        ("occupation", "Personne n'était présent lors de la visite.", "to_check"),
+        ("desordres", "Fissures dans les parties communes et travaux mineurs à prévoir.", "present"),
+        ("desordres", "Redressement de la charpente à prévoir.", "present"),
+        ("electricite", "Anomalies pouvant nuire à la sécurité des personnes.", "present"),
     ],
 )
 def test_a_sentence_about_the_property_is_kept(subject, sentence, state):
@@ -74,7 +94,16 @@ def test_a_long_sentence_leaves_only_its_quote():
         ("electricite", "present", "Anomalies relevées, sans danger immédiat.", None),
         ("occupation", "present", "Occupé par le propriétaire, sans bail.", "owner"),
         ("occupation", "present", "Occupé par le propriétaire, et par un locataire au premier étage.", "occupied"),
+        ("occupation", "present", "Le bien est occupé, le bail a été résilié par jugement.", "occupied"),
+        ("occupation", "present", "Le bien est occupé, bail expiré depuis 2024.", "occupied"),
+        ("occupation", "present", "Congé a été donné au locataire, qui habite encore les lieux.", "occupied"),
+        ("occupation", "present", "Bail résilié, l'occupant est sans droit ni titre.", "without_title"),
+        ("occupation", "present", "Loyers impayés depuis janvier, bail en cours.", "rented"),
         ("occupation", "absent", "Le bien est libre de toute occupation.", "free"),
+        ("copropriete", "present", "Impayés de charges de la copropriété : 48 000 euros.", "building_arrears"),
+        ("copropriete", "present", "Ravalement voté par l'assemblée des copropriétaires.", "works_voted"),
+        ("copropriete", "present", "Le copropriétaire saisi est débiteur envers le syndicat des copropriétaires.", None),
+        ("copropriete", "present", "Procédure contre Mme Durand, compte du lot débiteur.", None),
         ("inondation", "present", "Parcelle en zone rouge du plan de prévention.", "red_zone"),
         ("copropriete", "to_check", "Procédure en cours contre le syndicat.", None),
         ("termites", "present", "Présence de termites vivants.", None),
@@ -86,6 +115,12 @@ def test_the_detail_is_a_closed_value_written_in_the_quote(subject, state, sente
 
 def test_the_detail_of_the_energy_class_is_its_letter():
     assert _finding("dpe", "Logement en classe D.", state="absent", element="D")["detail"] == "D"
+
+
+def test_a_quote_longer_than_the_base_accepts_is_cut_at_the_end_of_a_word():
+    sentence = "mur fissuré " * 50
+    [proof] = _finding("desordres", sentence, quote=sentence)["proofs"]
+    assert len(proof["quote"]) <= 400 and proof["quote"].endswith(("mur", "fissuré"))
 
 
 def test_proofs_are_distinct_and_bounded():

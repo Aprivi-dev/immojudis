@@ -109,6 +109,14 @@ class Verdict:
     proofs: tuple[Opinion, ...]
 
 
+def bounded(text: str, limit: int) -> str:
+    """Le début du texte, espaces réduits, coupé à la fin d'un mot : toujours une suite de mots de la page."""
+    words = " ".join(text.split())
+    if len(words) <= limit:
+        return words
+    return words[: limit + 1].rpartition(" ")[0] or words[:limit]
+
+
 @lru_cache(maxsize=256)
 def folded(text: str) -> str:
     """Sans accents, en minuscules, apostrophes droites ; même longueur que le texte, donc mêmes positions."""

@@ -839,13 +839,13 @@ def test_the_run_is_closed_only_by_the_modes_that_would_have_executed_it() -> No
     assert condition == (
         "always() && steps.pipeline.outcome == 'skipped' && inputs.run_id != '' && "
         "(inputs.automatic == true || (inputs.publication_check != true && "
-        "inputs.documents_backlog != true && inputs.enrichment_only != true))"
+        "inputs.documents_backlog != true && inputs.findings_opening != true && inputs.enrichment_only != true))"
     )
     # `automatic` is a boolean input, compared as such everywhere, and the pipeline step tests it first:
     # a scheduled pass always executes the requested run, whatever the other switches.
     assert re.search(r"^      automatic:\n(?:        .+\n)*?        type: boolean$", workflow, re.M)
     assert "inputs.automatic == 'true'" not in workflow
-    # The three excluded modes are exactly those of the pipeline step that run without --run-id, and
+    # The four excluded modes are exactly those of the pipeline step that run without --run-id, and
     # those with a concurrency group of their own are among them.
     pipeline = _pipeline_steps()["Run manually requested pipeline"].run  # type: ignore[attr-defined]
     without_run_id = {
@@ -853,7 +853,7 @@ def test_the_run_is_closed_only_by_the_modes_that_would_have_executed_it() -> No
         for mode, body in re.findall(r'if \[ "\$REQUESTED_([A-Z_]+)" = "true" \]; then\n(.*?)\n\s+fi', pipeline, re.S)
         if "REQUESTED_RUN_ID" not in body
     }
-    assert without_run_id == {"publication_check", "documents_backlog", "enrichment_only"}
+    assert without_run_id == {"publication_check", "documents_backlog", "findings_opening", "enrichment_only"}
     manual_modes = condition.split("inputs.automatic == true || (", 1)[1].rstrip(")")
     assert set(manual_modes.split(" && ")) == {f"inputs.{mode} != true" for mode in without_run_id}
     first_branch = re.search(r'if \[ "\$REQUESTED_([A-Z_]+)" = "true" \]', pipeline)
@@ -887,8 +887,9 @@ def test_the_fix_changes_neither_the_concurrency_group_nor_the_job_timeout() -> 
 
     # 17/11/2026 : la file d'enrichissement a son propre groupe ; les collectes gardent le leur.
     assert (
+        "(inputs.findings_opening && 'immojudis-findings-opening' || "
         "(inputs.documents_backlog && 'immojudis-document-backlog' || "
-        "(inputs.enrichment_only && 'immojudis-enrichment-queue' || 'immojudis-data-pipeline'))"
+        "(inputs.enrichment_only && 'immojudis-enrichment-queue' || 'immojudis-data-pipeline')))"
     ) in text
     assert re.search(r"^  cancel-in-progress: false$", text, re.M)
     assert re.search(r"^    timeout-minutes: 180$", text, re.M)

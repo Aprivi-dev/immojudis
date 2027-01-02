@@ -26,24 +26,20 @@ from src.asset_score_axes import AXIS_DEFINITIONS, ScoreComponent
 from src.asset_surface_normalization import business_rule, business_rule_refs, business_rule_to_ref
 from src.config import ROOT_DIR
 from src.models import AuctionSale
+from src.sale_risks import JUDGED_CONFIDENCE, RISKS_NOT_JUDGED, risks_are_unjudged, risks_come_from_findings
 
 
 def score_sale(sale: AuctionSale, risks: list[dict[str, Any]]) -> None:
     if any(risk.get("severity") is None for risk in risks):
         # Reviewed documentary reservations may be real without a quantified severity.
         # Do not crash on Decimal(None), invent a penalty, or retain the previous score.
-        sale.investment_score = None
-        sale.score_confidence = None
-        sale.score_version = None
-        sale.score_factors = []
-        sale.investment_summary = "Score non calculé : des risques documentés restent à qualifier."
-        sale.raw_payload["score_factors"] = []
-        sale.raw_payload.pop("investment_analysis", None)
-        sale.raw_payload["score_status"] = "withheld_unqualified_risks"
+        _withhold_score(
+            sale, "withheld_unqualified_risks", "Score non calculé : des risques documentés restent à qualifier."
+        )
         return
     sale.raw_payload.pop("score_status", None)
     weights = _load_scoring_weights()
-    sale.score_version = str(weights.get("version", "v1"))
+    version = str(weights.get("version", "v1"))
     components = [
         _score_occupation(sale),
         _score_condition(sale, risks),
@@ -55,6 +51,16 @@ def score_sale(sale: AuctionSale, risks: list[dict[str, Any]]) -> None:
         _score_risks(sale, risks),
         _score_data_quality(sale),
     ]
+    if risks_are_unjudged(sale):
+        # Calculée sans ses risques, la note serait plus haute qu'avec eux.
+        _withhold_score(
+            sale, RISKS_NOT_JUDGED, "Score non calculé : les risques de la vente n'ont pas été évalués."
+        )
+        # La confiance dit ce que valent les données de la fiche, pas la note : sans elle, la vente quitterait les fiches
+        # prêtes (``catalogue_readiness``), et sans version, ses pièces seraient relues (``fetch_enriched_content_hashes``).
+        sale.score_version = version
+        sale.score_confidence = _score_confidence(sale, [item for item in components if item.name != "risques"])
+        return
     total = Decimal(str(weights.get("base_score", 50)))
     factor_rows = []
     for index, component in enumerate(components):
@@ -64,6 +70,7 @@ def score_sale(sale: AuctionSale, risks: list[dict[str, Any]]) -> None:
         total += delta
         factor_rows.append(_score_factor_payload(component, delta, weight, index, score_before, total))
     total = max(Decimal("0"), min(Decimal("100"), total))
+    sale.score_version = version
     sale.investment_score = total.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     sale.score_confidence = _score_confidence(sale, components)
     sale.score_factors = factor_rows
@@ -78,6 +85,17 @@ def score_sale(sale: AuctionSale, risks: list[dict[str, Any]]) -> None:
         f"{item.name}: {item.reason} ({Decimal(str(factor_rows[index]['delta'])):+})"
         for index, item in enumerate(components)
     )
+
+
+def _withhold_score(sale: AuctionSale, status: str, summary: str) -> None:
+    sale.investment_score = None
+    sale.score_confidence = None
+    sale.score_version = None
+    sale.score_factors = []
+    sale.investment_summary = summary
+    sale.raw_payload["score_factors"] = []
+    sale.raw_payload.pop("investment_analysis", None)
+    sale.raw_payload["score_status"] = status
 
 
 def _load_scoring_weights() -> dict[str, int | float | str]:
@@ -556,6 +574,8 @@ def _score_risks(sale: AuctionSale, risks: list[dict[str, Any]]) -> ScoreCompone
         confidence = sum((Decimal(str(row.get("confidence") or "0.7")) for row in risks), Decimal("0")) / Decimal(
             str(len(risks))
         )
+    elif risks_come_from_findings(sale):
+        confidence = Decimal(str(JUDGED_CONFIDENCE))
     else:
         confidence = Decimal("0.25") if no_documents else Decimal("0.5")
     evidence = risks[0].get("evidence") if risks else None

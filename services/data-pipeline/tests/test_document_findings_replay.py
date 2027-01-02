@@ -59,7 +59,7 @@ def _compared(opinions: list[Opinion], holes: set[str], synthesis: list[dict] | 
     if synthesis is None:
         return verdicts
     assert len(synthesis) == SYNTHESIS_VOTES
-    return voted([concluded(verdicts, passages, read_conclusions(answer)) for answer in synthesis])
+    return voted([concluded(verdicts, passages, read_conclusions(answer), holes) for answer in synthesis])
 
 
 def read_case(case: dict) -> dict[str, Verdict]:
@@ -97,9 +97,10 @@ def test_the_short_texts_give_no_false_finding():
     results = Counter((expected, state) for _, expected, state in states)
     assert sum(results.values()) == 267
     assert not [name for name, expected, state in states if state == "present" != expected]
-    assert (results["present", "present"], results["present", "to_check"]) == (95, 2)
-    # Une clause sur les servitudes lue comme une absence ; rien n'est dit absent quand un problème est attendu.
-    assert [name for name, expected, state in states if state == "absent" != expected] == ["servitude-09"]
+    # Restent à vérifier, entre autres : deux étiquettes dans une même citation, une absence donnée pour seule preuve, un arrêté
+    # de péril sur un immeuble que rien ne rattache à la vente.
+    assert (results["present", "present"], results["present", "to_check"]) == (88, 9)
+    assert not [name for name, expected, state in states if state == "absent" != expected]
 
 
 @pytest.mark.parametrize(
@@ -109,7 +110,7 @@ def test_the_short_texts_give_no_false_finding():
         # D8 : des dalles amiantées dans les paliers communs, rien de cherché dans les lots vendus ; les deux se défendent.
         (("D6", "D7", "D8", "D9"), (15, 15), (49, 52), [("D8", "amiante")]),
         (("D10", "D11", "D12", "D13"), (11, 13), (45, 52), []),
-        (("D14", "D15", "D16", "D17"), (17, 17), (47, 52), []),
+        (("D14", "D15", "D16", "D17"), (17, 17), (46, 52), []),
     ],
 )
 def test_the_dossiers_give_no_false_absence_and_no_other_false_finding(names, present, correct, false_findings):

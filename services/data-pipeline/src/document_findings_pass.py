@@ -8,7 +8,8 @@ vente dans ``public.auction_sale_document_findings``.
 
 Une vente n'a de constats que si toutes ses demandes ont répondu : un seul échec, et l'essai entier est à refaire. Une vente est
 relue quand le texte de ses pièces, son titre, sa description, son type, ses lots, ses parcelles ou la version de lecture
-changent ; elle perd aussitôt ses anciens constats, sauf si la demande est restée la même. La ligne d'une vente exclue est
+changent ; elle perd aussitôt ses anciens constats, sauf si la demande est restée la même. Le passage finit par réécrire les
+risques des ventes dont les constats ont changé (``src.sale_risk_readings``). La ligne d'une vente exclue est
 effacée, ici et par la commande d'exclusion (:func:`forget_findings_of_excluded_sales`).
 
 ``--dry-run`` relit les ventes sans rien écrire ni appeler, même éteint, dans la limite de ``--max-sales`` : motifs, puis, sous
@@ -18,6 +19,7 @@ effacée, ici et par la commande d'exclusion (:func:`forget_findings_of_excluded
 from __future__ import annotations
 
 import json
+import math
 import sys
 import time
 from collections import Counter
@@ -32,6 +34,7 @@ from src.document_ai_pass import (
     MAX_AI_SALES_PER_DAY,
     MAX_SALES_PER_PASS,
     MULTI_LOT_SQL,
+    PARALLEL_CALLS,
     WAITING,
     AiPass,
     PassTable,
@@ -44,7 +47,7 @@ from src.document_ai_pass import (
     run_command,
 )
 from src.document_ai_pass import run_pass as _run_pass
-from src.document_findings import SUBJECTS, SoldProperty
+from src.document_findings import LOST, SUBJECTS, SoldProperty
 from src.document_findings_ai import (
     READING_VERSION,
     SYSTEM_PROMPT,
@@ -69,6 +72,7 @@ from src.document_findings_synthesis import (
 )
 from src.document_reading import documents_from_manifest
 from src.document_reading_exclusions import EXCLUDED_SALE_SQL
+from src.sale_risk_readings import rewrite_outdated_risks
 from src.sold_lot import sold_lot_from_sale
 
 # Une vente peut commencer pendant la première durée ; ses appels finissent avant la seconde, celle du lanceur moins son
@@ -81,7 +85,7 @@ NO_DOCUMENT = "no_document"
 WITHHELD = "withheld"
 # À blanc seulement : jamais écrit.
 TO_READ = "to_read"
-# Taille courante des passages rapprochés, pour l'estimation à blanc : ils ne sont connus qu'après la lecture.
+# Taille courante des passages rapprochés, pour prévoir leur coût : ils ne sont connus qu'après la lecture.
 _EXPECTED_PASSAGES_CHARS = 10_000
 
 _LOT_SQL = "sale.raw_payload -> 'source_lot_selection'"
@@ -90,9 +94,8 @@ _PARCELS_SQL = """(select coalesce(jsonb_agg(distinct parcel.section || ' ' || l
      from public.auction_cadastre_parcels parcel
     where parcel.source_url = sale.source_url and parcel.match_kind = 'reference_lookup'
       and parcel.section is not null and parcel.parcel_number is not null)"""
-# Empreinte de ce qui est lu sur la vente (``SoldProperty``), calculée par la base seule.
-_CONTEXT_KEY_SQL = f"""md5(jsonb_build_array(sale.property_type, sale.title, sale.description, {MULTI_LOT_SQL}, {_LOT_SQL} -> 'status',
-    {_LOT_SQL} -> 'lot_number', {_LOT_SQL} -> 'lot_count', {_LOT_SQL} -> 'lot_label', {_PARCELS_SQL})::text)"""
+# Empreinte de ce qui est lu sur la vente (``SoldProperty``) : la base seule la calcule, pour ce passage et pour la vue qui le lit.
+_CONTEXT_KEY_SQL = "app_private.sale_document_findings_context_key(sale.id)"
 
 
 @dataclass(frozen=True)
@@ -162,7 +165,9 @@ def run_pass(
     max_sales: int = MAX_SALES_PER_PASS,
     max_ai_sales_per_day: int = MAX_AI_SALES_PER_DAY,
     budget_seconds: float = BUDGET_SECONDS,
+    last_call_ends_seconds: float = LAST_CALL_ENDS_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    lane: tuple[int, int] = (0, 1),
 ) -> dict[str, Any]:
     """Un passage ; rend le nombre de ventes à lire, lues, et les comptes par motif et par erreur."""
     return _run_pass(
@@ -172,13 +177,14 @@ def run_pass(
         read_sale=_read_sale,
         forget_excluded_sales=forget_findings_of_excluded_sales,
         tallies=lambda current: {"states": current.states, "reading": current.reading},
-        last_call_ends_seconds=LAST_CALL_ENDS_SECONDS,
+        last_call_ends_seconds=last_call_ends_seconds,
         reader=reader,
         dry_run=dry_run,
         max_sales=max_sales,
         max_ai_sales_per_day=max_ai_sales_per_day,
         budget_seconds=budget_seconds,
         clock=clock,
+        lane=lane,
     )
 
 
@@ -195,7 +201,7 @@ def _read_sale(current: _Pass, sale_id: Any) -> str | None:
     sold = SoldProperty(
         property_type, title, description, tuple(parcels), lot, lot_is_unclear=bool(multi_lot) and lot is None
     )
-    stored = _TABLE.stored(current.connection, sale_id)
+    stored = current.stored(sale_id)
     pages = pages_to_read(
         documents_from_manifest(manifest),
         listing="\n".join(text for text in (title, description) if text),
@@ -239,11 +245,11 @@ def _asked(
             "texts_updated_at": reading.texts_updated_at,
         }
         return replace(same_request, **keys)
+    requests = [(SYSTEM_PROMPT, prompt) for prompt in prompts]
+    requests += [(SYNTHESIS_PROMPT, " " * _EXPECTED_PASSAGES_CHARS)] * SYNTHESIS_VOTES
     if current.dry_run:
-        requests = [(SYSTEM_PROMPT, prompt) for prompt in prompts]
-        synthesis = (SYNTHESIS_PROMPT, " " * _EXPECTED_PASSAGES_CHARS)
         chars = sum(len(page.text) for packet in packets.sent for page in packet)
-        current.estimate.add([*requests, *[synthesis] * SYNTHESIS_VOTES], packets=len(prompts), chars=chars)
+        current.estimate.add(requests, packets=len(prompts), chars=chars)
         return replace(reading, outcome=TO_READ)
 
     def exchange(send: Send) -> list[dict[str, Any]]:
@@ -260,19 +266,22 @@ def _asked(
             else frozenset().union(*(answer.unanswered for answer in readings))
         )
         verdicts = decided(opinions, holes)
+        incomplete = holes | {opinion.subject for opinion in opinions if opinion.state == LOST}
         # Quand rien ne dit quel lot est vendu, aucun rapprochement ne peut conclure.
         passages = {} if sold.lot_is_unclear else passages_to_compare(opinions)
         if passages:
             request = synthesis_prompt(sold_line, passages)
             # L'une après l'autre : le registre des appels refuse une demande dont la jumelle est encore en cours.
             conclusions = [send(SYNTHESIS_PROMPT, [request], read_conclusions)[0] for _ in range(SYNTHESIS_VOTES)]
-            verdicts = voted([concluded(verdicts, passages, answer) for answer in conclusions])
+            verdicts = voted([concluded(verdicts, passages, answer, incomplete) for answer in conclusions])
         return findings_payload(verdicts)
 
     row, findings = current.ask(
         sale_id,
         source_url,
         exchange,
+        requests=requests,
+        rounds=math.ceil(len(prompts) / PARALLEL_CALLS) + SYNTHESIS_VOTES,
         stored=stored,
         reading=reading,
         # ``rule_version`` vide : à relire au passage suivant.
@@ -294,8 +303,19 @@ def main(argv: list[str] | None = None) -> int:
         arguments,
         database_url=lambda: direct_database_url(settings),
         reader=haiku_reader,
-        run=run_pass,
+        run=lambda connection, **options: _run_and_rewrite(connection, direct_database_url(settings), **options),
     )
+
+
+def _run_and_rewrite(connection: Any, db_url: str, *, dry_run: bool, **options: Any) -> dict[str, Any]:
+    """Le passage, puis les risques des ventes dont les constats ont changé, dans le temps qui reste."""
+    started = time.monotonic()
+    counts = run_pass(connection, dry_run=dry_run, **options)
+    if dry_run:
+        return counts
+    risks = rewrite_outdated_risks(connection, db_url, seconds=LAST_CALL_ENDS_SECONDS - (time.monotonic() - started))
+    failed = Counter(counts.get("failed", {})) + Counter(risks.pop("failed", {}))
+    return {**counts, **({"risks": risks} if risks else {}), **({"failed": dict(failed)} if failed else {})}
 
 
 if __name__ == "__main__":

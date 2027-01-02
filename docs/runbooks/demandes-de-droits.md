@@ -196,10 +196,12 @@ python -m scripts.exclude_sale_from_document_reading --source-url URL --reason o
   suivant ; la réponse déjà demandée est jetée, ni gardée en cache ni écrite sur la fiche.
 - La commande supprime la lecture détaillée servie aux abonnés, l'instantané d'estimation, la référence cadastrale et les
   constats lus dans les pièces, et retire de la fiche
-  les valeurs écrites par la lecture des pages. Les faits issus de l'extraction restent sur la fiche : leur
-  effacement se décide au cas par cas.
+  les valeurs écrites par la lecture des pages. Les risques tirés des constats et la note qui en dépend sont retirés aussi, même
+  si `DOCUMENT_FINDINGS_ENABLED` manque sur le poste ; les risques tirés des mots restent. Les faits issus de l'extraction
+  restent sur la fiche : leur effacement se décide au cas par cas.
 - L'exclusion est validée avant tout effacement. Code de sortie 1 : elle est inscrite, mais un effacement ou un retrait est
-  incomplet ; relancer la même commande.
+  incomplet ; relancer la même commande. Dans la sortie, `risks` compte les ventes : `rewritten` (risques retirés), `unchanged`
+  (déjà fait), `by_words` (risques tirés des mots, laissés), `left` (à reprendre).
 - La sortie de la commande, les journaux de la collecte et les rapports d'essai ne disent jamais quelle vente est
   exclue : au plus un total, sans URL ni identifiant.
 - Le dossier du terrain et le résumé « La parcelle » de la vente cessent d'être affichés aussitôt ; la copie gardée est

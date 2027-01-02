@@ -17,7 +17,7 @@ export const PIPELINE_RISK_LABELS = {
   works: "travaux",
 } as const;
 
-/** Le sujet de « Relevé dans l’annonce et les pièces » qui juge chaque risque. */
+/** Le sujet de « Relevé dans l’annonce et les pièces » qui juge chaque risque (`SUBJECT_RISKS`, `sale_risks.py`). */
 const JUDGED_BY: Record<keyof typeof PIPELINE_RISK_LABELS, FindingSubject> = {
   occupation: "occupation",
   easement: "servitude",
@@ -42,8 +42,8 @@ export function isRiskJudged(
 }
 
 /**
- * Gravité la plus haute que le pipeline donne aux travaux (`_works_severity`) : gros travaux, ruine,
- * insalubrité, dégât des eaux, infiltrations.
+ * Gravité la plus haute que le pipeline donne aux travaux : gros travaux, ruine, insalubrité, dégât
+ * des eaux, infiltrations (`_works_severity`), ou désordres graves (`sale_risks.py`).
  */
 export const MAJOR_WORKS_SEVERITY = 5;
 

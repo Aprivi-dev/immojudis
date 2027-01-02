@@ -615,6 +615,11 @@ describe("buildPepiteInput", () => {
       expect(evaluation.status).toBe("not_pepite");
     });
 
+    it("des risques pas encore jugés sont signalés", () => {
+      const { signals } = buildPepiteInput(source({ scoreStatus: "risks_not_judged" })).input;
+      expect(signals).toMatchObject({ risksNotJudged: true, unqualifiedRisks: false });
+    });
+
     it("une vente favorable n'a aucun signal bloquant", () => {
       expect(buildPepiteInput(source()).input.signals).toEqual({
         landOrMixed: false,

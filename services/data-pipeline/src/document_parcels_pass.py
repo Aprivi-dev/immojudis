@@ -172,7 +172,7 @@ def _read_sale(current: _Pass, sale_id: Any) -> str | None:
     documents = documents_from_manifest(manifest)
     rule = read_document_parcels(sale, documents)
     request = build_request(sale, rule, documents) if rule.is_open else None
-    stored = _TABLE.stored(current.connection, sale_id)
+    stored = current.stored(sale_id)
     reading = _Reading(
         READING_VERSION,
         context_key,
@@ -216,6 +216,7 @@ def _asked(
         sale_id,
         source_url,
         lambda send: send(SYSTEM_PROMPT, [request.prompt], lambda answer: decided(rule, request, answer)),
+        requests=[(SYSTEM_PROMPT, request.prompt)],
         stored=stored,
         reading=reading,
         waiting=_waiting(rule, stored, reading),

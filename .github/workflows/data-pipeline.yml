@@ -49,9 +49,14 @@ on:
         default: false
         type: boolean
       documents_budget_minutes:
-        description: "Document backlog time budget in minutes (default 120, maximum 150)"
+        description: "Document backlog time budget in minutes (default 120, maximum 150); also bounds findings_opening (default 150)"
         required: false
         type: string
+      findings_opening:
+        description: "Read the findings of every upcoming sale only (paid calls, within the daily budget); estimate only while DOCUMENT_FINDINGS_ENABLED is off"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -68,7 +73,8 @@ concurrency:
   # catalogue writer lock for each pass, stops claiming as soon as a collection
   # is pending, and the collection waits for that lock before it starts
   # (services/data-pipeline/src/collection_priority.py).
-  group: ${{ inputs.publication_check && 'immojudis-publication-verification' || (inputs.documents_backlog && 'immojudis-document-backlog' || (inputs.enrichment_only && 'immojudis-enrichment-queue' || 'immojudis-data-pipeline')) }}
+  # The findings opening has its own group for the same reason: it only takes the catalogue writer lock to rewrite one sale.
+  group: ${{ inputs.publication_check && 'immojudis-publication-verification' || (inputs.findings_opening && 'immojudis-findings-opening' || (inputs.documents_backlog && 'immojudis-document-backlog' || (inputs.enrichment_only && 'immojudis-enrichment-queue' || 'immojudis-data-pipeline'))) }}
   cancel-in-progress: false
 
 jobs:
@@ -288,6 +294,7 @@ jobs:
           REQUESTED_PUBLICATION_CHECK: ${{ github.event.inputs.publication_check }}
           REQUESTED_ENRICHMENT_ONLY: ${{ github.event.inputs.enrichment_only }}
           REQUESTED_DOCUMENTS_BACKLOG: ${{ github.event.inputs.documents_backlog }}
+          REQUESTED_FINDINGS_OPENING: ${{ github.event.inputs.findings_opening }}
           REQUESTED_DOCUMENTS_BUDGET_MINUTES: ${{ github.event.inputs.documents_budget_minutes }}
           REQUESTED_RUN_ID: ${{ github.event.inputs.run_id }}
           REQUESTED_SOURCE: ${{ github.event.inputs.source }}
@@ -343,6 +350,13 @@ jobs:
             python -m src.verify_publication
             exit 0
           fi
+          if [ "$REQUESTED_FINDINGS_OPENING" = "true" ]; then
+            # Plafond horaire relevé pour cette seule commande ; le budget du jour n'est pas changé.
+            ANTHROPIC_MAX_CALLS_PER_HOUR=3000 python -m src.document_findings_opening \
+              --max-sales "${REQUESTED_LIMIT:-2000}" \
+              --budget-minutes "${REQUESTED_DOCUMENTS_BUDGET_MINUTES:-150}"
+            exit 0
+          fi
           if [ "$REQUESTED_DOCUMENTS_BACKLOG" = "true" ]; then
             # Values are validated and clamped by the Python entry point.
             python -m src.document_backlog \
@@ -374,11 +388,11 @@ jobs:
       # (« failed_before_start » et l'étape en cause), jamais en réussite. La condition suit l'étape du
       # pipeline : un passage automatique exécute toujours le run demandé (`automatic` y est testé en
       # premier) ; sinon les modes qui ne l'exécutent pas (publication_check, documents_backlog,
-      # enrichment_only) ne le closent pas : le vidage des pièces tourne dans un autre groupe de
+      # findings_opening, enrichment_only) ne le closent pas : le vidage des pièces tourne dans un autre groupe de
       # concurrence, en parallèle d'un passage planifié, et fermerait le run d'un autre job. Le plafond de
       # l'étape (3 min) dépasse le délai global du script.
       - name: Close run that never started
-        if: always() && steps.pipeline.outcome == 'skipped' && inputs.run_id != '' && (inputs.automatic == true || (inputs.publication_check != true && inputs.documents_backlog != true && inputs.enrichment_only != true))
+        if: always() && steps.pipeline.outcome == 'skipped' && inputs.run_id != '' && (inputs.automatic == true || (inputs.publication_check != true && inputs.documents_backlog != true && inputs.findings_opening != true && inputs.enrichment_only != true))
         timeout-minutes: 3
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

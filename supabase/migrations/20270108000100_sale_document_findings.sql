@@ -13,16 +13,28 @@ set local lock_timeout = '2s';
 -- La ligne part avec la vente (on delete cascade). Celle d'une vente exclue (public.document_reading_exclusions) est effacée par
 -- la commande d'exclusion et par le passage suivant.
 --
--- QUI LIT LA TABLE vérifie trois choses : rule_version est la version en cours, texts_updated_at est la date du texte en cours
--- (auction_extractions.updated_at ; nulle des deux côtés pour une vente sans pièce lue), et la vente n'est pas exclue (public.sales_excluded_from_document_reading).
+-- QUI LIT LES CONSTATS passe par la vue public.auction_sale_current_document_findings : elle ne rend que ceux tirés du texte et
+-- de la vente d'aujourd'hui, jamais ceux d'une vente exclue. Il compare seulement rule_version à la version qu'il connaît.
 --
--- Pas d'autre index que la clé : une ligne par vente à venir, lue par vente, ou parcourue en entier une fois par passage.
+-- Pas d'autre index que la clé : une ligne par vente lue, prise par vente, ou parcourue en entier une fois par passage.
 --
 -- Verrous : création d'une table, clé étrangère sans donnée à vérifier (verrou bref sur auction_sales).
--- ORDRE : avant le code, qui écrit la table. RETOUR ARRIÈRE : remettre le code précédent, puis
+-- ORDRE : avant le code, qui écrit la table. RETOUR ARRIÈRE : remettre le code précédent, puis, hors collecte (supprimer la
+-- table bloque auction_sales, lectures comprises, d'où le délai) :
+--   begin;
+--   set local lock_timeout = '2s';
+--   drop view if exists public.auction_sale_current_document_findings;
 --   drop table if exists public.auction_sale_document_findings;
+--   drop function if exists app_private.sale_document_findings_context_key(uuid);
 --   drop function if exists app_private.are_sale_document_findings(jsonb);
 --   drop function if exists app_private.is_sale_document_finding_proof(jsonb);
+--   notify pgrst, 'reload schema';
+--   commit;
+-- Les risques et les notes déjà réécrits restent : les refaire est décrit dans services/data-pipeline/README.md.
+--
+-- CHANGER UNE FONCTION PLUS TARD. Les deux fonctions de contrôle : create or replace ne relit pas les lignes déjà écrites ;
+-- retirer la contrainte, remplacer la fonction, remettre la contrainte en not valid, corriger les lignes, puis la valider.
+-- L'empreinte : un autre résultat retire tous les constats de l'écran jusqu'à leur relecture.
 
 create or replace function app_private.is_sale_document_finding_proof(p_proof jsonb)
 returns boolean
@@ -38,7 +50,9 @@ as $$
       'element', 'place', 'quote', 'quote_withheld', 'document_index', 'document_type', 'document_label', 'document_url',
       'page', 'document_date'
     ]
-    and (select pg_catalog.count(*) from pg_catalog.jsonb_object_keys(p_proof)) = 10
+    and (select pg_catalog.count(*) from pg_catalog.jsonb_object_keys(
+      case when pg_catalog.jsonb_typeof(p_proof) = 'object' then p_proof else '{}'::jsonb end
+    )) = 10
     and not pg_catalog.jsonb_path_exists(
       p_proof,
       '$.keyvalue() ? ((@.key == "element" || @.key == "place" || @.key == "quote" || @.key == "document_label"
@@ -99,7 +113,7 @@ as $$
             when 'absent' then item ->> 'reason' is null
             when 'to_check' then item ->> 'reason' in (
               'not_visited', 'pending', 'no_conclusion', 'doubt', 'contradiction', 'partial_reading', 'announced',
-              'lot_unclear', 'other_building', 'old_document'
+              'lot_unclear', 'other_building'
             )
             else false
           end
@@ -122,12 +136,16 @@ as $$
                 when 'servitude' then array['burden', 'benefit']
                 when 'occupation' then array['rented', 'owner', 'without_title', 'occupied']
                 when 'copropriete' then
-                  array['building_arrears', 'lot_arrears', 'procedure', 'administrator', 'works_voted']
+                  array['building_arrears', 'procedure', 'administrator', 'works_voted']
                 when 'inondation' then array['red_zone', 'blue_zone']
                 else array[]::text[]
               end)
               else false
             end
+          )
+          -- Le DPE ne se conclut qu'avec sa classe.
+          and not (
+            item ->> 'subject' = 'dpe' and item ->> 'state' in ('present', 'absent') and item ->> 'detail' is null
           )
           -- Une à deux preuves ; aucune pour un diagnostic seulement annoncé, deux pour une contradiction. Une lecture partielle
           -- peut n'en avoir aucune : le constat du modèle n'a pas été retrouvé dans la page.
@@ -156,11 +174,52 @@ $$;
 comment on function app_private.are_sale_document_findings(jsonb) is
   'Vrai pour la colonne findings de public.auction_sale_document_findings : un constat au plus par sujet, toutes ses valeurs fermées.';
 
--- La contrainte de la table les exécute avec les droits de qui écrit.
+-- L'empreinte de ce que le passage lit sur la vente, hors du texte des pièces : type, titre, description, lot vendu, et parcelles
+-- écrites dans l'annonce (celles trouvées par la position ne disent pas ce qui est vendu).
+-- « cost » : elle relit la vente et ses parcelles ; au coût par défaut, lire quelques ventes pourrait la lancer sur toutes.
+create or replace function app_private.sale_document_findings_context_key(p_sale_id uuid)
+returns text
+language sql
+stable
+security invoker
+cost 5000
+set search_path = ''
+as $$
+  select pg_catalog.md5(pg_catalog.jsonb_build_array(
+    sale.property_type, sale.title, sale.description,
+    coalesce(sale.quality_flags, '[]'::jsonb) ? 'multi_lot_sale'
+      or coalesce(pg_catalog.jsonb_typeof(lot.selection), 'null') <> 'null',
+    lot.selection -> 'status',
+    lot.selection -> 'lot_number',
+    lot.selection -> 'lot_count',
+    lot.selection -> 'lot_label',
+    (
+      select coalesce(
+        pg_catalog.jsonb_agg(distinct parcel.section || ' ' || pg_catalog.ltrim(parcel.parcel_number, '0')), '[]'::jsonb
+      )
+      from public.auction_cadastre_parcels parcel
+      where parcel.source_url = sale.source_url
+        and parcel.match_kind = 'reference_lookup'
+        and parcel.section is not null
+        and parcel.parcel_number is not null
+    )
+  )::text)
+  from public.auction_sales sale
+  -- « offset 0 » : raw_payload n'est ouvert qu'une fois.
+  cross join lateral (select sale.raw_payload -> 'source_lot_selection' as selection offset 0) lot
+  where sale.id = p_sale_id;
+$$;
+
+comment on function app_private.sale_document_findings_context_key(uuid) is
+  'Empreinte de ce que le passage des constats lit sur une vente (colonne context_key), lue par lui et par la vue des constats en vigueur.';
+
+-- La contrainte de la table et la vue les exécutent avec les droits de qui écrit ou lit.
 revoke all on function app_private.is_sale_document_finding_proof(jsonb) from public, anon, authenticated, service_role;
 revoke all on function app_private.are_sale_document_findings(jsonb) from public, anon, authenticated, service_role;
+revoke all on function app_private.sale_document_findings_context_key(uuid) from public, anon, authenticated, service_role;
 grant execute on function app_private.is_sale_document_finding_proof(jsonb) to service_role;
 grant execute on function app_private.are_sale_document_findings(jsonb) to service_role;
+grant execute on function app_private.sale_document_findings_context_key(uuid) to service_role;
 
 create table if not exists public.auction_sale_document_findings (
   sale_id uuid primary key references public.auction_sales (id) on delete cascade,
@@ -196,7 +255,7 @@ comment on column public.auction_sale_document_findings.ai_input_key is
 comment on column public.auction_sale_document_findings.ai_attempts is
   'Essais échoués de suite pour cette demande, écrits avant le premier appel ; quatre au plus.';
 comment on column public.auction_sale_document_findings.ai_next_attempt_at is
-  'Date du prochain essai après un échec (outcome ai_failed) ; nulle quand il n''y en a plus.';
+  'Date du prochain essai : après un échec (ai_failed), nulle quand il n''y en a plus ; ou une heure après un arrêt par le budget en cours de lecture (ai_waiting).';
 comment on column public.auction_sale_document_findings.ai_called_at is
   'Dernière lecture par le modèle pour cette vente ; comptée dans le plafond du jour.';
 
@@ -210,6 +269,36 @@ create policy auction_sale_document_findings_service_role
   for all to service_role
   using (true)
   with check (true);
+
+-- Les constats en vigueur : une lecture complète, du texte enregistré le plus récent et de la vente telle qu'elle est.
+create or replace view public.auction_sale_current_document_findings
+with (security_invoker = true)
+as
+select
+  reading.sale_id,
+  reading.rule_version,
+  reading.findings,
+  reading.checked_at
+from public.auction_sale_document_findings reading
+join public.auction_sales sale on sale.id = reading.sale_id
+left join lateral (
+  select extraction.updated_at
+  from public.auction_extractions extraction
+  where extraction.source_url = sale.source_url
+    and extraction.provider = 'pdf_text'
+  order by extraction.updated_at desc, extraction.id
+  limit 1
+) latest on true
+where reading.outcome = 'read'
+  and reading.texts_updated_at is not distinct from latest.updated_at
+  and reading.context_key = app_private.sale_document_findings_context_key(reading.sale_id)
+  and pg_catalog.cardinality(public.sales_excluded_from_document_reading(array[reading.sale_id])) = 0;
+
+comment on view public.auction_sale_current_document_findings is
+  'Constats tirés du texte et de la vente d''aujourd''hui, hors ventes exclues. Réservée au serveur. Une vente absente de la vue n''est pas jugée : ne rien en conclure.';
+
+revoke all on table public.auction_sale_current_document_findings from public, anon, authenticated, service_role;
+grant select on table public.auction_sale_current_document_findings to service_role;
 
 notify pgrst, 'reload schema';
 

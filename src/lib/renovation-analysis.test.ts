@@ -410,6 +410,15 @@ describe("état lu dans une annonce", () => {
     expect(read("Logement vétuste.")).toBe("works_to_budget");
   });
 
+  it("compte les gros travaux constatés dont la phrase n'est pas reprise", () => {
+    const read = (severity: number) =>
+      described("Appartement T2.", {
+        risks: [{ risk_type: "physical", risk_label: "travaux", severity, evidence: null }],
+      }).status;
+    expect(read(5)).toBe("heavy_works");
+    expect(read(3)).toBe("unknown");
+  });
+
   it.each([
     ["physical", "travaux", 4, "Travaux de rénovation à prévoir."],
     ["physical", "travaux", null, "Gros travaux à prévoir."],

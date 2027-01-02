@@ -16,6 +16,7 @@ from typing import Any
 
 from src.admission import quarantine_reason
 from src.models import AuctionSale
+from src.sale_risks import RISKS_NOT_JUDGED
 from src.text_folding import strip_accents
 
 CATALOGUE_READINESS_POLICY_VERSION = "premium_readiness_v1"
@@ -78,6 +79,8 @@ def assess_catalogue_readiness(sale: AuctionSale) -> CatalogueReadiness:
     source_proof = _has_source_proof(sale)
     location_level = _location_level(sale)
     confidence = _normalise_confidence(sale.score_confidence)
+    # Une vente dont les pièces attendent leur lecture n'est pas une fiche incomplète.
+    score_is_pending = sale.raw_payload.get("score_status") == RISKS_NOT_JUDGED
 
     checks: tuple[tuple[str, str, int, bool | Decimal], ...] = (
         # Vente / provenance — 30 points.
@@ -107,7 +110,7 @@ def assess_catalogue_readiness(sale: AuctionSale) -> CatalogueReadiness:
         ("lawyer_contact", "practical", 2, bool(_text(sale.lawyer_name) or _text(sale.lawyer_contact))),
         ("energy_diagnostics", "practical", 2, _has_energy_diagnostics(sale)),
         # Analyse — 10 points.
-        ("investment_score", "analysis", 3, sale.investment_score is not None),
+        ("investment_score", "analysis", 3, sale.investment_score is not None or score_is_pending),
         ("investment_summary", "analysis", 3, bool(_text(sale.investment_summary))),
         ("score_confidence", "analysis", 4, confidence),
     )

@@ -265,6 +265,8 @@ export const PEPITE_CRITERIA = [
   "market_not_declining",
   // Inondation (pepite-v2 et v2.1) : exigée à l'entrée, tolérée au maintien, jamais affichée.
   "flood_risk_known",
+  // Risques des pièces jugés : exigé à l'entrée, toléré au maintien ; évalué seulement quand ils ne le sont pas.
+  "risks_judged",
   // Signaux bloquants.
   "no_valuation_conflict",
   "no_ai_block",
@@ -389,6 +391,8 @@ type PepiteSignals = {
   probableDuplicate: boolean;
   /** `score_status = withheld_unqualified_risks`. */
   unqualifiedRisks: boolean;
+  /** `score_status = risks_not_judged` : l'absence de risque n'y veut rien dire. Absent : jugés. */
+  risksNotJudged?: boolean;
   /**
    * Une pièce lue du dossier mentionne explicitement une copropriété en difficulté (`pepite-copro.ts`) ; pepite-v1.2
    * et suivantes. Absent : aucune pièce lue, ou règle sans ce critère.
@@ -585,6 +589,8 @@ type Thresholds = {
   chanceMinWilsonLow: number | null;
   costMaxShare: number;
   flood: FloodMode;
+  /** Une vente dont les risques ne sont pas encore jugés n'entre pas ; une pépite déjà admise reste. */
+  requiresJudgedRisks: boolean;
   /** Corrections du 27/10/2026 (pepite-v1.1 et suivantes). */
   corrected: boolean;
 };
@@ -799,6 +805,7 @@ function runCriteria(
   check("verification_not_conflict", !signals.verificationConflict);
   check("no_probable_duplicate", !signals.probableDuplicate);
   check("risks_qualified", !signals.unqualifiedRisks);
+  if (thresholds.requiresJudgedRisks && signals.risksNotJudged) check("risks_judged", false);
   if (capabilities.coproDistress) check("no_copro_distress", signals.coproDistress !== true);
 
   // Inondation (pepite-v2). Le verdict inconnu (position imprécise dans une commune qui a un TRI, source
@@ -986,6 +993,7 @@ export function evaluatePepite(
     chanceMinWilsonLow: corrected ? PEPITE_CHANCE_MIN_WILSON_LOW : null,
     costMaxShare: entryCostMaxShare(regime),
     flood: flood ? "entry" : "off",
+    requiresJudgedRisks: true,
     corrected,
   });
   const exit = runCriteria(input, regime, {
@@ -995,6 +1003,7 @@ export function evaluatePepite(
     chanceMinWilsonLow: null,
     costMaxShare: exitCostMaxShare(regime),
     flood: flood ? "hold" : "off",
+    requiresJudgedRisks: false,
     corrected,
   });
 

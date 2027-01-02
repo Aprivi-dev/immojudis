@@ -144,6 +144,13 @@ def test_a_problem_of_another_building_is_to_check_and_the_rest_is_ignored():
         ("F", "Logement classé D pour l'énergie", None),
         ("G", "Échelle de A B C D E F G", None),
         ("G", "Diagnostic de performance énergétique réalisé", None),
+        ("", "Appartement du bâtiment G, DPE : classe D", "D"),
+        ("classe f", "DPE : classe f, à rénover", "F"),
+        ("f", "DPE : classe f, à rénover", "F"),
+        ("Classe D", "Consommation : D. Émissions de gaz : F", "D"),
+        ("F", "Consommation : D. Émissions de gaz : F", None),
+        ("", "Étiquette D au premier étage, étiquette F au second", None),
+        ("", "Le logement est classé à rénover", None),
     ],
 )
 def test_the_energy_class_is_written_alone_and_outside_a_scale(element, quote, letter):
@@ -155,6 +162,22 @@ def test_the_letter_decides_the_state_of_the_energy_class(letter, state):
     text = f"Le logement est en classe {letter} pour l'énergie."
     [opinion], _ = _checked(text, sujet="dpe", verdict="present", element=letter)
     assert (opinion.state, opinion.element) == (state, letter)
+
+
+@pytest.mark.parametrize(
+    "text,element",
+    [("Le bien est une passoire thermique selon son DPE.", None), ("Consommation : D. Émissions de gaz : F.", "D")],
+)
+def test_an_energy_class_without_a_sure_letter_is_to_check(text, element):
+    [opinion], rejected = _checked(text, sujet="dpe", verdict="present", element=element)
+    assert (opinion.state, opinion.reason, opinion.element, rejected) == ("to_check", "doubt", None, {"energy_class": 1})
+
+
+def test_what_is_copied_is_bounded_at_the_end_of_a_word():
+    words = "dalles de sol de la cuisine, du couloir, du cellier et de la salle d'eau"
+    text = f"Amiante repéré : {words.replace(' ', '    ')}."
+    [opinion], _ = _checked(text, sujet="amiante", citation=f"Amiante repéré : {words}.", element=words)
+    assert opinion.element == "dalles de sol de la cuisine, du couloir, du cellier et de la"
 
 
 def test_a_finding_on_an_uncertain_or_unspecified_lot_is_to_check():

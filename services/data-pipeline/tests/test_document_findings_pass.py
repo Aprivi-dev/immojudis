@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 import anthropic
@@ -18,7 +19,7 @@ import httpx
 import psycopg
 import pytest
 
-from src import autonomous_runner, document_findings_pass, document_findings_rows
+from src import autonomous_runner, document_ai_pass, document_findings_pass, document_findings_rows
 from src.config import load_settings
 from src.document_ai_pass import MAX_SALES_PER_PASS, PARALLEL_CALLS
 from src.document_findings import SUBJECTS
@@ -336,11 +337,17 @@ def test_nothing_is_compared_when_no_passage_says_a_problem_or_a_doubt(base):
     assert model.syntheses == []
 
 
-@pytest.mark.parametrize("failure", [{"synthesis": {"sujets": "texte"}}, {"error": RuntimeError("x"), "fails_from": 4}])
+@pytest.mark.parametrize("failure", [{"synthesis": {"sujets": "texte"}}, {"error": ReaderOutputCut("x"), "fails_from": 4}])
 def test_a_failed_comparison_makes_the_whole_attempt_fail(base, failure):
     base.sale("maison", OCCUPIED)
     assert base.run(Model(**failure))["outcomes"] == {"ai_failed": 1}
     assert base.execute(ATTEMPTS) == [("ai_failed", 1, True, True)]
+
+
+def test_an_error_of_the_program_is_not_taken_for_a_failure_of_the_model(base):
+    base.sale("maison", OCCUPIED)
+    counts = base.run(Model(error=TypeError("x")))
+    assert (counts["outcomes"], counts["failed"]) == ({}, {"TypeError": 1})
 
 
 def test_the_same_request_is_never_sent_twice_at_the_same_time(base):
@@ -359,10 +366,10 @@ def test_the_same_request_is_never_sent_twice_at_the_same_time(base):
     assert together == [False] * (1 + SYNTHESIS_VOTES)
 
 
-def test_a_budget_refusal_of_the_comparison_counts_the_attempt(base):
+def test_a_budget_refusal_of_the_comparison_uses_no_attempt(base):
     base.sale("maison", OCCUPIED)
     assert base.run(Model(error=PipelineBudgetExhausted("Daily"), fails_from=2))["stopped"] == "ai_budget"
-    assert base.execute(ATTEMPTS) == [("ai_failed", 1, True, True)]
+    assert base.execute(ATTEMPTS) == [("ai_waiting", 0, True, True)]
 
 
 def test_a_sale_excluded_before_the_comparison_sends_nothing_more(base):
@@ -526,11 +533,93 @@ def test_a_budget_refusal_before_any_call_uses_no_attempt(base, error):
     assert base.run()["outcomes"] == {"read": 1}
 
 
-def test_a_budget_refusal_after_some_calls_counts_the_attempt(base):
+def test_a_budget_refusal_after_some_calls_waits_an_hour_and_counts_in_the_daily_cap(base):
     base.sale("maison", *_long_pages(3))
     counts = base.run(Model(error=PipelineBudgetExhausted("Daily"), fails_from=2))
     assert counts["ai_calls"] >= 1
-    assert base.execute(ATTEMPTS) == [("ai_failed", 1, True, True)]
+    assert base.execute(ATTEMPTS) == [("ai_waiting", 0, True, True)]
+    assert base.execute(f"select ai_called_at is not null from {TABLE}") == [(True,)]
+    assert base.run()["due"] == 0
+    base.execute(f"update {TABLE} set ai_next_attempt_at = now()")
+    assert base.run()["outcomes"] == {"read": 1}
+
+
+def test_a_paid_budget_refusal_after_a_failed_attempt_keeps_the_count_of_failures(base):
+    base.sale("maison", OCCUPIED)
+    base.run(Model(error=ReaderOutputCut("x")))
+    base.execute(f"update {TABLE} set ai_next_attempt_at = now()")
+    base.run(Model(error=PipelineBudgetExhausted("Daily"), fails_from=2))
+    assert base.execute(ATTEMPTS) == [("ai_waiting", 1, True, True)]
+    assert base.run()["due"] == 0
+    base.execute(f"update {TABLE} set ai_next_attempt_at = now()")
+    assert base.run()["outcomes"] == {"read": 1}
+
+
+# Une page et trois rapprochements : quatre demandes prévues.
+@pytest.mark.parametrize(
+    "calls_left,eur_left,is_read,stopped",
+    [
+        (4, Decimal(5), True, None), (3, Decimal(5), False, None), (None, Decimal("0.05"), False, None),
+        (0, Decimal(5), False, "ai_budget"), (None, Decimal("0.01"), False, "ai_budget"), (None, None, True, None),
+    ],
+)  # fmt: skip
+def test_a_sale_starts_only_if_all_its_calls_fit_in_the_budgets(base, monkeypatch, calls_left, eur_left, is_read, stopped):
+    base.sale("maison", OCCUPIED)
+    monkeypatch.setattr(document_ai_pass, "calls_left_this_hour", lambda *_: calls_left)
+    monkeypatch.setattr(document_ai_pass, "daily_budget_left_eur", lambda: eur_left)
+    model = Model()
+    counts = base.run(model)
+    assert base.outcomes() == {"maison": "read" if is_read else "ai_waiting"}
+    assert (bool(model.prompts), counts.get("stopped")) == (is_read, stopped)
+
+
+def test_a_sale_too_big_for_the_budget_lets_the_next_ones_be_read(base, monkeypatch):
+    base.sale("grosse", *_long_pages(7), sale_date="2099-01-01")
+    base.sale("petite", OCCUPIED, sale_date="2099-01-02")
+    monkeypatch.setattr(document_ai_pass, "calls_left_this_hour", lambda *_: 5)
+    counts = base.run()
+    assert base.outcomes() == {"grosse": "ai_waiting", "petite": "read"}
+    assert "stopped" not in counts
+
+
+def test_an_unreadable_budget_ends_the_calls(base, monkeypatch):
+    def unreadable(*_: Any) -> Any:
+        raise LLMRequestBudgetExhausted("illisible")
+
+    for name in ("une", "deux"):
+        base.sale(name, OCCUPIED)
+    monkeypatch.setattr(document_ai_pass, "calls_left_this_hour", unreadable)
+    assert base.run()["stopped"] == "ai_budget"
+    assert set(base.outcomes().values()) == {"ai_waiting"}
+
+
+def test_a_subject_one_packet_does_not_answer_is_never_said_absent(base):
+    """Le rapprochement conclut « absent » sur les seules phrases reçues : il manque une partie des pièces."""
+    denied = "Aucune trace d'amiante n'a été repérée dans la maison."
+    doubt = "Le diagnostic amiante du garage n'a pas pu être terminé."
+    base.sale("maison", f"{denied} {doubt} {_long_pages(1)[0]}", _long_pages(2)[1])
+    others = [subject for subject in SUBJECTS if subject != "amiante"]
+
+    def reader(system_prompt: str, user_prompt: str) -> Mapping[str, object]:
+        if system_prompt == SYNTHESIS_PROMPT:
+            return {"sujets": [{"sujet": "amiante", "verdict": "absent", "preuves": [1, 2]}]}
+        quotes = [
+            {"sujet": "amiante", "citation": denied, "bien": "ce_bien", "verdict": "absent"},
+            {"sujet": "amiante", "citation": doubt, "bien": "ce_bien", "verdict": "a_verifier", "motif": "sans_conclusion"},
+        ]
+        return {"constats": quotes if denied in user_prompt else [], "annonces": [], "rien": others}
+
+    counts = base.run(reader)
+    assert counts["reading"]["packets"] == 2
+    assert base.states() == {"maison": {"amiante": "to_check"}}
+
+
+def test_a_sale_starts_only_if_all_its_calls_fit_in_the_time_left(base):
+    base.sale("longue", *_long_pages(7), sale_date="2099-01-01")
+    base.sale("courte", OCCUPIED, sale_date="2099-01-02")
+    # Sept paquets, soit deux tours, puis trois rapprochements ; un seul tour pour la courte.
+    base.run(last_call_ends_seconds=4.5 * document_ai_pass.CALL_SECONDS)
+    assert base.outcomes() == {"longue": "ai_waiting", "courte": "read"}
 
 
 def test_a_provider_outage_ends_the_calls(base):
@@ -598,6 +687,7 @@ def test_the_command_prints_only_counts(base, monkeypatch, capsys):
     assert document_findings_pass.main([]) == 1
     assert json.loads(capsys.readouterr().out)["stopped"] == "ai_unavailable"
     monkeypatch.setattr(document_findings_pass, "haiku_reader", Model)
+    monkeypatch.setattr(document_findings_pass, "rewrite_outdated_risks", lambda *_, **__: {})
     assert document_findings_pass.main(["--max-sales", str(MAX_SALES_PER_PASS)]) == 0
     captured = capsys.readouterr()
     assert (json.loads(captured.out)["states"], captured.err) == ({"present": 1}, "")

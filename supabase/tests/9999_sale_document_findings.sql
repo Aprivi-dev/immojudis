@@ -1,6 +1,6 @@
 -- Constats lus dans les pièces (20270108000100) : une ligne par vente, réservée au serveur, valeurs fermées.
 begin;
-select plan(45);
+select plan(63);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.auction_sale_document_findings'::regclass)
@@ -20,14 +20,32 @@ select ok(
   'le serveur lit et écrit la table, sans plus'
 );
 select ok(
-  not has_function_privilege('anon', 'app_private.are_sale_document_findings(jsonb)', 'EXECUTE')
-  and not has_function_privilege('authenticated', 'app_private.is_sale_document_finding_proof(jsonb)', 'EXECUTE'),
+  not exists (
+    select 1 from unnest(array['anon', 'authenticated']) role_name,
+      unnest(array['are_sale_document_findings(jsonb)', 'is_sale_document_finding_proof(jsonb)']) control
+    where has_function_privilege(role_name, 'app_private.' || control, 'EXECUTE')
+  ),
   'les fonctions de contrôle ne sont pas ouvertes au navigateur'
 );
 
 insert into public.auction_sales (id, source_name, source_url, title, status, sale_date)
 values ('c9999100-1000-4000-8000-000000000001', 'source-9999', 'https://annonce.example/99991/1', 'Vente 99991', 'upcoming',
   '2099-01-01 12:00:00Z');
+
+select ok(
+  has_table_privilege('service_role', 'public.auction_sale_current_document_findings', 'SELECT')
+  and not exists (
+    select 1 from unnest(array['anon', 'authenticated']) role_name
+    where has_table_privilege(role_name, 'public.auction_sale_current_document_findings', 'SELECT')
+      or has_function_privilege(role_name, 'app_private.sale_document_findings_context_key(uuid)', 'EXECUTE')
+  ),
+  'les constats en vigueur et leur empreinte sont réservés au serveur'
+);
+select ok(
+  (select 'security_invoker=true' = any (reloptions) from pg_class
+    where oid = 'public.auction_sale_current_document_findings'::regclass),
+  'la vue lit avec les droits de qui la lit'
+);
 
 -- Un constat valable, modifié par chaque essai.
 create function pg_temp.finding(p_change jsonb default '{}', p_proof jsonb default '{}') returns jsonb language sql as $$
@@ -41,6 +59,7 @@ create function pg_temp.finding(p_change jsonb default '{}', p_proof jsonb defau
     ) || p_proof)
   ) || p_change
 $$;
+grant execute on function pg_temp.finding(jsonb, jsonb) to service_role;
 
 set local role service_role;
 select lives_ok(
@@ -48,6 +67,11 @@ select lives_ok(
       (sale_id, rule_version, context_key, texts_updated_at, outcome, findings)
     values ('c9999100-1000-4000-8000-000000000001', 'document-findings-1', 'cle', now(), 'read', '[]')$$,
   'le serveur écrit une lecture sans constat'
+);
+select lives_ok(
+  $$update public.auction_sale_document_findings set findings = jsonb_build_array(pg_temp.finding())
+    where sale_id = 'c9999100-1000-4000-8000-000000000001'$$,
+  'le serveur écrit un constat complet'
 );
 reset role;
 
@@ -113,11 +137,14 @@ from (values
   (jsonb_build_array(pg_temp.finding('{"state": "to_check", "reason": "doubt"}')), 'un détail pour un « à vérifier »'),
   (jsonb_build_array(pg_temp.finding('{"detail": "F"}')), 'le détail d''un autre sujet'),
   (jsonb_build_array(pg_temp.finding('{"subject": "dpe", "detail": "D"}')), 'une classe D constatée comme un problème'),
+  (jsonb_build_array(pg_temp.finding('{"subject": "dpe", "detail": null}')), 'un DPE constaté sans sa classe'),
+  (jsonb_build_array(pg_temp.finding('{"subject": "dpe", "state": "absent", "detail": null}')), 'un DPE écarté sans sa classe'),
   (jsonb_build_array(pg_temp.finding('{"scope": "voisin"}')), 'une portée inconnue'),
   (jsonb_build_array(pg_temp.finding('{"note": "texte"}')), 'un champ de plus'),
   (jsonb_build_array(pg_temp.finding() - 'scope'), 'un champ de moins'),
   (jsonb_build_array(pg_temp.finding('{"proofs": []}')), 'un constat sans preuve'),
   (jsonb_build_array(pg_temp.finding('{"proofs": "texte"}')), 'des preuves qui ne sont pas une liste'),
+  (jsonb_build_array(pg_temp.finding('{"proofs": ["texte"]}')), 'un texte au lieu d''une preuve'),
   (jsonb_build_array(pg_temp.finding('{"state": "to_check", "reason": "contradiction", "detail": null}')),
     'une contradiction à une seule preuve'),
   (jsonb_build_array(pg_temp.finding('{}', '{"quote": null}')), 'une phrase manquante non signalée'),
@@ -151,6 +178,55 @@ select throws_ok(
   $$update public.auction_sale_document_findings set ai_attempts = 5
     where sale_id = 'c9999100-1000-4000-8000-000000000001'$$,
   '23514', null, 'un cinquième essai de lecture est refusé'
+);
+
+-- Les constats en vigueur : chaque essai part d'une lecture valable et n'en change qu'une chose.
+create function pg_temp.shown(p_change text default null) returns integer language plpgsql as $$
+declare shown integer;
+begin
+  update public.auction_sale_document_findings
+    set outcome = 'read', findings = '[]', ai_attempts = 0, texts_updated_at = '2026-05-12 10:00:00Z',
+      context_key = app_private.sale_document_findings_context_key(sale_id)
+    where sale_id = 'c9999100-1000-4000-8000-000000000001';
+  if p_change is not null then execute p_change; end if;
+  set local role service_role;
+  select count(*) into shown from public.auction_sale_current_document_findings
+    where sale_id = 'c9999100-1000-4000-8000-000000000001';
+  reset role;
+  return shown;
+end $$;
+insert into public.auction_extractions (source_url, provider, input_hash, updated_at)
+values ('https://annonce.example/99991/1', 'pdf_text', 'cle', '2026-05-12 10:00:00Z');
+
+select is(pg_temp.shown(), 1, 'une lecture du texte et de la vente d''aujourd''hui est en vigueur');
+select is(pg_temp.shown(change), 0, why)
+from (values
+  ($$update public.auction_sale_document_findings set texts_updated_at = '2026-05-11 10:00:00Z'$$, 'un texte écrit depuis'),
+  ($$update public.auction_sale_document_findings set texts_updated_at = null$$, 'une annonce lue avant ses pièces'),
+  ($$update public.auction_sale_document_findings set outcome = 'ai_failed', findings = null$$, 'une lecture sans réponse'),
+  ($$update public.auction_sales set title = 'Autre titre'
+     where id = 'c9999100-1000-4000-8000-000000000001'$$, 'un titre changé depuis'),
+  ($$update public.auction_sales set description = 'Autre description'
+     where id = 'c9999100-1000-4000-8000-000000000001'$$, 'une description changée depuis'),
+  ($$update public.auction_sales
+     set raw_payload = jsonb_build_object('source_lot_selection', jsonb_build_object('status', 'selected', 'lot_number', 2))
+     where id = 'c9999100-1000-4000-8000-000000000001'$$, 'un lot choisi depuis'),
+  ($$insert into public.auction_cadastre_parcels (source_url, parcel_key, section, parcel_number, match_kind)
+     values ('https://annonce.example/99991/1', 'cle-9999', 'AB', '0012', 'reference_lookup')$$, 'une parcelle trouvée depuis'),
+  ($$insert into public.document_reading_exclusions (source_url, reason)
+     values ('https://annonce.example/99991/1', 'autre')$$, 'une vente exclue')
+) changed(change, why);
+delete from public.document_reading_exclusions where source_url = 'https://annonce.example/99991/1';
+select is(pg_temp.shown(), 1, 'la lecture revient quand la vente n''est plus exclue');
+select is(
+  pg_temp.shown($$insert into public.auction_cadastre_parcels (source_url, parcel_key, section, parcel_number, match_kind)
+    values ('https://annonce.example/99991/1', 'cle-9998', 'AC', '0034', 'point_intersection')$$),
+  1, 'une parcelle trouvée par la position ne change rien'
+);
+delete from public.auction_extractions where source_url = 'https://annonce.example/99991/1';
+select is(
+  pg_temp.shown('update public.auction_sale_document_findings set texts_updated_at = null'),
+  1, 'une annonce sans pièce, lue seule, est en vigueur'
 );
 
 -- Le déclencheur require_outcome_bridge_before_auction_sale_delete exige le pont vers l'Outcome Graph avant la suppression.
