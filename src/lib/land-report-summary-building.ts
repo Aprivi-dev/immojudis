@@ -12,6 +12,11 @@ const BEFORE_1949_NOTE =
 const BEFORE_JULY_1997_NOTE =
   "Bâtiment d’avant juillet 1997 selon le fisc : le dossier de la vente doit en principe comporter un état sur l’amiante. S’il manque, demandez-le.";
 
+export const BUILDING_SOURCE = {
+  label: "BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP",
+  url: "https://www.data.gouv.fr/datasets/bd-topo-r",
+};
+
 const YEAR_GAP = 10;
 
 export type ListedBuilding = {
@@ -82,13 +87,12 @@ function diagnosticsNote(
 ): string | null {
   if (!yearBuilt || yearBuilt > 1996) return null;
   if (propertyFamily === "land" || propertyFamily === "parking") return null;
-  // L'amiante est déjà un sujet des pièces : ne pas le répéter. Le plomb n'y est pas relevé à part.
-  const asbestosIsKnown = knownRiskTypes.includes("asbestos");
   const isDwelling =
     propertyFamily === "house" ||
     propertyFamily === "apartment" ||
     usage === "Résidentiel" ||
     (dwellings ?? 0) > 0;
   if (isDwelling && yearBuilt < 1949) return BEFORE_1949_NOTE;
-  return asbestosIsKnown ? null : BEFORE_JULY_1997_NOTE;
+  // Le plomb n'est pas relevé à part dans les pièces ; l'amiante l'est, et ne se répète pas.
+  return knownRiskTypes.includes("asbestos") ? null : BEFORE_JULY_1997_NOTE;
 }

@@ -30,7 +30,7 @@ import {
   withoutPadding,
   type LandGround,
 } from "@/lib/land-report-summary-ground";
-import { buildingLine } from "@/lib/land-report-summary-building";
+import { BUILDING_SOURCE, buildingLine } from "@/lib/land-report-summary-building";
 import { isFloodAlreadyRaised, landSummaryPoints } from "@/lib/land-report-summary-points";
 import type {
   LandParcel,
@@ -199,14 +199,16 @@ export function buildLandSummary(report: LandReport, context: LandSummaryContext
           geometry,
         }))
       : [],
-    sources: usedSources(report, [
-      "cadastre",
-      ...(identified || zoning.zones.length ? (["planning"] as const) : []),
-      ...(report.risks.checks.some((check) => wasRead(check) && parcelsRead(ground, check).length)
-        ? (["risks"] as const)
-        : []),
-      ...(building ? (["buildings"] as const) : []),
-    ]),
+    sources: [
+      ...usedSources(report, [
+        "cadastre",
+        ...(identified || zoning.zones.length ? (["planning"] as const) : []),
+        ...(report.risks.checks.some((check) => wasRead(check) && parcelsRead(ground, check).length)
+          ? (["risks"] as const)
+          : []),
+      ]),
+      ...(building ? [BUILDING_SOURCE] : []),
+    ],
   };
 }
 
@@ -222,10 +224,6 @@ const SOURCES = {
     checks: /^gpu\./,
   },
   risks: { label: "Géorisques", url: "https://www.georisques.gouv.fr/", checks: /./ },
-  buildings: {
-    label: "BD TOPO (IGN), d’après les fichiers fonciers de la DGFiP",
-    url: "https://www.data.gouv.fr/datasets/bd-topo-r",
-  },
 } as const;
 
 const wasRead = ({ status }: LandSourceCheck) =>
@@ -237,10 +235,7 @@ function usedSources(
   useful: (keyof typeof SOURCES)[],
 ): LandSummary["sources"] {
   return useful.flatMap((source) => {
-    const { label, url } = SOURCES[source];
-    // Citée seulement quand sa ligne existe : elle a donc répondu.
-    if (source === "buildings") return [{ label, url }];
-    const { checks } = SOURCES[source];
+    const { label, url, checks } = SOURCES[source];
     const answered = (source === "risks" ? risks : planning).checks.some(
       (check) => checks.test(check.key) && wasRead(check),
     );

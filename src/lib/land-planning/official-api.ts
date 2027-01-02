@@ -237,6 +237,30 @@ export function collectionFeatures(data: unknown): GeoJsonFeature[] | null {
   );
 }
 
+const GEOPLATEFORME_WFS_URL = "https://data.geopf.fr/wfs/ows";
+
+/** Une couche de la Géoplateforme de l'IGN, en un appel ; `null` : panne, ou réponse illisible ou coupée à `count`. */
+export async function fetchGeoplateformeFeatures(
+  layer: string,
+  { properties, filter, count }: { properties: string[]; filter: string; count: number },
+  options: ProviderOptions,
+): Promise<GeoJsonFeature[] | null> {
+  const url = queryUrl(GEOPLATEFORME_WFS_URL, {
+    SERVICE: "WFS",
+    VERSION: "2.0.0",
+    REQUEST: "GetFeature",
+    TYPENAMES: layer,
+    OUTPUTFORMAT: "application/json",
+    SRSNAME: "EPSG:4326",
+    COUNT: count,
+    PROPERTYNAME: properties.join(","),
+    CQL_FILTER: filter,
+  });
+  const response = await fetchJson(url, options);
+  const features = response.ok ? collectionFeatures(response.data) : null;
+  return features && features.length < count ? features : null;
+}
+
 export async function fetchCollection(
   base: string,
   parameters: Record<string, string>,

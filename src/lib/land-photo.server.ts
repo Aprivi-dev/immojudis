@@ -8,17 +8,11 @@ import {
   type LandPhotoPeriod,
 } from "@/lib/land-photo";
 import { propertiesOf, text } from "@/lib/land-planning/helpers";
-import {
-  collectionFeatures,
-  fetchJson,
-  queryUrl,
-  readResponseBytes,
-} from "@/lib/land-planning/official-api";
+import { fetchGeoplateformeFeatures, readResponseBytes } from "@/lib/land-planning/official-api";
 import type { LandGeometry } from "@/lib/land-report-types";
 
 /** Photos aériennes et dates de prise de vue de l'IGN : services publics, sans clé. Aucun journal ne porte le cadre. */
 const WMS_URL = "https://data.geopf.fr/wms-r/wms";
-const WFS_URL = "https://data.geopf.fr/wfs/ows";
 const TIMEOUT_MS = 10_000;
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
@@ -69,7 +63,7 @@ async function readPhoto(
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   const { photo, format } = LAYERS[period];
   const url = new URL(WMS_URL);
-  // Pas `queryUrl`, qui retire un paramètre vide : ce service exige `STYLES`.
+  // `STYLES` vide est exigé par ce service.
   url.search = new URLSearchParams({
     SERVICE: "WMS",
     VERSION: "1.3.0",
@@ -125,22 +119,18 @@ async function readYear(
   fetcher: typeof fetch,
 ): Promise<number | null> {
   const { dates, dateField } = LAYERS[period];
-  const url = queryUrl(WFS_URL, {
-    SERVICE: "WFS",
-    VERSION: "2.0.0",
-    REQUEST: "GetFeature",
-    TYPENAMES: dates,
-    OUTPUTFORMAT: "application/json",
-    SRSNAME: "EPSG:4326",
-    PROPERTYNAME: dateField,
-    COUNT: 10,
-    // `ordre_fin` : 9999 pour le cliché montré, moins pour un cliché remplacé depuis.
-    CQL_FILTER: `INTERSECTS(geom,SRID=4326;POINT(${centerOf(bbox).join(" ")})) AND ordre_fin=9999`,
-  });
-  const response = await fetchJson(url, { fetcher, timeoutMs: TIMEOUT_MS });
-  const features = (response.ok && collectionFeatures(response.data)) || [];
+  const features = await fetchGeoplateformeFeatures(
+    dates,
+    {
+      properties: [dateField],
+      // `ordre_fin` : 9999 pour le cliché montré, moins pour un cliché remplacé depuis.
+      filter: `INTERSECTS(geom,SRID=4326;POINT(${centerOf(bbox).join(" ")})) AND ordre_fin=9999`,
+      count: 10,
+    },
+    { fetcher, timeoutMs: TIMEOUT_MS },
+  );
   const years = new Set(
-    features.map((feature) => {
+    features?.map((feature) => {
       const written = /^(?:19|20)\d{2}/.exec(text(propertiesOf(feature)[dateField]) ?? "")?.[0];
       return written ? Number(written) : null;
     }),
