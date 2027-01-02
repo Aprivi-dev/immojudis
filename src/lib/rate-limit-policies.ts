@@ -77,6 +77,8 @@ export const DAILY_OPERATION_LIMITS = {
   propertyReportPdf: { perUser: 60, perIp: 150, global: 2_000, launchOfferGlobal: 1_000 },
   /** Dossier PLU et risques (JSON ou PDF) : fonction jusqu'à 180 s, nombreux appels aux services de l'État. */
   landReport: { perUser: 60, perIp: 150, global: 1_500, launchOfferGlobal: 750 },
+  /** Photo aérienne de la parcelle : trois par fiche ouverte, chacune deux appels à l'IGN et une conversion d'image. */
+  landPhoto: { perUser: 300, perIp: 750, global: 5_000, launchOfferGlobal: 2_500 },
   /** Contexte environnemental d'un bien : appels aux API Géorisques, météo et géocodage. */
   environmentContext: { perUser: 300, perIp: 600, global: 4_000, launchOfferGlobal: 2_000 },
   /**
