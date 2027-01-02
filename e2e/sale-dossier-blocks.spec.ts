@@ -320,7 +320,8 @@ for (const width of [320, 768, 1440]) {
 
     const checks = section(page, "risks");
     await expect(checks.getByText("Désordres décrits (fissures traversantes")).toBeVisible();
-    await expect(checks.getByText("Électricité")).toHaveCount(0);
+    // Un sujet écarté n’est pas un point à vérifier. « électricité » est aussi dans la note du DPE.
+    await expect(checks.getByText(/^Électricité :/)).toHaveCount(0);
 
     await openFold(page, "pieces");
     const reading = section(page, "lecture-pieces");
