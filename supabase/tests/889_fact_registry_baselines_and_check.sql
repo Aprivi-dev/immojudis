@@ -1515,7 +1515,7 @@ from unnest(array[
   'operational-health', 'smart-alerts', 'alert-notifications', 'sale-change-monitor', 'data-retention',
   'sale-retention', 'information-agent-inbound', 'listing-completeness', 'sale-pepites', 'sale-flood-risk',
   'sale-reminders', 'sale-results', 'weekly-digest', 'billing-reconciliation', 'trial-end-email',
-  'onboarding-email', 'replies-review-digest', 'sale-completions']) as job_name;
+  'onboarding-email', 'replies-review-digest', 'sale-completions', 'sale-land-reports']) as job_name;
 
 select is(
   public.evaluate_operational_health('2026-11-17T10:00:00Z') -> 'stale_cron_jobs',

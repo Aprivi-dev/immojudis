@@ -7,11 +7,8 @@ import type { LandCoordinates, LandGeometry } from "../land-report-types";
  * rester loin des limites.
  */
 export function interiorPoint(geometry: LandGeometry): LandCoordinates | null {
-  const polygons = (
-    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates
-  ) as number[][][][];
   let best: { area: number; point: LandCoordinates } | null = null;
-  for (const rings of polygons) {
+  for (const rings of polygonsOf(geometry)) {
     const latitudes = [...new Set(rings.flat().map((position) => position[1]!))].sort(
       (left, right) => left - right,
     );
@@ -33,8 +30,15 @@ export function interiorPoint(geometry: LandGeometry): LandCoordinates | null {
   return best?.point ?? null;
 }
 
+/** Les polygones d'un contour : pour chacun, sa limite puis ses trous. */
+export function polygonsOf(geometry: LandGeometry): number[][][][] {
+  return (
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates
+  ) as number[][][][];
+}
+
 /** Longitudes où le contour traverse cette latitude. */
-function ringCrossings(ring: number[][], latitude: number): number[] {
+export function ringCrossings(ring: number[][], latitude: number): number[] {
   return ring.slice(1).flatMap((end, index) => {
     const [startLongitude, startLatitude] = ring[index]! as [number, number];
     const [endLongitude, endLatitude] = end as [number, number];

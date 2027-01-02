@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLandProjectAnalyses } from "@/lib/land-project-analysis";
 import { extractLandRulesFromPages } from "@/lib/land-rule-extraction";
@@ -12,6 +13,8 @@ import type {
   LandSourceCheck,
   LandSourceStatus,
 } from "@/lib/land-report-types";
+import * as queryKeys from "@/lib/query-keys";
+import { rectangle } from "@/test/land-report-fixtures";
 import { LandPotentialPanel } from "./LandPotentialPanel";
 
 const mocks = vi.hoisted(() => ({
@@ -180,10 +183,25 @@ function makeReport(overrides: Partial<LandRulesResult> = {}): LandReport {
   return { ...report, projects: buildLandProjectAnalyses(report) };
 }
 
-function renderPanel(props: Partial<React.ComponentProps<typeof LandPotentialPanel>> = {}) {
-  return render(
-    <LandPotentialPanel saleId={SALE_ID} enabled initialReport={makeReport()} {...props} />,
-  );
+function renderPanel(
+  props: Partial<React.ComponentProps<typeof LandPotentialPanel>> = {},
+  queryClient = new QueryClient(),
+) {
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <LandPotentialPanel
+          saleId={SALE_ID}
+          enabled
+          initialReport={makeReport()}
+          propertyFamily="house"
+          landSurfaceM2={null}
+          {...props}
+        />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 describe("LandPotentialPanel", () => {
@@ -227,21 +245,19 @@ describe("LandPotentialPanel", () => {
     expect(screen.queryByRole("button", { name: "Actualiser les sources" })).toBeNull();
   });
 
-  it("confronte la zone citée et la surface annoncée au rapport officiel", () => {
-    renderPanel({ listingZone: "UCa2*L12", landSurfaceM2: 4_000 });
+  it("confronte la zone citée au rapport officiel", () => {
+    renderPanel({ listingZone: "UCa2*L12" });
     expect(
       screen.getByText(/Zone citée dans l’annonce : UCa2\*L12 · concorde avec le zonage officiel/),
     ).toBeTruthy();
-    expect(screen.getByText(/couvre 698 m² alors que l’annonce indique 4 000 m²/)).toBeTruthy();
     cleanup();
-    renderPanel({ listingZone: "UB", landSurfaceM2: 700 });
+    renderPanel({ listingZone: "UB" });
     expect(screen.getByText(/diffère du zonage officiel/)).toBeTruthy();
     // Le zonage se vérifie en mairie (certificat d'urbanisme), pas dans le cahier des conditions de vente.
     expect(
       screen.getByText(/à vérifier auprès de la mairie \(certificat d’urbanisme\)/),
     ).toBeTruthy();
     expect(screen.queryByText(/à vérifier dans le cahier des conditions de vente/)).toBeNull();
-    expect(screen.queryByText(/alors que l’annonce indique/)).toBeNull();
   });
 
   it("ne laisse pas croire que le cahier des conditions de vente contient par la loi le zonage ou les risques", () => {
@@ -315,8 +331,7 @@ describe("LandPotentialPanel", () => {
   it("résume le dossier en quelques lignes et replie le détail", () => {
     const { container } = renderPanel({ listingZone: "UB" });
 
-    const summary = screen.getByText("Parcelle").closest("dl");
-    expect(summary?.textContent).toContain("Section CT n° 0190 · 698 m² au cadastre");
+    const summary = screen.getByText("Zonage").closest("dl");
     expect(summary?.textContent).toContain("Zone UCa2");
     expect(summary?.textContent).toContain("L’annonce cite la zone UB : à vérifier");
     expect(summary?.textContent).toMatch(/\d+ extraits? lus? dans le règlement/);
@@ -331,16 +346,6 @@ describe("LandPotentialPanel", () => {
     expect(blocks.every((block) => !block.open)).toBe(true);
     expect(screen.getByText(/Servitudes et prescriptions \(1\)/)).toBeTruthy();
     expect(screen.getAllByText(/sans valeur juridique/)).toHaveLength(1);
-  });
-
-  it("énonce d’abord la famille de zone, en clair", () => {
-    const { container } = renderPanel();
-    const verdict = container.querySelector("[class*='verdict']");
-    expect(
-      verdict!.compareDocumentPosition(screen.getByText("Zonage")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(verdict?.textContent).toBe("Terrain en zone urbaine (U) : secteur déjà bâti ou équipé.");
   });
 
   it("n’écrit jamais « Aucune repérée » quand les servitudes n’ont pas été vérifiées", () => {
@@ -417,7 +422,7 @@ describe("LandPotentialPanel", () => {
   });
 
   it("annonce l’arrivée du rapport dans une région de statut toujours montée", async () => {
-    render(<LandPotentialPanel saleId={SALE_ID} enabled />);
+    renderPanel({ initialReport: undefined });
     const status = screen.getByRole("status");
     expect(status.textContent).not.toContain("prêt");
     await waitFor(() => expect(status.textContent).toContain("Le dossier PLU et risques est prêt"));
@@ -435,14 +440,14 @@ describe("LandPotentialPanel", () => {
       },
     );
     try {
-      render(<LandPotentialPanel saleId={SALE_ID} enabled />);
+      renderPanel({ initialReport: undefined });
       expect(mocks.fetchReport).not.toHaveBeenCalled();
       expect(screen.queryByText(/environ 15 secondes/)).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
     cleanup();
-    render(<LandPotentialPanel saleId={SALE_ID} enabled />);
+    renderPanel({ initialReport: undefined });
     expect(await screen.findByText(/environ 15 secondes/)).toBeTruthy();
   });
 
@@ -476,16 +481,101 @@ describe("LandPotentialPanel", () => {
     expect(document.body.textContent).not.toContain("Aucun zonage n’a été identifié");
   });
 
-  it("dit d’abord d’où vient la parcelle", () => {
-    renderPanel();
-    expect(
-      screen.getByText("Parcelle identifiée par une référence cadastrale du dossier."),
-    ).toBeTruthy();
+  it("laisse l’identité de la parcelle au bloc « La parcelle » de la fiche", () => {
+    const { container } = renderPanel({ listingZone: "UB" });
+    expect(screen.queryByText("Parcelle")).toBeNull();
+    expect(container.textContent).not.toContain("Parcelle identifiée");
+    expect(container.textContent).not.toContain("Terrain en zone urbaine");
+  });
+
+  it("zone de l'annonce sur une petite partie du terrain : à vérifier, ni « concorde » ni « diffère »", () => {
+    const report = makeReport();
+    const [zone] = report.planning.zones;
+    report.planning = {
+      ...report.planning,
+      parcels: [{ ...report.planning.parcels[0]!, geometry: rectangle(2, 48, 2.001, 48.001) }],
+      zones: [
+        { ...zone!, id: "ub", label: "UB", geometry: rectangle(2, 48, 2.00095, 48.001) },
+        {
+          ...zone!,
+          id: "n",
+          label: "N",
+          type: "N",
+          geometry: rectangle(2.00095, 48, 2.001, 48.001),
+        },
+      ],
+    };
+    const { container } = renderPanel({ initialReport: report, listingZone: "N" });
+    expect(container.textContent).toContain("L’annonce cite la zone N : à vérifier");
+    expect(container.textContent).toContain("N · repérée, mais sur une petite partie du terrain");
+    expect(container.textContent).not.toMatch(/concorde avec|diffère du/);
+  });
+
+  it("zone voisine qui touche seulement la limite : absente du résumé, de la liste et du plan", () => {
+    const report = makeReport();
+    const geometry = rectangle(2, 48, 2.001, 48.001);
+    const nextDoor = rectangle(2.001, 48, 2.002, 48.001);
+    const [zone] = report.planning.zones;
+    report.planning = {
+      ...report.planning,
+      parcels: [{ ...report.planning.parcels[0]!, geometry }],
+      zones: [
+        { ...zone!, id: "ub", label: "UB", geometry },
+        { ...zone!, id: "nx", label: "Nx", type: "N", geometry: nextDoor },
+      ],
+    };
+    const { container } = renderPanel({ initialReport: report });
+    expect(container.textContent).toContain("Zone UB");
+    expect(container.textContent).not.toContain("Nx");
+  });
+
+  it("parcelle incertaine : le dit avant le zonage", () => {
+    const report = makeReport();
+    report.planning = {
+      ...report.planning,
+      references: { cited: 0, found: 0 },
+      parcels: [{ ...report.planning.parcels[0]!, match: "address_point", surfaceM2: 640 }],
+    };
+    const { container } = renderPanel({ initialReport: report, landSurfaceM2: 4_000 });
+    const text = container.textContent!;
+    expect(text).toContain("sa surface ne correspond pas à celle de l’annonce");
+    expect(text.indexOf("sa surface ne correspond pas")).toBeLessThan(text.indexOf("Zonage"));
+    cleanup();
+    // La surface d'un appartement ne contredit pas celle du terrain.
+    renderPanel({ initialReport: report, landSurfaceM2: 4_000, propertyFamily: "apartment" });
+    expect(document.body.textContent).not.toContain("sa surface ne correspond pas");
+  });
+
+  it("relance un résumé en échec quand le dossier s'ouvre", async () => {
+    const readSummary = vi.fn().mockRejectedValueOnce(new Error("panne")).mockResolvedValue(null);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: queryKeys.landSummary(SALE_ID, "analysis", "compte"),
+      queryFn: readSummary,
+    });
+    const stop = observer.subscribe(() => undefined);
+    await waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
+    renderPanel({ initialReport: undefined }, queryClient);
+    await waitFor(() => expect(readSummary).toHaveBeenCalledTimes(2));
+    stop();
+  });
+
+  it("« Actualiser les sources » fait relire le résumé de la parcelle, la première lecture non", async () => {
+    const { queryClient } = renderPanel({ initialReport: undefined });
+    queryClient.setQueryData(queryKeys.landSummary(SALE_ID, "analysis", "compte"), null);
+    const stale = () =>
+      queryClient.getQueryState(queryKeys.landSummary(SALE_ID, "analysis", "compte"))
+        ?.isInvalidated;
+    const refresh = await screen.findByRole("button", { name: "Actualiser les sources" });
+    expect(stale()).toBe(false);
+    fireEvent.click(refresh);
+    await waitFor(() => expect(stale()).toBe(true));
+    expect(mocks.fetchReport).toHaveBeenLastCalledWith(SALE_ID, true);
   });
 
   it("lit le rapport sans attendre de clic et propose de réessayer en cas d’échec", async () => {
     mocks.fetchReport.mockRejectedValueOnce(new Error("Service PLU temporairement indisponible"));
-    render(<LandPotentialPanel saleId={SALE_ID} enabled />);
+    renderPanel({ initialReport: undefined });
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Service PLU temporairement indisponible",
@@ -495,15 +585,13 @@ describe("LandPotentialPanel", () => {
     expect(screen.queryByText(/Aucun enregistrement dans cette couche/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
-    expect(
-      await screen.findByText("Parcelle identifiée par une référence cadastrale du dossier."),
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Exporter le dossier PDF" })).toBeTruthy();
     expect(mocks.fetchReport).toHaveBeenCalledTimes(2);
   });
 
   it("partage le rapport avec le plan cadastral", async () => {
     const onReport = vi.fn();
-    render(<LandPotentialPanel saleId={SALE_ID} enabled onReport={onReport} />);
+    renderPanel({ initialReport: undefined, onReport });
     await waitFor(() =>
       expect(onReport).toHaveBeenLastCalledWith(
         expect.objectContaining({ planning: expect.anything() }),
@@ -519,7 +607,7 @@ describe("LandPotentialPanel", () => {
   });
 
   it("affiche l'upsell sans appeler les sources lorsque le panneau est verrouillé", () => {
-    render(<LandPotentialPanel saleId={SALE_ID} enabled={false} />);
+    renderPanel({ initialReport: undefined, enabled: false });
 
     expect(screen.getByText(/L’offre Analyse donne accès/)).toBeTruthy();
     expect(

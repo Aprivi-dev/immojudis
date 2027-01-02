@@ -14,6 +14,9 @@ import type {
   LandSourceCheck,
 } from "./land-report-types";
 
+/** À changer avec la forme ou le sens du dossier : ceux d'une autre version sont refaits, jamais montrés. */
+export const LAND_REPORT_VERSION: LandReport["version"] = "land-report-v1.1";
+
 type LandReportDependencies = {
   planning: typeof fetchLandPlanning;
   risks: typeof fetchLandRisks;
@@ -28,8 +31,9 @@ const defaultDependencies: LandReportDependencies = {
 export async function buildLandReport(
   input: LandLocationInput,
   options: LandProviderOptions = {},
-  dependencies: LandReportDependencies = defaultDependencies,
+  replaced: Partial<LandReportDependencies> = {},
 ): Promise<LandReport> {
+  const dependencies = { ...defaultDependencies, ...replaced };
   const generatedAt = (options.now?.() ?? new Date()).toISOString();
   let planning: LandPlanningResult;
   try {
@@ -67,7 +71,7 @@ export async function buildLandReport(
       ? results[0].value
       : {
           findings: [],
-          checks: [failedCheck("risks", "Géorisques", generatedAt)],
+          checks: [{ ...failedCheck("risks", "Géorisques", generatedAt), retriable: true }],
           warnings: ["La source de risques est temporairement indisponible."],
         };
   const rules: LandRulesResult =
@@ -82,7 +86,7 @@ export async function buildLandReport(
           completeCoverage: false,
         };
   return {
-    version: "land-report-v1.1",
+    version: LAND_REPORT_VERSION,
     generatedAt,
     planning,
     risks,
@@ -118,33 +122,14 @@ function failedCheck(key: string, label: string, checkedAt: string): LandSourceC
   };
 }
 
-// Only official property data is cached; authentication and entitlements remain outside this cache.
-const cache = new Map<string, { report: LandReport; expiresAt: number }>();
-const pending = new Map<string, Promise<LandReport>>();
-const MAX_CACHED_REPORTS = 48;
+const running = new Map<string, Promise<LandReport>>();
 
-export async function getCachedLandReport(
-  input: LandLocationInput,
-  { refresh = false }: { refresh?: boolean } = {},
-): Promise<LandReport> {
-  const key = JSON.stringify(["land-report-v1.1", input]);
-  const entry = cache.get(key);
-  if (!refresh && entry && entry.expiresAt > Date.now()) return entry.report;
-  const running = pending.get(key);
-  if (running) return running;
-  const task = buildLandReport(input, { timeoutMs: 8_000 })
-    .then((report) => {
-      const hasFailure = [
-        ...report.planning.checks,
-        ...report.risks.checks,
-        ...report.rules.checks,
-      ].some((check) => check.status === "unavailable");
-      cache.delete(key);
-      cache.set(key, { report, expiresAt: Date.now() + (hasFailure ? 60_000 : 15 * 60_000) });
-      if (cache.size > MAX_CACHED_REPORTS) cache.delete(cache.keys().next().value!);
-      return report;
-    })
-    .finally(() => pending.delete(key));
-  pending.set(key, task);
+/** Le dossier de cette entrée ; deux demandes simultanées partagent la même lecture des sources. */
+export function buildLandReportOnce(input: LandLocationInput): Promise<LandReport> {
+  const key = JSON.stringify(input);
+  const current = running.get(key);
+  if (current) return current;
+  const task = buildLandReport(input, { timeoutMs: 8_000 }).finally(() => running.delete(key));
+  running.set(key, task);
   return task;
 }

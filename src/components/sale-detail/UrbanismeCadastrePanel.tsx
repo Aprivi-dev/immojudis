@@ -31,6 +31,7 @@ import { CadastralPlanDisclosure } from "./CadastralPlanDisclosure";
 import { listingPluZone } from "@/lib/land-report-coherence";
 import { parcelOutlines } from "@/lib/land-parcel-outline";
 import type { LandReport } from "@/lib/land-report-types";
+import { propertyFamily } from "@/lib/property-type-family";
 import { LandPotentialPanel } from "./LandPotentialPanel";
 import styles from "./UrbanismeCadastrePanel.module.css";
 
@@ -108,21 +109,19 @@ export function UrbanismeCadastrePanel({
   const primaryAction = firstNextAction(cadastral, urbanPlanning);
 
   return (
-    // Sans titre propre : celui du bloc replié qui le contient (« Urbanisme et cadastre ») le nomme.
+    // Sans titre propre : celui du bloc replié qui le contient le nomme.
     <section className={styles.panel} aria-label="Urbanisme et cadastre">
-      {/* Once the official report is read, its summary says where the parcel comes from. */}
-      {landReport ? null : (
+      {/* Vente ouverte : le bloc « La parcelle » dit déjà d'où elle vient. */}
+      {officialLandEnabled ? null : (
         <div className={styles.compactSummary}>
           <div>
             <p className={styles.compactSummaryLabel}>{compactStatusLabel(sale, cadastral)}</p>
             <p className={styles.compactSummaryText}>{primaryAction}</p>
           </div>
-          {officialLandEnabled ? null : (
-            <p className={styles.compactSummaryCaveat}>
-              L’adresse est un point de départ. Elle ne suffit pas à confirmer une parcelle ni les
-              règles d’urbanisme.
-            </p>
-          )}
+          <p className={styles.compactSummaryCaveat}>
+            L’adresse est un point de départ. Elle ne suffit pas à confirmer une parcelle ni les
+            règles d’urbanisme.
+          </p>
         </div>
       )}
 
@@ -132,7 +131,8 @@ export function UrbanismeCadastrePanel({
         enabled={officialLandEnabled}
         refreshEnabled={officialLandRefresh}
         listingZone={listingPluZone(sale.source_description, sale.description)}
-        landSurfaceM2={sale.land_surface_m2}
+        propertyFamily={propertyFamily(sale.property_type)}
+        landSurfaceM2={sale.land_surface_m2 ?? null}
         onReport={setLandReport}
       />
 

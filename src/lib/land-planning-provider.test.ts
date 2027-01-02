@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { cadastreCommune, fetchLandPlanning, geocodeQuery } from "./land-planning-provider";
+import type { LandReferenceNotFound } from "./land-report-types";
+import { cadastreCommune } from "./land-planning/parcels";
+import { fetchLandPlanning, geocodeQuery } from "./land-planning-provider";
 
 const NOW = () => new Date("2026-10-02T10:00:00.000Z");
 
@@ -799,7 +801,7 @@ describe("références cadastrales citées", () => {
     expect(bare.result).toMatchObject({
       locationStatus: "unresolved",
       parcels: [],
-      references: { cited: 1, found: 0 },
+      references: { cited: 1, found: 0, notFound: [{ outcome: "several" }] },
     });
     expect(bare.result.warnings.join(" ")).toContain("sans son préfixe");
   });
@@ -808,10 +810,181 @@ describe("références cadastrales citées", () => {
     const references = ["1", "2", "3", "4", "5", "6"].map((number) => cited("AB", number));
     const rows = ["0001", "0002", "0005"].map((number) => cadastre("000", "AB", number));
     const { result, calls } = await plan(references, rows);
-    expect(result.references).toEqual({ cited: 6, found: 2 });
+    expect(result.references).toMatchObject({ cited: 6, found: 2 });
+    expect(result.references.notFound?.map(({ number, outcome }) => [number, outcome])).toEqual([
+      ["0003", "absent"],
+      ["0004", "absent"],
+      ["0005", "over_limit"],
+      ["0006", "over_limit"],
+    ]);
     expect(calls).toHaveLength(4);
     expect(result.warnings.join(" ")).toContain("Seules les 4 premières");
   });
+});
+
+describe("référence citée, non retrouvée : la parcelle de l'adresse ne la remplace pas", () => {
+  const ADDRESS = { address: "10 rue Exemple", postalCode: "02100", city: "Saint-Quentin" };
+  const POINT = {
+    coordinates: { longitude: 3.285, latitude: 49.845 },
+    locationPrecision: "parcel",
+  };
+  const geocoded = collection([
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [3.287, 49.85] },
+      properties: {
+        label: "10 rue Exemple, 02100 Saint-Quentin",
+        score: 0.95,
+        type: "housenumber",
+        housenumber: "10",
+        street: "Rue Exemple",
+        city: "Saint-Quentin",
+        postcode: "02100",
+        citycode: "02691",
+      },
+    },
+  ]);
+  async function plan(
+    codeInsee: string | null,
+    { geocoder, cadastre }: { geocoder: () => Response; cadastre: () => Response },
+    outcome: LandReferenceNotFound["outcome"],
+  ) {
+    const { fetcher, calls } = fetcherFor((url) =>
+      url.hostname === "data.geopf.fr"
+        ? geocoder()
+        : url.searchParams.has("geom")
+          ? response(collection([parcel("02691000CT0190", "0190")]))
+          : cadastre(),
+    );
+    const result = await fetchLandPlanning(
+      {
+        ...ADDRESS,
+        ...POINT,
+        codeInsee,
+        references: [{ codeInsee, section: "ab", number: "12", source: "listing" }],
+      },
+      { fetcher, now: NOW },
+    );
+    expect(result.parcels).toEqual([]);
+    expect(result.references).toEqual({
+      cited: 1,
+      found: 0,
+      notFound: [{ section: "AB", number: "0012", source: "listing", outcome }],
+    });
+    expect(calls.some((url) => url.includes("geom="))).toBe(false);
+    return Object.fromEntries(result.checks.map((check) => [check.key, check]));
+  }
+  const empty = () => response(collection([]));
+  const down = () => response({}, 503);
+
+  it("absente du cadastre", async () => {
+    const checks = await plan(
+      null,
+      { geocoder: () => response(geocoded), cadastre: empty },
+      "absent",
+    );
+    expect(checks["cadastre.parcels"]).toMatchObject({ status: "empty" });
+    expect(checks["cadastre.parcels"].retriable).toBeUndefined();
+  });
+
+  it("cadastre en panne : à refaire", async () => {
+    const checks = await plan(
+      null,
+      { geocoder: () => response(geocoded), cadastre: down },
+      "unavailable",
+    );
+    expect(checks["cadastre.parcels"]).toMatchObject({ status: "unavailable", retriable: true });
+  });
+
+  it("commune inconnue : non cherchée, et à refaire si le géocodage est en panne", async () => {
+    const unknown = await plan(null, { geocoder: empty, cadastre: empty }, "not_searched");
+    expect(unknown["cadastre.parcels"].status).toBe("not_checked");
+    expect(unknown["geocode.address"].status).toBe("empty");
+    const outage = await plan(null, { geocoder: down, cadastre: empty }, "address_unavailable");
+    expect(outage["geocode.address"]).toMatchObject({ status: "unavailable", retriable: true });
+    const refused = await plan(
+      null,
+      { geocoder: () => response({}, 400), cadastre: empty },
+      "not_searched",
+    );
+    expect(refused["geocode.address"].status).toBe("unavailable");
+    expect(refused["geocode.address"].retriable).toBeUndefined();
+  });
+
+  it("commune enregistrée contredite par l'adresse : non cherchée", async () => {
+    const checks = await plan(
+      "99999",
+      { geocoder: () => response(geocoded), cadastre: empty },
+      "not_searched",
+    );
+    expect(checks["cadastre.parcels"].status).toBe("not_checked");
+  });
+
+  it("référence enregistrée d'une autre commune : non cherchée, même si l'adresse donne une parcelle", async () => {
+    const { fetcher, calls } = fetcherFor((url) => {
+      if (url.hostname === "data.geopf.fr") return response(geocoded);
+      if (url.pathname !== "/api/cadastre/parcelle") return response(collection([]));
+      return response(collection([parcel("02691000AB0012", "0012")]));
+    });
+    const result = await fetchLandPlanning(
+      {
+        ...ADDRESS,
+        references: [{ codeInsee: "99999", section: "ZA", number: "92", source: "stored" }],
+      },
+      { fetcher, now: NOW },
+    );
+    expect(calls.filter((url) => url.includes("/cadastre/parcelle"))).toHaveLength(1);
+    expect(result.locationStatus).toBe("point_candidate");
+    expect(result.references).toEqual({
+      cited: 1,
+      found: 0,
+      notFound: [{ section: "ZA", number: "0092", source: "stored", outcome: "not_searched" }],
+    });
+  });
+});
+
+it("commune sans document d'urbanisme : une absence, pas une panne", async () => {
+  const input = {
+    references: [{ codeInsee: "02691", section: "CT", number: "190", source: "listing" as const }],
+  };
+  const statuses = async (documents: () => Response) => {
+    const { fetcher } = fetcherFor((url) =>
+      url.pathname === "/api/cadastre/parcelle"
+        ? completeOfficialFixture(url)
+        : url.pathname === "/api/gpu/document"
+          ? documents()
+          : response(collection([])),
+    );
+    const { checks } = await fetchLandPlanning(input, { fetcher, now: NOW });
+    return checks
+      .filter(({ key }) => key === "gpu.procedure" || key === "gpu.oap")
+      .map(({ status }) => status);
+  };
+  expect(await statuses(() => response(collection([])))).toEqual(["empty", "empty"]);
+  expect(await statuses(() => response({}, 503))).toEqual(["unavailable", "unavailable"]);
+});
+
+it("attend la cadence avant chaque appel, sans user de son délai, et ne suit aucune redirection", async () => {
+  const inits: Array<RequestInit | undefined> = [];
+  let paced = 0;
+  const { checks } = await fetchLandPlanning(
+    { references: [{ codeInsee: "02691", section: "CT", number: "190", source: "listing" }] },
+    {
+      fetcher: async (input, init) => {
+        inits.push(init);
+        return completeOfficialFixture(new URL(String(input)));
+      },
+      timeoutMs: 250,
+      pace: async () => {
+        paced += 1;
+        if (paced === 1) await new Promise((resolve) => setTimeout(resolve, 300));
+      },
+      now: NOW,
+    },
+  );
+  expect(checks.every((check) => check.status !== "unavailable")).toBe(true);
+  expect(paced).toBe(inits.length);
+  expect(inits.every((init) => init?.redirect === "error")).toBe(true);
 });
 
 describe("land planning query helpers", () => {

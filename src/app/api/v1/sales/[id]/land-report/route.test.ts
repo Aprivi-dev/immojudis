@@ -6,10 +6,8 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   entitlement: vi.fn(),
   sale: vi.fn(),
-  parcels: vi.fn(),
   rate: vi.fn(),
   daily: vi.fn(),
-  location: vi.fn(),
   report: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -20,13 +18,11 @@ vi.mock("@/lib/entitlements.server", () => ({
   assertFeatureEntitlementVia: mocks.entitlement,
   getSaleForDoor: mocks.sale,
 }));
-vi.mock("@/lib/property-report/repository", () => ({ getCadastralParcels: mocks.parcels }));
 vi.mock("@/lib/rate-limit", () => ({
   enforceUserRateLimit: mocks.rate,
   enforceDailyOperationLimits: mocks.daily,
 }));
-vi.mock("@/lib/land-report-input", () => ({ landLocationInputFromSale: mocks.location }));
-vi.mock("@/lib/land-report", () => ({ getCachedLandReport: mocks.report }));
+vi.mock("@/lib/sale-land-report.server", () => ({ openLandReport: mocks.report }));
 import { GET } from "./route";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -42,6 +38,7 @@ const report = {
   generatedAt: "2026-10-02T12:00:00Z",
   planning: {
     locationStatus: "unresolved",
+    references: { cited: 0, found: 0 },
     parcels: [],
     zones: [],
     documents: [],
@@ -53,6 +50,12 @@ const report = {
   risks: { findings: [], checks: [], warnings: [] },
   rules: { rules: [], checks: [], warnings: [], completeCoverage: false },
   projects: [],
+};
+const summary = { version: "land-summary-1", level: "unknown" };
+/** Ce que le service fait quand rien n'est prêt : compter la demande, puis lire les sources. */
+const readSources = async (_id: string, { spendQuota }: { spendQuota: () => Promise<void> }) => {
+  await spendQuota();
+  return { report, summary };
 };
 const ANALYSIS = { plan: { plan: "analyse" }, door: "plan" };
 const UNLOCK = { plan: { plan: "decouverte" }, door: "unlock" };
@@ -71,11 +74,9 @@ describe("dossier PLU et risques premium", () => {
     mocks.auth.mockResolvedValue(context);
     mocks.entitlement.mockResolvedValue(ANALYSIS);
     mocks.sale.mockResolvedValue({ sale, enrichmentKey: sale.source_url });
-    mocks.parcels.mockResolvedValue([]);
     mocks.rate.mockResolvedValue(undefined);
     mocks.daily.mockResolvedValue(undefined);
-    mocks.location.mockReturnValue({ address: sale.address });
-    mocks.report.mockResolvedValue(report);
+    mocks.report.mockResolvedValue({ report, summary });
   });
   it("refuse un visiteur avant toute consultation des sources", async () => {
     mocks.auth.mockRejectedValue(new AuthRequiredError("Unauthorized: missing bearer token"));
@@ -103,12 +104,17 @@ describe("dossier PLU et risques premium", () => {
     expect((await request("?format=html")).status).toBe(400);
     expect(mocks.report).not.toHaveBeenCalled();
   });
-  it("applique le quota avant l'appel aux sources officielles", async () => {
+  it("applique la limite par minute avant d'ouvrir le dossier", async () => {
     mocks.rate.mockRejectedValue(new RateLimitError());
     expect((await request()).status).toBe(429);
     expect(mocks.report).not.toHaveBeenCalled();
   });
+  it("ne compte pas dans le quota journalier la lecture d'un dossier prêt", async () => {
+    expect((await request()).status).toBe(200);
+    expect(mocks.daily).not.toHaveBeenCalled();
+  });
   it("applique le plafond journalier (compte, adresse, site) avant les sources, avec le message quotidien", async () => {
+    mocks.report.mockImplementation(readSources);
     const { RateLimitError } = await import("@/lib/api-errors");
     mocks.daily.mockRejectedValue(
       new RateLimitError(undefined, 7200, "Limite quotidienne atteinte, réessayez demain."),
@@ -122,7 +128,6 @@ describe("dossier PLU et risques premium", () => {
     expect(mocks.daily).toHaveBeenCalledWith(
       expect.objectContaining({ userId: "premium", operation: "landReport" }),
     );
-    expect(mocks.report).not.toHaveBeenCalled();
   });
   it("renvoie le dossier privé avec contrôle de vente authentifié et actualisation explicite", async () => {
     const response = await request("?refresh=1&url=https://example.test/");
@@ -130,10 +135,12 @@ describe("dossier PLU et risques premium", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("vary")).toBe("authorization");
     expect(response.headers.get("x-request-id")).toBeTruthy();
-    expect(await response.json()).toEqual({ report });
+    expect(await response.json()).toEqual({ report, summary });
     expect(mocks.sale).toHaveBeenCalledWith(context, id, "plan");
-    expect(mocks.parcels).toHaveBeenCalledWith(sale.source_url);
-    expect(mocks.report).toHaveBeenCalledWith({ address: sale.address }, { refresh: true });
+    expect(mocks.report).toHaveBeenCalledWith(id, {
+      refresh: true,
+      spendQuota: expect.any(Function),
+    });
   });
   it("contrôle les droits en parallèle, avant toute lecture de la vente", async () => {
     const releases: Array<(value: unknown) => void> = [];
@@ -180,15 +187,13 @@ describe("dossier PLU et risques premium", () => {
       }
     });
 
-    it("sert le dossier en cache, lu par la porte du déblocage, sans renvoyer la source", async () => {
+    it("sert le dossier gardé, par la porte du déblocage, sans renvoyer la source", async () => {
       const response = await request();
       expect(response.status).toBe(200);
       const text = await response.text();
       expect(text).not.toContain("licitor");
       expect(mocks.sale).toHaveBeenCalledWith(context, id, "unlock");
-      // Le cadastre est retrouvé par la clé lue côté serveur.
-      expect(mocks.parcels).toHaveBeenCalledWith(sale.source_url);
-      expect(mocks.report).toHaveBeenCalledWith({ address: sale.address }, { refresh: false });
+      expect(mocks.report).toHaveBeenCalledWith(id, expect.objectContaining({ refresh: false }));
     });
 
     it("refuse l'actualisation (refresh=1) avant toute lecture et tout appel aux sources", async () => {

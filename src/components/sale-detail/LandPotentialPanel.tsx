@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import ArrowUpRight from "lucide-react/dist/esm/icons/arrow-up-right.js";
 import Download from "lucide-react/dist/esm/icons/download.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
@@ -15,19 +16,25 @@ import type {
   LandRiskFinding,
   LandRiskCategory,
   LandRuleEvidence,
+  LandZone,
 } from "@/lib/land-report-types";
 import {
   communalRisksText,
-  compareListingZone,
   landConstraintsOverview,
-  landReportReliability,
-  landZoneVerdict,
   noZoneText,
-  parcelSurfaceGap,
+  parcelCertaintyText,
   rulesUnavailableReason,
 } from "@/lib/land-report-coherence";
+import {
+  checkListingZone,
+  landGround,
+  LISTING_ZONE_TEXT,
+  zonesOnGround,
+} from "@/lib/land-report-summary-ground";
+import type { PropertyFamily } from "@/lib/property-type-family";
 import { LandParcelDiagram } from "./LandParcelDiagram";
 import { ClosedForSale, useClosedForSale } from "./UnlockCallToAction";
+import * as queryKeys from "@/lib/query-keys";
 import { offersPathFromSale } from "@/lib/navigation";
 import styles from "./LandPotentialPanel.module.css";
 import { userMessage } from "@/lib/user-messages";
@@ -43,8 +50,9 @@ type Props = {
   initialReport?: LandReport;
   /** PLU zone quoted in the listing (« UP1*1L40 »), compared with the official zone. */
   listingZone?: string | null;
-  /** Land surface announced, compared with the parcels found. */
-  landSurfaceM2?: number | null;
+  /** Ce que l'annonce dit du bien : sans cela, rien ne dit si la parcelle trouvée est la sienne. */
+  propertyFamily: PropertyFamily;
+  landSurfaceM2: number | null;
   /** Shares the report with the cadastral plan, which outlines the parcels found. */
   onReport?: (report: LandReport | null) => void;
 };
@@ -67,12 +75,14 @@ export function LandPotentialPanel({
   refreshEnabled = true,
   initialReport,
   listingZone = null,
-  landSurfaceM2 = null,
+  propertyFamily,
+  landSurfaceM2,
   onReport,
 }: Props) {
   // Fiche d'une vente qu'un compte gratuit n'a pas débloquée : le bloc dit qu'il est fermé, la carte
   // du déblocage dit comment l'ouvrir.
   const closedForSale = useClosedForSale();
+  const queryClient = useQueryClient();
   const rootRef = useRef<HTMLElement | null>(null);
   const autoLoadStarted = useRef(false);
   const [report, setReport] = useState(initialReport ?? null);
@@ -87,13 +97,19 @@ export function LandPotentialPanel({
       setError(null);
       try {
         setReport(await fetchSaleLandReport(saleId, refresh));
+        // Le résumé « La parcelle » vient du même dossier : sans relecture, les deux se contrediraient.
+        // Un résumé en échec est relancé aussi : le dossier vient de répondre.
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.landSummaryForSale(saleId),
+          predicate: ({ state }) => refresh || state.status === "error",
+        });
       } catch (cause) {
         setError(userMessage(cause, "Les sources n’ont pas pu être consultées."));
       } finally {
         setLoading(false);
       }
     },
-    [saleId],
+    [queryClient, saleId],
   );
 
   // The report is read as soon as the panel comes near the screen: no button to find.
@@ -142,14 +158,14 @@ export function LandPotentialPanel({
   const usefulProjects = report?.projects.filter((project) => project.rules.length > 0) ?? [];
   const selectedProject =
     usefulProjects.find((project) => project.kind === projectKind) ?? usefulProjects[0];
-  const reliability = report ? landReportReliability(report.planning, landSurfaceM2) : null;
   const checks = report
     ? [...report.planning.checks, ...report.risks.checks, ...report.rules.checks]
     : [];
   const unavailableCount = checks.filter((check) => check.status === "unavailable").length;
-  const surfaceGap = report ? parcelSurfaceGap(report.planning.parcels, landSurfaceM2) : null;
-  const zoneCheck = report ? compareListingZone(listingZone, report.planning.zones) : null;
-  const verdict = report ? landZoneVerdict(report.planning.zones) : null;
+  const ground = report ? landGround(report, { propertyFamily, landSurfaceM2 }) : null;
+  const zones = ground ? zonesOnGround(ground) : [];
+  const zoneCheck = ground ? checkListingZone(ground, listingZone) : null;
+  const isListingZoneOpen = zoneCheck?.outcome === "minor" || zoneCheck?.outcome === "different";
   const communalRisks = report ? communalRisksText(report.planning) : null;
   const constraints = report ? landConstraintsOverview(report.planning) : null;
   const warnings = report
@@ -228,23 +244,18 @@ export function LandPotentialPanel({
           {report ? (
             <div>
               <div>
-                {verdict ? <p className={styles.verdict}>{verdict}</p> : null}
-                {reliability ? (
-                  <p className={styles.reliability} data-tone={reliability.tone}>
-                    <strong>{reliability.text}</strong>
+                {ground && !ground.identified ? (
+                  <p className={styles.attention}>
+                    {parcelCertaintyText(ground.level, ground.parcels)}
                   </p>
                 ) : null}
                 <dl className={styles.summaryList}>
                   <div className={styles.summaryRow}>
-                    <dt>Parcelle</dt>
-                    <dd>{parcelSummary(report)}</dd>
-                  </div>
-                  <div className={styles.summaryRow}>
                     <dt>Zonage</dt>
                     <dd>
-                      {zoneSummary(report)}
-                      {zoneCheck?.matches === true ? " · concorde avec l’annonce" : null}
-                      {zoneCheck?.matches === false ? (
+                      {zoneSummary(zones)}
+                      {zoneCheck?.outcome === "same" ? " · concorde avec l’annonce" : null}
+                      {zoneCheck && isListingZoneOpen ? (
                         <span className={styles.summaryAlert}>
                           L’annonce cite la zone {zoneCheck.zone} : à vérifier
                         </span>
@@ -283,7 +294,6 @@ export function LandPotentialPanel({
                     </dd>
                   </div>
                 </dl>
-                {surfaceGap ? <p className={styles.attention}>{surfaceGap}</p> : null}
                 <p className={styles.summaryMeta}>
                   Sources consultées le{" "}
                   {formatNumericDateTime(report.generatedAt, report.generatedAt)}
@@ -298,10 +308,7 @@ export function LandPotentialPanel({
                 <div className={styles.blockBody}>
                   {report.planning.parcels.length ? (
                     <>
-                      <LandParcelDiagram
-                        parcels={report.planning.parcels}
-                        zones={report.planning.zones}
-                      />
+                      <LandParcelDiagram parcels={report.planning.parcels} zones={zones} />
                       <ul className={styles.cardGrid}>
                         {report.planning.parcels.map((parcel) => (
                           <li className={styles.card} key={parcel.id}>
@@ -326,9 +333,9 @@ export function LandPotentialPanel({
                       </ul>
                     </>
                   ) : null}
-                  {report.planning.zones.length ? (
+                  {zones.length ? (
                     <ul className={styles.cardGrid}>
-                      {report.planning.zones.map((zone) => (
+                      {zones.map((zone) => (
                         <li className={styles.card} key={zone.id}>
                           <strong>Zone {zone.label}</strong>
                           <span>{zone.description}</span>
@@ -343,13 +350,9 @@ export function LandPotentialPanel({
                     <p className={styles.notice}>{noZoneText(report.planning)}</p>
                   )}
                   {zoneCheck ? (
-                    <p className={zoneCheck.matches === false ? styles.attention : styles.caption}>
-                      Zone citée dans l’annonce : {zoneCheck.zone}
-                      {zoneCheck.matches === true
-                        ? " · concorde avec le zonage officiel."
-                        : zoneCheck.matches === false
-                          ? " · diffère du zonage officiel ci-dessus : à vérifier auprès de la mairie (certificat d’urbanisme)."
-                          : "."}
+                    <p className={isListingZoneOpen ? styles.attention : styles.caption}>
+                      Zone citée dans l’annonce : {zoneCheck.zone} ·{" "}
+                      {LISTING_ZONE_TEXT[zoneCheck.outcome]}
                     </p>
                   ) : null}
                   {report.planning.documents.map((document) => (
@@ -613,7 +616,7 @@ export function LandPotentialPanel({
   );
 }
 
-const SUMMARY_LABELS = ["Parcelle", "Zonage", "Règles du PLU", "Servitudes", "Risques"];
+const SUMMARY_LABELS = ["Zonage", "Règles du PLU", "Servitudes", "Risques"];
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value);
@@ -623,21 +626,8 @@ function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count > 1 ? plural : singular}`;
 }
 
-function parcelSummary(report: LandReport): string {
-  const parcels = report.planning.parcels;
-  if (!parcels.length) return "Non identifiée";
-  const surfaces = parcels.map((parcel) => parcel.surfaceM2);
-  const surface = surfaces.every((value) => value != null)
-    ? ` · ${formatNumber(surfaces.reduce<number>((sum, value) => sum + (value ?? 0), 0))} m² au cadastre`
-    : "";
-  if (parcels.length === 1) {
-    return `Section ${parcels[0].section} n° ${parcels[0].number}${surface}`;
-  }
-  return `${parcels.length} parcelles${surface}`;
-}
-
-function zoneSummary(report: LandReport): string {
-  const labels = [...new Set(report.planning.zones.map((zone) => zone.label))];
+function zoneSummary(zones: LandZone[]): string {
+  const labels = [...new Set(zones.map((zone) => zone.label))];
   if (!labels.length) return "Non identifié";
   return `${labels.length > 1 ? "Zones" : "Zone"} ${labels.join(", ")}`;
 }

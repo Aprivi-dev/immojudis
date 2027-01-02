@@ -26,6 +26,8 @@ export type LandSourceCheck = {
   version?: string;
   sourceUpdatedAt?: string;
   parcelIds?: string[];
+  /** La lecture a manqué pour une raison passagère (délai, service en panne) : la refaire peut aboutir. */
+  retriable?: true;
 };
 
 export type LandParcelReference = {
@@ -34,6 +36,22 @@ export type LandParcelReference = {
   number: string;
   prefix?: string | null;
   source: "document" | "listing" | "stored";
+};
+
+export type LandReferenceNotFound = Pick<LandParcelReference, "section" | "number" | "source"> & {
+  /**
+   * Cherchée : `absent`, le cadastre n'en a aucune ; `several`, sans son préfixe elle désigne plusieurs parcelles ;
+   * `unavailable`, le cadastre n'a pas répondu. Pas cherchée : `over_limit`, au-delà de `MAX_SEARCHED_PARCELS` ;
+   * `address_unavailable`, commune inconnue parce que la recherche d'adresse est en panne passagère ;
+   * `not_searched`, commune contredite ou inconnue, ou référence incomplète.
+   */
+  outcome:
+    | "absent"
+    | "several"
+    | "unavailable"
+    | "over_limit"
+    | "address_unavailable"
+    | "not_searched";
 };
 
 export type LandLocationInput = {
@@ -52,6 +70,8 @@ export type LandProviderOptions = {
   now?: () => Date;
   timeoutMs?: number;
   token?: string | null;
+  /** Cadence commune à tous les services : attendue avant chaque appel, et avant son chronomètre. */
+  pace?: () => Promise<void>;
 };
 
 export type LandParcel = {
@@ -115,7 +135,12 @@ export type LandPlanningResult = {
   coordinates: LandCoordinates | null;
   codeInsee: string | null;
   /** Références cadastrales citées par la vente, et combien sont retrouvées au cadastre. */
-  references: { cited: number; found: number };
+  references: {
+    cited: number;
+    found: number;
+    /** Toute référence citée qui n'a pas donné de parcelle. */
+    notFound?: LandReferenceNotFound[];
+  };
   parcels: LandParcel[];
   zones: LandZone[];
   documents: LandPlanningDocument[];

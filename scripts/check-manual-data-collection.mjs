@@ -12,6 +12,7 @@ const collectionWorkflows = [
   ".github/workflows/recompute-existing-sales.yml",
   ".github/workflows/reference-data-import.yml",
   ".github/workflows/sale-flood-risk.yml",
+  ".github/workflows/sale-land-reports.yml",
   ".github/workflows/valuation-model-training.yml",
 ];
 const allowedWorkflowTriggers = new Set(["workflow_dispatch"]);
@@ -38,6 +39,8 @@ const allowedVercelCronPaths = new Set([
   // Contrôle du risque d'inondation des ventes déjà en base (règle pepite-v2) : n'envoie que les coordonnées d'une
   // vente à Géorisques et à l'API Carto de l'IGN, et ne collecte aucune vente.
   "/api/cron/sale-flood-risk",
+  // Dossier du terrain des ventes déjà en base : lit le cadastre, l'urbanisme et les risques publics, ne collecte aucune vente.
+  "/api/cron/sale-land-reports",
   "/api/cron/sale-retention",
   "/api/cron/operational-health",
   // Rapprochement Stripe / droits en base, en lecture seule : ne collecte aucune donnée de vente.

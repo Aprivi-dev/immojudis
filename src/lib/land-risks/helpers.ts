@@ -230,6 +230,10 @@ export function normalizeCodeInsee(value: string | null | undefined): string | n
   return /^[0-9A-Z]{5}$/.test(normalized) ? normalized : null;
 }
 
+/** Dit quand aucune source de risques ne rend de constat. */
+export const NO_RISK_FINDING_WARNING =
+  "Aucun constat exploitable n’a été retourné. Une couche vide, non interrogée ou indisponible ne prouve pas l’absence de risque.";
+
 export function uniqueStrings(values: (string | null | undefined)[]): string[] {
   return [...new Set(values.filter((value): value is string => Boolean(value)))];
 }

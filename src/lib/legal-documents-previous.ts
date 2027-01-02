@@ -5,6 +5,7 @@ import {
   FULL_SALE_UNLOCK_EFFECTIVE_DATE,
   LEGAL_API_REMOVAL_EFFECTIVE_DATE,
   LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
+  LEGAL_LAND_SOURCES_EFFECTIVE_DATE,
   LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
   PEPITE_LEGAL_EFFECTIVE_DATE,
   PEPITE_TERMS_EFFECTIVE_DATE,
@@ -26,6 +27,7 @@ import {
   PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
   PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
   PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE,
+  PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
   PRIVACY_MARKETING_EMAILS_EFFECTIVE_DATE,
   PRIVACY_PROFESSIONALS_EFFECTIVE_DATE,
   PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
@@ -108,13 +110,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   legal: {
-    version: "2026-12-21.1",
-    sha256: "6a28fd66d1f617bc9b7a8ab558762db40845e6c003e5a16823390632207ce98c",
-    effectiveDate: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
-    applicableUntil: LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/legal-2026-12-21.1.tsx.txt",
+    version: "2026-12-31.1",
+    sha256: "5573af54fe837e3adbe4106729942e1b878089c076d632f49d36cc43d6ff269c",
+    effectiveDate: LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
+    applicableUntil: LEGAL_LAND_SOURCES_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/legal-2026-12-31.1.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2026-12-21.1",
+        sha256: "6a28fd66d1f617bc9b7a8ab558762db40845e6c003e5a16823390632207ce98c",
+        effectiveDate: LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE,
+        applicableUntil: LEGAL_DATABASE_HOST_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/legal-2026-12-21.1.tsx.txt",
+      },
       {
         version: "2026-12-13.1",
         sha256: "3df3827f21641705a25721e0398cf8510a7b72c7283b5fdef77077cbbd7f0793",
@@ -146,13 +155,20 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
     ],
   },
   privacy: {
-    version: "2027-01-01.1",
-    sha256: "b23b20912b4adf6ae3bdbf00ccda673ca47c32e18f8400c1ea52c7fd2cfef5d6",
-    effectiveDate: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
-    applicableUntil: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/privacy-2027-01-01.1.tsx.txt",
+    version: "2027-01-01.2",
+    sha256: "2e3899663e9eaa3c0aa1e4a86fdcd50179946353d3024a0e250a567fddfdcb44",
+    effectiveDate: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
+    applicableUntil: PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/privacy-2027-01-01.2.tsx.txt",
     /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
+      {
+        version: "2027-01-01.1",
+        sha256: "b23b20912b4adf6ae3bdbf00ccda673ca47c32e18f8400c1ea52c7fd2cfef5d6",
+        effectiveDate: PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
+        applicableUntil: PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/privacy-2027-01-01.1.tsx.txt",
+      },
       {
         version: "2026-12-31.1",
         sha256: "12ac9c39523e7b64c115c3c36048b3127f538966c18585947ae8acdc2ef51864",

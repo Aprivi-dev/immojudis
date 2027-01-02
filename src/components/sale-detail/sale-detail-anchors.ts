@@ -2,10 +2,16 @@ import { saleEventKind } from "@/lib/sale-procedure-labels";
 import type { SaleVenueType } from "@/lib/types";
 
 /**
- * Les cinq parties de la fiche, dans l'ordre de la page. L'id d'une partie est aussi son ancre : les
+ * Les six parties de la fiche, dans l'ordre de la page. L'id d'une partie est aussi son ancre : les
  * liens du sommaire et de tout le site y mènent.
  */
-export type SaleDetailPart = "points-a-verifier" | "prix" | "bien" | "dossier" | "demarches";
+export type SaleDetailPart =
+  | "points-a-verifier"
+  | "parcelle"
+  | "prix"
+  | "bien"
+  | "dossier"
+  | "demarches";
 
 export const SALE_DETAIL_PARTS: ReadonlyArray<{
   id: SaleDetailPart;
@@ -13,6 +19,7 @@ export const SALE_DETAIL_PARTS: ReadonlyArray<{
   label: string;
 }> = [
   { id: "points-a-verifier", label: "À vérifier" },
+  { id: "parcelle", label: "La parcelle" },
   { id: "prix", label: "Le prix" },
   { id: "bien", label: "Le bien" },
   { id: "dossier", label: "Le dossier" },
@@ -25,6 +32,7 @@ type SaleDetailFold =
   | "marche"
   | "statistiques"
   | "urbanism"
+  | "risques-commune"
   | "works"
   | "financing"
   | "historique";
@@ -60,6 +68,11 @@ export function partLabel(part: SaleDetailPart, venueType: SaleVenueType): strin
 /** « Les pièces » du dossier : cible du lien « Où consulter le cahier » des mentions de l'avocat. */
 export const SALE_DETAIL_PIECES_HREF = `#${"pieces" satisfies SaleDetailSection}`;
 
+/** « Dossier complet du terrain », où mène le résumé « La parcelle ». */
+export const SALE_DETAIL_LAND_HREF = `#${"urbanism" satisfies SaleDetailSection}`;
+/** « Risques de la commune » du dossier. */
+export const SALE_DETAIL_COMMUNE_RISKS_HREF = `#${"risques-commune" satisfies SaleDetailSection}`;
+
 /** « Ma liste pour la visite » (`VisitChecklist`), dans les démarches. */
 export const VISIT_CHECKLIST_ID = "liste-visite";
 /** Cible du lien « Ma liste pour la visite » de la ligne visite de la liste des étapes. */
@@ -86,6 +99,7 @@ const STATISTICS_ANCHORS = [
  */
 const SECTION_ANCHORS: ReadonlyArray<readonly [SaleDetailSection, readonly string[]]> = [
   ["points-a-verifier", ["points-a-verifier", "risks"]],
+  ["parcelle", ["parcelle", "la-parcelle"]],
   [
     "prix",
     [
@@ -116,6 +130,7 @@ const SECTION_ANCHORS: ReadonlyArray<readonly [SaleDetailSection, readonly strin
   ["marche", ["marche", "market", "quartier", "marche-local"]],
   ["statistiques", [...STATISTICS_ANCHORS, "tribunal-perspective"]],
   ["urbanism", ["urbanism", "urbanisme-risques"]],
+  ["risques-commune", ["risques-commune"]],
   ["works", ["works", "travaux", "travaux-financement"]],
   ["financing", ["financing", "financement"]],
   ["historique", ["historique"]],

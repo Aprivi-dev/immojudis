@@ -1,7 +1,6 @@
 import "server-only";
-import { ConfigurationError } from "@/lib/api-errors";
 import { serverEnv } from "@/lib/env";
-import { postGitHubWorkflowDispatch } from "@/lib/github-workflow-dispatch.server";
+import { dispatchScheduledWorkflow } from "@/lib/github-workflow-dispatch.server";
 
 /** Workflow GitHub qui observe le risque d'inondation (voir `.github/workflows/sale-flood-risk.yml`). */
 export const SALE_FLOOD_RISK_WORKFLOW = "sale-flood-risk.yml";
@@ -15,29 +14,8 @@ export function saleFloodRiskRunsOnVercel(): boolean {
   return serverEnv().saleFloodRisk.runner?.toLowerCase() === "vercel";
 }
 
-/**
- * Déclenche une passe du workflow d'inondation (`workflow_dispatch`, même jeton que le pipeline). La passe elle-même
- * est supervisée par le workflow (`operational_job_runs`, tâche `sale-flood-risk`) : la route ne fait que déclencher.
- */
-export async function dispatchSaleFloodRiskWorkflow(
-  fetcher: typeof fetch = fetch,
+export function dispatchSaleFloodRiskWorkflow(
+  fetcher?: typeof fetch,
 ): Promise<Record<string, unknown>> {
-  const { githubToken: token, repository, ref } = serverEnv().pipeline;
-  if (!token) {
-    throw new ConfigurationError(
-      "Jeton de déclenchement GitHub absent : traitement d'inondation non déclenché",
-    );
-  }
-  const response = await postGitHubWorkflowDispatch({
-    token,
-    repository,
-    workflow: SALE_FLOOD_RISK_WORKFLOW,
-    ref,
-    fetcher,
-  });
-  // Seul le statut remonte : la réponse de GitHub n'est pas journalisée.
-  if (!response.ok) {
-    throw new Error(`Déclenchement du workflow d'inondation refusé : HTTP ${response.status}`);
-  }
-  return { dispatched: true, workflow: SALE_FLOOD_RISK_WORKFLOW, ref };
+  return dispatchScheduledWorkflow(SALE_FLOOD_RISK_WORKFLOW, "d'inondation", fetcher);
 }

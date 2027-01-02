@@ -12,6 +12,7 @@ import { asRecordOrNull } from "@/lib/guards";
 import {
   type ApiVersion,
   type LocationMode,
+  NO_RISK_FINDING_WARNING,
   normalizeCodeInsee,
   numberFrom,
   payloadHasNoRecords,
@@ -256,7 +257,9 @@ export async function fetchLandRisks(
   // workers can still burst above that limit when responses are fast, so the
   // real fetch path uses a module-shared start-time pacer. Injected fetchers
   // remain immediate so unit tests stay deterministic.
-  const pace = version === "v1" && options.fetcher === undefined ? V1_DEFAULT_PACER : undefined;
+  const pace =
+    options.pace ??
+    (version === "v1" && options.fetcher === undefined ? V1_DEFAULT_PACER : undefined);
   const runs = await runWithConcurrency(sourceSpecs, maxConcurrency, async (spec) =>
     runSource(spec, context, fetcher, options, checkedAt, token, pace),
   );
@@ -266,9 +269,7 @@ export async function fetchLandRisks(
   for (const run of runs) if (run.warning) warnings.push(run.warning);
 
   if (findings.length === 0) {
-    warnings.push(
-      "Aucun constat exploitable n’a été retourné. Une couche vide, non interrogée ou indisponible ne prouve pas l’absence de risque.",
-    );
+    warnings.push(NO_RISK_FINDING_WARNING);
   }
 
   return {
@@ -376,7 +377,6 @@ export async function fetchTriZonage(
     options.timeoutMs,
     null,
     options.userAgent ?? FLOOD_API_USER_AGENT,
-    true,
   );
   if (response.kind === "failure") return floodFailure(response);
   if (response.kind === "empty") return { kind: "ok", scenarios: [], mapDate: null };
@@ -419,7 +419,6 @@ export async function fetchCommuneTri(
     options.timeoutMs,
     null,
     options.userAgent ?? FLOOD_API_USER_AGENT,
-    true,
   );
   if (response.kind === "failure") return floodFailure(response);
   if (response.kind === "empty") return { kind: "ok", hasTri: false };
@@ -565,6 +564,7 @@ async function runSource(
         version,
         httpStatus: response.httpStatus,
         message,
+        ...(isTransient(response) ? { retriable: true } : {}),
         parcelIds: context.parcelIds.length ? context.parcelIds : undefined,
       },
       warning: `${spec.label} est indisponible pour ce contrôle ; les autres sources restent exploitables.`,
@@ -667,6 +667,22 @@ async function runSource(
   };
 }
 
+/**
+ * Réseau, délai, redirection ou page HTML de maintenance, service en panne ; et un refus (401, 403), qui dépend de
+ * l'appelant : Géorisques refuse un hébergeur et répond à un autre.
+ */
+function isTransient({
+  httpStatus,
+  invalidJson,
+}: Extract<RequestResult, { kind: "failure" }>): boolean {
+  return (
+    !httpStatus ||
+    invalidJson === true ||
+    [401, 403, 408, 429].includes(httpStatus) ||
+    httpStatus >= 500
+  );
+}
+
 async function requestJson(
   url: string,
   version: ApiVersion,
@@ -674,8 +690,6 @@ async function requestJson(
   timeoutOption: number | undefined,
   token: string | null,
   userAgent?: string,
-  /** Appels d'inondation : une redirection est un échec, jamais suivie : les coordonnées ne partent pas ailleurs. */
-  refuseRedirect = false,
 ): Promise<RequestResult> {
   const timeoutMs = boundedTimeout(timeoutOption);
   const controller = new AbortController();
@@ -687,10 +701,11 @@ async function requestJson(
     const response = await fetcher(url, {
       headers,
       signal: controller.signal,
-      // `manual` plutôt que `error` : la redirection n'est pas suivie non plus, et sa destination reste lisible.
-      ...(refuseRedirect ? { redirect: "manual" as const } : {}),
+      // Une redirection est une panne, jamais suivie : les coordonnées ne partent pas ailleurs. `manual` plutôt
+      // que `error` : sa destination reste lisible.
+      redirect: "manual",
     });
-    if (refuseRedirect && REDIRECT_STATUSES.includes(response.status)) {
+    if (REDIRECT_STATUSES.includes(response.status)) {
       await response.body?.cancel();
       return {
         kind: "failure",

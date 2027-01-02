@@ -449,7 +449,7 @@ describe("/sales, filtre retenu dans l'onglet", () => {
     const details = screen.getByText("Repères sur cette recherche").closest("details")!;
     details.open = true;
     fireEvent(details, new Event("toggle"));
-    const median = await screen.findByText("Prix médian");
+    const median = await screen.findByText("Mise à prix médiane");
     await waitFor(() => expect(median.closest("div")?.querySelector("dd")?.textContent).toBe("—"));
     expect(median.closest("div")?.querySelector("dd")?.textContent).not.toContain("80");
   });

@@ -2127,6 +2127,80 @@ if (
     }
   }
 
+  // (4 ter bis) Dossier du terrain gardé par vente : la parcelle d'un bien est un droit de l'offre ou du déblocage. Le
+  // magasin est le seul à nommer la table, et seuls le service et la préparation planifiée l'importent ; le service, qui
+  // ne contrôle aucun droit, n'est importé que par la préparation et par les deux routes, après leurs droits et la
+  // visibilité de la vente. Aucune vue ni fonction de la base ne nomme la table.
+  {
+    const batch = "src/lib/sale-land-report-batch.ts";
+    const service = "src/lib/sale-land-report.server.ts";
+    const routes = ["land-report", "land-summary"].map(
+      (name) => `src/app/api/v1/sales/[id]/${name}/route.ts`,
+    );
+    for (const [pattern, allowed, what] of [
+      [
+        "auction_sale_land_reports",
+        ["src/lib/land-report-store.server.ts", "src/integrations/supabase/types.ts"],
+        "names the private table auction_sale_land_reports: only the land report store may",
+      ],
+      [
+        "land-report-store.server",
+        [service, batch],
+        "imports the land report store: only the land report service and its batch may",
+      ],
+      [
+        "sale-land-report.server",
+        [...routes, batch],
+        "imports the land report service, which checks no right: only its two routes and its batch may",
+      ],
+    ]) {
+      for (const { path: relativePath, code } of sourceFiles) {
+        if (code.includes(pattern) && !allowed.includes(relativePath)) {
+          failures.push(`${relativePath} ${what}`);
+        }
+      }
+    }
+    for (const route of routes) {
+      const code = sourceFiles.find((file) => file.path === route)?.code ?? "";
+      const body = code.slice(code.indexOf("export const GET"));
+      const steps = [
+        /\bawait requireSupabaseAuthContext\(/,
+        // Seul, ou en tête d'un groupe attendu ; `void` ou un appel non attendu laisserait passer un refus.
+        /\bawait (?:Promise\.all\(\[\s*)?assertLandReportAccess\(/,
+        /\bawait getSaleForDoor\(/,
+        route.includes("land-summary") ? /\breadLandSummary\(/ : /\bopenLandReport\(/,
+      ].map((call) => body.search(call));
+      if (steps.some((at, index) => at < 0 || (index > 0 && at < steps[index - 1]))) {
+        failures.push(
+          `${route} must check the session, the rights, then the visibility of the sale before it reads the land report`,
+        );
+      }
+    }
+    for (const [name, source] of migrationSources) {
+      const sql = stripSqlComments(source);
+      if (!sql.includes("auction_sale_land_reports")) continue;
+      const { definitions, unreadable } = functionDefinitions(sql);
+      const readByView = sql
+        .split(/(?=\bcreate\b)/i)
+        .some(
+          (statement) =>
+            /^create\s+(?:or\s+replace\s+)?(?:(?:temp|temporary|materialized|recursive)\s+)*view\b/i.test(
+              statement,
+            ) && statement.includes("auction_sale_land_reports"),
+        );
+      // Une fonction illisible dans un fichier qui nomme la table est refusée : rien ne prouve qu'elle ne la lit pas.
+      if (
+        readByView ||
+        unreadable.length ||
+        definitions.some(({ body }) => body.includes("auction_sale_land_reports"))
+      ) {
+        failures.push(
+          `${name} reads public.auction_sale_land_reports in a view or a function: the land report is served by its two routes only`,
+        );
+      }
+    }
+  }
+
   // (4 quater) Contrôle SQL des migrations de l'inondation : RLS activée, aucun droit pour anon ni authenticated,
   // et les enveloppes publiques ne sont jamais SECURITY DEFINER (une fonction définer de public exécutable par
   // anon est refusée par supabase/tests/441_function_privileges.sql).
@@ -2812,6 +2886,8 @@ function functionSignature(schema, name, argumentText) {
     "20261211100000_information_agent_auto_publication_live.sql",
     "20261212100500_requeue_cahiers_for_page_filter.sql",
     "20261212100600_requeue_evidence_for_unrecorded_footer.sql",
+    // Une ligne vide par tâche planifiée : `claim_cron_lease` refuse un nom inconnu. Aucune donnée existante ne change.
+    "20270106000200_sale_land_reports.sql",
   ]);
   const IDENTIFIER = String.raw`(?:"[^"]*"|[a-z_][a-z0-9_$]*)`;
   const TABLE = String.raw`${IDENTIFIER}(?:\s*\.\s*${IDENTIFIER})?`;

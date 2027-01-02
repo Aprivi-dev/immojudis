@@ -18,6 +18,7 @@
     "build:budgets": "node scripts/check-build-budgets.mjs",
     "test:security-invariants": "node scripts/check-security-invariants.mjs",
     "check:manual-collection": "node scripts/check-manual-data-collection.mjs",
+    "land-reports:build": "esbuild src/jobs/sale-land-report-runner.ts --bundle --platform=node --format=esm --target=node24 --conditions=react-server --tsconfig=tsconfig.json --external:pdfjs-dist --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=.land-report-runner/runner.mjs",
     "flood-risk:build": "esbuild src/jobs/sale-flood-risk-runner.ts --bundle --platform=node --format=esm --target=node24 --conditions=react-server --tsconfig=tsconfig.json --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=.flood-risk-runner/runner.mjs",
     "dossier-ai-evaluation:build": "esbuild src/jobs/dossier-ai-evaluation-runner.ts --bundle --platform=node --format=cjs --target=node24 --conditions=react-server --tsconfig=tsconfig.json --outfile=.dossier-ai-evaluation-runner/runner.cjs",
     "observatoire:fichiers": "esbuild src/jobs/observatory-files-runner.ts --bundle --platform=node --format=esm --target=node24 --packages=external --alias:server-only=./src/test/server-only.ts --jsx=automatic --tsconfig=tsconfig.json --outfile=node_modules/.cache/observatoire/runner.mjs && node node_modules/.cache/observatoire/runner.mjs",

@@ -23,6 +23,7 @@ import {
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
   PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE,
+  PRIVACY_LAND_REPORT_EFFECTIVE_DATE,
   TERMS_CANCELLED_SALES_EFFECTIVE_DATE,
   TERMS_PRICES_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
@@ -247,12 +248,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2027-01-01.2 (envoi automatique à d'autres destinataires que l'avocat) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-01.2");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2027-01-02.1 (dossier du terrain d'une vente) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2027-01-02.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_LAND_REPORT_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2027-01-01.2",
       "2027-01-01.1",
       "2026-12-31.1",
       "2026-12-28.1",
@@ -282,18 +284,19 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE,
+      PRIVACY_AUTOPILOT_RECIPIENTS_EFFECTIVE_DATE,
     );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
-    expect(earlier[4].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
-    expect(earlier[5].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
-    expect(earlier[6].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[7].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[8].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[9].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_FIRST_MESSAGES_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_COMPLETED_SALES_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
+    expect(earlier[5].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+    expect(earlier[6].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[7].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[8].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[9].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[10].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -570,13 +573,15 @@ describe("mentions légales : hébergement", () => {
 });
 
 describe("mentions légales : données publiques réutilisées", () => {
-  it("cite Géorisques, le Géoportail de l'urbanisme, la DVF, la carte des loyers de l'ANIL et le zonage tendu", () => {
+  it("cite le cadastre, Géorisques, le Géoportail de l'urbanisme, la DVF, la carte des loyers de l'ANIL et le zonage tendu", () => {
     const text = pageText(<LegalPage />);
     expect(text).toContain("Données publiques réutilisées");
     expect(text).toContain("Géorisques (ministère de la Transition écologique, BRGM)");
     expect(text).toContain("territoires à risque important d’inondation (TRI)");
     expect(text).toContain("Géoportail de l’urbanisme (IGN), via l’API Carto");
     expect(text).toContain("servitudes d’utilité publique PM1");
+    expect(text).toContain("Cadastre (direction générale des Finances publiques)");
+    expect(text).toContain("argiles, cavités, mouvements de terrain, sites et sols pollués");
     expect(text).toContain("Demandes de valeurs foncières (DVF)");
     expect(text).toContain(
       "« Estimations ANIL, à partir des données du Groupe SeLoger et de leboncoin »",
@@ -598,16 +603,17 @@ describe("mentions légales : données publiques réutilisées", () => {
 });
 
 describe("mentions légales : rétractation depuis « Renoncer au contrat ici »", () => {
-  it("portent la version 2026-12-31.1, en vigueur le 31 décembre 2026 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+  it("portent la version 2027-01-02.1, en vigueur le 2 janvier 2027 ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
     const text = pageText(<LegalPage />);
-    expect(LEGAL_DOCUMENTS.legal.version).toBe("2026-12-31.1");
-    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("31 décembre 2026");
+    expect(LEGAL_DOCUMENTS.legal.version).toBe("2027-01-02.1");
+    expect(LEGAL_DOCUMENTS.legal.effectiveDate).toBe("2 janvier 2027");
     expect(text).toContain(
       `Version ${LEGAL_DOCUMENTS.legal.version}, en vigueur le ${LEGAL_DOCUMENTS.legal.effectiveDate}.`,
     );
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.legal;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-31.1",
       "2026-12-21.1",
       "2026-12-13.1",
       "2026-10-26.2",
@@ -976,8 +982,21 @@ describe("politique de confidentialité", () => {
     );
     expect(text).toContain("Supprimé avec la vente");
     expect(text).toContain(
-      "Les coordonnées géographiques d’une vente (et non celles d’une personne) sont aussi transmises au Bureau de recherches géologiques et minières (Géorisques) et à l’Institut national de l’information géographique et forestière (API Carto, Géoportail de l’urbanisme) pour contrôler les risques et les servitudes du bien.",
+      "La position, la commune ou la référence cadastrale d’une vente sont transmises au Bureau de recherches géologiques et minières (Géorisques).",
     );
+  });
+
+  it("décrit le dossier du terrain d'une vente : parcelle sans nom, opposition, durée, services interrogés (2027-01-02.1)", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain("Dossier du terrain d’une vente");
+    expect(text).toContain(
+      "Nous n’y enregistrons pas le nom du propriétaire, mais une parcelle peut permettre de le retrouver",
+    );
+    expect(text).toContain(
+      "Intérêt légitime à informer les acheteurs ; opposition par email, sans compte",
+    );
+    expect(text).toContain("Supprimé avec la fiche de la vente");
+    expect(text).toContain("le contour des parcelles d’une vente (jamais ceux d’un visiteur)");
   });
 
   it("annonce sa version et écrit Immojudis", () => {
