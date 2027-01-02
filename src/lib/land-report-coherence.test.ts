@@ -236,6 +236,10 @@ describe("certitude sur la parcelle", () => {
     ["pièce seule, trop petite", ["document_reference"], 3_000, "house", "listed_area"],
     ["terrain annoncé concordant", ["document_reference"], 520, "house", null],
     ["lot de copropriété", ["document_reference"], 3_000, "apartment", null],
+    ["local, parcelle plus grande", ["document_reference"], 90, "commercial", null],
+    ["autre bien, parcelle plus grande", ["document_reference"], 90, "other", null],
+    ["type inconnu, parcelle plus grande", ["document_reference"], 90, "unknown", null],
+    ["local, parcelle plus petite", ["document_reference"], 3_000, "commercial", "listed_area"],
   ] as const)(
     "sans contenance dans la pièce : %s",
     (_name, matches, landSurfaceM2, family, doubt) => {
@@ -247,6 +251,14 @@ describe("certitude sur la parcelle", () => {
       const listing = { propertyFamily: family, landSurfaceM2 };
       expect(documentDoubt(value, listing)).toBe(doubt);
       expect(landParcelCertainty(value, listing)).toBe(doubt ? "doubtful" : "confirmed");
+    },
+  );
+
+  it.each(["commercial", "other", "unknown"] as const)(
+    "parcelle de l'adresse plus grande que le terrain annoncé (%s) : toujours à confirmer",
+    (propertyFamily) => {
+      const listing = { propertyFamily, landSurfaceM2: 90 };
+      expect(landParcelCertainty(planning(parcel("address_point")), listing)).toBe("doubtful");
     },
   );
 

@@ -827,6 +827,40 @@ describe("références cadastrales citées", () => {
       expect(result.warnings.join(" ")).not.toContain("pas été retrouvées");
     });
 
+    it("plusieurs parcelles possibles : elle reste à vérifier, à côté de celle de l'annonce", async () => {
+      const rows = [
+        cadastre("000", "AB", "0012"),
+        cadastre("829", "AB", "0014"),
+        cadastre("844", "AB", "0014"),
+      ];
+      const { result } = await plan([fromDocument, cited("AB", "12")], rows);
+      expect(result.parcels).toHaveLength(1);
+      expect(result.references).toEqual({
+        cited: 2,
+        found: 1,
+        notFound: [{ section: "AB", number: "0014", source: "document", outcome: "several" }],
+      });
+    });
+
+    it("cadastre en panne pour elle : rien n'est écarté", async () => {
+      const { fetcher } = fetcherFor((url) => {
+        if (url.pathname !== "/api/cadastre/parcelle") return completeOfficialFixture(url);
+        return url.searchParams.get("numero") === "0014"
+          ? response({}, 503)
+          : response(collection([cadastre("000", "AB", "0012")]));
+      });
+      const references = [fromDocument, cited("AB", "12")];
+      const result = await fetchLandPlanning({ references }, { fetcher, now: NOW });
+      expect(result.parcels).toHaveLength(1);
+      expect(result.references).toEqual({
+        cited: 2,
+        found: 1,
+        notFound: [{ section: "AB", number: "0014", source: "document", outcome: "unavailable" }],
+      });
+      expect(result.warnings.join(" ")).toContain("n’ont pas pu être vérifiées");
+      expect(result.warnings.join(" ")).not.toContain("pas été retrouvées");
+    });
+
     it("seule : aucune parcelle", async () => {
       const { result } = await plan([fromDocument], [cadastre("000", "AB", "0012")]);
       expect(result.parcels).toEqual([]);

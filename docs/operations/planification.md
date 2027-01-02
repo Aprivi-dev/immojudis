@@ -685,7 +685,8 @@ exécute `src/jobs/sale-land-report-runner.ts` et range un dossier par vente dan
 - **Bâtiments** (BD TOPO de l'IGN) : lus avec chaque dossier, puis en fin de passe pour les dossiers gardés sans eux : un
   appel par vente, hors des 100 dossiers, même après le plafond quotidien. Une panne n'efface rien et ne fait pas échouer
   la passe ; trois pannes du service de suite (réseau, 5xx, 429) arrêtent cette seule boucle. Une réponse refusée,
-  illisible ou coupée pour une vente est comptée (`failed`) sans arrêter les suivantes.
+  illisible ou coupée pour une vente est comptée (`failed`) sans arrêter les suivantes ; vingt refus sans
+  une seule lecture réussie arrêtent la boucle. `buildings.stoppedBy` dit pourquoi (`outages`, `refusals`).
 - **Référence lue dans une pièce** (vue `auction_sale_document_parcel_refs`) : nouvelle ou changée, elle fait comparer la
   vente ; son dossier n'est refait que si l'annonce ne la citait pas déjà. Le texte d'une pièce change : l'ancienne
   référence reste servie jusqu'au prochain passage de `src.document_parcels_pass`, qui la corrige ou la retire.
@@ -693,9 +694,10 @@ exécute `src/jobs/sale-land-report-runner.ts` et range un dossier par vente dan
   `skipped: "off"`. Les dossiers déjà gardés restent affichés.
 
 Le résumé d'une passe (`operational_job_runs.summary`, tâche `sale-land-reports`) ne porte que des codes et des comptes :
-`pending`, `prepared`, `complete`, `unchanged`, `left`, `failures`, `buildings`, `documentParcels`, `calls`,
+`pending`, `prepared`, `complete`, `unchanged`, `left`, `failures`, `buildings`, `documentParcels`, `listedAreaDoubts`, `calls`,
 `risksSkipped`, `stoppedBy`. `documentParcels` contrôle la lecture des pièces : parcelles au cadastre (`found`) ou non
-(`absent`), ventes dont la contenance écrite concorde (`areaMatches`) ou non (`areaDiffers`).
+(`absent`), ventes dont la contenance écrite concorde (`areaMatches`) ou non (`areaDiffers`). `listedAreaDoubts` compte les résumés
+écrits « à confirmer » parce que le terrain annoncé contredit la parcelle d'une pièce.
 Supervisé par `cron.stale` (27 h, migration `20270106000300`, appliquée après une première passe réussie).
 
 ## Workflows GitHub Actions

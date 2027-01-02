@@ -528,6 +528,31 @@ describe("bâtiments", () => {
     });
   });
 
+  const many = Array.from({ length: 25 }, (_, index) => `vente-${index}`);
+  it("s'arrêtent après vingt refus sans aucune lecture, et la passe le dit", async () => {
+    ready(...many);
+    readBuildings.mockResolvedValue({ buildings: null, isOutage: false });
+    expect((await run()).buildings).toEqual({
+      read: 0,
+      empty: 0,
+      failed: 20,
+      left: 5,
+      stoppedBy: "refusals",
+    });
+  });
+
+  it("une seule lecture réussie : les refus n'arrêtent plus rien", async () => {
+    ready(...many);
+    readBuildings.mockResolvedValue({ buildings: null, isOutage: false });
+    readBuildings.mockResolvedValueOnce(answer());
+    expect((await run()).buildings).toMatchObject({
+      read: 1,
+      failed: 24,
+      left: 0,
+      stoppedBy: null,
+    });
+  });
+
   it("en panne : le dossier est gardé quand même", async () => {
     expect(await run()).toMatchObject({ prepared: 1, complete: 1, failures: {} });
   });
@@ -587,7 +612,9 @@ describe("bâtiments", () => {
 
   it("s'arrêtent après trois pannes de suite, sans rien effacer", async () => {
     ready("1", "2", "3", "4");
-    expect(await run()).toMatchObject({ buildings: { failed: 3, left: 1 } });
+    expect(await run()).toMatchObject({
+      buildings: { failed: 3, left: 1, stoppedBy: "outages" },
+    });
     expect(store.updateLandSummary).not.toHaveBeenCalled();
   });
 
@@ -641,4 +668,17 @@ it("compte ce que le cadastre répond aux références des pièces, sans les cit
     areaMatches: 1,
     areaDiffers: 1,
   });
+});
+
+it("compte les dossiers à confirmer à cause du terrain annoncé, sans citer la vente", async () => {
+  const fromDocument = landReport({
+    planning: { parcels: [{ ...PARCEL, match: "document_reference", surfaceM2: 640 }] },
+  });
+  build.mockResolvedValue(fromDocument);
+  store.readUpcomingLandSales.mockResolvedValue([sale("1"), sale("2")]);
+  store.readLandReportContext.mockResolvedValueOnce({
+    ...context,
+    summary: { ...context.summary, landSurfaceM2: 3_000 },
+  });
+  expect(await run()).toMatchObject({ prepared: 2, listedAreaDoubts: 1 });
 });
