@@ -12,6 +12,7 @@ import {
 import { photoCredit } from "@/lib/photo-credit";
 import { photoMirrorForCard } from "@/lib/photo-mirror";
 import { propertyImages, shouldRejectRenderedPropertyImage } from "@/lib/sale-media";
+import { formInPoints } from "./photo-points";
 import points from "./photo-points.module.css";
 
 type SaleVisualProps = {
@@ -235,8 +236,6 @@ export function SaleVisual({
   const candidateKind = candidate?.kind ?? null;
   // Un contrôle de taille de l'image affichée ne vaut que pour une photo de la source.
   const candidateChecksSize = candidateKind === "photo" && !candidate?.mirror;
-  /** Le visuel qui n'a plus à se former : déjà chargé à l'affichage, ou formé. */
-  const [formedUrl, setFormedUrl] = useState<string | null>(null);
   const candidateIsReady = Boolean(candidate && activeSelection.loadedUrl === candidate.url);
 
   const saleId = sale.id;
@@ -265,7 +264,6 @@ export function SaleVisual({
     }
 
     markUrlReady(candidateUrl);
-    setFormedUrl(candidateUrl);
   }, [candidateChecksSize, candidateUrl, markUrlReady, rejectUrl]);
 
   if (!candidate) {
@@ -333,14 +331,14 @@ export function SaleVisual({
             rejectUrl(candidate.url);
             return;
           }
+          // Visible dès le HTML du serveur, la photo n'a pas d'arrivée à montrer.
+          if (!revealed) formInPoints(event.currentTarget);
           markUrlReady(candidate.url);
         }}
-        onAnimationEnd={() => setFormedUrl(candidate.url)}
         className={cn(
           "h-full w-full object-cover text-transparent",
+          points.photo,
           revealed ? "opacity-100" : "opacity-0",
-          // Visible dès le HTML du serveur, la photo n'a pas d'arrivée à montrer.
-          revealed && !revealedWithoutScript && formedUrl !== candidate.url && points.arriving,
         )}
       />
       {candidateIsReady ? (

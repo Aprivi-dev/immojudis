@@ -37,7 +37,11 @@ export function SaleDetailToc({
     if (still || from === link) return;
     const slide = link.animate?.(
       [{ transform: `translateX(${from.offsetLeft - link.offsetLeft}px)` }, { transform: "none" }],
-      { pseudoElement: "::before", duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      {
+        pseudoElement: "::before",
+        duration: 420,
+        easing: getComputedStyle(link).getPropertyValue("--ease-out-soft"),
+      },
     );
     return () => slide?.cancel();
   }, [active, still]);

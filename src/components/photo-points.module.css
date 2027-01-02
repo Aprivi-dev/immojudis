@@ -11,8 +11,8 @@
 }
 
 /*
- * La photo arrivée : ses points grandissent sur la même trame, jusqu'à se toucher. La classe se retire à la
- * fin. Le masque est ici et non dans les étapes, où la taille des points resterait figée.
+ * La photo arrivée (`formInPoints`) : ses points grandissent sur la même trame, jusqu'à se toucher. Le
+ * masque est ici et non dans les étapes, où la taille des points resterait figée.
  */
 @property --photo-point {
   syntax: "<length>";
@@ -21,7 +21,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .arriving {
+  .photo[data-forming] {
     mask: conic-gradient(
         from 270deg at var(--photo-point) var(--photo-point),
         #000 90deg,
