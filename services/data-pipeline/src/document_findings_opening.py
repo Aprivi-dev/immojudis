@@ -6,8 +6,9 @@ ventes. Le budget du jour reste la limite haute ; le plafond horaire est relevé
 seul. Une vente déjà lue, ou prise par un passage planifié, n'est pas payée une seconde fois : relancer reprend où le précédent
 s'est arrêté. Les risques et la note suivent pendant la lecture (``src.sale_risk_readings``).
 
-Tant que ``DOCUMENT_FINDINGS_ENABLED`` est éteint, rien n'est lu ni écrit : comptes et coût estimé. La sortie ne contient que des
-comptes.
+Tant que ``DOCUMENT_FINDINGS_ENABLED`` est éteint, rien n'est lu ni écrit : comptes et coût estimé. Éteint encore, ``--trial`` lit
+pour de bon quelques ventes, pour les relire à la main avant d'ouvrir : leurs constats sont gardés, aucun risque ni aucune note ne
+change. La sortie ne contient que des comptes.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ LANES = 4
 MAX_BUDGET_MINUTES = 150
 LAST_REWRITE_SECONDS = 900.0
 MAX_SALES = 2_000
+TRIAL_SALES = 20
+MAX_TRIAL_SALES = 50
 # Entre deux réécritures pendant la lecture, et la durée de chacune.
 _REWRITE_EVERY_SECONDS = 300.0
 _REWRITE_SECONDS = 240.0
@@ -81,6 +84,22 @@ def open_findings(
     return {**counts, "risks": risks, **({"failed": dict(failed)} if failed else {})}
 
 
+def try_findings(db_url: str, *, reader: Reader | None, max_sales: int, budget_seconds: float) -> dict[str, Any]:
+    """Lit quelques ventes par une seule voie, sans toucher aux risques."""
+    from src.storage.supabase_client import connect
+
+    with connect(db_url) as connection:
+        counts = run_pass(
+            connection,
+            reader=reader,
+            max_sales=max_sales,
+            max_ai_sales_per_day=MAX_SALES,
+            budget_seconds=budget_seconds,
+            last_call_ends_seconds=budget_seconds,
+        )
+    return {"trial": True, **_added([counts])}
+
+
 def _counts_of(lane: Future[dict[str, Any]]) -> dict[str, Any]:
     """Une voie arrêtée par une erreur ne cache pas ce que les autres ont lu."""
     error = lane.exception()
@@ -104,20 +123,31 @@ def main(argv: list[str] | None = None) -> int:
     from src.storage.supabase_client import connect
 
     parser = argparse.ArgumentParser(description="Première lecture des constats de toutes les ventes à venir")
-    parser.add_argument("--max-sales", type=int, default=MAX_SALES)
+    parser.add_argument("--max-sales", type=int)
     parser.add_argument("--budget-minutes", type=float, default=MAX_BUDGET_MINUTES)
+    parser.add_argument(
+        "--trial",
+        action="store_true",
+        help=f"interrupteur éteint : lecture payée de {TRIAL_SALES} ventes par défaut, {MAX_TRIAL_SALES} au plus, sans toucher aux risques",
+    )
     arguments = parser.parse_args(argv)
-    max_sales = min(max(arguments.max_sales, 1), MAX_SALES)
+    default_sales, most_sales = (TRIAL_SALES, MAX_TRIAL_SALES) if arguments.trial else (MAX_SALES, MAX_SALES)
+    max_sales = min(max(default_sales if arguments.max_sales is None else arguments.max_sales, 1), most_sales)
+    budget_seconds = min(max(arguments.budget_minutes, 1), MAX_BUDGET_MINUTES) * 60
     started = time.monotonic()
     try:
         settings = load_settings()
+        if arguments.trial and settings["document_findings_enabled"]:
+            print("Findings trial refused: DOCUMENT_FINDINGS_ENABLED is on")
+            return 1
         db_url = direct_database_url(settings)
-        if not settings["document_findings_enabled"]:
+        if arguments.trial:
+            counts = try_findings(db_url, reader=haiku_reader(), max_sales=max_sales, budget_seconds=budget_seconds)
+        elif not settings["document_findings_enabled"]:
             with connect(db_url) as connection:
                 counts = run_pass(connection, dry_run=True, max_sales=max_sales, budget_seconds=600.0)
         else:
-            minutes = min(max(arguments.budget_minutes, 1), MAX_BUDGET_MINUTES)
-            counts = open_findings(db_url, reader=haiku_reader(), max_sales=max_sales, budget_seconds=minutes * 60)
+            counts = open_findings(db_url, reader=haiku_reader(), max_sales=max_sales, budget_seconds=budget_seconds)
     except Exception as exc:
         print(f"Findings opening stopped: {type(exc).__name__}")
         return 1

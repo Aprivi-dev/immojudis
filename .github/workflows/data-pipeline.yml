@@ -57,6 +57,11 @@ on:
         required: false
         default: false
         type: boolean
+      findings_trial:
+        description: "With findings_opening, while DOCUMENT_FINDINGS_ENABLED is off: really read a few sales (paid calls; limit, default 20, maximum 50) without changing any risk or score"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -295,6 +300,7 @@ jobs:
           REQUESTED_ENRICHMENT_ONLY: ${{ github.event.inputs.enrichment_only }}
           REQUESTED_DOCUMENTS_BACKLOG: ${{ github.event.inputs.documents_backlog }}
           REQUESTED_FINDINGS_OPENING: ${{ github.event.inputs.findings_opening }}
+          REQUESTED_FINDINGS_TRIAL: ${{ github.event.inputs.findings_trial }}
           REQUESTED_DOCUMENTS_BUDGET_MINUTES: ${{ github.event.inputs.documents_budget_minutes }}
           REQUESTED_RUN_ID: ${{ github.event.inputs.run_id }}
           REQUESTED_SOURCE: ${{ github.event.inputs.source }}
@@ -345,16 +351,23 @@ jobs:
             bash scripts/allow_source_warning.sh python -m src.autonomous_runner --run-id "$REQUESTED_RUN_ID" "${lane[@]}"
             exit 0
           fi
+          if [[ "$REQUESTED_FINDINGS_TRIAL" == "true" && "$REQUESTED_FINDINGS_OPENING" != "true" ]]; then
+            echo "findings_trial requires findings_opening: nothing was started" >&2
+            exit 1
+          fi
           if [ "$REQUESTED_PUBLICATION_CHECK" = "true" ]; then
             unset ANTHROPIC_API_KEY
             python -m src.verify_publication
             exit 0
           fi
           if [ "$REQUESTED_FINDINGS_OPENING" = "true" ]; then
+            # Sales are defaulted and clamped by the Python entry point.
+            opening=(--budget-minutes "${REQUESTED_DOCUMENTS_BUDGET_MINUTES:-150}")
+            if [ -n "$REQUESTED_LIMIT" ]; then opening+=(--max-sales "$REQUESTED_LIMIT"); fi
+            if [ "$REQUESTED_FINDINGS_TRIAL" = "true" ]; then opening+=(--trial); fi
             # Plafond horaire relevé pour cette seule commande ; le budget du jour n'est pas changé.
             ANTHROPIC_MAX_CALLS_PER_HOUR=3000 python -m src.document_findings_opening \
-              --max-sales "${REQUESTED_LIMIT:-2000}" \
-              --budget-minutes "${REQUESTED_DOCUMENTS_BUDGET_MINUTES:-150}"
+              "${opening[@]}"
             exit 0
           fi
           if [ "$REQUESTED_DOCUMENTS_BACKLOG" = "true" ]; then

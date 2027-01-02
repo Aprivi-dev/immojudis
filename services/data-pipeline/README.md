@@ -1185,15 +1185,20 @@ Ouvrir, puis refermer :
 1. Vérifier que la migration `20270108000100` est appliquée : le passage lit la table, même à blanc.
 2. Essayer à blanc, interrupteur éteint, avec la commande ci-dessous : rien n'est écrit ni envoyé. `ai` donne les ventes à
    lire, leurs paquets, le coût attendu et le coût maximal.
-3. Ouvrir : variable de dépôt GitHub `DOCUMENT_FINDINGS_ENABLED=true`. Les risques tirés des mots disparaissent alors des
+3. Essayer sur quelques ventes, interrupteur toujours éteint : workflow « Immojudis Data Pipeline », options `findings_opening`
+   et `findings_trial` cochées, `limit` pour le nombre de ventes (20 par défaut, 50 au plus). La lecture est réelle et payée, dans
+   le budget du jour. Elle écrit les constats de ces ventes, que l'ouverture ne repaiera pas, et rien d'autre : ni risque, ni
+   note, ni autre vente. Les fiches de ces ventes montrent alors les constats aux comptes qui ont droit à la lecture des pièces.
+   Interrupteur allumé, l'essai est refusé.
+4. Ouvrir : variable de dépôt GitHub `DOCUMENT_FINDINGS_ENABLED=true`. Les risques tirés des mots disparaissent alors des
    ventes à venir, et ceux des constats arrivent au fil de la lecture.
-4. Lire tout le catalogue sans attendre les passages planifiés : workflow « Immojudis Data Pipeline », option
+5. Lire tout le catalogue sans attendre les passages planifiés : workflow « Immojudis Data Pipeline », option
    `findings_opening` (`src/document_findings_opening.py`), avec `limit` (ventes) et `documents_budget_minutes` (150 au plus).
    Le plafond horaire des appels est relevé pour ce lancement seul ; le budget du jour ne change pas, et arrête la lecture
    quand il est atteint. Relancer reprend où elle s'est arrêtée, sans payer deux fois une vente. Interrupteur éteint, l'option
-   ne fait qu'un essai à blanc. Pendant le lancement et l'heure qui suit, les autres passages de texte de Claude peuvent
+   seule ne fait qu'un essai à blanc. Pendant le lancement et l'heure qui suit, les autres passages de texte de Claude peuvent
    atteindre leur propre plafond horaire.
-5. Refermer : remettre la variable à `false`. Plus rien n'est lu. Retirer ce qui est déjà montré demande deux gestes de plus :
+6. Refermer : remettre la variable à `false`. Plus rien n'est lu. Retirer ce qui est déjà montré demande deux gestes de plus :
    - les constats : vider la table, avec l'accord du propriétaire, par
      `delete from public.auction_sale_document_findings;`. Les relire sera payant ;
    - les risques et la note : lancer « Recompute Existing Sales » (`source` = `all`), qui remet la règle par mots. Sans lui, une

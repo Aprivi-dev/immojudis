@@ -852,6 +852,34 @@ def test_only_the_findings_opening_raises_the_hourly_cap() -> None:
     assert 'ANTHROPIC_MAX_CALLS_PER_HOUR: "120"' in text
 
 
+@pytest.mark.parametrize(
+    ("requested", "code", "command"),
+    [
+        ({"FINDINGS_OPENING": "true"}, 0, "src.document_findings_opening --budget-minutes 150"),
+        (
+            {"FINDINGS_OPENING": "true", "FINDINGS_TRIAL": "true", "LIMIT": "5"}, 0,
+            "src.document_findings_opening --budget-minutes 150 --max-sales 5 --trial",
+        ),
+        # Cochée seule, l'option d'essai ne lance pas une collecte.
+        ({"FINDINGS_TRIAL": "true"}, 1, ""),
+        ({"FINDINGS_TRIAL": "true", "AUTOMATIC": "true", "RUN_ID": "essai"}, 0, "src.autonomous_runner --run-id essai"),
+    ],
+)  # fmt: skip
+def test_the_findings_trial_goes_with_the_findings_opening(tmp_path: Path, requested: dict, code: int, command: str) -> None:
+    text = (WORKFLOWS / "data-pipeline.yml").read_text(encoding="utf-8")
+    [step] = [step for step in parse_jobs(text)[0].steps if step.name == "Run manually requested pipeline"]
+    python = tmp_path / "python"
+    python.write_text('#!/bin/sh\necho "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    inputs = {name: "" for name in re.findall(r"REQUESTED_([A-Z_]+):", step.env)}
+    environment = {f"REQUESTED_{name}": value for name, value in {**inputs, **requested}.items()}
+    result = subprocess.run(
+        ["bash", "-c", step.run.removeprefix("|")], cwd=WORKFLOWS.parents[1] / "services" / "data-pipeline", capture_output=True, text=True,
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "SUPABASE_DB_URL": "x", "ENRICHMENT_LANE": "on", **environment}, check=False,
+    )  # fmt: skip
+    assert (result.returncode, result.stdout.strip()) == (code, command and f"-m {command}")
+
+
 @pytest.mark.parametrize("name", ["data-pipeline.yml", "recompute-existing-sales.yml", "dedupe-sweep.yml"])
 def test_every_workflow_that_writes_risks_follows_the_findings_switch(name: str) -> None:
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
